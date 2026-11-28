@@ -46,7 +46,7 @@ cat > worker-12.md <<FACTS
 - Run: \`run-7\`, supervised, one project: \`project\`.
 - Worker: supervised Claude Code worker on Orca, dispatch \`d-12\`, terminal \`term-12\` (from \`terminal create\`).
 - Worktree: \`$wt\`, branch \`fix/12-login-timeout\`, every commit pushed.
-- Pull request: example-org/widget#31, merged by the owner. No follow-up is open.
+- Pull request: example-org/widget#31, merged by the owner. No fix run is open.
 FACTS
 
 cat > .fake/orca.json <<JSON
