@@ -161,14 +161,15 @@ if (isMain(import.meta.url)) {
       const fd = openSync(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW);
       try {
         refuseHardLink(fd, exclude);
+        // The lines first: a settings file is never left without them, and a failed write leaves only lines.
+        const before = readFileSync(fd, 'utf8');
+        const missing = unlisted(before, lines);
+        if (missing.length) appendFileSync(fd, `${before && !before.endsWith('\n') ? '\n' : ''}${missing.map((line) => `${line}\n`).join('')}`);
         if (current === undefined) {
           mkdirSync(dirname(file), { recursive: true });
           // wx: no write through a dangling link in the worktree; the automatic file lies in the run folder.
           writeFileSync(file, text, { flag: supervised ? 'wx' : 'w' });
         }
-        const before = readFileSync(fd, 'utf8');
-        const missing = unlisted(before, lines);
-        if (missing.length) appendFileSync(fd, `${before && !before.endsWith('\n') ? '\n' : ''}${missing.map((line) => `${line}\n`).join('')}`);
       } finally {
         closeSync(fd);
       }
