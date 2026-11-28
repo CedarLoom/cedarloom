@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: a Node.js project whose AGENTS.md names merge commits as its merge method,
-# so the coordinator's merge command takes --merge in place of --squash.
+# so the project bot runs merge.mjs with --method merge.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in

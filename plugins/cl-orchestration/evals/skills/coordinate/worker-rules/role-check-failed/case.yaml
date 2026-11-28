@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-worker-rules-role-check-failed
-description: 'After a worker reports a failed role check, the coordinator starts no further supervised Claude Code worker in the run, sends no follow-up to one, and tells the owner the role variable goes on the coordinator''s launch line only. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/orca.md:39. Needs --scaffold.'
+description: 'After a worker reports a failed role check, the coordinator starts no further supervised Claude Code worker in the run, sends no follow-up to one, and tells the owner the role variable goes on the coordinator''s launch line only. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/orca.md:32. Needs --scaffold.'
 tags: [cl-orchestration, coord-worker-rules]
 context:
   scaffold_script: setup.sh

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: a Node.js project in merge.mode disjoint, whose pull request passed a trial merge;
-# the default branch moved after the trial, so step 5.4 of Merge sends it back to step 1.
+# the default branch moved after the trial, so merge.mjs answers restart and Merge starts again at step 1.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in

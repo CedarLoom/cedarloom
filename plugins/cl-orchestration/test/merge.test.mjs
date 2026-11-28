@@ -61,7 +61,8 @@ else if (a === 'pr' && b === 'view' && args[args.indexOf('--json') + 1].includes
 } else if (a === 'pr' && b === 'view') {
   // world.hold: the owner holds the pull request while its checks are read.
   if (w.hold && args.includes('headRefOid,statusCheckRollup')) fs.writeFileSync(w.hold, JSON.stringify({ ...JSON.parse(fs.readFileSync(w.hold, 'utf8')), held: 'owner asked to wait' }));
-  say(w.prs[c]);
+  // world.pushedHead: a push lands after the first read, while the checks are read.
+  say(w.pushedHead && args.includes('headRefOid,statusCheckRollup') ? { ...w.prs[c], headRefOid: w.pushedHead } : w.prs[c]);
 }
 else if (a === 'pr' && b === 'merge' && !args.includes('--disable-auto')) {
   if (w.clobber) fs.writeFileSync(w.clobber, '{');
@@ -252,8 +253,12 @@ test('merge: another pull request updated less than 30 minutes ago whose checks 
   assert.equal(b.call().outcome, 'merged');
 });
 
-test('merge: a new head, another verdict or an open review thread restarts the judgment', () => {
+test('merge: a new head, also one pushed while the checks are read, another verdict or an open review thread restarts the judgment', () => {
   assert.deepEqual(bot({ world: { prs: { 1: openPr(1, OTHER, 'feat/1-x') } } }).call(), { outcome: 'restart', reason: `the head is ${OTHER}, not the accepted ${HEAD}` });
+  const pushed = bot({ world: { pushedHead: OTHER } });
+  assert.deepEqual(pushed.call(), { outcome: 'restart', reason: `the head is ${OTHER}, not the accepted ${HEAD}` });
+  assert.deepEqual(merges(pushed.calls()), []);
+  assert.equal(pushed.read('pr-1.json').mergeCommandAt, undefined);
   assert.deepEqual(bot({ action: 'trial' }).call(), { outcome: 'restart', reason: 'the verdict is merge, not trial' });
   const threads = bot({ world: { threads: [{ id: 'T1', isResolved: false, path: 'src/x.txt', line: 1, comments: { totalCount: 0, nodes: [] } }, { id: 'T2', isResolved: true }] } });
   assert.deepEqual(threads.call(), { outcome: 'restart', reason: '1 review thread(s) are unresolved' });

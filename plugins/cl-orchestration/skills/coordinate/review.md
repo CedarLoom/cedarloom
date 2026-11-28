@@ -32,7 +32,7 @@ A project bot takes these steps with these changes ([bot-project.md](bot-project
 - The run folder is the bot run's `.cedarloom/runs/<run id>/`, the clones lie in `<bot home>/clones/`, and what the steps record goes into the state file `<bot home>/state/pr-<n>.json`.
 - The reviewer, re-reviewer and verifier are reviewer bot runs ([bot-reviewer.md](bot-reviewer.md)), and a follow-up is a builder bot run that fixes ([bot-builder.md](bot-builder.md)), each started by the project bot with its brief in the prompt.
 - "At a later wake-up" is a later run, woken by a pull request event or the catch-up sweep.
-- Merge steps 1 to 5.2 write the subject and body files beside the state file, as `pr-<n>-subject.txt` and `pr-<n>-body.md`. Steps 5.3 to 6.7 and the [Merge log](merge.md#merge-log) are `merge.mjs`'s, in the state folder's `merge-log.md`.
+- Merge steps 1 to 5.2 write the subject and body files beside the state file, as `pr-<n>-subject.txt` and `pr-<n>-body.md`. The merge command, its confirmation, the watch of the default branch and the [Merge log](merge.md#merge-log) are `merge.mjs`'s, in the state folder's `merge-log.md`.
 
 ## Sensitive or routine
 
@@ -112,7 +112,7 @@ The reviewer's working directory is not the clone, so neither built-in command f
 ## Rounds
 
 - Sensitive change, first round (trial): before its fix, a fresh `cl-workflow:verify` subagent (another agent: a general subagent briefed with its steps) on the map's `verify` task whatever the reviewer ran on, briefed like the reviewer, marks each Blocking and Important finding confirmed or disputed with evidence. A disputed finding is not sent: it goes with its evidence to the re-review, which keeps or drops it. With nothing to send, that re-review runs at once on the reviewed head.
-- Send a round's Blocking and Important findings in one follow-up to the owning worker, in your own words, each with file and line and the id of the review thread it covers, and the threads file of `<head>` ([Threads](#threads)), by [Follow-ups](orca-follow-ups.md). List Minor findings in the report: no round fixes them. The worker answers once its fix is pushed, or with its evidence where nothing changed: read `<head>` then, and never type the commit id of a message into a command.
+- Send a round's Blocking and Important findings in one follow-up to the owning worker, in your own words, each with file and line and the id of the review thread it covers, and the threads file of `<head>` ([Threads](#threads)). List Minor findings in the report: no round fixes them. The fix reports once its fix is pushed, or with its evidence where nothing changed: read `<head>` then, and never type the commit id of a report into a command.
 - Every fix, and every finding the worker answers with evidence instead of a change, gets a scoped re-review by a fresh `cl-workflow:recheck` subagent (another agent: a general subagent briefed with its steps), started and briefed like the reviewer, on the scratch clone at the new head.
   - It runs on the map's `recheck` task at the change's risk class.
   - The re-review reads the lines changed since the reviewed head (`git -C <scratch path> diff --no-ext-diff --no-textconv <reviewed head> <head>`) and the earlier findings.

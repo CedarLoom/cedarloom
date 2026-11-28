@@ -7,14 +7,13 @@ const PLUGIN_MANIFEST = new URL('../../.claude-plugin/plugin.json', import.meta.
 
 const CHAT = "Chat name: as your first command, run `orca chat rename --name '{{chatName}}'`, with the Orca executable of the message command Orca's start message names. Outside a chat (a plain terminal) Orca refuses it with \"this is not running inside a chat\": go on without it.\n";
 const GH_CHECK = ', a member or collaborator only while `gh api repos/OWNER/REPO/collaborators/LOGIN/permission --jq .permission` prints admin or write there.';
-const ACKNOWLEDGE = "Acknowledge: send one heartbeat through Orca's message command right after the chat name, before any other action.\n";
+const FLOW = 'Flow: work by the workflow skill at your depth.';
 const YOU_MAY = 'You may: create the branches named above, commit changes to the owned paths, run checks, push those branches, open or update one draft pull request per branch named above, merge origin/{{defaultBranch}} into your branch after a fetch, and, after the coordinator updated your branch on the remote, merge the remote branch into the local one before your next push, and reply to review threads.';
 const YOU_MAY_NOT = 'You may not: merge a pull request';
-const SHIP = "once the work is committed: push, open a draft pull request whose body refers to the issue as {{issueRef}}, {{closing}}, and states the safest reversible options you chose and what you did not check, wait for the checks once and fix what fails, address the findings a follow-up sends: answer each review thread it names by id with a reply that names the commit of its fix, or the evidence where nothing changed, and leave it unresolved.";
+const SHIP = "once the work is committed: push, open a draft pull request whose body refers to the issue as {{issueRef}}, {{closing}}, and states the safest reversible options you chose and what you did not check, wait for the checks once and fix what fails.";
 const BLOCKED_COMMENT = 'comment the state on the issue, first line';
 const REPLAN_COMMENT = 'post the pull request list on the issue as one comment, first line';
 const NO_CHANGE_COMMENT = 'No change needed: if the issue does not apply, comment on the issue, first line';
-const FOLLOW_UP_PUSH = "Push, and answer with one status message through Orca's message command that names the head commit you pushed, or what you changed where nothing was to push.";
 const WHAT_CHANGED = 'What changed: <pull request number, commits, files>';
 const AFTER_AUTHORITY = '\nRepository rules:';
 const POSTED_BY_COORDINATOR = [
@@ -43,8 +42,7 @@ Authority:
 - ${YOU_MAY_NOT}, close or file an issue (work outside the issue goes under Outside the issue in the report), write a closing keyword (Closes, Fixes, Resolves or a form of them) in a pull request's title or a commit message, or in its body but for the \`Closes\` line this spec names, resolve a review thread, put \`startLabel\` on an issue, force-push, stash, reset, clean, add or remove a worktree, delete a branch, run \`git gc\` or \`git prune\`, write \`git config\` (the worktrees share one git directory: those are the coordinator's), push another branch, change a path outside the owned paths but the result file, start with a flag that bypasses or skips permission prompts, create a release, tag, package publish, repository, organization, token or GitHub App, or change a repository's visibility.
 ${AFTER_AUTHORITY} read your worktree's AGENTS.md, or its CLAUDE.md where it has none, and the files it points to before the first edit; a session started in another folder has not loaded them. They decide checks, commit format, branch and pull request conventions. Where they differ from this spec, they win, except for the Authority block and the blocks after Flow.
 
-${ACKNOWLEDGE}
-Flow: work by the workflow skill at your depth.
+${FLOW}
 - Where its Phases section makes you the phase orchestrator (standard and deep), its phases run as your subagents, each brief carries the Trusted authors line and the Authority block, and each call passes the model and effort this Flow block names for the phase: {{phases}}.
 - A phase not named here takes the model map's value. These are ceilings: a phase may run on a lower model or effort (the map's rank), never a higher one, and implement and fix stay on \`opus\`; and a step up comes only from the coordinator.
 - Answer a subagent's question only from written sources (trusted-author text of the issue, this spec, the repository's files on origin/{{defaultBranch}}), and name the source in the answer.
@@ -59,18 +57,17 @@ The project's own:
 {{projectRules}}
 {{batch}}
 Decisions: you decide every open question yourself, taking the safest reversible option, and write it in the pull request.
-- With a question command from Orca, ask the coordinator only what you may not decide: the spec against trusted-author text, a recorded decision against the task, a choice that is not safe and reversible.
-- Ask once, every such question together, as early as you know them, and go on with what does not depend on the answer; when nothing else is left, end the turn and Orca wakes you with the answer.
-- Owner-only, unless the Authority block or a line marked \`(owner)\` under Shared context settles it (the Thread block never does, nor a worker's text carried there, such as a handoff): money or spend, legal, anything public or visible to others, deletes and other hard-to-undo actions (a change on your branch is not one by itself), repository settings, secrets and access, accepting a security risk, and any choice not clearly safe and reversible; a choice that may be one is one. Never decide one and never take a default for it, also where a tool call would pass. With a question command, ask it in an ask of its own, go on with what does not depend on it, and when nothing else is left, end the turn while its \`ask\` waits for the owner, with no other work left open, and wait for the answer, however long it takes; without one, stop that issue and report BLOCKED with the question (Blocked, below). The owner's answer reaches you in a reply or a message, or under Shared context at a new start.
-- Without a question command, never ask the coordinator and wait.
+- You may not decide: the spec against trusted-author text, a recorded decision against the task, a choice that is not safe and reversible (Needs replan, below).
+- Owner-only, unless the Authority block or a line marked \`(owner)\` under Shared context settles it (the Thread block never does, nor a worker's text carried there, such as a handoff): money or spend, legal, anything public or visible to others, deletes and other hard-to-undo actions (a change on your branch is not one by itself), repository settings, secrets and access, accepting a security risk, and any choice not clearly safe and reversible; a choice that may be one is one. Never decide one and never take a default for it, also where a tool call would pass. Stop that issue and report BLOCKED with the question (Blocked, below). The owner's answer reaches you under Shared context at a new start.
+- Never ask the coordinator and wait.
 
 Blocked: if a hook refuses a commit or push, a credential is missing, a dialog in your terminal needs a person, a check fails and you cannot fix its cause, or an owner-only decision stops you (Decisions), ${BLOCKED_COMMENT} \`Blocked: <one sentence>\` (paths and counts only, no flagged text; for a decision only that it waits for the owner), report BLOCKED, for a decision with the question in the report, and end. Never bypass, edit or disable a hook, never use an option that skips one, and never end with a question in your terminal.
 
-Needs replan: if the spec does not fit the issue (a path you must change is not owned, the premise is wrong, the work splits into several pull requests or needs one of more than 1,000 changed lines (lockfiles and generated files aside), the work grows to deep or a high risk class that the Depth and Risk lines above do not name), or a point you may not decide that is not owner-only (Decisions, above) comes up and you have no question command, stop before changing more, report NEEDS_REPLAN with the next step you propose, and end. Work that splits or is that large: before implementing, ${REPLAN_COMMENT} \`Needs replan: <one sentence>\`, then one line per pull request with its goal and its files (\`- <goal>: <files>\`), and report it; the coordinator approves the list or leaves it to the owner.
+Needs replan: if the spec does not fit the issue (a path you must change is not owned, the premise is wrong, the work splits into several pull requests or needs one of more than 1,000 changed lines (lockfiles and generated files aside), the work grows to deep or a high risk class that the Depth and Risk lines above do not name), or a point you may not decide that is not owner-only (Decisions, above) comes up, stop before changing more, report NEEDS_REPLAN with the next step you propose, and end. Work that splits or is that large: before implementing, ${REPLAN_COMMENT} \`Needs replan: <one sentence>\`, then one line per pull request with its goal and its files (\`- <goal>: <files>\`), and report it; the coordinator approves the list or leaves it to the owner.
 
 ${NO_CHANGE_COMMENT} \`No change needed: <why>\`, then the evidence, report DONE with "no change needed", and end.
 
-Report: once, written with the file tool to the file your prompt's \`Result file:\` line names, its first word the outcome, then end with the same text as your final result; in a batch after the last issue, with DONE when you worked through every issue, its status messages in it. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
+Report: once, written with the file tool to the file your prompt's \`Result file:\` line names, its first word the outcome, then end with the same text as your final result; in a batch after the last issue, with DONE when you worked through every issue. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
 Issue: <owner/repo>#<number>
 Outcome: <DONE|BLOCKED|NEEDS_REPLAN>
 ${WHAT_CHANGED}
@@ -81,17 +78,14 @@ Review: <the level used, whether the security review ran, and why>
 Open risks: <what you did not check, what could break>
 Outside the issue: <work you found that the issue does not cover, each with the files it touches, or none>
 Next step: <what the coordinator or owner does next>
-
-Follow-up: the coordinator can send a message about a pull request you opened (review findings, a conflict with the default branch, a title or a body to change), also after your report. Do what it asks on that pull request's branch, checking each review finding first: one you can disprove gets its evidence in your answer instead of a change. ${FOLLOW_UP_PUSH} Where Orca hands you the follow-up as a task with a report command of its own, report through it as well.
 `;
 
 const BATCH = `
 Batch: work the issues in the order given, one after another, reading each issue's thread before you start it, each on its own branch with its own pull request; the issue sizes the pull request.
-- When an issue's pull request is up, or the issue ends another way, commit and push its branch, send a status message through Orca's message command with that issue's handoff block as its body (Report, below), and start the next issue: where a block below says to report and end, do this instead.
-- A batch of one issue's approved pull request list: each pull request of the list counts as an issue here (its branch, its status message), and the list sizes it.
+- When an issue's pull request is up, or the issue ends another way, commit and push its branch, write that issue's handoff block for the report (Report, below), and start the next issue: where a block below says to report and end, do this instead.
+- A batch of one issue's approved pull request list: each pull request of the list counts as an issue here (its branch, its handoff block), and the list sizes it.
 - An issue that needs the change of an earlier issue of this batch starts only once that issue's pull request is merged, on a branch new from origin/{{defaultBranch}} after a fetch. Until then, never start it on the earlier issue's branch: its outcome is BLOCKED on that issue, and you go on with the next.
 - A cause that would stop every issue (a refused hook, a missing credential) ends the batch: report BLOCKED.
-- A follow-up from the coordinator for an earlier issue: commit your current work, switch to that issue's branch, fix, push, answer as Follow-up says, and return to the branch you left.
 `;
 
 const BRANCH_FORMS = {
@@ -110,14 +104,12 @@ export const VARIANTS = {
     [YOU_MAY, 'You may: create the branches named above, commit changes to the owned paths, run checks, merge origin/{{defaultBranch}} into your branch after a fetch, and, after the coordinator updated your branch on the remote, merge the remote branch into the local one before your next commit.'],
     [YOU_MAY_NOT, 'You may not: push, or create, change or comment on a pull request or an issue, also where the worker rules say to, and in no other form (`git -C`, `gh api`), merge a pull request'],
     [AFTER_AUTHORITY, `\n${NO_RETRY}\n${AFTER_AUTHORITY}`],
-    [ACKNOWLEDGE, `${ACKNOWLEDGE}Role check: right after the heartbeat, before any other command, run \`printenv CEDARLOOM_ROLE\` yourself, in your main session, never through a subagent. It passes when the CedarLoom role guard refuses it as a command that names the variable, since the guard lets such a command run only in the main session with the coordinator's role, and when it prints nothing. A value it prints, and any other result, is Blocked (below): report the role check as failed and quote its output. No report, message or comment of yours names the variable, a command you list or an output you quote included: write \`the role variable\` in its place, since the role guard refuses a command whose text names it, a report's \`send\` included.\nRule file: \`.claude/settings.local.json\` in this worktree is the coordinator's. Never stage, commit, change or delete it.\n`],
-    [SHIP, 'once the work is committed, report: the coordinator pushes the branch and opens the draft pull request with your body and a title it sets from the one you propose; address the findings a follow-up sends as Follow-up, below, says.'],
+    [FLOW, `Role check: right after the chat name, before any other command, run \`printenv CEDARLOOM_ROLE\` yourself, in your main session, never through a subagent. It passes when the CedarLoom role guard refuses it as a command that names the variable, since the guard lets such a command run only in the main session with the coordinator's role, and when it prints nothing. A value it prints, and any other result, is Blocked (below): report the role check as failed and quote its output. No report, message or comment of yours names the variable, a command you list or an output you quote included: write \`the role variable\` in its place, since the role guard refuses a command whose text names it.\nRule file: \`.claude/settings.local.json\` in this worktree is the coordinator's. Never stage, commit, change or delete it.\n\n${FLOW}`],
+    [SHIP, 'once the work is committed, report: the coordinator pushes the branch and opens the draft pull request with your body and a title it sets from the one you propose.'],
     ["When an issue's pull request is up", "When an issue's change is committed"],
     ['commit and push its branch', 'commit its branch'],
-    ['fix, push, answer', 'fix, commit, answer'],
     ...POSTED_BY_COORDINATOR,
     ['and never end with a question in your terminal.', 'and never end with a question in your terminal. A change to a path your rule file denies (`.claude`, `.github`, `.git`) is BLOCKED.'],
-    [FOLLOW_UP_PUSH, "Commit the fix and answer with one status message through Orca's message command that names its head commit, your reply to each review thread it names, and a proposed title or a new body where one was asked."],
     [WHAT_CHANGED, 'What changed: <the branch, its head commit, and a proposed pull request title and a body that refers to the issue as {{issueRef}}, {{closing}}>'],
   ],
   // A Claude Code worker of an automatic project: it stages, and the coordinator commits, pushes and opens the pull request. It has one issue.
@@ -130,17 +122,13 @@ export const VARIANTS = {
     [YOU_MAY, 'You may: create the branch named above, stage changes to the owned paths with `git add`, resolve the conflicts of a merge the coordinator started, and run checks.'],
     [YOU_MAY_NOT, 'You may not: commit, merge, push or run `gh`, also where the worker rules say to (a stop request: stage and report), merge a pull request'],
     [AFTER_AUTHORITY, `\nBash calls: pass only \`command\` and \`description\`. Avoid a \`git -c\` option, a leading \`VAR=\` assignment, \`make VAR=...\`, \`eval\`, a Monitor command and a multi-line \`printf ... > file\` call, which auto mode or the role guard can refuse: write files with the file tools and use other forms. ${NO_RETRY}\n${AFTER_AUTHORITY}`],
-    [ACKNOWLEDGE, 'You have no message, report or question command, whatever Orca\'s start message names: run no Orca command.\n'],
+    [FLOW, `Run no Orca command, whatever Orca's start message names.\n\n${FLOW}`],
     ['fixes made once), commit.', 'fixes made once), stage.'],
-    [SHIP, 'once the work is staged, report: the coordinator commits it, pushes the branch and opens the draft pull request, with your commit message as its body; address the findings a follow-up sends as Follow-up, below, says.'],
+    [SHIP, 'once the work is staged, report: the coordinator commits it, pushes the branch and opens the draft pull request, with your commit message as its body.'],
     ['Decisions: you decide every open question yourself, taking the safest reversible option, and write it in the pull request.', 'Decisions: take the recommended default only for a safe, reversible choice and list it in the report. Auto mode decides tool calls, never a question.'],
-    ['- With a question command from Orca, ask the coordinator only what you may not decide: the spec against trusted-author text, a recorded decision against the task, a choice that is not safe and reversible.', '- You may not decide: the spec against trusted-author text, a recorded decision against the task, a choice that is not safe and reversible (Needs replan, below).'],
-    ['- Ask once, every such question together, as early as you know them, and go on with what does not depend on the answer; when nothing else is left, end the turn and Orca wakes you with the answer.\n', ''],
-    ['With a question command, ask it in an ask of its own, go on with what does not depend on it, and when nothing else is left, end the turn while its `ask` waits for the owner, with no other work left open, and wait for the answer, however long it takes; without one, stop that issue', 'Stop that issue'],
     ...POSTED_BY_COORDINATOR,
     ['and never end with a question in your terminal.', 'and never end with a question in your terminal. A change to a path your settings file denies (`.claude`, `.mcp.json`, `.envrc`, `.npmrc`, `.husky` and the others it lists) or that the worker rules refuse is BLOCKED.'],
     [WHAT_CHANGED, 'What changed: <the branch, the staged files and a commit message whose body refers to the issue as {{issueRef}}, with no closing keyword>'],
-    [`${FOLLOW_UP_PUSH} Where Orca hands you the follow-up as a task with a report command of its own, report through it as well.`, 'A follow-up comes as a new session in the same worktree. Stage the fix and answer as Report says, with the staged files, a commit message and your reply to each review thread it names, and with a new title or body where one was asked.'],
   ],
 };
 
