@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { reviewThreads, thread } from '../skills/coordinate/thread.mjs';
+import { reviewThreads, runFolder, thread } from '../skills/coordinate/thread.mjs';
 
 const POLICY = { startLabel: 'agent-ready', trustedAuthors: ['helper[bot]'] };
 const by = (login, author_association, body, id) => ({ user: { login }, author_association, body, created_at: `2026-01-0${id}T00:00:00Z`, html_url: `https://github.com/owner/project/issues/7#issuecomment-${id}` });
@@ -128,6 +128,23 @@ test('thread: the command line writes only into the run folder, never through ..
   assert.ok(!existsSync(join(dir, 'out.md')) && !existsSync(join(dir, 'elsewhere/out.md')));
   // A file in the run folder passes the check: what fails next is the policy read of a folder that is no project.
   assert.equal(run('.cedarloom/runs/r1/thread-owner.project-7.md').status, 1);
+});
+
+test('runFolder: accepts a folder in .cedarloom/runs of the working directory and refuses a link, a path outside it and a missing folder', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cl-run-folder-')));
+  const runs = join(home, '.cedarloom', 'runs');
+  mkdirSync(join(runs, 'real'), { recursive: true });
+  symlinkSync(join(runs, 'real'), join(runs, 'link'), 'dir');
+  mkdirSync(join(home, 'outside'));
+  const before = process.cwd();
+  process.chdir(home);
+  try {
+    assert.equal(runFolder('.cedarloom/runs/real'), join(runs, 'real'));
+    assert.equal(runFolder(join(runs, 'real')), join(runs, 'real'));
+    for (const folder of ['.cedarloom/runs/link', '.cedarloom/runs/link/', 'outside', '.cedarloom/runs/../../outside', '.cedarloom/runs/missing']) assert.equal(runFolder(folder), null, folder);
+  } finally {
+    process.chdir(before);
+  }
 });
 
 test('thread: the command line reads the issue from the project\'s repository', () => {

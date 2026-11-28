@@ -147,7 +147,6 @@ export function effective(file, version = pluginVersion()) {
       closeIssue: doc.closeIssue ?? false,
       deleteMergedBranch: doc.deleteMergedBranch ?? false,
       issuesPerWorker: doc.issuesPerWorker ?? 1,
-      keepRunning: doc.keepRunning ?? false,
       mode: doc.mode ?? 'supervised',
       riskyPaths: doc.riskyPaths ?? [],
       review: { depth: review.depth ?? 'high', sensitiveDepth: review.sensitiveDepth ?? 'high', sensitivePaths: review.sensitivePaths ?? [] },

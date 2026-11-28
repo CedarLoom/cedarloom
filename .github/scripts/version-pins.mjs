@@ -13,7 +13,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const SKIP = /^plugins\/|package-lock\.json$/;
 
 // The Orca files of the coordinate skill: they name the versions they were checked with once, in orca.md's pin lines; an open check is an issue, not a note.
-export const ORCA_FILES = /^plugins\/cl-orchestration\/skills\/coordinate\/(orca[^/]*|automatic-start|recurring-runs|bot-catch-up)\.md$/;
+export const ORCA_FILES = /^plugins\/cl-orchestration\/skills\/coordinate\/(orca[^/]*|automatic-start|bot-catch-up)\.md$/;
 
 // The 1-based numbers of the lines that cite a version or mark a claim unverified or observed. With pinned (orca.md), the pin lines
 // in the head of the file (the title, blank lines and pin lines before any other line) are exempt; a pin line anywhere else counts.

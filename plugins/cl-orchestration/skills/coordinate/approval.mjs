@@ -3,7 +3,6 @@
 // Usage: node approval.mjs file <file> <project>, the file in the run folder: checks it as above and files it as the next question of the local queue, .cedarloom/questions/<project>-<n>.md, printing { file }.
 // Usage: node approval.mjs apply <owner/name> <number> [--start-label <label>]. Reads the issue with gh and its owner's answer as the answer mode does; on an answer takes cl:needs-human and cl:deferred off, and the start label (the policy's startLabel, default cl:ready-for-agent) too when the body holds an Approval table or an Issue line, else puts the start label on, then prints { option, text, at, labels } and exits 0; exit 1 while there is none, exit 2 with one line on an error.
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
-// Usage: node approval.mjs digests: makes the digest folder .cedarloom/digests/ (digest.md) and keeps it out of git as the queue is, printing { folder }, or exit 2 with one line.
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -125,7 +124,7 @@ const ASKING = ['cl:needs-human', 'cl:deferred'];
 const START = 'cl:ready-for-agent';
 
 // The start label from a command line, refused where cedarloom.json would refuse it as startLabel; flag names the option in the error.
-export function startLabel(label = START, flag = '--start-label') {
+function startLabel(label = START, flag = '--start-label') {
   const [error] = validate({ startLabel: label });
   if (error) throw new Error(`${flag} ${error.message}`);
   return label;
@@ -133,7 +132,7 @@ export function startLabel(label = START, flag = '--start-label') {
 
 // gh refuses to remove a label the repository lacks, so only the issue's own go; an approval (an Approval table) or a question with an Issue line gets no start label and loses one it has, as its work lives in the issue or pull request it names.
 // start is the project's startLabel: another label would mark work its coordinator never picks.
-export function settle(repo, issue, exec, start = START) {
+function settle(repo, issue, exec, start = START) {
   const labels = issue.labels.map((label) => String(label.name));
   const approval = tables(issue.body.replace(COMMENT, ''), 'Approval').length > 0 || namedIssues(issue.body).length > 0;
   // Without cl:needs-human, an approval that kept the start label would read as work to start (precheck.mjs pickable).
@@ -150,9 +149,8 @@ export function apply(repo, number, exec, start = START) {
   return found && { ...found, labels: settle(repo, issue, exec, start) };
 }
 
-// The local question queue (approvals.md) and the digest folder (digest.md): a folder that is a link is refused, as the run folder is.
+// The local question queue (approvals.md): a folder that is a link is refused, as the run folder is.
 const QUEUE = join('.cedarloom', 'questions');
-const DIGESTS = join('.cedarloom', 'digests');
 function ownDir(folder, create) {
   const root = realpathSync('.');
   const dir = join(root, folder);
@@ -186,7 +184,7 @@ function trackedFiles() {
 // Adds an existing folder of the working directory to info/exclude unless git ignores it already.
 function keepOut(folder, run) {
   try {
-    // --no-index: a folder holding a tracked file (a committed digest) reads as not ignored otherwise.
+    // --no-index: a folder holding a tracked file reads as not ignored otherwise.
     run('git', ['check-ignore', '-q', '--no-index', folder]);
   } catch (e) {
     // 1: not ignored; 128 outside a repository: nothing to keep out.
@@ -200,13 +198,6 @@ function keepOut(folder, run) {
       appendFileSync(exclude, `\n/${prefix.replace(/[\\[*?]/g, '\\$&')}${folder.replaceAll(sep, '/')}/\n`);
     } else if (e.status !== 128 || inRepository()) throw e;
   }
-}
-
-// Makes the digest folder, kept out of git before the first digest is written.
-export function digestFolder(run) {
-  ownDir(DIGESTS, true);
-  keepOut(DIGESTS, run);
-  return DIGESTS.replaceAll(sep, '/');
 }
 
 // Files the approval text as the next question <project>-<n>.md of the queue, never over an existing file, and keeps the queue out of git.
@@ -286,12 +277,12 @@ if (isMain(import.meta.url)) {
   process.exitCode = 1;
   // "answer" is the mode even without a file, so that the usage error exits 2 and never reads as "no answer yet".
   const argv = process.argv.slice(2);
-  const mode = ['answer', 'apply', 'digests', 'file', 'queue'].includes(argv[0]) ? argv.shift() : 'check';
+  const mode = ['answer', 'apply', 'file', 'queue'].includes(argv[0]) ? argv.shift() : 'check';
   try {
     // Only apply takes an option: the other modes read each argument as a path or a name.
     const { values, positionals: args } = mode === 'apply' ? parseArgs({ args: argv, options: { 'start-label': { type: 'string' } }, allowPositionals: true }) : { values: {}, positionals: argv };
     const [file, project] = args;
-    if (args.length !== { check: 1, answer: 1, apply: 2, file: 2, queue: 0, digests: 0 }[mode]) throw new Error('usage: node approval.mjs [answer] <file>, node approval.mjs apply <owner/name> <number> [--start-label <label>], node approval.mjs file <file> <project>, node approval.mjs queue, or node approval.mjs digests');
+    if (args.length !== { check: 1, answer: 1, apply: 2, file: 2, queue: 0 }[mode]) throw new Error('usage: node approval.mjs [answer] <file>, node approval.mjs apply <owner/name> <number> [--start-label <label>], node approval.mjs file <file> <project>, or node approval.mjs queue');
     const start = startLabel(values['start-label']);
     if (mode === 'apply' && !(REPO.test(file) && /^[1-9]\d*$/.test(project))) throw new Error(`no repository as owner/name and issue number: ${args.join(' ')}`);
     const reads = ['check', 'answer', 'file'].includes(mode);
@@ -307,7 +298,7 @@ if (isMain(import.meta.url)) {
     let writes = writers(repo, (cmd, args) => sh('.', cmd, args));
     if (!repo) writes = () => { throw new Error('the file holds no issue url: it must be what gh issue view --json labels,comments,author,body,url printed'); };
     else if (host.toLowerCase() !== gh) writes = () => { throw new Error(`the issue is on ${host}, and gh asks ${gh}: set GH_HOST for an approval on another host`); };
-    const found = mode === 'answer' ? answer(issue, writes) : mode === 'apply' ? apply(file, project, (cmd, cmdArgs) => sh('.', cmd, cmdArgs), start) : mode === 'queue' ? readQueue() : mode === 'digests' ? { folder: digestFolder((cmd, cmdArgs) => sh('.', cmd, cmdArgs)) } : null;
+    const found = mode === 'answer' ? answer(issue, writes) : mode === 'apply' ? apply(file, project, (cmd, cmdArgs) => sh('.', cmd, cmdArgs), start) : mode === 'queue' ? readQueue() : null;
     if (found) console.log(json(found));
     const lacks = mode === 'check' || mode === 'file' ? missing(text) : [];
     if (mode === 'file' && !lacks.length) console.log(json({ file: fileQuestion(text, project, (cmd, cmdArgs) => sh('.', cmd, cmdArgs)) }));

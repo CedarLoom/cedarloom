@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -348,48 +348,6 @@ test('approval: a tracked question file under a name the file system folds into 
     { file: 'project-3.md', error: tracked },
     { file: 'project-4.md', error: tracked },
   ]);
-});
-
-test('approval: the digest folder is kept out of git with one exclude line, also on a second write', () => {
-  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
-  const repo = mkdtempSync(join(tmpdir(), 'cl-approval-'));
-  gitInit(repo);
-  const dir = join(repo, 'work');
-  mkdirSync(dir);
-  for (let i = 0; i < 2; i++) {
-    const r = spawnSync(process.execPath, [script, 'digests'], { cwd: dir, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), { folder: '.cedarloom/digests' });
-  }
-  const lines = readFileSync(join(repo, '.git/info/exclude'), 'utf8').split('\n').filter((line) => line.includes('digests'));
-  assert.deepEqual(lines, ['/work/.cedarloom/digests/']);
-  assert.equal(spawnSync('git', ['check-ignore', '-q', '.cedarloom/digests/2026-11-21.md'], { cwd: dir }).status, 0);
-});
-
-test('approval: a tracked digest adds no second exclude line', () => {
-  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
-  const repo = mkdtempSync(join(tmpdir(), 'cl-approval-'));
-  gitInit(repo);
-  const digests = () => spawnSync(process.execPath, [script, 'digests'], { cwd: repo, encoding: 'utf8' });
-  assert.equal(digests().status, 0);
-  writeFileSync(join(repo, '.cedarloom/digests/2026-11-21.md'), '2026-11-21\n');
-  // A digest the owner asked to commit is added with --force (digest.md step 5).
-  execFileSync('git', ['add', '--force', '--', '.cedarloom/digests/2026-11-21.md'], { cwd: repo });
-  const r = digests();
-  assert.equal(r.status, 0, r.stderr);
-  const lines = readFileSync(join(repo, '.git/info/exclude'), 'utf8').split('\n').filter((line) => line.includes('digests'));
-  assert.deepEqual(lines, ['/.cedarloom/digests/']);
-});
-
-test('approval: a fatal git error in a repository leaves the digest folder unconfirmed', () => {
-  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
-  const repo = mkdtempSync(join(tmpdir(), 'cl-approval-'));
-  gitInit(repo);
-  // git exits 128 on a config it cannot parse, as it does outside a repository.
-  appendFileSync(join(repo, '.git/config'), '[core\n');
-  const r = spawnSync(process.execPath, [script, 'digests'], { cwd: repo, encoding: 'utf8' });
-  assert.equal(r.status, 2);
-  assert.equal(r.stdout, '');
 });
 
 test('approval: the local queue refuses links, existing files and planted answers, and reports a file it cannot read', () => {

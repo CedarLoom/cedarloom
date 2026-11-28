@@ -34,7 +34,7 @@ The coordinator of `/cl-orchestration:coordinate` files an owner question, in th
 | `cl:needs-human` | a question or approval waits for the owner |
 | `cl:in-progress` | a worker holds the issue, so it never starts twice; after a worker ended without a pull request (a host restart) it stays until you remove it: `gh issue edit <number> -R <owner/repo> --remove-label cl:in-progress` |
 | `cl:deferred` | parked by the owner: it does not start and the question queue skips it |
-| `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; in a private repository the coordinator files it (at the run's close, daily, and in a `keepRunning` run when a project goes idle), elsewhere it lists it in the run report; you choose whether it starts |
+| `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; in a private repository the coordinator files it (at the run's close and daily), elsewhere it lists it in the run report; you choose whether it starts |
 | `cl:triage` | filed through the issue template; read it before adding another label |
 
 Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists the labels the repository lacks and creates the ones you approve.
