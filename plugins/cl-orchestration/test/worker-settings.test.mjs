@@ -214,6 +214,22 @@ test('worker-settings: lists the result file in the shared .git\'s exclude, and 
   assert.equal(checked.status, 0, checked.stderr);
 });
 
+test('worker-settings --exclude: lists only the result file in the shared .git\'s exclude and writes no settings file', () => {
+  const base = worktree('wt', (b) => `gitdir: ${b}/main/.git/worktrees/wt\n`);
+  const args = ['--exclude', join(base, 'wt'), join(base, 'main')];
+  const exclude = join(base, 'main/.git/info/exclude');
+  mkdirSync(join(base, 'main/.git/info'));
+  writeFileSync(exclude, '*.log');
+  const first = run(args, base);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(run(args, base).status, 0);
+  assert.equal(readFileSync(exclude, 'utf8'), '*.log\n/.cedarloom-result.md\n');
+  assert.deepEqual(readdirSync(join(base, 'wt')), ['.git']);
+  const checked = run(['--check', ...args], base);
+  assert.equal(checked.status, 1);
+  assert.match(checked.stderr, /usage: node worker-settings\.mjs --exclude <worktree path> <project path>/);
+});
+
 test('worker-settings: writes no settings file when the shared .git cannot take the exclude line', () => {
   const base = worktree('wt', (b) => `gitdir: ${b}/main/.git/worktrees/wt\n`);
   writeFileSync(join(base, 'main/.git/info'), '');

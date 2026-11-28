@@ -1,4 +1,4 @@
-// Usage: node worker-settings.mjs <worktree path> <project path> <settings file>, the paths absolute. Writes an automatic worker's settings file: automatic-settings.json with //W/ as the worktree and //C/ as the real path of <project path>/.git, plus the rules of worker-rules.json that the template's deny list does not already match. With --supervised <worktree path> <project path> instead, it writes only the rules of worker-rules.json and disableBypassPermissionsMode set to disable as <worktree path>/.claude/settings.local.json of a linked worktree of that project, never over a file with other content. Either lists the worker's result file, /.cedarloom-result.md, and supervised also that rule file, in the shared .git's info/exclude. With --check first, it writes nothing and exits 0 only when the file's text is exactly what it would write now and the exclude lines are there. Any other input prints the error, exits 1 and writes nothing.
+// Usage: node worker-settings.mjs <worktree path> <project path> <settings file>, the paths absolute. Writes an automatic worker's settings file: automatic-settings.json with //W/ as the worktree and //C/ as the real path of <project path>/.git, plus the rules of worker-rules.json that the template's deny list does not already match. With --supervised <worktree path> <project path> instead, it writes only the rules of worker-rules.json and disableBypassPermissionsMode set to disable as <worktree path>/.claude/settings.local.json of a linked worktree of that project, never over a file with other content. Either lists the worker's result file, /.cedarloom-result.md, and supervised also that rule file, in the shared .git's info/exclude. With --exclude <worktree path> <project path> instead, it writes only that result file line, for a worker with no settings file (Codex). With --check first, it writes nothing and exits 0 only when the file's text is exactly what it would write now and the exclude lines are there. Any other input prints the error, exits 1 and writes nothing.
 import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { escaped, isMain } from './policy.mjs';
@@ -109,12 +109,19 @@ if (isMain(import.meta.url)) {
     if (check) args.shift();
     const supervised = args[0] === '--supervised';
     if (supervised) args.shift();
+    const excludeOnly = !supervised && args[0] === '--exclude';
+    if (excludeOnly) args.shift();
     const read = (name) => JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
     const rules = read('worker-rules.json');
     let file;
     let settings;
     let commonDir;
-    if (supervised) {
+    if (excludeOnly) {
+      const [worktree, project, ...rest] = args;
+      if (check || !project || rest.length) throw new Error('usage: node worker-settings.mjs --exclude <worktree path> <project path>');
+      for (const path of [worktree, project]) if (!isAbsolute(path)) throw new Error(`${escaped(path)} is not an absolute path`);
+      commonDir = gitCommonDir(worktree, project);
+    } else if (supervised) {
       const [worktree, project, ...rest] = args;
       if (!project || rest.length) throw new Error('usage: node worker-settings.mjs [--check] --supervised <worktree path> <project path>');
       for (const path of [worktree, project]) if (!isAbsolute(path)) throw new Error(`${escaped(path)} is not an absolute path`);
@@ -165,7 +172,7 @@ if (isMain(import.meta.url)) {
         const before = readFileSync(fd, 'utf8');
         const missing = unlisted(before, lines);
         if (missing.length) appendFileSync(fd, `${before && !before.endsWith('\n') ? '\n' : ''}${missing.map((line) => `${line}\n`).join('')}`);
-        if (current === undefined) {
+        if (!excludeOnly && current === undefined) {
           mkdirSync(dirname(file), { recursive: true });
           // wx: no write through a dangling link in the worktree; the automatic file lies in the run folder.
           writeFileSync(file, text, { flag: supervised ? 'wx' : 'w' });

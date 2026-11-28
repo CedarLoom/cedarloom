@@ -15,7 +15,7 @@ The acknowledgement is the worker's first heartbeat; an automatic worker sends n
 ORCA orchestration worker-start --task <task id> --retry-of <dispatch id> --worktree path:<worktree path> --terminal <new terminal> --keep-open --json
 ```
 
-A Codex retry takes `--agent codex` and its `--model` and `--effort` in place of `--terminal`. A `stop_unknown`, a refused retry and a miss after the item's one retry go to the owner.
+A Codex retry takes `--agent codex` and its `--model` and `--effort` in place of `--terminal`, after the `worker-settings.mjs --exclude` line of [Start the run](orca.md#start-the-run). A `stop_unknown`, a refused retry and a miss after the item's one retry go to the owner.
 
 ## Stops
 
