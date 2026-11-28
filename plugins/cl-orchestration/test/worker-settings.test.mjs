@@ -79,15 +79,15 @@ test('worker-settings --supervised: writes the worker rules without a host path 
   assert.ok(permissions.deny.includes('Bash(git push *)') && permissions.deny.includes('Bash(gh pr create *)') && permissions.deny.includes('Bash(gh pr comment *)'));
   assert.deepEqual(permissions.deny.slice(-5), ['Edit(/.claude/**)', 'Edit(/.github/**)', 'Edit(//**/.git)', 'Edit(//**/.git/**)', 'WebFetch']);
   assert.equal(run(args, base).status, 0);
-  assert.equal(readFileSync(exclude, 'utf8'), '*.log\n/.claude/settings.local.json\n');
+  assert.equal(readFileSync(exclude, 'utf8'), '*.log\n/.claude/settings.local.json\n/.cedarloom-result.md\n');
   const checked = run(['--check', ...args], base);
   assert.equal(checked.status, 0, checked.stderr);
   writeFileSync(exclude, '');
   const unexcluded = run(['--check', ...args], base);
   assert.equal(unexcluded.status, 1);
-  assert.match(unexcluded.stderr, /does not list \/\.claude\/settings\.local\.json/);
+  assert.match(unexcluded.stderr, /does not list \/\.claude\/settings\.local\.json and \/\.cedarloom-result\.md/);
   assert.equal(run(args, base).status, 0);
-  assert.equal(readFileSync(exclude, 'utf8'), '/.claude/settings.local.json\n');
+  assert.equal(readFileSync(exclude, 'utf8'), '/.claude/settings.local.json\n/.cedarloom-result.md\n');
   // The last one is the deny list without disableBypassPermissionsMode.
   for (const content of ['{"permissions":{}}\n', '', `${JSON.stringify({ permissions: { deny: permissions.deny } }, null, 2)}\n`]) {
     writeFileSync(file, content);
@@ -194,6 +194,50 @@ test('worker-settings --supervised: reads the exclude file through no link and r
       assert.match(stderr, error, `${link.name} ${extra}`);
     }
   }
+});
+
+test('worker-settings: lists the result file in the shared .git\'s exclude, and --check fails without it', () => {
+  const base = worktree('wt', (b) => `gitdir: ${b}/main/.git/worktrees/wt\n`);
+  const file = join(base, 'run/settings/1-x.json');
+  const args = [join(base, 'wt'), join(base, 'main'), file];
+  const exclude = join(base, 'main/.git/info/exclude');
+  assert.equal(run(args, base).status, 0);
+  assert.equal(run(args, base).status, 0);
+  assert.equal(readFileSync(exclude, 'utf8'), '/.cedarloom-result.md\n');
+  writeFileSync(exclude, '*.log');
+  const unexcluded = run(['--check', ...args], base);
+  assert.equal(unexcluded.status, 1);
+  assert.match(unexcluded.stderr, /does not list \/\.cedarloom-result\.md: git add would stage it/);
+  assert.equal(run(args, base).status, 0);
+  assert.equal(readFileSync(exclude, 'utf8'), '*.log\n/.cedarloom-result.md\n');
+  const checked = run(['--check', ...args], base);
+  assert.equal(checked.status, 0, checked.stderr);
+});
+
+test('worker-settings --exclude: lists only the result file in the shared .git\'s exclude and writes no settings file', () => {
+  const base = worktree('wt', (b) => `gitdir: ${b}/main/.git/worktrees/wt\n`);
+  const args = ['--exclude', join(base, 'wt'), join(base, 'main')];
+  const exclude = join(base, 'main/.git/info/exclude');
+  mkdirSync(join(base, 'main/.git/info'));
+  writeFileSync(exclude, '*.log');
+  const first = run(args, base);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(run(args, base).status, 0);
+  assert.equal(readFileSync(exclude, 'utf8'), '*.log\n/.cedarloom-result.md\n');
+  assert.deepEqual(readdirSync(join(base, 'wt')), ['.git']);
+  const checked = run(['--check', ...args], base);
+  assert.equal(checked.status, 1);
+  assert.match(checked.stderr, /usage: node worker-settings\.mjs --exclude <worktree path> <project path>/);
+});
+
+test('worker-settings: writes no settings file when the shared .git cannot take the exclude line', () => {
+  const base = worktree('wt', (b) => `gitdir: ${b}/main/.git/worktrees/wt\n`);
+  writeFileSync(join(base, 'main/.git/info'), '');
+  const file = join(base, 'run/settings/1-x.json');
+  const { status, stderr } = run([join(base, 'wt'), join(base, 'main'), file], base);
+  assert.equal(status, 1);
+  assert.match(stderr, /ENOTDIR/);
+  assert.equal(existsSync(file), false);
 });
 
 test('worker-settings: refuses a rule file with a key besides deny or a rule that is no string', () => {
