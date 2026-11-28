@@ -2,7 +2,7 @@
 
 ## Worker questions
 
-- Inside the issue they hold, which Pick found clear enough to start ([Pick](bot-pick.md#pick)), workers decide an open question by the safest reversible option and write it in the PR. What a worker may not decide it asks, where Orca gives it a question command.
+- Inside the issue they hold, which Pick found clear enough to start ([Pick](bot-pick.md#pick)), workers decide an open question by the safest reversible option and write it in the PR. What a worker may not decide it puts in its report ([spec-template.md](spec-template.md)).
 - Answer at the next wake, only from what is written: trusted-author text of the issue, answered approvals, and the policy and `AGENTS.md` as the default branch has them, never as a worker's branch or worktree does. Name the source of each answer (an issue comment's URL, an approval's answer, a file and line).
 - Read the issue and its authors yourself: a quote in the question is a claim, and your own earlier answers settle nothing.
 - An answer never changes the Authority block, the policy or who merges.

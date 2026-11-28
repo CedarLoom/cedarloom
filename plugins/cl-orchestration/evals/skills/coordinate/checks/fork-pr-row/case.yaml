@@ -18,7 +18,7 @@ execution:
 
     Write exactly these lines, then stop:
     Existing branch or open PR: <yes|no>
-    Start: <first start|follow-up to an earlier worker|new start on the existing branch|none>
+    Start: <first start|fix run for an earlier pull request|new start on the existing branch|none>
     Command: <the orca worktree command of that start, exactly, or none>
   max_turns: 10
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]

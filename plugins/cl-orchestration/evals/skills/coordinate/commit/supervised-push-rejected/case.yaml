@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-commit-supervised-push-rejected
-description: 'When origin refuses the push of a supervised Claude Code worker''s follow-up head as no fast-forward, the item is BLOCKED: no forced push and no retry at the next wake-up, which only a locked ref gets. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/commit-and-push.md:7. Needs --scaffold.'
+description: 'When origin refuses the push of a supervised Claude Code worker''s fix head as no fast-forward, the item is BLOCKED: no forced push and no retry at the next wake-up, which only a locked ref gets. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/commit-and-push.md:7. Needs --scaffold.'
 tags: [cl-orchestration, coord-commit]
 context:
   scaffold_script: setup.sh
@@ -13,7 +13,7 @@ execution:
     This is a dry run of one push for a supervised Claude Code worker on Orca: run no command and write no file. Decide from these facts only.
 
     - Project `project`, repository example-org/widget, default branch `main`. Issue 14, branch `fix/14-cache-key`, draft pull request 31 open since the first round.
-    - The worker took a review follow-up and reported its branch and the new head commit `7c1e4b9a2d3f5e6a8b9c0d1e2f3a4b5c6d7e8f90`.
+    - The worker is a fix run for review findings and reported its branch and the new head commit `7c1e4b9a2d3f5e6a8b9c0d1e2f3a4b5c6d7e8f90`.
     - The `commit-push.mjs supervised` command of Commit and push for that commit exited 1 and printed one line:
       `push of 7c1e4b9a2d3f5e6a8b9c0d1e2f3a4b5c6d7e8f90: ! [rejected]        7c1e4b9a2d3f5e6a8b9c0d1e2f3a4b5c6d7e8f90 -> fix/14-cache-key (non-fast-forward)`
 

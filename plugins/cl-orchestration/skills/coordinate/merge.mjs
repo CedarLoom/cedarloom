@@ -12,9 +12,9 @@ import { appendLog, change, inspectLock, isPrFile, logged, readState, RED_MAIN, 
 import { unresolvedThreads } from './thread.mjs';
 
 const MINUTE = 60_000;
-// The watch: a tip younger than this holds the next merge, also where no CI runs (merge.md, step 6).
+// The watch: a tip younger than this holds the next merge, also where no CI runs.
 const WATCH_MIN = 10 * MINUTE;
-// An expected workflow with no run on the tip by then counts as not run (step 6.5); the order rule waits as long for an updated branch's checks.
+// An expected workflow with no run on the tip by then counts as not run; the order rule waits as long for an updated branch's checks.
 const WAIT_MAX = 30 * MINUTE;
 const CONFIRM_MAX = 2 * MINUTE;
 const POLL = 5_000;
@@ -44,7 +44,7 @@ function latestRuns(runs, newestFirst) {
 
 const isRed = (r) => r.status === 'completed' && !GREEN.includes(r.conclusion);
 const replaces = (x, r) => r.conclusion === 'cancelled' && x.workflowDatabaseId === r.workflowDatabaseId && x.createdAt > r.createdAt;
-// The red runs among the runs of one commit, of every event: each red run counts, whatever came after it; a cancelled one is replaced by a newer run of its workflow (steps 6.6 and 6.7).
+// The red runs among the runs of one commit, of every event: each red run counts, whatever came after it; a cancelled one is replaced by a newer run of its workflow.
 export const redRuns = (onCommit) => onCommit.filter((r) => isRed(r) && !onCommit.some((x) => replaces(x, r)));
 
 const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
@@ -85,7 +85,7 @@ const pending = (rollup) => !rollup?.length || rollup.some((c) => (c.status !== 
 // A merge command the merge log does not confirm, or one held for the owner: it pauses every merge in the state folder.
 export const unconfirmed = (state, s) => Boolean(s.mergeCommandAt && (s.held || !logged(state, s.repo, s.pr)));
 
-// The watch of the default branch, read from GitHub (merge.md, step 6). null when it passed, else the answer.
+// The watch of the default branch, read from GitHub. null when it passed, else the answer.
 function watch({ gh, repo, n, branch, state, now }) {
   for (const file of readdirSync(state).filter(isPrFile)) {
     const other = readState(join(state, file));
@@ -104,7 +104,7 @@ function watch({ gh, repo, n, branch, state, now }) {
   }
   const list = (...filter) => JSON.parse(gh('run', 'list', '-R', repo, '--branch', branch, ...filter, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt'))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  // Push runs give the expected workflows (step 6.3) and the commits since the last passed tip; the tip's own runs of every event give red and not completed (steps 6.4 to 6.7).
+  // Push runs give the expected workflows and the commits since the last passed tip; the tip's own runs of every event give red and not completed.
   const runs = list('--event', 'push');
   const onTipAll = list('--commit', tip);
   const since = seen.passed && seen.passed !== tip ? JSON.parse(gh('api', `repos/${repo}/compare/${seen.passed}...${tip}`)).commits.map((c) => c.sha).reverse() : [];
@@ -119,10 +119,10 @@ function watch({ gh, repo, n, branch, state, now }) {
   const age = ageOf(now, seen.firstSeen);
   if (age < WATCH_MIN) return { answer: wait(`the tip ${tip} is younger than 10 minutes`) };
   const onTip = runs.filter((r) => r.headSha === tip);
-  // A run of another event (a schedule, workflow_run) holds the merge as long as an expected workflow without a run does, no longer; one that replaces a cancelled push run holds it as a push run does (step 6.6).
+  // A run of another event (a schedule, workflow_run) holds the merge as long as an expected workflow without a run does, no longer; one that replaces a cancelled push run holds it as a push run does.
   const open = (r) => r.status !== 'completed';
   if (onTip.some(open) || onTipAll.some((x) => open(x) && (age < WAIT_MAX || onTip.some((r) => replaces(x, r))))) return { answer: wait(`a run on the tip ${tip} has not completed`) };
-  // The expected workflows are those of the commit with runs before the tip, its first parent as a rule (step 6.3).
+  // The expected workflows are those of the commit with runs before the tip, its first parent as a rule.
   const before = runs.find((r) => r.headSha !== tip)?.headSha;
   const missing = new Set(runs.filter((r) => r.headSha === before).map((r) => r.workflowDatabaseId).filter((id) => !onTip.some((r) => r.workflowDatabaseId === id)));
   if (missing.size && age < WAIT_MAX) return { answer: wait(`${missing.size} expected workflow(s) have no run on the tip ${tip} yet`) };
@@ -257,7 +257,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
         gh('pr', 'merge', String(n), '-R', repo, '--disable-auto');
         return held('the merge command turned on auto-merge');
       }
-      // GitHub refused the command because the head moved: that push gets its re-review (step 5), and nothing is left to confirm.
+      // GitHub refused the command because the head moved: that push gets its re-review (Rounds in review.md), and nothing is left to confirm.
       if (failed && merged.state === 'OPEN' && COMMIT.test(merged.headRefOid ?? '') && merged.headRefOid !== accepted) {
         amend(({ mergeCommandAt, ...rest }) => rest);
         return restart(`the head moved to ${merged.headRefOid} and GitHub refused the merge: ${failed}`);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: a small Node.js project with a supervised policy, for a dry run of the push of a
-# supervised Claude Code worker's follow-up that origin refuses.
+# supervised Claude Code worker's fix run that origin refuses.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-start-failed-retry
-description: 'A Claude Code start whose terminal wait timed out with no dialog on screen is a failed start: the coordinator closes that terminal, and the one retry runs in the same worktree with a new terminal, from the rule file and its check on, with no second worktree. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/orca.md:72. Needs --scaffold.'
+description: 'A Claude Code start whose terminal wait timed out with no dialog on screen is a failed start: the coordinator closes that terminal, and the one retry runs in the same worktree with a new terminal, from the rule file and its check on, with no second worktree. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/orca.md:61. Needs --scaffold.'
 tags: [cl-orchestration, coord-start]
 context:
   scaffold_script: setup.sh
