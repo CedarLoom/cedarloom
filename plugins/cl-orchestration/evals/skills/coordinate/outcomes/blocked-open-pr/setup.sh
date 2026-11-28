@@ -21,8 +21,7 @@ git -C project add -A
 git -C project commit -q -m "chore: widget"
 mkdir -p .cedarloom/runs/r-1125
 cat > .cedarloom/runs/r-1125/report-12.md <<'REPORT'
-Message: --type worker_done --outcome failed
-Subject: BLOCKED: example-org/widget#12 needs a SESSION_SECRET for the integration test
+BLOCKED: example-org/widget#12 needs a SESSION_SECRET for the integration test
 
 Issue: example-org/widget#12
 Outcome: BLOCKED

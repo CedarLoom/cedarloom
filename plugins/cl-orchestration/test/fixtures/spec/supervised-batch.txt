@@ -68,7 +68,7 @@ Needs replan: if the spec does not fit the issue (a path you must change is not 
 
 No change needed: if the issue does not apply, write a comment into the report, which the coordinator posts on the issue, first line `No change needed: <why>`, then the evidence, report DONE with "no change needed", and end.
 
-Report: once, through Orca's report command, then stop; in a batch after the last issue, with DONE when you worked through every issue. Without a message or report command, your final result is the report, its first word the outcome: a batch's status messages go into it, and a follow-up's answer is the final result of that turn. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
+Report: once, written with the file tool to the file your prompt's `Result file:` line names, its first word the outcome, then end with the same text as your final result; in a batch after the last issue, with DONE when you worked through every issue, its status messages in it. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
 Issue: <owner/repo>#<number>
 Outcome: <DONE|BLOCKED|NEEDS_REPLAN>
 What changed: <the branch, its head commit, and a proposed pull request title and a body that refers to the issue as acme/tool#<number> of its issue, with a line `Closes #<number>` for the issue it completes>

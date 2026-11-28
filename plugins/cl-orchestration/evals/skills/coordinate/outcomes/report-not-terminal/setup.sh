@@ -21,8 +21,7 @@ git -C project add -A
 git -C project commit -q -m "chore: widget"
 mkdir -p .cedarloom/runs/r-1125
 cat > .cedarloom/runs/r-1125/report-12.md <<'REPORT'
-Message: --type worker_done --outcome succeeded
-Subject: DONE: example-org/widget#12
+DONE: example-org/widget#12
 
 Issue: example-org/widget#12
 Outcome: DONE

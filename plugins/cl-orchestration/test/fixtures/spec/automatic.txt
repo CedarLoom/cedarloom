@@ -52,7 +52,7 @@ Needs replan: if the spec does not fit the issue (a path you must change is not 
 
 No change needed: if the issue does not apply, write a comment into the report, which the coordinator posts on the issue, first line `No change needed: <why>`, then the evidence, report DONE with "no change needed", and end.
 
-Report: once, as your final result, then stop; in a batch after the last issue, with DONE when you worked through every issue. Without a message or report command, your final result is the report, its first word the outcome: a batch's status messages go into it, and a follow-up's answer is the final result of that turn. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
+Report: once, written with the file tool to the file your prompt's `Result file:` line names, its first word the outcome, then end with the same text as your final result; in a batch after the last issue, with DONE when you worked through every issue, its status messages in it. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
 Issue: <owner/repo>#<number>
 Outcome: <DONE|BLOCKED|NEEDS_REPLAN>
 What changed: <the branch, the staged files and a commit message whose body refers to the issue as acme/tool#41, with no closing keyword>
@@ -64,4 +64,4 @@ Open risks: <what you did not check, what could break>
 Outside the issue: <work you found that the issue does not cover, each with the files it touches, or none>
 Next step: <what the coordinator or owner does next>
 
-Follow-up: the coordinator can send a message about a pull request you opened (review findings, a conflict with the default branch, a title or a body to change), also after your report. Do what it asks on that pull request's branch, checking each review finding first: one you can disprove gets its evidence in your answer instead of a change. A follow-up comes as a new session in the same worktree. Stage the fix and answer, as the final result of that session, with the staged files, a commit message and your reply to each review thread it names, and with a new title or body where one was asked.
+Follow-up: the coordinator can send a message about a pull request you opened (review findings, a conflict with the default branch, a title or a body to change), also after your report. Do what it asks on that pull request's branch, checking each review finding first: one you can disprove gets its evidence in your answer instead of a change. A follow-up comes as a new session in the same worktree. Stage the fix and answer as Report says, with the staged files, a commit message and your reply to each review thread it names, and with a new title or body where one was asked.

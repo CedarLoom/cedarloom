@@ -1,4 +1,4 @@
-// Usage: node worker-settings.mjs <worktree path> <project path> <settings file>, the paths absolute. Writes an automatic worker's settings file: automatic-settings.json with //W/ as the worktree and //C/ as the real path of <project path>/.git, plus the rules of worker-rules.json that the template's deny list does not already match. With --supervised <worktree path> <project path> instead, it writes only the rules of worker-rules.json and disableBypassPermissionsMode set to disable as <worktree path>/.claude/settings.local.json of a linked worktree of that project, never over a file with other content, and lists that path in the shared .git's info/exclude. With --check first, it writes nothing and exits 0 only when the file's text is exactly what it would write now (and, supervised, the exclude line is there). Any other input prints the error, exits 1 and writes nothing.
+// Usage: node worker-settings.mjs <worktree path> <project path> <settings file>, the paths absolute. Writes an automatic worker's settings file: automatic-settings.json with //W/ as the worktree and //C/ as the real path of <project path>/.git, plus the rules of worker-rules.json that the template's deny list does not already match. With --supervised <worktree path> <project path> instead, it writes only the rules of worker-rules.json and disableBypassPermissionsMode set to disable as <worktree path>/.claude/settings.local.json of a linked worktree of that project, never over a file with other content. Either lists the worker's result file, /.cedarloom-result.md, and supervised also that rule file, in the shared .git's info/exclude. With --check first, it writes nothing and exits 0 only when the file's text is exactly what it would write now and the exclude lines are there. Any other input prints the error, exits 1 and writes nothing.
 import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { escaped, isMain } from './policy.mjs';
@@ -70,12 +70,11 @@ export function readRegular(file) {
 // A Bash deny rule `Bash(<prefix> *)` matches every command that a rule starting with `Bash(<prefix> ` matches.
 const covers = (deny, rule) => deny.includes(rule) || deny.some((d) => d.startsWith('Bash(') && d.endsWith(' *)') && rule.startsWith(d.slice(0, -2)));
 
-const EXCLUDED = '/.claude/settings.local.json';
-const listed = (text) => text.split('\n').includes(EXCLUDED);
-const excluded = (exclude) => {
-  const text = readRegular(exclude);
-  return text !== undefined && listed(text);
-};
+const RULE_FILE = '/.claude/settings.local.json';
+// A fresh worker's report, which the coordinator copies out before the worktree goes.
+const RESULT_FILE = '/.cedarloom-result.md';
+// The lines of the exclude file's text missing from it, for a missing file all of them.
+const unlisted = (text, lines) => lines.filter((line) => !(text ?? '').split('\n').includes(line));
 
 // A rule under any other key, or not a string, would reach neither settings file without an error.
 function denyRules(rules) {
@@ -114,13 +113,13 @@ if (isMain(import.meta.url)) {
     const rules = read('worker-rules.json');
     let file;
     let settings;
-    let exclude;
+    let commonDir;
     if (supervised) {
       const [worktree, project, ...rest] = args;
       if (!project || rest.length) throw new Error('usage: node worker-settings.mjs [--check] --supervised <worktree path> <project path>');
       for (const path of [worktree, project]) if (!isAbsolute(path)) throw new Error(`${escaped(path)} is not an absolute path`);
-      // A main checkout or a mistyped path would pass --check while the worker starts without its rules; git reads the shared .git's exclude for every worktree.
-      exclude = `${gitCommonDir(worktree, project)}/info/exclude`;
+      // A main checkout or a mistyped path would pass --check while the worker starts without its rules.
+      commonDir = gitCommonDir(worktree, project);
       file = `${worktree}/.claude/settings.local.json`;
       settings = supervisedSettings(rules);
     } else {
@@ -132,17 +131,22 @@ if (isMain(import.meta.url)) {
       // The worker writes its worktree: a settings file there would be the worker's to change.
       if (within(worktree, file)) throw new Error('the settings file must lie outside the worktree');
       if (!isAbsolute(project)) throw new Error(`${escaped(project)} is not an absolute path`);
-      settings = workerSettings(read('automatic-settings.json'), rules, worktree, gitCommonDir(worktree, project));
+      commonDir = gitCommonDir(worktree, project);
+      settings = workerSettings(read('automatic-settings.json'), rules, worktree, commonDir);
     }
+    // git reads the shared .git's exclude for every worktree, so git add -A leaves these files out.
+    const exclude = `${commonDir}/info/exclude`;
+    const lines = supervised ? [RULE_FILE, RESULT_FILE] : [RESULT_FILE];
     const text = `${JSON.stringify(settings, null, 2)}\n`;
     // A repository can commit .claude as a link, which would put the file outside the worktree.
     if (supervised && lstatSync(dirname(file), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${escaped(dirname(file))} is a link: not written or read`);
     if (check) {
       // Claude Code loads an empty file as no settings and starts without the deny rules, and another parser may read a duplicate key otherwise than JSON.parse, so the file's text must be the one this script writes.
       if (readRegular(file) !== text) throw new Error(`${escaped(file)} is not the settings file this script writes for those arguments`);
-      if (supervised && !excluded(exclude)) throw new Error(`${escaped(exclude)} does not list ${EXCLUDED}: git add would stage the rule file`);
-    } else if (supervised) {
-      const current = readRegular(file);
+      const missing = unlisted(readRegular(exclude), lines);
+      if (missing.length) throw new Error(`${escaped(exclude)} does not list ${missing.join(' and ')}: git add would stage it`);
+    } else {
+      const current = supervised ? readRegular(file) : undefined;
       // A file the repository tracks or a person wrote stays theirs.
       if (current !== undefined && current !== text) throw new Error(`${escaped(file)} exists with other content: not overwritten`);
       // Only info, never the shared .git itself: a stale .git pointer fails with ENOENT before anything is written.
@@ -153,23 +157,21 @@ if (isMain(import.meta.url)) {
       }
       // The coordinator appends outside the worker's bounds, so never through a link to a file elsewhere.
       if (lstatSync(dirname(exclude)).isSymbolicLink()) throw new Error(`${escaped(dirname(exclude))} is a link: not written`);
-      // One descriptor, so the text read is the file appended to, opened before the rule file is written, so an exclude that cannot take the line leaves no rule file.
+      // One descriptor, so the text read is the file appended to, opened before the settings file is written, so an exclude that cannot take the lines leaves no settings file.
       const fd = openSync(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW);
       try {
         refuseHardLink(fd, exclude);
         if (current === undefined) {
           mkdirSync(dirname(file), { recursive: true });
-          // wx: no write through a dangling link in the worktree.
-          writeFileSync(file, text, { flag: 'wx' });
+          // wx: no write through a dangling link in the worktree; the automatic file lies in the run folder.
+          writeFileSync(file, text, { flag: supervised ? 'wx' : 'w' });
         }
         const before = readFileSync(fd, 'utf8');
-        if (!listed(before)) appendFileSync(fd, `${before && !before.endsWith('\n') ? '\n' : ''}${EXCLUDED}\n`);
+        const missing = unlisted(before, lines);
+        if (missing.length) appendFileSync(fd, `${before && !before.endsWith('\n') ? '\n' : ''}${missing.map((line) => `${line}\n`).join('')}`);
       } finally {
         closeSync(fd);
       }
-    } else {
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, text);
     }
   } catch (e) {
     console.error(e.message);

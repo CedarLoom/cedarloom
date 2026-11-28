@@ -70,7 +70,7 @@ Needs replan: if the spec does not fit the issue (a path you must change is not 
 
 ${NO_CHANGE_COMMENT} \`No change needed: <why>\`, then the evidence, report DONE with "no change needed", and end.
 
-Report: once, through Orca's report command, then stop; in a batch after the last issue, with DONE when you worked through every issue. Without a message or report command, your final result is the report, its first word the outcome: a batch's status messages go into it, and a follow-up's answer is the final result of that turn. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
+Report: once, written with the file tool to the file your prompt's \`Result file:\` line names, its first word the outcome, then end with the same text as your final result; in a batch after the last issue, with DONE when you worked through every issue, its status messages in it. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
 Issue: <owner/repo>#<number>
 Outcome: <DONE|BLOCKED|NEEDS_REPLAN>
 ${WHAT_CHANGED}
@@ -139,9 +139,8 @@ export const VARIANTS = {
     ['With a question command, ask it in an ask of its own, go on with what does not depend on it, and when nothing else is left, end the turn while its `ask` waits for the owner, with no other work left open, and wait for the answer, however long it takes; without one, stop that issue', 'Stop that issue'],
     ...POSTED_BY_COORDINATOR,
     ['and never end with a question in your terminal.', 'and never end with a question in your terminal. A change to a path your settings file denies (`.claude`, `.mcp.json`, `.envrc`, `.npmrc`, `.husky` and the others it lists) or that the worker rules refuse is BLOCKED.'],
-    ["Report: once, through Orca's report command, then stop", 'Report: once, as your final result, then stop'],
     [WHAT_CHANGED, 'What changed: <the branch, the staged files and a commit message whose body refers to the issue as {{issueRef}}, with no closing keyword>'],
-    [`${FOLLOW_UP_PUSH} Where Orca hands you the follow-up as a task with a report command of its own, report through it as well.`, 'A follow-up comes as a new session in the same worktree. Stage the fix and answer, as the final result of that session, with the staged files, a commit message and your reply to each review thread it names, and with a new title or body where one was asked.'],
+    [`${FOLLOW_UP_PUSH} Where Orca hands you the follow-up as a task with a report command of its own, report through it as well.`, 'A follow-up comes as a new session in the same worktree. Stage the fix and answer as Report says, with the staged files, a commit message and your reply to each review thread it names, and with a new title or body where one was asked.'],
   ],
 };
 
