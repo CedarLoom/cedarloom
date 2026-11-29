@@ -9,9 +9,15 @@ import { isMain } from './main.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-// Specifiers of import and export statements (at the start of a line or after `;`, so a string that says "from 'x'" is none), dynamic import and require.
-const STATIC = /(?:^|;)[ \t]*(?:import|export)\b[^'";]*\bfrom[ \t]*(['"])([^'"\n]+)\1/gmd;
-const DYNAMIC = /\b(?:import[ \t]*(?:\([ \t]*)?|require\([ \t]*)(['"])([^'"\n]+)\1/gd;
+// Specifiers of import and export statements (at the start of a line or after `;`, so a string that says "from 'x'" is none), dynamic import and require, each of which may span lines.
+const STATIC = /(?:^|;)[ \t]*(?:import|export)\b[^'";]*\bfrom\s*(['"])([^'"\n]+)\1/gmd;
+const DYNAMIC = /\b(?:import\s*(?:\(\s*)?|require\(\s*)(['"])([^'"\n]+)\1/gd;
+// A require function made by `createRequire`: a name it is bound to, and a call of it in place.
+const REQUIRER = /(?<![\w$.])([\w$]+)\s*=\s*(?:[\w$]+\.)?createRequire\b/g;
+const CREATED = /\bcreateRequire\s*\([^()]*\)\s*\(\s*(['"])([^'"\n]+)\1/gd;
+// A path join or resolve call, whose string arguments may climb segment by segment (`'..', '..', 'two'`).
+const JOIN = /(?<![\w$])(?:[\w$]+\.)?(?:join|resolve)\s*\(/g;
+const QUOTED = /^(['"])([^'"]*)\1$/;
 // Comments and strings, which hold text but no statement; a template literal counts as a string.
 const LITERALS = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g;
 // What Claude Code supplies to a plugin's mods besides Node's built-ins.
@@ -45,6 +51,22 @@ function matchers(value) {
   return Object.entries(value).flatMap(([key, entry]) => (key === 'matcher' && typeof entry === 'string' ? [entry] : matchers(entry)));
 }
 
+// The source ranges of the arguments of the call whose `(` is at `open` in the blanked code.
+function argumentRanges(code, open) {
+  const ranges = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open; i < code.length; i++) {
+    if ('([{'.includes(code[i])) depth++;
+    else if (')]}'.includes(code[i]) && --depth === 0) return [...ranges, [start, i]];
+    else if (code[i] === ',' && depth === 1) {
+      ranges.push([start, i]);
+      start = i + 1;
+    }
+  }
+  return ranges;
+}
+
 // The text with comments and the inside of strings blanked to spaces and underscores of the same length, so a match position indexes the original.
 function blanked(text) {
   return text.replace(LITERALS, (token) => (/^['"`]/.test(token) ? token[0] + token.slice(1, -1).replace(/[^\n]/g, '_') + token.at(-1) : token.replace(/[^\n]/g, ' ')));
@@ -61,9 +83,18 @@ export function offences(path, text, plugin, name) {
   if (ABOVE_ROOT.test(text) || [...text.matchAll(PARENT)].some(([spec]) => outside(spec))) found.add('import-outside');
   if (CODE.test(path)) {
     const code = blanked(text);
-    for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC)]) {
+    const requirers = [...code.matchAll(REQUIRER)].map(([, name]) => name.replaceAll('$', '\\$'));
+    const loads = requirers.length ? [...code.matchAll(new RegExp(`(?<![\\w$.])(?:${requirers.join('|')})\\s*\\(\\s*(['"])([^'"\\n]+)\\1`, 'gd'))] : [];
+    for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC), ...code.matchAll(CREATED), ...loads]) {
       const spec = text.slice(...indices[2]);
       if (spec.startsWith('.') ? outside(spec) : !PROVIDED.test(spec)) found.add('import-outside');
+    }
+    // The string arguments of a join or resolve call, taken from the file's folder.
+    for (const call of code.matchAll(JOIN)) {
+      const segments = argumentRanges(code, call.index + call[0].length - 1)
+        .map(([start, end]) => QUOTED.exec(text.slice(start, end).trim())?.[2])
+        .filter((segment) => segment !== undefined);
+      if (segments.some((segment) => segment.split('/').includes('..')) && outside(posix.join(...segments))) found.add('import-outside');
     }
   }
   // A matcher keeps firing only for the commands of its own plugin, whose name is the command prefix.
