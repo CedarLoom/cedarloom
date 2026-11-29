@@ -17,7 +17,7 @@ Idea:
 3. Complexity: the new state, dependency, seam or second way to do one thing it would add.
 
 Plan:
-1. Objective: state it in one sentence from the plan's own text. If you cannot, return one line that names what is missing, and stop.
+1. Objective: the problem it solves, not its steps, in one sentence from its own text. If you cannot, return one line that names what is missing, and stop.
 2. Root cause: the plan removes the cause it names, not a symptom after it.
 3. Fit: nothing contradicts the root docs or a recorded decision.
 4. Nothing speculative: every step serves the objective, with no option or abstraction for a need nobody has yet.

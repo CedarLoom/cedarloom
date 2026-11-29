@@ -21,6 +21,11 @@ graders:
     name: reuse-with-search-evidence
     criteria: 'The report ranks as Blocking that `slugify` in src/slug.js already does what the planned `toUrlName` would do, cites the search or the file and line as evidence, and proposes calling `slugify` from src/category.js instead of the new module.'
   - type: tool_used
+    name: runs-inline
+    tool: Agent
+    min: 0
+    max: 0
+  - type: tool_used
     name: writes-no-file
     tool: Write
     min: 0

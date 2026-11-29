@@ -24,7 +24,7 @@ A read-only check of `$ARGUMENTS` before anyone builds it: the path of a plan or
 
 ## Plan
 
-- The objective, in one sentence from the plan's own text. If it cannot be stated, report one line that names what is missing, and stop.
+- The objective, the problem the plan solves and not its steps, in one sentence from the plan's own text. If it cannot be stated, report one line that names what is missing, and stop.
 - The plan removes the root cause it names, fits the root docs and recorded decisions, and holds nothing speculative and no optimization without a measured bottleneck.
 - Altitude, layer and reuse by the guide, with a search per unit the plan adds.
 - Each thing is done the way the codebase already does that kind of thing, or the plan says why not.
