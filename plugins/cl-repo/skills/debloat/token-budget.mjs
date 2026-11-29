@@ -523,7 +523,10 @@ export function check(root, cfg, against, budgetOnly = false) {
   const loads = Object.keys(skills).flatMap((p) => {
     const own = Object.hasOwn(entries, p) && isObject(entries[p]) ? entries[p] : undefined;
     const entry = own ?? fallback;
-    return entry ? [{ path: p, tokens: skills[p] + (own ? readFirstTokens(root, own) : 0), max: entry.max, by: own ? 'its budget' : 'the default budget' }] : [];
+    const tokens = skills[p] + (own ? readFirstTokens(root, own) : 0);
+    // Raising an existing entry changes only its max, so its read-first files stay counted.
+    const fix = own ? `raise its max in budget.skills to ${suggested(tokens)}` : `add ${entryHint(p, tokens)}`;
+    return entry ? [{ path: p, tokens, max: entry.max, by: own ? 'its budget' : 'the default budget', fix }] : [];
   });
   const failures = [
     // The raw value: loadConfig reads a null budget as none.
@@ -533,7 +536,7 @@ export function check(root, cfg, against, budgetOnly = false) {
     ...(cfg.budget.alwaysLoaded != null && now.alwaysLoaded > cfg.budget.alwaysLoaded ? [`always loaded ${now.alwaysLoaded} is above the budget ${cfg.budget.alwaysLoaded}`] : []),
     ...(cfg.budget.listed != null && now.listed > cfg.budget.listed ? [`listed ${now.listed} is above the budget ${cfg.budget.listed}`] : []),
     ...Object.entries(cfg.budget.files ?? {}).filter(([p, max]) => max >= 0 && Object.hasOwn(now.files, p) && now.files[p].tokens > max).map(([p, max]) => `${p}: ${now.files[p].tokens} is above its budget ${max}`),
-    ...loads.filter((l) => l.max >= 0 && l.tokens > l.max).map((l) => `${l.path}: ${l.tokens} on invocation is above ${l.by} ${l.max}; to raise it, set ${entryHint(l.path, l.tokens)}`),
+    ...loads.filter((l) => l.max >= 0 && l.tokens > l.max).map((l) => `${l.path}: ${l.tokens} on invocation is above ${l.by} ${l.max}; to raise it, ${l.fix}`),
   ];
   const warnings = [...(budgetOnly ? broken : []), ...refs.filter((r) => r.level === 'warning').map((r) => `${r.file}:${r.line}: path ${r.target} not found`)];
   // Against the stored baseline (path to tokens) or an older measure file there is no earlier always-loaded sum.

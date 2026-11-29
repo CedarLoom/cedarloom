@@ -128,8 +128,8 @@ test('token-budget: budget.skills caps the SKILL.md body and the read-first file
     return check(root, loadConfig(root), undefined, true).failures;
   };
   assert.deepEqual(failures(21), [
-    'plugins/p/skills/codex-hidden/SKILL.md: 22 on invocation is above its budget 21; to raise it, set "plugins/p/skills/codex-hidden/SKILL.md": { "max": 100 } in budget.skills',
-    'plugins/p/skills/menu-off/SKILL.md: 2 on invocation is above its budget 1; to raise it, set "plugins/p/skills/menu-off/SKILL.md": { "max": 100 } in budget.skills',
+    'plugins/p/skills/codex-hidden/SKILL.md: 22 on invocation is above its budget 21; to raise it, raise its max in budget.skills to 100',
+    'plugins/p/skills/menu-off/SKILL.md: 2 on invocation is above its budget 1; to raise it, raise its max in budget.skills to 100',
   ]);
   assert.deepEqual(failures(22), []);
 });
@@ -139,7 +139,7 @@ test('token-budget: budget.skills default caps each skill without an entry', () 
     const root = repo({ budget: { skills: { default: { max }, 'plugins/p/skills/codex-hidden/SKILL.md': { max: 2 } } } }, { 'plugins/p/skills/big/SKILL.md': skill() + sized('', 1000) });
     return check(root, loadConfig(root), undefined, true).failures;
   };
-  assert.deepEqual(failures(1001), ['plugins/p/skills/big/SKILL.md: 1002 on invocation is above the default budget 1001; to raise it, set "plugins/p/skills/big/SKILL.md": { "max": 1200 } in budget.skills']);
+  assert.deepEqual(failures(1001), ['plugins/p/skills/big/SKILL.md: 1002 on invocation is above the default budget 1001; to raise it, add "plugins/p/skills/big/SKILL.md": { "max": 1200 } in budget.skills']);
   assert.deepEqual(failures(1002), []);
 });
 
