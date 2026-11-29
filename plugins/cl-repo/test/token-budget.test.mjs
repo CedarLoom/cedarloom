@@ -320,6 +320,15 @@ test('token-budget: protected text gone before the plan is a warning, not a refu
   assert.equal(read(root, 'AGENTS.md'), '# Rules\n\n- Never push to main.\n- Keep this line short.\n');
 });
 
+test('token-budget: a cut of the moved copy of protected text gone from its file is refused', () => {
+  const moved = '# Sub\n\nKeep rule.\nFiller.\n';
+  const root = repo({ protect: [{ file: 'AGENTS.md', text: 'Keep rule.' }] }, { 'AGENTS.md': RULES, 'sub/AGENTS.md': moved });
+  const r = cut(root, [{ file: 'sub/AGENTS.md', start: 3, end: 3 }]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /error: refused, a cut removes protected text: AGENTS\.md: protected text is gone: "Keep rule\."/);
+  assert.equal(read(root, 'sub/AGENTS.md'), moved);
+});
+
 test('token-budget: a protect entry on a file that is not measured fails check and cut', () => {
   const entry = { file: 'notes/outside.md', text: 'xxxx' };
   const root = repo({ protect: [entry] }, { 'AGENTS.md': RULES });

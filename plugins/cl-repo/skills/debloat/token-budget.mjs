@@ -358,11 +358,13 @@ function planCuts(root, cfg, plan) {
     for (const c of cuts) rows.push({ file, start: c.start, end: c.end, freed: tokensOf(raw.slice(c.start - 1, c.end).join('')), reason: c.reason });
     if (!kept.some((l) => l.trim())) errors.push(`${file}: every line would be cut; this tool does not empty or delete files`);
   }
-  // A protect entry on an unmeasured file guards nothing, so it refuses the plan; text gone before the plan is the plan's to report, not to refuse.
+  // A protect entry on an unmeasured file guards nothing, so it refuses the plan; text gone before the plan is the plan's to report, not to refuse,
+  // unless the plan cuts a copy of it from another file: that copy can be the last one.
   const goneBefore = new Set(lostSpans(root, cfg, original).map((l) => l.entry));
+  const cutsCopy = (text) => Object.keys(contents).some((p) => locate(linesOf(original[p]), text) && !locate(linesOf(contents[p]), text));
   for (const { entry, message } of lostSpans(root, cfg, contents)) {
     if (!inScope.has(entry.file)) errors.push(`refused, a protect entry guards no measured file:${message}`);
-    else if (goneBefore.has(entry)) warnings.push(`already gone before this plan: ${message}`);
+    else if (goneBefore.has(entry) && !cutsCopy(entry.text)) warnings.push(`already gone before this plan: ${message}`);
     else errors.push(`refused, a cut removes protected text: ${message}`);
   }
   const before = measure(root, cfg);
