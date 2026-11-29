@@ -20,7 +20,7 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
 - `<n>` is the pull request's number: of what `gh pr list -R <owner/repo> --head <branch> --state open --json number,headRefName,baseRefName,isCrossRepository` prints, the one that is not from a fork and whose `baseRefName` is `<default branch>`. Without one there is nothing to review: list the issue for the owner.
 - `<head>` is its head commit, the `headRefOid` that `gh pr view <n> -R <owner/repo> --json headRefOid,baseRefName,title` prints. Read it at the start of a review or re-review, at Ready and at step 1 of Merge, nowhere else: every other step uses the value read there. `baseRefName` must be `<default branch>` at each read: a pull request on another base is left for the owner and named in the report.
 - The run folder is the bot run's `.cedarloom/runs/<run id>/`, and what the steps record goes into the state file `<bot home>/state/pr-<n>.json` ([bot-project.md](bot-project.md)).
-- `<scratch path>` is the absolute path of the pull request's scratch clone in `<bot home>/clones/` ([Scratch clone](scratch-clone.md)), where every git command of these files runs, but those with `-C <trial path>`.
+- `<scratch path>` is the absolute path of the pull request's scratch clone in `<bot home>/clones/` ([Scratch clone](scratch-clone.md)), for a reviewer bot run the clone it makes itself ([bot-reviewer.md](bot-reviewer.md)), where every git command of these files runs, but those with `-C <trial path>`.
 - `AGENTS.md` is the default branch's, read with `git -C <scratch path> show refs/remotes/origin/<default branch>:AGENTS.md`, never the pull request's copy.
 - The verdict of `<head>` is the JSON that `node <skill folder>/merge-checks.mjs <project path> <scratch path> <default branch> <reviewed head> <head> <risk class>` prints: `next`, `allowed`, `ownerOnly`, `unsafePaths`, `sensitive`, `risky`, `risk`, `pin`, `upToDate` and `shared`.
   - Run it after each read of `<head>`, once the `fetch` has passed ([Scratch clone](scratch-clone.md)). Before the first review, pass `<head>` as the reviewed head too.
@@ -53,7 +53,7 @@ It runs on the model and effort of the model map's `review` task ([Policy and mo
 The brief holds:
 
 - that the working directory is not the change: the reviewer reads no file and runs no git command there
-- how to read the clone it makes itself ([bot-reviewer.md](bot-reviewer.md)), written out, since the reviewer reads nothing of yours: the reads and limits under "No file of the pull request is on disk" in [Scratch clone](scratch-clone.md), with `<head>` as the commit, and with `cd` among the commands it never runs
+- how to read its scratch clone, written out, since the reviewer reads nothing of yours: the reads and limits under "No file of the pull request is on disk" in [Scratch clone](scratch-clone.md), with `<head>` as the commit, and with `cd` among the commands it never runs
   - for `unsafePaths`: that there are such paths, never the paths
   - nothing of the pull request runs (no test, script or install): its checks are CI's
 - what to do when a git command there asks for permission or is refused: answer no dialog, ask for no rule and no added folder, say so and stop
@@ -99,7 +99,7 @@ Verdict: <clean or findings>, Blocking <count>, Important <count>, Minor <count>
 The reviewer's working directory is not the clone, so neither built-in command finds the change by itself:
 
 - `/code-review` takes the text after the level as its target: a pull request number, a branch name, a file path or a Git revision range ([choose what to review](https://code.claude.com/docs/en/code-review-local#choose-what-to-review)). That page names no way to point it at another folder:
-  - The reviewer gives it the range with the clone, in words: `/code-review <level> refs/remotes/origin/<default branch>...<head> in the repository at <clone>, read only with git -C <clone>`, `<clone>` the path of its own clone (unverified: that the command then reviews that diff, and through git only).
+  - The reviewer gives it the range with the clone, in words: `/code-review <level> refs/remotes/origin/<default branch>...<head> in the repository at <scratch path>, read only with git -C <scratch path>` (unverified: that the command then reviews that diff, and through git only).
   - Never the bare number `<n>` or the bare range: by themselves they name a pull request or commits of the working directory's checkout, which is not the clone.
   - Where the command does not review that diff through git (another diff, a file read in the working directory, a checkout in the clone), the reviewer drops its result and makes the correctness pass itself over that diff at that level: at `low` only the findings it is most confident in, broader from `medium` up.
 - `/security-review` takes no target: it reviews the diff between the working directory's branch and origin's default branch ([commands](https://code.claude.com/docs/en/commands)), which is not this pull request. It is not run: the reviewer makes the security pass itself over that diff.
