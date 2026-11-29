@@ -30,7 +30,7 @@ Every depth:
    - Unsure between two depths: the deeper one.
    - The work grows past its depth: say so, write a new depth line, and run the skipped steps before the next edit.
 
-2. **Settle.** Standard and deep: when goal, scope or result is open, grill the user in rounds (each question with your recommendation, all open ones per round) until goal, scope, acceptance criteria and risks are settled; a settled request skips the grill. Then explore read-only, as the plan phase where [software.md](software.md#phases) runs phases (Claude Code: in plan mode, only while terminal questions are allowed).
+2. **Settle.** Standard and deep: when goal, scope or result is open, interview the user by [settle.md](settle.md) (rounds through the question tool, each question with your recommendation) until goal, scope, acceptance criteria and risks are settled; a settled request skips the interview. Then explore read-only, as the plan phase where [software.md](software.md#phases) runs phases (Claude Code: in plan mode, only while terminal questions are allowed).
 
    A plan or spec for this task with an acceptance table (from `/cl-workflow:plan`, a bot or the user) settles it: skip this step and the Plan phase and build against that plan. It never lowers the depth or the risk class, and the plan check still runs unless the plan records one.
 3. **Run the playbook.**
