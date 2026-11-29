@@ -199,6 +199,7 @@ test('role guard: denies a push of the current branch after a branch switch in t
     'git switch -C feat/z -C main && git push origin HEAD',
     'git switch -C feat/z -Cmain && git push origin HEAD',
     'git switch -c feat/z --cre=main && git push origin HEAD',
+    'git switch -c feat/z --no-cre main && git push origin HEAD',
     'git switch -C ma`printf in` && git push origin HEAD',
     'git switch -c "$NAME" && git push origin HEAD',
     `git -C ${trunk} checkout -b feat/z && git push origin HEAD`,

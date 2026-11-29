@@ -482,9 +482,10 @@ function createdBranch(sub, args) {
   for (let i = 0; i < args.length && args[i] !== '--'; i++) {
     const w = args[i];
     if (w.startsWith('--')) {
-      // git takes a unique prefix of a long option.
+      // git takes a unique prefix of a long option; a negated create (--no-create) undoes an earlier one and is not read.
       const [name, joined] = w.slice(2).split(/=(.*)/);
       if (long.some((option) => option.startsWith(name))) names.push(joined ?? args[++i] ?? '');
+      else if (name.startsWith('no-') && long.some((option) => option.startsWith(name.slice(3)))) names.push('');
     } else if (/^-[^-]/.test(w) && [...w.slice(1)].some((c) => short.includes(c))) {
       // A create option grouped with others or joined to its name (-qb x, -Cmain) is not read.
       names.push(w.length === 2 ? args[++i] ?? '' : '');
