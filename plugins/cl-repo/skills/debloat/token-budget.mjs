@@ -327,14 +327,15 @@ function planCuts(root, cfg, plan) {
   const contents = {};
   const rows = [];
   const inScope = new Set(scope(root, cfg));
-  const goneBefore = new Set(lostSpans(root, cfg).map((l) => l.entry));
+  // Each planned file as read once: its sha256 check and both protect checks judge the same bytes.
+  const original = {};
   const byFile = Map.groupBy(plan.cuts ?? [], (c) => c.file);
   for (const [file, cuts] of byFile) {
     // The config holds the protect list: a cut there could remove the guard that checks this plan.
     if (!inScope.has(file) || file === CONFIG) { errors.push(`${file}: not an instruction file or doc in scope`); continue; }
     // A write follows a symlink, of the file or of a folder above it, to a target that can lie outside the repository or the scope.
     if (realpathSync(join(root, file)) !== join(realpathSync(root), file)) { errors.push(`${file}: a symlink or in a symlinked folder: cut the file it points to`); continue; }
-    const text = readFileSync(join(root, file), 'utf8');
+    const text = original[file] = readFileSync(join(root, file), 'utf8');
     const lines = linesOf(text);
     // Each line with its own line break, so that the kept lines stay byte for byte (CRLF, a missing last break).
     const raw = text.split(/(?<=\n)/).filter(Boolean);
@@ -358,6 +359,7 @@ function planCuts(root, cfg, plan) {
     if (!kept.some((l) => l.trim())) errors.push(`${file}: every line would be cut; this tool does not empty or delete files`);
   }
   // A protect entry on an unmeasured file guards nothing, so it refuses the plan; text gone before the plan is the plan's to report, not to refuse.
+  const goneBefore = new Set(lostSpans(root, cfg, original).map((l) => l.entry));
   for (const { entry, message } of lostSpans(root, cfg, contents)) {
     if (!inScope.has(entry.file)) errors.push(`refused, a protect entry guards no measured file:${message}`);
     else if (goneBefore.has(entry)) warnings.push(`already gone before this plan: ${message}`);
