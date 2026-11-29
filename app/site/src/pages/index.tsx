@@ -5,14 +5,15 @@ import Heading from '@theme/Heading';
 import Layout from '@theme/Layout';
 import styles from './index.module.css';
 
-const install = `git clone https://github.com/CedarLoom/app.git
+const build = `git clone https://github.com/CedarLoom/app.git
 cd app
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm run build`;
 
-const run = `cd my-project
-node ../app/packages/cli/bin/cedarloom.js doctor
-node ../app/packages/app/bin/cedarloom-app.js`;
+const check = `cd ../my-project
+node ../app/packages/cli/bin/cedarloom.js doctor`;
+
+const open = `node ../app/packages/app/bin/cedarloom-app.js`;
 
 function Install(): ReactNode {
   return (
@@ -20,17 +21,28 @@ function Install(): ReactNode {
       <Heading as="h2" id="install">
         Install
       </Heading>
-      <p>
-        The app runs from a clone of its repository. You need Node.js 26, pnpm 12 and Git, and the{' '}
-        <Link href="https://cedarloom.github.io/cedarloom/">cl-workflow plugin</Link> installed for the project you
-        configure.
-      </p>
-      <CodeBlock language="bash">{install}</CodeBlock>
-      <p>
-        Then run the commands from the folder of your project. <code>doctor</code> checks that everything is in place;{' '}
-        <code>cedarloom-app</code> opens the web UI.
-      </p>
-      <CodeBlock language="bash">{run}</CodeBlock>
+      <p>The app runs from a clone of its repository. You need:</p>
+      <ul>
+        <li>Node.js 26, pnpm 12 and Git</li>
+        <li>
+          the <Link href="https://cedarloom.github.io/cedarloom/">cl-workflow plugin</Link>, installed for the project
+          you configure
+        </li>
+      </ul>
+      <ol className={styles.steps}>
+        <li>
+          Clone and build the app.
+          <CodeBlock language="bash">{build}</CodeBlock>
+        </li>
+        <li>
+          In the folder of your project, check that everything is in place. The paths fit a clone next to the project.
+          <CodeBlock language="bash">{check}</CodeBlock>
+        </li>
+        <li>
+          Open the web UI, or go on with the command line.
+          <CodeBlock language="bash">{open}</CodeBlock>
+        </li>
+      </ol>
     </section>
   );
 }
@@ -59,15 +71,15 @@ export default function Home(): ReactNode {
       <main className="container">
         <Install />
         <section className={styles.section}>
-          <Heading as="h2">Two ways in</Heading>
+          <Heading as="h2">Command line or web UI</Heading>
           <ul className={styles.steps}>
             <li>
-              <Link to="/cli">The command line</Link>: <code>cedarloom</code> (or <code>cloom</code>) lists, shows,
-              validates, edits and generates workflow definitions, and lists and undoes runs.
+              <Link to="/cli">Command line</Link>: <code>cedarloom</code> (or <code>cloom</code>) lists, shows, checks,
+              edits and generates workflow definitions, and lists and undoes runs.
             </li>
             <li>
-              <Link to="/web-ui">The web UI</Link>: <code>cedarloom-app</code> starts a server on your computer and
-              opens the same work in your browser.
+              <Link to="/web-ui">Web UI</Link>: <code>cedarloom-app</code> starts a server on your computer and shows
+              the checks, the runs and the workflow definitions in your browser.
             </li>
           </ul>
         </section>

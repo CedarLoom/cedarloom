@@ -1,11 +1,15 @@
 # Web UI
 
-`cedarloom-app` starts a server for the project in the current folder on `127.0.0.1`, prints its URL with a one-time token and opens it in your default browser. The server runs until you interrupt it with Ctrl+C. In a clone of the app it is `node <clone>/packages/app/bin/cedarloom-app.js`.
+`cedarloom-app` serves the web UI for the project in the current folder. In a clone of the app, run it as `node <clone>/packages/app/bin/cedarloom-app.js`.
 
 ```bash
 cd my-project
 cedarloom-app
 ```
+
+- The server listens on `127.0.0.1` and runs until you interrupt it with Ctrl+C.
+- It prints its URL with a one-time token and opens it in your default browser. Open that link: the token in it is what lets your browser in.
+- The UI reaches only this local server.
 
 ## Views
 
@@ -25,5 +29,3 @@ cedarloom-app
 | `--json`              | Prints one JSON document instead of text.                                                |
 | `--help`, `-h`        | Shows the usage.                                                                         |
 | `--version`, `-V`     | Prints the version of `cedarloom-app`.                                                   |
-
-The UI reaches only this local server. Open the printed link: the token in it is what lets your browser in.

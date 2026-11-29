@@ -57,6 +57,18 @@ main.container :is(p, li, td) a:not(.button) {
   text-underline-offset: 0.15em;
 }
 
+/* A column heading starts where its cells start. */
+.theme-doc-markdown th {
+  text-align: start;
+}
+
+/* Where the table has the room, a command or option stays on one line. */
+@media (min-width: 1200px) {
+  .theme-doc-markdown td:first-child code {
+    white-space: nowrap;
+  }
+}
+
 /* The repository link (src/components/RepoWidget.tsx): an outlined button with icon, name, stars and forks. */
 /* It is a navbar item: Infima hides those below 997 px, where the menu shows it. */
 @media (min-width: 997px) {
