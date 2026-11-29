@@ -139,21 +139,25 @@ function folder(from, path) {
   return path.startsWith('~') ? null : resolve(from, path);
 }
 
-// The folders a program runs in, with the folder env -C or sudo -D in front of it changes to.
+// The folders a program runs in, with the folder env -C or sudo -D in front of it changes to. Of a wrapper's repeated folder
+// options the last one holds, read from the folders the wrapper starts in.
 const CHDIR = new Map([['env', '-C'], ['sudo', '-D']]);
 function runFolders(places, head) {
-  let dirs = [...places], wrapper;
+  let dirs = [...places], entry = dirs, wrapper;
   for (let i = 0; i < head.length; i++) {
     const w = head[i];
     const short = CHDIR.get(wrapper);
     let to;
-    if (WRAPPERS.has(program(w))) wrapper = program(w);
+    if (WRAPPERS.has(program(w))) {
+      wrapper = program(w);
+      entry = dirs;
+    }
     else if (short !== undefined && (w === short || w === '--chdir')) to = head[++i] ?? '';
     // Another option's value (env -u -C/x) changes no folder.
     else if (WRAPPERS.get(wrapper)?.includes(w)) i++;
     else if (short !== undefined && w.startsWith('--chdir=')) to = w.slice('--chdir='.length);
     else if (short !== undefined && w.startsWith(short)) to = w.slice(short.length);
-    if (to !== undefined) dirs = dirs.map((p) => folder(p, to));
+    if (to !== undefined) dirs = entry.map((p) => folder(p, to));
   }
   return dirs;
 }
