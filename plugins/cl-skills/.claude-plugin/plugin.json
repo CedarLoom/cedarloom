@@ -1,0 +1,16 @@
+{
+  "name": "cl-skills",
+  "displayName": "CedarLoom skills",
+  "version": "0.1.0",
+  "description": "Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/cedarloom#readme",
+  "repository": "https://github.com/CedarLoom/cedarloom",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.330"
+  }
+}

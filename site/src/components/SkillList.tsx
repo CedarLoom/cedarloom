@@ -14,7 +14,7 @@ const start: Record<StartedBy, [IconName, string]> = {
 };
 
 // One list per plugin, in the order the plugins install.
-const pluginOrder = ['cl-workflow', 'cl-repo', 'cl-orchestration'];
+const pluginOrder = ['cl-workflow', 'cl-repo', 'cl-orchestration', 'cl-skills'];
 
 export default function SkillList(): ReactNode {
   const skills = usePluginData('cedarloom-skills') as Skill[];
