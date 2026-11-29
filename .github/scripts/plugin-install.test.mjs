@@ -17,6 +17,7 @@ const EXPECTED = {
   'cl-workflow': ['cl-workflow@cedarloom'],
   'cl-repo': ['cl-repo@cedarloom'],
   'cl-orchestration': ['cl-orchestration@cedarloom', 'cl-workflow@cedarloom'],
+  'cl-skills': ['cl-skills@cedarloom'],
   cedarloom: ['cedarloom@cedarloom', 'cl-orchestration@cedarloom', 'cl-repo@cedarloom', 'cl-workflow@cedarloom'],
 };
 

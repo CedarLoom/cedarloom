@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { skillEntry, sources, update } from './skills-doc.mjs';
 
@@ -70,5 +70,29 @@ test('--check fails on a page that differs from its sources', () => {
     assert.equal(readFileSync(schema, 'utf8'), readFileSync(join(root, 'plugins/cl-orchestration/skills/coordinate/cedarloom.schema.json'), 'utf8'));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
+  }
+});
+test('a marked cl-skills copy is written from its source, and --check fails on a drifted copy or a relative link in the source', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'skills-doc-copy-')));
+  try {
+    for (const p of ['.github/scripts', 'plugins', 'docs/skills.md', 'site/static/schema/cedarloom.json']) cpSync(join(root, p), join(dir, p), { recursive: true });
+    const script = join(dir, '.github/scripts/skills-doc.mjs');
+    const run = (...args) => execFileSync(process.execPath, [script, ...args], { stdio: 'pipe', encoding: 'utf8' });
+    const source = join(dir, 'plugins/cl-workflow/skills/workflow/copied.md');
+    const copy = join(dir, 'plugins/cl-skills/skills/demo/copied.md');
+    mkdirSync(dirname(copy), { recursive: true });
+    writeFileSync(join(dirname(copy), 'SKILL.md'), skill(['name: demo', 'description: "Does d."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "nothing"']));
+    writeFileSync(source, '# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps).\n');
+    writeFileSync(copy, '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: stale -->\n');
+    run();
+    assert.equal(readFileSync(copy, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: edit the source, then run node .github/scripts/skills-doc.mjs -->\n# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps).\n');
+    run('--check');
+    writeFileSync(copy, `${readFileSync(copy, 'utf8')}Drift.\n`);
+    assert.throws(() => run('--check'), (e) => e.status === 1 && /plugins\/cl-skills\/skills\/demo\/copied\.md differs from plugins\/cl-workflow\/skills\/workflow\/copied\.md/.test(e.stdout));
+    // In the copy, SKILL.md#verify would name the cl-skills skill's own SKILL.md, so the source may hold full URLs and anchors only.
+    writeFileSync(source, '# Guide\n\nSee [verify](SKILL.md#verify).\n\n[ref]: ./other.md\n');
+    assert.throws(() => run('--check'), (e) => e.status === 1 && e.stdout.includes('plugins/cl-workflow/skills/workflow/copied.md has a copy in plugins/cl-skills/skills/demo/copied.md and holds relative links (SKILL.md#verify, ./other.md)'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
