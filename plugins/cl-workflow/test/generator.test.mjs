@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -47,11 +47,19 @@ function refusedWith(change) {
   return { file, status: run.status, refusals: JSON.parse(run.stdout) };
 }
 
-test("generator: --check passes on the shipped definitions and fails after a one-character edit or an agent's model off the map's defaults", () => {
+const names = readdirSync(join(plugin, 'definitions')).map((file) => file.replace(/\.json$/, ''));
+
+// A copy of the plugin folder the generator writes into, and a run of its generator over the shipped definitions.
+function pluginCopy() {
   const copy = mkdtempSync(join(tmpdir(), 'plugin-'));
-  const names = readdirSync(join(plugin, 'definitions')).map((file) => file.replace(/\.json$/, ''));
   for (const folder of ['generator', 'definitions', 'workflows', 'agents', 'skills/workflow', ...names.map((name) => `skills/${name}`)]) cpSync(join(plugin, folder), join(copy, folder), { recursive: true });
-  const check = () => spawnSync(process.execPath, [join(copy, 'generator/generate.mjs'), ...names.map((name) => join(copy, `definitions/${name}.json`)), '--check']).status;
+  const run = (...args) => spawnSync(process.execPath, [join(copy, 'generator/generate.mjs'), ...names.map((name) => join(copy, `definitions/${name}.json`)), ...args], { encoding: 'utf8' });
+  return { copy, run };
+}
+
+test("generator: --check passes on the shipped definitions and fails after a one-character edit or an agent's model off the map's defaults", () => {
+  const { copy, run } = pluginCopy();
+  const check = () => run('--check').status;
   assert.equal(check(), 0);
   const verify = join(copy, 'agents/verify.md');
   const agent = readFileSync(verify, 'utf8');
@@ -60,6 +68,35 @@ test("generator: --check passes on the shipped definitions and fails after a one
   writeFileSync(verify, agent);
   appendFileSync(join(copy, 'workflows/full.js'), ' ');
   assert.equal(check(), 1);
+});
+
+test('generator: in the plugin folder, a generated file that no definition produces is refused until it is deleted', () => {
+  const { copy, run } = pluginCopy();
+  // A file among the skill folders, such as the one macOS Finder leaves.
+  writeFileSync(join(copy, 'skills/.DS_Store'), '');
+  const full = join(copy, 'definitions/full.json');
+  writeFileSync(full, readFileSync(full, 'utf8').replace('"script": true', '"script": false'));
+  const written = run('--json');
+  assert.deepEqual(JSON.parse(written.stdout), [{ file: 'workflows/full.js', field: '', rule: 'was generated, but no valid definition produces it' }]);
+  assert.equal(written.status, 1);
+  assert.equal(run('--check').status, 1);
+  // Deleting its only script leaves no workflows folder in a checkout.
+  rmSync(join(copy, 'workflows'), { recursive: true });
+  assert.equal(run().status, 0);
+  assert.equal(run('--check').status, 0);
+});
+
+test('generator: an agent file it cannot set is a refusal, also under --json', () => {
+  const { copy, run } = pluginCopy();
+  writeFileSync(join(copy, 'agents/extra.md'), '---\nname: extra\nmodel: opus\neffort: high\n---\n');
+  writeFileSync(join(copy, 'agents/verify.md'), 'no front matter\n');
+  const checked = run('--check', '--json');
+  // Sorted: the order of a folder listing differs between file systems.
+  assert.deepEqual(JSON.parse(checked.stdout).sort((a, b) => a.file.localeCompare(b.file)), [
+    { file: 'agents/extra.md', field: '', rule: 'names no task of the model map' },
+    { file: 'agents/verify.md', field: '', rule: 'has no front matter with a model and an effort line' },
+  ]);
+  assert.equal(checked.status, 1);
 });
 
 test('generator: a skill it did not write is never replaced', () => {
@@ -78,7 +115,7 @@ test('generator: each refusal names the file, the field and the rule, and exits 
   const cases = [
     [(d) => (d.schemaVersion = 1), 'schemaVersion', 'must be 2'],
     [(d) => (d.extra = true), 'extra', 'unknown field'],
-    [(d) => (d.stages[1].phases[0].task = 'deploy'), 'stages[1].phases[0].task', 'one of "coordinate", "plan", "review", "recheck", "verify", "fresh-read", "audit", "research", "implement", "fix", "test", "docs", "triage", "digest", "merge", "gather", "lookup"'],
+    [(d) => (d.stages[1].phases[0].task = 'deploy'), 'stages[1].phases[0].task', 'one of "coordinate", "plan", "review", "recheck", "verify", "zoom-out", "fresh-read", "audit", "research", "implement", "fix", "test", "docs", "triage", "digest", "merge", "gather", "lookup"'],
     // Inherited object keys are unknown fields too.
     [(d) => (d.constructor = true), 'constructor', 'unknown field'],
     [(d) => (d.stages[1].phases[1].loop.toString = 'x'), 'stages[1].phases[1].loop.toString', 'unknown field'],

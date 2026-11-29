@@ -14,6 +14,7 @@
       "review": { "model": "opus", "effort": "medium" },
       "recheck": "deep",
       "verify": "deep",
+      "zoom-out": "deep",
       "fresh-read": "deep",
       "audit": { "model": "opus", "effort": "medium" },
       "research": "deep",
