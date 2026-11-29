@@ -122,7 +122,7 @@ const INVOCABLE = ['.claude/skills/local/SKILL.md', 'plugins/p/skills/both-hidde
 const capped = (entries = {}) => ({ ...Object.fromEntries(INVOCABLE.map((p) => [p, { max: 2 }])), ...entries });
 
 test('token-budget: budget.skills caps the SKILL.md body and the read-first files of each user-invocable skill', () => {
-  const extra = { 'plugins/p/skills/codex-hidden/first.md': sized('', 20), 'plugins/p/skills/menu-off/SKILL.md': skill('user-invocable: false\n') };
+  const extra = { 'plugins/p/skills/codex-hidden/first.md': sized('', 20), 'plugins/p/skills/menu-off/SKILL.md': skill('user-invocable: false\n'), 'plugins/p/skills/menu-off-noted/SKILL.md': skill('user-invocable: false # background only\n') };
   const failures = (max) => {
     const root = repo({ budget: { skills: capped({ 'plugins/p/skills/codex-hidden/SKILL.md': { max, readFirst: ['plugins/p/skills/codex-hidden/first.md'] } }) } }, extra);
     return check(root, loadConfig(root), undefined, true).failures;

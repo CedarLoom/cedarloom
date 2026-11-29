@@ -454,7 +454,8 @@ function invocableSkills(root, files) {
   return Object.fromEntries(Object.keys(files).filter((p) => SKILL.test(p)).flatMap((p) => {
     const lines = linesOf(readFileSync(join(root, p), 'utf8'));
     const { fields, end } = frontMatter(lines);
-    return fields['user-invocable']?.value === 'false' ? [] : [[p, tokensOf(lines.slice(end).join('\n'))]];
+    // A YAML 1.2 false, with or without a trailing comment.
+    return /^(false|False|FALSE)(\s+#.*)?$/.test(fields['user-invocable']?.value ?? '') ? [] : [[p, tokensOf(lines.slice(end).join('\n'))]];
   }));
 }
 const isPaths = (v) => Array.isArray(v) && v.every((f) => typeof f === 'string');
