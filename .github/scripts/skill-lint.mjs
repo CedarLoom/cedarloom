@@ -287,6 +287,32 @@ export const literalModels = (files) =>
     return [...text.matchAll(LITERAL_MODEL)].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: "${m[0]}" is a literal model value; take it from the model map (skills/workflow/models.json of cl-workflow)`);
   });
 
+// The owner-only decisions are listed for the coordinator in decisions.md and brief-reference.md and for the worker in spec.mjs:
+// the same items in the same order, the worker's without the two only a coordinator meets. Links and parentheses are no part of an item.
+const OWNER_ONLY = [
+  ['decisions.md', /with no default from anyone: ([^\n]*?)\. Fail closed/, '; '],
+  ['brief-reference.md', /with no default from anyone: ([^\n]*?)\. Fail closed/, '; '],
+  ['spec.mjs', /^- Owner-only, unless [^\n]*?\): ([^\n]*?); a choice that may be one is one\./m, ', '],
+];
+const COORDINATOR_ONLY = ['a review-loop escalation', 'the gates of rules'];
+const ownerOnlyItem = (text) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\([^)]*\)/g, '').replace(/^and /, '').trim().toLowerCase();
+
+// The errors of a skill folder whose owner-only lists differ; none for a folder with none of the three files.
+export function ownerOnlyLists(dir) {
+  const absent = OWNER_ONLY.filter(([file]) => !existsSync(join(dir, file))).map(([file]) => file);
+  if (absent.length === OWNER_ONLY.length) return [];
+  // A file moved or renamed would end the check without a word.
+  if (absent.length) return absent.map((file) => `${join(dir, file)}: missing, which holds an owner-only list`);
+  const lists = OWNER_ONLY.map(([file, pattern, separator]) => ({ file, items: pattern.exec(readFileSync(join(dir, file), 'utf8'))?.[1].split(separator).map(ownerOnlyItem) }));
+  const unread = lists.filter(({ items }) => !items).map(({ file }) => `${join(dir, file)}: no owner-only list found`);
+  if (unread.length) return unread;
+  const [coordinator, ...others] = lists;
+  return others.flatMap(({ file, items }) => {
+    const want = file === 'spec.mjs' ? coordinator.items.filter((i) => !COORDINATOR_ONLY.includes(i)) : coordinator.items;
+    return items.join('; ') === want.join('; ') ? [] : [`${join(dir, file)}: the owner-only list "${items.join('; ')}" differs from decisions.md: "${want.join('; ')}"`];
+  });
+}
+
 // The files every plugin ships; its tests name commands the hooks deny.
 export function pluginFiles() {
   const plugins = join(root, 'plugins');
@@ -305,7 +331,7 @@ if (isMain(import.meta.url)) {
   const launches = [...bareLaunches(files), ...launchModes(files), ...literalModels(files)];
   const instructions = process.argv.length > 2 ? dirs.flatMap(markdownFiles) : [...pluginParts('skills'), ...pluginParts('agents'), ...pluginParts('rules')].flatMap(markdownFiles);
   const budgets = instructions.map((f) => wordBudget(relative(root, f).split(sep).join('/'), readFileSync(f, 'utf8')));
-  const errors = [...dirs.flatMap(lintSkill), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors)];
+  const errors = [...dirs.flatMap(lintSkill), ...dirs.flatMap(ownerOnlyLists), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors)];
   const warnings = [...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
   for (const e of errors) console.log(`::error::${e.replace(root + '/', '')}`);
   for (const w of warnings) console.log(`::warning::${w.replace(root + '/', '')}`);

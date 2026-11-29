@@ -1,7 +1,7 @@
 // Writes the skill table of docs/skills.md from the SKILL.md front matter of the plugins' skills, the site's copy of the cedarloom.json schema from the plugin's,
 // and each marked copy under plugins/cl-skills/skills/*/ from the source its first line names.
 // Usage: node .github/scripts/skills-doc.mjs [--check]   (--check: exit 1 when a file differs)
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
@@ -49,15 +49,21 @@ export function update(page, skills) {
 }
 
 // A cl-skills guide that another plugin's skill also needs: its first line names the one source, and the rest is that source.
-const COPY = /^<!-- copy of (\S+): /;
+// A near-miss marker (no colon, a leading BOM) still counts, so the check reports it instead of skipping the file.
+const COPY = /^\uFEFF?<!-- copy of (\S+?):?\s/;
 const marker = (source) => `<!-- copy of ${source}: edit the source, then run node .github/scripts/skills-doc.mjs -->`;
 
 // The marked Markdown copies of the cl-skills skills, each with the repository path of its source.
 function copies() {
   const dir = `${root}/plugins/cl-skills/skills`;
   if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.md')).sort().flatMap((f) => {
+  // A link at the folder or above it would send the writes into its target, which the per-entry check below cannot see.
+  if (realpathSync(dir) !== `${realpathSync(root)}/plugins/cl-skills/skills`) throw new Error('plugins/cl-skills/skills or a folder above it is a symbolic link: keep plain directories');
+  return readdirSync(dir, { recursive: true }).sort().flatMap((f) => {
     const file = `plugins/cl-skills/skills/${f}`;
+    // The write follows a link, which could overwrite a file outside cl-skills.
+    if (lstatSync(`${root}/${file}`).isSymbolicLink()) throw new Error(`${file} is a symbolic link: keep plain files under plugins/cl-skills/skills`);
+    if (!f.endsWith('.md')) return [];
     const source = COPY.exec(readFileSync(`${root}/${file}`, 'utf8'))?.[1];
     if (!source) return [];
     if (!resolve(root, source).startsWith(`${root}/plugins/`)) throw new Error(`${file}: the copy marker names ${source}, which is outside plugins/`);
@@ -66,7 +72,8 @@ function copies() {
 }
 
 // A relative link in a copied source resolves next to the copy, where its target is missing or a different file.
-const relativeLinks = (text) => [...text.matchAll(/\]\(\s*<?([^)\s>]+)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)/gm)]
+// Fenced blocks and code spans are examples, not links.
+const relativeLinks = (text) => [...text.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/(?<!\\)(`+)[^\n]*?\1/g, '').matchAll(/\]\(\s*<?([^)\s>]+)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)/gm)]
   .map((m) => m[1] ?? m[2]).filter((target) => !/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target));
 
 // Every plugin's skills in one table, sorted by name.

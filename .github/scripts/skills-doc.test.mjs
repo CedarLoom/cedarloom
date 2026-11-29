@@ -82,16 +82,44 @@ test('a marked cl-skills copy is written from its source, and --check fails on a
     const copy = join(dir, 'plugins/cl-skills/skills/demo/copied.md');
     mkdirSync(dirname(copy), { recursive: true });
     writeFileSync(join(dirname(copy), 'SKILL.md'), skill(['name: demo', 'description: "Does d."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "nothing"']));
-    writeFileSync(source, '# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps).\n');
+    writeFileSync(source, '# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps), not `[x](a.md)`.\n\n```md\n[y](b.md)\n```\n');
     writeFileSync(copy, '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: stale -->\n');
     run();
-    assert.equal(readFileSync(copy, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: edit the source, then run node .github/scripts/skills-doc.mjs -->\n# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps).\n');
+    assert.equal(readFileSync(copy, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: edit the source, then run node .github/scripts/skills-doc.mjs -->\n# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps), not `[x](a.md)`.\n\n```md\n[y](b.md)\n```\n');
     run('--check');
     writeFileSync(copy, `${readFileSync(copy, 'utf8')}Drift.\n`);
     assert.throws(() => run('--check'), (e) => e.status === 1 && /plugins\/cl-skills\/skills\/demo\/copied\.md differs from plugins\/cl-workflow\/skills\/workflow\/copied\.md/.test(e.stdout));
     // In the copy, SKILL.md#verify would name the cl-skills skill's own SKILL.md, so the source may hold full URLs and anchors only.
-    writeFileSync(source, '# Guide\n\nSee [verify](SKILL.md#verify).\n\n[ref]: ./other.md\n');
-    assert.throws(() => run('--check'), (e) => e.status === 1 && e.stdout.includes('plugins/cl-workflow/skills/workflow/copied.md has a copy in plugins/cl-skills/skills/demo/copied.md and holds relative links (SKILL.md#verify, ./other.md)'));
+    writeFileSync(source, '# Guide\n\nSee [verify](SKILL.md#verify).\n\nAn escaped \\` opens no code span: [z](c.md) `code`.\n\n[ref]: ./other.md\n');
+    assert.throws(() => run('--check'), (e) => e.status === 1 && e.stdout.includes('plugins/cl-workflow/skills/workflow/copied.md has a copy in plugins/cl-skills/skills/demo/copied.md and holds relative links (SKILL.md#verify, c.md, ./other.md)'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test('--check fails on a near-miss copy marker, and the script refuses a symbolic link under the cl-skills skills', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'skills-doc-marker-')));
+  try {
+    for (const p of ['.github/scripts', 'plugins', 'docs/skills.md', 'site/static/schema/cedarloom.json']) cpSync(join(root, p), join(dir, p), { recursive: true });
+    const run = (...args) => execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs'), ...args], { stdio: 'pipe', encoding: 'utf8' });
+    const source = join(dir, 'plugins/cl-workflow/skills/workflow/copied.md');
+    const copy = join(dir, 'plugins/cl-skills/skills/demo/copied.md');
+    mkdirSync(dirname(copy), { recursive: true });
+    writeFileSync(join(dirname(copy), 'SKILL.md'), skill(['name: demo', 'description: "Does d."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "nothing"']));
+    writeFileSync(source, '# Guide\n');
+    for (const head of ['<!-- copy of plugins/cl-workflow/skills/workflow/copied.md -->', '﻿<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: edit the source, then run node .github/scripts/skills-doc.mjs -->']) {
+      writeFileSync(copy, `${head}\n# Drifted\n`);
+      assert.throws(() => run('--check'), (e) => e.status === 1 && /demo\/copied\.md differs/.test(e.stdout), head);
+    }
+    rmSync(copy);
+    symlinkSync('../../../cl-workflow/skills/workflow/copied.md', copy);
+    writeFileSync(source, '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
+    assert.throws(() => run(), (e) => e.status === 1 && /demo\/copied\.md is a symbolic link/.test(e.stderr));
+    assert.equal(readFileSync(source, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
+    // With plugins/cl-skills a link to cl-workflow, the marked source reads as its own copy, and the write would prepend a second marker.
+    rmSync(join(dir, 'plugins/cl-skills'), { recursive: true });
+    symlinkSync('cl-workflow', join(dir, 'plugins/cl-skills'));
+    assert.throws(() => run(), (e) => e.status === 1 && /plugins\/cl-skills\/skills or a folder above it is a symbolic link/.test(e.stderr));
+    assert.equal(readFileSync(source, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
