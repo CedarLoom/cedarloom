@@ -1,4 +1,4 @@
-// Validates workflow definitions and writes the entry skill of each, and the workflow script of a scripted one; the only validator of the definition format (docs/plugins.md, Workflows). Writing into the plugin folder it also sets the `model` and `effort` of each agent file from the model map's defaults.
+// Validates workflow definitions and writes the entry skill of each, and the workflow script of a scripted one; the only validator of the definition format (docs/plugins.md, Workflows). Writing into the plugin folder it also sets the `model` and `effort` of each agent file from the model map's defaults, and refuses a generated file there that no definition produces.
 // Usage: node generator/generate.mjs <definition>... [--prefix <plugin name>|--prefix ''] [--out <folder>] [--check] [--json]   (--prefix '' needs --out)
 // Exit 0 written or no difference, 1 a refusal or (with --check) a difference, 2 a usage error.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -234,19 +234,40 @@ function script(def, scope, note) {
   return `// ${note}\nexport const meta = ${JSON.stringify(meta, null, 2)};\n\nconst FLOW = ${JSON.stringify(flow, null, 2)};\n\n${RUNNER}`;
 }
 
-// The plugin's agent files with the `model` and `effort` of the task each is named for, from the model map's defaults.
-function agentFiles() {
+// The plugin's agent files with the `model` and `effort` of the task each is named for, from the model map's defaults; an agent file it cannot set is a refusal in `found`.
+function agentFiles(found) {
   return readdirSync(join(PLUGIN, 'agents'))
     .filter((file) => file.endsWith('.md'))
-    .map((file) => {
+    .flatMap((file) => {
+      const path = `agents/${file}`;
       const task = DEFAULTS[file.slice(0, -3)];
-      if (!task) throw new Error(`agents/${file} names no task of the model map`);
-      const current = readFileSync(join(PLUGIN, 'agents', file), 'utf8');
+      if (!task) return found.push({ file: path, field: '', rule: 'names no task of the model map' }), [];
+      const current = readFileSync(join(PLUGIN, path), 'utf8');
       const front = /^---\n[\s\S]*?\n---\n/.exec(current)?.[0];
-      if (!front || !/^model: /m.test(front) || !/^effort: /m.test(front)) throw new Error(`agents/${file} has no front matter with a model and an effort line`);
+      if (!front || !/^model: /m.test(front) || !/^effort: /m.test(front)) return found.push({ file: path, field: '', rule: 'has no front matter with a model and an effort line' }), [];
       const set = front.replace(/^model: .*$/m, `model: ${task.model}`).replace(/^effort: .*$/m, `effort: ${task.effort}`);
-      return { path: `agents/${file}`, current, content: set + current.slice(front.length) };
+      return [{ path, current, content: set + current.slice(front.length) }];
     });
+}
+
+// The generated files in the plugin folder that neither a given definition nor a valid one in definitions/ produces: left behind by a removed, renamed or unscripted definition.
+function strays(given, prefix) {
+  const definitions = readdirSync(join(PLUGIN, 'definitions')).filter((file) => file.endsWith('.json'));
+  const produced = new Set(given);
+  for (const { def } of load(definitions.map((file) => join(PLUGIN, 'definitions', file))).defs) for (const path of Object.keys(outputs(def, prefix))) produced.add(path);
+  const skills = entries('skills').filter((entry) => entry.isDirectory()).flatMap(({ name }) => [`skills/${name}/SKILL.md`, `skills/${name}/agents/openai.yaml`]);
+  const workflows = entries('workflows').filter((entry) => entry.isFile() && entry.name.endsWith('.js')).map(({ name }) => `workflows/${name}`);
+  return [...skills, ...workflows].filter((path) => !produced.has(path) && existing(join(PLUGIN, path))?.includes(MARK));
+}
+
+// The entries of a plugin folder, none when it does not exist: git keeps no empty folder, so deleting the last workflow script removes `workflows/`.
+function entries(folder) {
+  try {
+    return readdirSync(join(PLUGIN, folder), { withFileTypes: true });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  }
 }
 
 // Reads and validates each file; refusals carry the file as given.
@@ -293,7 +314,10 @@ function main() {
     Object.entries(outputs(def, values.prefix)).map(([path, content]) => ({ file, path, content, current: existing(join(out, path)) })),
   );
   for (const { file, path, current } of files) if (current !== undefined && !current.includes(MARK)) found.push({ file, field: 'name', rule: `${path} exists and was not generated: pick another name` });
-  if (out === PLUGIN) files.push(...agentFiles());
+  if (out === PLUGIN) {
+    for (const path of strays(files.map((f) => f.path), values.prefix)) found.push({ file: path, field: '', rule: 'was generated, but no valid definition produces it' });
+    files.push(...agentFiles(found));
+  }
   if (values.json) console.log(JSON.stringify(found));
   else for (const r of found) console.error(`${r.file}: ${r.field || '(file)'}: ${r.rule}`);
   if (found.length) return 1;

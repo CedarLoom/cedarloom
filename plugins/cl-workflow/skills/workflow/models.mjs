@@ -21,7 +21,7 @@ const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
 export class Refused extends Error {}
 
 // The user file by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
-export const userFile = (env) => join(env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(env.HOME || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
+const userFile = (env) => join(env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(env.HOME || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.

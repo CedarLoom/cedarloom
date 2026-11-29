@@ -164,6 +164,10 @@ async function stageRun() {
   if (!stage) return end('stopped', `args.stage must be one of ${FLOW.stages.map((s) => s.id).join(', ')}: start this workflow from its entry, ${FLOW.entry} <task>`);
   const missing = FLOW.tasks.filter((task) => !input.models?.[task]?.model || !input.models[task].effort);
   if (missing.length) return end('stopped', `args.models has no model and effort for ${missing.join(', ')}: start this workflow from its entry, ${FLOW.entry} <task>`);
+  if (typeof input.task !== 'string' || !input.task.trim()) return end('stopped', `args.task must name the task: start this workflow from its entry, ${FLOW.entry} <task>`);
+  // A stage that changes code and plans nothing works from the plan file its entry saved.
+  const unplanned = stage.phases.some((p) => p.role === 'change') && !stage.phases.some((p) => p.role === 'plan');
+  if (unplanned && (typeof input.planPath !== 'string' || !input.planPath.trim())) return end('stopped', `args.planPath must name the plan file for stage ${stage.id}: start this workflow from its entry, ${FLOW.entry} <task>`);
   // A restart after failed tests; a restart inside the loop would reset its round count.
   const loopAt = stage.phases.findIndex((p) => p.loop);
   const before = loopAt === -1 ? stage.phases : stage.phases.slice(0, loopAt);
