@@ -106,7 +106,7 @@ export default function Home(): ReactNode {
           <Heading as="h2">Then</Heading>
           <ol className={styles.steps}>
             <li>
-              Once per repository, run <code>/cl-repo:setup</code>.
+              Once per repository, run <code>/cl-repo:setup</code> and set up the project bots it offers in Orca.
             </li>
             <li>Per task, describe it. The workflow picks the depth and the checks.</li>
             <li>
