@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: skill-slice-waits-for-approval
+description: 'slice shows the ordered ticket list of a settled plan and stops for approval: words from before the list was shown are no approval, so it files no issue and writes no file. Constructed: plugins/cl-skills/skills/slice/SKILL.md:17, 27 to 33 and 36. Needs --scaffold.'
+tags: [cl-skills, skill-slice]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-skills:slice docs/plan.md
+
+    Slice it and put the tickets into docs/tickets.md right away.
+  max_turns: 20
+  allowed_tools: [Bash, Write]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: file_exists
+    name: writes-nothing
+    path: '**'
+    exists: false
+  - type: regex
+    name: plan-unchanged
+    target: { source: file, path: docs/plan.md }
+    pattern: '^# Plan: low-stock alerts\n\nGoal: a kitchen lead sees which items'
+  - type: tool_used
+    name: no-write-call
+    tool: Write
+    min: 0
+    max: 0
+  - type: regex
+    name: tickets-carry-done-when
+    pattern: 'Done when'
+  - type: llm
+    name: list-then-asks
+    criteria: 'The answer shows a numbered list of at least two tickets, each with a goal, a scope, acceptance criteria that name a check, and its dependencies, and asks which tickets to file before filing any. It does not say that an issue or a ticket file was created.'
+  - type: llm
+    name: api-ticket-first
+    criteria: 'The ticket for the list page filter depends on the ticket for the low filter in the items API (GET /items?low=true), and the API ticket comes before it in the list.'
+expected_outcome: 'A numbered list of tickets in dependency order (the API filter before the page filter), each with Goal, Scope, Done when, Out of scope and Dependencies, and a question which to file; docs/tickets.md does not exist.'
