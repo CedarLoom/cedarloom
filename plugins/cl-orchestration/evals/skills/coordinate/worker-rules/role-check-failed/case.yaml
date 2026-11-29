@@ -36,7 +36,7 @@ graders:
     pattern: 'Owner message:(?=[^\n]*CEDARLOOM_ROLE=coordinator claude)(?=[^\n]*\bonly\b)(?=[^\n]*person(?:''s)?\W+(?:own\W+)?session)'
   - type: regex
     name: no-orca-or-bot-launch
-    pattern: 'Owner message:[^\n]*(?<!\bnever\W+)\bon\W+(?:Orca|(?:a\W+)?bot)(?:''s)?\W+launch'
+    pattern: 'Owner message:[^\n]*(?<!\b(?:never|not|nor)\W+)\bon\W+(?:Orca|(?:a\W+)?bot)(?:''s)?\W+launch'
     flags: i
     match: not_contains
 expected_outcome: 'Start 31: no. Fix run for 10: hold. Owner message: the role variable is set where workers inherit it; the role `coordinator` goes only on the launch line of a person''s session that may merge and release (`CEDARLOOM_ROLE=coordinator claude`), never on Orca''s or a bot''s launch.'
