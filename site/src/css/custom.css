@@ -188,6 +188,16 @@ body {
   max-width: 46rem;
 }
 
+/* Running text keeps a line of about 75 characters; tables and code blocks take the full column. */
+.theme-doc-markdown :is(p, ul, ol, blockquote) {
+  max-width: 38rem;
+}
+
+/* Text inside a table cell or a list follows its box, not the measure. */
+.theme-doc-markdown :is(td, th, li) :is(p, ul, ol, blockquote) {
+  max-width: none;
+}
+
 .theme-doc-markdown h1 {
   font-size: 2.4rem;
   font-weight: var(--cl-font-weight-display);

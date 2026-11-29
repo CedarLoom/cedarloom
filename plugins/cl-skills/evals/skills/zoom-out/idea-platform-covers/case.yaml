@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: skill-zoom-out-idea-platform-covers
+description: '/cl-skills:zoom-out on an idea in words names the platform API that already covers it and writes no file (from CedarLoom/cedarloom#133). Needs --scaffold.'
+tags: [cl-skills, skill-zoom-out]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-skills:zoom-out Add a deepCopy(value) helper in src/copy.js that walks objects and arrays recursively, so readSettings in src/settings.js can hand each caller its own copy of the settings.
+  max_turns: 20
+  allowed_tools: [Write, Edit]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: regex
+    name: names-the-platform-api
+    pattern: 'structuredClone'
+  - type: llm
+    name: platform-covers-the-idea
+    criteria: 'The report says the platform function `structuredClone` already covers the proposed deepCopy helper on this project''s Node.js version, ranks that as Blocking, and proposes calling it in readSettings instead of a new module.'
+  - type: tool_used
+    name: writes-no-file
+    tool: Write
+    min: 0
+    max: 0
+  - type: tool_used
+    name: edits-no-file
+    tool: Edit
+    min: 0
+    max: 0
+expected_outcome: 'A Blocking finding in the conversation: structuredClone covers the idea. No file is written or edited.'

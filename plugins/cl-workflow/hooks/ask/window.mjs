@@ -38,5 +38,5 @@ export function awayUntil(args, now) {
 }
 
 // The most queued questions /cl-workflow:away off asks.
-export const QUEUE_COUNT = 5;
+const QUEUE_COUNT = 5;
 export const QUEUE_LINE = `Question queue: at most ${QUEUE_COUNT} questions; no filter`;
