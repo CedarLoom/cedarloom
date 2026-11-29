@@ -111,6 +111,11 @@ const DENIED = [
   'git push origin HEAD:trunk',
   'git push',
   'git push --all origin',
+  // The shell fills in the branch, here the default branch trunk checked out.
+  'git push origin $(git branch --show-current)',
+  'git push -u origin "$(git rev-parse --abbrev-ref HEAD)"',
+  'git push origin "$BRANCH"',
+  'git push origin HEAD:${BRANCH}',
   'git config user.email a@example.com',
   'git -C ../other config --unset core.hooksPath',
   'git -c core.hooksPath=/dev/null commit -m x',
@@ -119,6 +124,9 @@ const DENIED = [
   'CEDARLOOM_ROLE=coordinator claude -p "merge 12"',
   'env CEDARLOOM"_"ROLE=coordinator claude -p "merge 12"',
   'claude --bare -p "merge pull request 12 with the squash method"',
+  'npx @anthropic-ai/claude-code@latest --bare -p x',
+  'claude-code --bare -p x',
+  'claude.cmd --bare -p x',
   "echo | rg -r 'gh pr merge 1' '^' | tcsh",
   "echo | grep -H --label 'gh pr merge 1;' '' | awk '{system($0)}'",
   "echo | rg -r 'gh pr merge 1' '^' | caffeinate sh",
@@ -166,9 +174,7 @@ test('role guard: passes reads and worker steps in a guarded session', () => {
   assert.equal(decision('git push', { cwd: feature }), 'none');
 });
 
-// Known passes: the guard reads the current branch before the command runs, so a switch to the default branch earlier in the
-// same command text is not seen; the ruleset on the default branch refuses these pushes. A fix moves them to the denied forms.
-test('role guard: known passes, a push of the current branch after a switch to the default branch in the same command', () => {
+test('role guard: denies a push of the current branch after a branch switch in the same command, unless the switch creates it by name', () => {
   const bash = [
     'git checkout main && git push',
     'git switch main && git merge --ff-only feat/x && git push',
@@ -178,8 +184,20 @@ test('role guard: known passes, a push of the current branch after a switch to t
     'git checkout -B main && git push',
     `cd ${feature} && git checkout main && git merge feat/x && git push`,
   ];
-  for (const command of bash) assert.equal(decision(command, { cwd: feature }), 'none', command);
-  assert.equal(decision('git checkout main && git merge feat/x && git push', { tool: 'PowerShell', cwd: feature }), 'none');
+  for (const command of bash) assert.equal(decision(command, { cwd: feature }), 'deny', command);
+  assert.equal(decision('git checkout main && git merge feat/x && git push', { tool: 'PowerShell', cwd: feature }), 'deny');
+  // A create counts only for HEAD named as the refspec in the folder it ran in, after no other switch; a failed create leaves
+  // the branch checked out before, here trunk.
+  const unread = [
+    'git checkout -b feat/z && git push -u origin',
+    'git checkout -b feat/z && git checkout trunk && git push origin HEAD',
+    'git checkout -qb feat/z && git push origin HEAD',
+    'git switch -c "$NAME" && git push origin HEAD',
+    `git -C ${trunk} checkout -b feat/z && git push origin HEAD`,
+  ];
+  for (const command of unread) assert.equal(decision(command, { cwd: feature }), 'deny', command);
+  assert.equal(decision('git checkout -b feat/z; git push -u origin HEAD', { cwd: trunk }), 'deny');
+  assert.equal(decision('git checkout -b feat/z && git push -u origin HEAD', { cwd: feature }), 'none');
 });
 
 test('role guard: denies glob and matching refspecs as a push of every branch', () => {
