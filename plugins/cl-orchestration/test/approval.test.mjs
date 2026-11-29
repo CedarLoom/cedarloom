@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -300,6 +300,36 @@ test('approval: without a private tracker, the question goes into the local queu
   // The option by its row's text, as the question tool offered it, releases what the question holds back.
   writeFileSync(join(dir, '.cedarloom/questions/project-1.md'), `${filed.replace('Status: open', 'Status: answered')}\nOwner answer (2026-11-15): Stream the export.\n`);
   assert.equal(queue()[0].held, false);
+});
+
+test('approval: a tracked question file adds no second exclude line', () => {
+  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
+  const repo = mkdtempSync(join(tmpdir(), 'cl-approval-'));
+  gitInit(repo);
+  mkdirSync(join(repo, '.cedarloom/runs/r1'), { recursive: true });
+  writeFileSync(join(repo, '.cedarloom/runs/r1/filled.md'), FILLED);
+  const file = () => spawnSync(process.execPath, [script, 'file', '.cedarloom/runs/r1/filled.md', 'project'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(file().status, 0);
+  // A merged pull request can bring a file into the queue folder.
+  execFileSync('git', ['add', '--force', '--', '.cedarloom/questions/project-1.md'], { cwd: repo });
+  const r = file();
+  assert.equal(r.status, 0, r.stderr);
+  const lines = readFileSync(join(repo, '.git/info/exclude'), 'utf8').split('\n').filter((line) => line.includes('questions'));
+  assert.deepEqual(lines, ['/.cedarloom/questions/']);
+});
+
+test('approval: a fatal git error in a repository files no question', () => {
+  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
+  const repo = mkdtempSync(join(tmpdir(), 'cl-approval-'));
+  gitInit(repo);
+  mkdirSync(join(repo, '.cedarloom/runs/r1'), { recursive: true });
+  writeFileSync(join(repo, '.cedarloom/runs/r1/filled.md'), FILLED);
+  // git exits 128 on a config it cannot parse, as it does outside a repository.
+  appendFileSync(join(repo, '.git/config'), '[core\n');
+  const r = spawnSync(process.execPath, [script, 'file', '.cedarloom/runs/r1/filled.md', 'project'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, '');
+  assert.equal(existsSync(join(repo, '.cedarloom/questions/project-1.md')), false);
 });
 
 test('approval: a question file that git tracks is no answer, only an untracked local one is', () => {
