@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// The maintain pass's local knowledge base in .cedarloom/knowledge/ (knowledge.md): `read` sorts the stored entries into reuse and re-check, `write` stores new ones.
+// The maintain pass's local knowledge base in .cedarloom/knowledge/ (knowledge.md): `read` sorts the stored entries into reuse and re-check, `write` stores new ones and drops those whose proof file is gone.
 // Usage, from the repository: node knowledge.mjs read | node knowledge.mjs write < entries.json
-// read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, excluded }. Exit 0 ok, 1 refused (a link in the base's path, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
+// read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, removed, excluded }. Exit 0 ok, 1 refused (a link in the base's path, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
@@ -144,6 +144,9 @@ export function readBase(root, now) {
   return out;
 }
 
+// A stored entry whose proof file is gone: the finding went with the file, and no write can prove the entry again.
+const proofGone = (root, e) => isPlainObject(e.files) && Object.keys(e.files).some((p) => insidePath(p) && readProof(root, p).missing);
+
 // One input entry as stored: files hashed now, tree recorded when asked for, commit and date of this pass.
 function stored(root, kind, e, context) {
   if (!isPlainObject(e) || !nonEmpty(e.id)) throw new BadInput(`${kind}: an entry has no id`);
@@ -232,10 +235,15 @@ export function writeBase(root, input, now) {
   const dir = join(root, BASE);
   mkdirSync(dir, { recursive: true });
   chmodSync(dir, 0o700);
-  const out = { written: {}, dropped: {}, excluded };
-  for (const [kind, list] of Object.entries(incoming)) {
-    const byId = new Map((load(root, kind).entries ?? []).filter((e) => isPlainObject(e) && nonEmpty(e.id)).map((e) => [e.id, e]));
-    for (const e of list) { byId.delete(e.id); byId.set(e.id, e); }
+  const out = { written: {}, dropped: {}, removed: {}, excluded };
+  // Every kind, so an entry whose proof file is gone leaves also when the pass writes nothing of its kind.
+  for (const kind of KINDS) {
+    const list = incoming[kind];
+    const all = (load(root, kind).entries ?? []).filter((e) => isPlainObject(e) && nonEmpty(e.id));
+    const current = all.filter((e) => !proofGone(root, e));
+    if (!list && current.length === all.length) continue;
+    const byId = new Map(current.map((e) => [e.id, e]));
+    for (const e of list ?? []) { byId.delete(e.id); byId.set(e.id, e); }
     const { entries, dropped } = capped([...byId.values()]);
     // A new file renamed over the old one replaces a link there instead of writing through it.
     const path = join(dir, `${kind}.json`);
@@ -245,6 +253,7 @@ export function writeBase(root, input, now) {
     chmodSync(path, 0o600);
     out.written[kind] = entries.length;
     out.dropped[kind] = dropped;
+    out.removed[kind] = all.length - current.length;
   }
   return out;
 }

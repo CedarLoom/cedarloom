@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { GIT } from '../skills/debloat/token-budget.mjs';
 import { BadInput, Refused, readBase, writeBase } from '../skills/maintain/knowledge.mjs';
 
@@ -72,9 +73,9 @@ test('write: stores entries local-only with hashes, tree, commit and date, repla
   const { root, git } = repo();
   const head = git('rev-parse', 'HEAD');
   const first = writeBase(root, { verdicts: [{ id: 'cleanup:a.js:a', part: 'cleanup', file: 'a.js', name: 'a', verdict: 'open', files: ['a.js'], tree: true }] }, NOW);
-  assert.deepEqual(first, { written: { verdicts: 1 }, dropped: { verdicts: 0 }, excluded: true });
+  assert.deepEqual(first, { written: { verdicts: 1 }, dropped: { verdicts: 0 }, removed: { verdicts: 0 }, excluded: true });
   const second = writeBase(root, { verdicts: [{ id: 'cleanup:a.js:a', part: 'cleanup', file: 'a.js', name: 'a', verdict: 'kept', reason: 'public API', revisit: 'a.js leaves the exports', files: ['a.js'] }] }, NOW);
-  assert.deepEqual(second, { written: { verdicts: 1 }, dropped: { verdicts: 0 }, excluded: false });
+  assert.deepEqual(second, { written: { verdicts: 1 }, dropped: { verdicts: 0 }, removed: { verdicts: 0 }, excluded: false });
 
   const expected = { id: 'cleanup:a.js:a', part: 'cleanup', file: 'a.js', name: 'a', verdict: 'kept', reason: 'public API', revisit: 'a.js leaves the exports', commit: head, date: '2026-03-31', files: { 'a.js': A_SHA } };
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/verdicts.json'), 'utf8')), { entries: [expected] });
@@ -94,6 +95,20 @@ test('read and write: a working tree that differs from HEAD proves no tree-backe
   assert.deepEqual(out.reuse.verdicts.map((e) => e.id), ['v']);
   assert.throws(() => writeBase(root, { tools: [{ id: 'knip', tree: true }] }, NOW), BadInput);
   assert.equal(git('status', '--porcelain'), 'M b.js');
+});
+
+test('write: drops stored entries whose proof file is gone, also of a kind the input does not name', () => {
+  const { root, git } = repo();
+  const onA = { id: 'on-a', part: 'cleanup', file: 'a.js', name: 'a', verdict: 'open', files: ['a.js'] };
+  writeBase(root, { verdicts: [onA, { ...onA, id: 'on-b', file: 'b.js', name: 'b', files: ['a.js', 'b.js'] }] }, NOW);
+  git('rm', '-q', 'b.js');
+  git('commit', '-qm', 'drop b');
+  assert.deepEqual(readBase(root, NOW).recheck.verdicts, [{ id: 'on-b', why: 'b.js is missing or no regular file' }]);
+
+  const out = writeBase(root, { tools: [{ id: 'knip', tree: true }] }, NOW);
+  assert.deepEqual(out.removed, { verdicts: 1, tools: 0 });
+  assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/verdicts.json'), 'utf8')).entries.map((e) => e.id), ['on-a']);
+  assert.deepEqual(readBase(root, NOW).recheck.verdicts, []);
 });
 
 test('write: an ignore rule for one base file still gets the whole base excluded', () => {
@@ -179,4 +194,16 @@ test('write: refuses a link in the base path, a tracked base and a base git does
   assert.throws(() => writeBase(bad.root, { notes: [] }, NOW), BadInput);
   assert.equal(existsSync(join(bad.root, '.cedarloom')), false);
   assert.equal(readFileSync(join(bad.root, '.git/info/exclude'), 'utf8').includes('.cedarloom'), false);
+});
+
+test('the script exits 1 when refused, 2 on bad input and 3 outside a repository', () => {
+  const script = join(dirname(fileURLToPath(import.meta.url)), '../skills/maintain/knowledge.mjs');
+  const run = (cwd, args, input = '', env = process.env) => spawnSync(process.execPath, [script, ...args], { cwd, input, env, encoding: 'utf8' }).status;
+  const linked = repo();
+  symlinkSync(mkdtempSync(join(tmpdir(), 'elsewhere-')), join(linked.root, '.cedarloom'));
+  assert.equal(run(linked.root, ['read']), 1);
+  assert.equal(run(repo().root, ['write'], 'no json'), 2);
+  const outside = mkdtempSync(join(tmpdir(), 'no-repo-'));
+  // The ceiling stops git from finding a repository above the temp folder.
+  assert.equal(run(outside, ['read'], '', { ...process.env, GIT_CEILING_DIRECTORIES: dirname(outside) }), 3);
 });
