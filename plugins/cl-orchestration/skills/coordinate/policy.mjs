@@ -190,7 +190,7 @@ function checkedOrigin(url, found, env) {
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) throw new Error('it holds a password, which the command line of git would show: use a credential helper');
   if (found.some(([, key]) => /^remote\./i.test(key) && key.slice('remote.'.length, key.lastIndexOf('.')) === url)) throw new Error('the git config defines a remote named as that URL, which git would use in place of it');
   // get-url applied insteadOf once; git applies it again to the URL as an argument, so a second rule could still send the read elsewhere.
-  if (found.some(([, key, value = '']) => /^url\..+\.insteadof$/is.test(key) && value && url.startsWith(value))) throw new Error('an insteadOf of the git config would rewrite it again');
+  if (found.some(([, key, value = '']) => /^url\..+\.insteadof$/is.test(key) && url.startsWith(value))) throw new Error('an insteadOf of the git config would rewrite it again');
   return repo;
 }
 
@@ -230,7 +230,7 @@ export function read(dir, run = sh, env = process.env) {
   if (refused.length) return unreadable(`the repository's own git config sets ${refused.join(', ')}, which can send the reader to another repository or run a command: remove it from the repository's git config`);
   if (otherPromisor(found)) return unreadable('git config makes another remote than origin a promisor, whose fetch of a missing object can run a command: remove that setting');
   const pins = pinned(found);
-  // get-url gives the URL a fetch of origin would reach, after insteadOf; every remote call below names that checked URL, so a rewrite of origin after this check moves none of them.
+  // get-url gives the URL a fetch of origin would reach, after insteadOf; every remote call below names that checked URL, so a later rewrite of origin's URL moves none of them. An insteadOf written after the listing still applies, as for the other keys above: a key with a subsection cannot be pinned with -c.
   let url, repo;
   try { url = run(dir, 'git', ['remote', 'get-url', 'origin']).trim(); } catch { return unreadable('git names no URL for origin: no git repository here, or no remote named origin'); }
   try { repo = checkedOrigin(url, found, env); } catch (e) { return unreadable(`origin's URL is refused, as the policy could come from another repository than the project's: ${e.message}`); }

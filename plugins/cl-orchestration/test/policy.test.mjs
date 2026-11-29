@@ -258,6 +258,8 @@ test('policy: an origin URL that may name another repository than owner/repo on 
   assert.equal(at('git@github.com:owner/project.git', 'local\0remote.git@github.com:owner/project.git.url\n/srv/other.git\0').policy, null);
   // A user's rule that would rewrite the resolved URL a second time, as a chain from gh: to https://github.com/ to a mirror.
   assert.equal(at('https://github.com/owner/project.git', 'global\0url./srv/mirror/.insteadof\nhttps://github.com/\0').policy, null);
+  // An empty insteadOf is a prefix of every URL.
+  assert.equal(at('https://github.com/owner/project.git', 'global\0url./srv/mirror/.insteadof\n\0').policy, null);
   assert.equal(at('https://github.com/owner/project.git').repo, 'owner/project');
   assert.equal(at('ssh://git@ssh.github.com:443/owner/project.git').policy.startLabel, 'go');
 });
