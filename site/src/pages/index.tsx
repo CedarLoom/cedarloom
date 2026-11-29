@@ -30,6 +30,12 @@ const plugins: PluginCard[] = [
     text: "Works a repository's labeled issues through its project bot: a builder run per issue, a fresh reviewer per pull request, and a merge only where the repository's written policy allows.",
     commands: ['/cl-orchestration:coordinate'],
   },
+  {
+    name: 'cl-skills',
+    icon: 'tag',
+    text: 'Single-purpose skills you start yourself. Each works with no other CedarLoom plugin installed; the bundle leaves this plugin out, so install it by name.',
+    commands: [],
+  },
 ];
 
 const install = `/plugin marketplace add CedarLoom/cedarloom#stable
@@ -66,8 +72,8 @@ export default function Home(): ReactNode {
         <section className={styles.section}>
           <Heading as="h2">The plugins</Heading>
           <p>
-            They install from a marketplace, together as the <code>cedarloom</code> bundle or one by one. There is no
-            app or package to run.
+            They install from a marketplace one by one, or the first three together as the <code>cedarloom</code>
+            bundle. There is no app or package to run.
           </p>
           <div className={styles.cards}>
             {plugins.map((p) => (
@@ -79,13 +85,15 @@ export default function Home(): ReactNode {
                   <code>{p.name}</code>
                 </Heading>
                 <p>{p.text}</p>
-                <ul className={styles.commands}>
-                  {p.commands.map((c) => (
-                    <li key={c}>
-                      <code>{c}</code>
-                    </li>
-                  ))}
-                </ul>
+                {p.commands.length > 0 && (
+                  <ul className={styles.commands}>
+                    {p.commands.map((c) => (
+                      <li key={c}>
+                        <code>{c}</code>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </article>
             ))}
           </div>

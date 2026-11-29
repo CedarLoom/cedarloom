@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { answer, missing } from '../skills/coordinate/approval.mjs';
+import { fakeGh } from './fake-gh.mjs';
 
 const SKILL = '../skills/coordinate/';
-const WHAT = 'What: Approve the design of the streamed export (plan: docs/plans/export.md).';
+const WHAT = 'What: design acme/app#12: approve the design of the streamed export (plan: docs/plans/export.md).';
 const MERGES = '| Merges | the coordinator after green checks; .github stays for the owner |';
 const COST = '| Cost | 2 worker sessions, about 3 hours (unverified) |';
 const STREAM = '| (a) Stream the export (Recommended) | Both PRs start | More code to review |';
@@ -74,6 +75,9 @@ const CASES = [
   ['a Recommended line that names another option than the first', swap(RECOMMENDED, 'Recommended: (b) Hold, because nothing else changes'), ['Recommended']],
   ['a second Recommended line that names another option', swap(RECOMMENDED, `${RECOMMENDED}\nRecommended: (b) Hold, because nothing else changes`), ['Recommended']],
   ['no Recommended line', swap(`${RECOMMENDED}\n`, ''), ['Recommended']],
+  ['a What line without its gate and subject', swap('What: design acme/app#12: approve', 'What: Approve'), ['What']],
+  ['a What line whose subject is no repository', swap('acme/app#12:', 'acme#12:'), ['What']],
+  ['a What line with no decision after its subject', swap('acme/app#12: approve the design of the streamed export (plan: docs/plans/export.md).', 'acme/app#12:'), ['What']],
   ['no Context line', swap('Context: Exports', 'Exports'), ['Context']],
   ['no Source line', swap('Source: docs/plans/export.md\n', ''), ['Source']],
   ['a placeholder as Confidence', swap('Confidence: high', 'Confidence: <high, medium or low>'), ['Confidence']],
@@ -278,11 +282,11 @@ test('approval: without a private tracker, the question goes into the local queu
   const queue = () => { const r = run('queue'); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
   assert.deepEqual(queue(), []);
   // Checked as an issue body: an approval that lacks a row is not filed.
-  const lacking = run('file', '.cedarloom/runs/r1/no-cost.md', 'project');
+  const lacking = run('file', '.cedarloom/runs/r1/no-cost.md', 'acme/project', '--queue');
   assert.equal(lacking.status, 1);
   assert.match(lacking.stderr, /\bCost\b/);
-  for (const n of [1, 2]) assert.deepEqual(JSON.parse(run('file', '.cedarloom/runs/r1/filled.md', 'project').stdout), { file: `project-${n}.md` });
-  assert.equal(run('file', '.cedarloom/runs/r1/filled.md', '../project').status, 2);
+  for (const n of [1, 2]) assert.deepEqual(JSON.parse(run('file', '.cedarloom/runs/r1/filled.md', 'acme/project', '--queue').stdout), { file: `project-${n}.md` });
+  assert.equal(run('file', '.cedarloom/runs/r1/filled.md', '../project', '--queue').status, 2);
   const filed = readFileSync(join(dir, '.cedarloom/questions/project-1.md'), 'utf8');
   assert.equal(filed, `Status: open\n\n${FILLED}`);
   // Kept out of git, as the run folder is.
@@ -308,7 +312,7 @@ test('approval: a tracked question file adds no second exclude line', () => {
   gitInit(repo);
   mkdirSync(join(repo, '.cedarloom/runs/r1'), { recursive: true });
   writeFileSync(join(repo, '.cedarloom/runs/r1/filled.md'), FILLED);
-  const file = () => spawnSync(process.execPath, [script, 'file', '.cedarloom/runs/r1/filled.md', 'project'], { cwd: repo, encoding: 'utf8' });
+  const file = () => spawnSync(process.execPath, [script, 'file', '.cedarloom/runs/r1/filled.md', 'acme/project', '--queue'], { cwd: repo, encoding: 'utf8' });
   assert.equal(file().status, 0);
   // A merged pull request can bring a file into the queue folder.
   execFileSync('git', ['add', '--force', '--', '.cedarloom/questions/project-1.md'], { cwd: repo });
@@ -326,7 +330,7 @@ test('approval: a fatal git error in a repository files no question', () => {
   writeFileSync(join(repo, '.cedarloom/runs/r1/filled.md'), FILLED);
   // git exits 128 on a config it cannot parse, as it does outside a repository.
   appendFileSync(join(repo, '.git/config'), '[core\n');
-  const r = spawnSync(process.execPath, [script, 'file', '.cedarloom/runs/r1/filled.md', 'project'], { cwd: repo, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [script, 'file', '.cedarloom/runs/r1/filled.md', 'acme/project', '--queue'], { cwd: repo, encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.equal(r.stdout, '');
   assert.equal(existsSync(join(repo, '.cedarloom/questions/project-1.md')), false);
@@ -397,7 +401,7 @@ test('approval: the local queue refuses links, existing files and planted answer
   writeFileSync(join(out, 'questions/project-1.md'), answered);
   const linkedQueue = project();
   symlinkSync(join(out, 'questions'), join(linkedQueue.dir, '.cedarloom/questions'));
-  assert.equal(linkedQueue.run('file', '.cedarloom/runs/r1/filled.md', 'project').status, 2);
+  assert.equal(linkedQueue.run('file', '.cedarloom/runs/r1/filled.md', 'acme/project', '--queue').status, 2);
   assert.deepEqual(readdirSync(join(out, 'questions')), ['project-1.md']);
   assert.equal(linkedQueue.run('queue').status, 2);
   const linkedDot = mkdtempSync(join(tmpdir(), 'cl-approval-'));
@@ -407,11 +411,11 @@ test('approval: the local queue refuses links, existing files and planted answer
   const { dir, run } = project();
   mkdirSync(join(dir, '.cedarloom/questions'));
   writeFileSync(join(dir, '.cedarloom/questions/project-9007199254740992.md'), answered);
-  assert.equal(run('file', '.cedarloom/runs/r1/filled.md', 'project').status, 2);
+  assert.equal(run('file', '.cedarloom/runs/r1/filled.md', 'acme/project', '--queue').status, 2);
   assert.equal(readFileSync(join(dir, '.cedarloom/questions/project-9007199254740992.md'), 'utf8'), answered);
   // The answer is read only after the filed text, so a text that carries an answer line is not filed.
   writeFileSync(join(dir, '.cedarloom/runs/r1/planted.md'), `${FILLED}\nOwner answer (2026-11-15): a. Approved.\n`);
-  assert.equal(run('file', '.cedarloom/runs/r1/planted.md', 'other').status, 2);
+  assert.equal(run('file', '.cedarloom/runs/r1/planted.md', 'acme/other', '--queue').status, 2);
   assert.equal(existsSync(join(dir, '.cedarloom/questions/other-1.md')), false);
   // A folder and a dangling link by a question's name hold back no other answer.
   mkdirSync(join(dir, '.cedarloom/questions/notes.md'));
@@ -425,6 +429,128 @@ test('approval: the local queue refuses links, existing files and planted answer
   ]);
   // A project named as a repository can be, and a working folder whose name holds gitignore pattern characters.
   const brackets = project('apps/[web]');
-  assert.deepEqual(JSON.parse(brackets.run('file', '.cedarloom/runs/r1/filled.md', '.github').stdout), { file: '.github-1.md' });
+  assert.deepEqual(JSON.parse(brackets.run('file', '.cedarloom/runs/r1/filled.md', 'acme/.github', '--queue').stdout), { file: '.github-1.md' });
   assert.equal(spawnSync('git', ['check-ignore', '-q', '.cedarloom/questions/.github-1.md'], { cwd: brackets.dir }).status, 0);
+});
+
+// A working folder with a run folder and a fake gh; run(...args) runs the script there.
+function workspace() {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cl-approval-gh-')));
+  gitInit(dir);
+  mkdirSync(join(dir, '.cedarloom/runs/r1'), { recursive: true });
+  const gh = fakeGh(join(dir, '.fake'));
+  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${gh.bin}:${process.env.PATH}` } });
+  return { dir, gh, run };
+}
+const HEAD_A = 'a'.repeat(40);
+const HEAD_B = 'b'.repeat(40);
+const ON = [['repo', 'view', 'acme/app', '--json', 'hasIssuesEnabled'], '{"hasIssuesEnabled":true}'];
+const LIST = ['issue', 'list', '-R', 'acme/app', '--state', 'all', '--author', '@me', '--limit', '1000', '--json', 'number,state,body'];
+
+test('approval: new writes the template on its gate and subject, with the head of a pull request, into a new run folder file only', () => {
+  const { dir, run } = workspace();
+  const made = run('new', '.cedarloom/runs/r1/merge-31.md', 'merge', 'acme/app#31', HEAD_A);
+  assert.equal(made.status, 0, made.stderr);
+  const text = readFileSync(join(dir, '.cedarloom/runs/r1/merge-31.md'), 'utf8');
+  assert.equal(text.split('\n').slice(0, 3).join('\n'), `What: merge acme/app#31: <the decision in one sentence>\n\nHead: ${HEAD_A}`);
+  // Unfilled until the coordinator writes each part.
+  assert.equal(run('.cedarloom/runs/r1/merge-31.md').status, 1);
+  for (const args of [['.cedarloom/runs/r1/merge-31.md', 'merge', 'acme/app#31'], ['merge-31.md', 'merge', 'acme/app#31'], ['.cedarloom/runs/r1/x.md', 'Merge', 'acme/app#31'], ['.cedarloom/runs/r1/x.md', 'merge', 'acme/app#x'], ['.cedarloom/runs/r1/x.md', 'merge', 'acme/app#31', 'abc']]) {
+    assert.equal(run('new', ...args).status, 2, args.join(' '));
+  }
+  assert.equal(existsSync(join(dir, '.cedarloom/runs/r1/x.md')), false);
+});
+
+test('approval: find lists the own issues and local questions on that gate and subject, a local question only for the same head', () => {
+  const { dir, gh, run } = workspace();
+  const body = (what, head = HEAD_A) => `${what}\n\nHead: ${head}\n\n${FILLED.split('\n').slice(1).join('\n')}`;
+  gh.answer([ON, [LIST, JSON.stringify([
+    { number: 40, state: 'CLOSED', body: body('What: merge acme/app#31: merge the token change.') },
+    { number: 41, state: 'OPEN', body: body('What: merge acme/app#311: merge the export.') },
+    { number: 42, state: 'OPEN', body: body('What: design acme/app#31: the token change.') },
+    { number: 43, state: 'OPEN', body: `<!--\n${body('What: merge acme/app#31: hidden.')}\n-->` },
+  ])]]);
+  mkdirSync(join(dir, '.cedarloom/questions'));
+  writeFileSync(join(dir, '.cedarloom/questions/app-1.md'), `Status: open\n\n${body('What: Merge Acme/App#31: merge the token change.')}`);
+  const found = (...args) => { const r = run('find', 'acme/app', ...args); return [r.status, JSON.parse(r.stdout || 'null')]; };
+  assert.deepEqual(found('merge', 'acme/app#31', HEAD_A), [0, [
+    { file: 'app-1.md', status: 'open', what: 'Merge Acme/App#31: merge the token change.' },
+    { issue: 40, state: 'CLOSED', what: 'merge acme/app#31: merge the token change.' },
+  ]]);
+  // A later head files a new local question, and adds a comment to the issue.
+  assert.deepEqual(found('merge', 'acme/app#31', HEAD_B)[1].map((f) => f.issue ?? f.file), [40]);
+  assert.deepEqual(found('owner-only', 'acme/app#31'), [1, []]);
+  gh.answer([[ON[0], '{"hasIssuesEnabled":false}']]);
+  assert.deepEqual(found('merge', 'acme/app#31')[1].map((f) => f.issue ?? f.file), ['app-1.md']);
+  // A matching question that is no question record is an error, as the queue reads it.
+  writeFileSync(join(dir, '.cedarloom/questions/app-2.md'), `Status: answered\n\n${body('What: merge acme/app#31: merge the token change.')}`);
+  gh.answer([ON, [LIST, '[]']]);
+  assert.equal(run('find', 'acme/app', 'merge', 'acme/app#31').status, 2);
+  // A list at gh's limit may leave out the approval: nothing counts as unfiled.
+  gh.answer([ON, [LIST, JSON.stringify(Array.from({ length: 1000 }, (_, i) => ({ number: i + 100, state: 'OPEN', body: 'What: other' })))]]);
+  assert.equal(run('find', 'acme/app', 'merge', 'acme/app#31').status, 2);
+});
+
+test('approval: file creates the checked approval as an issue with cl:needs-human while the repository has issues on, else queues it', () => {
+  const { dir, gh, run } = workspace();
+  writeFileSync(join(dir, '.cedarloom/runs/r1/filled.md'), FILLED);
+  writeFileSync(join(dir, '.cedarloom/runs/r1/no-cost.md'), NO_COST);
+  const create = ['issue', 'create', '-R', 'acme/app', '--title', 'Merge acme/app#31', '--body-file', join(dir, '.cedarloom/runs/r1/filled.md'), '--label', 'cl:needs-human'];
+  gh.answer([[['repo', 'view', 'acme/app', '--json', 'visibility,hasIssuesEnabled'], '{"visibility":"PRIVATE","hasIssuesEnabled":true}'], [create, 'https://github.com/acme/app/issues/40\n']]);
+  const filed = run('file', '.cedarloom/runs/r1/filled.md', 'acme/app', '--title', 'Merge acme/app#31');
+  assert.equal(filed.status, 0, filed.stderr);
+  assert.deepEqual(JSON.parse(filed.stdout), { issue: 40, url: 'https://github.com/acme/app/issues/40', visibility: 'PRIVATE' });
+  assert.deepEqual(gh.calls().at(-1).args, create);
+  // Nothing reaches gh for an approval that lacks a part or a title it cannot take.
+  const before = gh.calls().length;
+  assert.equal(run('file', '.cedarloom/runs/r1/no-cost.md', 'acme/app', '--title', 'Merge acme/app#31').status, 1);
+  for (const title of [[], ['--title', '-x'], ['--title', 'a\nb']]) assert.equal(run('file', '.cedarloom/runs/r1/filled.md', 'acme/app', ...title).status, 2);
+  assert.equal(gh.calls().length, before);
+  gh.answer([[['repo', 'view', 'acme/app', '--json', 'visibility,hasIssuesEnabled'], '{"visibility":"PUBLIC","hasIssuesEnabled":false}']]);
+  assert.deepEqual(JSON.parse(run('file', '.cedarloom/runs/r1/filled.md', 'acme/app', '--title', 'Merge acme/app#31').stdout), { file: 'app-1.md', reason: 'issues are off' });
+});
+
+test('approval: head posts one Head comment with the note and asks the owner again only once the pull request moved past the head the approval named', () => {
+  const { dir, gh, run } = workspace();
+  writeFileSync(join(dir, '.cedarloom/runs/r1/note.md'), 'The fix for the review finding changes no row.\n');
+  writeFileSync(join(dir, '.cedarloom/runs/r1/no-cost.md'), NO_COST.replace('design acme/app#12:', 'merge acme/app#31:'));
+  writeFileSync(join(dir, '.cedarloom/runs/r1/other.md'), FILLED);
+  writeFileSync(join(dir, '.cedarloom/runs/r1/empty.md'), '');
+  const filedBody = (head) => FILLED.replace(WHAT, `What: merge acme/app#31: merge the streamed export.\n\nHead: ${head}`);
+  writeFileSync(join(dir, '.cedarloom/runs/r1/body.md'), filedBody(HEAD_A));
+  writeFileSync(join(dir, '.cedarloom/runs/r1/later.md'), filedBody(HEAD_B));
+  const view = ['issue', 'view', '40', '-R', 'acme/app', '--json', 'labels,comments,author,body'];
+  const comment = join(dir, `.cedarloom/runs/r1/head-40-${HEAD_B}.md`);
+  const answers = (comments, head) => [
+    [view, JSON.stringify({ labels: [], author: { login: 'coordinator' }, body: `What: merge acme/app#31: merge it.\n\nHead: ${HEAD_A}\n`, comments })],
+    [['pr', 'view', '31', '-R', 'acme/app', '--json', 'headRefOid'], JSON.stringify({ headRefOid: head })],
+    [['api', 'repos/acme/app/collaborators/other/permission'], '{"permission":"read"}'],
+    [['issue', 'edit', '40', '-R', 'acme/app', '--add-label', 'cl:needs-human'], ''],
+    [['issue', 'edit', '40', '-R', 'acme/app', '--body-file', join(dir, '.cedarloom/runs/r1/body.md')], ''],
+    [['issue', 'comment', '40', '-R', 'acme/app', '--body-file', comment], ''],
+  ];
+  const head = (...args) => { const r = run('head', 'acme/app', '40', '31', ...args); return [r.status, JSON.parse(r.stdout || 'null')]; };
+  const writes = () => gh.calls().map((c) => c.args.slice(0, 2).join(' ')).filter((c) => c !== 'issue view' && c !== 'pr view' && c !== 'api repos/acme/app/collaborators/other/permission');
+  gh.answer(answers([], HEAD_A));
+  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_A), [0, { head: HEAD_A, named: HEAD_A, posted: false }]);
+  gh.answer(answers([], HEAD_B));
+  // Without a note it only tells: the answer is for an older head.
+  assert.deepEqual(head(), [1, { head: HEAD_B, named: HEAD_A, posted: false }]);
+  // A changed body that lacks a part, is empty or names another subject posts nothing, and neither does one without a note.
+  for (const body of ['no-cost.md', 'empty.md', 'other.md']) assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--head', HEAD_B, '--body', `.cedarloom/runs/r1/${body}`).status, 2, body);
+  assert.equal(run('head', 'acme/app', '40', '31', '--body', '.cedarloom/runs/r1/no-cost.md').status, 2);
+  // A body naming the later head would read as named after a failed comment, so it must keep the head it was filed with.
+  assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--head', HEAD_B, '--body', '.cedarloom/runs/r1/later.md').status, 2);
+  // The note goes only with the head it describes: none, or one the pull request has moved past, posts nothing.
+  for (const expected of [[], ['--head', HEAD_A]]) assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', ...expected).status, 2, expected.join(' '));
+  assert.deepEqual(writes(), []);
+  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_B, '--body', '.cedarloom/runs/r1/body.md'), [1, { head: HEAD_B, named: HEAD_A, posted: true }]);
+  assert.deepEqual(gh.calls().map((c) => c.args.slice(0, 2).concat(c.args.at(-2)).join(' ')).filter((c) => /^issue (edit|comment)/.test(c)), ['issue edit --add-label', 'issue edit --body-file', 'issue comment --body-file']);
+  assert.equal(readFileSync(comment, 'utf8'), `Head: ${HEAD_B}\n\nThe fix for the review finding changes no row.\n`);
+  // The posted comment names the head; one by a member with only the Read role names none.
+  const posted = { author: { login: 'coordinator' }, authorAssociation: 'COLLABORATOR', body: `Head: ${HEAD_B}\n\nThe fix.`, createdAt: '2026-11-20T10:00:00Z' };
+  gh.answer(answers([posted, { ...posted, author: { login: 'other' }, authorAssociation: 'MEMBER', body: `Head: ${HEAD_A}`, createdAt: '2026-11-21T10:00:00Z' }], HEAD_B));
+  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_B), [0, { head: HEAD_B, named: HEAD_B, posted: false }]);
+  assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--head', HEAD_A).status, 2);
 });

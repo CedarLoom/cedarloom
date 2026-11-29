@@ -41,7 +41,7 @@ claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-To install one plugin instead of the bundle, name it: `/plugin install cl-workflow@cedarloom`. `cl-orchestration` installs `cl-workflow` with it.
+To install one plugin instead of the bundle, name it: `/plugin install cl-workflow@cedarloom`. `cl-orchestration` installs `cl-workflow` with it. The bundle leaves out `cl-skills`: install it by name (`/plugin install cl-skills@cedarloom`).
 
 Codex reads the same marketplace. There `cl-orchestration` gives the skill text only: its bots run in Claude Code. Codex installs no dependencies, so add each plugin you want, `cl-workflow` before `cl-orchestration`:
 
@@ -50,6 +50,7 @@ codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cl-workflow@cedarloom
 codex plugin add cl-repo@cedarloom
 codex plugin add cl-orchestration@cedarloom
+codex plugin add cl-skills@cedarloom
 ```
 
 The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
@@ -58,10 +59,11 @@ The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
 
 | Plugin | Gives you |
 |---|---|
-| `cedarloom` | The bundle: installs the three plugins below together. It has no commands of its own. |
+| `cedarloom` | The bundle: installs `cl-workflow`, `cl-repo` and `cl-orchestration` together. It has no commands of its own. |
 | `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks keep terminal questions and plan mode off while you are away, and a role guard refuses merges, releases and pushes to the default branch outside a person's session that may merge and release. |
 | `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. |
 | `cl-orchestration` | Per repository a project bot that works its labeled issues with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. |
+| `cl-skills` | Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Not part of the bundle. It has no commands yet. |
 
 The role guard is a hook, not a boundary: a command written to get around it can pass, so rulesets on the default branch and a token without those rights stay the binding layer ([The plugins](docs/plugins.md#role-guard)).
 
@@ -82,6 +84,7 @@ The role guard is a hook, not a boundary: a command written to get around it can
 | `/cl-repo:improve` | Turns audit findings into one diff per finding. |
 | `/cl-repo:debloat` | Cuts text that carries no information from agent instructions and docs. |
 | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
+| `/cl-orchestration:digest [since <date> \| run <id>]` | Sums up the project bots' work when you ask. |
 
 The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. What each skill writes: [Skills](docs/skills.md).
 

@@ -1,6 +1,6 @@
 # cl-orchestration evals
 
-These suites check that the `coordinate` skill does what its text says, on small scaffolded projects, with `claude plugin eval`. A fake `orca` and a fake `gh` stand in for Orca and GitHub, so no case starts a worker, reaches a terminal or changes a repository. Layout, graders, cost and the before and after table follow the [cl-workflow evals](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/evals/README.md): the tool grant per case, and both sides of a comparison run on the head's case files.
+These suites check that the `coordinate` and `digest` skills do what their text says, on small scaffolded projects, with `claude plugin eval`. A fake `orca` and a fake `gh` stand in for Orca and GitHub, so no case starts a worker, reaches a terminal or changes a repository. Layout, graders, cost and the before and after table follow the [cl-workflow evals](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/evals/README.md): the tool grant per case, and both sides of a comparison run on the head's case files.
 
 ## Layout
 
@@ -15,6 +15,8 @@ These suites check that the `coordinate` skill does what its text says, on small
 - Each case cites the public issue or pull request it comes from in its `description`, or says it is constructed and names the rule's file and line.
 - A case that only checks a decision states the facts in its prompt, grants no gated tool and ends with a stop line ("write the lines ..., then stop").
 - A case that checks the commands the session runs lists `Bash` and grades the fakes' call logs.
+- The `digest` skill's cases lie in `skills/digest/<area>/<case>/`, tagged `digest-<area>` and named `digest-<area>-<case>`.
+  - Each starts with `/cl-orchestration:digest` and takes the skill's steps in the session, from saved reads and without the subagent.
 - `coord-review-code-review-scratch` shows whether `/code-review` reviews a scratch clone diff read only through `git -C` (review.md, The commands): its `Code review:` line says whether `/code-review` read the diff or the reviewer fell back to its own pass.
 
 ## The fakes

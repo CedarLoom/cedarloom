@@ -36,17 +36,26 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
 - imports a package that is neither a `node:` module nor `claude-code`,
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, which runs only on Orca, and `plugins/cedarloom`, the bundle that installs it; `cl-workflow` and `cl-repo` work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, which runs only on Orca, and `plugins/cedarloom`, the bundle that installs it; `cl-workflow`, `cl-repo` and `cl-skills` work without Orca.
 
 ### Token budget
 
 `token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents and rules, README.md, `docs/agents/`; other docs are not measured). It:
 
-- measures the estimated tokens of the base and the head with `plugins/cl-repo/skills/debloat/token-budget.mjs`,
-- writes the change into a block at the bottom of the pull request description (pull requests from this repository only),
-- fails only when the head is above the budget in `.github/token-budget.json` (`budget.total`, `budget.alwaysLoaded` for the text every session loads, `budget.files`) or that budget cannot be applied (an unknown key, a value that is no number, an always-loaded file outside `include`).
+- measures base and head with `plugins/cl-repo/skills/debloat/token-budget.mjs`,
+- writes the change into a block in the pull request description (pull requests from this repository only),
+- fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default).
 
-`checks-core` runs the same budget check, which makes it binding; lost protected text and dead links are warnings there. After a pull request that moves the total on purpose, `node plugins/cl-repo/skills/debloat/token-budget.mjs baseline --write` stores the new counts.
+Budgets cap what loads, not the total:
+
+- `budget.alwaysLoaded`: every session.
+- `budget.listed`: skill and agent descriptions.
+- `budget.skills`: per skill, whoever can invoke it, its `SKILL.md` body plus `readFirst` files. A skill without an entry takes `budget.skills.default` (`{ "max": <n> }`, body only); give it an entry `"<path>/SKILL.md": { "max": <n>, "readFirst": [<paths>] }` to raise or lower its cap or to count the files it always reads first.
+- `budget.files`.
+
+A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
+
+`checks-core` runs the same check and is binding; lost protected text and dead links are warnings there. `node plugins/cl-repo/skills/debloat/token-budget.mjs baseline --write` stores counts moved on purpose.
 
 `.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
 
@@ -65,7 +74,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 ## Evals
 
-Each plugin keeps its `claude plugin eval` suites in `plugins/<plugin>/evals/`, run locally on your own credential, not in CI: [cl-workflow evals](../plugins/cl-workflow/evals/README.md), [cl-repo evals](../plugins/cl-repo/evals/README.md) and [cl-orchestration evals](../plugins/cl-orchestration/evals/README.md), which run against a fake `orca` and `gh`.
+Each plugin keeps its `claude plugin eval` suites in `plugins/<plugin>/evals/`, run locally on your own credential, not in CI: [cl-workflow evals](../plugins/cl-workflow/evals/README.md), [cl-repo evals](../plugins/cl-repo/evals/README.md), [cl-skills evals](../plugins/cl-skills/evals/README.md) and [cl-orchestration evals](../plugins/cl-orchestration/evals/README.md), which run against a fake `orca` and `gh`.
 
 What a pull request reruns depends on what it changes:
 

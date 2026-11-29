@@ -7,6 +7,7 @@ Hooks and their settings, workflow definitions, Code Mode and the filter for unt
 | `cl-workflow` | [Terminal questions](#terminal-questions), [role guard](#role-guard) | `mode` |
 | `cl-orchestration` | [dispatch guard](worker-bounds.md) | none |
 | `cl-repo` | none | none |
+| `cl-skills` | none | none |
 
 Every hook runs `node`, so Node.js must be on the PATH. Codex runs neither the terminal-questions hooks nor the role guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
 
