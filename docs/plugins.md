@@ -51,33 +51,97 @@ Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists th
 
 The role guard leaves merges, releases and shared repository state to a person's session that may merge and release, the `coordinator` role, as far as a hook can; the project bot merges only through `merge.mjs`. In every other session with cl-workflow on, and in every subagent, its `PreToolUse` hook for Bash, Monitor and PowerShell (and the edit tools, for the [local queue](#owner-questions)) denies these commands; a Monitor call on a WebSocket runs no command and passes:
 
-- merges and direct commits: `gh pr merge`, `gh repo sync` (also without a repository), the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET, and its merge and `createCommitOnBranch` mutations sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL; releases: `gh release` except `list`, `view`, `download` and `verify`, `gh workflow run`, and the `dispatches` endpoints of `gh api`
-- tag pushes (`git push --tags`, `--follow-tags`, `--mirror`, `tag <name>`, or a refspec under `refs/tags/`, naming a tag of the repository, or naming a version such as `v1.2.0` that is no local branch) and pushes to the default branch (`main`, `master`, the branch `refs/remotes/<remote>/HEAD` names, or the current branch's push target for a `git push` without a refspec), `--all` and `--branches` included, and to a remote whose default branch the hook cannot read: a URL, a path, or a remote without `refs/remotes/<remote>/HEAD` (`git remote set-head <remote> --auto` sets it). A push that names no remote goes where git sends it: the branch's `pushRemote`, `remote.pushDefault`, the branch's remote, the sole remote, else `origin`. Git takes a unique prefix of a long option, so `--tag` counts as `--tags`
-- repository settings and security: `gh repo edit`, `rename`, `archive`, `delete` and `deploy-key`, `gh secret` and `gh variable` writes, `gh workflow enable` and `disable`, and `gh api` calls other than GET to settings, rulesets, branch protection, secrets and security alerts
-- `gh auth`, gh's own config, aliases and keys
-- `git config` except its `--get` and `--list` forms, `git -c`, and `git stash`
+- Merges and direct commits:
+  - `gh pr merge`
+  - `gh repo sync` (also without a repository)
+  - the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET
+  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL
+- Releases:
+  - `gh release` except `list`, `view`, `download` and `verify`
+  - `gh workflow run`
+  - the `dispatches` endpoints of `gh api`
+- Tag pushes: `git push --tags`, `--follow-tags`, `--mirror`, `tag <name>`, or a refspec under `refs/tags/`, naming a tag of the repository, or naming a version such as `v1.2.0` that is no local branch. Git takes a unique prefix of a long option, so `--tag` counts as `--tags`.
+- Pushes to the default branch, `--all` and `--branches` included:
+  - The default branch is `main`, `master`, the branch `refs/remotes/<remote>/HEAD` names, or the current branch's push target for a `git push` without a refspec.
+  - A push to a remote whose default branch the hook cannot read is denied too: a URL, a path, or a remote without `refs/remotes/<remote>/HEAD` (`git remote set-head <remote> --auto` sets it).
+  - A push that names no remote goes where git sends it: the branch's `pushRemote`, `remote.pushDefault`, the branch's remote, the sole remote, else `origin`.
+- Repository settings and security:
+  - `gh repo edit`, `rename`, `archive`, `delete` and `deploy-key`
+  - `gh secret` and `gh variable` writes
+  - `gh workflow enable` and `disable`
+  - `gh api` calls other than GET to settings, rulesets, branch protection, secrets and security alerts
+- `gh auth`, gh's own config, aliases and keys.
+- `git config` except its `--get` and `--list` forms, `git -c`, and `git stash`.
 - `claude --bare`: hooks do not run in bare mode, this one included, even for a plugin loaded with a flag ([headless mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)).
 
 Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coordinator`, set on its launch line (`CEDARLOOM_ROLE=coordinator claude`), never on Orca's or a bot's launch: a variable in your shell profile or the `env` of user settings reaches every session, workers included. `/cl-orchestration:coordinate` runs without it. A session started from a guarded one is guarded while it runs hooks.
 
 - Subagents inherit that session's environment, so the hook guards every call that names one (`agent_id`, [hooks reference](https://code.claude.com/docs/en/hooks)). Start a session from that session's shell without the variable: `env -u CEDARLOOM_ROLE claude -p "<prompt>"`.
-- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is a commit message or comment text that names such a command: put it in a file (`-F`, `--body-file`). The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are search text, not read again, in a one-line command that runs no text as commands (no backtick, `$(`, `eval`, `xargs`, `source`, `.`, `sh`, `bash`, `zsh`, `dash` or `ksh`), has no redirect, and whose every other command runs such a reader or `head`, `tail`, `wc`, `sort`, `uniq` or `cut`, each with only known-safe long options and no wrapper option or env assignment before it (`sort --compress-program`, `rg --pre` and `RIPGREP_CONFIG_PATH` run a program): `grep -n "gh release create" scripts/release.sh` and `rg -n 'gh pr merge' . | wc -l` pass, while a pipe into any other program (`| tcsh`, `| awk`, `| tee`) keeps the text read as commands.
-- Git questions (current branch, tags, the remote's default branch) go to the session's folder, the existing folder a leading `cd`, `pushd` or `Set-Location` moves to, or `git -C <dir>`. A push from the repository `GIT_DIR` (set anywhere in the command) or `git --git-dir` names is denied: push from its folder with `git -C <dir>`. After any other folder change (a variable, substitution, missing folder or `~` target, `cd -`, `popd`, `Pop-Location`, a `cd` after the start of the command) git's folder is unknown: the push must name its branch (`git push origin <branch>`; none or `HEAD` is denied), checked in the session's folder and each folder the command names, each needing a readable `refs/remotes/<remote>/HEAD`. A push without a refspec is denied where no current branch can be read (`git -C` to a missing folder, a detached HEAD), as is every push without git on the hook's PATH.
+- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is a commit message or comment text that names such a command: put it in a file (`-F`, `--body-file`).
+- The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are search text, not read again, in a one-line command that:
+  - runs no text as commands (no backtick, `$(`, `eval`, `xargs`, `source`, `.`, `sh`, `bash`, `zsh`, `dash` or `ksh`),
+  - has no redirect,
+  - and whose every other command runs such a reader or `head`, `tail`, `wc`, `sort`, `uniq` or `cut`, each with only known-safe long options and no wrapper option or env assignment before it (`sort --compress-program`, `rg --pre` and `RIPGREP_CONFIG_PATH` run a program).
+
+  `grep -n "gh release create" scripts/release.sh` and `rg -n 'gh pr merge' . | wc -l` pass, while a pipe into any other program (`| tcsh`, `| awk`, `| tee`) keeps the text read as commands.
+- Git questions (current branch, tags, the remote's default branch) go to the session's folder, the existing folder a leading `cd`, `pushd` or `Set-Location` moves to, or `git -C <dir>`:
+  - A push from the repository `GIT_DIR` (set anywhere in the command) or `git --git-dir` names is denied: push from its folder with `git -C <dir>`.
+  - After any other folder change (a variable, substitution, missing folder or `~` target, `cd -`, `popd`, `Pop-Location`, a `cd` after the start of the command) git's folder is unknown: the push must name its branch (`git push origin <branch>`; none or `HEAD` is denied), checked in the session's folder and each folder the command names, each needing a readable `refs/remotes/<remote>/HEAD`.
+  - A push without a refspec is denied where no current branch can be read (`git -C` to a missing folder, a detached HEAD), as is every push without git on the hook's PATH.
 - It stops a model that forgets its role, not one that works around it (a variable as the command, a git or gh alias, a script, `node -e`, an MCP tool, or a switch to the default branch before a push of the current branch in the same line: `git checkout main && git merge feat/x && git push`). The binding layer is a GitHub token without those rights and rulesets on the default branch (pull requests required) and release tags, which you set up.
 - Input the hook cannot read exits 2, which refuses the call, as does a hook that cannot start. The hook is not tested in `bypassPermissions` mode.
 
 ### Bot roles
 
-A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing. No role, `coordinator` included, runs `gh pr merge --admin` (the merge endpoints are not read for it) or `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
+A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing.
 
-| `CEDARLOOM_ROLE` | Also refused |
+No role, `coordinator` included, runs:
+
+- `gh pr merge --admin` (the merge endpoints are not read for it),
+- `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
+
+#### `project-bot`
+
+Also refused: every `git push`.
+
+It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
+
+#### `reviewer-bot` and `maintain-bot`
+
+Also refused:
+
+- every `git push`,
+- every `gh` command outside this table,
+- the maintain bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
+
+| `gh` | Runs |
 |---|---|
-| `project-bot` | every `git push`; it may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch` |
-| `reviewer-bot`, `maintain-bot` | every `git push`; `gh` commands other than `repo clone`, `view` and `list`, `pr view`, `diff`, `list`, `checks` and `status`, `issue view`, `list` and `status`, `run view`, `list` and `watch`, `search`, and `gh api` with GET only, so no GraphQL (a GET to `graphql` runs no query); the maintain bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md` |
-| `builder-bot` | the `gh` commands the reviewer bot is refused; a push whose refspec names any branch but the one checked out where git runs (on both sides), a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command, and a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`); git in a line that may run text as commands, which can fill in a push the hook does not read: a backtick, `$(`, `eval`, `xargs`, `source`, `.` or a shell; the word `git` behind or in a quoted argument of a program other than git or a reader (`caffeinate xargs git`, `fish -c 'git ...'`, `echo git`); or a pipe into a program other than a reader, `head`, `tail`, `wc`, `sort`, `uniq` or `cut` with only known-safe long options and no wrapper option or env assignment before it (`git log \| tee log.txt` and `git log \| sort --compress-program=sh` are refused too); so a commit message goes in a file (`git commit -F`); and a git subcommand that is no plain word (`git $p`, `git pu?h`) |
+| `repo` | `clone`, `view`, `list` |
+| `pr` | `view`, `diff`, `list`, `checks`, `status` |
+| `issue` | `view`, `list`, `status` |
+| `run` | `view`, `list`, `watch` |
+| `search` | every subcommand |
+| `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
 
-- The table's `gh` rules apply where `gh` runs as the command: first, or after env assignments, shell keywords (`do`, `then`) and wrappers such as `env`, `sudo`, `xargs`, `timeout` and `eval`; in PowerShell also after an assignment, `&` or `.`, and first in a script block. Elsewhere, as in `grep gh`, a guarded session's rules apply.
-- The builder bot pushes from a local branch named like its remote branch.
+#### `builder-bot`
+
+Also refused:
+
+- the `gh` commands the reviewer bot is refused,
+- a push whose refspec names any branch but the one checked out where git runs (on both sides),
+- a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
+- a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
+- git in a line that may run text as commands, which can fill in a push the hook does not read, so a commit message goes in a file (`git commit -F`):
+  - a backtick, `$(`, `eval`, `xargs`, `source`, `.` or a shell,
+  - the word `git` behind or in a quoted argument of a program other than git or a reader (`caffeinate xargs git`, `fish -c 'git ...'`, `echo git`),
+  - a pipe into a program other than a reader, `head`, `tail`, `wc`, `sort`, `uniq` or `cut` with only known-safe long options and no wrapper option or env assignment before it (`git log | tee log.txt` and `git log | sort --compress-program=sh` are refused too),
+- a git subcommand that is no plain word (`git $p`, `git pu?h`).
+
+The builder bot pushes from a local branch named like its remote branch.
+
+#### Where the rules apply
+
+- The `gh` rules of the bot roles apply where `gh` runs as the command: first, or after env assignments, shell keywords (`do`, `then`) and wrappers such as `env`, `sudo`, `xargs`, `timeout` and `eval`; in PowerShell also after an assignment, `&` or `.`, and first in a script block. Elsewhere, as in `grep gh`, a guarded session's rules apply.
 - Merges go through `merge.mjs`, whose `gh` child process no hook sees, so no bot needs a merge exception.
 
 ## Model map
