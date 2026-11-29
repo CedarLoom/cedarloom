@@ -293,7 +293,8 @@ const whatOf = (text) => /^What:(.*)$/m.exec(text.replace(COMMENT, ''))?.[1].tri
 // The head an approval for a pull request names in its body, on its Head line.
 const headOf = (text) => /^Head: ([0-9a-f]{40})\r?$/m.exec(text.replace(COMMENT, ''))?.[1];
 // { gate, subject } at the start of an approval's What line, as new writes them, or null.
-const filedAs = (text) => { const found = /^([a-z][a-z-]*) ([^\s:]+):(\s|$)/.exec(whatOf(text)); return found && SUBJECT(found[2]) ? { gate: found[1], subject: found[2] } : null; };
+// The decision after the subject must be filled too: the gate and subject alone decide nothing.
+const filedAs = (text) => { const found = /^([a-z][a-z-]*) ([^\s:]+):\s(.*)$/.exec(whatOf(text)); return found && SUBJECT(found[2]) && filled(found[3]) ? { gate: found[1], subject: found[2] } : null; };
 // Whether an approval's What line names that gate and subject, as new wrote it: GitHub reads owner/name in any case.
 const names = (text, gate, subject) => whatOf(text).toLowerCase().startsWith(`${gate} ${subject}:`.toLowerCase());
 
@@ -309,11 +310,10 @@ export function newApproval(gate, subject, head) {
 // { file, status, what } of each local question and { issue, state, what } of each issue of the own account in repo whose What line names that gate and subject;
 // a local question only when it names that head, as a later head files a new question there. Bodies are data: only their What and Head lines are read.
 export function find(repo, gate, subject, head, exec) {
-  const queued = questions().filter(({ file, body, error }) => {
-    // A file that cannot be read might be the one: filing again on a guess would ask the owner twice.
-    if (error) throw new Error(`the question ${file} ${error}`);
-    return names(body, gate, subject) && (head === undefined || headOf(body) === head);
-  }).map(({ file, body }) => ({ file, status: /^Status: (\w+)/.exec(body)?.[1] ?? null, what: whatOf(body) }));
+  // A file that is no question might be the one: filing again on a guess would ask the owner twice.
+  const status = new Map(readQueue().map(({ file, status: found, error }) => { if (error) throw new Error(`the question ${file} ${error}`); return [file, found]; }));
+  const queued = questions().filter(({ file, body }) => status.has(file) && names(body, gate, subject) && (head === undefined || headOf(body) === head))
+    .map(({ file, body }) => ({ file, status: status.get(file), what: whatOf(body) }));
   const { hasIssuesEnabled } = JSON.parse(exec('gh', ['repo', 'view', repo, '--json', 'hasIssuesEnabled']));
   const issues = hasIssuesEnabled ? JSON.parse(exec('gh', ['issue', 'list', '-R', repo, '--state', 'all', '--author', '@me', '--limit', '1000', '--json', 'number,state,body'])) : [];
   // gh lists the newest first: at the limit, an older approval may be left out, and filing it again would ask the owner twice.
@@ -339,7 +339,7 @@ export function file(path, text, repo, { title, queue }, exec, run) {
 // { head, named, posted } for the approval issue number of repo on pull request pr: head is the pull request's head, named the one the approval last named
 // (the newest head comment, else its Head line). When they differ and note holds what changed, it adds cl:needs-human, replaces the body with body where given,
 // then posts the comment "Head: <head>" with the note from a file in dir, which voids the answer: the comment comes last, so a rerun after a failure repeats the rest.
-export function head(repo, number, pr, { note, body, dir }, exec, writes) {
+export function head(repo, number, pr, { note, body, bodyText, dir }, exec, writes) {
   const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'labels,comments,author,body']));
   const current = JSON.parse(exec('gh', ['pr', 'view', String(pr), '-R', repo, '--json', 'headRefOid'])).headRefOid;
   if (!SHA.test(current ?? '')) throw new Error(`gh printed no head for pull request ${pr}`);
@@ -347,6 +347,8 @@ export function head(repo, number, pr, { note, body, dir }, exec, writes) {
   const named = said ? /^Head: ([0-9a-f]{40})\r?$/m.exec(said.body.split('\n', 1)[0])?.[1] : headOf(issue.body);
   if (!named) throw new Error(`issue ${number} names no head: no head comment or Head line with a commit id`);
   if (named === current || note === undefined) return { head: current, named, posted: false };
+  // A later head lives in comments only: a body naming it would read as named after a failed comment, and the comment would never be posted.
+  if (body !== undefined && headOf(bodyText) !== headOf(issue.body)) throw new Error(`the --body text must keep the Head line of issue ${number}: a later head goes into the comment`);
   if (!issue.labels.some((label) => String(label.name).toLowerCase() === ASKING[0])) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--add-label', ASKING[0]]);
   if (body !== undefined) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--body-file', body]);
   const comment = join(dir, `head-${number}-${current}.md`);
@@ -427,7 +429,7 @@ if (isMain(import.meta.url)) {
       } else if (mode === 'head') {
         const note = real[0] && readFileSync(real[0], 'utf8');
         if (note !== undefined && !note.trim()) throw new Error('the note file is empty: write what changed');
-        const found = head(first, second, third, { note, body: real[1], dir: real[0] && dirname(real[0]) }, exec, writes);
+        const found = head(first, second, third, { note, body: real[1], bodyText: text, dir: real[0] && dirname(real[0]) }, exec, writes);
         console.log(json(found));
         if (found.head === found.named) process.exitCode = 0;
       } else if (mode === 'check') process.exitCode = 0;

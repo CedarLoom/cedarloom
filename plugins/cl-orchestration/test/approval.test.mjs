@@ -77,6 +77,7 @@ const CASES = [
   ['no Recommended line', swap(`${RECOMMENDED}\n`, ''), ['Recommended']],
   ['a What line without its gate and subject', swap('What: design acme/app#12: approve', 'What: Approve'), ['What']],
   ['a What line whose subject is no repository', swap('acme/app#12:', 'acme#12:'), ['What']],
+  ['a What line with no decision after its subject', swap('acme/app#12: approve the design of the streamed export (plan: docs/plans/export.md).', 'acme/app#12:'), ['What']],
   ['no Context line', swap('Context: Exports', 'Exports'), ['Context']],
   ['no Source line', swap('Source: docs/plans/export.md\n', ''), ['Source']],
   ['a placeholder as Confidence', swap('Confidence: high', 'Confidence: <high, medium or low>'), ['Confidence']],
@@ -482,6 +483,10 @@ test('approval: find lists the own issues and local questions on that gate and s
   assert.deepEqual(found('owner-only', 'acme/app#31'), [1, []]);
   gh.answer([[ON[0], '{"hasIssuesEnabled":false}']]);
   assert.deepEqual(found('merge', 'acme/app#31')[1].map((f) => f.issue ?? f.file), ['app-1.md']);
+  // A matching question that is no question record is an error, as the queue reads it.
+  writeFileSync(join(dir, '.cedarloom/questions/app-2.md'), `Status: answered\n\n${body('What: merge acme/app#31: merge the token change.')}`);
+  gh.answer([ON, [LIST, '[]']]);
+  assert.equal(run('find', 'acme/app', 'merge', 'acme/app#31').status, 2);
   // A list at gh's limit may leave out the approval: nothing counts as unfiled.
   gh.answer([ON, [LIST, JSON.stringify(Array.from({ length: 1000 }, (_, i) => ({ number: i + 100, state: 'OPEN', body: 'What: other' })))]]);
   assert.equal(run('find', 'acme/app', 'merge', 'acme/app#31').status, 2);
@@ -512,6 +517,9 @@ test('approval: head posts one Head comment with the note and asks the owner aga
   writeFileSync(join(dir, '.cedarloom/runs/r1/no-cost.md'), NO_COST.replace('design acme/app#12:', 'merge acme/app#31:'));
   writeFileSync(join(dir, '.cedarloom/runs/r1/other.md'), FILLED);
   writeFileSync(join(dir, '.cedarloom/runs/r1/empty.md'), '');
+  const filedBody = (head) => FILLED.replace(WHAT, `What: merge acme/app#31: merge the streamed export.\n\nHead: ${head}`);
+  writeFileSync(join(dir, '.cedarloom/runs/r1/body.md'), filedBody(HEAD_A));
+  writeFileSync(join(dir, '.cedarloom/runs/r1/later.md'), filedBody(HEAD_B));
   const view = ['issue', 'view', '40', '-R', 'acme/app', '--json', 'labels,comments,author,body'];
   const comment = join(dir, `.cedarloom/runs/r1/head-40-${HEAD_B}.md`);
   const answers = (comments, head) => [
@@ -519,6 +527,7 @@ test('approval: head posts one Head comment with the note and asks the owner aga
     [['pr', 'view', '31', '-R', 'acme/app', '--json', 'headRefOid'], JSON.stringify({ headRefOid: head })],
     [['api', 'repos/acme/app/collaborators/other/permission'], '{"permission":"read"}'],
     [['issue', 'edit', '40', '-R', 'acme/app', '--add-label', 'cl:needs-human'], ''],
+    [['issue', 'edit', '40', '-R', 'acme/app', '--body-file', join(dir, '.cedarloom/runs/r1/body.md')], ''],
     [['issue', 'comment', '40', '-R', 'acme/app', '--body-file', comment], ''],
   ];
   const head = (...args) => { const r = run('head', 'acme/app', '40', '31', ...args); return [r.status, JSON.parse(r.stdout || 'null')]; };
@@ -531,9 +540,11 @@ test('approval: head posts one Head comment with the note and asks the owner aga
   // A changed body that lacks a part, is empty or names another subject posts nothing, and neither does one without a note.
   for (const body of ['no-cost.md', 'empty.md', 'other.md']) assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--body', `.cedarloom/runs/r1/${body}`).status, 2, body);
   assert.equal(run('head', 'acme/app', '40', '31', '--body', '.cedarloom/runs/r1/no-cost.md').status, 2);
+  // A body naming the later head would read as named after a failed comment, so it must keep the head it was filed with.
+  assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--body', '.cedarloom/runs/r1/later.md').status, 2);
   assert.deepEqual(writes(), []);
-  assert.deepEqual(head('.cedarloom/runs/r1/note.md'), [1, { head: HEAD_B, named: HEAD_A, posted: true }]);
-  assert.deepEqual(writes(), ['issue edit', 'issue comment']);
+  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--body', '.cedarloom/runs/r1/body.md'), [1, { head: HEAD_B, named: HEAD_A, posted: true }]);
+  assert.deepEqual(gh.calls().map((c) => c.args.slice(0, 2).concat(c.args.at(-2)).join(' ')).filter((c) => /^issue (edit|comment)/.test(c)), ['issue edit --add-label', 'issue edit --body-file', 'issue comment --body-file']);
   assert.equal(readFileSync(comment, 'utf8'), `Head: ${HEAD_B}\n\nThe fix for the review finding changes no row.\n`);
   // The posted comment names the head; one by a member with only the Read role names none.
   const posted = { author: { login: 'coordinator' }, authorAssociation: 'COLLABORATOR', body: `Head: ${HEAD_B}\n\nThe fix.`, createdAt: '2026-11-20T10:00:00Z' };
