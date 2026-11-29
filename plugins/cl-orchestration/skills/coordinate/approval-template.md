@@ -1,4 +1,4 @@
-What: <the decision in one sentence>
+What: {{gate}} {{subject}}: <the decision in one sentence>
 
 Context: <what led to the question and what is known, in two to five sentences; link the plan or report>
 

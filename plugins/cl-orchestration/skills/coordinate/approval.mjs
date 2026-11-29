@@ -1,10 +1,13 @@
+// Usage: node approval.mjs new <file> <gate> <subject> [<head>]: writes approval-template.md to <file>, a new file in .cedarloom/runs/ of the working directory (the run folder), its What line starting with the gate and subject (owner/name or owner/name#<n>), and with a head, a Head line naming it; prints { file }, exit 2 on an error.
 // Usage: node approval.mjs <file>, the file in .cedarloom/runs/ of the working directory (the run folder, approvals.md); any other path exits 2. Checks an approval or owner question against approval-template.md: exit 0 when every part is filled and no front matter is left, else one line per part on stderr and exit 1.
+// Usage: node approval.mjs find <owner/name> <gate> <subject> [<head>]: the approvals already filed on that gate and subject, as a JSON list of { issue, state, what } (issues of the own account in the repository) and { file, status, what } (local questions, with a head only those naming it); exit 0 with one or more, 1 with none, 2 on an error.
+// Usage: node approval.mjs file <file> <owner/name> (--title <title> | --queue), the file in the run folder: checks it as above, then files it as an issue of the repository with cl:needs-human while its issues are on, printing { issue, url, visibility }; with --queue, issues off or a failed gh repo view, as the next question of the local queue, .cedarloom/questions/<name>-<n>.md, printing { file } (and the reason).
+// Usage: node approval.mjs head <owner/name> <issue> <pull request> [<note file>] [--body <file>]: { head, named, posted }, exit 0 while the pull request's head is the one the approval issue last named (its newest head comment, else its Head line), else 1. With a note file in the run folder holding what changed, a moved head adds cl:needs-human, replaces the body with the checked --body file, and posts the comment "Head: <head>" with the note, which voids the answer.
 // Usage: node approval.mjs answer <file>, the file in the run folder as above. Reads the owner's answer from a filed approval, the file holding what `gh issue view <n> -R <repository> --json labels,comments,author,body,url` printed: the answer as JSON and exit 0, exit 1 while there is none, or exit 2 with one line when the file cannot be read as that output.
-// Usage: node approval.mjs file <file> <project>, the file in the run folder: checks it as above and files it as the next question of the local queue, .cedarloom/questions/<project>-<n>.md, printing { file }.
 // Usage: node approval.mjs apply <owner/name> <number> [--start-label <label>]. Reads the issue with gh and its owner's answer as the answer mode does; on an answer takes cl:needs-human and cl:deferred off, and the start label (the policy's startLabel, default cl:ready-for-agent) too when the body holds an Approval table or an Issue line, else puts the start label on, then prints { option, text, at, labels } and exits 0; exit 1 while there is none, exit 2 with one line on an error.
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json, sh, validate } from './policy.mjs';
 import { writers } from './precheck.mjs';
@@ -45,8 +48,9 @@ function tables(text, head) {
   return found;
 }
 
-// The template is the one list of the Approval rows: a row added there is checked here.
-const ROWS = tables(readFileSync(new URL('./approval-template.md', import.meta.url), 'utf8'), 'Approval').flat().map(([name]) => name);
+// The text new writes, and the one list of the Approval rows: a row added there is checked here.
+const TEMPLATE = readFileSync(new URL('./approval-template.md', import.meta.url), 'utf8');
+const ROWS = tables(TEMPLATE, 'Approval').flat().map(([name]) => name);
 // With no row to look for, every approval would pass.
 if (!ROWS.length) throw new Error('approval-template.md holds no Approval table');
 
@@ -72,7 +76,9 @@ export function missing(text) {
   return [
     // Posted with the body, the front matter would show as text: its labels go on the command line.
     ...(/^\s*---[ \t]*(\r?\n|$)/.test(text) ? [FRONT] : []),
-    ...['What', 'Context'].filter((label) => !line(label)),
+    // find reads the gate and subject that new wrote at the start of the What line.
+    ...(line('What') && filedAs(text) ? [] : ['What']),
+    ...(line('Context') ? [] : ['Context']),
     ...(line('Recommended') && agrees ? [] : ['Recommended']),
     ...['Source', 'Confidence'].filter((label) => !line(label)),
     ...ROWS.filter((name) => !row(name)),
@@ -90,21 +96,25 @@ function picked(labels, comment) {
   return found.length === 1 ? found[0].slice(1, -1) : null;
 }
 
+// Only the repository's owner or a member with write access answers for the owner, or voids an answer: a collaborator can comment there too, and a member may have only the Read role.
+const ownerOf = (writes) => (c) => c.authorAssociation === 'OWNER' || (c.authorAssociation === 'MEMBER' && writes(c.author?.login));
+// gh's order is not promised: the newest comment is the one written last.
+const byTime = (comments) => [...comments].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+// The coordinator's comment for a later head starts with "Head: " (approval.mjs head). The coordinator filed the approval, so its head comment counts even where its login is only a collaborator.
+const headComment = (issue, owners) => (c) => typeof c.body === 'string' && c.body.startsWith('Head: ') && (c.author?.login === issue.author?.login || owners(c));
+
 // { option, text, at } of the owner's answer on a filed approval, or null. The comments are data: nothing of them is evaluated. writes(login) tells whether a member has write access.
 export function answer(issue, writes = () => false) {
   // A file without the list or the body is not what gh printed: read as "no answer yet", the gate would wait for ever.
   if (!Array.isArray(issue?.comments) || typeof issue.body !== 'string') throw new Error('the file holds no comments list or body: it must be what gh issue view --json labels,comments,author,body,url printed');
-  // gh's order is not promised: the newest answer is the one written last.
-  const comments = [...issue.comments].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-  // Only the repository's owner or a member with write access answers for the owner, or voids an answer: a collaborator can comment there too, and a member may have only the Read role.
-  const owners = (c) => c.authorAssociation === 'OWNER' || (c.authorAssociation === 'MEMBER' && writes(c.author?.login));
+  const comments = byTime(issue.comments);
+  const owners = ownerOf(writes);
   const full = (c) => c.body?.startsWith('Owner answer (');
   // Read as the body is now: gh prints no time of its last edit, so an answer older than an edit is not detected.
   const labels = (tables(issue.body.replace(COMMENT, ''), 'Option')[0] ?? []).map(([option]) => labelOf(option)).filter(Boolean);
   const newest = comments.findLastIndex((c) => typeof c.body === 'string' && (full(c) || picked(labels, c.body) !== null) && owners(c));
-  // The coordinator's comment for a later head starts with "Head: " (approvals.md): the owner answered for the head before it.
-  // The coordinator filed the approval, so its head comment counts even where its login is only a collaborator.
-  if (newest < 0 || comments.slice(newest + 1).some((c) => c.body?.startsWith('Head: ') && (c.author?.login === issue.author?.login || owners(c)))) return null;
+  // A head comment after the answer: the owner answered for the head before it.
+  if (newest < 0 || comments.slice(newest + 1).some(headComment(issue, owners))) return null;
   const { body, createdAt: at } = comments[newest];
   if (!full(comments[newest])) return { option: picked(labels, body), text: '', at };
   return fullAnswer(body, at);
@@ -214,22 +224,27 @@ export function fileQuestion(text, project, run) {
   return name;
 }
 
-// { file, status, option, text, at } of each question in the queue; option, text and at only for an answered one;
-// { file, error } for a file that is no question, so one broken file holds back no other answer.
-export function readQueue() {
+// { file, body } of each question file in the queue, { file, error } for a file that is no question, so one broken file holds back no other answer.
+function questions() {
   const dir = queueDir(false);
   const names = dir ? readdirSync(dir).filter((name) => name.endsWith('.md')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })) : [];
   const tracked = names.length ? trackedFiles() : new Set();
   return names.map((file) => {
     // A tracked file came with a commit, which a merged pull request can carry: only an untracked local file is the owner's.
     if (tracked.has(identity(join(dir, file)))) return { file, error: 'is tracked by git: a question counts only as an untracked local file' };
-    let body;
     try {
-      body = readFileSync(join(dir, file), 'utf8');
+      return { file, body: readFileSync(join(dir, file), 'utf8') };
     } catch (e) {
       // A folder or a dangling link by a question's name.
       return { file, error: `cannot be read (${e.code ?? e.message})` };
     }
+  });
+}
+
+// { file, status, option, text, at } of each question in the queue; option, text and at only for an answered one; { file, error } for a file that is no question.
+export function readQueue() {
+  return questions().map(({ file, body, error }) => {
+    if (error) return { file, error };
     const status = /^Status: (open|answered|deferred)\r?$/.exec(body.split('\n', 1)[0])?.[1];
     if (!status) return { file, error: 'the first line is no Status line (open, answered or deferred)' };
     const issues = namedIssues(body);
@@ -268,6 +283,79 @@ export function waiting(repo, asked, queue, writes) {
   return new Set(refs.filter((ref) => ref.toLowerCase().startsWith(prefix)).map((ref) => Number(ref.slice(prefix.length))));
 }
 
+// A gate is one word, such as design, merge or owner-only; a subject is owner/name, or owner/name#<n> for an issue or pull request.
+const GATE = /^[a-z][a-z-]*$/;
+const SUBJECT = (subject) => { const [repo, n, ...rest] = subject.split('#'); return !rest.length && REPO.test(repo) && (n === undefined || /^[1-9]\d*$/.test(n)); };
+const SHA = /^[0-9a-f]{40}$/;
+// An issue title: one line of letters, digits, spaces and .,:#()/-, starting with a letter or a digit (GitHub caps it at 256 characters).
+const TITLE = /^[A-Za-z0-9][A-Za-z0-9 .,:#()/-]{0,255}$/;
+const whatOf = (text) => /^What:(.*)$/m.exec(text.replace(COMMENT, ''))?.[1].trim() ?? '';
+// The head an approval for a pull request names in its body, on its Head line.
+const headOf = (text) => /^Head: ([0-9a-f]{40})\r?$/m.exec(text.replace(COMMENT, ''))?.[1];
+// { gate, subject } at the start of an approval's What line, as new writes them, or null.
+const filedAs = (text) => { const found = /^([a-z][a-z-]*) ([^\s:]+):(\s|$)/.exec(whatOf(text)); return found && SUBJECT(found[2]) ? { gate: found[1], subject: found[2] } : null; };
+// Whether an approval's What line names that gate and subject, as new wrote it: GitHub reads owner/name in any case.
+const names = (text, gate, subject) => whatOf(text).toLowerCase().startsWith(`${gate} ${subject}:`.toLowerCase());
+
+// The template with its What line on that gate and subject and, for a pull request, a Head line after it.
+export function newApproval(gate, subject, head) {
+  if (!GATE.test(gate)) throw new Error(`no gate of one lower-case word: ${gate}`);
+  if (!SUBJECT(subject)) throw new Error(`no subject as owner/name or owner/name#<n>: ${subject}`);
+  if (head !== undefined && !SHA.test(head)) throw new Error(`no head as a 40-character commit id: ${head}`);
+  const text = TEMPLATE.replace('{{gate}} {{subject}}', `${gate} ${subject}`);
+  return head ? text.replace(/^(What:.*\n)/m, `$1\nHead: ${head}\n`) : text;
+}
+
+// { file, status, what } of each local question and { issue, state, what } of each issue of the own account in repo whose What line names that gate and subject;
+// a local question only when it names that head, as a later head files a new question there. Bodies are data: only their What and Head lines are read.
+export function find(repo, gate, subject, head, exec) {
+  const queued = questions().filter(({ file, body, error }) => {
+    // A file that cannot be read might be the one: filing again on a guess would ask the owner twice.
+    if (error) throw new Error(`the question ${file} ${error}`);
+    return names(body, gate, subject) && (head === undefined || headOf(body) === head);
+  }).map(({ file, body }) => ({ file, status: /^Status: (\w+)/.exec(body)?.[1] ?? null, what: whatOf(body) }));
+  const { hasIssuesEnabled } = JSON.parse(exec('gh', ['repo', 'view', repo, '--json', 'hasIssuesEnabled']));
+  const issues = hasIssuesEnabled ? JSON.parse(exec('gh', ['issue', 'list', '-R', repo, '--state', 'all', '--author', '@me', '--limit', '1000', '--json', 'number,state,body'])) : [];
+  // gh lists the newest first: at the limit, an older approval may be left out, and filing it again would ask the owner twice.
+  if (issues.length >= 1000) throw new Error(`gh listed 1000 issues of the own account in ${repo}, its limit: an approval may be left out`);
+  return [...queued, ...issues.filter((issue) => names(issue.body, gate, subject)).map((issue) => ({ issue: issue.number, state: issue.state, what: whatOf(issue.body) }))];
+}
+
+// Files a checked approval: as an issue of repo with cl:needs-human while its issues are on, else, with queue, or when gh cannot tell, as the next question of the local queue.
+export function file(path, text, repo, { title, queue }, exec, run) {
+  const local = (reason) => ({ file: fileQuestion(text, repo.split('/')[1], run), ...(reason && { reason }) });
+  if (queue) return local();
+  let view;
+  try {
+    view = JSON.parse(exec('gh', ['repo', 'view', repo, '--json', 'visibility,hasIssuesEnabled']));
+  } catch (e) {
+    return local(`gh repo view failed: ${String(e.stderr || e.message).trim().split('\n')[0]}`);
+  }
+  if (!view.hasIssuesEnabled) return local('issues are off');
+  const url = exec('gh', ['issue', 'create', '-R', repo, '--title', title, '--body-file', path, '--label', 'cl:needs-human']).trim();
+  return { issue: Number(/\/issues\/(\d+)$/.exec(url)?.[1]), url, visibility: view.visibility };
+}
+
+// { head, named, posted } for the approval issue number of repo on pull request pr: head is the pull request's head, named the one the approval last named
+// (the newest head comment, else its Head line). When they differ and note holds what changed, it adds cl:needs-human, replaces the body with body where given,
+// then posts the comment "Head: <head>" with the note from a file in dir, which voids the answer: the comment comes last, so a rerun after a failure repeats the rest.
+export function head(repo, number, pr, { note, body, dir }, exec, writes) {
+  const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'labels,comments,author,body']));
+  const current = JSON.parse(exec('gh', ['pr', 'view', String(pr), '-R', repo, '--json', 'headRefOid'])).headRefOid;
+  if (!SHA.test(current ?? '')) throw new Error(`gh printed no head for pull request ${pr}`);
+  const said = byTime(issue.comments).findLast(headComment(issue, ownerOf(writes)));
+  const named = said ? /^Head: ([0-9a-f]{40})\r?$/m.exec(said.body.split('\n', 1)[0])?.[1] : headOf(issue.body);
+  if (!named) throw new Error(`issue ${number} names no head: no head comment or Head line with a commit id`);
+  if (named === current || note === undefined) return { head: current, named, posted: false };
+  if (!issue.labels.some((label) => String(label.name).toLowerCase() === ASKING[0])) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--add-label', ASKING[0]]);
+  if (body !== undefined) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--body-file', body]);
+  const comment = join(dir, `head-${number}-${current}.md`);
+  // A link planted by the comment's name is not followed.
+  writeFileSync(comment, `Head: ${current}\n\n${note}`, { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
+  exec('gh', ['issue', 'comment', String(number), '-R', repo, '--body-file', comment]);
+  return { head: current, named, posted: true };
+}
+
 // The path comes from a session's command line: a file that resolves outside the run folder, through .. or a link, is not read,
 // and neither is a run folder that is itself a link.
 const inRuns = (file) => { try { const real = realpathSync(file); return real.startsWith(join(realpathSync('.'), '.cedarloom', 'runs') + sep) ? real : null; } catch { return null; } };
@@ -277,37 +365,81 @@ if (isMain(import.meta.url)) {
   process.exitCode = 1;
   // "answer" is the mode even without a file, so that the usage error exits 2 and never reads as "no answer yet".
   const argv = process.argv.slice(2);
-  const mode = ['answer', 'apply', 'file', 'queue'].includes(argv[0]) ? argv.shift() : 'check';
+  const mode = ['answer', 'apply', 'file', 'find', 'head', 'new', 'queue'].includes(argv[0]) ? argv.shift() : 'check';
+  const exec = (cmd, cmdArgs) => sh('.', cmd, cmdArgs);
   try {
-    // Only apply takes an option: the other modes read each argument as a path or a name.
-    const { values, positionals: args } = mode === 'apply' ? parseArgs({ args: argv, options: { 'start-label': { type: 'string' } }, allowPositionals: true }) : { values: {}, positionals: argv };
-    const [file, project] = args;
-    if (args.length !== { check: 1, answer: 1, apply: 2, file: 2, queue: 0 }[mode]) throw new Error('usage: node approval.mjs [answer] <file>, node approval.mjs apply <owner/name> <number> [--start-label <label>], node approval.mjs file <file> <project>, or node approval.mjs queue');
+    // Only these modes take options: the others read each argument as a path or a name.
+    const options = { apply: { 'start-label': { type: 'string' } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' } } }[mode];
+    const { values, positionals: args } = options ? parseArgs({ args: argv, options, allowPositionals: true }) : { values: {}, positionals: argv };
+    const counts = { check: [1], answer: [1], apply: [2], file: [2], find: [3, 4], head: [3, 4], new: [3, 4], queue: [0] }[mode];
+    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, new <file> <gate> <subject> [<head>], find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file>] [--body <file>], apply <owner/name> <number> [--start-label <label>], or queue');
     const start = startLabel(values['start-label']);
-    if (mode === 'apply' && !(REPO.test(file) && /^[1-9]\d*$/.test(project))) throw new Error(`no repository as owner/name and issue number: ${args.join(' ')}`);
-    const reads = ['check', 'answer', 'file'].includes(mode);
-    const real = reads ? inRuns(file) : null;
-    if (reads && !real) { process.exitCode = 2; throw new Error(`refused: ${file} is no file in .cedarloom/runs/ of the working directory`); }
-    const text = real ? readFileSync(real, 'utf8') : '';
+    const [first, second, third, fourth] = args;
+    const number = (value) => /^[1-9]\d*$/.test(value ?? '');
+    const repo = { apply: first, find: first, head: first, file: second }[mode];
+    if (repo !== undefined && !REPO.test(repo)) throw new Error(`no repository as owner/name: ${repo}`);
+    if ((mode === 'apply' && !number(second)) || (mode === 'head' && !(number(second) && number(third)))) throw new Error(`no issue or pull request number: ${args.join(' ')}`);
+    if (mode === 'file' && !values.queue && !TITLE.test(values.title ?? '')) throw new Error('--title takes one line of letters, digits, spaces and .,:#()/-, starting with a letter or a digit; or pass --queue');
+    const refuse = (path) => { process.exitCode = 2; throw new Error(`refused: ${path} is no file in .cedarloom/runs/ of the working directory`); };
+    if (fourth !== undefined && ['find', 'new'].includes(mode) && !SHA.test(fourth)) throw new Error(`no head as a 40-character commit id: ${fourth}`);
+    const paths = { check: [first], answer: [first], file: [first], head: [fourth, values.body] }[mode] ?? [];
+    const real = paths.map((path) => (path === undefined ? undefined : inRuns(path) ?? refuse(path)));
+    const text = mode === 'head' ? (real[1] && readFileSync(real[1], 'utf8')) : real[0] && readFileSync(real[0], 'utf8');
     const issue = mode === 'answer' ? JSON.parse(text) : null;
     // A member's access is asked of the repository the approval is filed in, which only the issue's URL names.
     const [, host, named] = /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/issues\/\d+$/.exec(issue?.url ?? '') ?? [];
-    const repo = REPO.test(named ?? '') ? named : undefined;
+    const filedIn = REPO.test(named ?? '') ? named : undefined;
     // gh api asks github.com, or the host GH_HOST names: on another host the same owner/repo and login are other accounts.
     const gh = (process.env.GH_HOST || 'github.com').toLowerCase();
-    let writes = writers(repo, (cmd, args) => sh('.', cmd, args));
-    if (!repo) writes = () => { throw new Error('the file holds no issue url: it must be what gh issue view --json labels,comments,author,body,url printed'); };
-    else if (host.toLowerCase() !== gh) writes = () => { throw new Error(`the issue is on ${host}, and gh asks ${gh}: set GH_HOST for an approval on another host`); };
-    const found = mode === 'answer' ? answer(issue, writes) : mode === 'apply' ? apply(file, project, (cmd, cmdArgs) => sh('.', cmd, cmdArgs), start) : mode === 'queue' ? readQueue() : null;
-    if (found) console.log(json(found));
-    const lacks = mode === 'check' || mode === 'file' ? missing(text) : [];
-    if (mode === 'file' && !lacks.length) console.log(json({ file: fileQuestion(text, project, (cmd, cmdArgs) => sh('.', cmd, cmdArgs)) }));
+    let writes = writers(repo ?? filedIn, exec);
+    if (mode === 'answer' && !filedIn) writes = () => { throw new Error('the file holds no issue url: it must be what gh issue view --json labels,comments,author,body,url printed'); };
+    else if (mode === 'answer' && host.toLowerCase() !== gh) writes = () => { throw new Error(`the issue is on ${host}, and gh asks ${gh}: set GH_HOST for an approval on another host`); };
+    // A changed body is checked as a new approval is, before anything is posted.
+    if (mode === 'head' && text !== undefined) {
+      if (real[0] === undefined) throw new Error('--body takes effect only with a note file: pass what changed');
+      if (filedAs(text)?.subject.toLowerCase() !== `${first}#${third}`.toLowerCase()) throw new Error(`the --body text's What line does not name ${first}#${third}`);
+    }
+    const lacks = ['check', 'file'].includes(mode) || (mode === 'head' && text !== undefined) ? missing(text) : [];
+    if (!lacks.length) {
+      if (mode === 'answer' || mode === 'apply') {
+        const found = mode === 'answer' ? answer(issue, writes) : apply(first, second, exec, start);
+        if (found) { console.log(json(found)); process.exitCode = 0; }
+      } else if (mode === 'queue') {
+        console.log(json(readQueue()));
+        process.exitCode = 0;
+      } else if (mode === 'new') {
+        // The folder must resolve below .cedarloom/runs/, and the file must not exist, a link included.
+        const runs = join(realpathSync('.'), '.cedarloom', 'runs');
+        let folder;
+        try { folder = realpathSync(dirname(first)); } catch { refuse(first); }
+        if (folder !== runs && !folder.startsWith(runs + sep)) refuse(first);
+        writeFileSync(join(folder, basename(first)), newApproval(second, third, fourth), { flag: 'wx' });
+        console.log(json({ file: first }));
+        process.exitCode = 0;
+      } else if (mode === 'find') {
+        if (!GATE.test(second) || !SUBJECT(third)) throw new Error(`no gate and subject: ${second} ${third}`);
+        const found = find(first, second, third, fourth, exec);
+        console.log(json(found));
+        if (found.length) process.exitCode = 0;
+      } else if (mode === 'file') {
+        console.log(json(file(real[0], text, second, values, exec, exec)));
+        process.exitCode = 0;
+      } else if (mode === 'head') {
+        const note = real[0] && readFileSync(real[0], 'utf8');
+        if (note !== undefined && !note.trim()) throw new Error('the note file is empty: write what changed');
+        const found = head(first, second, third, { note, body: real[1], dir: real[0] && dirname(real[0]) }, exec, writes);
+        console.log(json(found));
+        if (found.head === found.named) process.exitCode = 0;
+      } else if (mode === 'check') process.exitCode = 0;
+    }
     for (const name of lacks) {
       if (name === FRONT) say('remove the front matter: its labels go on the command line');
       else if (name === 'Recommended') say('missing, unfilled or not starting with the label of the first option row, such as (a): Recommended');
+      else if (name === 'What') say('missing, unfilled or not starting with <gate> <subject>: as approval.mjs new writes it: What');
       else say(`missing or unfilled: ${name}`);
     }
-    if (mode === 'answer' || mode === 'apply' ? found : !lacks.length) process.exitCode = 0;
+    // In head, exit 1 is a moved head: a body that fails the check is an error.
+    if (mode === 'head' && lacks.length) process.exitCode = 2;
   } catch (e) {
     say(e.message);
     // An answer that cannot be read is an error, not "no answer yet".
