@@ -53,7 +53,7 @@ It runs on the model and effort of the model map's `review` task ([Policy and mo
 The brief holds:
 
 - that the working directory is not the change: the reviewer reads no file and runs no git command there
-- `<scratch path>` and how to read it, written out, since the reviewer reads nothing of yours: the reads and limits under "No file of the pull request is on disk" in [Scratch clone](scratch-clone.md), with `<head>` as the commit, and with `cd` among the commands it never runs
+- how to read the clone it makes itself ([bot-reviewer.md](bot-reviewer.md)), written out, since the reviewer reads nothing of yours: the reads and limits under "No file of the pull request is on disk" in [Scratch clone](scratch-clone.md), with `<head>` as the commit, and with `cd` among the commands it never runs
   - for `unsafePaths`: that there are such paths, never the paths
   - nothing of the pull request runs (no test, script or install): its checks are CI's
 - what to do when a git command there asks for permission or is refused: answer no dialog, ask for no rule and no added folder, say so and stop
@@ -99,7 +99,7 @@ Verdict: <clean or findings>, Blocking <count>, Important <count>, Minor <count>
 The reviewer's working directory is not the clone, so neither built-in command finds the change by itself:
 
 - `/code-review` takes the text after the level as its target: a pull request number, a branch name, a file path or a Git revision range ([choose what to review](https://code.claude.com/docs/en/code-review-local#choose-what-to-review)). That page names no way to point it at another folder:
-  - The reviewer gives it the range with the clone, in words: `/code-review <level> refs/remotes/origin/<default branch>...<head> in the repository at <scratch path>, read only with git -C <scratch path>` (unverified: that the command then reviews that diff, and through git only).
+  - The reviewer gives it the range with the clone, in words: `/code-review <level> refs/remotes/origin/<default branch>...<head> in the repository at <clone>, read only with git -C <clone>`, `<clone>` the path of its own clone (unverified: that the command then reviews that diff, and through git only).
   - Never the bare number `<n>` or the bare range: by themselves they name a pull request or commits of the working directory's checkout, which is not the clone.
   - Where the command does not review that diff through git (another diff, a file read in the working directory, a checkout in the clone), the reviewer drops its result and makes the correctness pass itself over that diff at that level: at `low` only the findings it is most confident in, broader from `medium` up.
 - `/security-review` takes no target: it reviews the diff between the working directory's branch and origin's default branch ([commands](https://code.claude.com/docs/en/commands)), which is not this pull request. It is not run: the reviewer makes the security pass itself over that diff.
