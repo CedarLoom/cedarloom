@@ -30,4 +30,4 @@ How to write a test the [test rule](SKILL.md#verify) calls for. Whether one is a
 - A fixture is as small as the behavior needs, and the values the assertion depends on are set in the test, not hidden in a shared file.
 - Reuse the project's builders and fakes before writing new ones.
 - Real collaborators inside the layer; a fake only at a boundary the layer does not own (network, another service), passed in as a parameter.
-- Time, randomness, ports and temporary paths are fixed or passed in, never read from the machine: a test that can change its result without a code change is flaky.
+- Time and randomness are fixed or passed in, never read from the machine; a port or temporary path comes fresh from the system, so two runs never collide.
