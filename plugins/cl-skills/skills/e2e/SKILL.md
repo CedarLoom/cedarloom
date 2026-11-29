@@ -28,7 +28,7 @@ Pick the driver before anything starts, the first that holds:
 3. **Drive.** With the CLI, first make a temporary folder outside the repository, write `{"outputDir": "<that folder>"}` to a `cli.config.json` in it and pass `--config=<that file>` on `open`, so snapshots and screenshots land there; name any file you save by a path in that folder. Then go one step at a time: snapshot, act, check the expected result in a new snapshot, read the console errors. After a failed step, go on only with steps that do not depend on it.
 4. **Report** per step: pass or fail, a snapshot excerpt or a screenshot path, and the console errors. Name each step that did not run.
 5. **Spec.** Offer a Playwright spec only when both hold: the test rule calls for one (a test is added only when it fails with the change reverted), and the project already has Playwright Test. Once the user accepts, write it like the project's existing specs and see it fail with the change reverted. Otherwise write none and say why; never add Playwright to a project.
-6. **Clean up.** Close the browser session and stop the app this run started; leave an app that already ran. Then `git status --porcelain` shows no file the run added, such as `.playwright-cli/`: move any into the temporary folder.
+6. **Clean up.** Close the browser session and stop the app this run started; leave an app that already ran. Then `git status --porcelain` shows no file the run added but an accepted spec, such as `.playwright-cli/`: move any into the temporary folder.
 
 ## Who drives
 
