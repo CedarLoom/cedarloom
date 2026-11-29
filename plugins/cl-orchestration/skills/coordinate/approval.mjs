@@ -2,7 +2,7 @@
 // Usage: node approval.mjs <file>, the file in .cedarloom/runs/ of the working directory (the run folder, approvals.md); any other path exits 2. Checks an approval or owner question against approval-template.md: exit 0 when every part is filled and no front matter is left, else one line per part on stderr and exit 1.
 // Usage: node approval.mjs find <owner/name> <gate> <subject> [<head>]: the approvals already filed on that gate and subject, as a JSON list of { issue, state, what } (issues of the own account in the repository) and { file, status, what } (local questions, with a head only those naming it); exit 0 with one or more, 1 with none, 2 on an error.
 // Usage: node approval.mjs file <file> <owner/name> (--title <title> | --queue), the file in the run folder: checks it as above, then files it as an issue of the repository with cl:needs-human while its issues are on, printing { issue, url, visibility }; with --queue, issues off or a failed gh repo view, as the next question of the local queue, .cedarloom/questions/<name>-<n>.md, printing { file } (and the reason).
-// Usage: node approval.mjs head <owner/name> <issue> <pull request> [<note file>] [--body <file>]: { head, named, posted }, exit 0 while the pull request's head is the one the approval issue last named (its newest head comment, else its Head line), else 1. With a note file in the run folder holding what changed, a moved head adds cl:needs-human, replaces the body with the checked --body file, and posts the comment "Head: <head>" with the note, which voids the answer.
+// Usage: node approval.mjs head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]]: { head, named, posted }, exit 0 while the pull request's head is the one the approval issue last named (its newest head comment, else its Head line), else 1. With a note file in the run folder holding what changed since the named head, and --head the head it describes (anything else exits 2), a moved head adds cl:needs-human, replaces the body with the checked --body file, and posts the comment "Head: <head>" with the note, which voids the answer.
 // Usage: node approval.mjs answer <file>, the file in the run folder as above. Reads the owner's answer from a filed approval, the file holding what `gh issue view <n> -R <repository> --json labels,comments,author,body,url` printed: the answer as JSON and exit 0, exit 1 while there is none, or exit 2 with one line when the file cannot be read as that output.
 // Usage: node approval.mjs apply <owner/name> <number> [--start-label <label>]. Reads the issue with gh and its owner's answer as the answer mode does; on an answer takes cl:needs-human and cl:deferred off, and the start label (the policy's startLabel, default cl:ready-for-agent) too when the body holds an Approval table or an Issue line, else puts the start label on, then prints { option, text, at, labels } and exits 0; exit 1 while there is none, exit 2 with one line on an error.
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
@@ -339,7 +339,7 @@ export function file(path, text, repo, { title, queue }, exec, run) {
 // { head, named, posted } for the approval issue number of repo on pull request pr: head is the pull request's head, named the one the approval last named
 // (the newest head comment, else its Head line). When they differ and note holds what changed, it adds cl:needs-human, replaces the body with body where given,
 // then posts the comment "Head: <head>" with the note from a file in dir, which voids the answer: the comment comes last, so a rerun after a failure repeats the rest.
-export function head(repo, number, pr, { note, body, bodyText, dir }, exec, writes) {
+export function head(repo, number, pr, { note, expected, body, bodyText, dir }, exec, writes) {
   const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'labels,comments,author,body']));
   const current = JSON.parse(exec('gh', ['pr', 'view', String(pr), '-R', repo, '--json', 'headRefOid'])).headRefOid;
   if (!SHA.test(current ?? '')) throw new Error(`gh printed no head for pull request ${pr}`);
@@ -347,6 +347,8 @@ export function head(repo, number, pr, { note, body, bodyText, dir }, exec, writ
   const named = said ? /^Head: ([0-9a-f]{40})\r?$/m.exec(said.body.split('\n', 1)[0])?.[1] : headOf(issue.body);
   if (!named) throw new Error(`issue ${number} names no head: no head comment or Head line with a commit id`);
   if (named === current || note === undefined) return { head: current, named, posted: false };
+  // The note describes the head it was written for: a head that moved again since gets its own note.
+  if (expected !== current) throw new Error(`pull request ${pr} is at ${current}, not ${expected}: write the note for that head`);
   // A later head lives in comments only: a body naming it would read as named after a failed comment, and the comment would never be posted.
   if (body !== undefined && headOf(bodyText) !== headOf(issue.body)) throw new Error(`the --body text must keep the Head line of issue ${number}: a later head goes into the comment`);
   if (!issue.labels.some((label) => String(label.name).toLowerCase() === ASKING[0])) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--add-label', ASKING[0]]);
@@ -371,10 +373,10 @@ if (isMain(import.meta.url)) {
   const exec = (cmd, cmdArgs) => sh('.', cmd, cmdArgs);
   try {
     // Only these modes take options: the others read each argument as a path or a name.
-    const options = { apply: { 'start-label': { type: 'string' } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' } } }[mode];
+    const options = { apply: { 'start-label': { type: 'string' } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' }, head: { type: 'string' } } }[mode];
     const { values, positionals: args } = options ? parseArgs({ args: argv, options, allowPositionals: true }) : { values: {}, positionals: argv };
     const counts = { check: [1], answer: [1], apply: [2], file: [2], find: [3, 4], head: [3, 4], new: [3, 4], queue: [0] }[mode];
-    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, new <file> <gate> <subject> [<head>], find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file>] [--body <file>], apply <owner/name> <number> [--start-label <label>], or queue');
+    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, new <file> <gate> <subject> [<head>], find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--start-label <label>], or queue');
     const start = startLabel(values['start-label']);
     const [first, second, third, fourth] = args;
     const number = (value) => /^[1-9]\d*$/.test(value ?? '');
@@ -401,6 +403,8 @@ if (isMain(import.meta.url)) {
       if (real[0] === undefined) throw new Error('--body takes effect only with a note file: pass what changed');
       if (filedAs(text)?.subject.toLowerCase() !== `${first}#${third}`.toLowerCase()) throw new Error(`the --body text's What line does not name ${first}#${third}`);
     }
+    if (mode === 'head' && (real[0] === undefined) !== (values.head === undefined)) throw new Error('a note file and --head <the head it describes> go together');
+    if (values.head !== undefined && !SHA.test(values.head)) throw new Error(`no head as a 40-character commit id: ${values.head}`);
     const lacks = ['check', 'file'].includes(mode) || (mode === 'head' && text !== undefined) ? missing(text) : [];
     if (!lacks.length) {
       if (mode === 'answer' || mode === 'apply') {
@@ -429,7 +433,7 @@ if (isMain(import.meta.url)) {
       } else if (mode === 'head') {
         const note = real[0] && readFileSync(real[0], 'utf8');
         if (note !== undefined && !note.trim()) throw new Error('the note file is empty: write what changed');
-        const found = head(first, second, third, { note, body: real[1], bodyText: text, dir: real[0] && dirname(real[0]) }, exec, writes);
+        const found = head(first, second, third, { note, expected: values.head, body: real[1], bodyText: text, dir: real[0] && dirname(real[0]) }, exec, writes);
         console.log(json(found));
         if (found.head === found.named) process.exitCode = 0;
       } else if (mode === 'check') process.exitCode = 0;

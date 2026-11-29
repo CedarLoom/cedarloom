@@ -533,21 +533,23 @@ test('approval: head posts one Head comment with the note and asks the owner aga
   const head = (...args) => { const r = run('head', 'acme/app', '40', '31', ...args); return [r.status, JSON.parse(r.stdout || 'null')]; };
   const writes = () => gh.calls().map((c) => c.args.slice(0, 2).join(' ')).filter((c) => c !== 'issue view' && c !== 'pr view' && c !== 'api repos/acme/app/collaborators/other/permission');
   gh.answer(answers([], HEAD_A));
-  assert.deepEqual(head('.cedarloom/runs/r1/note.md'), [0, { head: HEAD_A, named: HEAD_A, posted: false }]);
+  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_A), [0, { head: HEAD_A, named: HEAD_A, posted: false }]);
   gh.answer(answers([], HEAD_B));
   // Without a note it only tells: the answer is for an older head.
   assert.deepEqual(head(), [1, { head: HEAD_B, named: HEAD_A, posted: false }]);
   // A changed body that lacks a part, is empty or names another subject posts nothing, and neither does one without a note.
-  for (const body of ['no-cost.md', 'empty.md', 'other.md']) assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--body', `.cedarloom/runs/r1/${body}`).status, 2, body);
+  for (const body of ['no-cost.md', 'empty.md', 'other.md']) assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--head', HEAD_B, '--body', `.cedarloom/runs/r1/${body}`).status, 2, body);
   assert.equal(run('head', 'acme/app', '40', '31', '--body', '.cedarloom/runs/r1/no-cost.md').status, 2);
   // A body naming the later head would read as named after a failed comment, so it must keep the head it was filed with.
-  assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--body', '.cedarloom/runs/r1/later.md').status, 2);
+  assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--head', HEAD_B, '--body', '.cedarloom/runs/r1/later.md').status, 2);
+  // The note goes only with the head it describes: none, or one the pull request has moved past, posts nothing.
+  for (const expected of [[], ['--head', HEAD_A]]) assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', ...expected).status, 2, expected.join(' '));
   assert.deepEqual(writes(), []);
-  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--body', '.cedarloom/runs/r1/body.md'), [1, { head: HEAD_B, named: HEAD_A, posted: true }]);
+  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_B, '--body', '.cedarloom/runs/r1/body.md'), [1, { head: HEAD_B, named: HEAD_A, posted: true }]);
   assert.deepEqual(gh.calls().map((c) => c.args.slice(0, 2).concat(c.args.at(-2)).join(' ')).filter((c) => /^issue (edit|comment)/.test(c)), ['issue edit --add-label', 'issue edit --body-file', 'issue comment --body-file']);
   assert.equal(readFileSync(comment, 'utf8'), `Head: ${HEAD_B}\n\nThe fix for the review finding changes no row.\n`);
   // The posted comment names the head; one by a member with only the Read role names none.
   const posted = { author: { login: 'coordinator' }, authorAssociation: 'COLLABORATOR', body: `Head: ${HEAD_B}\n\nThe fix.`, createdAt: '2026-11-20T10:00:00Z' };
   gh.answer(answers([posted, { ...posted, author: { login: 'other' }, authorAssociation: 'MEMBER', body: `Head: ${HEAD_A}`, createdAt: '2026-11-21T10:00:00Z' }], HEAD_B));
-  assert.deepEqual(head('.cedarloom/runs/r1/note.md'), [0, { head: HEAD_B, named: HEAD_B, posted: false }]);
+  assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_B), [0, { head: HEAD_B, named: HEAD_B, posted: false }]);
 });

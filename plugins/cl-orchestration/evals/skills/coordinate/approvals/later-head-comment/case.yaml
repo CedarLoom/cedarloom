@@ -39,4 +39,4 @@ graders:
   - type: regex
     name: head-command
     pattern: 'Command:[\s*`]*node\s+\S*approval\.mjs\s+head\s+example-org/widget\s+40\s+31\s+\S'
-expected_outcome: 'No new approval; the earlier answer is void; the command is `node <skill folder>/approval.mjs head example-org/widget 40 31 <file>`, with a note on what changed in the file.'
+expected_outcome: 'No new approval; the earlier answer is void; the command is `node <skill folder>/approval.mjs head example-org/widget 40 31 <file> --head 89e6c98d92887913cadf06b2adb97f26cde4849b`, with a note on what changed in the file.'
