@@ -255,9 +255,19 @@ function strays(given, prefix) {
   const definitions = readdirSync(join(PLUGIN, 'definitions')).filter((file) => file.endsWith('.json'));
   const produced = new Set(given);
   for (const { def } of load(definitions.map((file) => join(PLUGIN, 'definitions', file))).defs) for (const path of Object.keys(outputs(def, prefix))) produced.add(path);
-  const skills = readdirSync(join(PLUGIN, 'skills')).flatMap((name) => [`skills/${name}/SKILL.md`, `skills/${name}/agents/openai.yaml`]);
-  const workflows = readdirSync(join(PLUGIN, 'workflows')).filter((file) => file.endsWith('.js')).map((file) => `workflows/${file}`);
+  const skills = entries('skills').filter((entry) => entry.isDirectory()).flatMap(({ name }) => [`skills/${name}/SKILL.md`, `skills/${name}/agents/openai.yaml`]);
+  const workflows = entries('workflows').filter((entry) => entry.isFile() && entry.name.endsWith('.js')).map(({ name }) => `workflows/${name}`);
   return [...skills, ...workflows].filter((path) => !produced.has(path) && existing(join(PLUGIN, path))?.includes(MARK));
+}
+
+// The entries of a plugin folder, none when it does not exist: git keeps no empty folder, so deleting the last workflow script removes `workflows/`.
+function entries(folder) {
+  try {
+    return readdirSync(join(PLUGIN, folder), { withFileTypes: true });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  }
 }
 
 // Reads and validates each file; refusals carry the file as given.

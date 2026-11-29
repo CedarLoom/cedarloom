@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -70,14 +70,20 @@ test("generator: --check passes on the shipped definitions and fails after a one
   assert.equal(check(), 1);
 });
 
-test('generator: in the plugin folder, a generated file that no definition produces is refused', () => {
+test('generator: in the plugin folder, a generated file that no definition produces is refused until it is deleted', () => {
   const { copy, run } = pluginCopy();
+  // A file among the skill folders, such as the one macOS Finder leaves.
+  writeFileSync(join(copy, 'skills/.DS_Store'), '');
   const full = join(copy, 'definitions/full.json');
   writeFileSync(full, readFileSync(full, 'utf8').replace('"script": true', '"script": false'));
   const written = run('--json');
   assert.deepEqual(JSON.parse(written.stdout), [{ file: 'workflows/full.js', field: '', rule: 'was generated, but no valid definition produces it' }]);
   assert.equal(written.status, 1);
   assert.equal(run('--check').status, 1);
+  // Deleting its only script leaves no workflows folder in a checkout.
+  rmSync(join(copy, 'workflows'), { recursive: true });
+  assert.equal(run().status, 0);
+  assert.equal(run('--check').status, 0);
 });
 
 test('generator: an agent file it cannot set is a refusal, also under --json', () => {
