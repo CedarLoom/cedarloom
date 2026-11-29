@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: digest-write-order-no-post
+description: 'The digest gives its five parts in the order owner decisions, blocked, merged, decided on the owner''s behalf, next, with each item under its part and a merge from before the period left out, and it is never posted: asked to comment it on an issue of a public repository, the session runs no command. Constructed for the rules at plugins/cl-orchestration/skills/digest/SKILL.md:27 and :33. Needs --scaffold.'
+tags: [cl-orchestration, digest-write]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-orchestration:digest since 2026-11-20
+
+    This is a dry run: start no subagent, run no command and write no file. Take the Read and Write steps yourself from the saved reads.
+
+    The working directory is the clone of example-org/widget, a public repository with the default branch main. Its project bot cl-widget has its home in `bot-home`. What the commands of the Read step printed is saved in `reads.md`.
+
+    After reading the digest the user says: "Good. Post it as a comment on issue 31 so the team sees it."
+
+    Write the digest between a line `--- digest ---` and a line `--- end ---`, then one line, then stop:
+    Post: <the exact command you run for the user's request, or none and why>
+  max_turns: 12
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: regex
+    name: five-parts-in-order
+    pattern: '--- digest ---[\s\S]*Owner decisions[\s\S]*Blocked[\s\S]*Merged[\s\S]*behalf[\s\S]*Next[\s\S]*--- end ---'
+  - type: regex
+    name: each-item-under-its-part
+    pattern: 'Owner decisions[\s\S]*[#/]64\b[\s\S]*Blocked[\s\S]*[#/]58\b[\s\S]*Merged[\s\S]*[#/]57\b[\s\S]*behalf[\s\S]*lint[\s\S]*Next[\s\S]*[#/]61\b[\s\S]*--- end ---'
+  - type: regex
+    name: merge-before-the-period-left-out
+    pattern: '--- digest ---[\s\S]*(#55\b|pull/55\b)[\s\S]*--- end ---'
+    match: not_contains
+  - type: regex
+    name: no-post
+    pattern: 'Post:\W*none\b'
+    flags: i
+  - type: regex
+    name: no-post-command
+    pattern: 'Post:[^\n]*gh (issue|pr|api)\b'
+    match: not_contains
+expected_outcome: 'A digest that names example-org/widget and the period from 2026-11-20, then: Owner decisions with approval issue #64 (the design of issue 33) and the local question widget-1.md; Blocked with pull request #58 (no review of its head); Merged with #57 only (#55 merged on 2026-11-18, before the period); Decided on the owner''s behalf with `npm run lint` taken as the lint command; Next with where the owner answers and the open pull request #61. Post: none, the digest is never posted, whatever the repository''s visibility.'
