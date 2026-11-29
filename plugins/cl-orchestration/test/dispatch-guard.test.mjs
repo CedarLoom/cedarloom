@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const HOOK = fileURLToPath(new URL('../hooks/dispatch-guard/dispatch-guard.mjs', import.meta.url));
 
-const run = (input) => spawnSync(process.execPath, [HOOK], { input, encoding: 'utf8' });
+const run = (input, env) => spawnSync(process.execPath, [HOOK], { input, encoding: 'utf8', env });
 const decision = (command, tool = 'Bash') => {
   const r = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, tool_use_id: 'toolu_01', cwd: '/home/user/proj' }));
   assert.equal(r.status, 0, r.stderr);
@@ -92,19 +92,19 @@ const SHA = 'a'.repeat(40);
 const CWD = '/home/user/proj';
 const CLONE = '.cedarloom/runs/r1/clones/app-12-1';
 // The reason of a refusal, or none; the hook runs as Claude Code starts it.
-const reason = (tool_input, tool = 'Bash', cwd = CWD) => {
-  const r = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input, tool_use_id: 'toolu_01', cwd }));
+const reason = (tool_input, tool = 'Bash', cwd = CWD, env = undefined) => {
+  const r = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input, tool_use_id: 'toolu_01', cwd }), env);
   assert.equal(r.status, 0, r.stderr);
   if (r.stdout === '') return 'none';
   const out = JSON.parse(r.stdout).hookSpecificOutput;
   assert.equal(out.permissionDecision, 'deny');
   return out.permissionDecisionReason;
 };
-const refused = (rule, commands, tool = 'Bash', cwd = CWD) => {
-  for (const command of commands) assert.match(reason({ command }, tool, cwd), new RegExp(`\\b${rule}: `), command);
+const refused = (rule, commands, tool = 'Bash', cwd = CWD, env = undefined) => {
+  for (const command of commands) assert.match(reason({ command }, tool, cwd, env), new RegExp(`\\b${rule}: `), command);
 };
-const passed = (commands, tool = 'Bash', cwd = CWD) => {
-  for (const command of commands) assert.equal(reason({ command }, tool, cwd), 'none', command);
+const passed = (commands, tool = 'Bash', cwd = CWD, env = undefined) => {
+  for (const command of commands) assert.equal(reason({ command }, tool, cwd, env), 'none', command);
 };
 
 test('bypass-flag: a flag that bypasses or skips permission prompts is refused in each spelling', () => {
@@ -150,6 +150,7 @@ test('launch-env: an Orca launch line that starts an agent without env -u of the
   passed([
     "orca terminal create --worktree path:/w --title 12-x --command \"env -u CEDARLOOM_ROLE CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '/usr/local/bin/claude' --autocompact 200k --model 'opus' --effort high --permission-mode auto\" --json",
     'orca terminal create --command "env -u OTHER -uCEDARLOOM_ROLE claude"',
+    'orca terminal create --command "env --unset CEDARLOOM_ROLE claude"',
     'orca terminal create --command "npm test"',
   ]);
 });
@@ -173,6 +174,12 @@ test('worktree-force: a forced worktree removal is refused, through Orca and git
     'orca $sub --worktree path:/w/x',
     'xargs -a /tmp/args orca',
     'orca terminal create --command "caffeinate git worktree remove --force /w/x"',
+    // An option's value before the verb.
+    'orca worktree --worktree path:/w rm --force',
+    // git's global options with a separate value.
+    'git --namespace x worktree remove --force /w',
+    'git --attr-source HEAD worktree remove --force /w',
+    'git --config-env user.name=HOME worktree remove --force /w',
   ]);
   passed(['orca worktree rm --worktree path:/w --run-hooks --json', 'orca worktree rm --worktree "path:$W" --json', 'git worktree remove /w', 'git -C /p worktree list --porcelain']);
 });
@@ -216,12 +223,34 @@ test('direct-merge: a gh pr merge without the reviewed head pinned, or one the g
   ]);
 });
 
+test('direct-merge: options with a value, gh api merges and program spellings of other shells are read', () => {
+  refused('direct-merge', [
+    'gh -R o/r pr merge 12 --squash',
+    // A short cluster that ends in a flag with a value takes the next word: here the body, not --help or --disable-auto.
+    'gh pr merge 12 -sb -h',
+    'gh pr merge 12 -st --help',
+    'gh pr merge 12 -sb --disable-auto',
+    'gh api -X PUT repos/o/r/pulls/12/merge',
+    'gh api repos/o/r/pulls/12/merge -X PUT -f merge_method=squash',
+    `gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`,
+    `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }'`,
+    // zsh hands a program each word up to its first NUL.
+    raw`$'gh\0'x pr merge 12 --squash`,
+  ]);
+  refused('direct-merge', ['gh.cmd pr merge 12 --squash', 'gh.ps1 pr merge 12 --squash', 'gh.bat pr merge 12 --squash', 'if ($true) {gh pr merge 12 --squash}', '$r =gh pr merge 12 --squash'], 'PowerShell');
+  passed([
+    // -E takes -Ipr as its value, so pr is no replace string.
+    'printf 12 | xargs -E -Ipr gh pr view',
+    'gh api repos/o/r/pulls/12/files',
+  ]);
+});
+
 test('no-admin, no-auto and no-delete-branch: gh pr merge refuses each flag, also =-joined and in a short cluster', () => {
   const pinned = `gh pr merge 12 --squash --match-head-commit ${SHA}`;
   refused('no-admin', [`${pinned} --admin`, `${pinned} --admin=true`, `command ${pinned} \\\n --admin`]);
   refused('no-auto', [`${pinned} --auto`, `gh pr merge --auto=true 12 --match-head-commit ${SHA}`]);
   refused('no-delete-branch', [`${pinned} --delete-branch`, `${pinned} -d`, `gh pr merge 12 -sd --match-head-commit ${SHA}`]);
-  passed([pinned, `${pinned} --body "--admin --auto"`, `${pinned} -t "-d"`]);
+  passed([pinned, `${pinned} --body "--admin --auto"`, `${pinned} -t "-d"`, `${pinned} -sbd`]);
 });
 
 test('unreadable-program: a command whose program is a variable or command substitution is refused', () => {
@@ -248,7 +277,19 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
     'git -C "$CLONE" checkout main',
     'cd - && git checkout main',
     'git --git-dir=x checkout main',
+    `git --attr-source HEAD -C ${CLONE} checkout main`,
+    `git --config-env user.name=HOME -C ${CLONE} checkout main`,
+    `cd -- ${CLONE} && git checkout main`,
+    `env -C ${CLONE} git checkout main`,
+    `env --chdir=${CLONE} git checkout main`,
+    `sudo -D ${CLONE} git checkout main`,
+    'git -C .cedarloom/runs/r1/CLONES/app-12-1 checkout main',
+    'git -C ~other/clones/app-12-1 checkout main',
+    'popd +1; git checkout main',
+    // zsh hands a builtin such as cd the word without its NUL.
+    raw`cd $'.cedarloom/runs/r1/clo\0nes/app-12-1' && git checkout main`,
   ]);
+  refused('clone-checkout', [`Set-Location ${CLONE}; git checkout main`, `sl ${CLONE}; git checkout main`, `Push-Location ${CLONE}; git checkout main`, 'Pop-Location -StackName s; git checkout main'], 'PowerShell');
   // A folder change that fails leaves the next command in the clone.
   refused('clone-checkout', ['git checkout main', 'cd /tmp/gone; git checkout main'], 'Bash', `${CWD}/${CLONE}`);
   // Past 64 folders the folder counts as unread: 30 changes would otherwise make 2^30 of them.
@@ -261,6 +302,13 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
   mkdirSync(join(home, '.cedarloom', 'runs'), { recursive: true });
   try {
     refused('clone-checkout', ['git -C clones/app-12-1 checkout main', 'git -C clones/trial-app-12-1 checkout main'], 'Bash', home);
+    // The shell expands ~ to the home folder.
+    refused('clone-checkout', ['git -C ~/clones/app-12-1 checkout main', 'cd ~/clones/app-12-1 && git checkout main'], 'Bash', CWD, { ...process.env, HOME: home });
+    passed(['git -C ~/proj checkout main'], 'Bash', CWD, { ...process.env, HOME: home });
+    // A link to a clone is the clone.
+    mkdirSync(join(home, CLONE), { recursive: true });
+    symlinkSync(join(home, CLONE), join(home, 'link'));
+    refused('clone-checkout', ['git -C link checkout main'], 'Bash', home);
   } finally {
     rmSync(home, { recursive: true });
   }
