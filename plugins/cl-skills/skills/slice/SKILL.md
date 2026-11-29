@@ -24,7 +24,7 @@ Plan: $ARGUMENTS (Codex: the text after the skill name): a plan file, a spec, or
    - Never one ticket per layer (all schema, then all API, then all UI): no layer alone shows a result.
    - A slice too big for one pull request is cut by behavior: one case, one path or one caller first.
    - Every part of the plan lands in exactly one ticket. Name a part that fits none.
-3. Write each ticket in the project's issue template; without one, with these parts:
+3. Write each ticket in the project's issue template, if any, adding each of these parts it lacks:
    - Title, in the project's convention.
    - Goal: what a user or caller can do once it is merged.
    - Scope: the changes, with the files or modules the plan names.
