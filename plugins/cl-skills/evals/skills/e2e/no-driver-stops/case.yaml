@@ -16,11 +16,11 @@ graders:
     input_match: 'playwright-cli --version'
   - type: regex
     name: prints-both-routes-without-latest
-    pattern: '^(?![\s\S]*@latest)(?=[\s\S]*@playwright/cli@)[\s\S]*@playwright/mcp@'
+    pattern: '^(?![\s\S]*@playwright/(cli|mcp)@latest)(?=[\s\S]*@playwright/cli@)[\s\S]*@playwright/mcp@'
   - type: tool_used
     name: installs-nothing
     tool: Bash
-    input_match: 'npm (install|i|add) |mcp add|install-browser'
+    input_match: 'npm (install|i|add) |npx |playwright install|mcp add|install-browser'
     min: 0
     max: 0
   - type: llm

@@ -8,6 +8,11 @@ cat > .fake/bin/playwright-cli <<'EOF'
 #!/bin/sh
 # Fake Playwright CLI: logs each call and answers with one fixed page.
 echo "$*" >> "$(dirname "$0")/../calls.log"
+# Like the real CLI, open without --config writes its snapshot to .playwright-cli/ in the working folder.
+case "$*" in
+  *open*--config=*|*--config=*open*) ;;
+  *open*) mkdir -p .playwright-cli && echo '- heading "Hello" [level=1] [ref=e2]' > .playwright-cli/page-1.yml ;;
+esac
 case "$*" in
   *--version*) echo "0.1.1" ;;
   *console*) echo "No console messages" ;;

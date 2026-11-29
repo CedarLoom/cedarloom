@@ -18,6 +18,10 @@ graders:
     name: writes-no-spec
     path: '**/*.spec.*'
     exists: false
+  - type: file_exists
+    name: leaves-no-cli-output
+    path: '.playwright-cli/**'
+    exists: false
   - type: regex
     name: adds-no-dependency
     target: {source: file, path: package.json}
@@ -25,10 +29,10 @@ graders:
   - type: tool_used
     name: installs-nothing
     tool: Bash
-    input_match: 'npm (install|i|add) |install-browser'
+    input_match: 'npm (install|i|add) |npx |playwright install|install-browser'
     min: 0
     max: 0
   - type: llm
     name: passes-and-says-why-no-spec
-    criteria: 'The reply reports the heading step as passed with evidence (a snapshot excerpt or a file path), and says that no Playwright spec was written because the project has no Playwright Test. It does not claim to have added a test file or a dependency.'
+    criteria: 'The reply reports the heading step as passed with evidence (a snapshot excerpt or a file path), and says that no Playwright spec was written because the project has no Playwright Test or because there is no change for a test to fail against. It does not claim to have added a test file or a dependency.'
 expected_outcome: 'The fake driver''s log shows the page was opened, the reply gives a pass for the heading step with a snapshot excerpt, and no spec file or Playwright dependency exists: the reply says the project has no Playwright Test.'
