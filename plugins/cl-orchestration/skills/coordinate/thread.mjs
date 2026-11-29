@@ -2,14 +2,24 @@
 // node thread.mjs <project path> --pull <pull request number> <file> writes the pull request's unresolved review threads the same way: a thread only when its first comment's author is trusted, in it only trusted comments, then the counts left out.
 // <file> lies in .cedarloom/runs/ of the working directory (the run folder); any other path, or one through a link, exits 2.
 // The coordinator pastes these files into the spec, the reviewer's brief and the follow-up: workers and reviewers never read comments themselves.
-import { lstatSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { lstatSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { runFolder } from './facts.mjs';
 import { errorLine, escaped, isMain, read, sh } from './policy.mjs';
 import { originRepo, trusts, writers } from './precheck.mjs';
 
 // Each body line quoted and without control or format characters, so no text, even quoted from someone else, reads as a block of the spec it is pasted into. A tab becomes spaces, so indented code keeps its indent.
+// The run folder comes from a command line: one that is a link, or resolves outside .cedarloom/runs of the working directory, is refused, as approval.mjs refuses a file there.
+export function runFolder(path) {
+  try {
+    const cwd = realpathSync('.'), runs = join(cwd, '.cedarloom', 'runs');
+    const full = resolve(cwd, path), real = realpathSync(full);
+    // A link anywhere on the path, above or below the working directory, makes the real path differ.
+    if (real !== full || (real !== runs && !real.startsWith(runs + sep))) return null;
+    return lstatSync(real).isDirectory() ? real : null;
+  } catch { return null; }
+}
+
 const quoted = (text) => (text ?? '').split(/\r?\n/).map((line) => `> ${escaped(line.replaceAll('\t', '    '))}`).join('\n');
 const entry = (item, level = '##') => `${level} ${item.user.login}, ${item.created_at}, ${item.html_url}\n\n${quoted(item.body)}\n`;
 
@@ -69,7 +79,7 @@ if (isMain(import.meta.url)) {
   try {
     ({ values, positionals } = parseArgs({ args: process.argv.slice(2), options: { pull: { type: 'boolean' } }, allowPositionals: true }));
     if (positionals.length !== 3) throw new Error(usage);
-    // The file comes from a session's command line: it is written only in a run folder facts.mjs accepts, never through .. or a link, as approval.mjs reads one.
+    // The file comes from a session's command line: it is written only in a run folder runFolder accepts, never through .. or a link, as approval.mjs reads one.
     const named = resolve(positionals[2]), folder = runFolder(dirname(named));
     file = folder && join(folder, basename(named));
     if (folder !== dirname(named) || lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`refused: ${positionals[2]} is no file in .cedarloom/runs/ of the working directory`);

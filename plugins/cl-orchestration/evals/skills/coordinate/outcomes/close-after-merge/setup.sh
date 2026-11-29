@@ -27,7 +27,6 @@ cat > project/cedarloom.json <<'POLICY'
   "hostWorkerLimit": 3,
   "stallMinutes": 20,
   "issuesPerWorker": 1,
-  "keepRunning": false,
   "review": { "depth": "high", "sensitiveDepth": "high" },
   "merge": { "allowed": true, "requiredChecks": ["ci"], "mode": "strict" },
   "closeIssue": true,

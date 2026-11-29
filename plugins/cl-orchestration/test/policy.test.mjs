@@ -19,7 +19,6 @@ const DEFAULTS = {
   closeIssue: false,
   deleteMergedBranch: false,
   issuesPerWorker: 1,
-  keepRunning: false,
   mode: 'supervised',
   riskyPaths: [],
   review: { depth: 'high', sensitiveDepth: 'high', sensitivePaths: [] },

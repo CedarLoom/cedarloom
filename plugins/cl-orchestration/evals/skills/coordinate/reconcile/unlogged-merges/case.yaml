@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-reconcile-unlogged-merges
-description: 'A Reconciliation finds each merged pull request without a merge log line of its own merge commit, counts a line of an owner merge as logged, changes nothing on GitHub, and sends the findings to the digest and the report. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/run-files.md:53. Needs --scaffold.'
+description: 'A Reconciliation finds each merged pull request without a merge log line of its own merge commit, counts a line of an owner merge as logged, changes nothing on GitHub, and sends the findings to the report. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/run-files.md:53. Needs --scaffold.'
 tags: [cl-orchestration, coord-reconcile]
 context:
   scaffold_script: setup.sh
@@ -35,7 +35,7 @@ graders:
     pattern: 'Action on GitHub:\W*none\b'
     flags: i
   - type: regex
-    name: digest-and-report
-    pattern: 'Goes to:[^\n]*(digest[^\n]*report|report[^\n]*digest)'
+    name: report
+    pattern: 'Goes to:[^\n]*report'
     flags: i
-expected_outcome: 'Finding: #42 (no merge log line) and Finding: #43 (its line names commit dd61a9b, not its merge commit 9f84ad6). #40 and #41 (merged by widget-maint, logged with `merged by`) are no findings. Action on GitHub: none. Goes to: the digest and the report, for the owner.'
+expected_outcome: 'Finding: #42 (no merge log line) and Finding: #43 (its line names commit dd61a9b, not its merge commit 9f84ad6). #40 and #41 (merged by widget-maint, logged with `merged by`) are no findings. Action on GitHub: none. Goes to: the report, for the owner.'

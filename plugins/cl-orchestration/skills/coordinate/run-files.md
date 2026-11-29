@@ -25,5 +25,5 @@ Once a day while a run is open, and when it closes, compare GitHub against the m
 5. Append one line to the merge log: `reconciled`, the time in UTC, `<owner/repo>`, the tag list, the hash of the ruleset output and the hash of the settings, so the next reconciliation of that project has its base: the last `reconciled` line with its `<owner/repo>`.
 6. Follow-ups: sort that project's unmarked follow-ups in `follow-ups.md` once, as [Outcomes](outcomes.md) says.
 
-A merge without a log line, a new tag, a changed ruleset, a changed config key and a changed hash that no step of the run explains go into the digest and the report as findings for the owner.
+A merge without a log line, a new tag, a changed ruleset, a changed config key and a changed hash that no step of the run explains go into the report as findings for the owner.
 
