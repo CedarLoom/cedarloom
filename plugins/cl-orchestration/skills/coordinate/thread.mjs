@@ -26,7 +26,7 @@ const entry = (item, level = '##') => `${level} ${item.user.login}, ${item.creat
 // { repo, trusted }. run(dir, cmd, args) gives stdout or throws; a failed lookup throws, so nothing is written on a guess.
 function setup(dir, number, run, env) {
   if (!/^[1-9]\d*$/.test(number)) throw new Error('the number is not a positive integer');
-  const { policy, errors } = read(dir, run);
+  const { policy, errors } = read(dir, run, env);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   const repo = originRepo(dir, run, env);
   return { repo, trusted: trusts(policy, writers(repo, (cmd, args) => run(dir, cmd, args))) };

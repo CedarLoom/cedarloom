@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { merge } from '../skills/coordinate/merge.mjs';
 import { sh } from '../skills/coordinate/policy.mjs';
-import { initRepo } from './git-repo.mjs';
+import { githubOrigin, initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/merge.mjs', import.meta.url));
 const folder = (prefix) => mkdtempSync(join(tmpdir(), prefix));
@@ -38,7 +38,9 @@ git('checkout', '-q', 'main');
 const TIP = git('rev-parse', 'main').toString().trim();
 const project =join(folder('cl-project-'), 'project'), scratch = join(folder('cl-scratch-'), 'scratch');
 git('clone', '-q', origin, project);
+githubOrigin(project, origin);
 git('clone', '-q', '--no-checkout', origin, scratch);
+githubOrigin(scratch, origin);
 
 // A stand-in for gh: it logs each argument list to calls.jsonl and answers from world.json in the folder FAKE_GH names. pr merge writes the marker file merged when world.merge is 'merged'.
 const bin = folder('cl-bin-');

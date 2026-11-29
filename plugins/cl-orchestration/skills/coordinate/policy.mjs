@@ -156,6 +156,42 @@ export function effective(file, version = pluginVersion()) {
   };
 }
 
+const LOCAL = 'origin is a local path or a file: URL: gh would list the repository of the same path on its own host';
+// { host, scp } of an origin URL: the host of a URL with a scheme, or the name before the colon of [user@]host:path. Only a URL that every reader splits the same way gives a host: user text that holds @ / ? # \ or a space, where git, curl and a browser disagree, gives none, and neither does a local path. No error holds the URL, which can carry a credential.
+function hostOf(url) {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
+    const host = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]+)(?::\d*)?(?:[/?#]|$)/i.exec(url)?.[1];
+    if (!host) throw new Error(/^file:/i.test(url) ? LOCAL : "origin's URL names no host that can be compared with the one gh asks");
+    return { host: host.toLowerCase(), scp: false };
+  }
+  // A drive letter is a local path on Windows.
+  const host = /^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\\\s]+@)?([a-z0-9._-]+):/i.exec(url)?.[1];
+  if (!host) throw new Error(LOCAL);
+  return { host: host.toLowerCase(), scp: true };
+}
+
+// The owner/repo an origin URL names on the host gh asks (github.com, or the host GH_HOST names): for an origin on another host gh would list the repository of the same path there.
+export const repoOf = (url, env = process.env) => {
+  const repo = /[:/]([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url)?.[1];
+  if (!repo || /\/\.\.?$/.test(repo)) throw new Error("origin's URL names no repository as owner/repo");
+  const { host, scp } = hostOf(url), gh = (env.GH_HOST || 'github.com').toLowerCase();
+  // An alias of ~/.ssh/config names no host: a name without a dot, or gh's host, a hyphen and a suffix without one (github.com-work).
+  const alias = scp && !(host.startsWith(`${gh}-`) ? host.slice(gh.length) : host).includes('.');
+  // ssh.github.com is github.com's ssh endpoint on port 443.
+  if (!alias && host !== gh && !(gh === 'github.com' && host === 'ssh.github.com')) throw new Error(`origin's URL names the host ${host}, and gh asks ${gh}: set GH_HOST for an origin on another host`);
+  return repo;
+};
+
+// The repository origin's URL names, once the reader may fetch from that URL: a worker shares the git config and could point origin at another repository, whose policy would then rule, or at a local one. Only https, ssh:// and host:path URLs pass: plain http and git:// carry no proof of the server, <name>:: runs git's remote helper <name>, and a leading - would be read as an option. git takes a configured remote of the given name before the URL itself.
+function checkedOrigin(url, found, env) {
+  const repo = repoOf(url, env);
+  if (url.startsWith('-') || /^[a-z0-9+.-]+::/i.test(url) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^(https|ssh):\/\//i.test(url))) throw new Error('only https, ssh:// and host:path URLs are read from');
+  // The reader gives git the URL as an argument, which the process list shows.
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) throw new Error('it holds a password, which the command line of git would show: use a credential helper');
+  if (found.some(([, key]) => /^remote\./i.test(key) && key.slice('remote.'.length, key.lastIndexOf('.')) === url)) throw new Error('the git config defines a remote named as that URL, which git would use in place of it');
+  return repo;
+}
+
 // The reader's own ref for the remote's HEAD: the default branch as the remote has it now, not as a stale or locally moved origin/HEAD names it, and no name the remote chooses becomes an argument.
 const REF = 'refs/cedarloom/policy';
 const unreadable = (message) => ({ policy: null, errors: [{ rule: 'unreadable', path: '', message }] });
@@ -182,8 +218,8 @@ const pinned = (found) => {
 // git keeps the first remote.origin.uploadpack it reads, and the repository's config comes before -c: only the option overrides it.
 const UPLOAD_PACK = '--upload-pack=git-upload-pack';
 
-// The effective policy of the project in dir and the commit it read. A project without the file gets the defaults, which start and merge nothing, and absent: true.
-export function read(dir, run = sh) {
+// The effective policy of the project in dir, the commit it read and repo, the owner/repo origin's URL names. A project without the file gets the defaults, which start and merge nothing, and absent: true. env gives GH_HOST, the host origin must be on.
+export function read(dir, run = sh, env = process.env) {
   let found;
   try { found = settings(run(dir, 'git', ['config', '--show-scope', '-z', '--list'])); } catch (e) {
     return unreadable(e.code === 'ENOENT' ? 'the folder does not exist, or git is not installed' : 'git could not list the git config here: a config file it cannot parse, or git older than 2.26');
@@ -192,12 +228,16 @@ export function read(dir, run = sh) {
   if (refused.length) return unreadable(`the repository's own git config sets ${refused.join(', ')}, which can send the reader to another repository or run a command: remove it from the repository's git config`);
   if (otherPromisor(found)) return unreadable('git config makes another remote than origin a promisor, whose fetch of a missing object can run a command: remove that setting');
   const pins = pinned(found);
+  // get-url gives the URL a fetch of origin would reach, after insteadOf; every remote call below names that checked URL, so a rewrite of origin after this check moves none of them.
+  let url, repo;
+  try { url = run(dir, 'git', ['remote', 'get-url', 'origin']).trim(); } catch { return unreadable('git names no URL for origin: no git repository here, or no remote named origin'); }
+  try { repo = checkedOrigin(url, found, env); } catch (e) { return unreadable(`origin's URL is refused, as the policy could come from another repository than the project's: ${e.message}`); }
   let commit;
   try {
     // The commit is asked of the remote and both reads name it: a worker shares this git directory and could move the reader's ref between the fetch and the read.
-    commit = /^([0-9a-f]{40}|[0-9a-f]{64})\tHEAD$/m.exec(run(dir, 'git', [...pins, 'ls-remote', UPLOAD_PACK, 'origin', 'HEAD']))?.[1];
+    commit = /^([0-9a-f]{40}|[0-9a-f]{64})\tHEAD$/m.exec(run(dir, 'git', [...pins, 'ls-remote', UPLOAD_PACK, url, 'HEAD']))?.[1];
     // The fetch touches only the reader's ref: no submodules, and not the FETCH_HEAD a session in this worktree may rely on.
-    run(dir, 'git', [...pins, 'fetch', UPLOAD_PACK, '--quiet', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', 'origin', `+HEAD:${REF}`]);
+    run(dir, 'git', [...pins, 'fetch', UPLOAD_PACK, '--quiet', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', url, `+HEAD:${REF}`]);
   } catch (e) {
     return unreadable(e.code === 'ENOENT' ? 'the folder does not exist, or git is not installed' : "git could not fetch origin's HEAD: no git repository here, no remote named origin, no answer from it, or no default branch there");
   }
@@ -206,14 +246,14 @@ export function read(dir, run = sh) {
   try {
     // ls-tree decides whether the file exists, so a show that fails is never read as "no file", which would mean the defaults. --full-tree: the path counts from the repository root, as in the show, also when dir is a folder below it.
     // The three local reads carry the pins as well: with origin as a promisor, a git that ignores GIT_NO_LAZY_FETCH fetches a missing tree or file from them, and that fetch runs no hook either.
-    if (!run(dir, 'git', [...pins, 'ls-tree', '--full-tree', '--name-only', commit, '--', FILE]).trim()) return { ...effective({}), commit, absent: true };
+    if (!run(dir, 'git', [...pins, 'ls-tree', '--full-tree', '--name-only', commit, '--', FILE]).trim()) return { ...effective({}), commit, repo, absent: true };
     // A blobless clone of origin holds the tree and not the file: the reader asks origin for that one object, with the pinned settings, since no lazy fetch runs here.
-    if (partialClone(found)) run(dir, 'git', [...pins, 'fetch', UPLOAD_PACK, '--quiet', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', 'origin', run(dir, 'git', [...pins, 'rev-parse', '--verify', `${commit}:${FILE}`]).trim()]);
+    if (partialClone(found)) run(dir, 'git', [...pins, 'fetch', UPLOAD_PACK, '--quiet', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', url, run(dir, 'git', [...pins, 'rev-parse', '--verify', `${commit}:${FILE}`]).trim()]);
     text = run(dir, 'git', [...pins, 'show', `${commit}:${FILE}`]);
   } catch { return unreadable(`git could not read ${FILE} from origin's default branch`); }
   let doc;
   try { doc = JSON.parse(text); } catch { return { policy: null, errors: [{ rule: 'bad-json', path: '', message: 'is not valid JSON' }] }; }
-  return { ...effective(doc), commit };
+  return { ...effective(doc), commit, repo };
 }
 
 export const errorLine = (e) => `${e.rule}${e.path ? ` at ${e.path}` : ''}: ${e.message}`;

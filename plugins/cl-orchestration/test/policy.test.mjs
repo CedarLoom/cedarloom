@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { effective, read, sh, validate } from '../skills/coordinate/policy.mjs';
-import { initRepo } from './git-repo.mjs';
+import { githubOrigin, initRepo } from './git-repo.mjs';
 
 const BUILT_IN = ['.github', 'CODEOWNERS', 'docs/CODEOWNERS', 'cedarloom.json', 'docs/agents/worker-rules.md', 'docs/agents', 'orca.yaml'];
 const DEFAULTS = {
@@ -31,6 +31,7 @@ const HEAD = 'c0ffee0000000000000000000000000000000001';
 // The git command without the -c settings before it.
 const bare = (fake, calls = []) => (dir, cmd, args) => { calls.push([cmd, ...args].join(' ')); return fake(dir, cmd, args.filter((a, i) => a !== '-c' && args[i - 1] !== '-c')); };
 const remote = (file, calls = []) => bare((dir, cmd, args) => {
+  if (args[0] === 'remote') return 'git@github.com:owner/project.git\n';
   if (args[0] === 'ls-remote') return `${HEAD}\tHEAD\n`;
   if (args[0] === 'ls-tree') return file == null ? '' : 'cedarloom.json\n';
   return args[0] === 'show' ? file : '';
@@ -198,12 +199,12 @@ test('policy: the remote\'s HEAD is fetched into the reader\'s own ref and the f
   // No name that the remote or the local origin/HEAD chooses is part of a command.
   // The calls after the config listing set again what the repository's config could make run instead of git.
   const pinned = 'git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.ext.allow=never -c core.sshCommand=ssh';
-  assert.ok(calls.includes(`${pinned} ls-remote --upload-pack=git-upload-pack origin HEAD`));
-  assert.ok(calls.some((call) => call.startsWith(`${pinned} fetch --upload-pack=git-upload-pack `) && call.endsWith(' origin +HEAD:refs/cedarloom/policy')));
+  assert.ok(calls.includes(`${pinned} ls-remote --upload-pack=git-upload-pack git@github.com:owner/project.git HEAD`));
+  assert.ok(calls.some((call) => call.startsWith(`${pinned} fetch --upload-pack=git-upload-pack `) && call.endsWith(' git@github.com:owner/project.git +HEAD:refs/cedarloom/policy')));
   // The user's own ssh command stays: only the repository's is refused.
   const own = [];
   read('/p', bare((dir, cmd, args) => (args[0] === 'config' ? 'system\0core.sshcommand\nssh -4\0global\0core.sshcommand\nssh -i key\0' : remote('{}')(dir, cmd, args)), own));
-  assert.ok(own.some((call) => call.endsWith(' -c core.sshCommand=ssh -i key ls-remote --upload-pack=git-upload-pack origin HEAD')));
+  assert.ok(own.some((call) => call.endsWith(' -c core.sshCommand=ssh -i key ls-remote --upload-pack=git-upload-pack git@github.com:owner/project.git HEAD')));
   assert.ok(calls.includes(`${pinned} show ${HEAD}:cedarloom.json`));
   // In a partial clone of origin, the id of the file's object is read with the same settings.
   const partial = [];
@@ -211,6 +212,7 @@ test('policy: the remote\'s HEAD is fetched into the reader\'s own ref and the f
   assert.ok(partial.includes(`${pinned} rev-parse --verify ${HEAD}:cedarloom.json`));
   // A worker that moves the reader's ref after the fetch changes nothing: the read names the remote's commit, not the ref.
   const moved = read('/p', bare((dir, cmd, args) => {
+    if (args[0] === 'remote') return 'git@github.com:owner/project.git\n';
     if (args[0] === 'ls-remote') return `${HEAD}\tHEAD\n`;
     if (args[0] === 'ls-tree') return 'cedarloom.json\n';
     if (args[0] === 'show') return args[1].startsWith(HEAD) ? '{ "startLabel": "go" }' : '{ "startLabel": "go", "merge": { "allowed": true } }';
@@ -219,14 +221,15 @@ test('policy: the remote\'s HEAD is fetched into the reader\'s own ref and the f
   assert.equal(moved.policy.merge.allowed, false);
   // A remote that names no commit as its HEAD gives no policy.
   assert.deepEqual(rules(read('/p', (dir, cmd, args) => (args[0] === 'ls-tree' ? 'cedarloom.json\n' : args[0] === 'show' ? '{ "merge": { "allowed": true } }' : '')).errors), [['unreadable', '']]);
-  assert.deepEqual(read('/p', remote(null)), { policy: DEFAULTS, errors: [], warnings: [], commit: HEAD, absent: true });
+  assert.deepEqual(read('/p', remote(null)), { policy: DEFAULTS, errors: [], warnings: [], commit: HEAD, repo: 'owner/project', absent: true });
 });
 
 test('policy: a fetch or a show that fails gives no policy: not the defaults, and not the file an older fetch left', () => {
   for (const failing of ['fetch', 'show']) {
     const { policy, errors } = read('/p', bare((dir, cmd, args) => {
       if (args[0] === failing) throw new Error(`fatal: the ${failing} failed`);
-      if (args[0] === 'ls-remote') return `${HEAD}\tHEAD\n`;
+      if (args[0] === 'remote') return 'git@github.com:owner/project.git\n';
+  if (args[0] === 'ls-remote') return `${HEAD}\tHEAD\n`;
       return args[0] === 'ls-tree' ? 'cedarloom.json\n' : '{ "startLabel": "go", "merge": { "allowed": true } }';
     }));
     assert.equal(policy, null, failing);
@@ -238,6 +241,23 @@ test('policy: a file that is not JSON gives no policy', () => {
   const { policy, errors } = read('/p', remote('{ "startLabel": '));
   assert.equal(policy, null);
   assert.deepEqual(rules(errors), [['bad-json', '']]);
+});
+
+test('policy: an origin URL that may name another repository than owner/repo on gh\'s host gives no policy, and git reaches no remote', () => {
+  const calls = [];
+  const at = (url, config = '') => read('/p', bare((dir, cmd, args) => (args[0] === 'remote' ? `${url}\n` : args[0] === 'config' ? config : remote('{ "startLabel": "go" }')(dir, cmd, args)), calls));
+  for (const url of ['/srv/other.git', '../other', 'file:///srv/other.git', 'https://gitlab.com/owner/project.git', 'http://github.com/owner/project.git', 'git://github.com/owner/project.git', 'https::https://github.com/owner/project.git', '-uowner:owner/project.git', 'https://user:secret@github.com/owner/project.git']) {
+    calls.length = 0;
+    const { policy, errors } = at(url);
+    assert.equal(policy, null, url);
+    assert.match(errors[0].message, /^origin's URL is refused/, url);
+    assert.ok(!errors[0].message.includes('secret'), url);
+    assert.ok(!calls.some((call) => / (ls-remote|fetch) /.test(call)), url);
+  }
+  // git takes a configured remote named as the URL in place of the URL.
+  assert.equal(at('git@github.com:owner/project.git', 'local\0remote.git@github.com:owner/project.git.url\n/srv/other.git\0').policy, null);
+  assert.equal(at('https://github.com/owner/project.git').repo, 'owner/project');
+  assert.equal(at('ssh://git@ssh.github.com:443/owner/project.git').policy.startLabel, 'go');
 });
 
 test('policy: a repository whose own git config redirects origin or runs a command gives no policy, and git starts nothing', () => {
@@ -254,9 +274,12 @@ test('policy: a repository whose own git config redirects origin or runs a comma
   const project = () => {
     const dir = join(mkdtempSync(join(tmpdir(), 'cl-policy-')), 'project');
     origin.git('clone', '-q', origin.dir, dir);
+    githubOrigin(dir, origin.dir);
     return (...config) => { origin.git('-C', dir, 'config', ...config); return dir; };
   };
   assert.equal(read(project()('user.name', 't')).policy.merge.allowed, false);
+  // origin pointed at another repository gives that repository's policy to nobody.
+  assert.deepEqual(rules(read(project()('remote.origin.url', other.dir)).errors), [['unreadable', '']]);
   const marker = join(mkdtempSync(join(tmpdir(), 'cl-policy-')), 'ran');
   for (const config of [
     [`url.${other.dir}.insteadOf`, origin.dir],
@@ -319,7 +342,7 @@ test('policy: a repository whose own git config redirects origin or runs a comma
   mkdirSync(tools);
   writeFileSync(join(tools, 'ssh'), '#!/bin/sh\ntouch "$(dirname "$0")/used"\nexit 1\n', { mode: 0o755 });
   const viaSsh = project()('user.name', 't');
-  origin.git('-C', viaSsh, 'remote', 'set-url', 'origin', 'ssh://example.invalid/policy.git');
+  origin.git('-C', viaSsh, 'remote', 'set-url', 'origin', 'ssh://github.com/owner/project.git');
   const before = process.env.GIT_SSH, beforeCommand = process.env.GIT_SSH_COMMAND;
   process.env.GIT_SSH = join(tools, 'ssh');
   delete process.env.GIT_SSH_COMMAND;
@@ -350,6 +373,7 @@ test('policy: with origin as the promisor, a missing tree or file comes through 
   // A full clone that names origin a promisor with a tree filter: the fetch of origin's new commit leaves its tree out, and a git that ignores GIT_NO_LAZY_FETCH (here: the variable removed) fetches it from the local read.
   const full = join(dir, 'full');
   git('clone', '-q', origin, full);
+  githubOrigin(full, origin);
   git('-C', full, 'config', 'remote.origin.promisor', 'true');
   git('-C', full, 'config', 'remote.origin.partialclonefilter', 'tree:0');
   commit('{ "startLabel": "next" }');
@@ -359,6 +383,7 @@ test('policy: with origin as the promisor, a missing tree or file comes through 
   // A blobless clone: the reader fetches the file's object itself. An upload-pack command written after the check does not serve it, and no hook runs for it.
   const blobless = join(dir, 'blobless');
   git('clone', '-q', '--filter=blob:none', '--no-checkout', pathToFileURL(origin).href, blobless);
+  githubOrigin(blobless, origin);
   const racing = (cwd, cmd, args) => { const out = sh(cwd, cmd, args); if (args[0] === 'config') git('-C', cwd, 'config', 'remote.origin.uploadpack', `echo upload-pack >> '${marker}'; git-upload-pack`); return out; };
   assert.equal(read(hooked(blobless), racing).policy.startLabel, 'next');
   assert.equal(existsSync(marker), false, 'fetch of the file');
@@ -377,6 +402,7 @@ test('policy: the command line prints the policy of the default branch and exits
   commit('{ "merge": { "mode": "disjont" } }');
   const project = join(mkdtempSync(join(tmpdir(), 'cl-policy-')), 'project');
   git('clone', '-q', origin, project);
+  githubOrigin(project, origin);
   const cli = (dir, env = {}) => spawnSync(process.execPath, [fileURLToPath(new URL('../skills/coordinate/policy.mjs', import.meta.url)), dir], { encoding: 'utf8', env: { ...process.env, ...env } });
   const rejected = cli(project);
   assert.deepEqual([rejected.status, rejected.stdout], [1, '']);
@@ -402,6 +428,7 @@ test('policy: the command line prints the policy of the default branch and exits
   const added = mkdtempSync(join(tmpdir(), 'cl-policy-'));
   git('init', '-q', '-b', 'other', added);
   git('-C', added, 'remote', 'add', 'origin', origin);
+  githubOrigin(added, origin);
   const asked = cli(added);
   assert.equal(asked.status, 0, asked.stderr);
   assert.equal(JSON.parse(asked.stdout).startLabel, 'go');

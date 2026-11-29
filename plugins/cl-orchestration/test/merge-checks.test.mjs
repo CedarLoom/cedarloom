@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { both, next, ownerOnly, pin, riskClass, risky, sensitive, unsafe } from '../skills/coordinate/merge-checks.mjs';
 import { effective } from '../skills/coordinate/policy.mjs';
 import { facts as riskFacts } from '../skills/coordinate/risk-facts.mjs';
-import { initRepo } from './git-repo.mjs';
+import { githubOrigin, initRepo } from './git-repo.mjs';
 
 // By code point, so that no editor or tool recomposes them: e with acute in one character, the combining acute, the long s, Escape and the line separator.
 const [E_ACUTE, ACUTE, LONG_S, ESC, LINE_SEPARATOR] = [0xe9, 0x301, 0x17f, 0x1b, 0x2028].map((code) => String.fromCodePoint(code));
@@ -133,7 +133,9 @@ function world(files) {
   const clones = () => {
     const project = join(folder(), 'project'), scratch = join(folder(), 'scratch');
     git('clone', '-q', origin, project);
+    githubOrigin(project, origin);
     git('clone', '-q', '--no-checkout', origin, scratch);
+    githubOrigin(scratch, origin);
     return { project, scratch };
   };
   return { origin, git, out, commit, clones };
@@ -287,7 +289,9 @@ test('merge checks, risk facts: a scratch clone made as scratch-clone.md says, b
   git('checkout', '-q', 'main');
   const project = join(folder(), 'project'), scratch = join(folder(), 'scratch');
   git('clone', '-q', origin, project);
+  githubOrigin(project, origin);
   git('clone', '-q', '--filter=blob:none', '--no-checkout', pathToFileURL(origin).href, scratch);
+  githubOrigin(scratch, origin);
   assert.equal(out('-C', scratch, 'rev-parse', '--git-dir'), '.git');
   git('-C', scratch, 'fetch', '-q', 'origin');
   // The clone holds no file yet: the policy file, both sides of the clean merge and the counted lines all come from origin.
@@ -319,6 +323,7 @@ test('risk facts: the command line reads the diff of a clone and the policy of i
   git('checkout', '-q', 'main');
   const clone = join(folder(), 'clone');
   git('clone', '-q', '--no-checkout', origin, clone);
+  githubOrigin(clone, origin);
 
   const r = factsCli(clone, base, head);
   assert.equal(r.status, 0, r.stderr);
