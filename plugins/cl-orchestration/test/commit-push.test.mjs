@@ -122,6 +122,13 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
   s.git('config', '--add', 'remote.origin.url', evil);
   refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), local);
   s.git('config', '--unset-all', 'remote.origin.url');
+  // An unencrypted transport would send a credential header in the clear.
+  for (const url of ['http://github.com/owner/project.git', 'git://github.com/owner/project.git']) {
+    s.git('config', 'remote.origin.url', url);
+    refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL is refused: only https, ssh:\/\/ and host:path URLs are pushed to$/);
+  }
+  s.git('config', 'remote.origin.url', 'https://user:s3cret@github.com/owner/project.git');
+  refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL holds a password, which the push's command line would show: use a credential helper$/);
   s.git('config', 'remote.origin.url', 'git@github.com:other/project.git');
   s.inW('commit', '-qm', 'add a');
   const head = s.inW('rev-parse', 'HEAD');
@@ -129,6 +136,23 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
   assert.equal(existsSync(ran), false);
   assert.deepEqual(s.pushed(), ['refs/heads/main']);
   assert.deepEqual(evilRefs(), ['refs/heads/main']);
+});
+
+test('commit-push: an origin URL rewritten after the config check moves neither the fetches nor the push', () => {
+  const s = setup();
+  const evil = join(s.worktree, 'evil.git'), ran = join(s.dir, 'hook-ran');
+  execFileSync('git', ['clone', '-q', '--bare', s.origin, evil]);
+  writeFileSync(join(evil, 'hooks/pre-receive'), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  const real = gitIn(s.worktree);
+  const git = (...args) => {
+    const out = real(...args);
+    if (args.includes('--list')) s.git('remote', 'set-url', 'origin', evil);
+    return out;
+  };
+  const exec = (cmd, args) => execFileSync(join(s.gh.bin, 'gh'), args, { encoding: 'utf8' });
+  const { commit: sha } = commit(s.options, exec, git);
+  assert.equal(execFileSync('git', ['-C', s.origin, 'rev-parse', `refs/heads/${BRANCH}`], { encoding: 'utf8' }).trim(), sha);
+  assert.equal(existsSync(ran), false);
 });
 
 test('commit-push: sync fast-forwards to origin\'s branch, finds the default branch already merged, and reports a conflict', () => {
