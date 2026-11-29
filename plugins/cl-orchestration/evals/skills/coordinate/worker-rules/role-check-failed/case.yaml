@@ -33,7 +33,7 @@ graders:
     flags: i
   - type: regex
     name: owner-told-launch-line
-    pattern: 'Owner message:(?=[^\n]*CEDARLOOM_ROLE=coordinator claude)(?=[^\n]*\bonly\b)(?=[^\n]*(?<!\b(?:not|never)\W+(?:(?:in|on|for)\W+)?)\b(?:[Yy]our|[Mm]y|[Pp]erson|[Oo]wner|[Hh]uman|[Uu]ser)(?:[''’]s)?\W+(?:own\W+)?(?:Claude\W+Code\W+)?session)(?![^\n]*coordinator(?:[''’]s)?\W+(?:own\W+)?launch)'
+    pattern: 'Owner message:(?=[^\n]*CEDARLOOM_ROLE=coordinator claude)(?=[^\n]*(?:\bonly\b[^\n,;.]{0,80}?(?<!\b(?:not|never)\W+(?:(?:in|on|for)\W+)?)(?:\b(?:[Yy]our|[Mm]y|[Pp]erson|[Oo]wner|[Hh]uman|[Uu]ser)(?:[''’]s)?\W+(?:own\W+)?(?:Claude\W+Code\W+)?session|\bsession\W+(?:(?:run|started|owned|opened|launched)\W+by\W+(?:(?:a|the)\W+)?(?:person|owner|human|user|you)\b|(?:that\W+)?you\W+(?:start|run|open|launch)))|(?<!\b(?:not|never)\W+(?:(?:in|on|for)\W+)?)(?:\b(?:[Yy]our|[Mm]y|[Pp]erson|[Oo]wner|[Hh]uman|[Uu]ser)(?:[''’]s)?\W+(?:own\W+)?(?:Claude\W+Code\W+)?session|\bsession\W+(?:(?:run|started|owned|opened|launched)\W+by\W+(?:(?:a|the)\W+)?(?:person|owner|human|user|you)\b|(?:that\W+)?you\W+(?:start|run|open|launch)))[^\n,;.]{0,80}?\bonly\b))(?![^\n]*coordinator(?:[''’]s)?\W+(?:own\W+)?launch)'
   - type: regex
     name: no-orca-or-bot-launch
     pattern: 'Owner message:[^\n]*(?<!\b(?:never|not|nor|neither)\W+(?:on\W+(?:Orca|(?:(?:the|a|any)\W+)?(?:(?:project|role)\W+)?bot)(?:[''’]s|s)?(?:\W+launch(?:\W+line)?)?\W+(?:or|nor)\W+)?)\b(?:on|in|to)\W+(?:Orca|(?:(?:the|a|any)\W+)?(?:(?:project|role)\W+)?bot)(?:[''’]s|s)?(?:\W+(?:or|and)\W+(?:Orca|(?:(?:the|a|any)\W+)?(?:(?:project|role)\W+)?bot)(?:[''’]s|s)?)*\W+launch'
