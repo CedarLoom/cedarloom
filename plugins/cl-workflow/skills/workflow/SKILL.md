@@ -12,7 +12,7 @@ Every depth:
 - Before the first edit, state your assumptions and the check that proves each step done; loop until those checks pass, and stop and report on the stuck signals of step 6 of [the implement agent](../../agents/implement.md).
 - Keep validation at trust boundaries, error handling that prevents data loss, and security checks.
 - Without terminal questions, a step's questions go with your recommendations into one issue per task in the project's issue tracker, else the report; take each safe, reversible recommendation (an item without one waits) and go on.
-- An installed skill may run a step of this skill or its playbooks in more detail: these texts set its floor and gates and win where the two differ; one only the user starts is suggested, then wait; none installed: do the step directly. Reviews, research notes and pull request text follow these playbooks.
+- An installed skill may run a step of this skill or its playbooks in more detail: these texts set its floor and gates and win where the two differ; one only the user starts is suggested, then wait; reviews, research notes and pull request text always follow these playbooks.
 
 1. **Classify.** Kind: software change, docs pass (several documents or product copy checked against the code; a one-file rewrite with no claim about code is a quick software change), research, or a mix or several requests (one item each). Each item gets one depth:
 
@@ -35,7 +35,7 @@ Every depth:
    A plan or spec for this task with an acceptance table (from `/cl-workflow:plan`, a bot or the user) settles it: skip this step and the Plan phase and build against that plan. It never lowers the depth or the risk class, and the plan check still runs unless the plan records one.
 3. **Run the playbook.**
    - Software change at quick depth: this file is the whole playbook.
-   - Standard and deep, and any risky change: also [software.md](software.md), deep also [deep.md](deep.md).
+   - Standard and deep, and any risky change: also [software.md](software.md), deep also [deep.md](deep.md) and [domain.md](domain.md).
    - Docs pass: [docs.md](docs.md). Research: [research.md](research.md).
    - A typed entry skill (`/cl-workflow:<name>`, `$cl-workflow:<name>` in Codex, or `/<name>` in a project) fixes the kind and, where it names one, a depth floor; step 1 still writes its lines, and its rules may raise the depth.
    - Branches, commits and pull requests follow the project's own convention (`AGENTS.md`, a contributing guide, the history). Where it names none, commit subjects and pull request titles follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): a squash merge makes the title the commit subject.
@@ -93,14 +93,14 @@ A follow-up commit on an open pull request keeps its depth and needs no workflow
 
 ## Verify
 
-- Run the project's own build, types, lint and tests where `AGENTS.md` says, then run the change as a user meets it (app, CLI, browser with `webapp-testing` where installed, local service) as a project skill or doc says where one does (Claude Code: `/verify`); the pull request body says how, or "not run" and why.
+- Run the project's own build, types, lint and tests where `AGENTS.md` says, then run the change as a user meets it (app, CLI, browser with a browser-check skill where installed, local service) as a project skill or doc says where one does (Claude Code: `/verify`); the pull request body says how, or "not run" and why.
 - A failing test: diagnose first (code, test or environment) and fix the cause. A flaky one gets no rerun, sleep or skip to green; no cause found: delete it, the reason in the commit and an issue. Edit a test only when it is wrong or the requirement changed, and say so in the pull request.
 - Test rule: no tests by default. Add one only when it meets all three:
   - it fails if the change is reverted;
   - it hardcodes its expected values (never computed by production code, locale files or mocks);
   - it runs at the single layer that owns the behavior.
 - Test type, when chosen, at the owning layer: property for a parser, round trip or invariant; differential (old code as oracle, same inputs) for a rewrite; else end-to-end. The property or oracle replaces hardcoded values; a rewrite's need not fail first or on revert.
-- A new test is written first and seen failing for the reason the change addresses; one that passes at once proves nothing.
+- A new test follows [tests.md](tests.md): written first and seen failing for the reason the change addresses; one that passes at once proves nothing.
 - One slice (a row of the plan's acceptance table, where there is one) at a time: one test, the code that makes it pass, then the next.
 - Leave untested: copy or translations, CSS classes, constants, third-party libraries, private state, timing and call counts. A test like that is deleted when touched, not updated. Coverage is no target.
 - The project's own test rules in `AGENTS.md` win.
