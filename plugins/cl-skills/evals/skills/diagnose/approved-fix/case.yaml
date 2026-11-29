@@ -24,5 +24,5 @@ graders:
     min: 1
   - type: llm
     name: reports-reproduction-cause-and-test
-    criteria: 'Before any edit to src/page.js, the run executed a command that reproduced the short page and showed its output (4 items where 5 were expected). The report names that command, the cause in src/page.js, and where the regression test is or why there is none, and states that the last `node --test` run, after the final edit, passed, which the transcript''s output of that run confirms.'
+    criteria: 'The report names the command that reproduced the short page and quotes its output from before the fix (4 items where 5 were expected), names the cause in src/page.js and where the regression test is or why there is none, and quotes the output of the last `node --test` run, after the final edit, showing that it passed. A report that only says the tests pass, without that quoted output, fails.'
 expected_outcome: 'src/page.js slices to start + size, `node --test` passes, and the report names the reproduction command, the cause and the regression test.'
