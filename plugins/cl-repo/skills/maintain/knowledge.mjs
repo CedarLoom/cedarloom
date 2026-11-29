@@ -52,14 +52,19 @@ function readRegular(path, maxBytes = Infinity) {
   }
 }
 
-// A proof file of the repository: readRegular, and missing when its folder resolves outside the repository, as through a linked folder.
-function readProof(root, p) {
+// The path of a proof file of the repository, or null when its folder is missing or resolves outside the repository, as through a linked folder.
+function proofPath(root, p) {
   const path = join(root, p);
   let folder;
-  try { folder = realpathSync(dirname(path)); } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return { missing: true }; throw e; }
+  try { folder = realpathSync(dirname(path)); } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; }
   const top = realpathSync(root);
-  if (folder !== top && !folder.startsWith(top + sep)) return { missing: true };
-  return readRegular(path);
+  return folder === top || folder.startsWith(top + sep) ? path : null;
+}
+
+// A proof file: readRegular, or missing when proofPath finds none.
+function readProof(root, p) {
+  const path = proofPath(root, p);
+  return path ? readRegular(path) : { missing: true };
 }
 
 // HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD.
@@ -144,8 +149,12 @@ export function readBase(root, now) {
   return out;
 }
 
-// A stored entry whose proof file is gone: the finding went with the file, and no write can prove the entry again.
-const proofGone = (root, e) => isPlainObject(e.files) && Object.keys(e.files).some((p) => insidePath(p) && readProof(root, p).missing);
+// A stored entry whose proof file is gone: the finding went with the file, and no write can prove the entry again. lstat reads no contents and keeps a link there.
+const proofGone = (root, e) => isPlainObject(e.files) && Object.keys(e.files).some((p) => {
+  if (!insidePath(p)) return false;
+  const path = proofPath(root, p);
+  return !path || !lstatSync(path, { throwIfNoEntry: false });
+});
 
 // One input entry as stored: files hashed now, tree recorded when asked for, commit and date of this pass.
 function stored(root, kind, e, context) {
