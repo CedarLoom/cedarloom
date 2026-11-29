@@ -15,10 +15,71 @@
     ".github/ISSUE_TEMPLATE/*.md"
   ],
   "budget": {
-    "total": 95000,
     "alwaysLoaded": 1200,
+    "listed": 400,
     "files": {
       "plugins/cl-repo/rules/project.md": 1400
+    },
+    "skills": {
+      "default": {
+        "max": 3700
+      },
+      "plugins/cl-orchestration/skills/coordinate/SKILL.md": {
+        "max": 1100
+      },
+      "plugins/cl-repo/skills/audit/SKILL.md": {
+        "max": 1100
+      },
+      "plugins/cl-repo/skills/debloat/SKILL.md": {
+        "max": 1400
+      },
+      "plugins/cl-repo/skills/improve/SKILL.md": {
+        "max": 1100
+      },
+      "plugins/cl-repo/skills/maintain/SKILL.md": {
+        "max": 1600,
+        "readFirst": [
+          "plugins/cl-repo/skills/maintain/knowledge.md"
+        ]
+      },
+      "plugins/cl-repo/skills/setup/SKILL.md": {
+        "max": 3700
+      },
+      "plugins/cl-workflow/skills/away/SKILL.md": {
+        "max": 400
+      },
+      "plugins/cl-workflow/skills/dev/SKILL.md": {
+        "max": 3400,
+        "readFirst": [
+          "plugins/cl-workflow/skills/workflow/SKILL.md"
+        ]
+      },
+      "plugins/cl-workflow/skills/full/SKILL.md": {
+        "max": 7900,
+        "readFirst": [
+          "plugins/cl-workflow/skills/workflow/SKILL.md",
+          "plugins/cl-workflow/skills/workflow/software.md",
+          "plugins/cl-workflow/skills/workflow/deep.md",
+          "plugins/cl-workflow/skills/workflow/risk.md",
+          "plugins/cl-workflow/skills/workflow/models.md"
+        ]
+      },
+      "plugins/cl-workflow/skills/lite/SKILL.md": {
+        "max": 600
+      },
+      "plugins/cl-workflow/skills/plan/SKILL.md": {
+        "max": 500
+      },
+      "plugins/cl-workflow/skills/research/SKILL.md": {
+        "max": 4000,
+        "readFirst": [
+          "plugins/cl-workflow/skills/workflow/SKILL.md",
+          "plugins/cl-workflow/skills/workflow/research.md"
+        ]
+      },
+      "plugins/cl-workflow/skills/workflow/SKILL.md": {
+        "max": 3000
+      }
     }
   },
   "ignoreRefs": [
