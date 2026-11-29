@@ -1,0 +1,5 @@
+interface:
+  display_name: "E2E"
+  short_description: "Drive a browser flow and report each step"
+policy:
+  allow_implicit_invocation: false

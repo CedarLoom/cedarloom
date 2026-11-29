@@ -70,7 +70,7 @@ export default function Home(): ReactNode {
       </header>
       <main className={`container ${styles.main}`}>
         <section className={styles.section}>
-          <Heading as="h2">Four plugins</Heading>
+          <Heading as="h2">The plugins</Heading>
           <p>
             They install from a marketplace one by one, or the first three together as the <code>cedarloom</code>
             bundle. There is no app or package to run.
@@ -105,13 +105,15 @@ export default function Home(): ReactNode {
           <p>In a Claude Code session, add the marketplace on its stable branch and install the bundle:</p>
           <CodeBlock language="text">{install}</CodeBlock>
           <p>
-            Then run <code>/reload-plugins</code> and type <code>/cl-workflow:</code> to see the commands. You need
-            Claude Code 2.1.330 or later, Node.js on the PATH, Git and the GitHub CLI; the project bots also need Orca.
-            <Link to="/reference#install">Get started</Link> covers Codex, single plugins and updates.
+            Then run <code>/reload-plugins</code> and type <code>/cl-workflow:</code> to see the commands.
+          </p>
+          <p>
+            You need Claude Code 2.1.330 or later, Node.js on the PATH, Git and the GitHub CLI; the project bots also
+            need Orca. <Link to="/reference#install">Get started</Link> covers Codex, single plugins and updates.
           </p>
         </section>
         <section className={styles.section}>
-          <Heading as="h2">Then</Heading>
+          <Heading as="h2">First steps</Heading>
           <ol className={styles.steps}>
             <li>
               Once per repository, run <code>/cl-repo:setup</code> and set up the project bots it offers in Orca.
