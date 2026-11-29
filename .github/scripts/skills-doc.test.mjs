@@ -90,8 +90,8 @@ test('a marked cl-skills copy is written from its source, and --check fails on a
     writeFileSync(copy, `${readFileSync(copy, 'utf8')}Drift.\n`);
     assert.throws(() => run('--check'), (e) => e.status === 1 && /plugins\/cl-skills\/skills\/demo\/copied\.md differs from plugins\/cl-workflow\/skills\/workflow\/copied\.md/.test(e.stdout));
     // In the copy, SKILL.md#verify would name the cl-skills skill's own SKILL.md, so the source may hold full URLs and anchors only.
-    writeFileSync(source, '# Guide\n\nSee [verify](SKILL.md#verify).\n\n[ref]: ./other.md\n');
-    assert.throws(() => run('--check'), (e) => e.status === 1 && e.stdout.includes('plugins/cl-workflow/skills/workflow/copied.md has a copy in plugins/cl-skills/skills/demo/copied.md and holds relative links (SKILL.md#verify, ./other.md)'));
+    writeFileSync(source, '# Guide\n\nSee [verify](SKILL.md#verify).\n\nAn escaped \\` opens no code span: [z](c.md) `code`.\n\n[ref]: ./other.md\n');
+    assert.throws(() => run('--check'), (e) => e.status === 1 && e.stdout.includes('plugins/cl-workflow/skills/workflow/copied.md has a copy in plugins/cl-skills/skills/demo/copied.md and holds relative links (SKILL.md#verify, c.md, ./other.md)'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

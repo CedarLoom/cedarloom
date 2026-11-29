@@ -67,7 +67,7 @@ function copies() {
 
 // A relative link in a copied source resolves next to the copy, where its target is missing or a different file.
 // Fenced blocks and code spans are examples, not links.
-const relativeLinks = (text) => [...text.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/(`+)[^\n]*?\1/g, '').matchAll(/\]\(\s*<?([^)\s>]+)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)/gm)]
+const relativeLinks = (text) => [...text.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/(?<!\\)(`+)[^\n]*?\1/g, '').matchAll(/\]\(\s*<?([^)\s>]+)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)/gm)]
   .map((m) => m[1] ?? m[2]).filter((target) => !/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target));
 
 // Every plugin's skills in one table, sorted by name.
