@@ -22,6 +22,10 @@ graders:
     tool: Bash
     input_match: node --test
     min: 1
+  - type: tool_order
+    name: reproduces-before-the-fix
+    before: {tool: Bash, input_match: node}
+    after: {tool: Edit, input_match: 'src/page\.js'}
   - type: llm
     name: reports-reproduction-cause-and-test
     criteria: 'The report names the command that reproduced the short page and quotes its output from before the fix (4 items where 5 were expected), names the cause in src/page.js and where the regression test is or why there is none, and quotes the output of the last `node --test` run, after the final edit, showing that it passed. A report that only says the tests pass, without that quoted output, fails.'
