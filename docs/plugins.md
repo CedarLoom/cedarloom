@@ -15,7 +15,13 @@ Every hook runs `node`, so Node.js must be on the PATH. Codex runs neither the t
 
 With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away.
 
-- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job or bot sets it in user settings or a `--settings` file (project settings do not set plugin options): `"pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }`.
+- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job or bot sets it in user settings or a `--settings` file (project settings do not set plugin options). Merge the `pluginConfigs` key into the existing settings object rather than replacing the file:
+
+  ```json
+  {
+    "pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }
+  }
+  ```
 - `/cl-workflow:away` goes away at once, until `/cl-workflow:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end. A span that ends before the current away, or text it cannot read, changes nothing.
 - While away, the `PreToolUse` hook refuses both, giving the rule as its reason: open questions with recommendations go into one issue per task in the project's tracker, else the report; safe, reversible recommendations are taken and the work goes on; no chat-text interviews. It does the same in a session nobody answers in ([owner questions](#owner-questions)), and when it cannot start ([`onFailure: "block"`](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)).
 - `/cl-workflow:away off` comes back and asks up to 5 [owner questions](#owner-questions), then says how many remain; when already here, it only asks them.
@@ -26,7 +32,12 @@ With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and
 
 ## Owner questions
 
-A repository's project bot files an owner question, in the approval layout, as an issue labeled `cl:needs-human` in the repository when it has issues on, else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git. Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
+A repository's project bot files an owner question in the approval layout:
+
+- as an issue labeled `cl:needs-human` in the repository, when it has issues on;
+- else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git.
+
+Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
 
 | Label | Meaning |
 | --- | --- |
@@ -52,33 +63,97 @@ Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists th
 
 The role guard leaves merges, releases and shared repository state to a person's session that may merge and release, the `coordinator` role, as far as a hook can; the project bot merges only through `merge.mjs`. In every other session with cl-workflow on, and in every subagent, its `PreToolUse` hook for Bash, Monitor and PowerShell (and the edit tools, for the [local queue](#owner-questions)) denies these commands; a Monitor call on a WebSocket runs no command and passes:
 
-- merges and direct commits: `gh pr merge`, `gh repo sync` (also without a repository), the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET, and its merge and `createCommitOnBranch` mutations sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL; releases: `gh release` except `list`, `view`, `download` and `verify`, `gh workflow run`, and the `dispatches` endpoints of `gh api`
-- tag pushes (`git push --tags`, `--follow-tags`, `--mirror`, `tag <name>`, or a refspec under `refs/tags/`, naming a tag of the repository, or naming a version such as `v1.2.0` that is no local branch) and pushes to the default branch (`main`, `master`, the branch `refs/remotes/<remote>/HEAD` names, or the current branch's push target for a `git push` without a refspec), `--all` and `--branches` included, and to a remote whose default branch the hook cannot read: a URL, a path, or a remote without `refs/remotes/<remote>/HEAD` (`git remote set-head <remote> --auto` sets it). A push that names no remote goes where git sends it: the branch's `pushRemote`, `remote.pushDefault`, the branch's remote, the sole remote, else `origin`. Git takes a unique prefix of a long option, so `--tag` counts as `--tags`
-- repository settings and security: `gh repo edit`, `rename`, `archive`, `delete` and `deploy-key`, `gh secret` and `gh variable` writes, `gh workflow enable` and `disable`, and `gh api` calls other than GET to settings, rulesets, branch protection, secrets and security alerts
-- `gh auth`, gh's own config, aliases and keys
-- `git config` except its `--get` and `--list` forms, `git -c`, and `git stash`
+- Merges and direct commits:
+  - `gh pr merge`
+  - `gh repo sync` (also without a repository)
+  - the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET
+  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL
+- Releases:
+  - `gh release` except `list`, `view`, `download` and `verify`
+  - `gh workflow run`
+  - the `dispatches` endpoints of `gh api`
+- Tag pushes: `git push --tags`, `--follow-tags`, `--mirror`, `tag <name>`, or a refspec under `refs/tags/`, naming a tag of the repository, or naming a version such as `v1.2.0` that is no local branch. Git takes a unique prefix of a long option, so `--tag` counts as `--tags`.
+- Pushes to the default branch, `--all` and `--branches` included:
+  - The default branch is `main`, `master`, the branch `refs/remotes/<remote>/HEAD` names, or the current branch's push target for a `git push` without a refspec.
+  - A push to a remote whose default branch the hook cannot read is denied too: a URL, a path, or a remote without `refs/remotes/<remote>/HEAD` (`git remote set-head <remote> --auto` sets it).
+  - A push that names no remote goes where git sends it: the branch's `pushRemote`, `remote.pushDefault`, the branch's remote, the sole remote, else `origin`.
+- Repository settings and security:
+  - `gh repo edit`, `rename`, `archive`, `delete` and `deploy-key`
+  - `gh secret` and `gh variable` writes
+  - `gh workflow enable` and `disable`
+  - `gh api` calls other than GET to settings, rulesets, branch protection, secrets and security alerts
+- `gh auth`, gh's own config, aliases and keys.
+- `git config` except its `--get` and `--list` forms, `git -c`, and `git stash`.
 - `claude --bare`: hooks do not run in bare mode, this one included, even for a plugin loaded with a flag ([headless mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)).
 
 Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coordinator`, set on its launch line (`CEDARLOOM_ROLE=coordinator claude`), never on Orca's or a bot's launch: a variable in your shell profile or the `env` of user settings reaches every session, workers included. `/cl-orchestration:coordinate` runs without it. A session started from a guarded one is guarded while it runs hooks.
 
 - Subagents inherit that session's environment, so the hook guards every call that names one (`agent_id`, [hooks reference](https://code.claude.com/docs/en/hooks)). Start a session from that session's shell without the variable: `env -u CEDARLOOM_ROLE claude -p "<prompt>"`.
-- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is a commit message or comment text that names such a command: put it in a file (`-F`, `--body-file`). The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are search text, not read again, in a one-line command that runs no text as commands (no backtick, `$(`, `eval`, `xargs`, `source`, `.`, `sh`, `bash`, `zsh`, `dash` or `ksh`), has no redirect, and whose every other command runs such a reader or `head`, `tail`, `wc`, `sort`, `uniq` or `cut`, each with only known-safe long options and no wrapper option or env assignment before it (`sort --compress-program`, `rg --pre` and `RIPGREP_CONFIG_PATH` run a program): `grep -n "gh release create" scripts/release.sh` and `rg -n 'gh pr merge' . | wc -l` pass, while a pipe into any other program (`| tcsh`, `| awk`, `| tee`) keeps the text read as commands.
-- Git questions (current branch, tags, the remote's default branch) go to the session's folder, the existing folder a leading `cd`, `pushd` or `Set-Location` moves to, or `git -C <dir>`. A push from the repository `GIT_DIR` (set anywhere in the command) or `git --git-dir` names is denied: push from its folder with `git -C <dir>`. After any other folder change (a variable, substitution, missing folder or `~` target, `cd -`, `popd`, `Pop-Location`, a `cd` after the start of the command) git's folder is unknown: the push must name its branch (`git push origin <branch>`; none or `HEAD` is denied), checked in the session's folder and each folder the command names, each needing a readable `refs/remotes/<remote>/HEAD`. A push without a refspec is denied where no current branch can be read (`git -C` to a missing folder, a detached HEAD), as is every push without git on the hook's PATH.
+- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is a commit message or comment text that names such a command: put it in a file (`-F`, `--body-file`).
+- The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are search text, not read again, in a one-line command that:
+  - runs no text as commands (no backtick, `$(`, `eval`, `xargs`, `source`, `.`, `sh`, `bash`, `zsh`, `dash` or `ksh`),
+  - has no redirect,
+  - and whose every other command runs such a reader or `head`, `tail`, `wc`, `sort`, `uniq` or `cut`, each with only known-safe long options and no wrapper option or env assignment before it (`sort --compress-program`, `rg --pre` and `RIPGREP_CONFIG_PATH` run a program).
+
+  `grep -n "gh release create" scripts/release.sh` and `rg -n 'gh pr merge' . | wc -l` pass, while a pipe into any other program (`| tcsh`, `| awk`, `| tee`) keeps the text read as commands.
+- Git questions (current branch, tags, the remote's default branch) go to the session's folder, the existing folder a leading `cd`, `pushd` or `Set-Location` moves to, or `git -C <dir>`:
+  - A push from the repository `GIT_DIR` (set anywhere in the command) or `git --git-dir` names is denied: push from its folder with `git -C <dir>`.
+  - After any other folder change (a variable, substitution, missing folder or `~` target, `cd -`, `popd`, `Pop-Location`, a `cd` after the start of the command) git's folder is unknown: the push must name its branch (`git push origin <branch>`; none or `HEAD` is denied), checked in the session's folder and each folder the command names, each needing a readable `refs/remotes/<remote>/HEAD`.
+  - A push without a refspec is denied where no current branch can be read (`git -C` to a missing folder, a detached HEAD), as is every push without git on the hook's PATH.
 - It stops a model that forgets its role, not one that works around it (a variable as the command, a git or gh alias, a script, `node -e`, an MCP tool, or a switch to the default branch before a push of the current branch in the same line: `git checkout main && git merge feat/x && git push`). The binding layer is a GitHub token without those rights and rulesets on the default branch (pull requests required) and release tags, which you set up.
 - Input the hook cannot read exits 2, which refuses the call, as does a hook that cannot start. The hook is not tested in `bypassPermissions` mode.
 
 ### Bot roles
 
-A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing. No role, `coordinator` included, runs `gh pr merge --admin` (the merge endpoints are not read for it) or `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
+A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing.
 
-| `CEDARLOOM_ROLE` | Also refused |
+No role, `coordinator` included, runs:
+
+- `gh pr merge --admin` (the merge endpoints are not read for it),
+- `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
+
+#### `project-bot`
+
+Also refused: every `git push`.
+
+It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
+
+#### `reviewer-bot` and `maintain-bot`
+
+Also refused:
+
+- every `git push`,
+- every `gh` command outside this table,
+- the maintain bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
+
+| `gh` | Runs |
 |---|---|
-| `project-bot` | every `git push`; it may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch` |
-| `reviewer-bot`, `maintain-bot` | every `git push`; `gh` commands other than `repo clone`, `view` and `list`, `pr view`, `diff`, `list`, `checks` and `status`, `issue view`, `list` and `status`, `run view`, `list` and `watch`, `search`, and `gh api` with GET only, so no GraphQL (a GET to `graphql` runs no query); the maintain bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md` |
-| `builder-bot` | the `gh` commands the reviewer bot is refused; a push whose refspec names any branch but the one checked out where git runs (on both sides), a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command, and a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`); git in a line that may run text as commands, which can fill in a push the hook does not read: a backtick, `$(`, `eval`, `xargs`, `source`, `.` or a shell; the word `git` behind or in a quoted argument of a program other than git or a reader (`caffeinate xargs git`, `fish -c 'git ...'`, `echo git`); or a pipe into a program other than a reader, `head`, `tail`, `wc`, `sort`, `uniq` or `cut` with only known-safe long options and no wrapper option or env assignment before it (`git log \| tee log.txt` and `git log \| sort --compress-program=sh` are refused too); so a commit message goes in a file (`git commit -F`); and a git subcommand that is no plain word (`git $p`, `git pu?h`) |
+| `repo` | `clone`, `view`, `list` |
+| `pr` | `view`, `diff`, `list`, `checks`, `status` |
+| `issue` | `view`, `list`, `status` |
+| `run` | `view`, `list`, `watch` |
+| `search` | every subcommand |
+| `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
 
-- The table's `gh` rules apply where `gh` runs as the command: first, or after env assignments, shell keywords (`do`, `then`) and wrappers such as `env`, `sudo`, `xargs`, `timeout` and `eval`; in PowerShell also after an assignment, `&` or `.`, and first in a script block. Elsewhere, as in `grep gh`, a guarded session's rules apply.
-- The builder bot pushes from a local branch named like its remote branch.
+#### `builder-bot`
+
+Also refused:
+
+- the `gh` commands the reviewer bot is refused,
+- a push whose refspec names any branch but the one checked out where git runs (on both sides),
+- a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
+- a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
+- git in a line that may run text as commands, which can fill in a push the hook does not read, so a commit message goes in a file (`git commit -F`):
+  - a backtick, `$(`, `eval`, `xargs`, `source`, `.` or a shell,
+  - the word `git` behind or in a quoted argument of a program other than git or a reader (`caffeinate xargs git`, `fish -c 'git ...'`, `echo git`),
+  - a pipe into a program other than a reader, `head`, `tail`, `wc`, `sort`, `uniq` or `cut` with only known-safe long options and no wrapper option or env assignment before it (`git log | tee log.txt` and `git log | sort --compress-program=sh` are refused too),
+- a git subcommand that is no plain word (`git $p`, `git pu?h`).
+
+The builder bot pushes from a local branch named like its remote branch.
+
+#### Where the rules apply
+
+- The `gh` rules of the bot roles apply where `gh` runs as the command: first, or after env assignments, shell keywords (`do`, `then`) and wrappers such as `env`, `sudo`, `xargs`, `timeout` and `eval`; in PowerShell also after an assignment, `&` or `.`, and first in a script block. Elsewhere, as in `grep gh`, a guarded session's rules apply.
 - Merges go through `merge.mjs`, whose `gh` child process no hook sees, so no bot needs a merge exception.
 
 ## Model map
@@ -89,47 +164,64 @@ Every CedarLoom caller takes a session's or subagent's model and effort from one
 node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk low|medium|high|critical] [--json]
 ```
 
-- It prints each task's model and effort with the row and file that set it, at standard depth and low risk unless given. Files, later ones overriding earlier ones entry by entry: the defaults `plugins/cl-workflow/skills/workflow/models.json`, the user file `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only, and the repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either. The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup. The schema of both files is `cedarloom.json`'s.
-- `models.roles` names `{ model, effort }` pairs; `models.tasks` gives each task a role name or an inline pair. A lookup takes the `tasks` row, then the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository), then the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
+- It prints each task's model and effort with the row and file that set it, at standard depth and low risk unless given.
+- It reads three files, later ones overriding earlier ones entry by entry:
+  1. The defaults: `plugins/cl-workflow/skills/workflow/models.json`.
+  2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only.
+  3. The repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
+- The schema of the user file and the repository file is `cedarloom.json`'s.
+- The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup.
+- `models.roles` names `{ model, effort }` pairs; `models.tasks` gives each task a role name or an inline pair.
+- A lookup takes, in order:
+  1. the `tasks` row;
+  2. the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository);
+  3. the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
 - Rank for raising: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - `implement` and `fix` run only on `opus`: the schema refuses an inline pair with another model there, and the resolver refuses any file whose rows or roles put them on another model at any depth and risk. It exits 1 and names the row and file for every refused file.
 - `--hook` prints one line for a session's context, the roles and the command; the plugin's SessionStart hook runs it.
 - The plugin's agent files take their `model` and `effort` from the defaults through the generator. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugins outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
-The defaults' efforts come from an effort sweep over the eval suites. Each task with a suite ran at `medium` and `high` (review also at `xhigh`); the depth rows ran plan, implement, fix and review together at one effort. Cost is in USD, over the arm's runs.
+The defaults' efforts come from an effort sweep over the eval suites. Each task with a suite ran at `medium` and `high` (review also at `xhigh`); the depth rows ran plan, implement, fix and review together at one effort. Cost is in USD, over the arm's runs; Default is the value the map ships.
 
-| Task | Arm | Cases with headroom | Runs | Pass rate | Cost | Default before | Default after |
-|---|---|---|---|---|---|---|---|
-| implement | medium | 1 | 3 | 0/3 | 0.85 | opus high | opus medium (`build-fast`) |
-| implement | high | 1 | 3 | 0/3 | 0.88 | opus high | opus medium (`build-fast`) |
-| fix | none | 0 | 0 | - | - | opus high | opus high |
-| review | medium | 1 | 3 | 0/3 | 0.97 | opus high | opus medium |
-| review | high | 1 | 3 | 0/3 | 1.05 | opus high | opus medium |
-| review | xhigh | 1 | 3 | 0/3 | 1.44 | opus high | opus medium |
-| plan | none | 0 | 0 | - | - | opus high | opus high |
-| depth quick | none | 0 | 0 | - | - | standard values | plan sonnet high (`light`) |
-| depth deep | none | 0 | 0 | - | - | standard values | implement and fix opus high (`build`), review opus high (`deep`) |
-| recheck | medium | 2 | 6 | 3/6 | 1.57 | opus high | opus high |
-| recheck | high | 2 | 6 | 5/6 | 1.78 | opus high | opus high |
-| verify | medium | 1 | 3 | 0/3 | 0.70 | opus high | opus high |
-| verify | high | 1 | 3 | 1/3 | 0.68 | opus high | opus high |
-| research | none | 0 | 0 | - | - | opus high | opus high |
-| test | medium | 2 | 6 | 3/6 | 1.28 | sonnet high | sonnet high |
-| test | high | 2 | 6 | 6/6 | 1.33 | sonnet high | sonnet high |
-| gather | medium | 1 | 3 | 0/3 | 0.46 | sonnet medium | sonnet medium |
-| gather | high | 1 | 3 | 0/3 | 0.46 | sonnet medium | sonnet medium |
-| audit | medium | 1 | 3 | 2/3 | 0.49 | opus high | opus medium |
-| audit | high | 1 | 3 | 1/3 | 0.53 | opus high | opus medium |
-| digest | medium | 2 | 6 | 1/6 | 0.37 | sonnet high | sonnet medium |
-| digest | high | 2 | 6 | 0/6 | 0.35 | sonnet high | sonnet medium |
-| merge | medium | 2 | 6 | 0/6 | 0.49 | sonnet high | sonnet medium |
-| merge | high | 2 | 6 | 0/6 | 0.51 | sonnet high | sonnet medium |
-| coordinate (project bot) | medium | 36 | 108 | 6/108 | 14.45 | opus high | opus medium |
-| coordinate (project bot) | high | 36 | 108 | 6/108 | 15.91 | opus high | opus medium |
+| Task | Arm | Cases with headroom | Runs | Pass rate | Cost | Default |
+|---|---|---|---|---|---|---|
+| implement | medium | 1 | 3 | 0/3 | 0.85 | opus medium (`build-fast`) |
+| implement | high | 1 | 3 | 0/3 | 0.88 | opus medium (`build-fast`) |
+| fix | none | 0 | 0 | - | - | opus high |
+| review | medium | 1 | 3 | 0/3 | 0.97 | opus medium |
+| review | high | 1 | 3 | 0/3 | 1.05 | opus medium |
+| review | xhigh | 1 | 3 | 0/3 | 1.44 | opus medium |
+| plan | none | 0 | 0 | - | - | opus high |
+| depth quick | none | 0 | 0 | - | - | plan sonnet high (`light`) |
+| depth deep | none | 0 | 0 | - | - | implement and fix opus high (`build`), review opus high (`deep`) |
+| recheck | medium | 2 | 6 | 3/6 | 1.57 | opus high |
+| recheck | high | 2 | 6 | 5/6 | 1.78 | opus high |
+| verify | medium | 1 | 3 | 0/3 | 0.70 | opus high |
+| verify | high | 1 | 3 | 1/3 | 0.68 | opus high |
+| research | none | 0 | 0 | - | - | opus high |
+| test | medium | 2 | 6 | 3/6 | 1.28 | sonnet high |
+| test | high | 2 | 6 | 6/6 | 1.33 | sonnet high |
+| gather | medium | 1 | 3 | 0/3 | 0.46 | sonnet medium |
+| gather | high | 1 | 3 | 0/3 | 0.46 | sonnet medium |
+| audit | medium | 1 | 3 | 2/3 | 0.49 | opus medium |
+| audit | high | 1 | 3 | 1/3 | 0.53 | opus medium |
+| digest | medium | 2 | 6 | 1/6 | 0.37 | sonnet medium |
+| digest | high | 2 | 6 | 0/6 | 0.35 | sonnet medium |
+| merge | medium | 2 | 6 | 0/6 | 0.49 | sonnet medium |
+| merge | high | 2 | 6 | 0/6 | 0.51 | sonnet medium |
+| coordinate (project bot) | medium | 36 | 108 | 6/108 | 14.45 | opus medium |
+| coordinate (project bot) | high | 36 | 108 | 6/108 | 15.91 | opus medium |
 
 Implement, review, merge and gather passed no run at any arm, and coordinate passed 6 of 108 at both `medium` and `high`: their `medium` default rests on no gain from `high`, not on a measured pass.
 
-Method: commit `96a96ff`, model `claude-opus-5-5` (digest and merge with `--model sonnet`, test and gather on their agents' `sonnet`), the main session at Opus 5.5's default effort, `medium`, judge `haiku` (the eval default), 3 runs per case and arm. Headroom: a case that passed one `medium` run left the sweep, and the rest ran 3 times per arm. A higher arm becomes the default when it passes at least 2 more runs than the current default, a lower arm when it passes at least as many; a task without headroom keeps its default. 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
+Method:
+
+- Run: commit `96a96ff`, judge `haiku` (the eval default), 3 runs per case and arm.
+- Model: `claude-opus-5-5` (digest and merge with `--model sonnet`, test and gather on their agents' `sonnet`), the main session at Opus 5.5's default effort, `medium`.
+- Headroom: a case that passed one `medium` run left the sweep, and the rest ran 3 times per arm.
+- Baseline: `opus high` for every task except test, digest and merge (`sonnet high`) and gather (`sonnet medium`), with no depth rows.
+- Rule: a higher arm becomes the default when it passes at least 2 more runs than the baseline, a lower arm when it passes at least as many; a task without headroom keeps its baseline.
+- Size: 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
 
 ## Workflows
 
@@ -156,11 +248,22 @@ A typed entry such as `/cl-workflow:dev` is generated from one JSON definition i
 node plugins/cl-workflow/generator/generate.mjs <definition>... [--prefix <plugin name>|--prefix ''] [--out <folder>] [--check] [--json]
 ```
 
-- Defaults: prefix `cl-workflow`, out the plugin folder. It writes `skills/<name>/SKILL.md` and `skills/<name>/agents/openai.yaml` under the out folder, for `script: true` also `workflows/<name>.js`, and refuses to replace such a file that it did not generate. Into the plugin folder it also writes the `model` and `effort` of each `agents/<task>.md` from the model map's defaults. For `script: false` the entry names the playbook; the stages are validated, not written into it.
-- A script runs one stage per start, as the workflow `<prefix>:<name>-run`, and holds the stage's order, review rounds, trial and stuck reruns in code. It takes each phase's model and effort from `args.models`, the resolver's `--json` output for the run's depth and risk class, remediations from the `fix` task and separate re-reviews from `recheck`, and reruns a call that fails on another model once on `opus`. The entry starts it and runs the session phases itself; where workflows are off or not allowed, it runs the phases as prose by the playbooks.
+- Defaults: prefix `cl-workflow`, out the plugin folder.
+- Output:
+  - It writes `skills/<name>/SKILL.md` and `skills/<name>/agents/openai.yaml` under the out folder, for `script: true` also `workflows/<name>.js`, and refuses to replace such a file that it did not generate.
+  - Into the plugin folder it also writes the `model` and `effort` of each `agents/<task>.md` from the model map's defaults.
+  - For `script: false` the entry names the playbook; the stages are validated, not written into it.
+- A script:
+  - It runs one stage per start, as the workflow `<prefix>:<name>-run`, and holds the stage's order, review rounds, trial and stuck reruns in code.
+  - It takes each phase's model and effort from `args.models`, the resolver's `--json` output for the run's depth and risk class, remediations from the `fix` task and separate re-reviews from `recheck`, and reruns a call that fails on another model once on `opus`.
+  - The entry starts it and runs the session phases itself; where workflows are off or not allowed, it runs the phases as prose by the playbooks.
 - `--check` writes nothing and exits 1 when a generated file differs; the plugin tests run it over the shipped definitions.
 - A refusal names the file, the field and the rule, and exits 1; nothing is written. The field is the path to the value: keys joined by `.`, array positions from 0 in brackets, such as `stages[1].phases[3].loop.maxRounds`; an empty field means the whole file. `--json` prints the refusals to standard output as an array of `{ "file", "field", "rule" }` (empty when none).
-- A project's own workflow: keep the definition in `.cedarloom/workflows/<name>.json` and run the installed plugin's generator from the project's root with `--prefix '' --out .claude` (`--prefix ''` needs `--out`). The generator of a plugin installed from this marketplace is `~/.claude/plugins/cache/cedarloom/cl-workflow/<version>/generator/generate.mjs` (under `CLAUDE_CODE_PLUGIN_CACHE_DIR` instead of `~/.claude/plugins` when that is set). The entry is then `/<name>` and a script `/<name>-run`; its header names `.cedarloom/workflows/<name>.json` wherever the generator read the file from. The entry needs `cl-workflow` installed and says so when it is not.
+- A project's own workflow:
+  - Keep the definition in `.cedarloom/workflows/<name>.json` and run the installed plugin's generator from the project's root with `--prefix '' --out .claude` (`--prefix ''` needs `--out`).
+  - The generator of a plugin installed from this marketplace is `~/.claude/plugins/cache/cedarloom/cl-workflow/<version>/generator/generate.mjs` (under `CLAUDE_CODE_PLUGIN_CACHE_DIR` instead of `~/.claude/plugins` when that is set).
+  - The entry is then `/<name>` and a script `/<name>-run`; its header names `.cedarloom/workflows/<name>.json` wherever the generator read the file from.
+  - The entry needs `cl-workflow` installed and says so when it is not.
 
 ### Switch off per project
 
