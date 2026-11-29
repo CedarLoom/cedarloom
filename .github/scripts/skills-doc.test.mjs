@@ -115,6 +115,11 @@ test('--check fails on a near-miss copy marker, and the script refuses a symboli
     writeFileSync(source, '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
     assert.throws(() => run(), (e) => e.status === 1 && /demo\/copied\.md is a symbolic link/.test(e.stderr));
     assert.equal(readFileSync(source, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
+    // With plugins/cl-skills a link to cl-workflow, the marked source reads as its own copy, and the write would prepend a second marker.
+    rmSync(join(dir, 'plugins/cl-skills'), { recursive: true });
+    symlinkSync('cl-workflow', join(dir, 'plugins/cl-skills'));
+    assert.throws(() => run(), (e) => e.status === 1 && /plugins\/cl-skills\/skills or a folder above it is a symbolic link/.test(e.stderr));
+    assert.equal(readFileSync(source, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

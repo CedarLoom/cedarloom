@@ -1,7 +1,7 @@
 // Writes the skill table of docs/skills.md from the SKILL.md front matter of the plugins' skills, the site's copy of the cedarloom.json schema from the plugin's,
 // and each marked copy under plugins/cl-skills/skills/*/ from the source its first line names.
 // Usage: node .github/scripts/skills-doc.mjs [--check]   (--check: exit 1 when a file differs)
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
@@ -57,6 +57,8 @@ const marker = (source) => `<!-- copy of ${source}: edit the source, then run no
 function copies() {
   const dir = `${root}/plugins/cl-skills/skills`;
   if (!existsSync(dir)) return [];
+  // A link at the folder or above it would send the writes into its target, which the per-entry check below cannot see.
+  if (realpathSync(dir) !== `${realpathSync(root)}/plugins/cl-skills/skills`) throw new Error('plugins/cl-skills/skills or a folder above it is a symbolic link: keep plain directories');
   return readdirSync(dir, { recursive: true }).sort().flatMap((f) => {
     const file = `plugins/cl-skills/skills/${f}`;
     // The write follows a link, which could overwrite a file outside cl-skills.
