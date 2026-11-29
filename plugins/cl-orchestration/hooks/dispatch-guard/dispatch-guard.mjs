@@ -155,7 +155,8 @@ function runFolders(places, head) {
     const w = head[i];
     const opts = CHDIR.get(wrapper);
     let to;
-    if (WRAPPERS.has(program(w))) {
+    // An option is never a wrapper, also where its folder ends in one (-C<dir>/. ends in PowerShell's dot-source).
+    if (!w.startsWith('-') && WRAPPERS.has(program(w))) {
       wrapper = program(w);
       entry = dirs;
     } else if (opts !== undefined && w.startsWith('--') && w.length > 2) {
@@ -347,9 +348,11 @@ function commandRules(command, cwd, powershell) {
       const name = at < 0 ? undefined : program(c.words[at]);
       // A plain reader or filter (grep, cat) runs none of its words.
       if (plain(c, powershell)) continue;
-      // env -S with its value joined (-S'...', --split-string=...) runs that value as a command; only env's own options count.
+      // env -S splits its value into options and a command (env -S -C<dir> changes the folder), in each spelling: joined, separate,
+      // in a flag cluster or as a prefix of --split-string. Only words after env count.
       const head = at < 0 ? c.words : c.words.slice(0, at);
-      if (head.some((w, j) => /^(-[A-Za-z]*S.|--split-string=)/.test(w) && head.slice(0, j).some((x) => program(x) === 'env'))) refuse('unreadable-program', 'env -S with a joined value runs text the guard does not read as a command: write the command out');
+      const split = (w) => /^-[0-9A-Za-z]*S/.test(w) || (w.startsWith('--s') && '--split-string'.startsWith(w.split('=', 1)[0]));
+      if (head.some((w, j) => split(w) && head.slice(0, j).some((x) => program(x) === 'env'))) refuse('unreadable-program', 'env -S runs text the guard does not read as a command: write the command out');
       // xargs runs the program with words the guard never sees: read them as words that expand, which every rule refuses where it reads one.
       const xa = head.findLastIndex((w) => program(w) === 'xargs');
       const words = xa < 0 ? c.words : xargsWords(c.words, xa, at);

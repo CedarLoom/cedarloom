@@ -13,8 +13,8 @@ const acted = (word) => ['gh', 'git', 'orca'].includes(program(word)) || LAUNCHE
 
 // Programs that run the program after them, each with its options whose value is the next word.
 export const WRAPPERS = new Map([
-  ['env', ['-u', '--unset', '-C', '--chdir', '-S', '--split-string', '-P']],
-  ['sudo', ['-u', '--user', '-g', '--group', '-C', '--close-from', '-D', '--chdir', '-h', '--host', '-p', '--prompt', '-r', '--role', '-t', '--type', '-U', '--other-user', '-T', '--command-timeout']],
+  ['env', ['-a', '--argv0', '-u', '--unset', '-C', '--chdir', '-S', '--split-string', '-P']],
+  ['sudo', ['-a', '--auth-type', '-c', '--login-class', '-R', '--chroot', '-u', '--user', '-g', '--group', '-C', '--close-from', '-D', '--chdir', '-h', '--host', '-p', '--prompt', '-r', '--role', '-t', '--type', '-U', '--other-user', '-T', '--command-timeout']],
   ['doas', ['-u', '-C']],
   // --eof and --max-lines take their optional value only after =.
   ['xargs', ['-I', '-d', '--delimiter', '-E', '-a', '--arg-file', '-L', '-n', '--max-args', '-P', '--max-procs', '-s', '--max-chars', '--process-slot-var', '-J', '-R', '-S']],
