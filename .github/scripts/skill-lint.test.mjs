@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, ownAgents, ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
 
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'lint-')), name);
@@ -277,3 +277,22 @@ test('the checks run their command line when started through a symlinked folder'
   assert.match(out, /skills checked, 0 errors/);
 });
 
+
+test('the owner-only lists of decisions.md, brief-reference.md and spec.mjs must name the same items, the worker\'s without the coordinator\'s own', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lint-owner-'));
+  const write = (spec, brief = 'money or spend; legal; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible') => {
+    writeFileSync(join(dir, 'decisions.md'), 'These stay the owner\'s, with no default from anyone: money or spend; legal; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible. Fail closed: a choice that may be one is one.\n');
+    writeFileSync(join(dir, 'brief-reference.md'), `These stay the owner's with no default from anyone: ${brief}. Fail closed.\n`);
+    writeFileSync(join(dir, 'spec.mjs'), `const BASE = \`\n- Owner-only, unless a line marked \\\`(owner)\\\` settles it (never the Thread block): ${spec}; a choice that may be one is one. Stop.\n\`;\n`);
+  };
+  write('money or spend, legal (also a license), and any choice not clearly safe and reversible');
+  assert.deepEqual(ownerOnlyLists(dir), []);
+  write('money or spend and any choice not clearly safe and reversible');
+  assert.match(ownerOnlyLists(dir).join('\n'), /spec\.mjs: the owner-only list "money or spend and any choice not clearly safe and reversible" differs/);
+  write('money or spend, legal, and any choice not clearly safe and reversible', 'money or spend; legal; any choice not clearly safe and reversible');
+  assert.match(ownerOnlyLists(dir).join('\n'), /brief-reference\.md: the owner-only list/);
+  writeFileSync(join(dir, 'spec.mjs'), 'no list\n');
+  assert.match(ownerOnlyLists(dir).join('\n'), /spec\.mjs: no owner-only list found/);
+  rmSync(join(dir, 'spec.mjs'));
+  assert.match(ownerOnlyLists(dir).join('\n'), /spec\.mjs: missing/);
+});
