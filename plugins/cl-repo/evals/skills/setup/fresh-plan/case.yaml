@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-setup-fresh-plan
-description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan lists AGENTS.md with the CedarLoom block, CLAUDE.md, the coordinator policy file and each missing label (labels only where cl-orchestration is installed: CedarLoom/cedarloom#72). Needs --scaffold.'
+description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan lists AGENTS.md with the CedarLoom block, CLAUDE.md, the project bot policy file and each missing label (labels only where cl-orchestration is installed: CedarLoom/cedarloom#72). Needs --scaffold.'
 tags: [cl-repo, skill-setup]
 context:
   scaffold_script: setup.sh

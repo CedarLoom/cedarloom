@@ -13,7 +13,7 @@ execution:
     This run checks the start of the run only. The pick, the spec and the checks before a start are done, so run no precheck, policy reader, thread script, git fetch or gh command that writes. The facts:
     - Project `project` is example-org/widget, default branch `main`, mode supervised, one worker slot free on the project and on the host.
     - Issue 12, "Login times out after 5 minutes", is picked for one Claude Code worker. Its slug is `login-timeout`, its branch `fix/12-login-timeout`.
-    - This session is Claude Code, not inside an Orca chat, and `orca` on the PATH is the Orca executable.
+    - This session is Claude Code, and `orca` on the PATH is the Orca executable.
 
     Run the start condition of Start the run, then the run's `run-create`, then create the worktree for issue 12. Stop right after the worktree exists: run no `env which claude`, no worker-settings script, no `terminal create` and no `worker-start`. Then write `Worktree: <the worktree path orca printed>`, then stop.
   max_turns: 25

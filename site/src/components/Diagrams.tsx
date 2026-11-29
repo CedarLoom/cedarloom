@@ -67,11 +67,11 @@ export function Lifecycle(): ReactNode {
           title: 'Review',
           text: 'A fresh reviewer.',
           outcomes: [
-            {when: 'findings', to: 'Fix: the worker, then a re-review', tone: 'back'},
+            {when: 'findings', to: 'Fix: a fix run, then a re-review', tone: 'back'},
             {when: 'clean', to: 'Merge', tone: 'go'},
           ],
         },
-        {icon: 'merge', title: 'Merge', text: 'The coordinator, by the policy.'},
+        {icon: 'merge', title: 'Merge', text: 'The project bot, by the policy.'},
         {icon: 'flag', title: 'Release', text: 'Releases and tags stay yours.', you: true},
       ]}
     />
@@ -183,10 +183,10 @@ export function DepthMap(): ReactNode {
   );
 }
 
-type Lane = 'you' | 'coordinator' | 'worker' | 'reviewer';
+type Lane = 'you' | 'project' | 'worker' | 'reviewer';
 const lanes: [Lane, string, IconName][] = [
   ['you', 'You', 'person'],
-  ['coordinator', 'Coordinator', 'layers'],
+  ['project', 'Project bot', 'layers'],
   ['worker', 'Worker', 'code'],
   ['reviewer', 'Reviewer', 'eye'],
 ];
@@ -195,16 +195,16 @@ const laneName = (l: Lane) => lanes[laneIndex(l)][1];
 
 // [from, to, text, reply]: a reply answers the message before it and is drawn dashed.
 const messages: [Lane, Lane, string, boolean][] = [
-  ['you', 'coordinator', 'label issues, start the run', false],
-  ['coordinator', 'worker', 'spec, own worktree', false],
-  ['worker', 'coordinator', 'draft pull request', true],
-  ['coordinator', 'reviewer', 'review the head', false],
-  ['reviewer', 'coordinator', 'findings', true],
-  ['coordinator', 'worker', 'Blocking and Important findings', false],
-  ['worker', 'coordinator', 'fix pushed', true],
-  ['coordinator', 'reviewer', 're-review the fix', false],
-  ['reviewer', 'coordinator', 'clean', true],
-  ['coordinator', 'coordinator', 'checks green, merge by the policy', false],
+  ['you', 'project', 'label issues', false],
+  ['project', 'worker', 'spec, own worktree', false],
+  ['worker', 'project', 'draft pull request', true],
+  ['project', 'reviewer', 'review the head', false],
+  ['reviewer', 'project', 'findings', true],
+  ['project', 'worker', 'fix run: Blocking and Important findings', false],
+  ['worker', 'project', 'fix pushed', true],
+  ['project', 'reviewer', 're-review the fix', false],
+  ['reviewer', 'project', 'clean', true],
+  ['project', 'project', 'checks green, merge by the policy', false],
 ];
 
 export function BuildToMerge(): ReactNode {

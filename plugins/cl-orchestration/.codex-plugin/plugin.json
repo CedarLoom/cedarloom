@@ -1,7 +1,7 @@
 {
   "name": "cl-orchestration",
   "version": "0.1.0",
-  "description": "Preview for Codex: the skill text. The coordinator runs only in Claude Code and starts workers through Orca.",
+  "description": "Preview for Codex: the skill text. The project bots run only in Claude Code and start workers through Orca.",
   "author": {
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"

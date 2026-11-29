@@ -1,6 +1,6 @@
 # Bots
 
-The Orca bots that run a repository's coordinator work, and the steps the setup skill of cl-repo takes for them. The repository's `docs/agents/bots.md` is this file up to its Setup section, with `<repo>` and `<owner/repo>` filled. Each other `<...>` path stays a placeholder there and is filled, as an absolute path, only in the bot homes:
+The Orca bots that work a repository's labeled issues, and the steps the setup skill of cl-repo takes for them. The repository's `docs/agents/bots.md` is this file up to its Setup section, with `<repo>` and `<owner/repo>` filled. Each other `<...>` path stays a placeholder there and is filled, as an absolute path, only in the bot homes:
 - `ORCA`: the Orca executable; `<skill folder>`: the `coordinate` skill folder of the installed cl-orchestration plugin; `<maintain folder>`: the `maintain` skill folder of the installed cl-repo plugin.
 - `<repo>`: the repository's name; `<owner/repo>`: what `git remote get-url origin` names.
 - `<home>`: a bot's home, the folder Orca made for it; `<project home>`: the project bot's; `<clone>`: `<project home>/<repo>`, the project bot's checkout.

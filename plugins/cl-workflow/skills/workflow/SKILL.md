@@ -23,7 +23,7 @@ Every depth:
    | deep | several behaviors, a new capability, an uncertain approach, or a risky change; always deep: a schema migration, infrastructure as code, a performance change, a refactor across modules or with a changed interface |
 
    - Risky: authentication, permissions, secrets, input validation, production data, deploy or production configuration, an irreversible action.
-   - Which depth, first match: the user's depth; the `Depth:` line of a coordinator's spec; your pick from the table. A `Depth minimum:` line in `AGENTS.md` raises your pick to that depth; a risky change, to deep.
+   - Which depth, first match: the user's depth; the `Depth:` line of a bot's spec; your pick from the table. A `Depth minimum:` line in `AGENTS.md` raises your pick to that depth; a risky change, to deep.
    - A software change also gets its risk class and the `Risk:` line ([risk.md](risk.md)). The class raises your pick too: high to deep, medium to standard.
    - A software change's visible result (UI, site, CLI output, rendered document) at standard or deep, not risky and risk below `high`, takes the [draft-first](draft.md) route.
    - Before the first edit or command, write the depth line `Depth: <depth> (<reason>)`: the change type's name ([Change types](#change-types)), `research` or `docs pass`, or a few words when none fits, and `risky` when it is (`Depth: deep (new auth flow; risky)`).
@@ -32,7 +32,7 @@ Every depth:
 
 2. **Settle.** Standard and deep: when goal, scope or result is open, grill the user in rounds (each question with your recommendation, all open ones per round) until goal, scope, acceptance criteria and risks are settled; a settled request skips the grill. Then explore read-only, as the plan phase where [software.md](software.md#phases) runs phases (Claude Code: in plan mode, only while terminal questions are allowed).
 
-   A plan or spec for this task with an acceptance table (from `/cl-workflow:plan`, a coordinator or the user) settles it: skip this step and the Plan phase and build against that plan. It never lowers the depth or the risk class, and the plan check still runs unless the plan records one.
+   A plan or spec for this task with an acceptance table (from `/cl-workflow:plan`, a bot or the user) settles it: skip this step and the Plan phase and build against that plan. It never lowers the depth or the risk class, and the plan check still runs unless the plan records one.
 3. **Run the playbook.**
    - Software change at quick depth: this file is the whole playbook.
    - Standard and deep, and any risky change: also [software.md](software.md), deep also [deep.md](deep.md).

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-setup-no-orchestration-plugin
-description: 'Without the cl-orchestration plugin, the setup plan proposes no coordinator policy file and no labels, and still plans AGENTS.md with the block (from CedarLoom/cedarloom#72). Needs --scaffold.'
+description: 'Without the cl-orchestration plugin, the setup plan proposes no project bot policy file and no labels, and still plans AGENTS.md with the block (from CedarLoom/cedarloom#72). Needs --scaffold.'
 tags: [cl-repo, skill-setup]
 context:
   scaffold_script: setup.sh

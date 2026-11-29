@@ -1,6 +1,6 @@
 # Reviewing a pull request
 
-The coordinator's steps for a worker's pull request, in this order: [scratch-clone.md](scratch-clone.md) for the clone they read, this file up to the last round of review, and [merge.md](merge.md) from Ready to the merge log. Policy fields are the reader's output ([policy.md](policy.md)).
+The project bot's steps for a worker's pull request, in this order: [scratch-clone.md](scratch-clone.md) for the clone they read, this file up to the last round of review, and [merge.md](merge.md) from Ready to the merge log. Policy fields are the reader's output ([policy.md](policy.md)).
 
 - [Scratch clone](scratch-clone.md)
 - [Names](#names)
@@ -27,7 +27,7 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
   - Any exit but 0 is no verdict: the step stops, and the report names the line the script printed.
   - A head with several merge bases with the default branch gets none: its file list would hide what a merge of it takes back, so the pull request is the owner's to judge ([Owner-only](merge.md#owner-only)).
 
-A project bot takes these steps with these changes ([bot-project.md](bot-project.md)):
+The project bot takes these steps with these changes ([bot-project.md](bot-project.md)):
 
 - The run folder is the bot run's `.cedarloom/runs/<run id>/`, the clones lie in `<bot home>/clones/`, and what the steps record goes into the state file `<bot home>/state/pr-<n>.json`.
 - The reviewer, re-reviewer and verifier are reviewer bot runs ([bot-reviewer.md](bot-reviewer.md)), and a follow-up is a builder bot run that fixes ([bot-builder.md](bot-builder.md)), each started by the project bot with its brief in the prompt.

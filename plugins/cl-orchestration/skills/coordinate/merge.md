@@ -1,6 +1,6 @@
 # Merging a pull request
 
-The coordinator's steps for a worker's pull request once its review is done, after [review.md](review.md): mark it ready, leave it for the owner or merge it, and log the merge. The names, and a project bot's changes to these steps, are those of [review.md](review.md#names); every git command of this file runs in the [scratch clone](scratch-clone.md).
+The project bot's steps for a worker's pull request once its review is done, after [review.md](review.md): mark it ready, leave it for the owner or merge it, and log the merge. The names, and the project bot's changes to these steps, are those of [review.md](review.md#names); every git command of this file runs in the [scratch clone](scratch-clone.md).
 
 - [Ready](#ready)
 - [Owner-only](#owner-only)

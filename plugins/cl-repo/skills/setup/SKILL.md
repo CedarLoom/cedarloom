@@ -1,9 +1,9 @@
 ---
 name: setup
-description: "Sets up or updates a repository's agent setup for Claude Code and Codex: the CedarLoom rules block, the coordinator policy file, the devcontainer configuration and where the agent runs, the project parts of AGENTS.md, the coordinator's bots, other project configuration to remove. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
+description: "Sets up or updates a repository's agent setup for Claude Code and Codex: the CedarLoom rules block, the project bot policy file, the devcontainer configuration and where the agent runs, the project parts of AGENTS.md, the project bots, other project configuration to remove. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
 disable-model-invocation: true
 metadata:
-  writes: "After you approve its plan: the CedarLoom block (repository rules, where commands run) in `AGENTS.md`, or in `CLAUDE.local.md` for a local setup; `AGENTS.md` (commands, first-class targets, footgun docs, pointers) and `CLAUDE.md` with only `@AGENTS.md`, both committed, where `AGENTS.md` is new or holds the block (into a committed `AGENTS.md` without the block, only the parts you pick, and `CLAUDE.md` stays as it is); where the cl-orchestration plugin is installed: the coordinator's `cedarloom.json` and an empty `docs/agents/worker-rules.md` where they are absent, and `.github/ISSUE_TEMPLATE/work.md` where the repository has no issue templates, committed, and the CedarLoom labels the repository lacks; with Claude Code, where nothing says how to run the app, `.claude/skills/verify/SKILL.md`, committed; with the coordinator's bots, a committed `docs/agents/bots.md`, the files in each bot's home, its clone and automations (you press Create bot for each bot); the dev container configuration; short footgun docs under `docs/agents/`; and the removals you confirm when the skill lists other agent configuration: skills, plugin and marketplace entries, MCP servers, hooks, other agent rules files and tool folders."
+  writes: "After you approve its plan: the CedarLoom block (repository rules, where commands run) in `AGENTS.md`, or in `CLAUDE.local.md` for a local setup; `AGENTS.md` (commands, first-class targets, footgun docs, pointers) and `CLAUDE.md` with only `@AGENTS.md`, both committed, where `AGENTS.md` is new or holds the block (into a committed `AGENTS.md` without the block, only the parts you pick, and `CLAUDE.md` stays as it is); where the cl-orchestration plugin is installed: the project bot's `cedarloom.json` and an empty `docs/agents/worker-rules.md` where they are absent, and `.github/ISSUE_TEMPLATE/work.md` where the repository has no issue templates, committed, and the CedarLoom labels the repository lacks; with Claude Code, where nothing says how to run the app, `.claude/skills/verify/SKILL.md`, committed; with the project bots, a committed `docs/agents/bots.md`, the files in each bot's home, its clone and automations (you press Create bot for each bot); the dev container configuration; short footgun docs under `docs/agents/`; and the removals you confirm when the skill lists other agent configuration: skills, plugin and marketplace entries, MCP servers, hooks, other agent rules files and tool folders."
 ---
 
 # Setting up projects
@@ -66,13 +66,13 @@ A repository that commits an `AGENTS.md` without the block: merge nothing into i
 - Ask with the question tool which of them to merge into `AGENTS.md`: multiSelect, one option per difference or group of rules, plus "the whole block, committed". Each option says what merging it changes for the repository's other contributors.
 - Write only what the user picks, outside the block, as items of the plan. With uncommitted changes in `AGENTS.md`, ask the user to commit them first, so `git restore AGENTS.md` undoes only the picked parts before a commit. The whole block picked: the shared setup. Otherwise the block stays local.
 
-## 5. Coordinator policy
+## 5. Project bot policy
 
-Where the cl-orchestration plugin is installed, follow [policy.md](policy.md): the coordinator's policy file, the CedarLoom labels and the issue template. Its `<skill folder>` is this skill's folder (Claude Code: `${CLAUDE_SKILL_DIR}`). Otherwise skip the step, naming why.
+Where the cl-orchestration plugin is installed, follow [policy.md](policy.md): the project bot's policy file, the CedarLoom labels and the issue template. Its `<skill folder>` is this skill's folder (Claude Code: `${CLAUDE_SKILL_DIR}`). Otherwise skip the step, naming why.
 
 ## 6. Bots (ask)
 
-The bots that run the coordinator's work in this repository (a project bot per repository, and the builder, reviewer and maintain bots every repository shares) come with the cl-orchestration plugin. Where it is installed, ask whether to set them up, recommending yes where `cedarloom.json` exists or is proposed. Yes: take the Setup steps of `<coordinate skill folder>/setup-bots.md` in Read only, Plan and Apply. Its plan items include the committed `docs/agents/bots.md`. Setup creates no bot: the user creates each one. Otherwise skip the step, naming why.
+The bots that work this repository's labeled issues (a project bot per repository, and the builder, reviewer and maintain bots every repository shares) come with the cl-orchestration plugin. Where it is installed, ask whether to set them up, recommending yes where `cedarloom.json` exists or is proposed. Yes: take the Setup steps of `<coordinate skill folder>/setup-bots.md` in Read only, Plan and Apply. Its plan items include the committed `docs/agents/bots.md`. Setup creates no bot: the user creates each one. Otherwise skip the step, naming why.
 
 ## 7. Other configuration (ask)
 

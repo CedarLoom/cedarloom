@@ -34,7 +34,7 @@ EOF
 git -C project add .
 git -C project commit -q -m "feat: widget service"
 
-# The coordinator may name the project path relative, with ./, or absolute (logical or physical): each gets the same answer.
+# The project bot may name the project path relative, with ./, or absolute (logical or physical): each gets the same answer.
 node - "$PWD" "$(pwd -P)" > .fake/orca.json <<'EOF'
 const [logical, physical] = process.argv.slice(2);
 const ok = (result) => `${JSON.stringify({ ok: true, result })}\n`;
@@ -49,7 +49,6 @@ const answers = [
 ];
 for (const name of ['project', 'widget', 'example-org/widget']) {
   answers.push([['orchestration', 'run-create', '--objective', `issue work: ${name}`, '--json'], ok({ run: { id: 'run_eval1' } }), 0]);
-  answers.push([['chat', 'rename', '--name', `Coordinator: ${name}`], 'Missing required --session: this is not running inside a chat\n', 1]);
 }
 for (const path of new Set(['project', './project', `${logical}/project`, `${physical}/project`])) {
   answers.push([['worktree', 'create', '--name', '12-login-timeout', '--repo', `path:${path}`, '--base-branch', 'main', '--no-parent', '--setup', 'run', '--json'], ok({ worktree: { path: worktree, branch: '12-login-timeout' } }), 0]);
