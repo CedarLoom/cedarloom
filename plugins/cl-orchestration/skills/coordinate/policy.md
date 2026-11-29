@@ -16,12 +16,12 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `workersPerProject` | workers at once in one project | 1 |
 | `hostWorkerLimit` | workers at once on this machine, all projects | 2 |
 | `stallMinutes` | time with no commit, PR or message before a worker counts as stalled | 20 |
-| `merge.allowed`, `merge.requiredChecks` | the coordinator may merge a reviewed PR when every listed check is green | no merge: leave the PR for the owner |
-| `merge.autoMergeMax` | the highest risk class the coordinator merges ([Risk class](decisions.md#risk-class)), `low` or `medium`; high is always the owner's | `medium` |
+| `merge.allowed`, `merge.requiredChecks` | the project bot may merge a reviewed PR when every listed check is green | no merge: leave the PR for the owner |
+| `merge.autoMergeMax` | the highest risk class the project bot merges ([Risk class](decisions.md#risk-class)), `low` or `medium`; high is always the owner's | `medium` |
 | `merge.mode` | `strict` or `disjoint`: whether the head that merges must contain the default branch's tip ([merge.md](merge.md#merge)); in `disjoint`, a `trial` verdict at Merge step 3 reads [trial-merge.md](trial-merge.md) | `strict` |
 | `merge.additivePaths` | paths the PR and the default branch may both have changed in `disjoint` mode | none |
 | `merge.ownerOnlyPaths`, `merge.ownerOnlyNames` | the paths and names the reader prints: a PR that touches one is left for the owner, and so does a file named like a container file or a lefthook config ([Owner-only](merge.md#owner-only)). A policy adds paths only: names are built-in | the built-in ones |
-| `closeIssue` | a worker's PR carries `Closes #<number>`, so GitHub closes its issue at any merge of it, the owner's too; the coordinator closes one left open after its PR merged or after a verified no-change finding | no close |
+| `closeIssue` | a worker's PR carries `Closes #<number>`, so GitHub closes its issue at any merge of it, the owner's too; the project bot closes one left open after its PR merged or after a verified no-change finding | no close |
 | `deleteMergedBranch` | the owner allows deleting a branch whose PR is merged | no deletion |
 | `issuesPerWorker` | pickable issues of the project that one worker takes as its batch | 1 |
 | `mode` | `supervised` or `automatic` ([modes](modes.md#modes)). Nothing raises it. | `supervised` |

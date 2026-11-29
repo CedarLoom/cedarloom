@@ -13,7 +13,7 @@ const START = 'cl:ready-for-agent';
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
 const LABELS = [
   ['cl:plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'],
-  [START, 'The coordinator may start the issue.'],
+  [START, 'The project bot may start the issue.'],
   ['cl:needs-human', 'A question or approval waits for the owner.'],
   ['cl:in-progress', 'A worker holds the issue, so it never starts twice.'],
   ['cl:deferred', 'The owner parked it: it does not start and the question queue skips it.'],

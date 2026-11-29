@@ -16,5 +16,5 @@ The depth says how hard you work; the risk class says who approves. Write the cl
 
 - **Floors.** High sets the depth to deep and adds the security review before pushing; medium sets it to at least standard.
 - **Raise, never lower.** You may raise a class someone gave (the user, a spec's `Risk:` line); you never lower one, nor go below the class the `riskyPaths` facts give.
-- **Grows.** When the work turns out riskier than the class you wrote, write a new `Risk:` line, and the depth it floors, before the next edit. Under a coordinator's spec whose `Risk:` line is lower: stop and report as the spec's Needs replan says.
+- **Grows.** When the work turns out riskier than the class you wrote, write a new `Risk:` line, and the depth it floors, before the next edit. Under a bot's spec whose `Risk:` line is lower: stop and report as the spec's Needs replan says.
 - **Pull request.** The Risk section opens with the `Risk:` line, its facts and the depth line.

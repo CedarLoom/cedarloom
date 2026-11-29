@@ -15,7 +15,7 @@
     ".github/ISSUE_TEMPLATE/*.md"
   ],
   "budget": {
-    "total": 115000,
+    "total": 95000,
     "alwaysLoaded": 1200,
     "files": {
       "plugins/cl-repo/rules/project.md": 1400

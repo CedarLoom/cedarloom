@@ -13,14 +13,14 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
 [![Release](https://img.shields.io/github/v/release/CedarLoom/cedarloom?sort=semver)](https://github.com/CedarLoom/cedarloom/releases/latest)
 
-CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review of each task to its risk, sets up and maintains your repositories for agents, and runs issue work across several projects from one coordinator session. It installs as plugins from a marketplace; there is no app or package to run.
+CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review of each task to its risk, sets up and maintains your repositories for agents, and has a project bot per repository work its labeled issues. It installs as plugins from a marketplace; there is no app or package to run.
 
 ## Requirements
 
 - [Claude Code](https://code.claude.com/docs/en/setup) 2.1.330 or later, the minimum for every CedarLoom feature.
 - [Node.js](https://nodejs.org/) on the PATH: the plugins' hooks run `node`. CI runs the plugin tests on Node.js 22.
 - Git and the [GitHub CLI](https://cli.github.com/) (`gh`), for setting up repositories and coordinating issue work.
-- For `cl-orchestration`: [Orca](https://github.com/stablyai/orca) 1.4.259 or later ([release](https://github.com/stablyai/orca/releases/tag/v1.4.259)), which runs each worker in a terminal of its own. The coordinator starts workers only through Orca and reads its `orchestration` guide with `orca skills get orchestration`.
+- For `cl-orchestration`: [Orca](https://github.com/stablyai/orca) 1.4.259 or later ([release](https://github.com/stablyai/orca/releases/tag/v1.4.259)), which runs the project bots and their workers. The project bot starts workers only through Orca and reads its `orchestration` guide with `orca skills get orchestration`.
 - An isolated environment for unattended CedarLoom work: run it on a dedicated machine or VM you can restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with tokens scoped to the repositories and rights the work needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
 
 ## Install
@@ -43,7 +43,7 @@ claude plugin install cedarloom@cedarloom
 
 To install one plugin instead of the bundle, name it: `/plugin install cl-workflow@cedarloom`. `cl-orchestration` installs `cl-workflow` with it.
 
-Codex reads the same marketplace. There `cl-orchestration` gives the skill text only: its coordinator starts workers in Claude Code. Codex installs no dependencies, so add each plugin you want, `cl-workflow` before `cl-orchestration`:
+Codex reads the same marketplace. There `cl-orchestration` gives the skill text only: its bots run in Claude Code. Codex installs no dependencies, so add each plugin you want, `cl-workflow` before `cl-orchestration`:
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -59,9 +59,9 @@ The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
 | Plugin | Gives you | Commands you type |
 |---|---|---|
 | `cedarloom` | The bundle: installs the three plugins below together. | none of its own |
-| `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks that keep terminal questions and plan mode off while you are away, a role guard that refuses merges, releases and pushes to the default branch outside the coordinator's session. | `/cl-workflow:dev <task>` and `/cl-workflow:research <task>` run a task as a software change or as research, without the kind guess; `/cl-workflow:lite <task>` runs a one-sentence change with its checks but no plan, subagents or review; `/cl-workflow:full <task>` runs a deep software change with its review rounds held by a workflow script. `/cl-workflow:plan <task>` settles one task and writes the plan. `/cl-workflow:away` works alone until `off` or for a span; `/cl-workflow:away off` comes back, asks you up to 5 open questions and records each answer. The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. |
-| `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the coordinator's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. | `/cl-repo:setup`, `/cl-repo:maintain`, `/cl-repo:audit`, `/cl-repo:improve`, `/cl-repo:debloat` |
-| `cl-orchestration` | A coordinator that works labeled issues of several projects in parallel with worker jobs, has a fresh reviewer check each pull request, merges only where the repository's written policy allows. | `/cl-orchestration:coordinate` with the project paths |
+| `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks that keep terminal questions and plan mode off while you are away, a role guard that refuses merges, releases and pushes to the default branch outside a person's session that may merge and release. | `/cl-workflow:dev <task>` and `/cl-workflow:research <task>` run a task as a software change or as research, without the kind guess; `/cl-workflow:lite <task>` runs a one-sentence change with its checks but no plan, subagents or review; `/cl-workflow:full <task>` runs a deep software change with its review rounds held by a workflow script. `/cl-workflow:plan <task>` settles one task and writes the plan. `/cl-workflow:away` works alone until `off` or for a span; `/cl-workflow:away off` comes back, asks you up to 5 open questions and records each answer. The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. |
+| `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. | `/cl-repo:setup`, `/cl-repo:maintain`, `/cl-repo:audit`, `/cl-repo:improve`, `/cl-repo:debloat` |
+| `cl-orchestration` | Per repository a project bot that works its labeled issues with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. `coordinate` sets up the bots, shows their state and nudges them. | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` |
 
 The role guard is a hook, not a boundary: a command written to get around it can pass, so rulesets on the default branch and a token without those rights stay the binding layer ([The plugins](docs/plugins.md#role-guard)).
 
@@ -78,14 +78,15 @@ For other agents, follow its own README.
 
 ## Typical flow
 
-1. [Install](#install) the `cedarloom` bundle; `cl-workflow` plus `cl-repo` is enough without the coordinator.
-2. Once per repository, run `claude` there and then `/cl-repo:setup`. Where the cl-orchestration plugin is installed, it also writes the coordinator's policy, `cedarloom.json` at the repository root, whose `startLabel` names the label that lets the coordinator start an issue ([policy](plugins/cl-orchestration/skills/coordinate/policy.md)). The coordinator starts nothing until that file is on the default branch.
-3. Per task, without the coordinator:
+1. [Install](#install) the `cedarloom` bundle; `cl-workflow` plus `cl-repo` is enough without the project bots.
+2. Once per repository, run `claude` there and then `/cl-repo:setup`. Where the cl-orchestration plugin is installed, it also writes the project bot's policy, `cedarloom.json` at the repository root, whose `startLabel` names the label that lets the project bot start an issue ([policy](plugins/cl-orchestration/skills/coordinate/policy.md)), and offers to set up the bots in [Orca](plugins/cl-orchestration/skills/coordinate/setup-bots.md); `/cl-orchestration:coordinate . setup` sets them up later. The project bot starts nothing until the policy is on the default branch.
+3. Per task, without the project bots:
    - Describe the task: the workflow picks the kind and the depth. Start a bigger one with `/cl-workflow:plan <task>`, and run `/cl-workflow:away` when you leave the terminal, so the agent works alone and asks nothing.
-4. Per issue, with the coordinator (needs `cl-orchestration`):
-   - Label the issues with the `startLabel` (`cl:ready-for-agent` by default).
-   - In a terminal (an Orca terminal for Orca workers), run `CEDARLOOM_ROLE=coordinator claude` in the default permission mode, then `/cl-orchestration:coordinate <project paths>`. It starts a worker per issue through [Orca](plugins/cl-orchestration/skills/coordinate/orca.md) and a fresh reviewer per pull request. Releases and tags stay yours.
+4. Per issue, with the project bots (needs `cl-orchestration`):
+   - Label the issues with the `startLabel` (`cl:ready-for-agent` by default). The project bot picks them on its sweep, starts a builder run or a fresh worker per issue and a fresh reviewer per pull request.
+   - `/cl-orchestration:coordinate .` shows where things stand; `/cl-orchestration:coordinate . pick` runs the pick sweep now.
    - Its questions go to the project's repository as issues when it has issues on, else to a local queue; `/cl-workflow:away off` asks them. Where they go, the labels and why a private repository is recommended: [owner questions](docs/plugins.md#owner-questions).
+   - Releases, tags and merges the policy does not allow stay yours. Run them in a session started with `CEDARLOOM_ROLE=coordinator claude`, the role of a person's session that may merge and release; the [role guard](docs/plugins.md#role-guard) refuses them in every other session and subagent.
 
 ## Update
 

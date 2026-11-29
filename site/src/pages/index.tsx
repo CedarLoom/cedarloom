@@ -21,13 +21,13 @@ const plugins: PluginCard[] = [
   {
     name: 'cl-repo',
     icon: 'folder',
-    text: "Sets up and maintains a repository for agents: agent instructions, the dev container, the coordinator's policy, maintenance passes and audits. Each change is a plan item you approve first.",
+    text: "Sets up and maintains a repository for agents: agent instructions, the dev container, the project bot's policy, maintenance passes and audits. Each change is a plan item you approve first.",
     commands: ['/cl-repo:setup', '/cl-repo:maintain', '/cl-repo:audit'],
   },
   {
     name: 'cl-orchestration',
     icon: 'layers',
-    text: "Works labeled issues of several projects in parallel from one coordinator session: a worker per issue, a fresh reviewer per pull request, and a merge only where the repository's written policy allows.",
+    text: "Works a repository's labeled issues through its project bot: a builder run per issue, a fresh reviewer per pull request, and a merge only where the repository's written policy allows.",
     commands: ['/cl-orchestration:coordinate'],
   },
 ];
@@ -37,7 +37,7 @@ const install = `/plugin marketplace add CedarLoom/cedarloom#stable
 
 export default function Home(): ReactNode {
   return (
-    <Layout description="CedarLoom gives Claude Code a workflow sized to the risk of each task, sets up repositories for agents and runs issue work from one coordinator.">
+    <Layout description="CedarLoom gives Claude Code a workflow sized to the risk of each task, sets up repositories for agents and has a project bot per repository work its issues.">
       <header className={styles.hero}>
         <div className="container">
           <Heading as="h1" className={styles.title}>
@@ -49,8 +49,8 @@ export default function Home(): ReactNode {
           </Heading>
           <p className={styles.lead}>
             CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review of each task to its risk,
-            sets up and maintains your repositories for agents, and runs issue work across several projects from one
-            coordinator session.
+            sets up and maintains your repositories for agents, and has a project bot per repository work its labeled
+            issues.
           </p>
           <div className={styles.actions}>
             <Link className="button button--primary button--lg" to="#install">
@@ -98,7 +98,7 @@ export default function Home(): ReactNode {
           <CodeBlock language="text">{install}</CodeBlock>
           <p>
             Then run <code>/reload-plugins</code> and type <code>/cl-workflow:</code> to see the commands. You need
-            Claude Code 2.1.330 or later, Node.js on the PATH, Git and the GitHub CLI; the coordinator also needs Orca.
+            Claude Code 2.1.330 or later, Node.js on the PATH, Git and the GitHub CLI; the project bots also need Orca.
             <Link to="/reference#install">Get started</Link> covers Codex, single plugins and updates.
           </p>
         </section>
@@ -106,11 +106,11 @@ export default function Home(): ReactNode {
           <Heading as="h2">Then</Heading>
           <ol className={styles.steps}>
             <li>
-              Once per repository, run <code>/cl-repo:setup</code>.
+              Once per repository, run <code>/cl-repo:setup</code> and set up the project bots it offers in Orca.
             </li>
             <li>Per task, describe it. The workflow picks the depth and the checks.</li>
             <li>
-              Per issue, add the start label (<code>cl:ready-for-agent</code> by default) and start the coordinator. It runs the{' '}
+              Per issue, add the start label (<code>cl:ready-for-agent</code> by default) and the project bot picks it. It runs the{' '}
               <Link to="/lifecycle">lifecycle</Link> up to the merge; releases stay yours.
             </li>
           </ol>
@@ -118,7 +118,7 @@ export default function Home(): ReactNode {
         <section className={styles.section}>
           <Heading as="h2">How an issue moves</Heading>
           <p>
-            With <code>cl-orchestration</code>, the coordinator takes a labeled issue from card to merge. You choose the
+            With <code>cl-orchestration</code>, the project bot takes a labeled issue from card to merge. You choose the
             work and release.
           </p>
           <Lifecycle />

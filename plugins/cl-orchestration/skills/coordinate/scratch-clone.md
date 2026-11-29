@@ -1,6 +1,6 @@
 # Scratch clone
 
-Where and how the coordinator clones a worker's pull request, and the limits on every read there. The names are those of [review.md](review.md#names).
+Where and how the project bot clones a worker's pull request, and the limits on every read there. The names are those of [review.md](review.md#names).
 
 The project's checkout shares its git directory with the workers: a branch, a ref, a grafts file or a setting that a worker writes there makes git show other commits than the remote holds. So no git command of [review.md](review.md), [merge.md](merge.md) or [trial-merge.md](trial-merge.md) runs there. Once `<head>` is read, before any other step, clone the pull request's repository, without a checkout, into a new folder under `clones/` of the run folder ([run-files.md](run-files.md#run-files)). `<scratch path>` is that folder's absolute path:
 

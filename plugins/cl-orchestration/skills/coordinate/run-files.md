@@ -2,7 +2,7 @@
 
 ## Run files
 
-Filled specs, prompts, approvals, collected follow-ups and scratch clones go in `.cedarloom/runs/<run id>/` of the coordinator's working directory, the run folder. Where a command takes it, such as a settings file's path, write it as an absolute path. Confirm it is ignored (`git check-ignore -q .cedarloom/runs`) before the first write; when it is not, add it to `.git/info/exclude`. A working directory outside git has neither: say so in the report and go on. Delete the folder when the run closes, but for what [Clean up](orca-clean-up.md) keeps there, and list in the report any file that could not be deleted. The merge log and the config listings of the Reconciliation lie in the state folder, not in this one.
+Filled specs, prompts, approvals, collected follow-ups and scratch clones go in `.cedarloom/runs/<run id>/` of the project bot's working directory, the run folder. Where a command takes it, such as a settings file's path, write it as an absolute path. Confirm it is ignored (`git check-ignore -q .cedarloom/runs`) before the first write; when it is not, add it to `.git/info/exclude`. A working directory outside git has neither: say so in the report and go on. Delete the folder when the run closes, but for what [Clean up](orca-clean-up.md) keeps there, and list in the report any file that could not be deleted. The merge log and the config listings of the Reconciliation lie in the state folder, not in this one.
 
 ## Clean up
 

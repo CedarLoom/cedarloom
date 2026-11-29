@@ -1,6 +1,6 @@
 # Commit and push
 
-How the coordinator commits, checks and pushes a worker's change and opens its draft pull request: `commit-push.mjs`, its steps 1 to 5, and what applies to a supervised Claude Code worker on Orca.
+How the project bot commits, checks and pushes a worker's change and opens its draft pull request: `commit-push.mjs`, its steps 1 to 5, and what applies to a supervised Claude Code worker on Orca.
 
 The worker can write the shared `.git` (refs, replace objects, grafts, hooks, config) and its worktree's folder there, so run no git command of your own in its worktree `<W>`: `node <skill folder>/commit-push.mjs` runs each one. It first checks the folder that `<W>/.git` names and the git config, then runs git without hooks, monitor or `ext::` remote and takes commits from origin, never from local refs; the project's hooks do not run here, and its CI checks the change. The commit is signed where the owner's git configuration signs.
 

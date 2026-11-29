@@ -25,21 +25,21 @@ With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and
 
 ## Owner questions
 
-The coordinator of `/cl-orchestration:coordinate` files an owner question, in the approval layout, as an issue labeled `cl:needs-human` in the project's repository when it has issues on, else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the coordinator's folder, kept out of git. Use a private repository: on a public one the question is public, and the coordinator warns when the run starts and in its report.
+A repository's project bot files an owner question, in the approval layout, as an issue labeled `cl:needs-human` in the repository when it has issues on, else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git. Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
 
 | Label | Meaning |
 | --- | --- |
 | `cl:plan` | CedarLoom may read and plan the issue and ask on it; no work starts |
-| `cl:ready-for-agent` | the coordinator may start the issue (default `startLabel`); an answered question gets it, an approval never does ([approvals](../plugins/cl-orchestration/skills/coordinate/approvals.md)) |
+| `cl:ready-for-agent` | the project bot may start the issue (default `startLabel`); an answered question gets it, an approval never does ([approvals](../plugins/cl-orchestration/skills/coordinate/approvals.md)) |
 | `cl:needs-human` | a question or approval waits for the owner |
 | `cl:in-progress` | a worker holds the issue, so it never starts twice; after a worker ended without a pull request (a host restart) it stays until you remove it: `gh issue edit <number> -R <owner/repo> --remove-label cl:in-progress` |
 | `cl:deferred` | parked by the owner: it does not start and the question queue skips it |
-| `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; in a private repository the coordinator files it (at the run's close and daily), elsewhere it lists it in the run report; you choose whether it starts |
+| `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; in a private repository the project bot files it (at the run's close and daily), elsewhere it lists it in the run report; you choose whether it starts |
 | `cl:triage` | filed through the issue template; read it before adding another label |
 
 Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists the labels the repository lacks and creates the ones you approve.
 
-`/cl-workflow:away off` asks in batches this repository's `cl:needs-human` issues, then the local queue, where it writes the answer line the coordinator reads. That line counts as the owner's, so the [role guard](#role-guard) refuses edit-tool writes to the queue and commands that reach it, in every subagent and every session except one where `/cl-workflow:away off` set the answer flag; the coordinator files through `approval.mjs file`.
+`/cl-workflow:away off` asks in batches this repository's `cl:needs-human` issues, then the local queue, where it writes the answer line the project bot reads. That line counts as the owner's, so the [role guard](#role-guard) refuses edit-tool writes to the queue and commands that reach it, in every subagent and every session except one where `/cl-workflow:away off` set the answer flag; the project bot files through `approval.mjs file`.
 
 - No hook input tells a typed command from a piped one, so no flag is set outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value); there `off` changes nothing and the question tool and plan mode stay refused.
 - Each `off` logs a line in the plugin's data folder (`ask/log/`); a flagged run shows the runs since the last flagged one.
@@ -49,7 +49,7 @@ Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists th
 
 ## Role guard
 
-The role guard leaves merges, releases and shared repository state to the coordinator as far as a hook can. In every other session with cl-workflow on, and in every subagent, its `PreToolUse` hook for Bash, Monitor and PowerShell (and the edit tools, for the [local queue](#owner-questions)) denies these commands; a Monitor call on a WebSocket runs no command and passes:
+The role guard leaves merges, releases and shared repository state to a person's session that may merge and release, the `coordinator` role, as far as a hook can; the project bot merges only through `merge.mjs`. In every other session with cl-workflow on, and in every subagent, its `PreToolUse` hook for Bash, Monitor and PowerShell (and the edit tools, for the [local queue](#owner-questions)) denies these commands; a Monitor call on a WebSocket runs no command and passes:
 
 - merges and direct commits: `gh pr merge`, `gh repo sync` (also without a repository), the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET, and its merge and `createCommitOnBranch` mutations sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL; releases: `gh release` except `list`, `view`, `download` and `verify`, `gh workflow run`, and the `dispatches` endpoints of `gh api`
 - tag pushes (`git push --tags`, `--follow-tags`, `--mirror`, `tag <name>`, or a refspec under `refs/tags/`, naming a tag of the repository, or naming a version such as `v1.2.0` that is no local branch) and pushes to the default branch (`main`, `master`, the branch `refs/remotes/<remote>/HEAD` names, or the current branch's push target for a `git push` without a refspec), `--all` and `--branches` included, and to a remote whose default branch the hook cannot read: a URL, a path, or a remote without `refs/remotes/<remote>/HEAD` (`git remote set-head <remote> --auto` sets it). A push that names no remote goes where git sends it: the branch's `pushRemote`, `remote.pushDefault`, the branch's remote, the sole remote, else `origin`. Git takes a unique prefix of a long option, so `--tag` counts as `--tags`
@@ -58,9 +58,9 @@ The role guard leaves merges, releases and shared repository state to the coordi
 - `git config` except its `--get` and `--list` forms, `git -c`, and `git stash`
 - `claude --bare`: hooks do not run in bare mode, this one included, even for a plugin loaded with a flag ([headless mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)).
 
-Only the coordinator's session runs with `CEDARLOOM_ROLE=coordinator` ([how to start it](../README.md#typical-flow)): a variable in your shell profile or the `env` of user settings reaches every session, workers included. A session started from a guarded one is guarded while it runs hooks.
+Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coordinator`, set on its launch line (`CEDARLOOM_ROLE=coordinator claude`), never on Orca's or a bot's launch: a variable in your shell profile or the `env` of user settings reaches every session, workers included. `/cl-orchestration:coordinate` runs without it. A session started from a guarded one is guarded while it runs hooks.
 
-- Subagents inherit the coordinator's environment, so the hook guards every call that names one (`agent_id`, [hooks reference](https://code.claude.com/docs/en/hooks)). Start a session from the coordinator's shell without the variable: `env -u CEDARLOOM_ROLE claude -p "<prompt>"`.
+- Subagents inherit that session's environment, so the hook guards every call that names one (`agent_id`, [hooks reference](https://code.claude.com/docs/en/hooks)). Start a session from that session's shell without the variable: `env -u CEDARLOOM_ROLE claude -p "<prompt>"`.
 - The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is a commit message or comment text that names such a command: put it in a file (`-F`, `--body-file`). The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are search text, not read again, in a one-line command that runs no text as commands (no backtick, `$(`, `eval`, `xargs`, `source`, `.`, `sh`, `bash`, `zsh`, `dash` or `ksh`), has no redirect, and whose every other command runs such a reader or `head`, `tail`, `wc`, `sort`, `uniq` or `cut`, each with only known-safe long options and no wrapper option or env assignment before it (`sort --compress-program`, `rg --pre` and `RIPGREP_CONFIG_PATH` run a program): `grep -n "gh release create" scripts/release.sh` and `rg -n 'gh pr merge' . | wc -l` pass, while a pipe into any other program (`| tcsh`, `| awk`, `| tee`) keeps the text read as commands.
 - Git questions (current branch, tags, the remote's default branch) go to the session's folder, the existing folder a leading `cd`, `pushd` or `Set-Location` moves to, or `git -C <dir>`. A push from the repository `GIT_DIR` (set anywhere in the command) or `git --git-dir` names is denied: push from its folder with `git -C <dir>`. After any other folder change (a variable, substitution, missing folder or `~` target, `cd -`, `popd`, `Pop-Location`, a `cd` after the start of the command) git's folder is unknown: the push must name its branch (`git push origin <branch>`; none or `HEAD` is denied), checked in the session's folder and each folder the command names, each needing a readable `refs/remotes/<remote>/HEAD`. A push without a refspec is denied where no current branch can be read (`git -C` to a missing folder, a detached HEAD), as is every push without git on the hook's PATH.
 - It stops a model that forgets its role, not one that works around it (a variable as the command, a git or gh alias, a script, `node -e`, an MCP tool, or a switch to the default branch before a push of the current branch in the same line: `git checkout main && git merge feat/x && git push`). The binding layer is a GitHub token without those rights and rulesets on the default branch (pull requests required) and release tags, which you set up.
@@ -68,7 +68,7 @@ Only the coordinator's session runs with `CEDARLOOM_ROLE=coordinator` ([how to s
 
 ### Bot roles
 
-A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing. No role, the coordinator included, runs `gh pr merge --admin` (the merge endpoints are not read for it) or `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
+A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing. No role, `coordinator` included, runs `gh pr merge --admin` (the merge endpoints are not read for it) or `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
 
 | `CEDARLOOM_ROLE` | Also refused |
 |---|---|
@@ -82,13 +82,13 @@ A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) gua
 
 ## Model map
 
-Every CedarLoom caller takes a session's or subagent's model and effort from one map: the coordinator, the workflow phases, the `full` workflow script and bot runs.
+Every CedarLoom caller takes a session's or subagent's model and effort from one map: the bot runs, the workflow phases and the `full` workflow script.
 
 ```sh
 node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk low|medium|high|critical] [--json]
 ```
 
-- It prints each task's model and effort with the row and file that set it, at standard depth and low risk unless given. Files, later ones overriding earlier ones entry by entry: the defaults `plugins/cl-workflow/skills/workflow/models.json`, the user file `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only, and the repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either. The coordinator and the project bot pass `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup. The schema of both files is `cedarloom.json`'s.
+- It prints each task's model and effort with the row and file that set it, at standard depth and low risk unless given. Files, later ones overriding earlier ones entry by entry: the defaults `plugins/cl-workflow/skills/workflow/models.json`, the user file `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only, and the repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either. The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup. The schema of both files is `cedarloom.json`'s.
 - `models.roles` names `{ model, effort }` pairs; `models.tasks` gives each task a role name or an inline pair. A lookup takes the `tasks` row, then the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository), then the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
 - Rank for raising: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - `implement` and `fix` run only on `opus`: the schema refuses an inline pair with another model there, and the resolver refuses any file whose rows or roles put them on another model at any depth and risk. It exits 1 and names the row and file for every refused file.
@@ -123,8 +123,8 @@ The defaults' efforts come from an effort sweep over the eval suites. Each task 
 | digest | high | 2 | 6 | 0/6 | 0.35 | sonnet high | sonnet medium |
 | merge | medium | 2 | 6 | 0/6 | 0.49 | sonnet high | sonnet medium |
 | merge | high | 2 | 6 | 0/6 | 0.51 | sonnet high | sonnet medium |
-| coordinate | medium | 36 | 108 | 6/108 | 14.45 | opus high | opus medium |
-| coordinate | high | 36 | 108 | 6/108 | 15.91 | opus high | opus medium |
+| coordinate (project bot) | medium | 36 | 108 | 6/108 | 14.45 | opus high | opus medium |
+| coordinate (project bot) | high | 36 | 108 | 6/108 | 15.91 | opus high | opus medium |
 
 Implement, review, merge and gather passed no run at any arm, and coordinate passed 6 of 108 at both `medium` and `high`: their `medium` default rests on no gain from `high`, not on a measured pass.
 
@@ -183,7 +183,7 @@ Every switch except one environment variable is a Claude Code setting: in `.clau
 
 ## Untrusted input
 
-`/cl-orchestration:coordinate` passes workers and reviewers only issue and pull request text by trusted authors: the repository owner, the policy's `trustedAuthors`, and members or collaborators with `admin` or `write` on the [permission endpoint](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); a failed lookup passes nothing.
+The project bot passes workers and reviewers only issue and pull request text by trusted authors: the repository owner, the policy's `trustedAuthors`, and members or collaborators with `admin` or `write` on the [permission endpoint](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); a failed lookup passes nothing.
 
 | Text | How it reaches an agent |
 |---|---|
