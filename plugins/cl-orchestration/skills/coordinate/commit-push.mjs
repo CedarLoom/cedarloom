@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram } from '../../hooks/git-program.mjs';
 import { REPO } from './approval.mjs';
 import { escaped, isMain, json, OWN, redacted, redirecting, settings, sh } from './policy.mjs';
-import { originRepo } from './precheck.mjs';
+import { hostOf, originRepo } from './precheck.mjs';
 import { linkedWorktree } from './worker-settings.mjs';
 
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\.)(?!.*\.lock$)(?!HEAD$)[A-Za-z0-9._/-]+$/;
@@ -72,8 +72,16 @@ export const gitIn = (worktree, program = gitProgram()) => {
 };
 // Keys of the repository's own config, which the worker shares, that make a merge, commit or push run a command or send it elsewhere, beside those the policy reader refuses.
 const RUNS = /^(hook\..*|filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(command|textconv)|gpg(\..*)?\.program|gpg\.ssh\.defaultkeycommand|core\.(pager|editor|askpass|alternaterefscommand|gitproxy)|remote\.origin\.(pushurl|push))$/i;
-// origin's first URL, once every remote.origin.url names repo on gh's host by the rules of originRepo (given the URL in place of git's answer). The worker can rewrite them: another repository would get the change, and a local one runs its receive hooks as the coordinator. The repository's own insteadOf and pushurl are refused, and the caller uses the returned URL, never the name origin, which a rewrite after this listing would move. An insteadOf, or a remote named as the URL, written after the listing still applies, as in the policy reader: a key with a subsection cannot be pinned with -c. Plain http and git:// send a credential header unencrypted.
-function checkOrigin(found, repo) {
+const gh = () => (process.env.GH_HOST || 'github.com').toLowerCase();
+// ssh.github.com is github.com's ssh endpoint on port 443.
+const github = (host) => host === gh() || (gh() === 'github.com' && host === 'ssh.github.com');
+// The host name ssh -G prints for host, which reads the user's ssh config and connects nowhere, run with the ssh command git runs: GIT_SSH_COMMAND, else the pinned one, through the shell as git runs it. An ssh without -G fails, and the URL is refused.
+function sshHostname(pinned, host) {
+  const command = process.env.GIT_SSH_COMMAND || pinned;
+  return /^hostname (\S+)$/m.exec(sh(undefined, '/bin/sh', ['-c', `${command} "$@"`, command, '-G', '--', host]))?.[1]?.toLowerCase();
+}
+// origin's first URL, once every remote.origin.url names repo on gh's host by the rules of originRepo (given the URL in place of git's answer) and an ssh alias resolves to that host. The worker can rewrite them: another repository would get the change, and a local one runs its receive hooks as the coordinator. The repository's own insteadOf and pushurl are refused, and the caller uses the returned URL, never the name origin, which a rewrite after this listing would move. An insteadOf, or a remote named as the URL, written after the listing still applies, as in the policy reader: a key with a subsection cannot be pinned with -c. Plain http and git:// send a credential header unencrypted.
+function checkOrigin(found, repo, ssh) {
   const urls = found.filter(([, key]) => /^remote\.origin\.url$/i.test(key)).map(([, , url = '']) => url.trim());
   if (!urls.length) refuse('config', 'git config gives origin no URL');
   for (const url of urls) {
@@ -84,6 +92,10 @@ function checkOrigin(found, repo) {
     let named;
     try { named = originRepo(undefined, () => url); } catch (e) { refuse('config', `origin's URL is refused, as it may name another repository than --repo ${repo}: ${e.message}`); }
     if (named.toLowerCase() !== repo.toLowerCase()) refuse('config', `origin's URL names ${named}, not --repo ${repo}`);
+    // originRepo accepts any host:path host without a dot as an ssh alias, but such a name can also reach this machine, a DNS search domain or another Host entry: the push goes where ssh resolves it.
+    const { host, scp } = hostOf(url);
+    // ssh gets [user@]host as git passes it: a Match user or Host pattern of the ssh config can depend on either.
+    if (scp && !github(host) && !github(during('config', () => sshHostname(ssh, url.slice(0, url.indexOf(':')))))) refuse('config', `origin's ssh host ${host} does not resolve to ${gh()} in the user's ssh config`);
   }
   // git takes a configured remote of the name it is given before the URL itself.
   if (found.some(([, key]) => /^remote\./i.test(key) && key.slice('remote.'.length, key.lastIndexOf('.')) === urls[0])) refuse('config', "git config defines a remote named as origin's URL, which git would use in place of that URL");
@@ -97,8 +109,10 @@ function checkConfig(git, repo) {
   const hooks = [...new Set(found.map(([, key]) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) refuse('config', 'git config defines a hook whose name holds =, which -c cannot turn off');
-  const off = hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]);
-  return { git: (...args) => git(...off, ...args), remote: repo === undefined ? 'origin' : checkOrigin(found, repo) };
+  // The repository's own core.sshCommand is refused above, but one written after the listing would run on the fetch and the push: -c pins the user's or system's, else GIT_SSH (which git ranks below any core.sshCommand) quoted for the shell, else ssh.
+  const ssh = found.filter(([scope, key]) => !OWN.includes(scope) && /^core\.sshcommand$/i.test(key)).at(-1)?.[2] ?? (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replaceAll("'", String.raw`'\''`)}'` : 'ssh');
+  const off = [...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), '-c', `core.sshCommand=${ssh}`];
+  return { git: (...args) => git(...off, ...args), remote: repo === undefined ? 'origin' : checkOrigin(found, repo, ssh) };
 }
 const names = (output) => output.split('\0').filter(Boolean);
 const sameSet = (a, b) => { const x = new Set(a), y = new Set(b); return x.size === y.size && [...x].every((v) => y.has(v)); };

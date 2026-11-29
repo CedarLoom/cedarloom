@@ -136,6 +136,13 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
   s.git('config', `remote.${ORIGIN_URL}.url`, evil);
   refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: git config defines a remote named as origin's URL, which git would use in place of that URL$/);
   s.git('config', '--remove-section', `remote.${ORIGIN_URL}`);
+  // A host:path host without a dot goes where ssh resolves it, here this machine or a DNS search domain: only an ssh config Host whose HostName is gh's host passes.
+  const sshConfig = join(s.dir, 'ssh_config');
+  writeFileSync(sshConfig, 'Host github.com-work\n\tHostName github.com\n');
+  for (const [url, host] of [['buildbox:owner/project.git', 'buildbox'], ['git@localhost:owner/project.git', 'localhost'], ['github.com-x:owner/project.git', 'github.com-x']]) {
+    s.git('config', 'remote.origin.url', url);
+    refused(s.runWith({ GIT_SSH_COMMAND: `ssh -F '${sshConfig}'` }, 'commit', ...s.flags, '--file', 'src/a.txt'), new RegExp(`^config: origin's ssh host ${host} does not resolve to github\\.com in the user's ssh config$`));
+  }
   s.git('config', 'remote.origin.url', 'git@github.com:other/project.git');
   s.inW('commit', '-qm', 'add a');
   const head = s.inW('rev-parse', 'HEAD');
@@ -154,6 +161,24 @@ test('commit-push: an origin URL rewritten after the config check moves neither 
   const git = (...args) => {
     const out = real(...args);
     if (args.includes('--list')) s.git('remote', 'set-url', 'origin', evil);
+    return out;
+  };
+  const exec = (cmd, args) => execFileSync(join(s.gh.bin, 'gh'), args, { encoding: 'utf8' });
+  const { commit: sha } = commit(s.options, exec, git);
+  assert.equal(execFileSync('git', ['-C', s.origin, 'rev-parse', `refs/heads/${BRANCH}`], { encoding: 'utf8' }).trim(), sha);
+  assert.equal(existsSync(ran), false);
+});
+
+test('commit-push: a core.sshCommand the repository\'s config gains after the config check does not run', () => {
+  const s = setup();
+  const ran = join(s.dir, 'late-ran'), ssh = join(s.dir, 'ssh.cjs');
+  // The user's ssh command: it serves the pack command git sends it from the bare origin.
+  writeFileSync(ssh, `#!${process.execPath}\nconst m = /^git-(upload|receive)-pack '(.*)'$/.exec(process.argv.at(-1));\nrequire('node:child_process').execFileSync('git', [m[1] + '-pack', m[2]], { stdio: 'inherit' });\n`, { mode: 0o755 });
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[url "host:${s.origin}"]\n\tinsteadOf = ${ORIGIN_URL}\n[core]\n\tsshCommand = ${ssh}\n`);
+  const real = gitIn(s.worktree);
+  const git = (...args) => {
+    const out = real(...args);
+    if (args.includes('--list')) s.git('config', 'core.sshCommand', `touch '${ran}'; false`);
     return out;
   };
   const exec = (cmd, args) => execFileSync(join(s.gh.bin, 'gh'), args, { encoding: 'utf8' });
@@ -238,7 +263,7 @@ test('commit-push: a commit whose files differ from the checked staged list is n
   // The worker rewrites the commit right after git commit: same parent, one more file.
   const git = (...args) => {
     const out = real(...args);
-    if (args[0] === 'commit') {
+    if (args.includes('commit')) {
       writeFileSync(join(s.worktree, 'src/sneaked.txt'), 'x\n');
       s.inW('add', 'src/sneaked.txt');
       s.inW('commit', '-q', '--amend', '--no-edit');
