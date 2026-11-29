@@ -122,8 +122,8 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
   s.git('config', '--add', 'remote.origin.url', evil);
   refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), local);
   s.git('config', '--unset-all', 'remote.origin.url');
-  // An unencrypted transport would send a credential header in the clear.
-  for (const url of ['http://github.com/owner/project.git', 'git://github.com/owner/project.git']) {
+  // An unencrypted transport would send a credential header in the clear, and a remote helper's address is no URL originRepo reads.
+  for (const url of ['http://github.com/owner/project.git', 'git://github.com/owner/project.git', 'https::https://attacker.example/owner/project.git']) {
     s.git('config', 'remote.origin.url', url);
     refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL is refused: only https, ssh:\/\/ and host:path URLs are pushed to$/);
   }

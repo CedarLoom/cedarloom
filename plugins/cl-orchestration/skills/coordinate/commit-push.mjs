@@ -77,8 +77,8 @@ function checkOrigin(found, repo) {
   const urls = found.filter(([, key]) => /^remote\.origin\.url$/i.test(key)).map(([, , url = '']) => url);
   if (!urls.length) refuse('config', 'git config gives origin no URL');
   for (const url of urls) {
-    // A leading - would be read as an option of git.
-    if (url.startsWith('-') || (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^(https|ssh):\/\//i.test(url))) refuse('config', "origin's URL is refused: only https, ssh:// and host:path URLs are pushed to");
+    // A leading - would be read as an option of git, and <name>:: selects git's remote helper <name> for the address after it, which originRepo would read as an ssh alias.
+    if (url.startsWith('-') || /^[a-z0-9+.-]+::/i.test(url) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^(https|ssh):\/\//i.test(url))) refuse('config', "origin's URL is refused: only https, ssh:// and host:path URLs are pushed to");
     // git gets the URL as an argument, which the process list shows.
     if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) refuse('config', "origin's URL holds a password, which the push's command line would show: use a credential helper");
     let named;
