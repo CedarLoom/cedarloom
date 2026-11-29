@@ -34,7 +34,7 @@ const plugins: PluginCard[] = [
     name: 'cl-skills',
     icon: 'tag',
     text: 'Single-purpose skills you start yourself. Each works with no other CedarLoom plugin installed; the bundle leaves this plugin out, so install it by name.',
-    commands: [],
+    commands: ['/cl-skills:diagnose', '/cl-skills:e2e', '/cl-skills:grill', '/cl-skills:slice', '/cl-skills:zoom-out'],
   },
 ];
 
