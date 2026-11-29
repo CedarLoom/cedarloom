@@ -115,7 +115,7 @@ const DEFAULT_BRANCHES = ['main', 'master'];
 const CHANGE_DIR = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location', 'pop-location']);
 const UNREAD_BRANCH = 'a push without a branch name from a folder the guard cannot read (name it: git push <remote> <branch>)';
 const SWITCHED_PUSH = 'a push of the current branch after a branch switch in the same command, which the guard cannot read (name it: git push <remote> <branch>)';
-const FILLED_BRANCH = 'a push whose branch the shell fills in from a variable or a command (name it: git push <remote> <branch>)';
+const FILLED_BRANCH = 'a push whose branch the shell fills in from a variable, a command, a brace or a pattern (name it: git push <remote> <branch>)';
 const OWN_UNREAD = 'a push from a folder whose checked-out branch the guard cannot read (name the folder as a path: git -C <clone> push <remote> <branch>)';
 const GIT_DIR_PUSH = 'a push from the repository GIT_DIR or --git-dir names, which the guard does not read (push from its folder: git -C <dir> push <remote> <branch>)';
 const UNREAD_DEFAULT = 'a push to a remote whose default branch the guard cannot read (push to a remote by name whose refs/remotes/<remote>/HEAD is set: git remote set-head <remote> --auto)';
@@ -137,7 +137,9 @@ const BASH_QUOTED_ESCAPES = '$`"\\';
 // PowerShell also runs the command after an assignment operator, whatever its target ($r =gh, ${r}=gh, [int] $a[0] += gh,
 // @{ a = gh }): the words after each = of a command are read as a command of their own as well.
 // An ANSI-C quoted string ($'...') holds its decoded value, as the shell of mode reads it (ansi-c-quote.mjs).
-function commands(source, powershell, nested = false, mode = 'bash') {
+// fill: null reads a substitution or parameter expansion as the text typed; otherwise each one stands for that text and the words
+// around it run on, as the shell joins its output into the command it opens in ('' for an empty output: git `true` push).
+function commands(source, powershell, nested = false, mode = 'bash', fill = null) {
   /** @type {{ words: string[], targets: string[], nested: boolean, data?: boolean }[]} */
   const out = [];
   const escape = powershell ? '`' : '\\';
@@ -192,6 +194,10 @@ function commands(source, powershell, nested = false, mode = 'bash') {
     const c = s[i];
     if (quote) {
       if (c === quote) quote = null;
+      else if (quote === '"' && fill !== null && expansion(s, i)) {
+        i = expansionEnd(s, i);
+        word += fill;
+      }
       else if (c === escape && quote === '"' && i + 1 < s.length && (powershell || BASH_QUOTED_ESCAPES.includes(s[i + 1]))) word += s[++i];
       else word += c;
     } else if (c === '"' || c === "'") {
@@ -205,6 +211,10 @@ function commands(source, powershell, nested = false, mode = 'bash') {
     } else if (c === '$' && !powershell && s[i + 1] === '"') {
       // bash reads $"..." as a double-quoted string, translated for the locale.
       started = true;
+    } else if (fill !== null && !powershell && expansion(s, i)) {
+      i = expansionEnd(s, i);
+      word += fill;
+      if (fill) started = true;
     } else if (c === escape) {
       word += s[++i] ?? '';
       started = quoted = true;
@@ -307,15 +317,38 @@ function readings(source, powershell) {
   return all.map((parsed) => (source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data)));
 }
 
+// A command substitution or a parameter expansion starts at s[i] (outside single quotes).
+const expansion = (s, i) => s[i] === '`' || (s[i] === '$' && /[({\w@*]/.test(s[i + 1] ?? ''));
+// The index of the last character of the expansion that starts at s[i].
+function expansionEnd(s, i) {
+  if (s[i] === '`') {
+    let j = i + 1;
+    for (; j < s.length && s[j] !== '`'; j++) if (s[j] === '\\') j++;
+    return j;
+  }
+  const open = s[i + 1];
+  if (open !== '(' && open !== '{') return i + (/[@*]/.test(open) ? 1 : /^\w+/.exec(s.slice(i + 1))[0].length);
+  const close = open === '(' ? ')' : '}';
+  let depth = 0;
+  for (let j = i + 1; j < s.length; j++) {
+    if (s[j] === '\\') j++;
+    else if (s[j] === open) depth++;
+    else if (s[j] === close && --depth === 0) return j;
+  }
+  return s.length;
+}
+
 // The readings of a POSIX shell text. A quoted word read again as commands gets every reading too: the shell that runs it
 // (bash -c, zsh -c, eval) may be another one than the shell around it.
 function shellReadings(source, nested) {
   const bash = commands(source, false, nested);
-  if (!source.includes("$'") && !source.includes('\0')) return [bash];
+  // The shell may fill in nothing where a substitution or expansion stands, or text that joins the words around it.
+  const filled = /[`$]/.test(source) ? ['', '`'].map((fill) => commands(source, false, nested, 'bash', fill)) : [];
+  if (!source.includes("$'") && !source.includes('\0')) return [...new Map([bash, ...filled].map((r) => [JSON.stringify(r), r])).values()];
   const zsh = commands(source, false, nested, 'zsh');
   // zsh hands a program each word up to its first NUL; a builtin reads it whole, here without the NUL.
   const each = (f) => zsh.map((c) => ({ ...c, words: c.words.map(f), targets: c.targets.map(f) }));
-  const all = [bash, commands(source, false, nested, 'bash3'), each((w) => w.split('\0')[0]), each((w) => w.replaceAll('\0', ''))].map((r) => [JSON.stringify(r), r]);
+  const all = [bash, commands(source, false, nested, 'bash3'), each((w) => w.split('\0')[0]), each((w) => w.replaceAll('\0', '')), ...filled].map((r) => [JSON.stringify(r), r]);
   return [...new Map(all).values()];
 }
 
@@ -409,7 +442,8 @@ function push(args, dir, known, role, { switched, created, tags }) {
   // The local side of each refspec, which the builder bot may only take from the branch checked out.
   const sources = [];
   for (const spec of specs) {
-    if (/[$`]/.test(spec)) return FILLED_BRANCH;
+    // A brace (tru{n,}k, {a..b}) or a pattern (tr[u]nk, tru?k) expands to other branch names; HEAD@{0} and @{u} do not.
+    if (/[$`?[]|\{[^}]*(,|\.\.)[^}]*\}/.test(spec)) return FILLED_BRANCH;
     if (own && /^(\+|:)/.test(spec)) return 'a force or delete push';
     // A glob refspec (refs/heads/*:refs/heads/*) and the matching refspec (: or +:) push many refs, the default branch and tags among them.
     if (spec.includes('*') || /^\+?:$/.test(spec)) return 'a push of every branch';
@@ -701,6 +735,11 @@ function checks(parsed, cmd, cwd, role, powershell, source, gitDir) {
     for (let j = 0; j < words.length; j++) {
       const name = program(words[j]);
       const rest = words.slice(j + 1);
+      // gh pr checkout (gh pr co) checks out the pull request's branch, under the name -b gives.
+      if (name === 'gh' && ghCall(rest).sub === 'pr' && ['checkout', 'co'].includes(ghCall(rest).verb)) {
+        line.switched = true;
+        line.created = null;
+      }
       const why =
         name === 'git' ? (known ? [dir] : seen).reduce((found, d) => found ?? git(rest, d, known, gitDir, role, line), null)
         : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell))

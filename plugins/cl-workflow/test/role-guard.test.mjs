@@ -173,6 +173,31 @@ test('role guard: denies a push whose branch a backtick substitution fills in, o
   for (const command of ['git push origin HEAD:`printf main`', 'git push origin `printf main`', 'git push origin ma`printf in`', "gh pr merge`printf ''` 12"]) assert.equal(decision(command, { cwd: feature }), 'deny', command);
 });
 
+test('role guard: reads the words after a substitution or an empty variable as part of the command they stand in', () => {
+  const filled = [
+    'git `true` push origin trunk',
+    'git $(true) push origin trunk',
+    'git "`true`push" origin trunk',
+    'git $X push origin trunk',
+    'gh pr `true` merge 12',
+    'gh api -X PUT repos/o/r/pulls/`echo 12`/merge',
+    'claude `true` --bare -p x',
+  ];
+  for (const command of filled) assert.equal(decision(command, { cwd: feature }), 'deny', command);
+});
+
+test('role guard: denies a push whose branch a brace or a pattern expands to', () => {
+  for (const command of ['git push origin HEAD:tru{n,}k', 'git push origin {trunk,}', 'git push origin HEAD:tru{m..o}k', 'git push origin tr[u]nk', 'git push origin tru?k']) {
+    assert.equal(decision(command, { cwd: feature }), 'deny', command);
+  }
+});
+
+test('role guard: counts gh pr checkout as a branch switch before a push of the current branch', () => {
+  for (const command of ['gh pr checkout 5 && git push origin HEAD', 'gh pr co 5 --branch trunk && git push', 'gh pr checkout 5 -b trunk && git push origin HEAD']) {
+    assert.equal(decision(command, { cwd: feature }), 'deny', command);
+  }
+});
+
 test('role guard: passes reads and worker steps in a guarded session', () => {
   for (const command of ALLOWED) assert.equal(decision(command), 'none', command);
   assert.equal(decision('git push', { cwd: feature }), 'none');
@@ -371,6 +396,7 @@ test('role guard: passes everything in the coordinator role, but not in its suba
 
 test('role guard: refuses a merge with --admin in every role, the coordinator included', () => {
   for (const role of ['coordinator', 'project-bot']) assert.equal(decision('gh pr merge 12 --squash --admin', { role }), 'deny', role);
+  assert.equal(decision('gh pr merge 12 `true` --admin', { role: 'coordinator' }), 'deny');
   assert.equal(decision('gh pr --subject x merge 12 --admin', { role: 'coordinator' }), 'deny');
   for (const command of ['$r=gh pr merge 12 --admin', '$r =gh pr merge 12 --admin', '${r}=gh pr merge 12 --admin', '[string] $r=gh pr merge 12 --admin']) {
     assert.equal(decision(command, { role: 'coordinator', tool: 'PowerShell' }), 'deny', command);
@@ -396,6 +422,8 @@ test('role guard: refuses a commit that skips the commit hooks in every role, th
     'git -C . commit -n -m x',
     'git -c user.name=t commit -n -m x',
     'bash -c "git commit -n -m x"',
+    'git commit `true` --no-verify -m x',
+    'git $(true) commit -n -m x',
   ];
   for (const role of [undefined, 'coordinator']) {
     for (const command of skips) assert.equal(decision(command, { role }), 'deny', `${role}: ${command}`);
