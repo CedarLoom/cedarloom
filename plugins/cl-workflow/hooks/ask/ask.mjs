@@ -1,6 +1,6 @@
 // The question tool's switch for three hooks: SessionStart starts the session in the plugin option mode and says the state,
 // UserPromptExpansion sets it for /cl-workflow:away, PreToolUse refuses while away or where nobody answers.
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil } from './window.mjs';
@@ -31,6 +31,10 @@ const quit = (pid) => {
     return error.code === 'ESRCH';
   }
 };
+// The age after which a quit process's window file goes even while it holds an away: no session runs that long untouched.
+const STALE = 30 * 86_400_000;
+// A file another start removed meanwhile is not stale: it is gone.
+const stale = (path, now) => now - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? now) > STALE;
 
 // Why the input shows a session nobody may answer in, else null.
 function unattended(input) {
@@ -66,8 +70,8 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
 } else if (event === 'SessionStart') {
   const mode = optionMode();
   let note = '';
-  // A new process or a resumed conversation starts in the mode. A quit process's file goes too, unless it holds an away: a live
-  // session in another process id namespace keeps it (that file stays until a process with its id starts).
+  // A new process or a resumed conversation starts in the mode. A quit process's file goes too, unless it holds an away and is
+  // younger than STALE: a live session in another process id namespace keeps it.
   if (input.source === 'startup' || input.source === 'resume') {
     if (dir) {
       rmSync(file, { force: true });
@@ -77,7 +81,7 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
       for (const entry of entries) {
         const pid = /^(\d+)\.json$/.exec(entry.name)?.[1];
         const path = join(dir, entry.name);
-        if (entry.isFile() && pid && quit(Number(pid)) && awayEnd(path, now) === null) rmSync(path, { force: true });
+        if (entry.isFile() && pid && quit(Number(pid)) && (awayEnd(path, now) === null || stale(path, now))) rmSync(path, { force: true });
       }
     }
     // A start that cannot write the state still ends away: with no file, awayEnd reads a mode other than here as away.
