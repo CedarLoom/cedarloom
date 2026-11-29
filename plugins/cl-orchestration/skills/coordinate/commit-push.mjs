@@ -6,6 +6,7 @@
 //   node commit-push.mjs remove --project <path> --worktree <path> [--force]
 // Commit and push of commit-and-push.md for a worker's worktree. sync is steps 4 and 5: it merges origin's branch (with --merge, origin's default branch, without a commit) into the worktree and prints { merged, conflicts }. commit is steps 1 to 3 for an automatic worker: it checks the base and the staged files, commits from the message file, checks that commit, pushes it (--dry-run: git push --dry-run), opens the draft pull request when --title and --body are given (the first round) and prints { commit, pullRequest }; --merged names the sha sync merged, for a merge round. supervised checks a supervised worker's reported commit and every file it publishes, then pushes and opens the pull request the same way.
 // owned checks that every file a branch of a clone publishes, against origin's default branch, is owned and outside .github/, and prints { commit, files }: the local branch, or with --origin origin's. remove removes an automatic worker's worktree of the project, after the same reads as the other modes, and prints { removed }.
+// commit and supervised push only to an origin each of whose URLs names --repo on gh's host.
 // Every refusal, and every failed command, prints one line naming its step and exits 1; nothing is pushed before every check passed.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { devNull } from 'node:os';
@@ -14,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram } from '../../hooks/git-program.mjs';
 import { REPO } from './approval.mjs';
 import { escaped, isMain, json, OWN, redacted, redirecting, settings, sh } from './policy.mjs';
+import { originRepo } from './precheck.mjs';
 import { linkedWorktree } from './worker-settings.mjs';
 
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\.)(?!.*\.lock$)(?!HEAD$)[A-Za-z0-9._/-]+$/;
@@ -70,11 +72,22 @@ export const gitIn = (worktree, program = gitProgram()) => {
 };
 // Keys of the repository's own config, which the worker shares, that make a merge, commit or push run a command or send it elsewhere, beside those the policy reader refuses.
 const RUNS = /^(hook\..*|filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(command|textconv)|gpg(\..*)?\.program|gpg\.ssh\.defaultkeycommand|core\.(pager|editor|askpass|alternaterefscommand|gitproxy)|remote\.origin\.(pushurl|push))$/i;
-// Returns git with each hook.<name> of the user's or system's config turned off: core.hooksPath does not reach those (git 2.54).
-function checkConfig(git) {
+// A push goes to every remote.origin.url, which the worker can rewrite: one that names another repository gets the change, and a local one runs its receive hooks as the coordinator. The repository's own insteadOf and pushurl are refused, so each value is where the push goes; each must name repo on gh's host, by the rules of originRepo, given the URL in place of git's answer.
+function checkOrigin(found, repo) {
+  const urls = found.filter(([, key]) => /^remote\.origin\.url$/i.test(key)).map(([, , url = '']) => url);
+  if (!urls.length) refuse('config', 'git config gives origin no URL');
+  for (const url of urls) {
+    let named;
+    try { named = originRepo(undefined, () => url); } catch (e) { refuse('config', `origin's URL is refused, as it may name another repository than --repo ${repo}: ${e.message}`); }
+    if (named.toLowerCase() !== repo.toLowerCase()) refuse('config', `origin's URL names ${named}, not --repo ${repo}`);
+  }
+}
+// Returns git with each hook.<name> of the user's or system's config turned off: core.hooksPath does not reach those (git 2.54). repo, given for a push, is the repository origin must name.
+function checkConfig(git, repo) {
   const found = settings(during('config', () => git('config', '--show-scope', '-z', '--list')));
   const refused = [...new Set([...redirecting(found), ...found.filter(([scope, key]) => OWN.includes(scope) && RUNS.test(key)).map(([, key]) => redacted(key))])];
   if (refused.length) refuse('config', `the repository's own git config sets ${refused.join(', ')}, which can run a command or send the push elsewhere`);
+  if (repo !== undefined) checkOrigin(found, repo);
   const hooks = [...new Set(found.map(([, key]) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) refuse('config', 'git config defines a hook whose name holds =, which -c cannot turn off');
@@ -138,7 +151,7 @@ const ghOutside = (options) => (cmd, args) => sh(dirname(options.body ?? options
 export function commit(options, exec = ghOutside(options), gitInW = gitIn(options.worktree)) {
   const { project, worktree, repo, branch, defaultBranch, message, files, owned, merged } = options;
   checkWorktree(project, worktree);
-  const git = checkConfig(gitInW);
+  const git = checkConfig(gitInW, repo);
   const base = during('step 1', () => git('rev-parse', '--verify', 'HEAD^{commit}').trim());
   const ref = during('step 1', () => remoteTip(git, branch)) === undefined ? defaultBranch : branch;
   if (!during('step 1', () => onOrigin(exec, repo, base, ref))) refuse('step 1', `HEAD ${base} is no commit of origin's ${ref}`);
@@ -188,10 +201,10 @@ function published(step, git, { defaultBranch, owned }, sha) {
 
 // The supervised paragraph: the reported commit is the branch's, and every file any of its commits touches is owned.
 export function supervised(options, exec = ghOutside(options)) {
-  const { project, worktree, branch, commit: reported } = options;
+  const { project, worktree, repo, branch, commit: reported } = options;
   const step = 'supervised';
   checkWorktree(project, worktree);
-  const git = checkConfig(gitIn(worktree));
+  const git = checkConfig(gitIn(worktree), repo);
   const sha = during(step, () => git('rev-parse', '--verify', `refs/heads/${branch}^{commit}`).trim());
   if (sha !== reported) refuse(step, `refs/heads/${branch} is ${sha}, not the reported ${reported}`);
   published(step, git, options, sha);
