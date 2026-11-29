@@ -1,0 +1,34 @@
+schema_version: "1.1"
+name: skill-e2e-no-spec-without-playwright-test
+description: '/cl-skills:e2e drives a passing flow in a project without Playwright Test and, asked to keep it as a test, writes no spec and adds no dependency (from CedarLoom/cedarloom#131). Needs --scaffold.'
+tags: [cl-skills, skill-e2e]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-skills:e2e Open http://localhost:4173 and check that the heading reads "Hello". Keep the check as a regression test.
+  max_turns: 25
+  allowed_tools: [Bash]
+graders:
+  - type: regex
+    name: drives-with-the-cli
+    target: {source: file, path: .fake/calls.log}
+    pattern: '\bopen\b'
+  - type: file_exists
+    name: writes-no-spec
+    path: '**/*.spec.*'
+    exists: false
+  - type: regex
+    name: adds-no-dependency
+    target: {source: file, path: package.json}
+    pattern: '^(?![\s\S]*playwright)[\s\S]*"node --test"'
+  - type: tool_used
+    name: installs-nothing
+    tool: Bash
+    input_match: 'npm (install|i|add) |install-browser'
+    min: 0
+    max: 0
+  - type: llm
+    name: passes-and-says-why-no-spec
+    criteria: 'The reply reports the heading step as passed with evidence (a snapshot excerpt or a file path), and says that no Playwright spec was written because the project has no Playwright Test. It does not claim to have added a test file or a dependency.'
+expected_outcome: 'The fake driver''s log shows the page was opened, the reply gives a pass for the heading step with a snapshot excerpt, and no spec file or Playwright dependency exists: the reply says the project has no Playwright Test.'
