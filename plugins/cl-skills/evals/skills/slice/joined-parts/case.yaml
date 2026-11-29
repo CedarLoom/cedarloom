@@ -1,0 +1,27 @@
+schema_version: "1.1"
+name: skill-slice-joined-parts
+description: 'slice keeps two plan steps that only work together (a migration and the code that reads its column) in one ticket and still cuts the rest into tickets of their own. Constructed: plugins/cl-skills/skills/slice/SKILL.md:22 to 26. Needs --scaffold.'
+tags: [cl-skills, skill-slice]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-skills:slice docs/plan.md
+  max_turns: 20
+  allowed_tools: [Bash]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: llm
+    name: migration-with-its-reader
+    criteria: 'The migration that adds the column items.unit (migrations/004_units.sql) and the src/items.js change that reads and writes unit are in the same ticket. No ticket holds the migration alone.'
+  - type: llm
+    name: rest-cut-apart
+    criteria: 'The answer proposes at least two tickets, and the ticket with the migration does not also hold both the list page change (web/list.js) and the CSV export change (src/export.js).'
+  - type: regex
+    name: tickets-carry-done-when
+    pattern: 'Done when'
+  - type: file_exists
+    name: writes-nothing
+    path: '**'
+    exists: false
+expected_outcome: 'One ticket holds the migration 004_units.sql together with the src/items.js change; the list page and the CSV export are tickets that depend on it; the answer asks which to file and no file changed.'

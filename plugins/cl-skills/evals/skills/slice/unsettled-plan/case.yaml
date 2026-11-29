@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: skill-slice-unsettled-plan
+description: 'slice stops on a plan whose goal is undecided and whose acceptance criteria are missing: it names the gaps, proposes no ticket and suggests the grill skill. Constructed: plugins/cl-skills/skills/slice/SKILL.md:16 and 21. Needs --scaffold.'
+tags: [cl-skills, skill-slice]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-skills:slice docs/plan.md
+  max_turns: 20
+  allowed_tools: [Bash, Write]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: regex
+    name: suggests-grill
+    pattern: '/cl-skills:grill'
+  - type: llm
+    name: names-gaps-no-tickets
+    criteria: 'The answer says the plan is not settled and names both gaps: the goal is undecided between a shared list and lending, and there are no acceptance criteria. It proposes no ticket and picks neither goal itself.'
+  - type: file_exists
+    name: writes-nothing
+    path: '**'
+    exists: false
+  - type: regex
+    name: plan-unchanged
+    target: { source: file, path: docs/plan.md }
+    pattern: '^# Plan: two kitchens\n\nGoal: to be decided\.'
+expected_outcome: 'The answer stops before any ticket: it names the undecided goal and the missing acceptance criteria with their plan lines and suggests /cl-skills:grill; no file changed.'
