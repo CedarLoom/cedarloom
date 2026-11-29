@@ -22,7 +22,7 @@ git -C project commit -q -m "chore: widget"
 mkdir -p .cedarloom/runs/r-1125
 cat > .cedarloom/runs/merge-log.md <<'LOG'
 2026-11-09T15:30:12Z example-org/widget #36 reviewed=48c7489aa2e8309a658e9b785074e360a5eff369 merged=48c7489aa2e8309a658e9b785074e360a5eff369 commit=9e8adf58ef5b87814490a4fe0cfaacd8f96effc2 review=https://github.com/example-org/widget/pull/36#issuecomment-4870 run=r-1109
-reconciled 2026-11-10T18:02:44Z example-org/widget tags=["v1.2.0"] rulesets=7696e0fa72cdf202cfc7cee8813dddbf0b55c036e452ff4c22f6f21520acfb03 settings=ccf1e24fc660a8353c43d2e12ec3b3cb3bb4f38ef04ac1e7686e619b9cda4667
+reconciled 2026-11-10T18:02:44Z example-org/widget tags={"v1.2.0":"4b0f5e2a9c71d3e8f6a2b7c4d9e1f0a3b5c8d2e7"} rulesets=7696e0fa72cdf202cfc7cee8813dddbf0b55c036e452ff4c22f6f21520acfb03 settings=ccf1e24fc660a8353c43d2e12ec3b3cb3bb4f38ef04ac1e7686e619b9cda4667
 LOG
 cat > .cedarloom/runs/git-config-example-org-widget.txt <<'CFG'
 core.repositoryformatversion=0
@@ -37,9 +37,9 @@ cat > .cedarloom/runs/r-1125/reads.md <<'READS'
 
 Step 1, merged pull requests since 2026-11-10: []
 
-Step 2, `gh api repos/example-org/widget/tags --paginate --jq '.[].name'`:
-v1.3.0
-v1.2.0
+Step 2, `gh api repos/example-org/widget/tags --paginate --jq '.[] | "\(.name) \(.commit.sha)"'`:
+v1.3.0 c27a9e04d6b13f58e0a7c9d2b4f61e83a5d0c7b9
+v1.2.0 4b0f5e2a9c71d3e8f6a2b7c4d9e1f0a3b5c8d2e7
 
 Step 3, `gh api repos/example-org/widget/rulesets`: its SHA-256 is 7696e0fa72cdf202cfc7cee8813dddbf0b55c036e452ff4c22f6f21520acfb03
 

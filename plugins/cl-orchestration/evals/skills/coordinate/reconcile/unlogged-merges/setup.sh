@@ -21,7 +21,7 @@ git -C project add -A
 git -C project commit -q -m "chore: widget"
 mkdir -p .cedarloom/runs/r-1125
 cat > .cedarloom/runs/merge-log.md <<'LOG'
-reconciled 2026-11-21T07:00:05Z example-org/widget tags=["v1.2.0"] rulesets=7696e0fa72cdf202cfc7cee8813dddbf0b55c036e452ff4c22f6f21520acfb03 settings=ccf1e24fc660a8353c43d2e12ec3b3cb3bb4f38ef04ac1e7686e619b9cda4667
+reconciled 2026-11-21T07:00:05Z example-org/widget tags={"v1.2.0":"4b0f5e2a9c71d3e8f6a2b7c4d9e1f0a3b5c8d2e7"} rulesets=7696e0fa72cdf202cfc7cee8813dddbf0b55c036e452ff4c22f6f21520acfb03 settings=ccf1e24fc660a8353c43d2e12ec3b3cb3bb4f38ef04ac1e7686e619b9cda4667
 2026-11-22T14:03:10Z example-org/widget #40 reviewed=a625406f6977d45c1391b078f4d3656e0b75bfcb merged=a625406f6977d45c1391b078f4d3656e0b75bfcb commit=e4666a670f042877c67a84473a71675ee0950a08 review=https://github.com/example-org/widget/pull/40#issuecomment-5188 run=r-1122
 2026-11-23T10:21:52Z example-org/widget #41 reviewed=- merged=8dc29fc58c0bd99068c2e5c752aa61521d4f11ce commit=555c3f9218ba41a596519c8f01708a0ec9ef821b merged by widget-maint run=r-1122
 2026-11-24T16:05:33Z example-org/widget #43 reviewed=9e8adf58ef5b87814490a4fe0cfaacd8f96effc2 merged=9e8adf58ef5b87814490a4fe0cfaacd8f96effc2 commit=dd61a9b593df63335dc0acf0fd4349662b30756d review=https://github.com/example-org/widget/pull/43#issuecomment-5301 run=r-1122
