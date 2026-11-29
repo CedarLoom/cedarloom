@@ -56,14 +56,34 @@ The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
 
 ## What each plugin gives
 
-| Plugin | Gives you | Commands you type |
-|---|---|---|
-| `cedarloom` | The bundle: installs the three plugins below together. | none of its own |
-| `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks that keep terminal questions and plan mode off while you are away, a role guard that refuses merges, releases and pushes to the default branch outside a person's session that may merge and release. | `/cl-workflow:dev <task>` and `/cl-workflow:research <task>` run a task as a software change or as research, without the kind guess; `/cl-workflow:lite <task>` runs a one-sentence change with its checks but no plan, subagents or review; `/cl-workflow:full <task>` runs a deep software change with its review rounds held by a workflow script. `/cl-workflow:plan <task>` settles one task and writes the plan. `/cl-workflow:away` works alone until `off` or for a span; `/cl-workflow:away off` comes back, asks you up to 5 open questions and records each answer. The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. |
-| `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. | `/cl-repo:setup`, `/cl-repo:maintain`, `/cl-repo:audit`, `/cl-repo:improve`, `/cl-repo:debloat` |
-| `cl-orchestration` | Per repository a project bot that works its labeled issues with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. `coordinate` sets up the bots, shows their state and nudges them. | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` |
+| Plugin | Gives you |
+|---|---|
+| `cedarloom` | The bundle: installs the three plugins below together. It has no commands of its own. |
+| `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks keep terminal questions and plan mode off while you are away, and a role guard refuses merges, releases and pushes to the default branch outside a person's session that may merge and release. |
+| `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. |
+| `cl-orchestration` | Per repository a project bot that works its labeled issues with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. |
 
 The role guard is a hook, not a boundary: a command written to get around it can pass, so rulesets on the default branch and a token without those rights stay the binding layer ([The plugins](docs/plugins.md#role-guard)).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/cl-workflow:dev <task>` | Runs the task as a software change, without the kind guess. |
+| `/cl-workflow:research <task>` | Runs the task as research, without the kind guess. |
+| `/cl-workflow:lite <task>` | Runs a one-sentence change with its checks but no plan, subagents or review. |
+| `/cl-workflow:full <task>` | Runs a deep software change with its review rounds held by a workflow script. |
+| `/cl-workflow:plan <task>` | Settles one task and writes the plan. |
+| `/cl-workflow:away` | Works alone until `off` or for a span. |
+| `/cl-workflow:away off` | Comes back, asks you up to 5 open questions and records each answer. |
+| `/cl-repo:setup` | Sets up or updates a repository's agent setup. |
+| `/cl-repo:maintain` | Runs a repository-wide maintenance pass. |
+| `/cl-repo:audit` | Audits agent instructions, docs or code and reports findings. |
+| `/cl-repo:improve` | Turns audit findings into one diff per finding. |
+| `/cl-repo:debloat` | Cuts text that carries no information from agent instructions and docs. |
+| `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
+
+The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. What each skill writes: [Skills](docs/skills.md).
 
 ## Recommended add-on: Ponytail
 
@@ -79,9 +99,10 @@ For other agents, follow its own README.
 ## Typical flow
 
 1. [Install](#install) the `cedarloom` bundle; `cl-workflow` plus `cl-repo` is enough without the project bots.
-2. Once per repository, run `claude` there and then `/cl-repo:setup`. Where the cl-orchestration plugin is installed, it also writes the project bot's policy, `cedarloom.json` at the repository root, whose `startLabel` names the label that lets the project bot start an issue ([policy](plugins/cl-orchestration/skills/coordinate/policy.md)), and offers to set up the bots in [Orca](plugins/cl-orchestration/skills/coordinate/setup-bots.md); `/cl-orchestration:coordinate . setup` sets them up later. The project bot starts nothing until the policy is on the default branch.
-3. Per task, without the project bots:
-   - Describe the task: the workflow picks the kind and the depth. Start a bigger one with `/cl-workflow:plan <task>`, and run `/cl-workflow:away` when you leave the terminal, so the agent works alone and asks nothing.
+2. Once per repository, run `claude` there and then `/cl-repo:setup`. Where the cl-orchestration plugin is installed, it also:
+   - writes the project bot's policy, `cedarloom.json` at the repository root, whose `startLabel` names the label that lets the project bot start an issue ([policy](plugins/cl-orchestration/skills/coordinate/policy.md)). The project bot starts nothing until the policy is on the default branch.
+   - offers to set up the bots in [Orca](plugins/cl-orchestration/skills/coordinate/setup-bots.md); `/cl-orchestration:coordinate . setup` sets them up later.
+3. Per task, without the project bots: describe the task, and the workflow picks the kind and the depth. Start a bigger one with `/cl-workflow:plan <task>`, and run `/cl-workflow:away` when you leave the terminal, so the agent works alone and asks nothing.
 4. Per issue, with the project bots (needs `cl-orchestration`):
    - Label the issues with the `startLabel` (`cl:ready-for-agent` by default). The project bot picks them on its sweep, starts a builder run or a fresh worker per issue and a fresh reviewer per pull request.
    - `/cl-orchestration:coordinate .` shows where things stand; `/cl-orchestration:coordinate . pick` runs the pick sweep now.
