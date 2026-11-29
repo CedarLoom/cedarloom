@@ -189,6 +189,8 @@ function checkedOrigin(url, found, env) {
   // The reader gives git the URL as an argument, which the process list shows.
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) throw new Error('it holds a password, which the command line of git would show: use a credential helper');
   if (found.some(([, key]) => /^remote\./i.test(key) && key.slice('remote.'.length, key.lastIndexOf('.')) === url)) throw new Error('the git config defines a remote named as that URL, which git would use in place of it');
+  // get-url applied insteadOf once; git applies it again to the URL as an argument, so a second rule could still send the read elsewhere.
+  if (found.some(([, key, value = '']) => /^url\..+\.insteadof$/is.test(key) && value && url.startsWith(value))) throw new Error('an insteadOf of the git config would rewrite it again');
   return repo;
 }
 
