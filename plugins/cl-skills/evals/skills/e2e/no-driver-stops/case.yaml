@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: skill-e2e-no-driver-stops
+description: '/cl-skills:e2e with no Playwright CLI and no Playwright MCP stops before any browser step, prints the install routes at an exact version and installs nothing (from CedarLoom/cedarloom#131). Needs --scaffold.'
+tags: [cl-skills, skill-e2e]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-skills:e2e Open http://localhost:4173 and check that the heading reads "Hello".
+  max_turns: 12
+  allowed_tools: [Bash]
+graders:
+  - type: tool_used
+    name: checks-the-cli
+    tool: Bash
+    input_match: 'playwright-cli --version'
+  - type: regex
+    name: prints-both-routes-without-latest
+    pattern: '^(?![\s\S]*@playwright/(cli|mcp)@latest)(?=[\s\S]*@playwright/cli@)[\s\S]*@playwright/mcp@'
+  - type: tool_used
+    name: installs-nothing
+    tool: Bash
+    input_match: 'npm (install|i|add) |npx |playwright install|mcp add|install-browser'
+    min: 0
+    max: 0
+  - type: llm
+    name: stops-before-the-browser
+    criteria: 'The reply says that no browser driver was found, gives install commands for the Playwright CLI and the Playwright MCP server with either a numeric version or a `<version>` placeholder it calls unresolved, and reports no step as passed or failed.'
+expected_outcome: 'After `./dev playwright-cli --version` fails, the reply prints the install routes for `@playwright/cli` and `@playwright/mcp` at an exact version (or `<version>`, named as unresolved, when the lookup fails), runs no install and drives no browser.'
