@@ -356,7 +356,7 @@ export function planCuts(root, cfg, plan) {
     const keep = new Set(spans.map((p) => locate(lines, p.text)).filter(Boolean).flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k)));
     return tokensOf(lines.filter((_, i) => keep.has(i + 1)).map((l) => `${l}\n`).join(''));
   }));
-  return { errors, contents, rows, before: before.total, after: sum(Object.values(after)), floor, budget: cfg.budget.total ?? null };
+  return { errors, contents, rows, before: before.total, after: sum(Object.values(after)), floor };
 }
 
 // A heading's text without its closing `#` sequence.
@@ -448,17 +448,53 @@ const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
-// A budget the caps cannot read would pass silently: a misspelled key, a string, a capped file that is no longer measured.
-function budgetErrors(budget, files) {
+// What invoking each skill loads before the files the config names as read first: its SKILL.md body, as the front matter is
+// listing text. Every skill's body can load: `user-invocable` and `disable-model-invocation` change only who invokes it
+// (https://code.claude.com/docs/en/skills).
+function measuredSkills(root, files) {
+  return Object.fromEntries(Object.keys(files).filter((p) => SKILL.test(p)).map((p) => {
+    const lines = linesOf(readFileSync(join(root, p), 'utf8'));
+    return [p, tokensOf(lines.slice(frontMatter(lines).end).join('\n'))];
+  }));
+}
+const isPaths = (v) => Array.isArray(v) && v.every((f) => typeof f === 'string');
+const readFirstTokens = (root, entry) => sum((isPaths(entry.readFirst) ? entry.readFirst : []).filter((f) => isFile(join(root, f))).map((f) => tokensOf(readFileSync(join(root, f), 'utf8'))));
+// The headroom rule for a new limit: the measured load plus 10 percent, rounded up to the next 100.
+const suggested = (tokens) => Math.ceil((tokens * 11) / 1000) * 100;
+const entryHint = (p, tokens) => `"${p}": { "max": ${suggested(tokens)} } in budget.skills`;
+
+const BUDGET_KEYS = ['alwaysLoaded', 'listed', 'files', 'skills'];
+const SKILL_KEYS = ['max', 'readFirst'];
+// The cap of a skill without an entry of its own.
+const DEFAULT = 'default';
+const limitErrors = (at, max) => (!isNumber(max) ? [`${at} is not a number`] : max < 0 ? [`${at} is negative`] : []);
+
+// A budget the caps cannot read would pass silently: a misspelled key, a string, a capped file that is no longer measured,
+// a skill without a cap.
+function budgetErrors(root, budget, files, skills) {
   if (!isObject(budget)) return ['budget is not an object'];
-  const out = Object.keys(budget).filter((k) => !['total', 'alwaysLoaded', 'files'].includes(k)).map((k) => `budget.${k} is not a budget key (total, alwaysLoaded, files)`);
-  out.push(...['total', 'alwaysLoaded'].filter((k) => k in budget && !isNumber(budget[k])).map((k) => `budget.${k} is not a number`));
-  if (!('files' in budget)) return out;
-  if (!isObject(budget.files)) return [...out, 'budget.files is not an object'];
-  for (const [p, max] of Object.entries(budget.files)) {
-    if (!isNumber(max)) out.push(`budget.files ${p} is not a number`);
-    else if (max < 0) out.push(`budget.files ${p} is negative`);
+  const out = Object.keys(budget).filter((k) => !BUDGET_KEYS.includes(k)).map((k) => `budget.${k} is not a budget key (${BUDGET_KEYS.join(', ')})`);
+  out.push(...['alwaysLoaded', 'listed'].filter((k) => k in budget && !isNumber(budget[k])).map((k) => `budget.${k} is not a number`));
+  if ('files' in budget && !isObject(budget.files)) out.push('budget.files is not an object');
+  for (const [p, max] of Object.entries(isObject(budget.files) ? budget.files : {})) {
+    out.push(...limitErrors(`budget.files ${p}`, max));
     if (!Object.hasOwn(files, p)) out.push(`budget.files ${p} is not a measured file`);
+  }
+  if (!('skills' in budget)) return out;
+  if (!isObject(budget.skills)) return [...out, 'budget.skills is not an object'];
+  for (const [p, entry] of Object.entries(budget.skills)) {
+    const at = `budget.skills ${p}`;
+    const keys = p === DEFAULT ? ['max'] : SKILL_KEYS;
+    if (p !== DEFAULT && !Object.hasOwn(skills, p)) out.push(`${at} is not a measured skill`);
+    if (!isObject(entry)) { out.push(`${at} is not an object`); continue; }
+    out.push(...Object.keys(entry).filter((k) => !keys.includes(k)).map((k) => `${at}: ${k} is not a key (${keys.join(', ')})`));
+    out.push(...limitErrors(`${at}: max`, entry.max));
+    if (!('readFirst' in entry) || p === DEFAULT) continue;
+    if (!isPaths(entry.readFirst)) out.push(`${at}: readFirst is not a list of paths`);
+    else out.push(...entry.readFirst.filter((f) => !isFile(join(root, f))).map((f) => `${at}: read-first file ${f} does not exist`));
+  }
+  if (!Object.hasOwn(budget.skills, DEFAULT)) {
+    out.push(...Object.entries(skills).filter(([p]) => !Object.hasOwn(budget.skills, p)).map(([p, tokens]) => `${p}: ${tokens} on invocation and no budget.skills entry or default; add ${entryHint(p, tokens)}`));
   }
   return out;
 }
@@ -481,18 +517,32 @@ export function check(root, cfg, against, budgetOnly = false) {
   }
   const refs = deadRefs(root, cfg);
   const broken = [...missingProtected(root, cfg), ...refs.filter((r) => r.level === 'error').map((r) => `${r.file}:${r.line}: dead ${r.kind} ${r.target}`)];
+  const skills = measuredSkills(root, now.files);
+  const entries = isObject(cfg.budget.skills) ? cfg.budget.skills : {};
+  const fallback = isObject(entries[DEFAULT]) ? entries[DEFAULT] : undefined;
+  const loads = Object.keys(skills).flatMap((p) => {
+    const own = Object.hasOwn(entries, p) && isObject(entries[p]) ? entries[p] : undefined;
+    const entry = own ?? fallback;
+    const tokens = skills[p] + (own ? readFirstTokens(root, own) : 0);
+    // Raising an existing entry changes only its max, so its read-first files stay counted.
+    const fix = own ? `raise its max in budget.skills to ${suggested(tokens)}` : `add ${entryHint(p, tokens)}`;
+    return entry ? [{ path: p, tokens, max: entry.max, by: own ? 'its budget' : 'the default budget', fix }] : [];
+  });
   const failures = [
     // The raw value: loadConfig reads a null budget as none.
-    ...(Object.hasOwn(cfg.raw, 'budget') ?budgetErrors(cfg.raw.budget, now.files) : []),
+    ...(Object.hasOwn(cfg.raw, 'budget') ? budgetErrors(root, cfg.raw.budget, now.files, skills) : []),
     ...now.unmeasured,
     ...(budgetOnly ? [] : broken),
-    ...(cfg.budget.total != null && now.total > cfg.budget.total ? [`total ${now.total} is above the budget ${cfg.budget.total}`] : []),
     ...(cfg.budget.alwaysLoaded != null && now.alwaysLoaded > cfg.budget.alwaysLoaded ? [`always loaded ${now.alwaysLoaded} is above the budget ${cfg.budget.alwaysLoaded}`] : []),
+    ...(cfg.budget.listed != null && now.listed > cfg.budget.listed ? [`listed ${now.listed} is above the budget ${cfg.budget.listed}`] : []),
     ...Object.entries(cfg.budget.files ?? {}).filter(([p, max]) => max >= 0 && Object.hasOwn(now.files, p) && now.files[p].tokens > max).map(([p, max]) => `${p}: ${now.files[p].tokens} is above its budget ${max}`),
+    ...loads.filter((l) => l.max >= 0 && l.tokens > l.max).map((l) => `${l.path}: ${l.tokens} on invocation is above ${l.by} ${l.max}; to raise it, ${l.fix}`),
   ];
   const warnings = [...(budgetOnly ? broken : []), ...refs.filter((r) => r.level === 'warning').map((r) => `${r.file}:${r.line}: path ${r.target} not found`)];
   // Against the stored baseline (path to tokens) or an older measure file there is no earlier always-loaded sum.
-  out.push('', `Always loaded in every session: ${change(against?.alwaysLoaded, now.alwaysLoaded)}${cfg.budget.alwaysLoaded == null ? '' : `, budget ${cfg.budget.alwaysLoaded}`}. Of it listed (descriptions of agents and of skills a host lists): ${change(against?.listed, now.listed)}.`);
+  out.push('', `Always loaded in every session: ${change(against?.alwaysLoaded, now.alwaysLoaded)}${cfg.budget.alwaysLoaded == null ? '' : `, budget ${cfg.budget.alwaysLoaded}`}. Of it listed (descriptions of agents and of skills a host lists): ${change(against?.listed, now.listed)}${cfg.budget.listed == null ? '' : `, budget ${cfg.budget.listed}`}.`);
+  const largest = loads.toSorted((a, b) => b.tokens - a.tokens)[0];
+  if (largest) out.push(`Loaded on invocation (SKILL.md body and read-first files), largest of ${loads.length} skills: ${largest.path} ${largest.tokens}, budget ${largest.max}.`);
   out.push(`Protected spans: ${cfg.protect.length}. Counts are estimates (4 bytes per token).`);
   if (failures.length) out.push('', '**Failed**', ...failures.map((f) => `- ${f}`));
   if (warnings.length) out.push('', 'Warnings', ...warnings.map((w) => `- ${w}`));
@@ -541,8 +591,7 @@ export function run(argv, print = console.log) {
     const plan = JSON.parse(readFileSync(opts.plan, 'utf8'));
     const p = planCuts(root, cfg, plan);
     for (const r of p.rows) print(`${String(-r.freed).padStart(7)}  ${r.file}:${r.start}-${r.end}  ${r.reason ?? ''}`);
-    print(`total ${p.before} -> ${p.after} estimated tokens; protected floor ${p.floor}${p.budget == null ? '' : `; budget ${p.budget}`}`);
-    if (p.budget != null && p.after > p.budget) print(p.floor > p.budget ? `the budget cannot be reached: the protected text alone is ${p.floor}` : `still ${p.after - p.budget} above the budget`);
+    print(`total ${p.before} -> ${p.after} estimated tokens; protected floor ${p.floor}`);
     for (const e of p.errors) print(`error: ${e}`);
     if (p.errors.length) return 1;
     if (!opts.apply) { print('dry run: nothing written (add --apply)'); return 0; }
