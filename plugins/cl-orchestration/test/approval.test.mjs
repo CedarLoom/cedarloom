@@ -5,7 +5,7 @@ import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { answer, missing } from '../skills/coordinate/approval.mjs';
+import { answer, holds, missing } from '../skills/coordinate/approval.mjs';
 import { fakeGh } from './fake-gh.mjs';
 
 const SKILL = '../skills/coordinate/';
@@ -143,6 +143,7 @@ const ANSWERS = [
   ['a member\'s answer is read when the member has write access', [{ ...SECOND, authorAssociation: 'MEMBER' }], GO, FILLED, (login) => login === 'owner'],
   ['a member\'s answer without write access is none', [{ ...SECOND, authorAssociation: 'MEMBER' }], null, FILLED, () => false],
   ['a collaborator\'s answer is none', [{ ...SECOND, authorAssociation: 'COLLABORATOR' }], null],
+  ['a collaborator\'s answer is none also with write access', [{ ...SECOND, authorAssociation: 'COLLABORATOR' }], null, FILLED, () => true],
   ['an answer with a head comment after it is none', [SECOND, said(HEAD, '2026-11-11T11:00:00Z')], null],
   ['a collaborator\'s head comment after an answer voids nothing', [SECOND, { ...said(HEAD, '2026-11-11T11:00:00Z', 'COLLABORATOR'), author: { login: 'stranger' } }], GO],
   ['the head comment of the approval\'s author as a collaborator voids the answer', [SECOND, said(HEAD, '2026-11-11T11:00:00Z', 'COLLABORATOR')], null],
@@ -169,6 +170,10 @@ const ANSWERS = [
   ['an option without a full stop is cut at 200 characters', [said(`Owner answer (2026-11-11): ${'x'.repeat(300)}`, '2026-11-11T10:00:00Z')], { option: 'x'.repeat(200), text: '', at: '2026-11-11T10:00:00Z' }],
 ];
 for (const [name, comments, expected, body = FILLED, writes] of ANSWERS) test(`approval: ${name}`, () => assert.deepEqual(answer({ labels: [{ name: 'cl:needs-human' }], author: { login: 'owner' }, body, comments }, writes), expected));
+
+test('approval: an answer releases the work only when it names exactly one option row that is no Hold', () => {
+  for (const [option, held] of [['a', false], ['Stream the export', false], ['b', true], ['c', true], ['Ship it', true]]) assert.equal(holds(option, FILLED), held, option);
+});
 
 test('approval: the command line counts a member\'s answer only with write access to the repository the issue URL names', () => {
   const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
