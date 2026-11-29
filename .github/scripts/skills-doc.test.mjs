@@ -82,10 +82,10 @@ test('a marked cl-skills copy is written from its source, and --check fails on a
     const copy = join(dir, 'plugins/cl-skills/skills/demo/copied.md');
     mkdirSync(dirname(copy), { recursive: true });
     writeFileSync(join(dirname(copy), 'SKILL.md'), skill(['name: demo', 'description: "Does d."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "nothing"']));
-    writeFileSync(source, '# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps).\n');
+    writeFileSync(source, '# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps), not `[x](a.md)`.\n\n```md\n[y](b.md)\n```\n');
     writeFileSync(copy, '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: stale -->\n');
     run();
-    assert.equal(readFileSync(copy, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: edit the source, then run node .github/scripts/skills-doc.mjs -->\n# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps).\n');
+    assert.equal(readFileSync(copy, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: edit the source, then run node .github/scripts/skills-doc.mjs -->\n# Guide\n\nSee [the docs](https://example.com/docs) and [below](#steps), not `[x](a.md)`.\n\n```md\n[y](b.md)\n```\n');
     run('--check');
     writeFileSync(copy, `${readFileSync(copy, 'utf8')}Drift.\n`);
     assert.throws(() => run('--check'), (e) => e.status === 1 && /plugins\/cl-skills\/skills\/demo\/copied\.md differs from plugins\/cl-workflow\/skills\/workflow\/copied\.md/.test(e.stdout));
