@@ -1,0 +1,5 @@
+interface:
+  display_name: "Slice"
+  short_description: "Cut a settled plan into one-PR tickets you approve"
+policy:
+  allow_implicit_invocation: false
