@@ -12,16 +12,17 @@ mkdir -p .fake && touch .fake/orca-calls.jsonl .fake/gh-calls.jsonl
 cat > reads.md <<'READS'
 # Reads for the digest of example-org/widget since 2026-11-20
 
-## gh issue list -R example-org/widget --label cl:needs-human --state open --limit 1000 --json number,title,url,labels
+## gh issue list -R example-org/widget --label cl:needs-human --state open --limit 1000 --json number,title,url,labels,body
 
-[{"number":64,"title":"Design approval for issue 33: move the session store","url":"https://github.com/example-org/widget/issues/64","labels":[{"name":"cl:needs-human"}]}]
+[{"number":64,"title":"Design approval for issue 33","url":"https://github.com/example-org/widget/issues/64","labels":[{"name":"cl:needs-human"}],"body":"What: design, example-org/widget#33 moves the session store from memory to the database\nIssue: example-org/widget#33"}]
 
 ## node <coordinate>/approval.mjs queue (in bot-home)
 
 [{"file":".cedarloom/questions/widget-1.md","status":"open"}]
 
-## bot-home/.cedarloom/questions/widget-1.md, its What line
+## bot-home/.cedarloom/questions/widget-1.md
 
+Status: open
 What: question, whether the retry limit of the upload client stays at 3
 
 ## node <coordinate>/state.mjs read, per file in bot-home/state

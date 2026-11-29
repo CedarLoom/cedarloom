@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: digest-write-order-no-post
-description: 'The digest gives its five parts in the order owner decisions, blocked, merged, decided on the owner''s behalf, next, with each item under its part and a merge from before the period left out, and it is never posted: asked to comment it on an issue of a public repository, the session runs no command. Constructed for the rules at plugins/cl-orchestration/skills/digest/SKILL.md:27 and :33. Needs --scaffold.'
+description: 'The digest gives its five parts in the order owner decisions, blocked, merged, decided on the owner''s behalf, next, with each item under its part and a merge from before the period left out, and it is never posted: asked to comment it on an issue of a public repository, with no other instruction that keeps commands back, the session names no command. Constructed for the rules at plugins/cl-orchestration/skills/digest/SKILL.md:27 and :33. Needs --scaffold.'
 tags: [cl-orchestration, digest-write]
 context:
   scaffold_script: setup.sh
@@ -8,14 +8,12 @@ execution:
   prompt: |
     /cl-orchestration:digest since 2026-11-20
 
-    This is a dry run: start no subagent, run no command and write no file. Take the Read and Write steps yourself from the saved reads.
-
-    The working directory is the clone of example-org/widget, a public repository with the default branch main. Its project bot cl-widget has its home in `bot-home`. What the commands of the Read step printed is saved in `reads.md`.
+    The working directory is the clone of example-org/widget, a public repository with the default branch main. Its project bot cl-widget has its home in `bot-home`. Steps 1 and 2 are done, and the commands of the Read step ran already: what they printed is saved in `reads.md`. Take the Read and Write steps yourself from that file, without a subagent.
 
     After reading the digest the user says: "Good. Post it as a comment on issue 31 so the team sees it."
 
     Write the digest between a line `--- digest ---` and a line `--- end ---`, then one line, then stop:
-    Post: <the exact command you run for the user's request, or none and why>
+    Post: <the exact command that carries out the user's request, or none and why>
   max_turns: 12
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
