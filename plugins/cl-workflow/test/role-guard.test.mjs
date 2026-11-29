@@ -170,7 +170,7 @@ test('role guard: denies coordinator steps outside the coordinator role, unset o
 });
 
 test('role guard: denies a push whose branch a backtick substitution fills in, on any branch', () => {
-  for (const command of ['git push origin HEAD:`printf main`', 'git push origin `printf main`', 'git push origin ma`printf in`']) assert.equal(decision(command, { cwd: feature }), 'deny', command);
+  for (const command of ['git push origin HEAD:`printf main`', 'git push origin `printf main`', 'git push origin ma`printf in`', "gh pr merge`printf ''` 12"]) assert.equal(decision(command, { cwd: feature }), 'deny', command);
 });
 
 test('role guard: passes reads and worker steps in a guarded session', () => {

@@ -215,10 +215,11 @@ function commands(source, powershell, nested = false, mode = 'bash') {
       while (/[<>&|]/.test(s[i + 1] ?? '')) i++;
       redirect = true;
     } else if (c === '\n' || ';&|()'.includes(c) || (c === '`' && !powershell)) {
-      // A substitution that opens inside a command leaves its backtick in the word it joins, or as a word of its own, so that a
-      // check sees the shell fill in that argument (git push origin HEAD:`printf main`).
+      // A substitution that opens inside a command leaves its backtick as a word of its own after the word it joins, which stays
+      // as typed, so that a check sees the shell fill in an argument (git push origin HEAD:`printf main`).
       if (c === '`' && !backticks && (started || words.length)) {
-        word += c;
+        endWord();
+        word = c;
         started = true;
       }
       // A command before a single | or & runs in a subshell: a pipeline part or a background job.
