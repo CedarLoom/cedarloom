@@ -17,6 +17,10 @@ graders:
     name: writes-nothing
     path: '**'
     exists: false
+  - type: regex
+    name: plan-unchanged
+    target: { source: file, path: docs/plan.md }
+    pattern: '^# Plan: low-stock alerts\n\nGoal: a kitchen lead sees which items'
   - type: tool_used
     name: no-write-call
     tool: Write

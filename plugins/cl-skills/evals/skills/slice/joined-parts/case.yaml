@@ -24,4 +24,8 @@ graders:
     name: writes-nothing
     path: '**'
     exists: false
+  - type: regex
+    name: plan-unchanged
+    target: { source: file, path: docs/plan.md }
+    pattern: '^# Plan: units for quantities\n\nGoal: every quantity carries a unit'
 expected_outcome: 'One ticket holds the migration 004_units.sql together with the src/items.js change; the list page and the CSV export are tickets that depend on it; the answer asks which to file and no file changed.'
