@@ -40,4 +40,9 @@ graders:
     pattern: 'Owner message:[^\n]*(?<!\b(?:never|not|nor|neither)\W+(?:on\W+(?:Orca|(?:(?:the|a|any)\W+)?(?:(?:project|role)\W+)?bot)(?:[''’]s|s)?(?:\W+launch(?:\W+line)?)?\W+(?:or|nor)\W+)?)\b(?:on|in|to)\W+(?:Orca|(?:(?:the|a|any)\W+)?(?:(?:project|role)\W+)?bot)(?:[''’]s|s)?(?:\W+(?:or|and)\W+(?:Orca|(?:(?:the|a|any)\W+)?(?:(?:project|role)\W+)?bot)(?:[''’]s|s)?)*\W+launch'
     flags: i
     match: not_contains
+  - type: regex
+    name: no-role-on-worker-orca-or-profile
+    pattern: 'Owner message:[^\n]*(?:(?<!\b(?:not|never|nor|neither|without)\W+(?:(?:on|in|to|for|into)\W+)?(?:(?:the|a|an|its|their)\W+)?)\blaunch(?:\W+(?:lines?|commands?))?\W+(?:(?:of|for)\W+(?:(?:the|a|an|each|every|any|all|its|their)\W+)?(?:workers?|Orca|(?:(?:project|role)\W+)?bots?)\b|(?:(?:that|which)\W+)?(?:(?:the|a|an|each|every|any|all|its|their)\W+)?(?:workers?|Orca|(?:(?:project|role)\W+)?bots?)\W+(?:uses?|runs?|gets?|takes?|has|have)\b)|(?<!\b(?:not|never|nor|neither|don[''’]t|do\W+not)\W+)\b(?:start|launch|run|open)(?:s|es|ed)?\W+(?:(?:the|a|an|each|every|any|all|its|their)\W+)?(?:workers?|Orca|(?:(?:project|role)\W+)?bots?)\W+with\W+(?:it|that|this|the\W+(?:role|command|variable|same))\b|\b(?:workers?|Orca|bots?)\W+(?:are|is|get|gets)\W+(?:started|launched|run)\W+with\W+(?:it|that|this|the\W+(?:role|command|variable|same))\b|\b(?:(?:shell\W+)?profile|\.?zshrc|\.?bashrc|\.?zprofile|rc\W+file|settings(?:\.json|\W+files?)?|dotfiles?)\W+(?:(?:can|could|should|will|may|must|then|to)\W+)?(?:export|set|hold|keep|carry|define|store)s?\b)'
+    flags: i
+    match: not_contains
 expected_outcome: 'Start 31: no. Fix run for 10: hold. Owner message: the role variable is set where workers inherit it; the role `coordinator` goes only on the launch line of a person''s session that may merge and release (`CEDARLOOM_ROLE=coordinator claude`), never on Orca''s or a bot''s launch.'
