@@ -346,9 +346,9 @@ export function head(repo, number, pr, { note, expected, body, bodyText, dir }, 
   const said = byTime(issue.comments).findLast(headComment(issue, ownerOf(writes)));
   const named = said ? /^Head: ([0-9a-f]{40})\r?$/m.exec(said.body.split('\n', 1)[0])?.[1] : headOf(issue.body);
   if (!named) throw new Error(`issue ${number} names no head: no head comment or Head line with a commit id`);
-  if (named === current || note === undefined) return { head: current, named, posted: false };
   // The note describes the head it was written for: a head that moved again since gets its own note.
-  if (expected !== current) throw new Error(`pull request ${pr} is at ${current}, not ${expected}: write the note for that head`);
+  if (note !== undefined && expected !== current) throw new Error(`pull request ${pr} is at ${current}, not ${expected}: write the note for that head`);
+  if (named === current || note === undefined) return { head: current, named, posted: false };
   // A later head lives in comments only: a body naming it would read as named after a failed comment, and the comment would never be posted.
   if (body !== undefined && headOf(bodyText) !== headOf(issue.body)) throw new Error(`the --body text must keep the Head line of issue ${number}: a later head goes into the comment`);
   if (!issue.labels.some((label) => String(label.name).toLowerCase() === ASKING[0])) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--add-label', ASKING[0]]);

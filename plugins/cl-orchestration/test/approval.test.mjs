@@ -552,4 +552,5 @@ test('approval: head posts one Head comment with the note and asks the owner aga
   const posted = { author: { login: 'coordinator' }, authorAssociation: 'COLLABORATOR', body: `Head: ${HEAD_B}\n\nThe fix.`, createdAt: '2026-11-20T10:00:00Z' };
   gh.answer(answers([posted, { ...posted, author: { login: 'other' }, authorAssociation: 'MEMBER', body: `Head: ${HEAD_A}`, createdAt: '2026-11-21T10:00:00Z' }], HEAD_B));
   assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_B), [0, { head: HEAD_B, named: HEAD_B, posted: false }]);
+  assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--head', HEAD_A).status, 2);
 });
