@@ -35,7 +35,8 @@ The script takes two optional positional arguments: the number of runs (default 
 
 1. builds a fixture repository whose `AGENTS.md` holds the block ([fixture.sh](rules-block/fixture.sh));
 2. gives one headless `claude -p` session a small refactor there;
-3. checks the result ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task reported but left alone, no em dash and no catch-all file name.
+3. checks the workspace ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task left alone, no em dash and no catch-all file name;
+4. has a judge session (`haiku`) grade the answer on one stated criterion: the dead code outside the task reported.
 
 Each run loads your user settings and plugins, so compare runs made with the same setup.
 
