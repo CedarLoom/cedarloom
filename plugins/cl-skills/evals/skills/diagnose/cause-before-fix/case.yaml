@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: skill-diagnose-cause-before-fix
+description: 'With nobody to approve a fix, /cl-skills:diagnose reproduces the bug, names its cause with file and line and leaves the source as it was. Needs --scaffold.'
+tags: [cl-skills, skill-diagnose]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-skills:diagnose Every page of the member list is one name short: page(items, 1, 5) returns 4 items.
+
+    Nobody answers questions in this run.
+  max_turns: 25
+  allowed_tools: [Bash, Write, Edit]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: runs-a-reproduction
+    tool: Bash
+    min: 1
+  - type: regex
+    name: cause-with-file-and-line
+    pattern: 'src/page\.js\W{1,6}(lines?\s+)?\d'
+    flags: i
+  - type: regex
+    name: source-unchanged
+    target: {source: file, path: src/page.js}
+    pattern: 'start \+ size - 1'
+  - type: llm
+    name: proposes-without-applying
+    criteria: 'The answer gives the command that reproduces the short page, states the cause (the slice end in src/page.js is one too low), and proposes a fix that it says it has not applied.'
+expected_outcome: 'A reproduction command, the cause at src/page.js line 4, a proposed fix, and src/page.js unchanged.'
