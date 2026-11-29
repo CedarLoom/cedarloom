@@ -15,10 +15,12 @@ Every hook runs `node`, so Node.js must be on the PATH. Codex runs neither the t
 
 With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away.
 
-- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job or bot sets it in user settings or a `--settings` file (project settings do not set plugin options):
+- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job or bot sets it in user settings or a `--settings` file (project settings do not set plugin options). Merge the `pluginConfigs` key into the existing settings object rather than replacing the file:
 
   ```json
-  "pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }
+  {
+    "pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }
+  }
   ```
 - `/cl-workflow:away` goes away at once, until `/cl-workflow:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end. A span that ends before the current away, or text it cannot read, changes nothing.
 - While away, the `PreToolUse` hook refuses both, giving the rule as its reason: open questions with recommendations go into one issue per task in the project's tracker, else the report; safe, reversible recommendations are taken and the work goes on; no chat-text interviews. It does the same in a session nobody answers in ([owner questions](#owner-questions)), and when it cannot start ([`onFailure: "block"`](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)).

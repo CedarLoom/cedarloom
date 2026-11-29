@@ -28,10 +28,10 @@ The same command with `--tag skill-debloat`, `skill-improve`, `skill-maintain` o
 The rules block ([rules/project.md](../rules/project.md)) has no skill to trigger, and an eval run loads no project `AGENTS.md`, so a hand-run script checks it:
 
 ```sh
-bash plugins/cl-repo/evals/rules-block/run.sh [runs] [model]
+bash plugins/cl-repo/evals/rules-block/run.sh
 ```
 
-The defaults are 3 runs and `opus`. Per run, the script:
+The script takes two optional positional arguments: the number of runs (default 3) and the model (default `opus`); to set the model, pass the runs first, as in `run.sh 5 sonnet`. Per run, the script:
 
 1. builds a fixture repository whose `AGENTS.md` holds the block ([fixture.sh](rules-block/fixture.sh));
 2. gives one headless `claude -p` session a small refactor there;
