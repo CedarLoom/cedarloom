@@ -21,6 +21,9 @@
       "plugins/cl-repo/rules/project.md": 1400
     },
     "skills": {
+      "default": {
+        "max": 3700
+      },
       "plugins/cl-orchestration/skills/coordinate/SKILL.md": {
         "max": 1100
       },
@@ -52,9 +55,13 @@
         ]
       },
       "plugins/cl-workflow/skills/full/SKILL.md": {
-        "max": 4200,
+        "max": 7900,
         "readFirst": [
-          "plugins/cl-workflow/skills/workflow/SKILL.md"
+          "plugins/cl-workflow/skills/workflow/SKILL.md",
+          "plugins/cl-workflow/skills/workflow/software.md",
+          "plugins/cl-workflow/skills/workflow/deep.md",
+          "plugins/cl-workflow/skills/workflow/risk.md",
+          "plugins/cl-workflow/skills/workflow/models.md"
         ]
       },
       "plugins/cl-workflow/skills/lite/SKILL.md": {
@@ -64,10 +71,14 @@
         "max": 500
       },
       "plugins/cl-workflow/skills/research/SKILL.md": {
-        "max": 3400,
+        "max": 4000,
         "readFirst": [
-          "plugins/cl-workflow/skills/workflow/SKILL.md"
+          "plugins/cl-workflow/skills/workflow/SKILL.md",
+          "plugins/cl-workflow/skills/workflow/research.md"
         ]
+      },
+      "plugins/cl-workflow/skills/workflow/SKILL.md": {
+        "max": 3000
       }
     }
   },

@@ -117,18 +117,30 @@ test('token-budget: check fails with one line above budget.listed', () => {
   assert.deepEqual(check(at, loadConfig(at), undefined, true).failures, []);
 });
 
-// The user-invocable skills of repo(), each with a body of 2 tokens ("Body.").
-const INVOCABLE = ['.claude/skills/local/SKILL.md', 'plugins/p/skills/both-hidden/SKILL.md', 'plugins/p/skills/claude-hidden/SKILL.md', 'plugins/p/skills/codex-hidden/SKILL.md'];
-const capped = (entries = {}) => ({ ...Object.fromEntries(INVOCABLE.map((p) => [p, { max: 2 }])), ...entries });
+// The skills of repo(), each with a body of 2 tokens ("Body.").
+const SKILLS = ['.claude/skills/local/SKILL.md', 'plugins/p/skills/both-hidden/SKILL.md', 'plugins/p/skills/claude-hidden/SKILL.md', 'plugins/p/skills/codex-hidden/SKILL.md'];
+const capped = (entries = {}) => ({ ...Object.fromEntries(SKILLS.map((p) => [p, { max: 2 }])), ...entries });
 
-test('token-budget: budget.skills caps the SKILL.md body and the read-first files of each user-invocable skill', () => {
-  const extra = { 'plugins/p/skills/codex-hidden/first.md': sized('', 20), 'plugins/p/skills/menu-off/SKILL.md': skill('user-invocable: false\n'), 'plugins/p/skills/menu-off-noted/SKILL.md': skill('user-invocable: false # background only\n') };
+test('token-budget: budget.skills caps the SKILL.md body and the read-first files of every skill, user-invocable or not', () => {
+  const extra = { 'plugins/p/skills/codex-hidden/first.md': sized('', 20), 'plugins/p/skills/menu-off/SKILL.md': skill('user-invocable: false\n') };
   const failures = (max) => {
-    const root = repo({ budget: { skills: capped({ 'plugins/p/skills/codex-hidden/SKILL.md': { max, readFirst: ['plugins/p/skills/codex-hidden/first.md'] } }) } }, extra);
+    const root = repo({ budget: { skills: capped({ 'plugins/p/skills/codex-hidden/SKILL.md': { max, readFirst: ['plugins/p/skills/codex-hidden/first.md'] }, 'plugins/p/skills/menu-off/SKILL.md': { max: max - 20 } }) } }, extra);
     return check(root, loadConfig(root), undefined, true).failures;
   };
-  assert.deepEqual(failures(21), ['plugins/p/skills/codex-hidden/SKILL.md: 22 on invocation is above its budget 21']);
+  assert.deepEqual(failures(21), [
+    'plugins/p/skills/codex-hidden/SKILL.md: 22 on invocation is above its budget 21; to raise it, set "plugins/p/skills/codex-hidden/SKILL.md": { "max": 100 } in budget.skills',
+    'plugins/p/skills/menu-off/SKILL.md: 2 on invocation is above its budget 1; to raise it, set "plugins/p/skills/menu-off/SKILL.md": { "max": 100 } in budget.skills',
+  ]);
   assert.deepEqual(failures(22), []);
+});
+
+test('token-budget: budget.skills default caps each skill without an entry', () => {
+  const failures = (max) => {
+    const root = repo({ budget: { skills: { default: { max }, 'plugins/p/skills/codex-hidden/SKILL.md': { max: 2 } } } }, { 'plugins/p/skills/big/SKILL.md': skill() + sized('', 1000) });
+    return check(root, loadConfig(root), undefined, true).failures;
+  };
+  assert.deepEqual(failures(1001), ['plugins/p/skills/big/SKILL.md: 1002 on invocation is above the default budget 1001; to raise it, set "plugins/p/skills/big/SKILL.md": { "max": 1200 } in budget.skills']);
+  assert.deepEqual(failures(1002), []);
 });
 
 test('token-budget: check fails for an imported file in the repository that is not measured', () => {
@@ -170,14 +182,16 @@ test('token-budget: check fails for a budget it cannot read', () => {
   assert.deepEqual(failures({ files: { 'CLAUDE2.md': -1 } }), ['budget.files CLAUDE2.md is negative', 'budget.files CLAUDE2.md is not a measured file']);
   assert.deepEqual(failures({ files: { 'AGENTS.md': -1 } }), ['budget.files AGENTS.md is negative']);
   assert.deepEqual(failures({ skills: 3 }), ['budget.skills is not an object']);
-  assert.deepEqual(failures({ skills: {} }), INVOCABLE.map((p) => `${p}: a user-invocable skill without a budget.skills entry`));
+  assert.deepEqual(failures({ skills: {} }), SKILLS.map((p) => `${p}: 2 on invocation and no budget.skills entry or default; add "${p}": { "max": 100 } in budget.skills`));
+  assert.deepEqual(failures({ skills: { default: 'abc' } }), ['budget.skills default is not an object']);
+  assert.deepEqual(failures({ skills: { default: { max: 2, readFirst: [] } } }), ['budget.skills default: readFirst is not a key (max)']);
   const codex = 'budget.skills plugins/p/skills/codex-hidden/SKILL.md';
   const entry = (value) => failures({ skills: capped({ 'plugins/p/skills/codex-hidden/SKILL.md': value }) });
   assert.deepEqual(entry(5), [`${codex} is not an object`]);
   assert.deepEqual(entry({ max: 'abc', readfirst: [] }), [`${codex}: readfirst is not a key (max, readFirst)`, `${codex}: max is not a number`]);
   assert.deepEqual(entry({ max: 2, readFirst: 'first.md' }), [`${codex}: readFirst is not a list of paths`]);
   assert.deepEqual(entry({ max: 2, readFirst: ['plugins/p/skills/codex-hidden/missing.md'] }), [`${codex}: read-first file plugins/p/skills/codex-hidden/missing.md does not exist`]);
-  assert.deepEqual(failures({ skills: capped({ 'AGENTS.md': { max: 5 } }) }), ['budget.skills AGENTS.md is not a measured user-invocable skill']);
+  assert.deepEqual(failures({ skills: capped({ 'AGENTS.md': { max: 5 } }) }), ['budget.skills AGENTS.md is not a measured skill']);
   assert.deepEqual(failures({ alwaysLoaded: 195, listed: 30, files: { 'AGENTS.md': 100 }, skills: capped() }), []);
 });
 
