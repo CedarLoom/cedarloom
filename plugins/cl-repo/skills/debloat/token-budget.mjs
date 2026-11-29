@@ -16,7 +16,7 @@ const USAGE = `node token-budget.mjs <command> [--root <dir>]
   check [--against <measure.json>]   token change, protected spans, dead references, budgets
         [--budget-only]              fail only above a budget; the rest becomes a warning`;
 
-export const CONFIG = '.github/token-budget.json';
+const CONFIG = '.github/token-budget.json';
 const INCLUDE = [
   '**/CLAUDE.md', '**/AGENTS.md', '.claude/rules/**/*.md', '.claude/skills/**/*.md', '.claude/agents/**/*.md', '.claude/commands/**/*.md',
   'plugins/*/skills/**/*.md', 'plugins/*/agents/**/*.md', 'plugins/*/rules/**/*.md',
@@ -25,7 +25,7 @@ const INCLUDE = [
 const EXCLUDE = ['**/node_modules/**', '**/CHANGELOG.md'];
 
 // A token is counted as four bytes: an offline estimate. Compare changes, not absolute values.
-export const tokensOf = (text) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
+const tokensOf = (text) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 const linesOf = (text) => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/));
@@ -33,7 +33,7 @@ const sum = (values) => values.reduce((n, v) => n + v, 0);
 // Code-unit order, the same on every machine: localeCompare would follow the locale and reorder the stored baseline.
 const byCodeUnit = (a, b) => Number(a > b) - Number(a < b);
 
-export function globRegex(glob) {
+function globRegex(glob) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
@@ -51,7 +51,9 @@ export function globRegex(glob) {
 export function loadConfig(root) {
   const file = join(root, CONFIG);
   const raw = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: raw.budget ?? {}, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect: raw.protect ?? [], baseline: raw.baseline ?? {}, ignoreRefs: (raw.ignoreRefs ?? []).map((p) => new RegExp(p)) };
+  // A protect entry names its file as measure does (`./AGENTS.md` is `AGENTS.md`), so that the guard finds the file a cut changes.
+  const protect = (raw.protect ?? []).map((p) => ({ ...p, file: posix.normalize(p.file) }));
+  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: raw.budget ?? {}, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: (raw.ignoreRefs ?? []).map((p) => new RegExp(p)) };
 }
 
 function saveConfig(root, raw) {
@@ -101,7 +103,7 @@ function ignored(root, path) {
   }
 }
 
-export function scope(root, cfg) {
+function scope(root, cfg) {
   const inc = cfg.include.map(globRegex);
   const exc = cfg.exclude.map(globRegex);
   return [...new Set(repoFiles(root))].filter((p) => inc.some((re) => re.test(p)) && !exc.some((re) => re.test(p)) && existsSync(join(root, p))).sort(byCodeUnit);
@@ -109,7 +111,7 @@ export function scope(root, cfg) {
 
 // Front matter as `key: value` fields (quotes dropped) with their first and last line, and the number of its closing `---` line;
 // end 0 when there is none. Indented lines continue the field above: a folded or literal block, or a wrapped value.
-export function frontMatter(lines) {
+function frontMatter(lines) {
   if (lines[0] !== '---') return { fields: {}, end: 0 };
   const close = lines.indexOf('---', 1);
   if (close < 0) return { fields: {}, end: 0 };
@@ -161,7 +163,7 @@ function routing(path, lines, root) {
 
 // Listing cost: name and description, and for a skill `when_to_use`, cut at 1,536 characters as Claude Code cuts them.
 // A command has no `name` field: the file name is its name.
-export function listedTokens(path, lines, root = '.') {
+function listedTokens(path, lines, root = '.') {
   const fields = routing(path, lines, root);
   if (!fields) return 0;
   const text = [fields.description.value, fields.when_to_use?.value].filter(Boolean).join(' ');
@@ -219,7 +221,7 @@ export function measure(root, cfg, only = []) {
 }
 
 // The 1-based line range that holds a protected span, whatever the line breaks and spacing are now; null when the text is gone.
-export function locate(lines, span) {
+function locate(lines, span) {
   const starts = [];
   let joined = '';
   lines.forEach((line, i) => {
@@ -255,7 +257,7 @@ const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/;
 
 // Candidates only: the patterns miss rules worded another way, so the reader of the file adds those by hand.
 // A listed description is one line whose trigger and boundary sentences ("Use when", "Do not use") route every session.
-export function suggest(lines, path = '', root = '.') {
+function suggest(lines, path = '', root = '.') {
   const ranges = [];
   const text = (n) => lines[n - 1] ?? '';
   const description = routing(path, lines, root)?.description;
@@ -285,12 +287,15 @@ export function suggest(lines, path = '', root = '.') {
   return merged;
 }
 
-export function addProtected(root, cfg, refs) {
+function addProtected(root, cfg, refs) {
   const protect = [...cfg.protect];
+  const files = scope(root, cfg);
   for (const ref of refs) {
     const m = /^(.+):(\d+)-(\d+)$/.exec(ref);
     if (!m) throw new Error(`protect --add takes <file>:<start>-<end>, got ${ref}`);
-    const [, file, start, end] = m;
+    const [, typed, start, end] = m;
+    const file = posix.normalize(typed);
+    if (!files.includes(file)) throw new Error(`${ref}: not a measured file (include, exclude)`);
     const lines = linesOf(readFileSync(join(root, file), 'utf8'));
     if (+start < 1 || +end > lines.length || +start > +end) throw new Error(`${ref}: the file has ${lines.length} lines`);
     const text = norm(lines.slice(start - 1, end).join(' '));
@@ -300,23 +305,29 @@ export function addProtected(root, cfg, refs) {
   return protect;
 }
 
-export function missingProtected(root, cfg, contents = {}) {
-  const out = [];
-  const read = (path) => contents[path] ?? (existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : '');
-  for (const { file, text } of cfg.protect) {
-    if (locate(linesOf(read(file)), text)) continue;
-    const moved = scope(root, cfg).find((p) => p !== file && locate(linesOf(read(p)), text));
-    out.push(`${file}: protected text is gone${moved ? ` (found in ${moved}: change the entry's file if the move is intended)` : ''}: "${text.slice(0, 80)}"`);
-  }
-  return out;
+// The protect entries that guard nothing, each with its message: the text is gone from its file, or the file is not measured,
+// so no cut and no check reads it. `contents` stands in for files on disk.
+function lostSpans(root, cfg, contents = {}) {
+  const files = scope(root, cfg);
+  const read = (path) => contents[path] ?? readFileSync(join(root, path), 'utf8');
+  return cfg.protect.flatMap((entry) => {
+    const { file, text } = entry;
+    const quote = `"${text.slice(0, 80)}"`;
+    if (!files.includes(file)) return [{ entry, message: `${file}: the protected file is not measured (include, exclude): ${quote}` }];
+    if (locate(linesOf(read(file)), text)) return [];
+    const moved = files.find((p) => p !== file && locate(linesOf(read(p)), text));
+    return [{ entry, message: `${file}: protected text is gone${moved ? ` (found in ${moved}: change the entry's file if the move is intended)` : ''}: ${quote}` }];
+  });
 }
 
 // A plan is { "cuts": [{ "file", "start", "end", "reason", "sha256" }] }. Cuts delete whole lines; nothing is reworded.
-export function planCuts(root, cfg, plan) {
+function planCuts(root, cfg, plan) {
   const errors = [];
+  const warnings = [];
   const contents = {};
   const rows = [];
   const inScope = new Set(scope(root, cfg));
+  const goneBefore = new Set(lostSpans(root, cfg).map((l) => l.entry));
   const byFile = Map.groupBy(plan.cuts ?? [], (c) => c.file);
   for (const [file, cuts] of byFile) {
     // The config holds the protect list: a cut there could remove the guard that checks this plan.
@@ -346,7 +357,12 @@ export function planCuts(root, cfg, plan) {
     for (const c of cuts) rows.push({ file, start: c.start, end: c.end, freed: tokensOf(raw.slice(c.start - 1, c.end).join('')), reason: c.reason });
     if (!kept.some((l) => l.trim())) errors.push(`${file}: every line would be cut; this tool does not empty or delete files`);
   }
-  errors.push(...missingProtected(root, cfg, contents).map((e) => `refused, a cut removes protected text: ${e}`));
+  // A protect entry on an unmeasured file guards nothing, so it refuses the plan; text gone before the plan is the plan's to report, not to refuse.
+  for (const { entry, message } of lostSpans(root, cfg, contents)) {
+    if (!inScope.has(entry.file)) errors.push(`refused, a protect entry guards no measured file:${message}`);
+    else if (goneBefore.has(entry)) warnings.push(`already gone before this plan: ${message}`);
+    else errors.push(`refused, a cut removes protected text: ${message}`);
+  }
   const before = measure(root, cfg);
   const after = { ...Object.fromEntries(Object.entries(before.files).map(([p, f]) => [p, f.tokens])), ...Object.fromEntries(Object.entries(contents).filter(([p]) => before.files[p]).map(([p, t]) => [p, tokensOf(t)])) };
   // The floor: what stays when everything but the protected text is cut. A budget below it cannot be reached.
@@ -356,7 +372,7 @@ export function planCuts(root, cfg, plan) {
     const keep = new Set(spans.map((p) => locate(lines, p.text)).filter(Boolean).flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k)));
     return tokensOf(lines.filter((_, i) => keep.has(i + 1)).map((l) => `${l}\n`).join(''));
   }));
-  return { errors, contents, rows, before: before.total, after: sum(Object.values(after)), floor };
+  return { errors, warnings, contents, rows, before: before.total, after: sum(Object.values(after)), floor };
 }
 
 // A heading's text without its closing `#` sequence.
@@ -369,7 +385,7 @@ const headingText = (text) => {
 const slug = (heading) => heading.replace(/\[([^[\]]*)\]\([^()]*\)/g, '$1').replace(/[`*]/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
 
 // Heading anchors as GitHub builds them (a repeated heading gets -1, -2), plus explicit name and id attributes.
-export function anchorsOf(text) {
+function anchorsOf(text) {
   const out = new Set();
   const seen = new Map();
   for (const [, line] of prose(linesOf(text))) {
@@ -409,7 +425,7 @@ const DEFINITION = new RegExp(String.raw`^ {0,3}\[(?!\^)[^\]]+\]:\s*${DESTINATIO
 const unescape = (s) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 
 // Dead references: links, heading anchors and CLAUDE.md imports are errors; a backticked path is a warning, as that match is a heuristic.
-export function deadRefs(root, cfg, paths = scope(root, cfg)) {
+function deadRefs(root, cfg, paths = scope(root, cfg)) {
   const out = [];
   const anchors = new Map();
   const anchorsIn = (abs) => anchors.get(abs) ?? anchors.set(abs, anchorsOf(readFileSync(abs, 'utf8'))).get(abs);
@@ -516,7 +532,7 @@ export function check(root, cfg, against, budgetOnly = false) {
     out.push(`| **Total (${paths.length} files)** | ${before} | ${now.total} | ${signed(now.total - before)} |`);
   }
   const refs = deadRefs(root, cfg);
-  const broken = [...missingProtected(root, cfg), ...refs.filter((r) => r.level === 'error').map((r) => `${r.file}:${r.line}: dead ${r.kind} ${r.target}`)];
+  const broken = [...lostSpans(root, cfg).map((l) => l.message),...refs.filter((r) => r.level === 'error').map((r) => `${r.file}:${r.line}: dead ${r.kind} ${r.target}`)];
   const skills = measuredSkills(root, now.files);
   const entries = isObject(cfg.budget.skills) ? cfg.budget.skills : {};
   const fallback = isObject(entries[DEFAULT]) ? entries[DEFAULT] : undefined;
@@ -576,7 +592,8 @@ export function run(argv, print = console.log) {
     return 0;
   }
   if (command === 'protect' && opts.suggest) {
-    const out = (opts._.length ? opts._ : scope(root, cfg)).flatMap((file) => {
+    // In measured form, so that each printed file can go to `protect --add` as it stands.
+    const out = (opts._.length ? opts._.map((p) => posix.normalize(p)) : scope(root, cfg)).flatMap((file) => {
       const lines = linesOf(readFileSync(join(root, file), 'utf8'));
       return suggest(lines, file, root).map((r) => ({ file, ...r, text: norm(lines.slice(r.start - 1, r.end).join(' ')).slice(0, 100) }));
     });
@@ -592,6 +609,7 @@ export function run(argv, print = console.log) {
     const p = planCuts(root, cfg, plan);
     for (const r of p.rows) print(`${String(-r.freed).padStart(7)}  ${r.file}:${r.start}-${r.end}  ${r.reason ?? ''}`);
     print(`total ${p.before} -> ${p.after} estimated tokens; protected floor ${p.floor}`);
+    for (const w of p.warnings) print(`warning: ${w}`);
     for (const e of p.errors) print(`error: ${e}`);
     if (p.errors.length) return 1;
     if (!opts.apply) { print('dry run: nothing written (add --apply)'); return 0; }

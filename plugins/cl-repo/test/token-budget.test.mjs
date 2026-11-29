@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { check, loadConfig, measure } from '../skills/debloat/token-budget.mjs';
+import { check, loadConfig, measure, run } from '../skills/debloat/token-budget.mjs';
 
 // A file of exactly `tokens` estimated tokens (4 bytes each) that starts with `head`.
 const sized = (head, tokens) => head + 'x'.repeat(tokens * 4 - Buffer.byteLength(head));
@@ -235,4 +236,103 @@ test('token-budget: a command description is listed unless the model cannot invo
   // "deploy: " plus the first 1,536 characters: 1,544 bytes.
   assert.equal(files['.claude/commands/ops/deploy.md'].listed, 386);
   assert.equal(files['.claude/commands/hidden.md'].listed, 0);
+});
+
+// Line 3 is the rule a protect entry keeps; lines 4 and 5 are free to cut.
+const RULES = '# Rules\n\n- Never push to main.\n- Keep this line short.\n- Filler line.\n';
+const NEVER = { file: 'AGENTS.md', text: '- Never push to main.' };
+const read = (root, path) => readFileSync(join(root, path), 'utf8');
+
+function tb(root, ...argv) {
+  const out = [];
+  const code = run([...argv, '--root', root], (line) => out.push(line));
+  return { code, out: out.join('\n') };
+}
+
+// A cut plan with each file's current sha256 and a reason, unless the cut sets its own.
+function cut(root, cuts, apply = true) {
+  const sha256 = (file) => createHash('sha256').update(readFileSync(join(root, file))).digest('hex');
+  const plan = join(root, 'plan.json');
+  writeFileSync(plan, JSON.stringify({ cuts: cuts.map((c) => ({ reason: 'filler', sha256: sha256(c.file), ...c })) }));
+  return tb(root, 'cut', '--plan', plan, ...(apply ? ['--apply'] : []));
+}
+
+test('token-budget: protect --add with a ./ path stores the measured path and refuses a cut of that line', () => {
+  const root = repo(undefined, { 'AGENTS.md': RULES });
+  assert.equal(tb(root, 'protect', '--add', './AGENTS.md:3-3').code, 0);
+  assert.deepEqual(JSON.parse(read(root, '.github/token-budget.json')).protect, [NEVER]);
+  const r = cut(root, [{ file: 'AGENTS.md', start: 3, end: 3 }]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /error: refused, a cut removes protected text: AGENTS\.md: protected text is gone: "- Never push to main\."/);
+  assert.equal(read(root, 'AGENTS.md'), RULES);
+});
+
+test('token-budget: a protect entry written with a ./ path refuses a cut of its text', () => {
+  const root = repo({ protect: [{ ...NEVER, file: './AGENTS.md' }] }, { 'AGENTS.md': RULES });
+  const r = cut(root, [{ file: 'AGENTS.md', start: 3, end: 3 }]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /protected floor 6\n/);
+  assert.equal(read(root, 'AGENTS.md'), RULES);
+});
+
+test('token-budget: protect --suggest prints each file in measured form', () => {
+  const root = repo(undefined, { 'AGENTS.md': RULES });
+  const r = tb(root, 'protect', '--suggest', './AGENTS.md');
+  assert.deepEqual(JSON.parse(r.out), [{ file: 'AGENTS.md', start: 3, end: 3, reason: 'prohibition', text: '- Never push to main.' }]);
+});
+
+test('token-budget: cut refuses a plan that breaks a guard and writes nothing', () => {
+  const cases = {
+    'protected text': [[{ file: 'AGENTS.md', start: 3, end: 3 }], /error: refused, a cut removes protected text: AGENTS\.md: protected text is gone/],
+    'front matter': [[{ file: 'plugins/p/agents/helper.md', start: 2, end: 2 }], /error: plugins\/p\/agents\/helper\.md:2-2: cuts into the front matter/],
+    symlink: [[{ file: 'docs/link.md', start: 1, end: 1 }], /error: docs\/link\.md: a symlink or in a symlinked folder/],
+    'stale sha256': [[{ file: 'AGENTS.md', start: 4, end: 4, sha256: 'f'.repeat(64) }], /error: AGENTS\.md:4-4: the file changed since the plan was made/],
+    overlap: [[{ file: 'AGENTS.md', start: 4, end: 5 }, { file: 'AGENTS.md', start: 5, end: 5 }], /error: AGENTS\.md:5-5: overlaps AGENTS\.md:4-5/],
+  };
+  for (const [name, [cuts, error]] of Object.entries(cases)) {
+    const root = repo({ protect: [NEVER] }, { 'AGENTS.md': RULES });
+    if (name === 'symlink') symlinkSync('second.md', join(root, 'docs/link.md'));
+    const before = Object.fromEntries(cuts.map((c) => [c.file, read(root, c.file)]));
+    const r = cut(root, cuts);
+    assert.equal(r.code, 1, name);
+    assert.match(r.out, error, name);
+    for (const [file, text] of Object.entries(before)) assert.equal(read(root, file), text, name);
+  }
+});
+
+test('token-budget: an applied cut keeps the other lines byte for byte', () => {
+  const root = repo(undefined, { 'AGENTS.md': 'One.\r\nTwo.\r\nThree.\r\nFour.' });
+  const cuts = [{ file: 'AGENTS.md', start: 2, end: 2 }, { file: 'AGENTS.md', start: 4, end: 4 }];
+  assert.equal(cut(root, cuts, false).code, 0);
+  assert.equal(read(root, 'AGENTS.md'), 'One.\r\nTwo.\r\nThree.\r\nFour.');
+  const r = cut(root, cuts);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /2 cuts written/);
+  assert.equal(read(root, 'AGENTS.md'), 'One.\r\nThree.\r\n');
+});
+
+test('token-budget: protected text gone before the plan is a warning, not a refusal', () => {
+  const root = repo({ protect: [{ file: 'AGENTS.md', text: 'Gone rule.' }] }, { 'AGENTS.md': RULES });
+  const r = cut(root, [{ file: 'AGENTS.md', start: 5, end: 5 }]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /warning: already gone before this plan: AGENTS\.md: protected text is gone: "Gone rule\."/);
+  assert.doesNotMatch(r.out, /error:/);
+  assert.equal(read(root, 'AGENTS.md'), '# Rules\n\n- Never push to main.\n- Keep this line short.\n');
+});
+
+test('token-budget: a protect entry on a file that is not measured fails check and cut', () => {
+  const entry = { file: 'notes/outside.md', text: 'xxxx' };
+  const root = repo({ protect: [entry] }, { 'AGENTS.md': RULES });
+  assert.ok(check(root, loadConfig(root)).failures.includes('notes/outside.md: the protected file is not measured (include, exclude): "xxxx"'));
+  const r = cut(root, [{ file: 'AGENTS.md', start: 5, end: 5 }]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /error: refused, a protect entry guards no measured file:notes\/outside\.md: the protected file is not measured/);
+  assert.equal(read(root, 'AGENTS.md'), RULES);
+  assert.throws(() => tb(root, 'protect', '--add', 'notes/outside.md:1-1'), /notes\/outside\.md:1-1: not a measured file/);
+});
+
+test('token-budget: a strict check fails on a dead link, anchor and import', () => {
+  const root = repo(undefined, { 'CLAUDE.md': '@docs/gone.md\n', 'docs/links.md': '[a](missing.md)\n[b](second.md#nope)\n' });
+  const { failures } = check(root, loadConfig(root));
+  for (const f of ['docs/links.md:1: dead link missing.md', 'docs/links.md:2: dead anchor second.md#nope', 'CLAUDE.md:1: dead import @docs/gone.md']) assert.ok(failures.includes(f), f);
 });
