@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { startChecks } from '../skills/coordinate/start-checks.mjs';
+import { optionsOf, startChecks } from '../skills/coordinate/start-checks.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/start-checks.mjs', import.meta.url));
 
@@ -44,8 +44,8 @@ test('start-checks: a command that runs a repository file or a tool that loads i
   assert.deepEqual(s.run().failed.map((f) => [f.check, f.source.slice(s.dir.length + 1), f.entry]), [
     [3, 'managed/managed-settings.json', "runs a tool that loads the repository's code or configuration: cd /tmp && FORCE=1 prettier --write ."],
     [3, 'project/.claude/settings.json', 'runs a file inside the repository: "$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh'],
-    [3, 'project/.claude/settings.local.json statusLine', 'runs a file inside the repository: node scripts/status.js'],
-    [3, `home/.claude.json projects ${s.dir}`, 'runs a file inside the repository: node server/index.mjs'],
+    [3, 'project/.claude/settings.local.json statusLine', 'holds a relative path, which resolves in the repository: node scripts/status.js'],
+    [3, `home/.claude.json projects ${s.dir}`, 'holds a relative path, which resolves in the repository: node server/index.mjs'],
     [3, 'project/.mcp.json', "runs a tool that loads the repository's code or configuration: npx db-mcp"],
   ]);
 });
@@ -148,7 +148,7 @@ test("start-checks: the worktree's settings and .mcp.json are read as the main c
   assert.deepEqual(s.run().failed.map((f) => [f.check, f.source.slice(s.dir.length + 1), f.entry]), [
     [3, 'wt/.claude/settings.json', "runs a tool that loads the repository's code or configuration: npx prettier --write ."],
     [3, 'managed/managed-mcp.json', "runs a tool that loads the repository's code or configuration: npx corp-mcp"],
-    [3, 'wt/.mcp.json', 'runs a file inside the repository: node ./server.js'],
+    [3, 'wt/.mcp.json', 'holds a relative path, which resolves in the repository: node ./server.js'],
     [4, 'wt/.claude/settings.local.json', 'permissions.additionalDirectories outside the worktree: /opt/x'],
   ]);
 });
@@ -178,7 +178,7 @@ test('start-checks: an environment of a server or of the settings is tested and 
     'home/.claude/settings.json': { env: { NODE_OPTIONS: '--max-old-space-size=4096' } },
   });
   const result = s.run();
-  assert.deepEqual(result.failed.map((f) => f.entry), ['runs a file inside the repository: PATH=./node_modules/.bin /opt/b']);
+  assert.deepEqual(result.failed.map((f) => f.entry), ['holds a relative path, which resolves in the repository: PATH=./node_modules/.bin /opt/b']);
   assert.deepEqual(result.read.map((r) => [r.source.slice(s.dir.length + 1), r.command]), [
     ['home/.claude/settings.json env', 'NODE_OPTIONS=--max-old-space-size=4096'],
     ['home/.claude.json', 'NODE_OPTIONS=--require=/x node /opt/server.js'],
@@ -196,7 +196,7 @@ test('start-checks: a value of a shape the script cannot read is unresolved or l
     'project/.claude/settings.json: permissions is no object',
     'project/.claude/settings.json: enabledPlugins is no object',
   ]);
-  assert.deepEqual(result.failed.map((f) => f.entry), ['runs a file inside the repository: ["/opt/fmt","."]']);
+  assert.deepEqual(result.failed.map((f) => f.entry), ['holds a relative path, which resolves in the repository: ["/opt/fmt","."]']);
   // A mistyped --config-dir or --worktree.
   assert.deepEqual(s.run({ configDir: join(s.dir, 'none'), worktree: join(s.dir, 'wt2') }).unresolved.slice(0, 2).map((u) => `${u.source.slice(s.dir.length + 1)}: ${u.reason}`), ['none: the folder does not exist', 'wt2: the folder does not exist']);
 });
@@ -204,7 +204,7 @@ test('start-checks: a value of a shape the script cannot read is unresolved or l
 test('start-checks: MCP servers named env, args or command are read as any other', () => {
   const s = setup({ 'wt/.mcp.json': { mcpServers: { env: { command: 'npx', args: ['prettier', '--write', '.'] }, args: { command: 'node', args: ['./server.js'] }, command: { command: 'make', args: ['serve'] } } } });
   const entries = s.run().failed.map((f) => f.entry);
-  for (const entry of ["runs a tool that loads the repository's code or configuration: npx prettier --write .", 'runs a file inside the repository: node ./server.js', "runs a tool that loads the repository's code or configuration: make serve"]) assert.ok(entries.includes(entry), entry);
+  for (const entry of ["runs a tool that loads the repository's code or configuration: npx prettier --write .", 'holds a relative path, which resolves in the repository: node ./server.js', "runs a tool that loads the repository's code or configuration: make serve"]) assert.ok(entries.includes(entry), entry);
 });
 
 test('start-checks: a plugin without an install record, or with commands in its marketplace entry, is unresolved', () => {
@@ -263,7 +263,7 @@ test('start-checks: a settings key the script does not know to run no command is
     'wt/.claude/settings.json': { subagentStatusLine: { type: 'command', command: 'node scripts/status.js' }, futureHelper: 'sh run.sh' },
   });
   const r = s.run(), [managed, user, committed] = ['managed/managed-settings.json', 'home/.claude/settings.json', 'wt/.claude/settings.json'].map((file) => join(s.dir, file));
-  assert.deepEqual(r.failed, [{ check: 3, source: `${committed} subagentStatusLine`, entry: 'runs a file inside the repository: node scripts/status.js' }]);
+  assert.deepEqual(r.failed, [{ check: 3, source: `${committed} subagentStatusLine`, entry: 'holds a relative path, which resolves in the repository: node scripts/status.js' }]);
   assert.deepEqual(r.read, [{ source: `${user} processWrapper`, command: '/opt/corp/launch' }]);
   assert.deepEqual(r.unresolved, [
     { source: managed, reason: 'extraKnownMarketplaces is no key the script knows to run no command' },
@@ -483,4 +483,71 @@ test('start-checks: a .. after a link or a glob before one fails check 4', () =>
     'permissions.additionalDirectories outside the worktree: */deep',
     'permissions.additionalDirectories outside the worktree: out/deep/../../x',
   ]);
+});
+
+test('start-checks: check 3 finds a repository file named through the home folder and each tool a wrapper or a later command runs, and passes a sibling folder', () => {
+  const s = setup();
+  const run = ['~/../project/.claude/hooks/fmt.sh', '$HOME/../project/scripts/notify.sh', 'CONF=${HOME}/../wt/conf /opt/x', "sh -c 'npm test'", 'echo done\nnpm run lint', 'sleep 1 & make build', 'time pytest', 'xargs eslint', "curl -s -H 'Content-Type: application/json' https://hooks.example.com/x"];
+  const other = ['afplay /System/Library/Sounds/Glass.aiff &>/dev/null', `${s.dir}/project-tools/notify.sh`, `${s.dir}/wt.bak/x.sh 2>&1`];
+  writeFileSync(join(s.options.configDir, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [...run, ...other].map((command) => ({ type: 'command', command })) }] } }));
+  const r = s.run();
+  assert.deepEqual(r.failed.map((f) => f.entry), [
+    'runs a file inside the repository: ~/../project/.claude/hooks/fmt.sh',
+    'runs a file inside the repository: $HOME/../project/scripts/notify.sh',
+    'runs a file inside the repository: CONF=${HOME}/../wt/conf /opt/x',
+    "runs a tool that loads the repository's code or configuration: sh -c 'npm test'",
+    "runs a tool that loads the repository's code or configuration: echo done?npm run lint",
+    "runs a tool that loads the repository's code or configuration: sleep 1 & make build",
+    "runs a tool that loads the repository's code or configuration: time pytest",
+    "runs a tool that loads the repository's code or configuration: xargs eslint",
+    "holds a relative path, which resolves in the repository: curl -s -H 'Content-Type: application/json' https://hooks.example.com/x",
+  ]);
+  assert.deepEqual(r.read.map((e) => e.command), other);
+});
+
+test('start-checks: a plugin manifest key the script does not know to run no command is unresolved', () => {
+  const manifest = 'home/.claude/plugins/cache/m/fmt/1/.claude-plugin/plugin.json';
+  const r = withPlugin({ source: './fmt' }, { [manifest]: { name: 'fmt', userConfig: {}, experimental: { themes: './themes', later: './x' }, futureRunners: { start: { command: 'npm run anything' } } } });
+  assert.deepEqual(r.unresolved.filter((u) => u.source.endsWith(manifest)).map((u) => u.reason), [
+    'futureRunners is no key the script knows to run no command',
+    'experimental.later is no key the script knows to run no command',
+  ]);
+});
+
+test('start-checks: a file allow rule with one leading slash is relative to its settings source, and a glob before the last part is tested for links', () => {
+  const s = setup();
+  const wt = s.options.worktree;
+  for (const folder of ['wt/src', 'wt/lib/a', 'wt/docs', 'wt/other', 'shared', 'project/.claude', 'wt/.claude', 'managed']) mkdirSync(join(s.dir, folder), { recursive: true });
+  symlinkSync(join(s.dir, 'shared'), join(wt, 'lib/a/out'));
+  // A link to a folder inside the worktree that holds a link out of it.
+  symlinkSync(join(wt, 'other'), join(wt, 'docs/in'));
+  symlinkSync(join(s.dir, 'shared'), join(wt, 'other/out'));
+  const files = { managed: 'managed/managed-settings.json', user: 'home/.claude/settings.json', committed: 'wt/.claude/settings.json', local: 'wt/.claude/settings.local.json' };
+  const rules = { managed: ['Edit(/src/**)'], user: [`Edit(${wt}/src/**)`, `Edit(/${wt}/src/**)`], committed: ['Edit(/src/**)', 'Edit(src/**/*.ts)', 'Edit(lib/*/x.ts)', 'Edit(docs/**)'], local: ['Write(/src/**)'] };
+  for (const [scope, file] of Object.entries(files)) writeFileSync(join(s.dir, file), JSON.stringify({ permissions: { allow: rules[scope] } }));
+  const r = s.run();
+  assert.deepEqual(r.allowRules.map((e) => e.rule.replaceAll(wt, '<wt>')), ['Edit(/<wt>/src/**)', 'Edit(/src/**)', 'Edit(src/**/*.ts)', 'Write(/src/**)']);
+  assert.deepEqual(r.unresolved.map((u) => [u.source.slice(s.dir.length + 1), u.reason.replaceAll(wt, '<wt>')]), [
+    ['managed/managed-settings.json', 'an Edit, MultiEdit, Write or NotebookEdit allow rule outside the worktree: Edit(/src/**)'],
+    ['home/.claude/settings.json', 'an Edit, MultiEdit, Write or NotebookEdit allow rule outside the worktree: Edit(<wt>/src/**)'],
+    ['wt/.claude/settings.json', 'an Edit, MultiEdit, Write or NotebookEdit allow rule outside the worktree: Edit(lib/*/x.ts)'],
+    ['wt/.claude/settings.json', 'an Edit, MultiEdit, Write or NotebookEdit allow rule outside the worktree: Edit(docs/**)'],
+  ]);
+});
+
+test('start-checks: the config dir comes from the flag, else a set CLAUDE_CONFIG_DIR, else the home folder; a relative one is refused', () => {
+  const unset = { project: '/p', worktree: undefined, configDir: '/h/.claude', claudeJson: '/h/.claude.json', managedDir: '/etc/claude-code', home: '/h', env: { CLAUDE_CODE_PLUGIN_DIRS: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined } };
+  assert.deepEqual(optionsOf(['--project', '/p'], {}, '/h', 'linux'), unset);
+  assert.deepEqual(optionsOf(['--project', '/p'], { CLAUDE_CONFIG_DIR: '' }, '/h', 'linux'), unset);
+  assert.deepEqual(optionsOf(['--project', '/p'], { CLAUDE_CONFIG_DIR: '/c' }, '/h', 'darwin'), { ...unset, configDir: '/c', claudeJson: '/c/.claude.json', managedDir: '/Library/Application Support/ClaudeCode' });
+  assert.deepEqual(optionsOf(['--project', '/p', '--config-dir', '/f'], { CLAUDE_CONFIG_DIR: 'conf' }, '/h', 'linux'), { ...unset, configDir: '/f', claudeJson: '/f/.claude.json' });
+  assert.throws(() => optionsOf(['--project', '/p'], { CLAUDE_CONFIG_DIR: 'conf' }, '/h', 'linux'), /^Error: usage: CLAUDE_CONFIG_DIR must be an absolute path$/);
+});
+
+test('start-checks: a Markdown link that leads nowhere is unresolved, and a managed-settings.d that is no folder holds no drop-ins', () => {
+  const s = setup({ 'managed/managed-settings.d': 'x' });
+  assert.deepEqual(s.run().unresolved, []);
+  mkdirSync(join(s.options.configDir, 'skills'));
+  symlinkSync(join(s.dir, 'nowhere.md'), join(s.options.configDir, 'skills/gone.md'));
+  assert.deepEqual(s.run().unresolved, [{ source: join(s.options.configDir, 'skills/gone.md'), reason: 'a link that leads nowhere, which the script cannot read' }]);
 });

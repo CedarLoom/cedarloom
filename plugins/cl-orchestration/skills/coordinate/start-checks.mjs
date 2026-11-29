@@ -7,15 +7,18 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json } from './policy.mjs';
+import { within } from './worker-settings.mjs';
 
 // Tools that load the code or configuration of the folder they run in: a formatter, a linter, a package script, a build.
 const TOOLS = new Set(['npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bun', 'bunx', 'deno', 'make', 'just', 'task', 'prettier', 'eslint', 'biome', 'oxlint', 'dprint', 'stylelint', 'tsc', 'ruff', 'black', 'isort', 'flake8', 'mypy', 'pylint', 'pytest', 'uv', 'uvx', 'poetry', 'pipenv', 'tox', 'nox', 'pre-commit', 'lefthook', 'husky', 'lint-staged', 'cargo', 'rustfmt', 'gofmt', 'goimports', 'golangci-lint', 'go', 'mvn', 'gradle', 'gradlew', 'dotnet', 'composer', 'bundle', 'rake', 'rubocop', 'swiftformat', 'swiftlint', 'ktlint', 'clang-format', 'shfmt', 'terraform', 'direnv']);
+// Programs that run the command named in their arguments: in a segment they start, every word is tested as a tool.
+const WRAPPERS = new Set(['sh', 'bash', 'zsh', 'dash', 'time', 'xargs', 'nohup', 'nice', 'sudo', 'timeout']);
 // Settings keys whose value is a command Claude Code runs, besides hooks.
 const COMMAND_KEYS = ['statusLine', 'subagentStatusLine', 'apiKeyHelper', 'otelHeadersHelper', 'awsAuthRefresh', 'gcpAuthRefresh', 'awsCredentialExport', 'fileSuggestion', 'processWrapper', 'policyHelper'];
 // Settings keys known to run no command, from the published settings schema (SchemaStore, claude-code-settings.json). A key on no list of this file is unresolved, so one that a later Claude Code release adds is never passed unread; left off as not known to run none: managedMcpServers, pluginConfigs, extraKnownMarketplaces, sshConfigs.
 const PLAIN_KEYS = new Set(['$schema', 'advisorModel', 'agent', 'agentPushNotifEnabled', 'allowAllClaudeAiMcps', 'allowManagedHooksOnly', 'allowManagedMcpServersOnly', 'allowManagedPermissionRulesOnly', 'allowedChannelPlugins', 'allowedHttpHookUrls', 'allowedMcpServers', 'alwaysThinkingEnabled', 'askUserQuestionTimeout', 'attribution', 'autoCompactEnabled', 'autoConnectIde', 'autoInstallIdeExtension', 'autoMemoryDirectory', 'autoMemoryEnabled', 'autoMode', 'autoScrollEnabled', 'autoUpdatesChannel', 'availableModels', 'awaySummaryEnabled', 'axScreenReader', 'blockedMarketplaces', 'browserExternalPageTools', 'channelsEnabled', 'claudeMd', 'claudeMdExcludes', 'cleanupPeriodDays', 'companyAnnouncements', 'defaultShell', 'deniedMcpServers', 'diffTool', 'disableAgentView', 'disableAllHooks', 'disableArtifact', 'disableAutoMode', 'disableBrowserExternalNavigation', 'disableBundledSkills', 'disableClaudeAiConnectors', 'disableDeepLinkRegistration', 'disableMobileSimulatorTools', 'disableRemoteControl', 'disableSideloadFlags', 'disableSkillShellExecution', 'disableWorkflows', 'disabledMcpjsonServers', 'editorMode', 'effortLevel', 'emojiCompletionEnabled', 'enableAllProjectMcpServers', 'enableArtifact', 'enabledMcpjsonServers', 'enforceAvailableModels', 'externalEditorContext', 'fallbackModel', 'fastMode', 'fastModePerSessionOptIn', 'feedbackSurveyRate', 'fileCheckpointingEnabled', 'footerLinksRegexes', 'forceLoginGatewayUrl', 'forceLoginMethod', 'forceLoginOrgUUID', 'forceRemoteSettingsRefresh', 'httpHookAllowedEnvVars', 'includeCoAuthoredBy', 'includeGitInstructions', 'inputNeededNotifEnabled', 'language', 'minimumVersion', 'model', 'modelOverrides', 'outputStyle', 'parentSettingsBehavior', 'permissionExplainerEnabled', 'plansDirectory', 'pluginSuggestionMarketplaces', 'pluginTrustMessage', 'prUrlTemplate', 'preferredNotifChannel', 'prefersReducedMotion', 'remoteControlAtStartup', 'requireCoworkFullVmSandbox', 'requiredMaximumVersion', 'requiredMinimumVersion', 'respectGitignore', 'respondToBashCommands', 'sandbox', 'showClearContextOnPlanAccept', 'showThinkingSummaries', 'showTurnDuration', 'skillListingBudgetFraction', 'skillListingMaxDescChars', 'skillOverrides', 'skipDangerousModePermissionPrompt', 'skipWebFetchPreflight', 'skippedMarketplaces', 'skippedPlugins', 'spinnerTipsEnabled', 'spinnerTipsOverride', 'spinnerVerbs', 'sshHostAllowlist', 'strictKnownMarketplaces', 'strictPluginOnlyCustomization', 'syntaxHighlightingDisabled', 'teammateDefaultModel', 'teammateMode', 'terminalProgressBarEnabled', 'theme', 'tui', 'useAutoModeDuringPlan', 'verbose', 'viewMode', 'vimInsertModeRemaps', 'voice', 'voiceEnabled', 'wheelScrollAccelerationEnabled', 'workflowKeywordTriggerEnabled', 'workflowSizeGuideline', 'worktree', 'wslInheritsWindowsSettings']);
 // The keys of permissions in the same schema.
-const PERMISSION_KEYS = ['allow', 'deny', 'ask', 'defaultMode', 'disableBypassPermissionsMode', 'disableAutoMode', 'additionalDirectories'];
+const PERMISSION_KEYS = ['allow', 'deny', 'ask', 'defaultMode', 'disableBypassPermissionsMode', 'disableAutoMode', 'blockWritesOutsideWorkingDirectories', 'additionalDirectories'];
 // Settings keys that must hold an object; another type is a shape the script cannot read.
 const OBJECTS = ['hooks', 'permissions', 'enabledPlugins', 'env'];
 // The same for the lists check 4 reads entry by entry as text: an entry that is no string would be tested as text it does not hold.
@@ -24,8 +27,11 @@ const LISTS = ['permissions.allow', 'permissions.additionalDirectories'];
 const FRONTMATTER_KEYS = ['hooks', 'mcpServers'];
 // The folders of a .claude folder whose files carry such frontmatter.
 const INSTRUCTIONS = ['skills', 'agents', 'commands'];
-// Plugin manifest keys that hold definitions of commands or name files of them, with the file read when the key is absent.
+// Plugin manifest keys that hold definitions of commands or name files of them, with the default file Claude Code loads beside them.
 const PARTS = [['hooks', 'hooks/hooks.json'], ['mcpServers', '.mcp.json'], ['lspServers', '.lsp.json'], ['monitors', 'monitors/monitors.json'], ['experimental.monitors']];
+// Plugin manifest keys known to run no command, from the plugin manifest reference (https://code.claude.com/docs/en/plugins-reference): any other key, besides PARTS, is unresolved. Left off as not known to run none: channels, types, workflows.
+const MANIFEST_KEYS = ['$schema', 'name', 'displayName', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'metadata', 'icon', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl', 'termsOfServiceUrl', 'defaultEnabled', 'engines', 'dependencies', 'network', 'userConfig', 'skills', 'commands', 'agents', 'outputStyles', 'experimental'];
+const EXPERIMENTAL_KEYS = ['themes', 'evals', 'monitors'];
 // Environment variables that add plugins the script does not read.
 const PLUGIN_VARS = ['CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_PLUGIN_CACHE_DIR'];
 // Keys of a marketplace entry that declare no command; any other key can add one to the plugin.
@@ -95,7 +101,6 @@ function frontmatter(text) {
 const folderAt = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 // The names in a folder, none when it does not exist.
 const names = (folder) => { try { return readdirSync(folder); } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return []; throw new Error(`${folder} could not be listed: ${e.code}`); } };
-const inside = (folder, path) => { const r = relative(folder, path); return r === '' || (r !== '..' && !r.startsWith(`..${sep}`) && !isAbsolute(r)); };
 // The real path of the deepest part that exists, the rest appended: a link in any parent is followed. null for a link that leads nowhere, whose target the script cannot test.
 const real = (path) => {
   try { return realpathSync(path); } catch { /* not there, or a link that leads nowhere */ }
@@ -125,8 +130,7 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
 
   const managedD = join(managedDir, 'managed-settings.d');
   const object = (v) => (plain(v) ? v : {});
-  let dropIns = [];
-  try { dropIns = readdirSync(managedD).filter((n) => n.endsWith('.json')).sort().map((n) => join(managedD, n)); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`${managedD} could not be listed: ${e.code}`); }
+  const dropIns = names(managedD).filter((n) => n.endsWith('.json')).sort().map((n) => join(managedD, n));
   const files = [
     ...[join(managedDir, 'managed-settings.json'), ...dropIns].map((file) => ({ file, scope: 'managed' })),
     { file: join(configDir, 'settings.json'), scope: 'user' },
@@ -162,7 +166,7 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
   const repoPaths = checkouts.flatMap((p) => [p, real(p) ?? p]);
   const user = objectIn(claudeJson);
   // Local-scope servers sit under the folder they were added in: each folder that holds the project or the worktree counts.
-  const local = Object.entries(object(user?.projects)).filter(([folder]) => isAbsolute(folder) && repoPaths.some((p) => inside(folder, p)));
+  const local = Object.entries(object(user?.projects)).filter(([folder]) => isAbsolute(folder) && repoPaths.some((p) => within(folder, p)));
   const mcpFiles = [join(managedDir, 'managed-mcp.json'), ...checkouts.map((root) => join(root, '.mcp.json'))];
   for (const [source, servers] of [[claudeJson, user.mcpServers], ...local.map(([folder, p]) => [`${claudeJson} projects ${folder}`, p?.mcpServers]), ...mcpFiles.map((file) => [file, objectIn(file).mcpServers])]) {
     if (servers !== undefined && !plain(servers)) cannot(source, 'mcpServers is no object');
@@ -178,6 +182,7 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
   const seen = new Set();
   const instructions = (folders) => {
     for (const file of folders.flatMap((folder) => markdown(folder, seen))) {
+      if (!real(file)) { cannot(file, 'a link that leads nowhere, which the script cannot read'); continue; }
       const set = frontmatter(readFileSync(file, 'utf8'));
       if (set) cannot(file, `${set}, which the script does not read`);
     }
@@ -216,43 +221,75 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
     if (roots.some(usable)) marketplaceEntry(key, source);
     for (const root of roots) {
       if (!usable(root)) { cannot(source, `its folder ${root} does not exist`); continue; }
-      const manifest = objectIn(join(root, '.claude-plugin/plugin.json'));
+      const manifestFile = join(root, '.claude-plugin/plugin.json');
+      const manifest = objectIn(manifestFile);
+      for (const key2 of Object.keys(manifest)) if (!MANIFEST_KEYS.includes(key2) && !PARTS.some(([part]) => part === key2)) cannot(manifestFile, `${key2} is no key the script knows to run no command`);
+      if (manifest.experimental !== undefined && !plain(manifest.experimental)) cannot(manifestFile, 'experimental is no object');
+      for (const key2 of Object.keys(object(manifest.experimental))) if (!EXPERIMENTAL_KEYS.includes(key2)) cannot(manifestFile, `experimental.${key2} is no key the script knows to run no command`);
       // A manifest key holds the definitions or names files of them, relative to the plugin's folder.
-      const defined = PARTS.map(([key2, file]) => [...(file ? [readJson(join(root, file))] : []), ...entries(at(manifest, key2)).map((v) => {
+      const defined = new Map(PARTS.map(([key2, file]) => [key2, [...(file ? [readJson(join(root, file))] : []), ...entries(at(manifest, key2)).map((v) => {
         if (plain(v)) return v;
         const text = typeof v === 'string' ? readJson(resolve(root, v)) : undefined;
         if (text === undefined) cannot(source, `${key2} names nothing the script can read: ${JSON.stringify(v)}`);
         return text;
-      })]);
+      })]]));
       // Shown with the plugin's folder in place of the variable, so the reader finds the file the command runs.
-      for (const c of commands(defined)) found.push({ source, command: c.replaceAll('${CLAUDE_PLUGIN_ROOT}', root).replaceAll('$CLAUDE_PLUGIN_ROOT', root) });
-      // The first of PARTS holds the hooks.
-      for (const h of otherHooks(defined[0])) toRead.push({ source, command: escaped(h) });
+      for (const c of commands([...defined.values()])) found.push({ source, command: c.replaceAll('${CLAUDE_PLUGIN_ROOT}', root).replaceAll('$CLAUDE_PLUGIN_ROOT', root) });
+      for (const h of otherHooks(defined.get('hooks'))) toRead.push({ source, command: escaped(h) });
       // A manifest or marketplace entry can name any folder of the plugin as its skills, agents or commands: every Markdown file of the plugin counts.
       instructions([root]);
     }
   }
+  // $HOME, ${HOME} and a ~ that starts a word or follows = or : name the home folder: expanded, so a repository below it is found.
+  const expand = (command) => command.replace(/(^|[\s=:'"(])~(?=[/\s'":)]|$)/g, (_, before) => before + home).replace(/\$\{HOME\}|\$HOME(?!\w)/g, () => home);
+  // A repository path spelled in the command, not followed by a letter, digit, _, . or -: a sibling folder (`repo-tools` beside `repo`) is not the repository, and any other character fails closed.
+  const spelled = repoPaths.map((p) => new RegExp(`${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`));
   for (const { source, command } of found) {
-    // Quotes and a redirection's operator off each word, so `2>/dev/null` reads as the path it names.
-    const words = command.replace(/&&|\|\||[;|]/g, ' ; ').split(/\s+/).map((w) => w.replace(/^\d*[<>]+&?/, '').replace(/^['"(]+|['")]+$/g, '')).filter(Boolean);
-    // A relative path runs from the session's folder, the repository; a URL is no path. An option's value (`--config=x/y`) and each part of a variable's value (`PATH=/usr/bin:./bin`) is tested on its own.
-    const relativePath = words.flatMap((w) => (/^\w+=/.test(w) ? w.replace(/^\w+=/, '').split(':') : [w])).map((w) => w.replace(/^-[^=]*=/, '')).some((w) => w.includes('/') && !/^([/~$]|[a-z][a-z0-9+.-]*:)/i.test(w));
-    // A program: the first word, or the first after a separator, past variable assignments and env, exec or command.
-    const programs = [];
-    let next = true;
-    for (const w of words) {
-      if (w === ';') next = true;
-      else if (next && !/^(\w+=.*|env|exec|command)$/.test(w)) { programs.push(w); next = false; }
-    }
-    if (relativePath || command.includes('CLAUDE_PROJECT_DIR') || repoPaths.some((p) => command.includes(p))) fail(3, source, `runs a file inside the repository: ${command}`);
-    else if (programs.some((w) => TOOLS.has(w.split('/').at(-1)))) fail(3, source, `runs a tool that loads the repository's code or configuration: ${command}`);
+    const text = expand(command);
+    // Quotes and a redirection's operator off each word, so `2>/dev/null` and `&>/dev/null` read as the path they name. A newline and a single & end a command as ; does.
+    const words = text.replace(/&&|\|\||\|&|[;|\r\n]|(?<![<>&])&(?![>&])/g, ' ; ').split(/\s+/).map((w) => w.replace(/^(?:\d*|&)[<>]+&?/, '').replace(/^['"(]+|['")]+$/g, '')).filter(Boolean);
+    // An option's value (`--config=x/y`) and each part of a variable's value (`PATH=/usr/bin:./bin`) is tested on its own.
+    const paths = words.flatMap((w) => (/^\w+=/.test(w) ? w.replace(/^\w+=/, '').split(':') : [w])).map((w) => w.replace(/^-[^=]*=/, ''));
+    // Both the spelling and the real path of an absolute word count: a .. or a link can lead into the repository.
+    const inRepo = text.includes('CLAUDE_PROJECT_DIR') || spelled.some((re) => re.test(text))
+      || paths.filter((w) => isAbsolute(w)).some((w) => [resolve(w), real(resolve(w))].some((x) => x && repoPaths.some((p) => within(p, x))));
+    // A relative path runs from the session's folder, the repository; a URL is no path. A word with / is read as a path even when it may be none (`application/json`): failing closed keeps a path the worker can create from passing.
+    const relativePath = paths.some((w) => w.includes('/') && !/^([/~$]|[a-z][a-z0-9+.-]*:)/i.test(w));
+    // A segment's program is its first word past variable assignments and env, exec or command; a wrapper's words are each tested.
+    const segments = [[]];
+    for (const w of words) if (w === ';') segments.push([]); else segments.at(-1).push(w);
+    const program = (w) => w.split('/').at(-1);
+    const tool = segments.some((segment) => {
+      const rest = segment.slice(segment.findIndex((w) => !/^(\w+=.*|env|exec|command)$/.test(w)));
+      return rest.length > 0 && (TOOLS.has(program(rest[0])) || (WRAPPERS.has(program(rest[0])) && rest.some((w) => TOOLS.has(program(w)))));
+    });
+    if (inRepo) fail(3, source, `runs a file inside the repository: ${command}`);
+    else if (relativePath) fail(3, source, `holds a relative path, which resolves in the repository: ${command}`);
+    else if (tool) fail(3, source, `runs a tool that loads the repository's code or configuration: ${command}`);
     else toRead.push({ source, command: escaped(command) });
   }
 
   // Check 4: entries that defeat a bound.
-  const outside = (scope, entry) => {
+  // Whether a link in folder, or at any depth below it when deep, leads out of w or nowhere; when deep, a link to a folder inside w is followed. seen ends a link loop.
+  const leaves = (folder, deep, w, seen = new Set()) => {
+    if (!folder) return true;
+    if (seen.has(folder)) return false;
+    seen.add(folder);
+    let below;
+    try { below = readdirSync(folder, { withFileTypes: true, recursive: deep }); } catch (e) { return e.code !== 'ENOENT' && e.code !== 'ENOTDIR'; }
+    return below.filter((d) => d.isSymbolicLink()).map((d) => real(join(d.parentPath, d.name))).some((target) => !target || !within(w, target) || (deep && folderAt(target) && leaves(target, true, w, seen)));
+  };
+  // fileRule: the path of an Edit, MultiEdit, Write or NotebookEdit allow rule, read as the permission rule syntax does; else an additionalDirectories entry.
+  const outside = (scope, entry, fileRule) => {
     const p = String(entry);
-    let path = p.startsWith('~') ? join(home, p.slice(1)) : p.startsWith('//') ? p.slice(1) : p;
+    let path = p;
+    if (p.startsWith('~')) path = join(home, p.slice(1));
+    else if (p.startsWith('//')) path = p.slice(1);
+    // A file rule's /path is relative to its settings source: the session's folder, the worktree, for project and local settings, and the config dir for user settings; for managed settings it is not documented.
+    else if (fileRule && p.startsWith('/')) {
+      if (scope === 'managed' || !worktree) return true;
+      path = join(scope === 'user' ? configDir : worktree, p);
+    }
     // A relative entry of the committed settings resolves in the worker's own checkout; of any other file, elsewhere.
     if (!isAbsolute(path)) {
       if (scope !== 'project') return true;
@@ -260,17 +297,16 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
       path = join(worktree, path);
     }
     if (!worktree) return true;
-    // A .. after a link, or a glob before one, leaves the folder its spelling names.
-    const parts = p.split(/[\\/]/);
-    if (parts.includes('..') || parts.slice(0, -1).some((part) => /[*?[{]/.test(part))) return true;
+    // A .. after a link leaves the folder its spelling names.
+    if (p.split(/[\\/]/).includes('..')) return true;
     // Both spellings must lie inside: a link in the worktree, at any depth of the path, can lead out of it.
-    const r = real(resolve(path)), w = real(worktree);
-    if (!inside(worktree, resolve(path)) || !r || !w || !inside(w, r)) return true;
-    // A glob in the last part can match a link by its name: every link in the folder counts, at any depth below it for **.
-    if (!/[*?[{]/.test(parts.at(-1))) return false;
-    let below;
-    try { below = readdirSync(dirname(r), { withFileTypes: true, recursive: parts.at(-1).includes('**') }); } catch (e) { return e.code !== 'ENOENT' && e.code !== 'ENOTDIR'; }
-    return below.filter((d) => d.isSymbolicLink()).map((d) => real(join(d.parentPath, d.name))).some((target) => !target || !inside(w, target));
+    const full = resolve(path), r = real(full), w = real(worktree);
+    if (!within(worktree, full) || !r || !w || !within(w, r)) return true;
+    // A glob can match a link by its name: every link in the folder before the first part with a glob counts, at any depth below it when a part follows or the part holds **.
+    const parts = relative(worktree, full).split(sep);
+    const glob = parts.findIndex((part) => /[*?[{]/.test(part));
+    if (glob < 0) return false;
+    return leaves(real(join(worktree, ...parts.slice(0, glob))), glob < parts.length - 1 || parts[glob].includes('**'), w);
   };
   for (const { file, scope, settings } of files) {
     const permissions = object(settings.permissions);
@@ -292,12 +328,12 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
         else if ((key === 'allow' || key === 'environment') && list.some((e) => e !== '$defaults')) cannot(file, `autoMode.${key} can widen what auto mode's classifier lets pass: ${JSON.stringify(list)}`);
       }
     }
-    for (const e of entries(permissions.additionalDirectories)) if (outside(scope, e)) fail(4, file, `permissions.additionalDirectories outside the worktree: ${e}`);
+    for (const e of entries(permissions.additionalDirectories)) if (outside(scope, e, false)) fail(4, file, `permissions.additionalDirectories outside the worktree: ${e}`);
     for (const rule of entries(permissions.allow)) {
       const text = String(rule);
       // An allow rule of a tool that edits files can open its path to the file tools.
       const written = /^\s*(?:Edit|MultiEdit|Write|NotebookEdit)\((.*)\)\s*$/s.exec(text)?.[1];
-      if (written !== undefined && outside(scope, written)) cannot(file, `an Edit, MultiEdit, Write or NotebookEdit allow rule outside the worktree: ${text}`);
+      if (written !== undefined && outside(scope, written, true)) cannot(file, `an Edit, MultiEdit, Write or NotebookEdit allow rule outside the worktree: ${text}`);
       else allowRules.push({ source: file, rule: escaped(text) });
     }
   }
@@ -310,10 +346,12 @@ export function optionsOf(argv, env = process.env, home = homedir(), platform = 
   const { values } = parseArgs({ args: argv, options: FLAGS, strict: true });
   if (values.project === undefined) throw new Error('usage: --project is missing');
   for (const k of Object.keys(FLAGS)) if (values[k] !== undefined && !isAbsolute(values[k])) throw new Error(`usage: --${k} must be an absolute path`);
-  const set = values['config-dir'] ?? env.CLAUDE_CONFIG_DIR;
+  // An empty variable counts as unset; a relative one would read settings from the current folder.
+  const set = values['config-dir'] ?? (env.CLAUDE_CONFIG_DIR || undefined);
+  if (set !== undefined && !isAbsolute(set)) throw new Error('usage: CLAUDE_CONFIG_DIR must be an absolute path');
   const managedDir = values.managed ?? MANAGED[platform];
   if (!managedDir) throw new Error(`usage: --managed is needed on ${platform}`);
-  return { project: values.project, worktree: values.worktree, configDir: set ?? join(home, '.claude'), claudeJson: values['claude-json'] ?? (set ? join(set, '.claude.json') : join(home, '.claude.json')), managedDir, home, platform, env: Object.fromEntries(PLUGIN_VARS.map((k) => [k, env[k]])) };
+  return { project: values.project, worktree: values.worktree, configDir: set ?? join(home, '.claude'), claudeJson: values['claude-json'] ?? (set ? join(set, '.claude.json') : join(home, '.claude.json')), managedDir, home, env: Object.fromEntries(PLUGIN_VARS.map((k) => [k, env[k]])) };
 }
 
 if (isMain(import.meta.url)) {
