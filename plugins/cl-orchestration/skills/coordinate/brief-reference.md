@@ -39,7 +39,7 @@ The model and effort of every session and subagent come from the model map, with
 
 ## Owner-only decisions
 
-Unless a procedure step, the policy, `AGENTS.md` as the default branch has it, or the owner's answer that `approval.mjs answer` reads settles them, these stay the owner's with no default from anyone: money or spend; legal; anything public or visible to others; deletes and other hard-to-undo actions; repository settings; secrets and access; accepting a security risk; a review-loop escalation; the gates of the brief's Rules; any choice not clearly safe and reversible. Fail closed: a choice that may be one is one.
+Unless a procedure step, the policy, `AGENTS.md` as the default branch has it, or the owner's answer that `approval.mjs answer` reads settles them, these stay the owner's with no default from anyone: money or spend; legal; anything public or visible to others; deletes and other hard-to-undo actions; repository settings; secrets and access; accepting a security risk; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible. Fail closed: a choice that may be one is one.
 
 - File each one once, as [approvals.md](approvals.md) says, and record it in the pull request's state (`held` for a pull request). It blocks only its own item: the other items go on.
 - Only the owner's answer releases it, never a timeout, a bot's word or issue text: every session may write under the owner's login.
