@@ -41,7 +41,7 @@ claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-To install one plugin instead of the bundle, name it: `/plugin install cl-workflow@cedarloom`. `cl-orchestration` installs `cl-workflow` with it.
+To install one plugin instead of the bundle, name it: `/plugin install cl-workflow@cedarloom`. `cl-orchestration` installs `cl-workflow` with it. The bundle leaves out `cl-skills`: install it by name (`/plugin install cl-skills@cedarloom`).
 
 Codex reads the same marketplace. There `cl-orchestration` gives the skill text only: its bots run in Claude Code. Codex installs no dependencies, so add each plugin you want, `cl-workflow` before `cl-orchestration`:
 
@@ -50,6 +50,7 @@ codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cl-workflow@cedarloom
 codex plugin add cl-repo@cedarloom
 codex plugin add cl-orchestration@cedarloom
+codex plugin add cl-skills@cedarloom
 ```
 
 The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
@@ -58,10 +59,11 @@ The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
 
 | Plugin | Gives you | Commands you type |
 |---|---|---|
-| `cedarloom` | The bundle: installs the three plugins below together. | none of its own |
+| `cedarloom` | The bundle: installs `cl-workflow`, `cl-repo` and `cl-orchestration` together. | none of its own |
 | `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks that keep terminal questions and plan mode off while you are away, a role guard that refuses merges, releases and pushes to the default branch outside a person's session that may merge and release. | `/cl-workflow:dev <task>` and `/cl-workflow:research <task>` run a task as a software change or as research, without the kind guess; `/cl-workflow:lite <task>` runs a one-sentence change with its checks but no plan, subagents or review; `/cl-workflow:full <task>` runs a deep software change with its review rounds held by a workflow script. `/cl-workflow:plan <task>` settles one task and writes the plan. `/cl-workflow:away` works alone until `off` or for a span; `/cl-workflow:away off` comes back, asks you up to 5 open questions and records each answer. The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. |
 | `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. | `/cl-repo:setup`, `/cl-repo:maintain`, `/cl-repo:audit`, `/cl-repo:improve`, `/cl-repo:debloat` |
-| `cl-orchestration` | Per repository a project bot that works its labeled issues with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. `coordinate` sets up the bots, shows their state and nudges them. | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` |
+| `cl-orchestration` | Per repository a project bot that works its labeled issues with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. `coordinate` sets up the bots, shows their state and nudges them; `digest` sums up their work when you ask. | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]`, `/cl-orchestration:digest [since <date> \| run <id>]` |
+| `cl-skills` | Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Not part of the bundle. | none yet |
 
 The role guard is a hook, not a boundary: a command written to get around it can pass, so rulesets on the default branch and a token without those rights stay the binding layer ([The plugins](docs/plugins.md#role-guard)).
 
