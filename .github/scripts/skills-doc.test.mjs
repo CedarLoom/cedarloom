@@ -96,3 +96,26 @@ test('a marked cl-skills copy is written from its source, and --check fails on a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test('--check fails on a near-miss copy marker, and the script refuses a symbolic link under the cl-skills skills', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'skills-doc-marker-')));
+  try {
+    for (const p of ['.github/scripts', 'plugins', 'docs/skills.md', 'site/static/schema/cedarloom.json']) cpSync(join(root, p), join(dir, p), { recursive: true });
+    const run = (...args) => execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs'), ...args], { stdio: 'pipe', encoding: 'utf8' });
+    const source = join(dir, 'plugins/cl-workflow/skills/workflow/copied.md');
+    const copy = join(dir, 'plugins/cl-skills/skills/demo/copied.md');
+    mkdirSync(dirname(copy), { recursive: true });
+    writeFileSync(join(dirname(copy), 'SKILL.md'), skill(['name: demo', 'description: "Does d."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "nothing"']));
+    writeFileSync(source, '# Guide\n');
+    for (const head of ['<!-- copy of plugins/cl-workflow/skills/workflow/copied.md -->', '﻿<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: edit the source, then run node .github/scripts/skills-doc.mjs -->']) {
+      writeFileSync(copy, `${head}\n# Drifted\n`);
+      assert.throws(() => run('--check'), (e) => e.status === 1 && /demo\/copied\.md differs/.test(e.stdout), head);
+    }
+    rmSync(copy);
+    symlinkSync('../../../cl-workflow/skills/workflow/copied.md', copy);
+    writeFileSync(source, '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
+    assert.throws(() => run(), (e) => e.status === 1 && /demo\/copied\.md is a symbolic link/.test(e.stderr));
+    assert.equal(readFileSync(source, 'utf8'), '<!-- copy of plugins/cl-workflow/skills/workflow/copied.md: x -->\n# Guide\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
