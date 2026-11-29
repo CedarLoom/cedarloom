@@ -74,7 +74,7 @@ export const gitIn = (worktree, program = gitProgram()) => {
 const RUNS = /^(hook\..*|filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(command|textconv)|gpg(\..*)?\.program|gpg\.ssh\.defaultkeycommand|core\.(pager|editor|askpass|alternaterefscommand|gitproxy)|remote\.origin\.(pushurl|push))$/i;
 // origin's first URL, once every remote.origin.url names repo on gh's host by the rules of originRepo (given the URL in place of git's answer). The worker can rewrite them: another repository would get the change, and a local one runs its receive hooks as the coordinator. The repository's own insteadOf and pushurl are refused, and the caller uses the returned URL, never the name origin, which a rewrite after this listing would move. An insteadOf written after the listing still applies, as in the policy reader: a key with a subsection cannot be pinned with -c. Plain http and git:// send a credential header unencrypted.
 function checkOrigin(found, repo) {
-  const urls = found.filter(([, key]) => /^remote\.origin\.url$/i.test(key)).map(([, , url = '']) => url);
+  const urls = found.filter(([, key]) => /^remote\.origin\.url$/i.test(key)).map(([, , url = '']) => url.trim());
   if (!urls.length) refuse('config', 'git config gives origin no URL');
   for (const url of urls) {
     // A leading - would be read as an option of git, and <name>:: selects git's remote helper <name> for the address after it, which originRepo would read as an ssh alias.
@@ -85,6 +85,8 @@ function checkOrigin(found, repo) {
     try { named = originRepo(undefined, () => url); } catch (e) { refuse('config', `origin's URL is refused, as it may name another repository than --repo ${repo}: ${e.message}`); }
     if (named.toLowerCase() !== repo.toLowerCase()) refuse('config', `origin's URL names ${named}, not --repo ${repo}`);
   }
+  // git takes a configured remote of the name it is given before the URL itself.
+  if (found.some(([, key]) => /^remote\./i.test(key) && key.slice('remote.'.length, key.lastIndexOf('.')) === urls[0])) refuse('config', "git config defines a remote named as origin's URL, which git would use in place of that URL");
   return urls[0];
 }
 // { git, remote }: git with each hook.<name> of the user's or system's config turned off (core.hooksPath does not reach those, git 2.54), and the remote its fetches and pushes name: with repo, the repository a push goes to, origin's checked URL, else origin.

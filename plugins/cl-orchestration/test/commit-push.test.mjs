@@ -127,8 +127,15 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
     s.git('config', 'remote.origin.url', url);
     refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL is refused: only https, ssh:\/\/ and host:path URLs are pushed to$/);
   }
-  s.git('config', 'remote.origin.url', 'https://user:s3cret@github.com/owner/project.git');
-  refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL holds a password, which the push's command line would show: use a credential helper$/);
+  for (const url of ['https://user:s3cret@github.com/owner/project.git', ' https://user:s3cret@github.com/owner/project.git']) {
+    s.git('config', 'remote.origin.url', url);
+    refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL holds a password, which the push's command line would show: use a credential helper$/);
+  }
+  // A remote named as the checked URL would take the push.
+  s.git('config', 'remote.origin.url', ORIGIN_URL);
+  s.git('config', `remote.${ORIGIN_URL}.url`, evil);
+  refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: git config defines a remote named as origin's URL, which git would use in place of that URL$/);
+  s.git('config', '--remove-section', `remote.${ORIGIN_URL}`);
   s.git('config', 'remote.origin.url', 'git@github.com:other/project.git');
   s.inW('commit', '-qm', 'add a');
   const head = s.inW('rev-parse', 'HEAD');
