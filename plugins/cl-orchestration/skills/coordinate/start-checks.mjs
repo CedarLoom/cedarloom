@@ -252,17 +252,20 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
   const expand = (command) => command.replace(/(^|[\s=:'"(])~(?=[/\s'":)]|$)/g, (_, before) => before + home).replace(/\$\{HOME\}|\$HOME(?!\w)/g, () => home);
   // A repository path spelled in the command, not followed by a letter, digit, _, . or -: a sibling folder (`repo-tools` beside `repo`) is not the repository, and any other character fails closed.
   const spelled = repoPaths.map((p) => new RegExp(`${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`));
+  // Quotes and backslashes anywhere in a word, the shell drops them (`"$HOME"/repo`), and a redirection's operator off each word, so `2>/dev/null` and `&>/dev/null` read as the path they name. A newline and a single & end a command as ; does.
+  const wordsOf = (text, unquote) => text.replace(/&&|\|\||\|&|[;|\r\n]|(?<![<>&])&(?![>&])/g, ' ; ').split(/\s+/).map((w) => w.replace(/^(?:\d*|&)[<>]+&?/, '')).map((w) => (unquote ? w.replace(/['"\\]/g, '') : w).replace(/^\(+|\)+$/g, '')).filter(Boolean);
+  // An option's value (`--config=x/y`) and each part of a variable's value (`PATH=/usr/bin:./bin`) is tested on its own.
+  const pathsOf = (words) => words.flatMap((w) => (/^\w+=/.test(w) ? w.replace(/^\w+=/, '').split(':') : [w])).map((w) => w.replace(/^-[^=]*=/, ''));
   for (const { source, command } of found) {
     const text = expand(command);
-    // Quotes and backslashes anywhere in a word, the shell drops them (`"$HOME"/repo`), and a redirection's operator off each word, so `2>/dev/null` and `&>/dev/null` read as the path they name. A newline and a single & end a command as ; does.
-    const words = text.replace(/&&|\|\||\|&|[;|\r\n]|(?<![<>&])&(?![>&])/g, ' ; ').split(/\s+/).map((w) => w.replace(/^(?:\d*|&)[<>]+&?/, '').replace(/['"\\]/g, '').replace(/^\(+|\)+$/g, '')).filter(Boolean);
-    // An option's value (`--config=x/y`) and each part of a variable's value (`PATH=/usr/bin:./bin`) is tested on its own.
-    const paths = words.flatMap((w) => (/^\w+=/.test(w) ? w.replace(/^\w+=/, '').split(':') : [w])).map((w) => w.replace(/^-[^=]*=/, ''));
+    const words = wordsOf(text, true);
+    const paths = pathsOf(words);
     // Both the spelling and the real path of an absolute word count: a .. or a link can lead into the repository.
     const inRepo = text.includes('CLAUDE_PROJECT_DIR') || spelled.some((re) => re.test(text.replace(/['"\\]/g, '')))
       || paths.filter((w) => isAbsolute(w)).some((w) => [resolve(w), real(resolve(w))].some((x) => x && repoPaths.some((p) => within(p, x))));
     // A relative path runs from the session's folder, the repository; a URL is no path. A word with / is read as a path even when it may be none (`application/json`): failing closed keeps a path the worker can create from passing.
-    const relativePath = paths.some((w) => w.includes('/') && !/^([/~$]|[a-z][a-z0-9+.-]*:)/i.test(w));
+    // Tested on the words as written: the shell expands no escaped or single-quoted $ and no quoted or escaped ~, so `\~/x.sh` and `'$HOME'/x.sh` name a folder in the repository, and an escaped : starts no URL.
+    const relativePath = pathsOf(wordsOf(command, false)).some((w) => w.includes('/') && !/^(['"\\]*\/|~|"?\$|['"]*[a-z][a-z0-9+.-]*:)/i.test(w));
     // A segment's program is its first word past variable assignments and env, exec or command; a wrapper's words are each tested.
     const segments = [[]];
     for (const w of words) if (w === ';') segments.push([]); else segments.at(-1).push(w);

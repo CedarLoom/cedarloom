@@ -230,13 +230,20 @@ test('start-checks: a plugin without an install record, or with commands in its 
 });
 
 // An installed plugin fmt@m whose hook runs a tool, with this marketplace entry and these other files.
-function withPlugin(entry, files = {}) {
+// installed: more plugin keys, each with a folder below the cache.
+function withPlugin(entry, files = {}, installed = []) {
   const s = setup({
     'home/.claude/plugins/marketplaces/m/.claude-plugin/marketplace.json': { name: 'm', plugins: [{ name: 'fmt', ...entry }] },
     'home/.claude/plugins/cache/m/fmt/1/hooks/hooks.json': hook('npx prettier --write .'),
     ...files,
   });
-  writeFileSync(join(s.dir, 'home/.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'fmt@m': [{ installPath: join(s.dir, 'home/.claude/plugins/cache/m/fmt/1') }] } }));
+  const plugins = { 'fmt@m': [{ installPath: join(s.dir, 'home/.claude/plugins/cache/m/fmt/1') }] };
+  for (const key of installed) {
+    const folder = join(s.dir, 'home/.claude/plugins/cache', key);
+    mkdirSync(folder, { recursive: true });
+    plugins[key] = [{ installPath: folder }];
+  }
+  writeFileSync(join(s.dir, 'home/.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins }));
   return s.run();
 }
 
@@ -523,11 +530,16 @@ test('start-checks: check 3 finds a repository file named through the home folde
 test('start-checks: check 3 finds a repository file named through a quoted or escaped home folder, and passes a sibling folder', () => {
   const s = setup();
   const run = ['"$HOME"/project/x.sh', '"${HOME}"/wt/x.sh', '$HOME/"project"/x.sh', '~/"project"/x.sh', '$HOME""/project/x.sh', '$HOME/pro\\ject/x.sh'];
+  // The shell expands none of these, so each runs a file below the session's folder.
+  const relative = ['\\~/x.sh', '\\$HOME/x.sh', '"\\$HOME"/x.sh', "'$HOME'/x.sh", '"~"/x.sh', 'x\\:/run.sh'];
   const other = ['"$HOME"/project-tools/x.sh'];
-  writeFileSync(join(s.options.configDir, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [...run, ...other].map((command) => ({ type: 'command', command })) }] } }));
+  writeFileSync(join(s.options.configDir, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [...run, ...relative, ...other].map((command) => ({ type: 'command', command })) }] } }));
   // The home folder holds the project.
   const r = s.run({ home: s.dir });
-  assert.deepEqual(r.failed.map((f) => f.entry), run.map((command) => `runs a file inside the repository: ${command}`));
+  assert.deepEqual(r.failed.map((f) => f.entry), [
+    ...run.map((command) => `runs a file inside the repository: ${command}`),
+    ...relative.map((command) => `holds a relative path, which resolves in the repository: ${command}`),
+  ]);
   assert.deepEqual(r.read.map((e) => e.command), other);
 });
 
@@ -545,7 +557,7 @@ test('start-checks: a plugin dependency that is turned off, not installed or unr
   const r = withPlugin({ source: './fmt' }, {
     [manifest]: { name: 'fmt', dependencies: ['fmt', 'hooky', { name: 'lint', marketplace: 'n' }, 7] },
     'home/.claude/settings.json': { enabledPlugins: { 'fmt@m': true, 'hooky@m': false } },
-  });
+  }, ['hooky@m']);
   assert.deepEqual(r.unresolved.filter((u) => u.source.endsWith(manifest)).map((u) => u.reason), [
     'depends on hooky@m, which is not installed or is turned off, and which Claude Code enables for it',
     'depends on lint@n, which is not installed or is turned off, and which Claude Code enables for it',
