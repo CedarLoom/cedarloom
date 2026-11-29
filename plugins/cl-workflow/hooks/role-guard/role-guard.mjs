@@ -474,11 +474,21 @@ function createdTag(args) {
 
 // The branch a git checkout or git switch creates and checks out, named as one plain word; null for any other form.
 function createdBranch(sub, args) {
-  const options = sub === 'checkout' ? ['-b', '-B', '--orphan'] : sub === 'switch' ? ['-c', '-C', '--create', '--force-create', '--orphan'] : [];
+  const short = sub === 'checkout' ? 'bB' : sub === 'switch' ? 'cC' : '';
+  const long = sub === 'checkout' ? ['orphan'] : ['create', 'force-create', 'orphan'];
+  // A word the shell fills in may hold or change the name.
+  if (!short || args.some((w) => /[$`]/.test(w))) return null;
   const names = [];
-  for (let i = 0; i < args.length; i++) {
-    const [option, joined] = args[i].startsWith('--') ? args[i].split(/=(.*)/) : [args[i]];
-    if (options.includes(option)) names.push(joined ?? args[i + 1] ?? '');
+  for (let i = 0; i < args.length && args[i] !== '--'; i++) {
+    const w = args[i];
+    if (w.startsWith('--')) {
+      // git takes a unique prefix of a long option.
+      const [name, joined] = w.slice(2).split(/=(.*)/);
+      if (long.some((option) => option.startsWith(name))) names.push(joined ?? args[++i] ?? '');
+    } else if (/^-[^-]/.test(w) && [...w.slice(1)].some((c) => short.includes(c))) {
+      // A create option grouped with others or joined to its name (-qb x, -Cmain) is not read.
+      names.push(w.length === 2 ? args[++i] ?? '' : '');
+    }
   }
   // git takes the last of repeated create options; the guard reads only one.
   return names.length === 1 && /^\w[\w./-]*$/.test(names[0]) ? names[0] : null;
