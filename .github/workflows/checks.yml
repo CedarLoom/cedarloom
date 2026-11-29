@@ -32,7 +32,7 @@ jobs:
       # A docker step because the allowed-actions list lacks fsfe/reuse-action; the image trusts git only at /data.
       - name: REUSE
         run: docker run --rm -v "$PWD":/data:ro -w /data docker.io/fsfe/reuse@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 lint # 6.3.0
-      - uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           version: 1.31.1
           advanced-security: false
