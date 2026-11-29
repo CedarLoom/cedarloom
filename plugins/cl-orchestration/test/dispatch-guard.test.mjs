@@ -283,9 +283,15 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
     `env -C ${CLONE} git checkout main`,
     `env --chdir=${CLONE} git checkout main`,
     `sudo -D ${CLONE} git checkout main`,
+    `env -C${CLONE} git checkout main`,
+    // getopt reads a folder letter at the end of a flag cluster and any unique prefix of --chdir.
+    `env -iC${CLONE} git checkout main`,
+    `sudo -nD${CLONE} git checkout main`,
+    `env --chd=${CLONE} git checkout main`,
     // env -C changes each folder the command may run in.
     'cd .cedarloom/runs/r1 && env -C clones/app-12-1 FOO=1 git checkout main',
     'git -C .cedarloom/runs/r1/CLONES/app-12-1 checkout main',
+    'git -C .CedarLoom/Runs/r1/clones/app-12-1 checkout main',
     'git -C ~other/clones/app-12-1 checkout main',
     'popd +1; git checkout main',
     // zsh hands a builtin such as cd the word without its NUL.
@@ -293,7 +299,7 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
   ]);
   refused('clone-checkout', [`Set-Location ${CLONE}; git checkout main`, `sl ${CLONE}; git checkout main`, `Push-Location ${CLONE}; git checkout main`, 'Pop-Location -StackName s; git checkout main'], 'PowerShell');
   // A folder change that fails leaves the next command in the clone.
-  refused('clone-checkout', ['git checkout main', 'cd /tmp/gone; git checkout main', 'env -u -C/tmp git checkout main', 'env -C /tmp -C . git checkout main'], 'Bash', `${CWD}/${CLONE}`);
+  refused('clone-checkout', ['git checkout main', 'cd /tmp/gone; git checkout main', 'env -u -C/tmp git checkout main', 'env -iu -C/tmp git checkout main', 'env --uns -C/tmp git checkout main', 'env -C /tmp -C . git checkout main'], 'Bash', `${CWD}/${CLONE}`);
   // Past 64 folders the folder counts as unread: 30 changes would otherwise make 2^30 of them.
   const changes = Array.from({ length: 30 }, (_, k) => `cd d${k}`).join('; ');
   // From the temp folder: each path lookup under /home goes through the automounter on macOS.

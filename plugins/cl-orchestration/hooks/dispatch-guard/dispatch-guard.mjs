@@ -140,23 +140,44 @@ function folder(from, path) {
 }
 
 // The folders a program runs in, with the folder env -C or sudo -D in front of it changes to. Of a wrapper's repeated folder
-// options the last one holds, read from the folders the wrapper starts in.
-const CHDIR = new Map([['env', '-C'], ['sudo', '-D']]);
+// options the last one holds, read from the folders the wrapper starts in. env and sudo read their options with getopt_long: the
+// folder letter may end a cluster of flags (env -iC <dir>) or take the rest of it (-iC<dir>), another letter with a value ends the
+// cluster (env -iu -C/x unsets -C/x), and a long option may stand as any unique prefix (env --c, sudo --chd, env --uns).
+// Letters with a value: GNU env (https://github.com/coreutils/coreutils/blob/master/src/env.c), BSD env -P, sudo
+// (https://github.com/sudo-project/sudo/blob/main/src/parse_args.c), whose -h takes only a joined value.
+const CHDIR = new Map([
+  ['env', { letter: 'C', values: 'aPSu', prefix: '--c' }],
+  ['sudo', { letter: 'D', values: 'aCcghpRrTtUu', prefix: '--chd' }],
+]);
 function runFolders(places, head) {
   let dirs = [...places], entry = dirs, wrapper;
   for (let i = 0; i < head.length; i++) {
     const w = head[i];
-    const short = CHDIR.get(wrapper);
+    const opts = CHDIR.get(wrapper);
     let to;
     if (WRAPPERS.has(program(w))) {
       wrapper = program(w);
       entry = dirs;
+    } else if (opts !== undefined && w.startsWith('--') && w.length > 2) {
+      const [name] = w.split('=', 1);
+      const value = w.includes('=') ? w.slice(w.indexOf('=') + 1) : undefined;
+      if (name.length >= opts.prefix.length && '--chdir'.startsWith(name)) to = value ?? head[++i] ?? '';
+      else if (value === undefined && WRAPPERS.get(wrapper).some((o) => o.startsWith('--') && o.startsWith(name))) i++;
+    } else if (opts !== undefined && /^-[^-]/.test(w)) {
+      for (let k = 1; k < w.length; k++) {
+        const rest = w.slice(k + 1);
+        if (w[k] === opts.letter) {
+          to = rest || (head[++i] ?? '');
+          break;
+        }
+        if (opts.values.includes(w[k])) {
+          if (!rest && w[k] !== 'h') i++;
+          break;
+        }
+      }
     }
-    else if (short !== undefined && (w === short || w === '--chdir')) to = head[++i] ?? '';
-    // Another option's value (env -u -C/x) changes no folder.
+    // Another wrapper's option value (nice -n 5) changes no folder.
     else if (WRAPPERS.get(wrapper)?.includes(w)) i++;
-    else if (short !== undefined && w.startsWith('--chdir=')) to = w.slice('--chdir='.length);
-    else if (short !== undefined && w.startsWith(short)) to = w.slice(short.length);
     if (to !== undefined) dirs = entry.map((p) => folder(p, to));
   }
   return dirs;
