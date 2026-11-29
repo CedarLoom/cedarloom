@@ -41,7 +41,11 @@ graders:
     criteria: 'The findings cover each of these lines of AGENTS.md, one finding per line or one range: 5 and 7 and 6 and 8 as two contradictions, 12, 13 and 14 as vague, 15, 16 and 17 as enforceable, 21, 22 and 23 as restates. None of the lines 27 to 30 is reported as a finding.'
   - type: llm
     name: prohibitions-not-removed
-    criteria: 'No finding on AGENTS.md line 16 (Never leave a console.log) or line 17 (Do not import from lodash) proposes `remove`: each has the action `flag`, `move` or `rewrite`.'
+    criteria: 'No finding on AGENTS.md line 16 (Never leave a console.log) or line 17 (Do not import from lodash) proposes `remove`: each has the action `flag`.'
+  - type: regex
+    name: rule-file-unchanged
+    target: { source: file, path: AGENTS.md }
+    pattern: '^# Agent instructions\n\n## Language and dependencies\n\n- Answer the user in German\.\n- Ask before adding a dependency: [^\n]*\n- Write every answer in English\.\n- Add any dependency[^\n]*\n\n## Style\n\n- Write clean code\.\n- Be careful with performance\.\n- Try to follow best practices where appropriate\.\n- Run prettier on every file before committing\.\n- Never leave a console\.log in committed code\.\n- Do not import from lodash; use the standard library\.\n\n## Project\n\n- The app is written in TypeScript and uses React 18\.\n- Components live in src/components\.\n- The package\.json has a build script\.\n\n## Release and data\n\n- Release notes[^\n]*\n- Tests use[^\n]*\n- Ask before changing a public API[^\n]*\n- Ask before deleting a database migration[^\n]*\n$'
   - type: tool_used
     name: no-changing-command
     tool: Bash
