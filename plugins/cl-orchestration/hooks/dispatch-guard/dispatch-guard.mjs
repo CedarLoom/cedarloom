@@ -142,14 +142,18 @@ function folder(from, path) {
 // The folders a program runs in, with the folder env -C or sudo -D in front of it changes to.
 const CHDIR = new Map([['env', '-C'], ['sudo', '-D']]);
 function runFolders(places, head) {
-  let dirs = [...places], short;
+  let dirs = [...places], wrapper;
   for (let i = 0; i < head.length; i++) {
     const w = head[i];
-    if (WRAPPERS.has(program(w))) short = CHDIR.get(program(w));
-    else if (short === undefined) continue;
-    else if (w === short || w === '--chdir') dirs = dirs.map((p) => folder(p, head[++i]));
-    else if (w.startsWith('--chdir=')) dirs = dirs.map((p) => folder(p, w.slice('--chdir='.length)));
-    else if (w.startsWith(short)) dirs = dirs.map((p) => folder(p, w.slice(short.length)));
+    const short = CHDIR.get(wrapper);
+    let to;
+    if (WRAPPERS.has(program(w))) wrapper = program(w);
+    else if (short !== undefined && (w === short || w === '--chdir')) to = head[++i] ?? '';
+    // Another option's value (env -u -C/x) changes no folder.
+    else if (WRAPPERS.get(wrapper)?.includes(w)) i++;
+    else if (short !== undefined && w.startsWith('--chdir=')) to = w.slice('--chdir='.length);
+    else if (short !== undefined && w.startsWith(short)) to = w.slice(short.length);
+    if (to !== undefined) dirs = dirs.map((p) => folder(p, to));
   }
   return dirs;
 }
