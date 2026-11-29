@@ -11,24 +11,33 @@ import { REPO } from './approval.mjs';
 import { escaped, isMain, json, redacted, sh } from './policy.mjs';
 
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
-// The base of the next reconciliation of that repository: tag names as a JSON array, which no ASCII space splits (a ref name holds none), and two SHA-256 hashes.
-const LINE = /^reconciled (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) (\S+) tags=(\[.*\]) rulesets=([0-9a-f]{64}) settings=([0-9a-f]{64}|none)$/;
+// The base of the next reconciliation of that repository: each tag name with its commit as a JSON object, which no ASCII space splits (a ref name holds none), and two SHA-256 hashes.
+const LINE = /^reconciled (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) (\S+) tags=(\{.*\}) rulesets=([0-9a-f]{64}) settings=([0-9a-f]{64}|none)$/;
 // Without the last reconciliation the merges are not compared; a result of this size may be cut off.
 const LIMIT = 100;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const readOrNone = (path) => { try { return readFileSync(path); } catch (e) { if (e.code === 'ENOENT') return undefined; throw e; } };
 
-// The last `reconciled` line of repo: { at, tags, rulesets, settings }, null without one, or { unreadable: true } for a line in another format.
+// A `reconciled` line as { at, tags, rulesets, settings }, tags a Map of name to commit, or null for a line in another format.
+const baseOf = (line) => {
+  const found = LINE.exec(line);
+  if (!found) return null;
+  let tags;
+  try { tags = JSON.parse(found[3]); } catch { return null; }
+  if (typeof tags !== 'object' || tags === null || Array.isArray(tags) || !Object.values(tags).every((c) => typeof c === 'string')) return null;
+  // A Map: a tag can be named like an Object.prototype key.
+  return { at: found[1], tags: new Map(Object.entries(tags)), rulesets: found[4], settings: found[5] };
+};
+
+// The last readable `reconciled` line of repo as base (null without one), and unreadable when a later line of repo is in another format.
 export function lastBase(text, repo) {
   const mine = text.split('\n').filter((line) => line.split(' ')[0] === 'reconciled' && line.split(' ')[2]?.toLowerCase() === repo.toLowerCase());
-  if (!mine.length) return null;
-  const found = LINE.exec(mine.at(-1));
-  if (!found) return { unreadable: true };
-  let tags;
-  try { tags = JSON.parse(found[3]); } catch { return { unreadable: true }; }
-  if (!Array.isArray(tags) || !tags.every((t) => typeof t === 'string')) return { unreadable: true };
-  return { at: found[1], tags, rulesets: found[4], settings: found[5] };
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const base = baseOf(mine[i]);
+    if (base) return { base, unreadable: i < mine.length - 1 };
+  }
+  return { base: null, unreadable: mine.length > 0 };
 }
 
 // A merge log line names the repository and the merge commit, as a word of its own.
@@ -58,10 +67,10 @@ const stamp = (now) => now.toISOString().replace(/\.\d{3}Z$/, 'Z');
 // exec(cmd, args) gives stdout or throws. Every read comes first, so a failed one writes nothing.
 export function reconcile({ project, repo, defaultBranch, log, settings, now, exec }) {
   const text = readOrNone(log)?.toString('utf8') ?? '';
-  const base = lastBase(text, repo);
+  const { base: known, unreadable } = lastBase(text, repo);
   const findings = [];
-  if (base?.unreadable) findings.push({ kind: 'base-unreadable' });
-  const known = base && !base.unreadable ? base : null;
+  // Beside the comparison against the last readable line, so the lines in another format hide no change since then.
+  if (unreadable) findings.push({ kind: 'base-unreadable' });
   const since = known ? known.at.slice(0, 10) : null;
 
   if (known) {
@@ -73,7 +82,8 @@ export function reconcile({ project, repo, defaultBranch, log, settings, now, ex
     }
   }
 
-  const tags = exec('gh', ['api', `repos/${repo}/tags`, '--paginate', '--jq', '.[].name']).split('\n').filter(Boolean);
+  // Name and commit: a tag deleted and made again on another commit keeps its name.
+  const tags = new Map(exec('gh', ['api', `repos/${repo}/tags`, '--paginate', '--jq', '.[] | "\\(.name) \\(.commit.sha)"']).split('\n').filter(Boolean).map((line) => line.split(' ')));
   const rulesets = sha256(exec('gh', ['api', `repos/${repo}/rulesets`, '--paginate']));
   const program = gitProgram();
   if (!program) throw new Error('git is in no absolute folder of PATH');
@@ -88,8 +98,11 @@ export function reconcile({ project, repo, defaultBranch, log, settings, now, ex
   const settingsHash = settingsFile === undefined ? 'none' : sha256(settingsFile);
 
   if (known) {
-    for (const tag of tags.filter((t) => !known.tags.includes(t))) findings.push({ kind: 'new-tag', name: tag });
-    for (const tag of known.tags.filter((t) => !tags.includes(t))) findings.push({ kind: 'removed-tag', name: tag });
+    for (const [tag, commit] of tags) {
+      if (!known.tags.has(tag)) findings.push({ kind: 'new-tag', name: tag });
+      else if (known.tags.get(tag) !== commit) findings.push({ kind: 'moved-tag', name: tag, from: known.tags.get(tag), to: commit });
+    }
+    for (const tag of known.tags.keys()) if (!tags.has(tag)) findings.push({ kind: 'removed-tag', name: tag });
     if (rulesets !== known.rulesets) findings.push({ kind: 'rulesets-changed' });
     if (before === undefined) findings.push({ kind: 'config-listing-missing' });
     // Redacted: a subsection can hold a URL with a token in it.
@@ -97,7 +110,7 @@ export function reconcile({ project, repo, defaultBranch, log, settings, now, ex
     if (settingsHash !== known.settings) findings.push({ kind: 'settings-changed' });
   }
 
-  const line = `reconciled ${stamp(now)} ${repo} tags=${json(tags)} rulesets=${rulesets} settings=${settingsHash}`;
+  const line = `reconciled ${stamp(now)} ${repo} tags=${json(Object.fromEntries(tags))} rulesets=${rulesets} settings=${settingsHash}`;
   // The line first: a new listing without its line would hide a config change from the next run, which an old listing still shows.
   appendFileSync(log, `${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`);
   writeFileSync(listing, config.map((l) => `${l}\n`).join(''));
