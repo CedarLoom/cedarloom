@@ -215,6 +215,12 @@ function commands(source, powershell, nested = false, mode = 'bash') {
       while (/[<>&|]/.test(s[i + 1] ?? '')) i++;
       redirect = true;
     } else if (c === '\n' || ';&|()'.includes(c) || (c === '`' && !powershell)) {
+      // A substitution that opens inside a command leaves its backtick in the word it joins, or as a word of its own, so that a
+      // check sees the shell fill in that argument (git push origin HEAD:`printf main`).
+      if (c === '`' && !backticks && (started || words.length)) {
+        word += c;
+        started = true;
+      }
       // A command before a single | or & runs in a subshell: a pipeline part or a background job.
       endCommand('|&'.includes(c) && s[i + 1] !== c);
       // The next command reads this one's output: a single | or |& (not ||), also across the empty command before a (, & or line break.
@@ -468,13 +474,13 @@ function createdTag(args) {
 // The branch a git checkout or git switch creates and checks out, named as one plain word; null for any other form.
 function createdBranch(sub, args) {
   const options = sub === 'checkout' ? ['-b', '-B', '--orphan'] : sub === 'switch' ? ['-c', '-C', '--create', '--force-create', '--orphan'] : [];
+  const names = [];
   for (let i = 0; i < args.length; i++) {
     const [option, joined] = args[i].startsWith('--') ? args[i].split(/=(.*)/) : [args[i]];
-    if (!options.includes(option)) continue;
-    const name = joined ?? args[i + 1] ?? '';
-    return /^\w[\w./-]*$/.test(name) ? name : null;
+    if (options.includes(option)) names.push(joined ?? args[i + 1] ?? '');
   }
-  return null;
+  // git takes the last of repeated create options; the guard reads only one.
+  return names.length === 1 && /^\w[\w./-]*$/.test(names[0]) ? names[0] : null;
 }
 
 // gitDir: the command text sets GIT_DIR. line.switched records a branch switch, line.created the branches the switches since

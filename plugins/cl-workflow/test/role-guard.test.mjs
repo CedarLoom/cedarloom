@@ -169,6 +169,10 @@ test('role guard: denies coordinator steps outside the coordinator role, unset o
   assert.equal(decision('gh pr merge 12', { role: 'worker' }), 'deny');
 });
 
+test('role guard: denies a push whose branch a backtick substitution fills in, on any branch', () => {
+  for (const command of ['git push origin HEAD:`printf main`', 'git push origin `printf main`', 'git push origin ma`printf in`']) assert.equal(decision(command, { cwd: feature }), 'deny', command);
+});
+
 test('role guard: passes reads and worker steps in a guarded session', () => {
   for (const command of ALLOWED) assert.equal(decision(command), 'none', command);
   assert.equal(decision('git push', { cwd: feature }), 'none');
@@ -192,6 +196,7 @@ test('role guard: denies a push of the current branch after a branch switch in t
     'git checkout -b feat/z && git push -u origin',
     'git checkout -b feat/z && git checkout trunk && git push origin HEAD',
     'git checkout -qb feat/z && git push origin HEAD',
+    'git switch -C feat/z -C main && git push origin HEAD',
     'git switch -c "$NAME" && git push origin HEAD',
     `git -C ${trunk} checkout -b feat/z && git push origin HEAD`,
   ];
