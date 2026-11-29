@@ -153,7 +153,9 @@ export function readBase(root, now) {
 const proofGone = (root, e) => isPlainObject(e.files) && Object.keys(e.files).some((p) => {
   if (!insidePath(p)) return false;
   const path = proofPath(root, p);
-  return !path || !lstatSync(path, { throwIfNoEntry: false });
+  if (!path) return true;
+  // ENOTDIR: a folder in the path is a file now.
+  try { lstatSync(path); return false; } catch (err) { if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return true; throw err; }
 });
 
 // One input entry as stored: files hashed now, tree recorded when asked for, commit and date of this pass.

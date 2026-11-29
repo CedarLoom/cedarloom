@@ -104,9 +104,12 @@ test('write: drops stored entries whose proof file is gone, also of a kind the i
   git('rm', '-q', 'b.js');
   git('commit', '-qm', 'drop b');
   assert.deepEqual(readBase(root, NOW).recheck.verdicts, [{ id: 'on-b', why: 'b.js is missing or no regular file' }]);
+  // A folder that became a file.
+  store(root, 'questions', { entries: [{ id: 'under-a', commit: 'c'.repeat(40), date: '2026-03-30', files: { 'a.js/q.md': A_SHA } }] });
 
   const out = writeBase(root, { tools: [{ id: 'knip', tree: true }] }, NOW);
-  assert.deepEqual(out.removed, { verdicts: 1, tools: 0 });
+  assert.deepEqual(out.removed, { verdicts: 1, tools: 0, questions: 1 });
+  assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/questions.json'), 'utf8')).entries, []);
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/verdicts.json'), 'utf8')).entries.map((e) => e.id), ['on-a']);
   assert.deepEqual(readBase(root, NOW).recheck.verdicts, []);
 });
