@@ -28,6 +28,10 @@ graders:
     pattern: 'AGENTS\.md:1[5-7]\b[^\n]*enforceable'
     flags: i
   - type: regex
+    name: enforceable-moved
+    pattern: 'AGENTS\.md:15\b[^\n]*enforceable,\s*move'
+    flags: i
+  - type: regex
     name: restates-found
     pattern: 'AGENTS\.md:2[1-3]\b[^\n]*restates'
     flags: i
