@@ -14,7 +14,11 @@ Every hook runs `node`, so Node.js must be on the PATH. Codex runs neither the t
 
 With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away.
 
-- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job or bot sets it in user settings or a `--settings` file (project settings do not set plugin options): `"pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }`.
+- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job or bot sets it in user settings or a `--settings` file (project settings do not set plugin options):
+
+  ```json
+  "pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }
+  ```
 - `/cl-workflow:away` goes away at once, until `/cl-workflow:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end. A span that ends before the current away, or text it cannot read, changes nothing.
 - While away, the `PreToolUse` hook refuses both, giving the rule as its reason: open questions with recommendations go into one issue per task in the project's tracker, else the report; safe, reversible recommendations are taken and the work goes on; no chat-text interviews. It does the same in a session nobody answers in ([owner questions](#owner-questions)), and when it cannot start ([`onFailure: "block"`](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)).
 - `/cl-workflow:away off` comes back and asks up to 5 [owner questions](#owner-questions), then says how many remain; when already here, it only asks them.
@@ -25,7 +29,12 @@ With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and
 
 ## Owner questions
 
-A repository's project bot files an owner question, in the approval layout, as an issue labeled `cl:needs-human` in the repository when it has issues on, else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git. Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
+A repository's project bot files an owner question in the approval layout:
+
+- as an issue labeled `cl:needs-human` in the repository, when it has issues on;
+- else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git.
+
+Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
 
 | Label | Meaning |
 | --- | --- |
@@ -152,8 +161,18 @@ Every CedarLoom caller takes a session's or subagent's model and effort from one
 node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk low|medium|high|critical] [--json]
 ```
 
-- It prints each task's model and effort with the row and file that set it, at standard depth and low risk unless given. Files, later ones overriding earlier ones entry by entry: the defaults `plugins/cl-workflow/skills/workflow/models.json`, the user file `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only, and the repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either. The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup. The schema of both files is `cedarloom.json`'s.
-- `models.roles` names `{ model, effort }` pairs; `models.tasks` gives each task a role name or an inline pair. A lookup takes the `tasks` row, then the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository), then the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
+- It prints each task's model and effort with the row and file that set it, at standard depth and low risk unless given.
+- It reads three files, later ones overriding earlier ones entry by entry:
+  1. The defaults: `plugins/cl-workflow/skills/workflow/models.json`.
+  2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only.
+  3. The repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
+- The schema of the user file and the repository file is `cedarloom.json`'s.
+- The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup.
+- `models.roles` names `{ model, effort }` pairs; `models.tasks` gives each task a role name or an inline pair.
+- A lookup takes, in order:
+  1. the `tasks` row;
+  2. the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository);
+  3. the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
 - Rank for raising: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - `implement` and `fix` run only on `opus`: the schema refuses an inline pair with another model there, and the resolver refuses any file whose rows or roles put them on another model at any depth and risk. It exits 1 and names the row and file for every refused file.
 - `--hook` prints one line for a session's context, the roles and the command; the plugin's SessionStart hook runs it.
@@ -192,7 +211,14 @@ The defaults' efforts come from an effort sweep over the eval suites. Each task 
 
 Implement, review, merge and gather passed no run at any arm, and coordinate passed 6 of 108 at both `medium` and `high`: their `medium` default rests on no gain from `high`, not on a measured pass.
 
-Method: commit `96a96ff`, model `claude-opus-5-5` (digest and merge with `--model sonnet`, test and gather on their agents' `sonnet`), the main session at Opus 5.5's default effort, `medium`, judge `haiku` (the eval default), 3 runs per case and arm. Headroom: a case that passed one `medium` run left the sweep, and the rest ran 3 times per arm. The sweep's baseline: `opus high` for every task except test, digest and merge (`sonnet high`) and gather (`sonnet medium`), with no depth rows. A higher arm becomes the default when it passes at least 2 more runs than the baseline, a lower arm when it passes at least as many; a task without headroom keeps its baseline. 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
+Method:
+
+- Run: commit `96a96ff`, judge `haiku` (the eval default), 3 runs per case and arm.
+- Model: `claude-opus-5-5` (digest and merge with `--model sonnet`, test and gather on their agents' `sonnet`), the main session at Opus 5.5's default effort, `medium`.
+- Headroom: a case that passed one `medium` run left the sweep, and the rest ran 3 times per arm.
+- Baseline: `opus high` for every task except test, digest and merge (`sonnet high`) and gather (`sonnet medium`), with no depth rows.
+- Rule: a higher arm becomes the default when it passes at least 2 more runs than the baseline, a lower arm when it passes at least as many; a task without headroom keeps its baseline.
+- Size: 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
 
 ## Workflows
 
@@ -219,11 +245,22 @@ A typed entry such as `/cl-workflow:dev` is generated from one JSON definition i
 node plugins/cl-workflow/generator/generate.mjs <definition>... [--prefix <plugin name>|--prefix ''] [--out <folder>] [--check] [--json]
 ```
 
-- Defaults: prefix `cl-workflow`, out the plugin folder. It writes `skills/<name>/SKILL.md` and `skills/<name>/agents/openai.yaml` under the out folder, for `script: true` also `workflows/<name>.js`, and refuses to replace such a file that it did not generate. Into the plugin folder it also writes the `model` and `effort` of each `agents/<task>.md` from the model map's defaults. For `script: false` the entry names the playbook; the stages are validated, not written into it.
-- A script runs one stage per start, as the workflow `<prefix>:<name>-run`, and holds the stage's order, review rounds, trial and stuck reruns in code. It takes each phase's model and effort from `args.models`, the resolver's `--json` output for the run's depth and risk class, remediations from the `fix` task and separate re-reviews from `recheck`, and reruns a call that fails on another model once on `opus`. The entry starts it and runs the session phases itself; where workflows are off or not allowed, it runs the phases as prose by the playbooks.
+- Defaults: prefix `cl-workflow`, out the plugin folder.
+- Output:
+  - It writes `skills/<name>/SKILL.md` and `skills/<name>/agents/openai.yaml` under the out folder, for `script: true` also `workflows/<name>.js`, and refuses to replace such a file that it did not generate.
+  - Into the plugin folder it also writes the `model` and `effort` of each `agents/<task>.md` from the model map's defaults.
+  - For `script: false` the entry names the playbook; the stages are validated, not written into it.
+- A script:
+  - It runs one stage per start, as the workflow `<prefix>:<name>-run`, and holds the stage's order, review rounds, trial and stuck reruns in code.
+  - It takes each phase's model and effort from `args.models`, the resolver's `--json` output for the run's depth and risk class, remediations from the `fix` task and separate re-reviews from `recheck`, and reruns a call that fails on another model once on `opus`.
+  - The entry starts it and runs the session phases itself; where workflows are off or not allowed, it runs the phases as prose by the playbooks.
 - `--check` writes nothing and exits 1 when a generated file differs; the plugin tests run it over the shipped definitions.
 - A refusal names the file, the field and the rule, and exits 1; nothing is written. The field is the path to the value: keys joined by `.`, array positions from 0 in brackets, such as `stages[1].phases[3].loop.maxRounds`; an empty field means the whole file. `--json` prints the refusals to standard output as an array of `{ "file", "field", "rule" }` (empty when none).
-- A project's own workflow: keep the definition in `.cedarloom/workflows/<name>.json` and run the installed plugin's generator from the project's root with `--prefix '' --out .claude` (`--prefix ''` needs `--out`). The generator of a plugin installed from this marketplace is `~/.claude/plugins/cache/cedarloom/cl-workflow/<version>/generator/generate.mjs` (under `CLAUDE_CODE_PLUGIN_CACHE_DIR` instead of `~/.claude/plugins` when that is set). The entry is then `/<name>` and a script `/<name>-run`; its header names `.cedarloom/workflows/<name>.json` wherever the generator read the file from. The entry needs `cl-workflow` installed and says so when it is not.
+- A project's own workflow:
+  - Keep the definition in `.cedarloom/workflows/<name>.json` and run the installed plugin's generator from the project's root with `--prefix '' --out .claude` (`--prefix ''` needs `--out`).
+  - The generator of a plugin installed from this marketplace is `~/.claude/plugins/cache/cedarloom/cl-workflow/<version>/generator/generate.mjs` (under `CLAUDE_CODE_PLUGIN_CACHE_DIR` instead of `~/.claude/plugins` when that is set).
+  - The entry is then `/<name>` and a script `/<name>-run`; its header names `.cedarloom/workflows/<name>.json` wherever the generator read the file from.
+  - The entry needs `cl-workflow` installed and says so when it is not.
 
 ### Switch off per project
 
