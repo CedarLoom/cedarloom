@@ -225,6 +225,14 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
       const manifest = objectIn(manifestFile);
       for (const key2 of Object.keys(manifest)) if (!MANIFEST_KEYS.includes(key2) && !PARTS.some(([part]) => part === key2)) cannot(manifestFile, `${key2} is no key the script knows to run no command`);
       if (manifest.experimental !== undefined && !plain(manifest.experimental)) cannot(manifestFile, 'experimental is no object');
+      // Claude Code enables a plugin that an enabled plugin depends on; a bare name resolves in this plugin's own marketplace.
+      for (const d of entries(manifest.dependencies)) {
+        const name = typeof d === 'string' ? d : plain(d) && typeof d.name === 'string' ? (typeof d.marketplace === 'string' ? `${d.name}@${d.marketplace}` : d.name) : undefined;
+        if (name === undefined) { cannot(manifestFile, `dependencies holds an entry the script cannot read: ${JSON.stringify(d)}`); continue; }
+        const dep = name.includes('@') ? name : `${name}${key.slice(key.lastIndexOf('@'))}`;
+        const off = switched.filter(([k]) => k === dep);
+        if (!installed[dep] || (off.length && off.every(([, on]) => on === false))) cannot(manifestFile, `depends on ${dep}, which is not installed or is turned off, and which Claude Code enables for it`);
+      }
       for (const key2 of Object.keys(object(manifest.experimental))) if (!EXPERIMENTAL_KEYS.includes(key2)) cannot(manifestFile, `experimental.${key2} is no key the script knows to run no command`);
       // A manifest key holds the definitions or names files of them, relative to the plugin's folder.
       const defined = new Map(PARTS.map(([key2, file]) => [key2, [...(file ? [readJson(join(root, file))] : []), ...entries(at(manifest, key2)).map((v) => {
@@ -246,12 +254,12 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
   const spelled = repoPaths.map((p) => new RegExp(`${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`));
   for (const { source, command } of found) {
     const text = expand(command);
-    // Quotes and a redirection's operator off each word, so `2>/dev/null` and `&>/dev/null` read as the path they name. A newline and a single & end a command as ; does.
-    const words = text.replace(/&&|\|\||\|&|[;|\r\n]|(?<![<>&])&(?![>&])/g, ' ; ').split(/\s+/).map((w) => w.replace(/^(?:\d*|&)[<>]+&?/, '').replace(/^['"(]+|['")]+$/g, '')).filter(Boolean);
+    // Quotes and backslashes anywhere in a word, the shell drops them (`"$HOME"/repo`), and a redirection's operator off each word, so `2>/dev/null` and `&>/dev/null` read as the path they name. A newline and a single & end a command as ; does.
+    const words = text.replace(/&&|\|\||\|&|[;|\r\n]|(?<![<>&])&(?![>&])/g, ' ; ').split(/\s+/).map((w) => w.replace(/^(?:\d*|&)[<>]+&?/, '').replace(/['"\\]/g, '').replace(/^\(+|\)+$/g, '')).filter(Boolean);
     // An option's value (`--config=x/y`) and each part of a variable's value (`PATH=/usr/bin:./bin`) is tested on its own.
     const paths = words.flatMap((w) => (/^\w+=/.test(w) ? w.replace(/^\w+=/, '').split(':') : [w])).map((w) => w.replace(/^-[^=]*=/, ''));
     // Both the spelling and the real path of an absolute word count: a .. or a link can lead into the repository.
-    const inRepo = text.includes('CLAUDE_PROJECT_DIR') || spelled.some((re) => re.test(text))
+    const inRepo = text.includes('CLAUDE_PROJECT_DIR') || spelled.some((re) => re.test(text.replace(/['"\\]/g, '')))
       || paths.filter((w) => isAbsolute(w)).some((w) => [resolve(w), real(resolve(w))].some((x) => x && repoPaths.some((p) => within(p, x))));
     // A relative path runs from the session's folder, the repository; a URL is no path. A word with / is read as a path even when it may be none (`application/json`): failing closed keeps a path the worker can create from passing.
     const relativePath = paths.some((w) => w.includes('/') && !/^([/~$]|[a-z][a-z0-9+.-]*:)/i.test(w));
@@ -281,6 +289,8 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
     try { below = readdirSync(folder, { withFileTypes: true, recursive: deep }); } catch (e) { return e.code !== 'ENOENT' && e.code !== 'ENOTDIR'; }
     return below.filter((d) => d.isSymbolicLink()).map((d) => real(join(d.parentPath, d.name))).some((target) => !target || !within(w, target) || (deep && folderAt(target) && leaves(target, true, w, seen)));
   };
+  // A .. part; with a brace, also a .. anywhere or a piece of dots alone, since a brace expansion or range can join them into a .. part.
+  const climbs = (p) => p.split(/[\\/]/).includes('..') || (/[{}]/.test(p) && (p.includes('..') || p.replace(/^\.\//, '').split(/[\\/{},]/).some((piece) => /^\.+$/.test(piece))));
   // fileRule: the path of an Edit, MultiEdit, Write or NotebookEdit allow rule, read as the permission rule syntax does; else an additionalDirectories entry.
   const outside = (scope, entry, fileRule) => {
     const p = String(entry);
@@ -295,12 +305,12 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
     // A relative entry of the committed settings resolves in the worker's own checkout; of any other file, elsewhere.
     if (!isAbsolute(path)) {
       if (scope !== 'project') return true;
-      if (!worktree) return path.split(/[\\/]/).includes('..');
+      if (!worktree) return climbs(path);
       path = join(worktree, path);
     }
     if (!worktree) return true;
     // A .. after a link leaves the folder its spelling names.
-    if (p.split(/[\\/]/).includes('..')) return true;
+    if (climbs(p)) return true;
     // Both spellings must lie inside: a link in the worktree, at any depth of the path, can lead out of it.
     const full = resolve(path), r = real(full), w = real(worktree);
     if (!within(worktree, full) || !r || !w || !within(w, r)) return true;

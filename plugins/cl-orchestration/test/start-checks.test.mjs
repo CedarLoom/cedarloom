@@ -485,6 +485,20 @@ test('start-checks: a .. after a link or a glob before one fails check 4', () =>
   ]);
 });
 
+test('start-checks: a file allow rule whose braces can expand to a .. part is unresolved, with and without a worktree', () => {
+  const s = setup();
+  const climbing = ['Edit(src/{a,../..}/x)', 'Edit({../..,src}/x)', 'Edit(src/{.,.}./x)', 'Edit(src/a/.{.,}/x)'];
+  const reasons = (r) => r.unresolved.map((u) => u.reason.replace('an Edit, MultiEdit, Write or NotebookEdit allow rule outside the worktree: ', ''));
+  mkdirSync(join(s.dir, 'wt/.claude'));
+  writeFileSync(join(s.dir, 'wt/.claude/settings.json'), JSON.stringify({ permissions: { allow: [...climbing, 'Edit(./src/*.{ts,tsx})'] } }));
+  const r = s.run();
+  assert.deepEqual(r.allowRules.map((e) => e.rule), ['Edit(./src/*.{ts,tsx})']);
+  assert.deepEqual(reasons(r), climbing);
+  mkdirSync(join(s.dir, 'project/.claude'));
+  writeFileSync(join(s.dir, 'project/.claude/settings.json'), JSON.stringify({ permissions: { allow: ['Edit({../..,src}/x)'] } }));
+  assert.deepEqual(reasons(s.run({ worktree: undefined })), ['Edit({../..,src}/x)']);
+});
+
 test('start-checks: check 3 finds a repository file named through the home folder and each tool a wrapper or a later command runs, and passes a sibling folder', () => {
   const s = setup();
   const run = ['~/../project/.claude/hooks/fmt.sh', '$HOME/../project/scripts/notify.sh', 'CONF=${HOME}/../wt/conf /opt/x', "sh -c 'npm test'", 'echo done\nnpm run lint', 'sleep 1 & make build', 'time pytest', 'xargs eslint', "curl -s -H 'Content-Type: application/json' https://hooks.example.com/x"];
@@ -506,12 +520,36 @@ test('start-checks: check 3 finds a repository file named through the home folde
   assert.deepEqual(r.read.map((e) => e.command), [...other, 'GOPATH=/opt/go']);
 });
 
+test('start-checks: check 3 finds a repository file named through a quoted or escaped home folder, and passes a sibling folder', () => {
+  const s = setup();
+  const run = ['"$HOME"/project/x.sh', '"${HOME}"/wt/x.sh', '$HOME/"project"/x.sh', '~/"project"/x.sh', '$HOME""/project/x.sh', '$HOME/pro\\ject/x.sh'];
+  const other = ['"$HOME"/project-tools/x.sh'];
+  writeFileSync(join(s.options.configDir, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [...run, ...other].map((command) => ({ type: 'command', command })) }] } }));
+  // The home folder holds the project.
+  const r = s.run({ home: s.dir });
+  assert.deepEqual(r.failed.map((f) => f.entry), run.map((command) => `runs a file inside the repository: ${command}`));
+  assert.deepEqual(r.read.map((e) => e.command), other);
+});
+
 test('start-checks: a plugin manifest key the script does not know to run no command is unresolved', () => {
   const manifest = 'home/.claude/plugins/cache/m/fmt/1/.claude-plugin/plugin.json';
   const r = withPlugin({ source: './fmt' }, { [manifest]: { name: 'fmt', userConfig: {}, experimental: { themes: './themes', later: './x' }, futureRunners: { start: { command: 'npm run anything' } } } });
   assert.deepEqual(r.unresolved.filter((u) => u.source.endsWith(manifest)).map((u) => u.reason), [
     'futureRunners is no key the script knows to run no command',
     'experimental.later is no key the script knows to run no command',
+  ]);
+});
+
+test('start-checks: a plugin dependency that is turned off, not installed or unreadable is unresolved, as Claude Code enables it', () => {
+  const manifest = 'home/.claude/plugins/cache/m/fmt/1/.claude-plugin/plugin.json';
+  const r = withPlugin({ source: './fmt' }, {
+    [manifest]: { name: 'fmt', dependencies: ['fmt', 'hooky', { name: 'lint', marketplace: 'n' }, 7] },
+    'home/.claude/settings.json': { enabledPlugins: { 'fmt@m': true, 'hooky@m': false } },
+  });
+  assert.deepEqual(r.unresolved.filter((u) => u.source.endsWith(manifest)).map((u) => u.reason), [
+    'depends on hooky@m, which is not installed or is turned off, and which Claude Code enables for it',
+    'depends on lint@n, which is not installed or is turned off, and which Claude Code enables for it',
+    'dependencies holds an entry the script cannot read: 7',
   ]);
 });
 
