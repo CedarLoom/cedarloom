@@ -143,6 +143,12 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
     s.git('config', 'remote.origin.url', url);
     refused(s.runWith({ GIT_SSH_COMMAND: `ssh -F '${sshConfig}'` }, 'commit', ...s.flags, '--file', 'src/a.txt'), new RegExp(`^config: origin's ssh host ${host} does not resolve to github\\.com in the user's ssh config$`));
   }
+  // git runs ssh in the worktree, so a relative ssh config path is read there, not in the coordinator's folder.
+  writeFileSync(join(s.dir, 'relative_config'), 'Host buildbox\n\tHostName github.com\n');
+  writeFileSync(join(s.worktree, 'relative_config'), 'Host buildbox\n\tHostName buildbox\n');
+  s.git('config', 'remote.origin.url', 'buildbox:owner/project.git');
+  const fromDir = spawnSync(process.execPath, [SCRIPT, 'commit', ...s.flags, '--file', 'src/a.txt'], { cwd: s.dir, encoding: 'utf8', env: { ...process.env, GIT_SSH_COMMAND: 'ssh -F relative_config', PATH: `${s.gh.bin}:${process.env.PATH}` } });
+  refused(fromDir, /^config: origin's ssh host buildbox does not resolve to github\.com in the user's ssh config$/);
   s.git('config', 'remote.origin.url', 'git@github.com:other/project.git');
   s.inW('commit', '-qm', 'add a');
   const head = s.inW('rev-parse', 'HEAD');
