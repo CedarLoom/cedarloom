@@ -260,7 +260,9 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
     for (const w of words) if (w === ';') segments.push([]); else segments.at(-1).push(w);
     const program = (w) => w.split('/').at(-1);
     const tool = segments.some((segment) => {
-      const rest = segment.slice(segment.findIndex((w) => !/^(\w+=.*|env|exec|command)$/.test(w)));
+      // A segment of assignments alone, as an env block is, runs no program.
+      const first = segment.findIndex((w) => !/^(\w+=.*|env|exec|command)$/.test(w));
+      const rest = first < 0 ? [] : segment.slice(first);
       return rest.length > 0 && (TOOLS.has(program(rest[0])) || (WRAPPERS.has(program(rest[0])) && rest.some((w) => TOOLS.has(program(w)))));
     });
     if (inRepo) fail(3, source, `runs a file inside the repository: ${command}`);

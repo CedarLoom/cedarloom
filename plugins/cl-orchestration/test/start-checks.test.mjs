@@ -489,7 +489,7 @@ test('start-checks: check 3 finds a repository file named through the home folde
   const s = setup();
   const run = ['~/../project/.claude/hooks/fmt.sh', '$HOME/../project/scripts/notify.sh', 'CONF=${HOME}/../wt/conf /opt/x', "sh -c 'npm test'", 'echo done\nnpm run lint', 'sleep 1 & make build', 'time pytest', 'xargs eslint', "curl -s -H 'Content-Type: application/json' https://hooks.example.com/x"];
   const other = ['afplay /System/Library/Sounds/Glass.aiff &>/dev/null', `${s.dir}/project-tools/notify.sh`, `${s.dir}/wt.bak/x.sh 2>&1`];
-  writeFileSync(join(s.options.configDir, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [...run, ...other].map((command) => ({ type: 'command', command })) }] } }));
+  writeFileSync(join(s.options.configDir, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [...run, ...other].map((command) => ({ type: 'command', command })) }] }, env: { GOPATH: '/opt/go' } }));
   const r = s.run();
   assert.deepEqual(r.failed.map((f) => f.entry), [
     'runs a file inside the repository: ~/../project/.claude/hooks/fmt.sh',
@@ -502,7 +502,8 @@ test('start-checks: check 3 finds a repository file named through the home folde
     "runs a tool that loads the repository's code or configuration: xargs eslint",
     "holds a relative path, which resolves in the repository: curl -s -H 'Content-Type: application/json' https://hooks.example.com/x",
   ]);
-  assert.deepEqual(r.read.map((e) => e.command), other);
+  // An env block names no program: GOPATH=/opt/go does not run go.
+  assert.deepEqual(r.read.map((e) => e.command), [...other, 'GOPATH=/opt/go']);
 });
 
 test('start-checks: a plugin manifest key the script does not know to run no command is unresolved', () => {
