@@ -117,6 +117,33 @@ test('reviewThreads: a failed permission lookup or a thread longer than one page
   assert.throws(() => reviewThreads('/p', '12', stub(ISSUE, [], POLICY, 'owner/project', { pages: long }), {}), /review thread PRRT_1 has more comments than one page holds/);
 });
 
+test('reviewThreads: a number that names no pull request gives no file and says so', () => {
+  // gh exits 1 for such a number and prints the GraphQL answer on stdout.
+  const failed = Object.assign(new Error('Command failed: gh api graphql'), { stdout: JSON.stringify([{ data: { repository: { pullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'], message: 'Could not resolve to a PullRequest with the number of 12.' }] }]) });
+  const base = stub(ISSUE, [], POLICY);
+  const run = (dir, cmd, args) => { if (args[1] === 'graphql') throw failed; return base(dir, cmd, args); };
+  assert.throws(() => reviewThreads('/p', '12', run, {}), /^Error: owner\/project#12 is no pull request$/);
+});
+
+test('reviewThreads: a thread longer than one page that an untrusted author opened is left out and the file is written', () => {
+  const pages = [page(
+    node('PRRT_1', 'a', 1, [said('owner', 'OWNER', 'Fix this.', 1)]),
+    { ...node('PRRT_2', 'a', 2, [said('stranger', 'NONE', 'Flood.', 2)]), comments: { totalCount: 101, nodes: [said('stranger', 'NONE', 'Flood.', 2)] } },
+  )];
+  assert.equal(reviewThreads('/p', '12', stub(ISSUE, [], POLICY, 'owner/project', { pages }), {}), [
+    '# owner/project#12: unresolved review threads',
+    '',
+    '## Thread PRRT_1, a, line 1',
+    '',
+    '### owner, 2026-01-01T00:00:00Z, https://github.com/owner/project/pull/12#discussion_r1',
+    '',
+    '> Fix this.',
+    '',
+    'Untrusted threads left out: 1. Untrusted comments left out: 0.',
+    '',
+  ].join('\n'));
+});
+
 test('thread: the command line writes only into the run folder, never through .. or a link, and refuses any other file with exit 2', () => {
   const script = fileURLToPath(new URL('../skills/coordinate/thread.mjs', import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), 'cl-thread-'));
