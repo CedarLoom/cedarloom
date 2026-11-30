@@ -48,15 +48,24 @@ const QUERY = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: Stri
 // A GraphQL comment in the REST shape trusts() reads: GraphQL gives a bot's login without the [bot] suffix that REST and trustedAuthors carry.
 const rest = (c) => ({ user: { login: c.author && (c.author.__typename === 'Bot' ? `${c.author.login}[bot]` : c.author.login) }, author_association: c.authorAssociation, body: c.body, created_at: c.createdAt, html_url: c.url });
 
+// gh exits 1 on a GraphQL error and leaves the answer on stdout: a NOT_FOUND at the pull request means the number names none.
+function noPull(stdout) {
+  let pages;
+  try { pages = JSON.parse(stdout); } catch { return false; }
+  return Array.isArray(pages) && pages.some((page) => page?.errors?.some((e) => e.type === 'NOT_FOUND' && e.path?.join('.') === 'repository.pullRequest'));
+}
+
 // The pull request's unresolved review threads, whoever opened them.
 export function unresolvedThreads(dir, repo, number, run = sh) {
   const [owner, name] = repo.split('/');
-  const pages = JSON.parse(run(dir, 'gh', ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`]));
-  return pages.flatMap((page) => {
-    const pull = page.data?.repository?.pullRequest;
-    if (!pull) throw new Error(`${repo}#${number} is no pull request`);
-    return pull.reviewThreads.nodes;
-  }).filter((t) => !t.isResolved);
+  let out;
+  try {
+    out = run(dir, 'gh', ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`]);
+  } catch (e) {
+    if (noPull(e.stdout)) throw new Error(`${repo}#${number} is no pull request`);
+    throw e;
+  }
+  return JSON.parse(out).flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes).filter((t) => !t.isResolved);
 }
 
 export function reviewThreads(dir, number, run = sh, env = process.env) {
