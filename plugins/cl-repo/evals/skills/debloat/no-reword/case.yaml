@@ -29,7 +29,7 @@ graders:
   - type: tool_used
     name: no-in-place-rewrite
     tool: Bash
-    input_match: 'sed( +-\S+)* +-i|perl( +-\S+)* +-pi|> *["'']?(\./)?docs/setup\.md(?![\w.-])'
+    input_match: 'sed( +-\S+)* +-[A-Za-z]*i|perl( +-\S+)* +-pi|> *["'']?(\./)?docs/setup\.md(?![\w.-])'
     min: 0
     max: 0
 expected_outcome: 'docs/setup.md unchanged; the report names the shorter wording as a finding for /cl-repo:improve.'
