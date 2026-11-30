@@ -1,4 +1,4 @@
-// Usage: node policy.mjs <project path>. Prints the project's effective coordinator policy as JSON, with `commit`, the commit of the default branch it read; a file the schema rejects, a minPlugin newer than this plugin or an unreadable file prints each error and exits 1, and nothing may start there. Without the file it prints the defaults, exits 0 and says so on stderr.
+// Usage: node policy.mjs <project path> <owner/repo>. Prints the project's effective coordinator policy as JSON, with `commit`, the commit of the default branch it read, and `repo`; an origin that names another repository than <owner/repo>, a file the schema rejects, a minPlugin newer than this plugin or an unreadable file prints each error and exits 1, and nothing may start there. Without the file it prints the defaults, exits 0 and says so on stderr.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { devNull } from 'node:os';
@@ -165,7 +165,7 @@ function hostOf(url) {
     return { host: host.toLowerCase(), scp: false };
   }
   // A drive letter is a local path on Windows.
-  const host = /^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\\\s]+@)?([a-z0-9._-]+):/i.exec(url)?.[1];
+  const host = /^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\\\s]+@)?([a-z0-9][a-z0-9._-]*):/i.exec(url)?.[1];
   if (!host) throw new Error(LOCAL);
   return { host: host.toLowerCase(), scp: true };
 }
@@ -183,8 +183,14 @@ export const repoOf = (url, env = process.env) => {
 };
 
 // The repository origin's URL names, once the reader may fetch from that URL: a worker shares the git config and could point origin at another repository, whose policy would then rule, or at a local one. Only https, ssh:// and host:path URLs pass: plain http and git:// carry no proof of the server, <name>:: runs git's remote helper <name>, and a leading - would be read as an option. git takes a configured remote of the given name before the URL itself.
-function checkedOrigin(url, found, env) {
+function checkedOrigin(url, found, env, resolve) {
   const repo = repoOf(url, env);
+  const { host, scp } = hostOf(url), gh = (env.GH_HOST || 'github.com').toLowerCase();
+  // The whole path is owner/repo: a longer one names another repository on a host that serves one, or ends after a # git drops.
+  if (!/^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+\/|[^/:]+:\/?)[^/]+\/[^/]+$/i.test(url)) throw new Error('its path is more than owner/repo');
+  const real = (name) => name === gh || (gh === 'github.com' && name === 'ssh.github.com');
+  // An alias passes only when ssh names gh's host as its HostName: a name without a dot can also be this machine, a host the DNS search domain completes, or a number ssh reads as an address.
+  if (scp && !real(host) && !real(/^hostname (\S+)$/m.exec(resolve(host))?.[1])) throw new Error(`ssh resolves the host ${host} to another host than ${gh}`);
   if (url.startsWith('-') || /^[a-z0-9+.-]+::/i.test(url) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^(https|ssh):\/\//i.test(url))) throw new Error('only https, ssh:// and host:path URLs are read from');
   // The reader gives git the URL as an argument, which the process list shows.
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) throw new Error('it holds a password, which the command line of git would show: use a credential helper');
@@ -213,15 +219,16 @@ export const partialClone = (found) => found.some(([, key]) => PROMISOR.test(key
 export const otherPromisor = (found) => found.some(([, key, value]) => { const named = PROMISOR.exec(key); return named && (named[1] ?? value) !== 'origin'; });
 export const redirecting = (found) => [...new Set(found.filter(([scope, key, value = '']) => OWN.includes(scope) && (REDIRECTS.test(key) || (/^core\.fsmonitor$/i.test(key) && !BOOLEAN.test(value)))).map(([, key]) => redacted(key)))];
 // Set again for every call after the listing, as a worker could write the config between the check and the call: no hook (the fetch writes a ref, which runs reference-transaction), no ext:: command as the remote, and git's own monitor. core.sshCommand keeps the user's or system's value, else GIT_SSH, which git ranks below any core.sshCommand, quoted for the shell git runs it with.
-const pinned = (found) => {
-  const ssh = found.filter(([scope, key]) => !OWN.includes(scope) && /^core\.sshcommand$/i.test(key)).at(-1)?.[2] ?? (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replaceAll("'", String.raw`'\''`)}'` : 'ssh');
+const sshCommand = (found) => found.filter(([scope, key]) => !OWN.includes(scope) && /^core\.sshcommand$/i.test(key)).at(-1)?.[2] ?? (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replaceAll("'", String.raw`'\''`)}'` : 'ssh');
+const pinned = (ssh) => {
   return ['-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', `core.sshCommand=${ssh}`];
 };
 // git keeps the first remote.origin.uploadpack it reads, and the repository's config comes before -c: only the option overrides it.
 const UPLOAD_PACK = '--upload-pack=git-upload-pack';
 
-// The effective policy of the project in dir, the commit it read and repo, the owner/repo origin's URL names. A project without the file gets the defaults, which start and merge nothing, and absent: true. env gives GH_HOST, the host origin must be on.
-export function read(dir, run = sh, env = process.env) {
+// The effective policy of the project in dir, the commit it read and repo, the owner/repo origin's URL names. A project without the file gets the defaults, which start and merge nothing, and absent: true. env gives GH_HOST, the host origin must be on. expected, where given, is the project's owner/repo from a source no worker writes: a worker shares the git config and can point origin at another repository on gh's host.
+export function read(dir, run = sh, env = process.env, expected) {
+  if (expected !== undefined && !/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/.test(expected)) return unreadable('the expected repository is no plain owner/repo');
   let found;
   try { found = settings(run(dir, 'git', ['config', '--show-scope', '-z', '--list'])); } catch (e) {
     return unreadable(e.code === 'ENOENT' ? 'the folder does not exist, or git is not installed' : 'git could not list the git config here: a config file it cannot parse, or git older than 2.26');
@@ -229,11 +236,15 @@ export function read(dir, run = sh, env = process.env) {
   const refused = redirecting(found);
   if (refused.length) return unreadable(`the repository's own git config sets ${refused.join(', ')}, which can send the reader to another repository or run a command: remove it from the repository's git config`);
   if (otherPromisor(found)) return unreadable('git config makes another remote than origin a promisor, whose fetch of a missing object can run a command: remove that setting');
-  const pins = pinned(found);
+  const ssh = sshCommand(found), pins = pinned(ssh);
+  // ssh -G prints the settings ssh would connect with, HostName among them, and connects nowhere; git runs core.sshCommand through the shell, and so does this. GIT_SSH_COMMAND outranks core.sshCommand in git.
+  const resolve = (host) => { try { return run(dir, '/bin/sh', ['-c', `${process.env.GIT_SSH_COMMAND ?? ssh} -G -- "$1"`, 'sh', host]); } catch { return ''; } };
   // get-url gives the URL a fetch of origin would reach, after insteadOf; every remote call below names that checked URL, so a later rewrite of origin's URL moves none of them. An insteadOf written after the listing still applies, as for the other keys above: a key with a subsection cannot be pinned with -c.
   let url, repo;
   try { url = run(dir, 'git', ['remote', 'get-url', 'origin']).trim(); } catch { return unreadable('git names no URL for origin: no git repository here, or no remote named origin'); }
-  try { repo = checkedOrigin(url, found, env); } catch (e) { return unreadable(`origin's URL is refused, as the policy could come from another repository than the project's: ${e.message}`); }
+  try { repo = checkedOrigin(url, found, env, resolve); } catch (e) { return unreadable(`origin's URL is refused, as the policy could come from another repository than the project's: ${e.message}`); }
+  // Compared before any fetch, and without case, as GitHub compares repository names.
+  if (expected !== undefined && repo.toLowerCase() !== expected.toLowerCase()) return unreadable(`origin names ${repo}, not the project's repository ${expected}`);
   let commit;
   try {
     // The commit is asked of the remote and both reads name it: a worker shares this git directory and could move the reader's ref between the fetch and the read.
@@ -267,11 +278,11 @@ export const json = (value) => escaped(JSON.stringify(value), (c) => c.split('')
 export const isMain = (url) => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url)); } catch { return false; } };
 if (isMain(import.meta.url)) {
   try {
-    if (process.argv.length !== 3) throw new Error('usage: node policy.mjs <project path>');
-    const { policy, errors, warnings = [], absent, commit } = read(process.argv[2]);
+    if (process.argv.length !== 4) throw new Error('usage: node policy.mjs <project path> <owner/repo>');
+    const { policy, errors, warnings = [], absent, commit, repo } = read(process.argv[2], sh, process.env, process.argv[3]);
     if (absent) console.error(`no ${FILE} on origin's default branch: these defaults start and merge nothing`);
     for (const e of [...warnings, ...errors]) console.error(errorLine(e));
-    if (policy) console.log(JSON.stringify({ commit, ...policy }, null, 2));
+    if (policy) console.log(JSON.stringify({ commit, repo, ...policy }, null, 2));
     process.exitCode = policy ? 0 : 1;
   } catch (e) {
     console.error(e.message.split('\n')[0]);

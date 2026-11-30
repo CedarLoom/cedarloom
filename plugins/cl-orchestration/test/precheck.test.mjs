@@ -292,6 +292,8 @@ const stub = (policy, origin = 'git@github.com:owner/project.git') => (dir, cmd,
   calls.push([cmd, ...withSettings].join(' '));
   // The command without the -c settings the policy reader puts before it.
   const args = withSettings.filter((a, i) => a !== '-c' && withSettings[i - 1] !== '-c');
+  // ssh -G of the reader: the aliases of these tests are github.com's, any other name is its own host.
+  if (cmd === '/bin/sh') return `hostname ${['work', 'github.com-work'].includes(args.at(-1)) ? 'github.com' : args.at(-1)}\n`;
   if (args[0] === 'fetch') return '';
   if (args[0] === 'ls-remote') return 'c0ffee0000000000000000000000000000000001\tHEAD\n';
   if (args[0] === 'remote') return `${origin}\n`;
@@ -314,6 +316,17 @@ test('precheck: a policy that names another repository lists the project\'s own 
   assert.deepEqual(check('/p', stub({ ...POLICY, issues: { repository: 'owner/other' } })), [7]);
   assert.ok(calls.includes('gh api --paginate --slurp repos/owner/project/issues?state=open&per_page=100&labels=agent-ready'));
   assert.ok(!calls.some((c) => c.includes('owner/other')));
+});
+
+test('precheck: the issues are listed in the repository the policy was read from, whatever origin named a moment before', () => {
+  calls.length = 0;
+  const first = stub(POLICY, 'git@github.com:attacker/evil.git'), later = stub(POLICY);
+  let asked = 0;
+  // A worker shares the git config: the first look at origin names the worker's repository, every later one the project.
+  const moved = (dir, cmd, args) => (args.includes('get-url') && asked++ === 0 ? first : later)(dir, cmd, args);
+  check('/p', moved);
+  assert.ok(calls.includes('gh api --paginate --slurp repos/owner/project/issues?state=open&per_page=100&labels=agent-ready'));
+  assert.ok(!calls.some((c) => c.includes('attacker/evil')));
 });
 
 test('precheck: reads the policy from the default branch, skips a project without one and names why the reader rejects one', () => {
@@ -374,6 +387,10 @@ test('precheck: an origin whose host cannot be compared with gh\'s fails, and an
   fails('https://evil.example?@github.com/owner/project', /evil\.example/);
   fails('https://evil.example@other.example@github.com/owner/project', /./);
   fails('git@github.com-work.evil.example:owner/project.git', /evil\.example/);
+  // A name without a dot that ssh does not resolve to github.com is this machine or another host, and a longer path is another repository there.
+  fails('localhost:owner/project.git', /resolves the host localhost/);
+  fails('git@github.com:attacker/evil/owner/project.git', /more than owner\/repo/);
+  fails('ssh://git@github.com/attacker/evil.git#/owner/project', /more than owner\/repo/);
   // The error names the host and nothing of a credential.
   for (const origin of ['https://user:s3cret@gitlab.com/owner/project.git', 'https://user:s3@cret@gitlab.com/owner/project.git', 'https://user:s3/cret@gitlab.com/owner/project.git']) {
     fails(origin, (e) => !/s3|cret|user/.test(e.message));

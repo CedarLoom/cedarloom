@@ -54,7 +54,7 @@ export function pickable(policy, issues, pulls, writes = () => false, held = new
 }
 
 // gh resolves a bare `gh pr list` and {owner}/{repo} through an upstream remote or a set default; the policy came from origin, so origin's repository is named.
-export const originRepo = (dir, run, env = process.env) => repoOf(run(dir, 'git', ['remote', 'get-url', 'origin']).trim(), env);
+const originRepo = (dir, run, env = process.env) => repoOf(run(dir, 'git', ['remote', 'get-url', 'origin']).trim(), env);
 
 // GitHub's Priority issue field, highest first; an issue without it, or with another option, comes after Low.
 const PRIORITIES = ['urgent', 'high', 'medium', 'low'];
@@ -88,9 +88,9 @@ const ISSUES_LIMIT = 1000, COMMENTS_LIMIT = 100;
 
 // { tracker, numbers, priority }: the repository that holds the project's issues, the pickable ones and their Priority field; no tracker is read without a startLabel.
 function picks(dir, run, env, queue) {
-  // Asked first, so an origin gh cannot list fails in its own words rather than as the reader's refusal of it.
-  const repo = originRepo(dir, run, env);
-  const { policy, errors, warnings = [] } = read(dir, run, env);
+  // Asked first, so an origin gh cannot list fails in its own words rather than as the reader's refusal of it; the issues are then listed in the repository the policy was read from.
+  originRepo(dir, run, env);
+  const { policy, errors, warnings = [], repo } = read(dir, run, env);
   // Thrown, so the command line names the project and why nothing starts there, as it does for a failed command.
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   if (!policy.startLabel) return { tracker: null, numbers: [], warnings };

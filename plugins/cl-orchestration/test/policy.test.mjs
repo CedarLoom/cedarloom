@@ -407,7 +407,7 @@ test('policy: the command line prints the policy of the default branch and exits
   const project = join(mkdtempSync(join(tmpdir(), 'cl-policy-')), 'project');
   git('clone', '-q', origin, project);
   githubOrigin(project, origin);
-  const cli = (dir, env = {}) => spawnSync(process.execPath, [fileURLToPath(new URL('../skills/coordinate/policy.mjs', import.meta.url)), dir], { encoding: 'utf8', env: { ...process.env, ...env } });
+  const cli = (dir, env = {}, repo = 'owner/project') => spawnSync(process.execPath, [fileURLToPath(new URL('../skills/coordinate/policy.mjs', import.meta.url)), dir, repo], { encoding: 'utf8', env: { ...process.env, ...env } });
   const rejected = cli(project);
   assert.deepEqual([rejected.status, rejected.stdout], [1, '']);
   assert.match(rejected.stderr, /^enum at merge\.mode: /);
@@ -416,6 +416,15 @@ test('policy: the command line prints the policy of the default branch and exits
   const printed = cli(project);
   assert.equal(printed.status, 0, printed.stderr);
   assert.equal(JSON.parse(printed.stdout).startLabel, 'go');
+  assert.equal(JSON.parse(printed.stdout).repo, 'owner/project');
+  // GitHub compares repository names without case.
+  assert.equal(cli(project, {}, 'Owner/Project').status, 0);
+  // A worker shares the git config and points origin at another repository on github.com, whose policy would then rule: the repository the caller expects decides.
+  spawnSync('git', ['-C', project, 'remote', 'set-url', 'origin', 'git@github.com:attacker/evil.git']);
+  const elsewhere = cli(project);
+  assert.deepEqual([elsewhere.status, elsewhere.stdout], [1, '']);
+  assert.match(elsewhere.stderr, /^unreadable: origin names attacker\/evil, not the project's repository owner\/project\n$/);
+  githubOrigin(project, origin);
   // A worker shares the git directory and moves the reader's ref to a commit of its own: the commit the reader printed still holds origin's file.
   const { commit: readCommit } = JSON.parse(printed.stdout);
   const show = (rev) => spawnSync('git', ['-C', project, 'show', `${rev}:cedarloom.json`], { encoding: 'utf8' }).stdout;

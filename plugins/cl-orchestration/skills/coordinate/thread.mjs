@@ -6,7 +6,7 @@ import { lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorLine, escaped, isMain, read, sh } from './policy.mjs';
-import { originRepo, trusts, writers } from './precheck.mjs';
+import { trusts, writers } from './precheck.mjs';
 
 // Each body line quoted and without control or format characters, so no text, even quoted from someone else, reads as a block of the spec it is pasted into. A tab becomes spaces, so indented code keeps its indent.
 // The run folder comes from a command line: one that is a link, or resolves outside .cedarloom/runs of the working directory, is refused, as approval.mjs refuses a file there.
@@ -26,9 +26,9 @@ const entry = (item, level = '##') => `${level} ${item.user.login}, ${item.creat
 // { repo, trusted }. run(dir, cmd, args) gives stdout or throws; a failed lookup throws, so nothing is written on a guess.
 function setup(dir, number, run, env) {
   if (!/^[1-9]\d*$/.test(number)) throw new Error('the number is not a positive integer');
-  const { policy, errors } = read(dir, run, env);
+  // The repository the policy was read from: a second look at origin could name another one.
+  const { policy, errors, repo } = read(dir, run, env);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
-  const repo = originRepo(dir, run, env);
   return { repo, trusted: trusts(policy, writers(repo, (cmd, args) => run(dir, cmd, args))) };
 }
 

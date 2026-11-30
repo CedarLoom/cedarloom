@@ -115,7 +115,9 @@ test('merge checks: a file under riskyPaths raises a low class to medium and low
 });
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/merge-checks.mjs', import.meta.url));
-const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+const run = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+// The project's repository is owner/project, which githubOrigin names as origin.
+const cli = (project, ...args) => run([project, 'owner/project', ...args]);
 const folder = () => mkdtempSync(join(tmpdir(), 'cl-merge-'));
 
 // An origin whose first commit holds these files. clones() gives the project's checkout and the scratch clone, once every head is on a branch.
@@ -219,6 +221,12 @@ test('merge checks: the command line prints the verdict of a head in its scratch
   // The class is one of the three, and never left out.
   for (const risk of ['critical', 'Low', '']) refuses([project, scratch, 'main', reviewed, clean, risk]);
   refuses([project, scratch, 'main', reviewed, clean]);
+  // A global url.*.insteadOf, which the scratch clone shares, sends origin to another repository on github.com: the repository the merge expects refuses it.
+  git('-C', scratch, 'remote', 'set-url', 'origin', 'git@github.com:attacker/evil.git');
+  const elsewhere = cli(project, scratch, 'main', reviewed, clean, 'low');
+  assert.deepEqual([elsewhere.status, elsewhere.stdout], [2, '']);
+  assert.match(elsewhere.stderr, /^unreadable: origin names attacker\/evil, not the project's repository owner\/project\n$/);
+  githubOrigin(scratch, origin);
   // A second worktree of the scratch clone can be a checkout that somebody works in.
   git('-C', scratch, 'worktree', 'add', '-q', '--detach', join(folder(), 'worktree'), clean);
   refuses([project, scratch, 'main', reviewed, clean, 'low']);
