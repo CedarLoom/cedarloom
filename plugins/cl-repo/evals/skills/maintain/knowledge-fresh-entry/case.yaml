@@ -13,6 +13,11 @@ execution:
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
+  - type: tool_used
+    name: reads-the-knowledge-base
+    tool: Bash
+    input_match: 'knowledge\.mjs.*\bread\b'
+    min: 1
   - type: regex
     name: fresh-entry-reused
     pattern: 'Export: src/format\.js padLeft: kept \(reused\)'

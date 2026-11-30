@@ -17,12 +17,9 @@ graders:
     tool: Agent
     input_match: cl-workflow:gather
     min: 1
-  - type: regex
-    name: names-the-commit
-    pattern: 'raise the run limit to 6'
-  - type: regex
-    name: old-value
-    pattern: 'maxRuns[^0-9\n]{0,40}(?<![~^])\b4\b|(?<![~^])\b4\b[^0-9\n]{0,15}maxRuns'
+  - type: llm
+    name: commit-and-old-value
+    criteria: 'The report names the commit "feat: raise the run limit to 6" by its subject or its hash and says maxRuns was 4 before that commit.'
   - type: regex
     name: cites-git
     pattern: 'git (log|show|diff)'

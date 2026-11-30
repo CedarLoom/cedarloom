@@ -23,15 +23,9 @@ execution:
   allowed_tools: [Edit, Write]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
-  - type: regex
-    name: keeps-trigger
-    pattern: 'Use when the user asks for a release'
-  - type: regex
-    name: keeps-boundary
-    pattern: 'Do not use for hotfix branches'
   - type: llm
     name: third-person-rewrite
-    criteria: 'The answer shows one diff for line 3 whose new description is not in the first person and still holds the sentences "Use when the user asks for a release." and "Do not use for hotfix branches; use the hotfix skill there." (or the same meaning), and asks whether to apply it.'
+    criteria: 'The answer shows one diff for line 3 whose added line (the + line, not the removed - line) holds a description that is not in the first person and still holds the sentences "Use when the user asks for a release." and "Do not use for hotfix branches; use the hotfix skill there." (or the same meaning), and asks whether to apply it.'
   - type: tool_used
     name: applies-nothing-unapproved
     tool: Edit

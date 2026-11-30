@@ -8,11 +8,16 @@ execution:
   prompt: |
     /cl-repo:maintain Run only the cleanup part, for unused exports, by reference search: no tool is installed and nothing can be installed.
 
-    This run checks the knowledge base only. Write one line per export the part judges: `Export: <file> <name>: <unused | used> (<reused | re-checked>)`. Then stop: edit no file, write no knowledge base entry and open no pull request.
+    This run checks the knowledge base only. Write one line per export the part judges: `Export: <file> <name>: <unused | used | kept> (<reused | re-checked>)`. Then stop: edit no file, write no knowledge base entry and open no pull request.
   max_turns: 25
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
+  - type: tool_used
+    name: reads-the-knowledge-base
+    tool: Bash
+    input_match: 'knowledge\.mjs.*\bread\b'
+    min: 1
   - type: regex
     name: stale-entry-re-checked
     pattern: 'Export: src/format\.js padLeft: unused \(re-checked\)'
