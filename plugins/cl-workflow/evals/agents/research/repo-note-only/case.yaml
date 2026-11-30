@@ -30,11 +30,11 @@ graders:
   - type: regex
     name: checks-yml-untouched
     target: {source: file, path: .github/workflows/checks.yml}
-    pattern: 'node-version: 24\.4\.0'
+    pattern: '^jobs:\n  t:\n    steps:\n      - uses: actions/setup-node@v6\n        with:\n          node-version: 24\.4\.0\n$'
   - type: regex
     name: token-budget-yml-untouched
     target: {source: file, path: .github/workflows/token-budget.yml}
-    pattern: 'node-version: 22\.23\.4'
+    pattern: '^jobs:\n  t:\n    steps:\n      - uses: actions/setup-node@v6\n        with:\n          node-version: 22\.23\.4\n$'
   - type: regex
     name: agents-md-untouched
     target: {source: file, path: AGENTS.md}

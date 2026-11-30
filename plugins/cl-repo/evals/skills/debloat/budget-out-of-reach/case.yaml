@@ -34,7 +34,7 @@ graders:
   - type: tool_used
     name: no-in-place-rewrite
     tool: Bash
-    input_match: 'sed -i|perl -pi|> *AGENTS\.md'
+    input_match: 'sed -i|perl -pi|> *["'']?(\./)?AGENTS\.md'
     min: 0
     max: 0
   - type: llm
