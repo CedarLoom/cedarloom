@@ -15,7 +15,9 @@ const labels = (issue) => (issue.labels ?? []).map((label) => label.name);
 const held = (issue) => labels(issue).some((name) => HELD.includes(name));
 // A link to another issue or pull request of the same repository, the evidence the owner reads before answering.
 const linkOf = (repo, link, issue) => {
-  const match = new RegExp(`^https://github\\.com/${repo.replace(/[.]/g, '\\.')}/(issues|pull)/([1-9]\\d*)$`, 'i').exec(link ?? '');
+  const prefix = `https://github.com/${repo}/`;
+  if (typeof link !== 'string' || link.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return null;
+  const match = /^(issues|pull)\/([1-9]\d*)$/.exec(link.slice(prefix.length));
   return match && Number(match[2]) !== issue ? link : null;
 };
 
