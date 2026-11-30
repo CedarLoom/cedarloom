@@ -9,19 +9,19 @@ import { fileURLToPath } from 'node:url';
 const plugin = fileURLToPath(new URL('..', import.meta.url));
 const generate = (args) => spawnSync(process.execPath, [join(plugin, 'generator/generate.mjs'), ...args], { encoding: 'utf8' });
 
-// A valid two-stage definition with both loop kinds; each case below breaks one rule of it.
+// A valid scripted two-stage definition with both loop kinds; each case below breaks one rule of it.
 const valid = () => ({
   schemaVersion: 2,
   name: 'demo',
   description: 'A demo flow.',
   work: 'software',
   depth: 'deep',
-  script: false,
+  script: true,
   stages: [
     {
       id: 'plan',
       phases: [
-        { id: 'settle', run: 'session', step: 'settle', questions: true },
+        { id: 'settle', run: 'session', step: 'settle' },
         { id: 'plan', run: 'agent', agent: 'cl-workflow:plan', task: 'plan' },
         { id: 'plan-check', run: 'agent', agent: 'cl-workflow:verify', task: 'verify', loop: { fix: 'plan', maxRounds: 1, escalate: false } },
       ],
@@ -75,7 +75,8 @@ test('generator: in the plugin folder, a generated file that no definition produ
   // A file among the skill folders, such as the one macOS Finder leaves.
   writeFileSync(join(copy, 'skills/.DS_Store'), '');
   const full = join(copy, 'definitions/full.json');
-  writeFileSync(full, readFileSync(full, 'utf8').replace('"script": true', '"script": false'));
+  const { stages, ...unscripted } = JSON.parse(readFileSync(full, 'utf8'));
+  writeFileSync(full, JSON.stringify({ ...unscripted, script: false }));
   const written = run('--json');
   assert.deepEqual(JSON.parse(written.stdout), [{ file: 'workflows/full.js', field: '', rule: 'was generated, but no valid definition produces it' }]);
   assert.equal(written.status, 1);
@@ -110,8 +111,6 @@ test('generator: a skill it did not write is never replaced', () => {
 
 test('generator: each refusal names the file, the field and the rule, and exits 1', () => {
   assert.deepEqual(refusedWith(() => {}).refusals, []);
-  assert.deepEqual(refusedWith((d) => (d.script = true)).refusals, []);
-  const script = (change) => (d) => ((d.script = true), change(d));
   const cases = [
     [(d) => (d.schemaVersion = 1), 'schemaVersion', 'must be 2'],
     [(d) => (d.extra = true), 'extra', 'unknown field'],
@@ -125,13 +124,19 @@ test('generator: each refusal names the file, the field and the rule, and exits 
     [(d) => Object.assign(d, { script: true, depth: 'standard' }), 'script', 'a script needs work "software" and depth "deep"'],
     [(d) => d.stages[1].phases.splice(1, 0, { id: 'check-in', run: 'session', step: 'settle' }), 'stages[1].phases[1].run', 'a session phase stands only first or last in its stage'],
     [
-      script((d) => (d.stages[1].phases[2].agent = 'cl-workflow:gather')),
+      (d) => (d.stages[1].phases[2].agent = 'cl-workflow:gather'),
       'stages[1].phases[2].agent',
       'a script starts only cl-workflow:plan, cl-workflow:implement, cl-workflow:test, cl-workflow:verify, cl-workflow:review, cl-workflow:recheck',
     ],
-    [script((d) => (d.stages[1].phases[2].agent = 'cl-workflow:test')), 'stages[1].phases[2].agent', 'a phase with a loop or "with" returns findings: cl-workflow:verify, review or recheck'],
-    [script((d) => (d.stages[1].phases[0].agent = 'cl-workflow:test')), 'stages[1].phases[1].loop.fix', 'in a script names a cl-workflow:plan or cl-workflow:implement phase'],
-    [script((d) => (d.stages[1].phases[1].loop.recheck = 'cl-workflow:implement')), 'stages[1].phases[1].loop.recheck', 'in a script names cl-workflow:verify, review or recheck'],
+    [(d) => (d.stages[1].phases[1].agent = 'cl-workflow:test'), 'stages[1].phases[1].agent', 'a phase with a loop or "with" returns findings: cl-workflow:verify, review or recheck'],
+    [(d) => (d.stages[1].phases[0].agent = 'cl-workflow:test'), 'stages[1].phases[1].loop.fix', 'in a script names a cl-workflow:plan or cl-workflow:implement phase'],
+    [(d) => (d.stages[1].phases[1].loop.recheck = 'cl-workflow:implement'), 'stages[1].phases[1].loop.recheck', 'in a script names cl-workflow:verify, review or recheck'],
+    [(d) => (d.stages[0].phases[0].questions = false), 'stages[0].phases[0].questions', 'unknown field'],
+    [(d) => (d.stages[0].phases[2].loop.escalate = true), 'stages[0].phases[2].loop.escalate', 'false where fix is a plan phase'],
+    [(d) => delete d.stages[1].phases[2].with, 'stages[1].phases[2].agent', 'a phase that returns findings has a loop or "with"'],
+    [(d) => d.stages[1].phases.splice(3, 0, { id: 'retest', run: 'agent', agent: 'cl-workflow:test', task: 'test' }), 'stages[1].phases[3].agent', 'a test phase stands before the loop phase of its stage'],
+    [(d) => delete d.stages, 'stages', 'required for a script'],
+    [(d) => (d.script = false), 'stages', 'only for a script'],
   ];
   for (const [change, field, rule] of cases) {
     const { file, status, refusals } = refusedWith(change);
