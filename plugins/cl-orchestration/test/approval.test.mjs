@@ -247,11 +247,11 @@ test('approval: apply moves a question the owner answered to cl:ready-for-agent,
   }
 });
 
-test('approval: apply --card pins the card text the owner read by its hash before the start label goes on, and refuses a changed card, an approval or a closed issue', () => {
+test('approval: apply --card pins the card text the owner read by its hash before the start label and the card labels go on, and refuses another title, a changed card, a cl: label, an approval or a closed issue', () => {
   const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
   const bin = mkdtempSync(join(tmpdir(), 'cl-approval-bin-'));
   const hash = '2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5';
-  const run = ({ body = 'Goal: the report downloads as CSV.', state = 'OPEN', args = ['apply', 'owner/tracker', '12', '--card', hash] } = {}) => {
+  const run = ({ body = 'Goal: the report downloads as CSV.', state = 'OPEN', args = ['apply', 'owner/tracker', '12', '--card', hash, '--title', 'Export the report as CSV', '--label', 'area:reports', '--label', 'Bug'] } = {}) => {
     writeFileSync(join(bin, 'issue.json'), JSON.stringify({ number: 12, state, title: 'Export the report as CSV', labels: [{ name: 'cl:needs-human' }, { name: 'bug' }], body }));
     writeFileSync(join(bin, 'log'), '');
     writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> '${bin}/log'\ncase "$1 $2" in\n'issue view') cat '${bin}/issue.json' ;;\nesac\n`, { mode: 0o755 });
@@ -262,10 +262,10 @@ test('approval: apply --card pins the card text the owner read by its hash befor
   assert.deepEqual([read.status, JSON.parse(read.stdout).hash, read.writes], [0, hash, []]);
   const card = run();
   assert.equal(card.status, 0, card.stderr);
-  assert.deepEqual(JSON.parse(card.stdout), { hash, labels: ['bug', 'cl:ready-for-agent'] });
-  assert.deepEqual(card.writes, [`issue comment 12 -R owner/tracker --body Approved card: sha256 ${hash}`, 'issue edit 12 -R owner/tracker --remove-label cl:needs-human --add-label cl:ready-for-agent']);
+  assert.deepEqual(JSON.parse(card.stdout), { hash, labels: ['bug', 'cl:ready-for-agent', 'area:reports'] });
+  assert.deepEqual(card.writes, [`issue comment 12 -R owner/tracker --body Approved card: sha256 ${hash}`, 'issue edit 12 -R owner/tracker --remove-label cl:needs-human --add-label cl:ready-for-agent --add-label area:reports']);
   // An edit after the owner read the card: the OK names the old text's hash.
-  for (const refused of [run({ body: 'Goal: the report downloads as CSV and XLSX.' }), run({ args: ['apply', 'owner/tracker', '12', '--card'] }), run({ body: FILLED }), run({ body: 'Which export format?\n\nIssue: owner/tracker#7' }), run({ state: 'CLOSED' })]) assert.deepEqual([refused.status, refused.writes], [2, []]);
+  for (const refused of [run({ body: 'Goal: the report downloads as CSV and XLSX.' }), run({ args: ['apply', 'owner/tracker', '12', '--card'] }), run({ args: ['apply', 'owner/tracker', '12', '--card', hash] }), run({ args: ['apply', 'owner/tracker', '12', '--card', hash, '--title', 'Export the report as PDF'] }), run({ args: ['apply', 'owner/tracker', '12', '--card', hash, '--title', 'Export the report as CSV', '--label', 'CL:Deferred'] }), run({ args: ['apply', 'owner/tracker', '12', '--label', 'area:reports'] }), run({ body: FILLED }), run({ body: 'Which export format?\n\nIssue: owner/tracker#7' }), run({ state: 'CLOSED' })]) assert.deepEqual([refused.status, refused.writes], [2, []]);
 });
 
 test('approval: the command line refuses a file outside the run folder with exit 2', () => {

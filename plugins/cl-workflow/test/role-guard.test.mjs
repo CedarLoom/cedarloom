@@ -443,13 +443,22 @@ const ROLE_BOTS = ['builder-bot', 'reviewer-bot', 'maintain-bot'];
 test('role guard: the planner bot writes cards but never a work label, an Approved card line, a push or a pull request', () => {
   const role = 'planner-bot';
   for (const command of [
-    'gh issue create -R o/r --title "Export the report as CSV" --body-file card.md --label cl:triage',
+    'gh issue create -R o/r --title "Export the report as CSV" --body-file card.md',
     'gh issue edit 12 -R o/r --body-file card.md',
     'gh issue comment 12 -R o/r --body "Card filed as o/r#13."',
     'gh issue view 12 -R o/r --comments',
+    'gh issue view 12 -R o/r --json body | grep -n Goal',
     'gh api repos/o/r/issues/12/comments',
   ]) assert.equal(decision(command, { role }), 'none', command);
   for (const command of [
+    // Any label: a repository's startLabel may be any name, and taking cl:deferred or cl:needs-human off unparks a card.
+    'gh issue create -R o/r --title x --body-file card.md --label cl:triage',
+    'gh issue create -R o/r --title x --body y -l agent-go',
+    'gh issue edit 12 --add-label agent-go',
+    'gh issue edit 12 --remove-label cl:deferred',
+    'gh issue edit 12 --remove-label=cl:needs-human',
+    'gh issue create --recover state.json',
+    'gh issue create --template bug',
     'gh issue edit 12 -R o/r --add-label cl:ready-for-agent',
     'gh issue edit 12 --add-label CL:Ready-For-Agent',
     'gh issue create --title x --body y --label bug,cl:in-progress',
@@ -465,11 +474,22 @@ test('role guard: the planner bot writes cards but never a work label, an Approv
   ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
 });
 
-test('role guard: the planner bot\'s approval.mjs apply always asks, so a run nobody answers cannot approve a card', () => {
-  for (const command of ['node /plugins/cl-orchestration/skills/coordinate/approval.mjs apply o/r 12 --card', 'cd /plugins/cl-orchestration/skills/coordinate && node approval.mjs apply o/r 12 --card', 'env node ./approval.mjs apply o/r 12']) {
-    assert.equal(decision(command, { role: 'planner-bot' }), 'ask', command);
-  }
-  assert.equal(decision('node approval.mjs queue', { role: 'planner-bot' }), 'none');
+test('role guard: every planner bot program but gh and plain readers asks, so no copy or eval of approval.mjs approves a card unasked', () => {
+  for (const command of [
+    'node /plugins/cl-orchestration/skills/coordinate/approval.mjs apply o/r 12 --card',
+    'cd /plugins/cl-orchestration/skills/coordinate && node approval.mjs apply o/r 12 --card',
+    'env node ./approval.mjs apply o/r 12',
+    'node approval.mjs queue',
+    'cp /plugins/cl-orchestration/skills/coordinate/approval.mjs /tmp/a.mjs',
+    'node /tmp/a.mjs apply o/r 12 --card 2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5',
+    'node -e "import(\'/plugins/cl-orchestration/skills/coordinate/approval.mjs\')"',
+    'python3 -c "print(1)"',
+    'bash -c \'node /tmp/a.mjs\'',
+    'curl -X DELETE https://api.github.com/repos/o/r/issues/comments/1',
+    'gh issue view 12 -R o/r ; node /tmp/a.mjs',
+    'gh issue view 12 -R o/r | sh',
+    'gh issue view 12 -R o/r > /tmp/x',
+  ]) assert.equal(decision(command, { role: 'planner-bot' }), 'ask', command);
 });
 
 test('role guard: the project, reviewer and maintain bots never push', () => {

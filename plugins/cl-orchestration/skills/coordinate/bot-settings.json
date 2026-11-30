@@ -26,6 +26,8 @@
   },
   "planner": {
     "env": { "CEDARLOOM_ROLE": "planner-bot" },
+    "model": "<model>",
+    "effortLevel": "<effort>",
     "permissions": {
       "ask": ["Bash(node *approval.mjs apply *)"],
       "deny": [

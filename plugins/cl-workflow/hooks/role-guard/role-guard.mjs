@@ -39,12 +39,15 @@ const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot']);
 const OWN_BRANCH = new Set(['builder-bot']);
 // Role bots post nothing on GitHub but their push: per gh command the verbs they may run, null for any; gh api only with GET.
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
-// The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues, but never with a label
-// that starts, holds or plans work, which only approval.mjs apply puts on, and comments only with a plain --body that is no
-// "Approved card" line, the pin approval.mjs apply --card posts. Its approval.mjs apply always asks (approves).
+// The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues with only the flags
+// listed per verb, so never with a label (approval.mjs apply --card puts every label of a card on), and comments only with a
+// plain --body that is no "Approved card" line, the pin approval.mjs apply --card posts. Any other program asks (plannerAsks).
 const PLANNER_ISSUE = ['view', 'list', 'status', 'create', 'edit', 'comment'];
-const WORK_LABELS = /cl:(ready-for-agent|in-progress|plan)(?![\w-])/i;
-const PLANNER_COMMENT_FLAGS = new Set(['-R', '--repo', '-b', '--body']);
+const PLANNER_FLAGS = {
+  create: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
+  edit: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
+  comment: new Set(['-R', '--repo', '-b', '--body']),
+};
 // The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch.
 const BOT_BRANCH_REF = /^\/?repos\/[\w.-]+\/[\w.-]+\/git\/refs\/heads\/[a-z0-9-]+\/\d+-[a-z0-9-]+$/;
 const FORCE_OPTIONS = ['force', 'force-with-lease', 'force-if-includes', 'delete', 'prune'];
@@ -650,21 +653,27 @@ function gh(args, source, role, command) {
 // The planner bot's gh issue command: the refusal, or null.
 function plannerIssue(verb, rest) {
   if (!PLANNER_ISSUE.includes(verb)) return `gh issue ${verb ?? ''}`.trim();
-  if (['create', 'edit'].includes(verb) && rest.some((w) => WORK_LABELS.test(w))) return `gh issue ${verb} with cl:ready-for-agent, cl:in-progress or cl:plan`;
-  if (verb !== 'comment') return null;
-  // Only an inline body is read: a file, an editor, a later edit or a delete of the last comment could post or remove an Approved card line.
+  const flags = PLANNER_FLAGS[verb];
+  if (!flags) return null;
+  // Only the listed flags pass: a label, --recover or --template (both can carry labels), an editor, a later edit or a delete of
+  // the last comment could start or unpark a card, or post or remove an Approved card line.
   for (let k = 0; k < rest.length; k++) {
     const flag = rest[k].split('=', 1)[0];
-    if (rest[k].startsWith('-') && !PLANNER_COMMENT_FLAGS.has(flag)) return `gh issue comment with ${flag}`;
-    if (PLANNER_COMMENT_FLAGS.has(rest[k])) k++;
+    if (rest[k].startsWith('-') && !flags.has(flag)) return `gh issue ${verb} with ${flag}`;
+    if (flags.has(rest[k])) k++;
   }
+  if (verb !== 'comment') return null;
+  // Only an inline comment body is read: a file could hold an Approved card line.
   return rest.some((w) => /[$`]/.test(w) || /approved\s+card/i.test(w)) ? 'a gh issue comment with an Approved card line or a body the guard cannot read' : null;
 }
 
-// The planner bot's approval.mjs apply, in any spelling the guard reads: the owner's OK is its permission prompt.
-function approves({ tool_name: tool, tool_input: toolInput }) {
-  if (typeof toolInput?.command !== 'string') return false;
-  return readings(toolInput.command, tool === 'PowerShell').flat().some(({ words }) => words.some((w, j) => /(^|[\\/])approval\.mjs$/i.test(w) && words.slice(j + 1).includes('apply')));
+// Whether a planner bot command needs the owner's OK: it runs gh, read by the rules above, and plain readers and filters without
+// a redirect on its own; any other program asks, so no copy, eval or interpreter run of approval.mjs or another script writes to
+// GitHub without the prompt. Quoted words the parser hands back with owner gh are gh's data, which gh runs as no command.
+function plannerAsks({ tool_name: tool, tool_input: toolInput }) {
+  if (typeof toolInput?.command !== 'string') return !(tool === 'Monitor' && toolInput?.ws);
+  const powershell = tool === 'PowerShell';
+  return readings(toolInput.command, powershell).flat().some((c) => !c.data && c.owner !== 'gh' && (c.targets.length > 0 || (c.words.length > 0 && programOf(c, powershell) !== 'gh' && !plain(c, powershell))));
 }
 
 // The short options of git commit that take a value: no option letter follows them in their word. -S and -u take theirs only
@@ -925,5 +934,5 @@ else {
   }
   if (line) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: line } }));
   // A run nobody answers cannot approve: ask is refused where no prompt can be shown.
-  else if (process.env[ROLE] === 'planner-bot' && !EDITS.has(input.tool_name) && approves(input)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: approval.mjs apply is the owner\'s OK on a card or an answer, so the planner bot runs it only after the owner allows it at this prompt.' } }));
+  else if (process.env[ROLE] === 'planner-bot' && !EDITS.has(input.tool_name) && plannerAsks(input)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: the planner bot runs gh and plain readers on its own; any other program runs only after the owner allows it at this prompt. approval.mjs card only reads the card; approval.mjs apply --card is the owner\'s OK on the card whose title, hash and labels it names.' } }));
 }

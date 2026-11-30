@@ -124,10 +124,10 @@ Also refused:
 
 - every `git push`,
 - the `gh` commands the reviewer bot is refused, except `gh issue create`, `edit` and `comment`,
-- `gh issue create` or `edit` with a word naming `cl:ready-for-agent`, `cl:in-progress` or `cl:plan`, in any case,
+- `gh issue create` or `edit` with any option but `-R`, `--repo`, `-t`, `--title`, `-b`, `--body`, `-F` and `--body-file`, so with no label, `--recover` or `--template`,
 - `gh issue comment` with any option but `-R`, `--repo`, `-b` and `--body`, or with a body holding `Approved card` or `$` or a backtick.
 
-Its `approval.mjs apply`, in any spelling the hook reads, gets `ask`: the owner's OK is that permission prompt, and a run nobody answers cannot approve a card.
+Every other command but `gh` and the plain readers and filters (`grep`, `head`, `sort` and the like, without a redirect) gets `ask`: `approval.mjs apply --card`, the only step that puts a card's labels on, runs on the owner's OK at that permission prompt, and so does any copy, eval or interpreter run. A run nobody answers cannot approve a card.
 
 #### `reviewer-bot` and `maintain-bot`
 
