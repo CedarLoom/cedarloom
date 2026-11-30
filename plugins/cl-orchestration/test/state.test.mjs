@@ -269,6 +269,14 @@ test('state: an added <ref> key is stored in lower case, so the key in the repos
   assert.deepEqual(readState(pending), ['acme/app#3']);
 });
 
+test('state: an added security alert key is stored with its <owner/repo> in lower case, and the same alert number of another repository is a new key', () => {
+  const dir = folder(), security = join(dir, 'security.json');
+  assert.deepEqual(main(['write', security, '--add', 'Acme/App dependabot-5-fix'], NOW), { out: { added: true }, code: 0 });
+  assert.deepEqual(main(['write', security, '--add', 'acme/app dependabot-5-fix'], NOW), { out: { added: false }, code: 0 });
+  assert.deepEqual(main(['write', security, '--add', 'acme/site dependabot-5-fix'], NOW), { out: { added: true }, code: 0 });
+  assert.deepEqual(readState(security), ['acme/app dependabot-5-fix', 'acme/site dependabot-5-fix']);
+});
+
 test('state: the command line answers a missing state file with exit 1, adds an answered key once, and refuses a decide that names an id it does not decide', () => {
   const dir = folder(), answered = join(dir, 'answered.json');
   assert.deepEqual(main(['read', join(dir, 'pr-o+r+9.json')], NOW), { out: { rebuild: 'missing' }, code: 1 });
