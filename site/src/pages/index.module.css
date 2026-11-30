@@ -50,6 +50,11 @@
   letter-spacing: -0.01em;
 }
 
+/* Section text keeps a line of about 80 characters on a wide screen. */
+.section > p {
+  max-width: 40rem;
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

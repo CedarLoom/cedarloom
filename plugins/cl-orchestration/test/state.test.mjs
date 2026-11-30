@@ -225,12 +225,24 @@ test('state: a write or rebuild waits while a live writer holds the state file, 
   assert.deepEqual(readdirSync(dir).sort(), ['pr-8.json.lock', 'pr-9.json']);
 });
 
+test('state: a write removes the folder a writer left that died before its rename, and keeps the folder of a live one', () => {
+  const dir = folder(), path = join(dir, 'pr-9.json');
+  const own = (token, pid, start) => { mkdirSync(join(dir, `pr-9.json.lock-new-${token}`)); writeFileSync(join(dir, `pr-9.json.lock-new-${token}`, token), JSON.stringify({ pid, start })); };
+  own('dead', spawnSync(process.execPath, ['-e', '']).pid, null);
+  own('live', process.pid, processStart(process.pid) ?? null);
+  assert.deepEqual(update(path, { pr: 9 }), { written: true, version: 1 });
+  assert.deepEqual(readdirSync(dir).sort(), ['pr-9.json', 'pr-9.json.lock-new-live']);
+});
+
 test('state: a rebuild holds merges for an unreadable file or a merge without a log line, else writes the fields, and never replaces a readable file', () => {
   const dir = folder(), path = join(dir, 'pr-9.json');
   const fields = { repo: 'o/r', pr: 9, branch: 'fix/1-a' };
   assert.deepEqual(rebuild(dir, 9, fields, NOW), { held: false });
   assert.deepEqual(readState(path), { ...fields, version: 1795176000001 });
   assert.throws(() => rebuild(dir, 9, fields, NOW), /pr-9\.json is readable: nothing to rebuild/);
+  const other = folder();
+  for (const named of [{ ...fields, pr: 8 }, { ...fields, repo: 'o' }, { pr: 9 }]) assert.throws(() => rebuild(other, 9, named, NOW), /rebuild: the fields name no repo and pr 9/, JSON.stringify(named));
+  assert.deepEqual(readdirSync(other), []);
   writeFileSync(path, 'null');
   assert.deepEqual(rebuild(dir, 9, fields, NOW), { held: true });
   assert.deepEqual(readState(path), { ...fields, version: 1795176000001, mergeCommandAt: '2026-11-20T12:00:00.000Z', held: 'state rebuilt' });
@@ -265,6 +277,9 @@ test('state: the command line answers a missing state file with exit 1, adds an 
   assert.deepEqual(main(['write', answered, '--add', '#4 2026-11-20T10:00:00Z'], NOW), { out: { added: true }, code: 0 });
   assert.deepEqual(main(['write', answered, '--add', '#4 2026-11-20T10:00:00Z'], NOW), { out: { added: false }, code: 0 });
   assert.deepEqual(readState(answered), ['#4 2026-11-20T10:00:00Z']);
+  for (const entry of ['#5 2026-11-20T10:00:00Z\n#6 2026-11-20T10:00:00Z', '#5\r', ' ']) assert.throws(() => main(['write', answered, '--add', entry], NOW), /append: the entry is no single line/, JSON.stringify(entry));
+  assert.deepEqual(readState(answered), ['#4 2026-11-20T10:00:00Z']);
+  for (const ids of ['M1,../M2', 'M1,M 2']) assert.throws(() => main(['decide', dir, '--ids', ids, '--hold'], NOW), /usage/, ids);
   assert.throws(() => main(['decide', dir, '--ids', 'M1', '--approved', 'M2'], NOW), /usage/);
   assert.throws(() => main(['decide', dir, '--ids', 'M1', '--approved', 'M1', '--hold'], NOW), /usage/);
   assert.throws(() => main(['decide', dir, '--ids', 'M1'], NOW), /usage/);

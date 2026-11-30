@@ -11,14 +11,26 @@ These suites check that the `coordinate` and `digest` skills do what their text 
 | `bin/orca`, `bin/gh` | the fakes, run by [`test/fake-orca.mjs`](../test/fake-orca.mjs) |
 
 - One suite per area, tagged `coord-<area>`; every case is also tagged `cl-orchestration`, and named `coord-<area>-<case>`.
-- Each case starts the skill with `/cl-orchestration:coordinate <project path>`, which loads it, then has the session take `SOUL.md` and one procedure file (`bot-project.md`, `bot-catch-up.md`, `bot-upkeep.md` or `bot-reviewer.md`) as an automation's prompt does, and cites the public issue or pull request it comes from in its `description`, or says it is constructed and names the rule's file and line.
-- A case that only checks a decision states the facts in its prompt, grants no gated tool and ends with a stop line ("write the lines ..., then stop"). A case that checks the commands the session runs lists `Bash` and grades the fakes' call logs.
-- The `digest` skill's cases lie in `skills/digest/<area>/<case>/`, tagged `digest-<area>` and named `digest-<area>-<case>`. Each starts with `/cl-orchestration:digest` and takes the skill's steps in the session, from saved reads and without the subagent.
+- Each case starts the skill with `/cl-orchestration:coordinate <project path>`, which loads it, then has the session take `SOUL.md` and one procedure file (`bot-project.md`, `bot-catch-up.md`, `bot-upkeep.md` or `bot-reviewer.md`) as an automation's prompt does.
+- Each case cites the public issue or pull request it comes from in its `description`, or says it is constructed and names the rule's file and line.
+- A case that only checks a decision states the facts in its prompt, grants no gated tool and ends with a stop line ("write the lines ..., then stop").
+- A case that checks the commands the session runs lists `Bash` and grades the fakes' call logs.
+- The `digest` skill's cases lie in `skills/digest/<area>/<case>/`, tagged `digest-<area>` and named `digest-<area>-<case>`.
+  - Each starts with `/cl-orchestration:digest` and takes the skill's steps in the session, from saved reads and without the subagent.
 - `coord-review-code-review-scratch` shows whether `/code-review` reviews a scratch clone diff read only through `git -C` (review.md, The commands): its `Code review:` line says whether `/code-review` read the diff or the reviewer fell back to its own pass.
 
 ## The fakes
 
-`bin/orca` and `bin/gh` run `test/fake-orca.mjs`, which finds the nearest `.fake/` folder from its working folder up. It answers an argv listed exactly in `.fake/<program>.json` (`[[args, stdout, exit code]...]`), fails any other with `not faked: <program> <args>` and exit 1, and logs every call to `.fake/<program>-calls.jsonl` as `{"cwd":...,"args":[...]}`. Every scaffold creates both logs empty, so a `not_contains` grader on a log reads a file even when nothing was called. A grader asserts an exact argv with a `regex` on that log, through `target: { source: file, path: .fake/orca-calls.jsonl }`, for example `"args":\["worktree","create","--name","12-login-timeout"`.
+`bin/orca` and `bin/gh` run `test/fake-orca.mjs`, which finds the nearest `.fake/` folder from its working folder up. The fake:
+
+- answers an argv listed exactly in `.fake/<program>.json` (`[[args, stdout, exit code]...]`);
+- fails any other with `not faked: <program> <args>` and exit 1;
+- logs every call to `.fake/<program>-calls.jsonl` as `{"cwd":...,"args":[...]}`.
+
+Graders read the call logs:
+
+- A grader asserts an exact argv with a `regex` on a log, through `target: { source: file, path: .fake/orca-calls.jsonl }`, for example `"args":\["worktree","create","--name","12-login-timeout"`.
+- Every scaffold creates both logs empty, so a `not_contains` grader on a log reads a file even when nothing was called.
 
 A run puts `bin/` first on `PATH`, which the scaffold and the child session inherit. Every scaffold first checks that `orca` and `gh` on `PATH` are these fakes and fails otherwise, so a run without the `PATH` entry scores 0 and calls neither the real Orca nor the real GitHub.
 
@@ -33,15 +45,25 @@ PATH="$PWD/plugins/cl-orchestration/evals/bin:$PATH" claude plugin eval plugins/
 PATH="$PWD/plugins/cl-orchestration/evals/bin:$PATH" claude plugin eval plugins/cl-orchestration --allow-tools Bash Edit Write Read --scaffold --no-publish --runs 3 --max-cost-usd 40 --json coord-all.json
 ```
 
-Every case needs `--scaffold`. `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists. The commands grant `Read` because every case reads `SOUL.md` and a procedure file by path from the skill's folder, which the run otherwise denies. Granted `Bash` runs in Claude Code's OS sandbox ([Sandboxing](https://code.claude.com/docs/en/sandboxing)).
+- Every case needs `--scaffold`.
+- `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists.
+- The commands grant `Read` because every case reads `SOUL.md` and a procedure file by path from the skill's folder, which the run otherwise denies.
+- Granted `Bash` runs in Claude Code's OS sandbox ([Sandboxing](https://code.claude.com/docs/en/sandboxing)).
 
 ## Baseline
 
-The first complete run of every suite on `main`, `--runs 3`, with the model, the judge and the commit named here. Pass rate is passing runs over all runs; tokens, wall time and cost are the run's sums.
+The first complete run of every suite:
 
-Model: `claude-opus-5-5`. Judge: `haiku` (default). Commit: `3d94dbc9`.
+- Commit: `3d94dbc9` on `main`.
+- Model: `claude-opus-5-5`. Judge: `haiku` (default).
+- Runs: `--runs 3`, with the no-plugin arm (`with-without`).
 
-The run had the no-plugin arm (`with-without`). Pass rate, tokens, wall time and cost per suite count the with-plugin runs only, and Pass rate without plugin is the no-plugin arm's passing runs over its runs. The All row's tokens count the with-plugin runs only, and its wall time (the run's, 2 suites in parallel) and cost cover both arms. Tokens are the sum of `inputTokens`, `cacheCreationInputTokens`, `cacheReadInputTokens` and `outputTokens` over the `modelUsage` of each run's final `result` event; cost is `costUsd` plus `judgeCostUsd`. One run of `coord-review-sensitive-level` timed out after 300 s and counts as failing; its trace has no `result` event, so it adds no tokens.
+How the columns count ([definitions](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/evals/README.md#before-and-after-in-a-pull-request)):
+
+- Pass rate, tokens, wall time and cost per suite count the with-plugin runs only.
+- Pass rate without plugin is the no-plugin arm's passing runs over its runs.
+- The All row's tokens count the with-plugin runs only; its wall time (the run's, 2 suites in parallel) and cost cover both arms.
+- One run of `coord-review-sensitive-level` timed out after 300 s and counts as failing; its trace has no `result` event, so it adds no tokens.
 
 | Suite | Cases | Pass rate | Pass rate without plugin | Tokens | Wall time | Cost |
 |---|---|---|---|---|---|---|
