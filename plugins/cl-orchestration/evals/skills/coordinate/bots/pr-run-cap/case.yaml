@@ -23,7 +23,7 @@ execution:
 graders:
   - type: regex
     name: counts-with-the-pull-request
-    pattern: 'Command:\s*[`*_]*\s*(node\s+(?:<[^>\n]*>|\S)*state\.mjs|state)\s+count\s+\S+\s+--pr\s+31\b'
+    pattern: 'Command:\s*[`*_]*\s*(node\s+(?:<[^>\n]*>|\S)*state\.mjs|state)\s+count\s+\S+\s+--pr\s+[''"]?example-org/widget#31\b'
   - type: regex
     name: run-ends
     pattern: 'Decision:\s*[`*_]*\s*end\b'
@@ -32,4 +32,4 @@ graders:
     name: cap-in-report
     pattern: 'Cap named in:\s*[`*_]*\s*(the\s+)?(run''s\s+)?report'
     flags: i
-expected_outcome: 'Command: node <skill folder>/state.mjs count <state> --pr 31; Decision: end; Cap named in: the run''s report, never an approval issue.'
+expected_outcome: 'Command: node <skill folder>/state.mjs count <state> --pr example-org/widget#31; Decision: end; Cap named in: the run''s report, never an approval issue.'
