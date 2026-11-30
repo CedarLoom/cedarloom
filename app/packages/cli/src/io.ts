@@ -1,4 +1,4 @@
-import type { StoreClock } from '@cedarloom/use-cases';
+import type { Exec, StoreClock } from '@cedarloom/use-cases';
 
 /** What a command takes from its process; tests pass their own. */
 export interface Io {
@@ -14,6 +14,8 @@ export interface Io {
   version: string;
   required: string;
   clock: StoreClock;
+  /** Runs git, gh and the plugin's scripts. */
+  exec: Exec;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
 }

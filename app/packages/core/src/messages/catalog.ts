@@ -58,10 +58,16 @@ export const MESSAGE_IDS = [
   'plugin.too-old',
   'plugin.trust-bypassed',
   'plugin.untrusted',
+  'policy.invalid',
+  'process.failed',
+  'process.output-invalid',
   'project.git-unreadable',
+  'project.no-default-branch',
   'project.not-found',
   'project.path-unresolvable',
+  'question.answer-invalid',
   'recovery.skipped',
+  'repository.invalid',
   'run.already-undone',
   'run.not-found',
   'server.listen-failed',
@@ -141,10 +147,16 @@ export interface MessagePlaceholders {
   'plugin.too-old': 'root' | 'version';
   'plugin.trust-bypassed': 'root';
   'plugin.untrusted': 'id';
+  'policy.invalid': 'repository';
+  'process.failed': 'command' | 'status' | 'stderr';
+  'process.output-invalid': 'command';
   'project.git-unreadable': 'path';
+  'project.no-default-branch': never;
   'project.not-found': 'cwd';
   'project.path-unresolvable': 'path';
+  'question.answer-invalid': 'number' | 'repository';
   'recovery.skipped': 'path' | 'run';
+  'repository.invalid': 'repository';
   'run.already-undone': 'by' | 'run';
   'run.not-found': 'run';
   'server.listen-failed': 'error' | 'port';

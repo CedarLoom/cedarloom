@@ -15,8 +15,11 @@ const EDIT = ['yes', 'plugin-root'];
 
 /** The commands by their words. */
 const COMMANDS = {
+  'bots plan': { args: [], flags: ['plugin-root'] },
   doctor: { args: [], flags: ['plugin-root'] },
+  inbox: { args: ['<owner/repo>'], variadic: true, flags: [] },
   'runs list': { args: [], flags: [] },
+  'runs state': { args: ['<owner/repo>'], variadic: true, flags: [] },
   'runs show': { args: ['<run>'], flags: [] },
   undo: { args: ['<run>'], flags: ['yes'] },
   'workflows list': { args: [], flags: ['plugin-root'] },
@@ -34,7 +37,7 @@ const COMMANDS = {
   'workflows on': { args: ['<id>'], optional: 1, flags: ['yes', 'plugin'] },
 } satisfies Record<string, Command>;
 type CommandName = keyof typeof COMMANDS;
-const NOUNS = ['runs', 'workflows'] as const;
+const NOUNS = ['bots', 'runs', 'workflows'] as const;
 type Noun = (typeof NOUNS)[number];
 
 /** What the command line asks for: a command with its argument, its usage, or the version. */

@@ -5,11 +5,15 @@
  * @public a catalog lists every id, whether its package reads the list or not.
  */
 export const MESSAGE_IDS = [
+  'help.bots',
+  'help.bots-plan',
   'help.cedarloom',
   'help.doctor',
+  'help.inbox',
   'help.runs',
   'help.runs-list',
   'help.runs-show',
+  'help.runs-state',
   'help.undo',
   'help.workflows',
   'help.workflows-add',
@@ -35,11 +39,15 @@ export const MESSAGE_IDS = [
 
 /** The ICU arguments of each message, by id: the parameter names of its code. */
 export interface MessagePlaceholders {
+  'help.bots': never;
+  'help.bots-plan': never;
   'help.cedarloom': never;
   'help.doctor': never;
+  'help.inbox': never;
   'help.runs': never;
   'help.runs-list': never;
   'help.runs-show': never;
+  'help.runs-state': never;
   'help.undo': never;
   'help.workflows': never;
   'help.workflows-add': never;

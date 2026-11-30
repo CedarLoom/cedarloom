@@ -1,18 +1,30 @@
 {
   "messages": {
+    "help.bots": [
+      "Usage: cedarloom bots <verb> [options]\n\nVerbs:\n  plan  List the Orca bots this project plans and whether Orca has them."
+    ],
+    "help.bots-plan": [
+      "Usage: cedarloom bots plan [--plugin-root <dir>] [--json]\n\nLists the bots that cedarloom.json on the fetched default branch (origin/HEAD) plans, each with the model and effort\nof its task in the model map of the cl-workflow plugin, and whether Orca has the bot. Without cedarloom.json there,\nit lists none. It reads git and Orca's bot folders and changes nothing."
+    ],
     "help.cedarloom": [
-      "Usage: cedarloom <command> [options]\ncloom is a short name for cedarloom.\n\nCommands:\n  doctor           Check that this computer and project can run CedarLoom.\n  runs list        List the runs recorded for this project.\n  runs show <run>  Show a run and its steps.\n  undo <run>       Undo a run, as a run of its own.\n  workflows list   List the shipped and project workflow definitions.\n  workflows show <name>\n                   Show a workflow definition.\n  workflows validate [<name>...]\n                   Check workflow definitions with the plugin's generator.\n  workflows generate [<name>...]\n                   Write the files of workflow definitions into .claude.\n  workflows new <name> [--from <shipped>]\n                   Create a project workflow from a shipped definition.\n  workflows add|move|remove|set <name> ...\n                   Edit a project workflow and its files in .claude.\n  workflows off <id> | --plugin\n                   Switch a workflow or the plugin off for this project.\n  workflows on <id> | --plugin\n                   Switch back on what workflows off switched off.\n\nOptions:\n  --json           Print one JSON document instead of text.\n  --help, -h       Show the usage of a command.\n  --version, -V    Print the version of CedarLoom."
+      "Usage: cedarloom <command> [options]\ncloom is a short name for cedarloom.\n\nCommands:\n  bots plan        List the Orca bots this project plans and whether Orca has them.\n  doctor           Check that this computer and project can run CedarLoom.\n  inbox [<owner/repo>...]\n                   List the open owner questions of the repositories.\n  runs list        List the runs recorded for this project.\n  runs show <run>  Show a run and its steps.\n  runs state [<owner/repo>...]\n                   Show the ready issues, open pull requests and default branch of each repository.\n  undo <run>       Undo a run, as a run of its own.\n  workflows list   List the shipped and project workflow definitions.\n  workflows show <name>\n                   Show a workflow definition.\n  workflows validate [<name>...]\n                   Check workflow definitions with the plugin's generator.\n  workflows generate [<name>...]\n                   Write the files of workflow definitions into .claude.\n  workflows new <name> [--from <shipped>]\n                   Create a project workflow from a shipped definition.\n  workflows add|move|remove|set <name> ...\n                   Edit a project workflow and its files in .claude.\n  workflows off <id> | --plugin\n                   Switch a workflow or the plugin off for this project.\n  workflows on <id> | --plugin\n                   Switch back on what workflows off switched off.\n\nOptions:\n  --json           Print one JSON document instead of text.\n  --help, -h       Show the usage of a command.\n  --version, -V    Print the version of CedarLoom."
     ],
     "help.doctor": [
       "Usage: cedarloom doctor [--plugin-root <dir>] [--json]\n\nChecks that this computer can run CedarLoom: the Node.js version, the project,\nthe cl-workflow plugin from the CedarLoom marketplace: installed for this\nproject, new enough and enabled, and the workflow definitions in\n.cedarloom/workflows: valid, and their generated files in .claude up to date.\nFor the definitions it runs the plugin's generator in a temporary folder.\n\nOptions:\n  --plugin-root <dir>  Use this cl-workflow folder instead of the installed\n                       plugin, and run its generator. Its origin is not\n                       checked."
     ],
+    "help.inbox": [
+      "Usage: cedarloom inbox [<owner/repo>...] [--json]\n\nLists the open cl:needs-human issues of each repository, by default the one of the working folder, read with gh.\nWith --json, a body with a What line and lettered options is given with its options, any other body as its text."
+    ],
     "help.runs": [
-      "Usage: cedarloom runs <verb> [options]\n\nVerbs:\n  list        List the runs recorded for this project, newest first.\n  show <run>  Show a run and its steps."
+      "Usage: cedarloom runs <verb> [options]\n\nVerbs:\n  list        List the runs recorded for this project, newest first.\n  show <run>  Show a run and its steps.\n  state [<owner/repo>...]\n              Show the ready issues, open pull requests and default branch of each repository."
     ],
     "help.runs-list": [
       "Usage: cedarloom runs list [--json]\n\nLists the runs recorded for this project, newest first."
     ],
     "help.runs-show": ["Usage: cedarloom runs show <run> [--json]\n\nShows the run <run> and its steps."],
+    "help.runs-state": [
+      "Usage: cedarloom runs state [<owner/repo>...] [--json]\n\nShows, for each repository (by default the one of the working folder), the open cl:ready-for-agent issues that no\ncl:needs-human, cl:in-progress or cl:deferred label holds, by Priority and then oldest first, the open pull requests\nwith their checks and review, and whether the default branch's checks fail. It reads with gh and changes nothing."
+    ],
     "help.undo": [
       "Usage: cedarloom undo <run> [--yes] [--json]\n\nUndoes the run <run> as a run of its own. Without --yes it shows the plan and does not apply it."
     ],

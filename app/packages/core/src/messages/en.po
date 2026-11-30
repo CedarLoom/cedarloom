@@ -318,3 +318,27 @@ msgstr "CedarLoom stopped on an unexpected error. Please report it with the outp
 #. js-lingui-explicit-id
 msgid "cli.value-not-json"
 msgstr "{argument} must be JSON; write a text value in quotes, for example '\"opus\"'."
+
+#. js-lingui-explicit-id
+msgid "policy.invalid"
+msgstr "The cedarloom.json on the default branch of {repository} is not a policy CedarLoom can read."
+
+#. js-lingui-explicit-id
+msgid "process.failed"
+msgstr "{command} {status, select, null {did not start or was stopped by a signal} other {stopped with exit code {status}}}: {stderr}"
+
+#. js-lingui-explicit-id
+msgid "process.output-invalid"
+msgstr "{command} printed output that CedarLoom cannot read."
+
+#. js-lingui-explicit-id
+msgid "project.no-default-branch"
+msgstr "The project has no fetched default branch at origin/HEAD. Run git remote set-head origin --auto, then try again."
+
+#. js-lingui-explicit-id
+msgid "question.answer-invalid"
+msgstr "The newest owner answer on {repository}#{number} starts with \"Owner answer (\" but is not in the form \"Owner answer (date): option.\", so the issues it names cannot be read as held or released."
+
+#. js-lingui-explicit-id
+msgid "repository.invalid"
+msgstr "{repository} is not a repository name in the form owner/repo."

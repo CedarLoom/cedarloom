@@ -1,10 +1,15 @@
 export { type Applied, type ApplyRequest, apply, type Boundary, StepFailed } from './apply.ts';
+export { type BotsPlanRequest, botsPlan } from './bots-plan.ts';
 export { jsonWithin } from './definition-files.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
 export { type EditRequest, editWorkflow } from './edit-workflow.ts';
 export { type GenerateRequest, type Generation, generateWorkflows, planGeneration } from './generate.ts';
+export { inbox } from './inbox.ts';
 export { newWorkflow } from './new-workflow.ts';
+export type { Exec, Executed } from './process-output.ts';
 export { projectRoot } from './project-root.ts';
+export type { RepositoriesRequest } from './repositories.ts';
+export { runsState } from './runs-state.ts';
 export { resolvedStoreDir, type StateDirInputs, type StoreDirInputs, stateDir, storeDir } from './state-dir.ts';
 export {
   type NewRun,

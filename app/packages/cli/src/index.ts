@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -10,6 +11,7 @@ import { type Parsed, parse, type Request } from './grammar.ts';
 import type { Io } from './io.ts';
 import { message } from './message.ts';
 import { exitCode, type Outcome, refused, write } from './output.ts';
+import { botsPlanRun, inboxRun, runsStateRun } from './project-views.ts';
 import { runsList, runsShow } from './runs.ts';
 import { workflowsSwitch } from './switch.ts';
 import { undoRun } from './undo.ts';
@@ -18,8 +20,11 @@ import { workflowsList, workflowsShow, workflowsValidate } from './workflows.ts'
 export type { Io } from './io.ts';
 
 const HELP = {
+  'bots plan': 'help.bots-plan',
   doctor: 'help.doctor',
+  inbox: 'help.inbox',
   'runs list': 'help.runs-list',
+  'runs state': 'help.runs-state',
   'runs show': 'help.runs-show',
   undo: 'help.undo',
   'workflows list': 'help.workflows-list',
@@ -33,6 +38,7 @@ const HELP = {
   'workflows set': 'help.workflows-set',
   'workflows off': 'help.workflows-off',
   'workflows on': 'help.workflows-on',
+  bots: 'help.bots',
   runs: 'help.runs',
   workflows: 'help.workflows',
 } as const;
@@ -43,8 +49,11 @@ const edit = (io: Io, verb: EditVerb, { args, unset, yes, pluginRoot }: Command)
   workflowsEdit(io, { verb, args, unset, pluginRoot }, yes);
 
 const OUTCOMES: Record<Command['name'], (io: Io, command: Command, argument: string) => Outcome> = {
+  'bots plan': (io, { pluginRoot }) => botsPlanRun(io, pluginRoot),
   doctor: (io, { pluginRoot }) => doctorRun(io, pluginRoot),
+  inbox: (io, { args }) => inboxRun(io, args),
   'runs list': (io) => runsList(io),
+  'runs state': (io, { args }) => runsStateRun(io, args),
   'runs show': (io, _, argument) => runsShow(io, argument),
   undo: (io, { yes }, argument) => undoRun(io, argument, yes),
   'workflows list': (io, { pluginRoot }) => workflowsList(io, pluginRoot),
@@ -123,6 +132,11 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     version: manifest.version,
     required: manifest.engines.node,
     clock: { now: () => new Date(), newRunId: randomUUID },
+    exec: (program, args, { cwd, input }) => {
+      // A program that cannot start, such as gh where it is not installed, ends as one without a status.
+      const ran = spawnSync(program, args, { cwd, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      return { status: ran.status, stdout: ran.stdout ?? '', stderr: ran.error?.message ?? ran.stderr ?? '' };
+    },
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),
   });

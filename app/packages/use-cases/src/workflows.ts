@@ -48,7 +48,11 @@ export interface Place {
   shown: (path: string) => string;
 }
 
-const stopped = <T>(refusals: Refusal[], findings: Finding[] = []): Answer<T> => ({ result: null, findings, refusals });
+export const stopped = <T>(refusals: Refusal[], findings: Finding[] = []): Answer<T> => ({
+  result: null,
+  findings,
+  refusals,
+});
 export const notJson = (path: string): Refusal => ({ code: 'definition.not-json', params: { path } });
 const Described = z.object({ description: z.string() });
 

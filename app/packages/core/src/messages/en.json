@@ -235,9 +235,29 @@
       ["id"],
       " is not cl-workflow from the CedarLoom marketplace, so CedarLoom will not run its generator."
     ],
+    "policy.invalid": [
+      "The cedarloom.json on the default branch of ",
+      ["repository"],
+      " is not a policy CedarLoom can read."
+    ],
+    "process.failed": [
+      ["command"],
+      " ",
+      [
+        "status",
+        "select",
+        { "null": ["did not start or was stopped by a signal"], "other": ["stopped with exit code ", ["status"]] }
+      ],
+      ": ",
+      ["stderr"]
+    ],
+    "process.output-invalid": [["command"], " printed output that CedarLoom cannot read."],
     "project.git-unreadable": [
       ["path"],
       " is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."
+    ],
+    "project.no-default-branch": [
+      "The project has no fetched default branch at origin/HEAD. Run git remote set-head origin --auto, then try again."
     ],
     "project.not-found": [
       ["cwd"],
@@ -248,12 +268,20 @@
       ["path"],
       " cannot be resolved, so CedarLoom cannot tell which state store belongs to this project. Nothing was changed."
     ],
+    "question.answer-invalid": [
+      "The newest owner answer on ",
+      ["repository"],
+      "#",
+      ["number"],
+      " starts with \"Owner answer (\" but is not in the form \"Owner answer (date): option.\", so the issues it names cannot be read as held or released."
+    ],
     "recovery.skipped": [
       ["path"],
       " was left from the interrupted run ",
       ["run"],
       " and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
     ],
+    "repository.invalid": [["repository"], " is not a repository name in the form owner/repo."],
     "run.already-undone": ["Run ", ["run"], " was already undone by run ", ["by"], "."],
     "run.not-found": ["No run with the id ", ["run"], "."],
     "server.listen-failed": [

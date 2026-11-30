@@ -80,6 +80,9 @@ const ran = (argv: string[], cwd: string, change: Partial<Io> = {}) => {
     version: '0.0.0',
     required: '>=26',
     clock: { now: () => new Date('2026-11-19T07:00:00.000Z'), newRunId: () => 'u1' },
+    exec: () => {
+      throw new Error('no command these tests run starts a process');
+    },
     stdout: (text) => out.push(text),
     stderr: (text) => err.push(text),
     ...change,
