@@ -23,9 +23,9 @@ This folder is outside `skills/` and `agents/`, so the token budget does not cou
 A case lists the tools it needs in `execution.allowed_tools`: a case that changes a file needs `Edit` or `Write`, one that runs a command or commits needs `Bash`.
 
 - The gated tools (`Bash`, `Write`, `Edit`, `WebFetch`, `mcp__*`) reach a case only when the case lists them and the command grants them with `--allow-tools`; otherwise the runner removes them.
-- The read-only tools (Read, Glob, Grep, Skill) need no grant.
+- A run pre-approves the read-only tools a case lists in `allowed_tools` (`Read`, `Glob`, `Grep`, `Skill` and others), inside the run's workspace. A read outside it, such as a file in the plugin's skill folder, needs a `Read` grant in `--allow-tools`.
 
-Source: `claude plugin eval --help` (the `--allow-tools` option).
+Source: [Grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools).
 
 ### Graders
 
