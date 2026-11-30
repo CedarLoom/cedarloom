@@ -80,7 +80,7 @@ function sshHostname(pinned, host, dir) {
   const command = process.env.GIT_SSH_COMMAND || pinned;
   return /^hostname (\S+)$/m.exec(sh(dir, '/bin/sh', ['-c', `${command} "$@"`, command, '-G', '--', host]))?.[1]?.toLowerCase();
 }
-// origin's first URL, once every remote.origin.url names repo on gh's host by the rules of originRepo (given the URL in place of git's answer) and an ssh alias resolves to that host. The worker can rewrite them: another repository would get the change, and a local one runs its receive hooks as the coordinator. The repository's own insteadOf and pushurl are refused, and the caller uses the returned URL, never the name origin, which a rewrite after this listing would move. An insteadOf, or a remote named as the URL, written after the listing still applies, as in the policy reader: a key with a subsection cannot be pinned with -c. Plain http and git:// send a credential header unencrypted.
+// origin's first URL, once every remote.origin.url names repo on gh's host by the rules of originRepo (given the URL in place of git's answer) and an ssh alias resolves to that host. The worker can rewrite them: another repository would get the change, and a local one runs its receive hooks as the coordinator. The repository's own insteadOf and pushurl are refused, and the caller uses the returned URL, never the name origin, which a rewrite after this listing would move. An insteadOf, or a remote named as the URL, cannot be pinned with -c (a key with a subsection), so checkConfig compares them again right before each call that names the URL; one written between that read and git's own still applies, as in the policy reader. Plain http and git:// send a credential header unencrypted.
 function checkOrigin(found, repo, ssh, dir) {
   const urls = found.filter(([, key]) => /^remote\.origin\.url$/i.test(key)).map(([, , url = '']) => url.trim());
   if (!urls.length) refuse('config', 'git config gives origin no URL');
@@ -101,7 +101,9 @@ function checkOrigin(found, repo, ssh, dir) {
   if (found.some(([, key]) => /^remote\./i.test(key) && key.slice('remote.'.length, key.lastIndexOf('.')) === urls[0])) refuse('config', "git config defines a remote named as origin's URL, which git would use in place of that URL");
   return urls[0];
 }
-// { git, remote }: git with each hook.<name> of the user's or system's config turned off (core.hooksPath does not reach those, git 2.54), and the remote its fetches and pushes name: with repo, the repository a push goes to, origin's checked URL, else origin.
+// The settings that can still send a call naming url elsewhere after the listing: an insteadOf or pushInsteadOf at any scope, and a remote named as url.
+const routes = (found, url) => JSON.stringify(found.filter(([, key]) => /^url\..*\.(insteadof|pushinsteadof)$/is.test(key) || key.startsWith(`remote.${url}.`)));
+// { git, remote }: git with each hook.<name> of the user's or system's config turned off (core.hooksPath does not reach those, git 2.54), and the remote its fetches and pushes name: with repo, the repository a push goes to, origin's checked URL, else origin. With repo, git re-reads the config right before each call that names the URL and refuses one whose routes changed since the check.
 function checkConfig(git, repo, dir) {
   const found = settings(during('config', () => git('config', '--show-scope', '-z', '--list')));
   const refused = [...new Set([...redirecting(found), ...found.filter(([scope, key]) => OWN.includes(scope) && RUNS.test(key)).map(([, key]) => redacted(key))])];
@@ -112,7 +114,12 @@ function checkConfig(git, repo, dir) {
   // The repository's own core.sshCommand is refused above, but one written after the listing would run on the fetch and the push: -c pins the user's or system's, else GIT_SSH (which git ranks below any core.sshCommand) quoted for the shell, else ssh.
   const ssh = found.filter(([scope, key]) => !OWN.includes(scope) && /^core\.sshcommand$/i.test(key)).at(-1)?.[2] ?? (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replaceAll("'", String.raw`'\''`)}'` : 'ssh');
   const off = [...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), '-c', `core.sshCommand=${ssh}`];
-  return { git: (...args) => git(...off, ...args), remote: repo === undefined ? 'origin' : checkOrigin(found, repo, ssh, dir) };
+  const pinned = (...args) => git(...off, ...args);
+  if (repo === undefined) return { git: pinned, remote: 'origin' };
+  const remote = checkOrigin(found, repo, ssh, dir);
+  const checked = routes(found, remote);
+  const same = () => routes(settings(git('config', '--show-scope', '-z', '--list')), remote) === checked;
+  return { git: (...args) => (!args.includes(remote) || same() ? pinned(...args) : refuse('config', "git config changed an insteadOf, or a remote named as origin's URL, after the check, which would send the fetch or push elsewhere")), remote };
 }
 const names = (output) => output.split('\0').filter(Boolean);
 const sameSet = (a, b) => { const x = new Set(a), y = new Set(b); return x.size === y.size && [...x].every((v) => y.has(v)); };

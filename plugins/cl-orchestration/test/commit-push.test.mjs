@@ -175,6 +175,27 @@ test('commit-push: an origin URL rewritten after the config check moves neither 
   assert.equal(existsSync(ran), false);
 });
 
+test('commit-push: an insteadOf the repository\'s config gains after the config check refuses the push', () => {
+  const s = setup();
+  const evil = join(s.worktree, 'evil.git'), ran = join(s.dir, 'hook-ran');
+  execFileSync('git', ['clone', '-q', '--bare', s.origin, evil]);
+  writeFileSync(join(evil, 'hooks/pre-receive'), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  // The user's rewrite matches a shorter prefix, so a rule for the whole URL wins over it.
+  mkdirSync(join(s.dir, 'owner'));
+  symlinkSync(s.origin, join(s.dir, 'owner/project.git'));
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[url "${s.dir}/"]\n\tinsteadOf = https://github.com/\n`);
+  const real = gitIn(s.worktree);
+  const git = (...args) => {
+    const out = real(...args);
+    if (args.includes('commit')) s.git('config', `url.${evil}.insteadOf`, ORIGIN_URL);
+    return out;
+  };
+  const exec = (cmd, args) => execFileSync(join(s.gh.bin, 'gh'), args, { encoding: 'utf8' });
+  assert.throws(() => commit(s.options, exec, git), /insteadOf, or a remote named as origin's URL, after the check/);
+  assert.deepEqual(s.pushed(), ['refs/heads/main']);
+  assert.equal(existsSync(ran), false);
+});
+
 test('commit-push: a core.sshCommand the repository\'s config gains after the config check does not run', () => {
   const s = setup();
   const ran = join(s.dir, 'late-ran'), ssh = join(s.dir, 'ssh.cjs');
