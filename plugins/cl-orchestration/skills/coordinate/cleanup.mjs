@@ -1,5 +1,5 @@
 // Usage: node cleanup.mjs --items <file> --days-kept <n> [--now <ISO time>]: sorts the cleanup bot's items (bot-cleanup.md) into four groups and prints { gone, clean, local, open } as JSON; exit 0, or 2 for a bad argument or items file.
-// The items file is a JSON array of { id, kind, path?, prs, running? }: path the absolute folder of an item on disk, prs its pull requests as gh prints them ({ number, state, closedAt?, headRefOid? }), running true while an agent works in it.
+// The items file is a JSON array of { id, kind, path?, prs, running? }: path the absolute folder of an item on disk, prs its pull requests as gh prints them ({ number, state, closedAt?, headRefOid? }), running true while an agent works in it, required for the kinds in RUNS and absent for the others.
 // gone: the path is not on disk. open: an agent runs, it has no pull request or one is open. local: done, with work only this machine holds. clean: done with nothing local, due once its last pull request closed daysKept days before now.
 // A read that fails counts as local work, so an item that cannot be read is never clean.
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
@@ -9,6 +9,8 @@ import { hookFreeGit } from './delete-branch.mjs';
 import { escaped, isMain, json } from './policy.mjs';
 
 const KINDS = ['workspace', 'worktree', 'job', 'clone', 'worker', 'chat', 'branch', 'container'];
+// The kinds an agent can work in: their items must say whether one runs.
+const RUNS = ['workspace', 'worktree', 'job', 'clone', 'worker'];
 const STATES = ['OPEN', 'MERGED', 'CLOSED'];
 const COMMIT = /^[0-9a-f]{40}$/;
 const DAY = 86_400_000;
@@ -26,7 +28,9 @@ export function itemErrors(items) {
     else ids.add(item.id);
     if (!KINDS.includes(item.kind)) errors.push(`${at}: kind is none of ${KINDS.join(', ')}`);
     if (item.path !== undefined && (typeof item.path !== 'string' || !isAbsolute(item.path))) errors.push(`${at}: path is no absolute path`);
-    if (item.running !== undefined && typeof item.running !== 'boolean') errors.push(`${at}: running is no boolean`);
+    if (RUNS.includes(item.kind)) {
+      if (typeof item.running !== 'boolean') errors.push(`${at}: running is no boolean`);
+    } else if (item.running !== undefined) errors.push(`${at}: running is only for kinds ${RUNS.join(', ')}`);
     if (!Array.isArray(item.prs)) errors.push(`${at}: prs is no array`);
     else item.prs.forEach((pr, k) => {
       if (!Number.isInteger(pr?.number) || !STATES.includes(pr?.state)) errors.push(`${at}: prs[${k}] needs a number and a state of ${STATES.join(', ')}`);
@@ -53,6 +57,14 @@ function checkoutWork(dir, heads, gitIn) {
   const refs = [...(born ? ['HEAD'] : []), ...(worktree ? [] : ['--branches'])];
   const commits = refs.length ? Number(git('rev-list', '--count', ...refs, '--not', '--remotes', ...known).trim()) : 0;
   if (commits) work.push(`commits on no remote: ${commits}`);
+  // A linked worktree keeps its HEAD, index and objects in this checkout's .git, so deleting this checkout loses its work.
+  if (!worktree) {
+    const linked = git('worktree', 'list', '--porcelain', '-z').split('\0').filter((line) => line.startsWith('worktree ')).slice(1);
+    for (const line of linked) {
+      const path = line.slice('worktree '.length);
+      work.push(...checkoutWork(path, heads, gitIn).map((found) => `worktree ${escaped(path)}: ${found}`));
+    }
+  }
   return work;
 }
 

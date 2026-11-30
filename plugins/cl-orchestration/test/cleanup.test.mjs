@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -71,17 +71,17 @@ test('cleanup: sorts a fixture tree into gone, clean, local and open', () => {
 
   const merged = (number, closedAt, headRefOid) => [{ number, state: 'MERGED', closedAt, ...(headRefOid ? { headRefOid } : {}) }];
   const items = [
-    { id: 'gone', kind: 'worktree', path: at('missing'), prs: [] },
+    { id: 'gone', kind: 'worktree', path: at('missing'), running: false, prs: [] },
     { id: 'running', kind: 'worktree', path: at('pushed'), prs: merged(1, OLD), running: true },
-    { id: 'no-pr', kind: 'clone', path: at('pushed'), prs: [] },
-    { id: 'open-pr', kind: 'workspace', path: at('pushed'), prs: [...merged(1, OLD), { number: 3, state: 'OPEN' }] },
-    { id: 'pushed', kind: 'clone', path: at('pushed'), prs: merged(1, OLD) },
-    { id: 'young', kind: 'clone', path: at('pushed'), prs: merged(1, NEW) },
-    { id: 'squashed', kind: 'worktree', path: at('squashed'), prs: merged(2, OLD, head) },
-    { id: 'unpushed', kind: 'clone', path: at('unpushed'), prs: merged(4, OLD) },
-    { id: 'untracked', kind: 'clone', path: at('untracked'), prs: [{ number: 5, state: 'CLOSED', closedAt: OLD }] },
-    { id: 'job', kind: 'job', path: at('job'), prs: merged(6, OLD) },
-    { id: 'tree', kind: 'worktree', path: at('tree'), prs: merged(7, OLD) },
+    { id: 'no-pr', kind: 'clone', path: at('pushed'), running: false, prs: [] },
+    { id: 'open-pr', kind: 'workspace', path: at('pushed'), running: false, prs: [...merged(1, OLD), { number: 3, state: 'OPEN' }] },
+    { id: 'pushed', kind: 'clone', path: at('pushed'), running: false, prs: merged(1, OLD) },
+    { id: 'young', kind: 'clone', path: at('pushed'), running: false, prs: merged(1, NEW) },
+    { id: 'squashed', kind: 'worktree', path: at('squashed'), running: false, prs: merged(2, OLD, head) },
+    { id: 'unpushed', kind: 'clone', path: at('unpushed'), running: false, prs: merged(4, OLD) },
+    { id: 'untracked', kind: 'clone', path: at('untracked'), running: false, prs: [{ number: 5, state: 'CLOSED', closedAt: OLD }] },
+    { id: 'job', kind: 'job', path: at('job'), running: false, prs: merged(6, OLD) },
+    { id: 'tree', kind: 'worktree', path: at('tree'), running: false, prs: merged(7, OLD) },
     { id: 'branch', kind: 'branch', prs: merged(8, OLD) },
   ];
   assert.deepEqual(itemErrors(items), []);
@@ -112,7 +112,7 @@ test('cleanup: the main repository of a worktree counts its stash', () => {
   const main = clone(join(root, 'main'));
   writeFileSync(join(root, 'main', 'README.md'), 'changed\n');
   main('stash', '-q');
-  const items = [{ id: 'main', kind: 'clone', path: join(root, 'main'), prs: [{ number: 1, state: 'MERGED', closedAt: OLD }] }];
+  const items = [{ id: 'main', kind: 'clone', path: join(root, 'main'), running: false, prs: [{ number: 1, state: 'MERGED', closedAt: OLD }] }];
   assert.deepEqual(sortItems(items, { daysKept: 7, now: NOW }).local, [{ id: 'main', kind: 'clone', path: join(root, 'main'), work: ['a stash'] }]);
 });
 
@@ -134,4 +134,20 @@ test('cleanup: the script refuses an items file with a bad item', () => {
   const run = spawnSync(process.execPath, [SCRIPT, '--items', file, '--days-kept', '7'], { encoding: 'utf8' });
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
+});
+
+test('cleanup: a clone counts the work of its linked worktree outside it', () => {
+  const { root, clone, commit } = tree();
+  const main = clone(join(root, 'main'));
+  const elsewhere = join(root, 'elsewhere');
+  main('worktree', 'add', '-q', '--detach', elsewhere);
+  commit((...a) => execFileSync('git', ['-C', elsewhere, ...a], { encoding: 'utf8', stdio: 'pipe' }), elsewhere, 'only-here.txt');
+  writeFileSync(join(elsewhere, 'draft.md'), 'x\n');
+  // git names a worktree by its real path (a temp folder can be a link on macOS).
+  const shown = realpathSync(elsewhere);
+  assert.deepEqual(localWork(join(root, 'main'), []), [`worktree ${shown}: changed or untracked files: 1`, `worktree ${shown}: commits on no remote: 1`]);
+});
+
+test('cleanup: an item an agent can work in needs running', () => {
+  assert.deepEqual(itemErrors([{ id: 'a', kind: 'job', path: '/x', prs: [] }, { id: 'b', kind: 'branch', prs: [] }]), ['item 0: running is no boolean']);
 });
