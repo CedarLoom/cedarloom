@@ -25,8 +25,8 @@ const EDIT_PATHS = ['file_path', 'notebook_path'];
 // A session started with /cl-workflow:away off as its prompt (claude -p expands it, https://code.claude.com/docs/en/headless) or
 // handed it by an orchestrator could hold the flag where its hook input shows no unattended session.
 const QUESTIONS = /(^|[^\w-])\/(cl-workflow:)?away\s+off(?![\w.-])/i;
-// The program names that start such a session: claude, and claude-code as npx runs the package. The orchestrator plugin's own hook
-// refuses its dispatch command.
+// The program names that start a session, for this and for bare mode: claude, and claude-code as npx runs the package. The
+// orchestrator plugin's own hook refuses its dispatch command.
 const LAUNCHERS = new Set(['claude', 'claude-code']);
 // Folders the guard follows in one command: the session folder and one per cd.
 const MAX_FOLDERS = 64;
@@ -114,6 +114,8 @@ const DEFAULT_BRANCHES = ['main', 'master'];
 // Commands that change the folder the following commands run in, in bash and PowerShell.
 const CHANGE_DIR = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location', 'pop-location']);
 const UNREAD_BRANCH = 'a push without a branch name from a folder the guard cannot read (name it: git push <remote> <branch>)';
+const SWITCHED_PUSH = 'a push of the current branch after a branch switch in the same command, which the guard cannot read (name it: git push <remote> <branch>)';
+const FILLED_BRANCH = 'a push whose branch the shell fills in from a variable, a command, a brace or a pattern (name it: git push <remote> <branch>)';
 const OWN_UNREAD = 'a push from a folder whose checked-out branch the guard cannot read (name the folder as a path: git -C <clone> push <remote> <branch>)';
 const GIT_DIR_PUSH = 'a push from the repository GIT_DIR or --git-dir names, which the guard does not read (push from its folder: git -C <dir> push <remote> <branch>)';
 const UNREAD_DEFAULT = 'a push to a remote whose default branch the guard cannot read (push to a remote by name whose refs/remotes/<remote>/HEAD is set: git remote set-head <remote> --auto)';
@@ -135,7 +137,9 @@ const BASH_QUOTED_ESCAPES = '$`"\\';
 // PowerShell also runs the command after an assignment operator, whatever its target ($r =gh, ${r}=gh, [int] $a[0] += gh,
 // @{ a = gh }): the words after each = of a command are read as a command of their own as well.
 // An ANSI-C quoted string ($'...') holds its decoded value, as the shell of mode reads it (ansi-c-quote.mjs).
-function commands(source, powershell, nested = false, mode = 'bash') {
+// fill: null reads a substitution or parameter expansion as the text typed; otherwise each one stands for that text and the words
+// around it run on, as the shell joins its output into the command it opens in ('' for an empty output: git `true` push).
+function commands(source, powershell, nested = false, mode = 'bash', fill = null) {
   /** @type {{ words: string[], targets: string[], nested: boolean, data?: boolean }[]} */
   const out = [];
   const escape = powershell ? '`' : '\\';
@@ -190,6 +194,10 @@ function commands(source, powershell, nested = false, mode = 'bash') {
     const c = s[i];
     if (quote) {
       if (c === quote) quote = null;
+      else if (quote === '"' && fill !== null && expansion(s, i)) {
+        i = expansionEnd(s, i);
+        word += fill;
+      }
       else if (c === escape && quote === '"' && i + 1 < s.length && (powershell || BASH_QUOTED_ESCAPES.includes(s[i + 1]))) word += s[++i];
       else word += c;
     } else if (c === '"' || c === "'") {
@@ -203,6 +211,10 @@ function commands(source, powershell, nested = false, mode = 'bash') {
     } else if (c === '$' && !powershell && s[i + 1] === '"') {
       // bash reads $"..." as a double-quoted string, translated for the locale.
       started = true;
+    } else if (fill !== null && !powershell && expansion(s, i)) {
+      i = expansionEnd(s, i);
+      word += fill;
+      if (fill) started = true;
     } else if (c === escape) {
       word += s[++i] ?? '';
       started = quoted = true;
@@ -213,6 +225,13 @@ function commands(source, powershell, nested = false, mode = 'bash') {
       while (/[<>&|]/.test(s[i + 1] ?? '')) i++;
       redirect = true;
     } else if (c === '\n' || ';&|()'.includes(c) || (c === '`' && !powershell)) {
+      // A substitution that opens inside a command leaves its backtick as a word of its own after the word it joins, which stays
+      // as typed, so that a check sees the shell fill in an argument (git push origin HEAD:`printf main`).
+      if (c === '`' && !backticks && (started || words.length)) {
+        endWord();
+        word = c;
+        started = true;
+      }
       // A command before a single | or & runs in a subshell: a pipeline part or a background job.
       endCommand('|&'.includes(c) && s[i + 1] !== c);
       // The next command reads this one's output: a single | or |& (not ||), also across the empty command before a (, & or line break.
@@ -298,15 +317,38 @@ function readings(source, powershell) {
   return all.map((parsed) => (source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data)));
 }
 
+// A command substitution or a parameter expansion starts at s[i] (outside single quotes).
+const expansion = (s, i) => s[i] === '`' || (s[i] === '$' && /[({\w@*]/.test(s[i + 1] ?? ''));
+// The index of the last character of the expansion that starts at s[i].
+function expansionEnd(s, i) {
+  if (s[i] === '`') {
+    let j = i + 1;
+    for (; j < s.length && s[j] !== '`'; j++) if (s[j] === '\\') j++;
+    return j;
+  }
+  const open = s[i + 1];
+  if (open !== '(' && open !== '{') return i + (/[@*]/.test(open) ? 1 : /^\w+/.exec(s.slice(i + 1))[0].length);
+  const close = open === '(' ? ')' : '}';
+  let depth = 0;
+  for (let j = i + 1; j < s.length; j++) {
+    if (s[j] === '\\') j++;
+    else if (s[j] === open) depth++;
+    else if (s[j] === close && --depth === 0) return j;
+  }
+  return s.length;
+}
+
 // The readings of a POSIX shell text. A quoted word read again as commands gets every reading too: the shell that runs it
 // (bash -c, zsh -c, eval) may be another one than the shell around it.
 function shellReadings(source, nested) {
   const bash = commands(source, false, nested);
-  if (!source.includes("$'") && !source.includes('\0')) return [bash];
+  // The shell may fill in nothing where a substitution or expansion stands, or text that joins the words around it.
+  const filled = /[`$]/.test(source) ? ['', '`'].map((fill) => commands(source, false, nested, 'bash', fill)) : [];
+  if (!source.includes("$'") && !source.includes('\0')) return [...new Map([bash, ...filled].map((r) => [JSON.stringify(r), r])).values()];
   const zsh = commands(source, false, nested, 'zsh');
   // zsh hands a program each word up to its first NUL; a builtin reads it whole, here without the NUL.
   const each = (f) => zsh.map((c) => ({ ...c, words: c.words.map(f), targets: c.targets.map(f) }));
-  const all = [bash, commands(source, false, nested, 'bash3'), each((w) => w.split('\0')[0]), each((w) => w.replaceAll('\0', ''))].map((r) => [JSON.stringify(r), r]);
+  const all = [bash, commands(source, false, nested, 'bash3'), each((w) => w.split('\0')[0]), each((w) => w.replaceAll('\0', '')), ...filled].map((r) => [JSON.stringify(r), r]);
   return [...new Map(all).values()];
 }
 
@@ -352,8 +394,9 @@ function folder(dir, args) {
 
 // known: dir is the folder git runs in. Otherwise dir is one of the folders it may run in, and only a named branch is read.
 // switched: an earlier git command in the same command line changes the branch, which the guard reads before the line runs.
+// created: the folder and names of the branches the switches since then create by name, null where a switch is unread.
 // tags: the tags an earlier git tag in the same command line creates, which do not exist yet when the guard reads the repository.
-function push(args, dir, known, role, { switched, tags }) {
+function push(args, dir, known, role, { switched, created, tags }) {
   if (BOTS.has(role) && !OWN_BRANCH.has(role)) return 'a push';
   const own = OWN_BRANCH.has(role);
   if (own && switched) return 'a push after a branch switch in the same command';
@@ -399,6 +442,8 @@ function push(args, dir, known, role, { switched, tags }) {
   // The local side of each refspec, which the builder bot may only take from the branch checked out.
   const sources = [];
   for (const spec of specs) {
+    // A brace (tru{n,}k, {a..b}) or a pattern (tr[u]nk, tru?k) expands to other branch names; HEAD@{0} and @{u} do not.
+    if (/[$`?[]|\{[^}]*(,|\.\.)[^}]*\}/.test(spec)) return FILLED_BRANCH;
     if (own && /^(\+|:)/.test(spec)) return 'a force or delete push';
     // A glob refspec (refs/heads/*:refs/heads/*) and the matching refspec (: or +:) push many refs, the default branch and tags among them.
     if (spec.includes('*') || /^\+?:$/.test(spec)) return 'a push of every branch';
@@ -410,11 +455,14 @@ function push(args, dir, known, role, { switched, tags }) {
     targets.push(dst === '@' ? 'HEAD' : dst.replace(/^refs\/heads\//, ''));
     if (src !== '@') sources.push(src.replace(/^refs\/heads\//, ''));
   }
-  // A push of the current branch passes only where the guard can read which branch that is.
+  // A push of the current branch passes only where the guard can read which branch that is. After a switch in the same command
+  // that is a branch the switches there created, or, where a create fails, the branch checked out before; only HEAD named as
+  // the refspec pushes it to its own name, as the created branch's push target is not read.
   const current = (own || targets.includes('HEAD')) && known ? gitLine(dir, ['symbolic-ref', '--short', 'HEAD']) : '';
+  const heads = !current ? [] : !switched ? [current] : specs.length && created?.dir === dir ? [current, ...created.names] : [];
   if (targets.includes('HEAD')) {
-    if (!current) return UNREAD_BRANCH;
-    targets.push(current);
+    if (!heads.length) return switched ? SWITCHED_PUSH : UNREAD_BRANCH;
+    targets.push(...heads);
   }
   // A URL, a path or a remote never fetched names no default branch; the same command may create the repository it pushes from.
   if (!remoteHead) return UNREAD_DEFAULT;
@@ -458,8 +506,31 @@ function createdTag(args) {
   return names[0] ?? null;
 }
 
-// gitDir: the command text sets GIT_DIR. line.switched records a branch switch and line.tags each tag a git tag creates, for the
-// pushes after it.
+// The branch a git checkout or git switch creates and checks out, named as one plain word; null for any other form.
+function createdBranch(sub, args) {
+  const short = sub === 'checkout' ? 'bB' : sub === 'switch' ? 'cC' : '';
+  const long = sub === 'checkout' ? ['orphan'] : ['create', 'force-create', 'orphan'];
+  // A word the shell fills in may hold or change the name.
+  if (!short || args.some((w) => /[$`]/.test(w))) return null;
+  const names = [];
+  for (let i = 0; i < args.length && args[i] !== '--'; i++) {
+    const w = args[i];
+    if (w.startsWith('--')) {
+      // git takes a unique prefix of a long option; a negated create (--no-create) undoes an earlier one and is not read.
+      const [name, joined] = w.slice(2).split(/=(.*)/);
+      if (long.some((option) => option.startsWith(name))) names.push(joined ?? args[++i] ?? '');
+      else if (name.startsWith('no-') && long.some((option) => option.startsWith(name.slice(3)))) names.push('');
+    } else if (/^-[^-]/.test(w) && [...w.slice(1)].some((c) => short.includes(c))) {
+      // A create option grouped with others or joined to its name (-qb x, -Cmain) is not read.
+      names.push(w.length === 2 ? args[++i] ?? '' : '');
+    }
+  }
+  // git takes the last of repeated create options; the guard reads only one.
+  return names.length === 1 && /^\w[\w./-]*$/.test(names[0]) ? names[0] : null;
+}
+
+// gitDir: the command text sets GIT_DIR. line.switched records a branch switch, line.created the branches the switches since
+// then created by name in one known folder, and line.tags each tag a git tag creates, for the pushes after it.
 function git(args, cwd, known, gitDir, role, line) {
   let i = 0;
   let dir = cwd;
@@ -483,7 +554,12 @@ function git(args, cwd, known, gitDir, role, line) {
   if (sub === 'config' && !(rest.some((w) => CONFIG_READ.test(w)) && !rest.some((w) => CONFIG_WRITE.test(w)))) return 'git config';
   // A rebase may switch to the branch it names, bisect checks out commits and its reset a branch, and symbolic-ref HEAD <ref>
   // moves HEAD; git takes --mo and --cop for --move and --copy.
-  if (sub === 'checkout' || sub === 'switch' || sub === 'rebase' || sub === 'bisect' || (sub === 'symbolic-ref' && rest.filter((w) => !w.startsWith('-')).length > 1) || (sub === 'branch' && rest.some((w) => /^(-[^-]*[mMcC]|--(mov?e?|copy?)$)/.test(w)))) line.switched = true;
+  if (sub === 'checkout' || sub === 'switch' || sub === 'rebase' || sub === 'bisect' || (sub === 'symbolic-ref' && rest.filter((w) => !w.startsWith('-')).length > 1) || (sub === 'branch' && rest.some((w) => /^(-[^-]*[mMcC]|--(mov?e?|copy?)$)/.test(w)))) {
+    const name = createdBranch(sub, rest);
+    const first = !line.switched || line.created?.dir === dir;
+    line.created = known && name && first ? { dir, names: [...(line.created?.names ?? []), name] } : null;
+    line.switched = true;
+  }
   const tag = sub === 'tag' && createdTag(rest);
   if (tag) line.tags.add(tag);
   return sub === 'push' ? push(rest, dir, known, role, line) : null;
@@ -642,7 +718,7 @@ function checks(parsed, cmd, cwd, role, powershell, source, gitDir) {
   // not hold where git runs: from then on git is read in every folder seen, and a push has to name its branch.
   let dir = cwd, known = true, first = changesDir(/\S*/.exec(cmd.trimStart())[0]);
   const seen = [cwd];
-  const line = { switched: false, tags: new Set() };
+  const line = { switched: false, created: null, tags: new Set() };
   for (const { words, nested } of parsed) {
     if (!words.length) continue;
     const at = words.findIndex(changesDir);
@@ -659,10 +735,15 @@ function checks(parsed, cmd, cwd, role, powershell, source, gitDir) {
     for (let j = 0; j < words.length; j++) {
       const name = program(words[j]);
       const rest = words.slice(j + 1);
+      // gh pr checkout (gh pr co) checks out the pull request's branch, under the name -b gives.
+      if (name === 'gh' && ghCall(rest).sub === 'pr' && ['checkout', 'co'].includes(ghCall(rest).verb)) {
+        line.switched = true;
+        line.created = null;
+      }
       const why =
         name === 'git' ? (known ? [dir] : seen).reduce((found, d) => found ?? git(rest, d, known, gitDir, role, line), null)
         : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell))
-        : name === 'claude' && rest.includes(BARE) ? 'a launch in bare mode, which runs no hooks'
+        : LAUNCHERS.has(launcher(words[j])) && rest.includes(BARE) ? 'a launch in bare mode, which runs no hooks'
         : null;
       if (why) return why;
     }

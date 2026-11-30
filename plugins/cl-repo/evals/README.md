@@ -25,11 +25,28 @@ The same command with `--tag skill-debloat`, `skill-improve`, `skill-maintain` o
 
 ## Rules block
 
-The rules block ([rules/project.md](../rules/project.md)) has no skill to trigger, and an eval run loads no project `AGENTS.md`, so it is checked by a hand-run script instead. `bash plugins/cl-repo/evals/rules-block/run.sh [runs] [model]` (defaults: 3 runs, `opus`) builds a fixture repository whose `AGENTS.md` holds the block ([fixture.sh](rules-block/fixture.sh)), gives one headless `claude -p` session a small refactor there per run, and checks the result ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task reported but left alone, no em dash and no catch-all file name. Each run loads your user settings and plugins, so compare runs made with the same setup.
+The rules block ([rules/project.md](../rules/project.md)) has no skill to trigger, and an eval run loads no project `AGENTS.md`, so a hand-run script checks it:
+
+```sh
+bash plugins/cl-repo/evals/rules-block/run.sh
+```
+
+The script takes two optional positional arguments: the number of runs (default 3) and the model (default `opus`); to set the model, pass the runs first, as in `run.sh 5 sonnet`. Per run, the script:
+
+1. builds a fixture repository whose `AGENTS.md` holds the block ([fixture.sh](rules-block/fixture.sh));
+2. gives one headless `claude -p` session a small refactor there;
+3. checks the workspace ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task left alone, no em dash and no catch-all file name;
+4. has a judge session (`haiku`) grade the answer on one stated criterion: the dead code outside the task reported.
+
+Each run loads your user settings and plugins, so compare runs made with the same setup.
 
 ## Baseline
 
-Runs at commit `51b561c45ee850757c5b7c3db6ca09c4ab9c88d4` (the suites as they merged), model `claude-opus-5-5` at the default effort, judge `haiku` (default), `--runs 3`, with the no-plugin arm (`with-without`).
+- Commit: `51b561c45ee850757c5b7c3db6ca09c4ab9c88d4` (the suites as they merged).
+- Model: `claude-opus-5-5` at the default effort. Judge: `haiku` (default).
+- Runs: `--runs 3`, with the no-plugin arm (`with-without`).
+- Run total: 35/45 runs (78%), 15.94 USD both arms, 56 min (2 in parallel).
+- Pass rate, tokens, wall time and cost count the with-plugin runs only ([definitions](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/evals/README.md#before-and-after-in-a-pull-request)).
 
 | Suite | Pass rate | Tokens | Wall time | Cost |
 |---|---|---|---|---|
@@ -39,7 +56,3 @@ Runs at commit `51b561c45ee850757c5b7c3db6ca09c4ab9c88d4` (the suites as they me
 | `skill-maintain` | 8/9 (89%) | 1.04M | 9m14s | $1.71 |
 | `skill-setup` | 5/9 (56%) | 1.78M | 15m45s | $3.02 |
 | rules block (`run.sh`) | 2/3 runs passed every check (one run changed dead code outside the task) | not reported | 3m31s | not reported |
-
-Pass rate counts each run. Tokens are the sum of input, cache creation, cache read and output tokens over every model in `modelUsage` of each run's final `result` event. Wall time and cost count the with-plugin runs (cost = `costUsd` + `judgeCostUsd`).
-
-Run total: 35/45 runs (78%), 15.94 USD both arms, 56 min (2 in parallel).

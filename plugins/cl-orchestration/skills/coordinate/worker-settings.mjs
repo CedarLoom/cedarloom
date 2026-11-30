@@ -6,7 +6,8 @@ import { escaped, isMain } from './policy.mjs';
 // A character the permission rule syntax reads as a pattern or a bracket would widen or break every rule with the path in it.
 export const PLAIN = /^\/[^*?[\]{}()\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*[^/*?[\]{}()\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]$/u;
 
-const within = (folder, path) => {
+// Whether path is folder or lies below it.
+export const within = (folder, path) => {
   const inside = relative(folder, path);
   return inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
 };
