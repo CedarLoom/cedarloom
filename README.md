@@ -93,7 +93,7 @@ The role guard is a hook, not a boundary: a command written to get around it can
 
 The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. What each skill writes: [Skills](docs/skills.md).
 
-In Claude Code a command also runs by its bare name, `/digest` for `/cl-orchestration:digest`, unless a built-in command takes that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The namespaced form is the stable one.
+In Claude Code a command also runs by its bare name, `/digest` for `/cl-orchestration:digest`, unless another command takes that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The namespaced form is the stable one.
 
 ## Recommended add-on: Ponytail
 

@@ -81,6 +81,7 @@ test('scan reads tracked files of every folder under plugins, UTF-16 text includ
     writeFileSync(join(dir, 'plugins/two/docs/CHANGELOG.md'), '[one](../../one/c.mjs)');
     writeFileSync(join(dir, 'plugins/two/notes.txt'), Buffer.from('\ufeff[one](../one/c.mjs)', 'utf16le'));
     writeFileSync(join(dir, 'plugins/two/logo.png'), Buffer.from([0, 46, 46, 47, 111, 110, 101, 47, 99]));
+    writeFileSync(join(dir, 'plugins/two/orca.png'), Buffer.from([0, 1, 2]));
     writeFileSync(join(dir, 'README.md'), '[one](../one/c.mjs)');
     execFileSync('git', ['init', '-q'], { cwd: dir });
     execFileSync('git', ['add', '.'], { cwd: dir });
@@ -90,6 +91,7 @@ test('scan reads tracked files of every folder under plugins, UTF-16 text includ
       'plugins/two/docs/CHANGELOG.md': ['import-outside'],
       'plugins/two/hooks/copied.json': ['matcher-prefix'],
       'plugins/two/notes.txt': ['import-outside'],
+      'plugins/two/orca.png': ['orca-only-orchestration'],
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

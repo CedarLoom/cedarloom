@@ -125,11 +125,12 @@ export function scan(cwd = root) {
   const result = {};
   const names = {};
   for (const path of files) {
-    if (GENERATED.test(path) || BINARY.test(path)) continue;
+    if (GENERATED.test(path)) continue;
     const plugin = path.split('/').slice(0, 2).join('/');
     names[plugin] ??= existsSync(resolve(cwd, plugin, MANIFEST)) ? parsed(readFileSync(resolve(cwd, plugin, MANIFEST), 'utf8'))?.name : undefined;
-    // NUL bytes dropped, so UTF-16 text reads as its ASCII letters.
-    const found = offences(path, readFileSync(resolve(cwd, path), 'utf8').replaceAll('\0', ''), plugin, names[plugin]);
+    // An image is checked by its path alone. NUL bytes dropped, so UTF-16 text reads as its ASCII letters.
+    const text = BINARY.test(path) ? '' : readFileSync(resolve(cwd, path), 'utf8').replaceAll('\0', '');
+    const found = offences(path, text, plugin, names[plugin]);
     if (found.length) result[path] = found;
   }
   return result;

@@ -83,7 +83,7 @@ List everything agent-related in the project that the plan does not create or ke
 - hooks in `.claude/settings*.json`, `.codex/hooks.json` and the `[hooks]` table of `.codex/config.toml`
 - other agent rules files (for example `GEMINI.md`, `.cursorrules`, `.github/copilot-instructions.md`)
 - spec or workflow tool folders with their skills and CI entries (for example `openspec/`, `.specify/`)
-- an `AGENTS.override.md`: Codex reads it instead of `AGENTS.md`. Remove a rules block in it, and text that repeats `AGENTS.md` with it; the file goes when nothing else is in it. When the user's own lines remain, ask, recommending the first: move them into `AGENTS.md` outside the block and remove the override, or keep the override with the CedarLoom block added
+- an `AGENTS.override.md`: Codex reads it instead of `AGENTS.md`. Remove a rules block in it; the file goes when nothing else is in it. When the user's own lines remain, ask, recommending the first: move them into `AGENTS.md` outside the block, without text that repeats `AGENTS.md`, and remove the override, or keep the override with the CedarLoom block added
 
 For each item, say what it is and whether it still works, checked in its execution environment: host hooks on the host, container launchers through `devcontainer exec`. A missing host binary does not make a container launcher dead. A removed skill listed in `skills-lock.json` loses its entry there too, and the file goes when no entry is left. A tool folder with open work: propose moving the open items into the issue tracker first. `AGENTS.md` and `CLAUDE.md` are updated in [AGENTS.md and CLAUDE.md](#4-agentsmd-and-claudemd), never removed.
 
