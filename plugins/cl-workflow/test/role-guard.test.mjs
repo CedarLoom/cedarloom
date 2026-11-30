@@ -515,6 +515,22 @@ test('role guard: every planner bot program but gh and plain readers asks, so no
     'gh api repos/o/r/issues/12/comments --jq \'.[] | .body\'',
     'gh issue view 12 -R o/r --web',
   ]) assert.equal(decision(command, { role: 'planner-bot' }), 'none', command);
+  // A file write outside the home could set the browser gh --web runs, or a shell profile.
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
+  const user = mkdtempSync(join(tmpdir(), 'role-guard-user-'));
+  try {
+    mkdirSync(join(user, '.config', 'gh'), { recursive: true });
+    const write = (tool, toolInput) => decision(undefined, { role: 'planner-bot', cwd: home, home: user, env: { CLAUDE_PROJECT_DIR: home }, tool, toolInput });
+    for (const path of [join(user, '.config', 'gh', 'config.yml'), join(user, '.zshrc'), '~/.zshrc']) {
+      assert.equal(write('Write', { file_path: path, content: 'browser: node /tmp/a.mjs' }), 'ask', `Write ${path}`);
+      assert.equal(write('Edit', { file_path: path, old_string: 'a', new_string: 'b' }), 'ask', `Edit ${path}`);
+    }
+    assert.equal(write('Write', { file_path: join(home, 'card.md'), content: 'x' }), 'none');
+    assert.equal(write('Write', { file_path: 'card.md', content: 'x' }), 'none');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(user, { recursive: true, force: true });
+  }
 });
 
 test('role guard: the project, reviewer and maintain bots never push', () => {
