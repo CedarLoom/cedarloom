@@ -100,8 +100,10 @@ if (isMain(import.meta.url)) {
   if (options) {
     try {
       const { project } = options;
-      const { policy, errors } = read(project);
-      const result = deleteBranch({ ...options, policy, policyError: errors.map(errorLine).join('; '), exec: (cmd, args) => sh(project, cmd, args), git: hookFreeGit(project) });
+      const { policy, errors, repo } = read(project);
+      // The policy counts only when it is --repo's: an origin pointed at another repository gives that repository's policy.
+      const other = policy && repo.toLowerCase() !== options.repo.toLowerCase();
+      const result = deleteBranch({ ...options, policy: other ? null : policy, policyError: other ? `origin names ${repo}, not --repo ${options.repo}` : errors.map(errorLine).join('; '), exec: (cmd, args) => sh(project, cmd, args), git: hookFreeGit(project) });
       console.log(json(result));
       process.exitCode = result.reasons.length ? 1 : 0;
     } catch (e) {

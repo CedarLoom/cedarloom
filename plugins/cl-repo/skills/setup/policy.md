@@ -24,4 +24,4 @@ Where the repository has no `.github/ISSUE_TEMPLATE` folder and its owner has no
 ## Review and report
 
 - Review also checks: a new `cedarloom.json` is valid JSON and holds `$schema`, `schemaVersion` 3 and only the fields above, with the values the user approved.
-- Report, with a new policy file: once it is on the default branch, `node <coordinate skill folder>/policy.mjs .` prints the policy the project bot will use.
+- Report, with a new policy file: once it is on the default branch, `node <coordinate skill folder>/policy.mjs . <owner/repo>` prints the policy the project bot will use.

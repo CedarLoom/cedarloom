@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, st
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readQueue, waiting } from './approval.mjs';
-import { errorLine, escaped, isMain, json, read, sh } from './policy.mjs';
+import { errorLine, escaped, isMain, json, read, repoOf, sh } from './policy.mjs';
 import { unique } from './state.mjs';
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
@@ -53,33 +53,8 @@ export function pickable(policy, issues, pulls, writes = () => false, held = new
     .map((i) => i.number);
 }
 
-const LOCAL = 'origin is a local path or a file: URL: gh would list the repository of the same path on its own host';
-// { host, scp } of an origin URL: the host of a URL with a scheme, or the name before the colon of [user@]host:path. Only a URL that every reader splits the same way gives a host: user text that holds @ / ? # \ or a space, where git, curl and a browser disagree, gives none, and neither does a local path. No error holds the URL, which can carry a credential.
-function hostOf(url) {
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
-    const host = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]+)(?::\d*)?(?:[/?#]|$)/i.exec(url)?.[1];
-    if (!host) throw new Error(/^file:/i.test(url) ? LOCAL : "origin's URL names no host that can be compared with the one gh asks");
-    return { host: host.toLowerCase(), scp: false };
-  }
-  // A drive letter is a local path on Windows.
-  const host = /^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\\\s]+@)?([a-z0-9._-]+):/i.exec(url)?.[1];
-  if (!host) throw new Error(LOCAL);
-  return { host: host.toLowerCase(), scp: true };
-}
-
 // gh resolves a bare `gh pr list` and {owner}/{repo} through an upstream remote or a set default; the policy came from origin, so origin's repository is named.
-// gh asks github.com, or the host GH_HOST names: for an origin on another host it would list the repository of the same path there.
-export const originRepo = (dir, run, env = process.env) => {
-  const url = run(dir, 'git', ['remote', 'get-url', 'origin']).trim();
-  const repo = /[:/]([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url)?.[1];
-  if (!repo || /\/\.\.?$/.test(repo)) throw new Error("origin's URL names no repository as owner/repo");
-  const { host, scp } = hostOf(url), gh = (env.GH_HOST || 'github.com').toLowerCase();
-  // An alias of ~/.ssh/config names no host: a name without a dot, or gh's host, a hyphen and a suffix without one (github.com-work).
-  const alias = scp && !(host.startsWith(`${gh}-`) ? host.slice(gh.length) : host).includes('.');
-  // ssh.github.com is github.com's ssh endpoint on port 443.
-  if (!alias && host !== gh && !(gh === 'github.com' && host === 'ssh.github.com')) throw new Error(`origin's URL names the host ${host}, and gh asks ${gh}: set GH_HOST for an origin on another host`);
-  return repo;
-};
+const originRepo = (dir, run, env = process.env) => repoOf(run(dir, 'git', ['remote', 'get-url', 'origin']).trim(), env);
 
 // GitHub's Priority issue field, highest first; an issue without it, or with another option, comes after Low.
 const PRIORITIES = ['urgent', 'high', 'medium', 'low'];
@@ -113,11 +88,12 @@ const ISSUES_LIMIT = 1000, COMMENTS_LIMIT = 100;
 
 // { tracker, numbers, priority }: the repository that holds the project's issues, the pickable ones and their Priority field; no tracker is read without a startLabel.
 function picks(dir, run, env, queue) {
-  const { policy, errors, warnings = [] } = read(dir, run);
+  // Asked first, so an origin gh cannot list fails in its own words rather than as the reader's refusal of it; the issues are then listed in the repository the policy was read from.
+  originRepo(dir, run, env);
+  const { policy, errors, warnings = [], repo } = read(dir, run, env);
   // Thrown, so the command line names the project and why nothing starts there, as it does for a failed command.
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   if (!policy.startLabel) return { tracker: null, numbers: [], warnings };
-  const repo = originRepo(dir, run, env);
   const labels = [policy.startLabel, ...policy.issues.labels].map(encodeURIComponent).join(',');
   const issues = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100&labels=${labels}`])).flat();
   const pulls = JSON.parse(run(dir, 'gh', ['pr', 'list', '-R', repo, '--state', 'all', '--limit', '1000', '--json', 'headRefName,state,isCrossRepository']))

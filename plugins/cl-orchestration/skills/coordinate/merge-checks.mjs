@@ -1,5 +1,5 @@
-// Usage: node merge-checks.mjs <project path> <scratch path> <default branch> <reviewed head> <head> <risk class>. Decides steps 1 to 3 of Merge (merge.md) for one pull request head in its scratch clone and prints { next, allowed, requiredChecks, ownerOnly, unsafePaths, sensitive, risky, risk, pin, upToDate, shared } as JSON, exit 0. requiredChecks is the policy's merge.requiredChecks, which merge.mjs requires green on the head.
-// Exit 2 with one line on stderr is no verdict (a refused policy, a failed git command, a bad argument, a scratch path that is no clone of its own, a head with several merge bases): nothing merges. It runs no fetch of the default branch, so fetch in the clone first: a clone whose default branch differs from the remote's gets no verdict. It changes no working file and no ref but the policy reader's refs/cedarloom/policy in the clone.
+// Usage: node merge-checks.mjs <project path> <owner/repo> <scratch path> <default branch> <reviewed head> <head> <risk class>. Decides steps 1 to 3 of Merge (merge.md) for one pull request head in its scratch clone and prints { next, allowed, requiredChecks, ownerOnly, unsafePaths, sensitive, risky, risk, pin, upToDate, shared } as JSON, exit 0. requiredChecks is the policy's merge.requiredChecks, which merge.mjs requires green on the head.
+// Exit 2 with one line on stderr is no verdict (a refused policy, an origin that names another repository than <owner/repo>, a failed git command, a bad argument, a scratch path that is no clone of its own, a head with several merge bases): nothing merges. It runs no fetch of the default branch, so fetch in the clone first: a clone whose default branch differs from the remote's gets no verdict. It changes no working file and no ref but the policy reader's refs/cedarloom/policy in the clone.
 import { realpathSync } from 'node:fs';
 import { errorLine, escaped, isMain, json, read, sh } from './policy.mjs';
 
@@ -63,7 +63,7 @@ export function next({ ownerOnlyFiles, unsafePaths = [], risk, autoMergeMax, pin
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 
-function verdict(project, scratch, branch, reviewed, head, stated) {
+function verdict(project, repo, scratch, branch, reviewed, head, stated) {
   if (!RISKS.includes(stated)) throw new Error(`the risk class must be one of ${RISKS.join(', ')}`);
   if (!BRANCH.test(branch)) throw new Error('the default branch is no plain name: letters, digits, . _ / and -, no - at the start, no .., not HEAD');
   if (!COMMIT.test(reviewed) || !COMMIT.test(head)) throw new Error('the reviewed head and the head must be full commit ids, 40 hex characters each');
@@ -76,8 +76,8 @@ function verdict(project, scratch, branch, reviewed, head, stated) {
   if (store(scratch) === store(project)) throw new Error('the scratch path and the project path are one repository: the clone must be a repository of its own');
   // A second worktree shares the clone's refs and settings with whoever works there.
   if (git('worktree', 'list', '--porcelain').split('\n').filter((line) => line.startsWith('worktree ')).length !== 1) throw new Error('the scratch clone has more than one worktree');
-  // The policy too is read in the clone: a url.*.insteadOf in the project's shared config would send the reader to another repository.
-  const { policy, errors } = read(scratch);
+  // The policy too is read in the clone: a url.*.insteadOf in the project's shared config would send the reader to another repository, and a global one to another repository on gh's host, which the expected owner/repo refuses.
+  const { policy, errors } = read(scratch, sh, process.env, repo);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   const base = `refs/remotes/origin/${branch}`;
   // A verdict on old refs could say merge: the clone's default branch must be the remote's now.
@@ -108,7 +108,7 @@ function verdict(project, scratch, branch, reviewed, head, stated) {
 
 if (isMain(import.meta.url)) {
   try {
-    if (process.argv.length !== 8) throw new Error('usage: node merge-checks.mjs <project path> <scratch path> <default branch> <reviewed head> <head> <risk class>');
+    if (process.argv.length !== 9) throw new Error('usage: node merge-checks.mjs <project path> <owner/repo> <scratch path> <default branch> <reviewed head> <head> <risk class>');
     console.log(json(verdict(...process.argv.slice(2))));
   } catch (e) {
     console.error(escaped(e.message.split('\n')[0]));
