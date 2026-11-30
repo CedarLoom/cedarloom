@@ -860,9 +860,9 @@ const inside = (path, [parent, child]) => {
   return parts.some((part, i) => i + 1 < parts.length && !(wild(part) && wild(parts[i + 1])) && matches(part, parent) && matches(parts[i + 1], child));
 };
 
-// rm with a recursive option (-r, -R, also grouped as -rf, PowerShell's -Recurse, or --recursive and any prefix of it down to --r,
+// rm with a recursive option (-r, -R, also grouped as -rf, PowerShell's -Recurse or -Recurse:$true, or --recursive and any prefix of it down to --r,
 // which GNU rm takes) and mv remove or move their operands.
-const recursive = (word) => /^-[a-z]*r[a-z]*$/i.test(word) || (word.length > 2 && '--recursive'.startsWith(word));
+const recursive = (word) => /^-[a-z]*r[a-z]*(:\$true)?$/i.test(word) || (word.length > 2 && '--recursive'.startsWith(word));
 function removed({ words }, powershell) {
   const at = programIndex(words, powershell);
   const name = at < 0 ? '' : program(words[at]);
@@ -877,7 +877,8 @@ function reached(parsed, cwd, powershell) {
   const seen = [resolve(cwd)];
   const paths = [];
   const moved = [];
-  const local = (word) => word.replace(/\\/g, '/');
+  // A leading ~ is the user's home, in bash, zsh and PowerShell alike.
+  const local = (word) => word.replace(/\\/g, '/').replace(/^~(?=\/|$)/, () => homedir());
   for (const command of parsed) {
     const { words, targets } = command;
     for (const word of [...words, ...targets]) for (const dir of seen) paths.push(resolve(dir, local(word)));

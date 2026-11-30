@@ -872,8 +872,17 @@ test('role guard: an rm -r or mv of the .cedarloom folder above the queue is ref
     }
     // PowerShell's Remove-Item -Force expands * to dot folders too.
     assert.equal(decision('rm -Recurse -Force *', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
+    assert.equal(decision('rm .cedarloom -Recurse:$true', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
     for (const command of ['ls .cedarloom', 'rm -rf *', 'rm .cedarloom/runs/r1.md']) assert.equal(decision(command, { cwd: session, env, role }), 'none', `${role}: ${command}`);
   }
+  // A leading ~ is the home folder: the queue of a project in it, or in it itself.
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(home, 'proj', '.cedarloom', 'questions'), { recursive: true });
+  mkdirSync(join(home, '.cedarloom', 'questions'), { recursive: true });
+  for (const command of ['rm -rf ~/proj/.cedarloom', 'rm -rf ~/.cedarloom', 'cd ~ && mv proj/.cedarloom old']) {
+    assert.equal(decision(command, { cwd: session, env, home }), 'deny', command);
+  }
+  assert.equal(decision('rm -Recurse ~\\proj\\.cedarloom', { tool: 'PowerShell', cwd: session, env, home }), 'deny');
   // Without a queue the folder is ordinary.
   const empty = mkdtempSync(join(tmpdir(), 'role-guard-'));
   mkdirSync(join(empty, '.cedarloom', 'runs'), { recursive: true });
