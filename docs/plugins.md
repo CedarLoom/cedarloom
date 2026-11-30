@@ -187,6 +187,7 @@ node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --reposito
   1. the `tasks` row;
   2. the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository);
   3. the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
+- The repository file may raise a `risk` row but not lower it: the resolver refuses it, naming the file and the row, when a `risk` value, directly or through a role the repository file redefines, ranks below the value the defaults and the user file give that row (the defaults alone without a user file).
 - Rank for raising: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - `implement` and `fix` run only on `opus`: the schema refuses an inline pair with another model there, and the resolver refuses any file whose rows or roles put them on another model at any depth and risk. It exits 1 and names the row and file for every refused file.
 - `--hook` prints one line for a session's context, the roles and the command; the plugin's SessionStart hook runs it.
