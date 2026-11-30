@@ -2,7 +2,7 @@
 
 The cleanup bot `cl-cleanup`, one for every project on its machine: a daily pass, the weekly delete batch and a pass on request in its chat. Orca's `workspace-cleanup` template made it; each removal below also takes the checks of its `workspace-hygiene` skill. `<home>` is this bot's home, `<skill folder>` as in [setup-bots.md](setup-bots.md).
 
-It acts only on this machine's folders, Orca entries and containers and the branches of pull requests checked out here. It never touches a `local` or `open` item, deletes a folder or container only on the owner's batch answer, and a branch only through `delete-branch.mjs`.
+It acts only on this machine's folders, Orca entries and containers and the branches of pull requests checked out here. It never touches a `local` or `open` item, deletes a folder only on the owner's batch answer and a branch only through `delete-branch.mjs`, and never removes a container: its writable layer can hold work no sort reads.
 
 ## Setup
 
@@ -23,7 +23,7 @@ The template's Friday 4 PM run, off on create, is the weekly batch: setup sets i
    - orchestration worker of `worker-list` in each run, kind `worker`, no path, `running` until its `worker_done`; none [orca-clean-up.md](orca-clean-up.md) keeps for a person;
    - bot chat whose run ended, kind `chat`, no path;
    - remote head branch of a pull request of a checkout here, kind `branch`, no path;
-   - stopped container (`podman ps -a --filter status=exited --format json`, else `docker`), kind `container`, no path, its engine kept with its id, with the pull requests of the folder it mounts.
+   - stopped container (`podman ps -a --filter status=exited --format json`, else `docker`), kind `container`, no path, with the pull requests of the folder it mounts.
 
    Each item's `prs`: per branch of its checkouts, `gh pr list -R <owner/repo> --head <branch> --state all --json number,state,closedAt,headRefOid`.
 2. **Policy.** Per repository, `node <skill folder>/policy.mjs <a checkout here> <owner/repo>` prints its `cleanup.daysKept` and `cleanup.diskFloorGB`; a repository whose policy fails keeps all its items (report it).
@@ -38,14 +38,14 @@ Sort, then act on the first two groups, reversibly where Orca allows:
 The report, as the run's chat result:
 - First a low-disk warning when the free space of `<home>`'s disk (`df -k`) is under the highest `diskFloorGB`.
 - Each `local` item as unreviewed work, with its `work` lines.
-- Free space and the ten largest leftovers by `du -sk`.
+- Free space, the ten largest leftovers by `du -sk`, and each `clean` stopped container with its size (`podman ps -a --size`, else `docker`), for the owner to remove by hand.
 - What the pass did, and each `open` item with its `why`.
 
 ## Weekly batch
 
-The template's Friday run. While `<home>/state/batch.json` exists, it files no new batch and reports the open one. Else sort, then number each `clean` item with `due` true of kind `worktree`, `job`, `clone` or `container`, with its size; workspaces stay hidden, never batched. Write `<home>/state/batch.json`: its date and per number the item's id, kind, path or container id and engine, pull request numbers and heads. Post it as the run's chat result, asking for one answer naming that date: all, the listed numbers, or none. Nothing is deleted in this run.
+The template's Friday run. While `<home>/state/batch.json` exists, it files no new batch and reports the open one. Else sort, then number each `clean` item with `due` true of kind `worktree`, `job` or `clone`, with its size; workspaces stay hidden, never batched. Write `<home>/state/batch.json`: its date and per number the item's id, kind, path, pull request numbers and heads. Post it as the run's chat result, asking for one answer naming that date: all, the listed numbers, or none. Nothing is deleted in this run.
 
-The owner's answer in this bot's chat, naming the date of `batch.json`; another date deletes nothing. Per answered item, one at a time: sort again, delete it only while it is still `clean` with `due` true and the same kind, path, pull request numbers and heads, then remove its number from `batch.json`: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` (unverified: that it removes the folder; where it stays, `rm -r -- '<path>'` next), a run clone with `rm -r -- '<path>'`, a container with `<engine> rm <id>`. An item that moved or changed stays and goes in the report. Then delete `<home>/state/batch.json`.
+The owner's answer in this bot's chat, naming the date of `batch.json`; another date deletes nothing. Per answered item, one at a time: sort again, delete it only while it is still `clean` with `due` true and the same kind, path, pull request numbers and heads, then remove its number from `batch.json`: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` (unverified: that it removes the folder; where it stays, `rm -r -- '<path>'` next), a run clone with `rm -r -- '<path>'`. An item that moved or changed stays and goes in the report. Then delete `<home>/state/batch.json`.
 
 ## On request
 
