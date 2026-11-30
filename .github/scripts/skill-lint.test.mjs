@@ -63,6 +63,13 @@ test('a skill flag is a bare true or false, read without its trailing blanks', (
     assert.match(lint(`disable-model-invocation: ${value}`), /disable-model-invocation must be a bare true or false/, value);
   assert.match(lint('user-invocable: "false"'), /user-invocable must be a bare true or false/);
 });
+test('the skills table reads the start flags as the lint does', () => {
+  const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cl-repo');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cl-repo:u` (Codex `$cl-repo:u`)');
+  assert.equal(entry('user-invocable: false\t').start, 'the agent');
+  assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
+  assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
+});
 test('own front matter fields go under metadata as quoted strings of the known keys', () => {
   const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "x"\n${fields}` })).join();
   assert.equal(lint('metadata:\n  when: "On request."\n  writes: "Nothing."\n  codex: "false"'), '');
