@@ -6,7 +6,7 @@ import { lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorLine, escaped, isMain, read, sh } from './policy.mjs';
-import { trusts, writers } from './precheck.mjs';
+import { cardHolds, trusts, writers } from './precheck.mjs';
 
 // Each body line quoted and without control or format characters, so no text, even quoted from someone else, reads as a block of the spec it is pasted into. A tab becomes spaces, so indented code keeps its indent.
 // The run folder comes from a command line: one that is a link, or resolves outside .cedarloom/runs of the working directory, is refused, as approval.mjs refuses a file there.
@@ -39,6 +39,8 @@ export function thread(dir, number, run = sh, env = process.env) {
   if (issue.pull_request) throw new Error(`${repo}#${number} is a pull request`);
   if (!trusted(issue)) throw new Error(`${repo}#${number} is not by a trusted author`);
   const comments = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments?per_page=100`])).flat();
+  // The text written is the one read above: a card edited since its approval hands the worker nothing (approval.mjs apply --card).
+  if (!cardHolds(issue, comments, trusted)) throw new Error(`${repo}#${number} is a card whose title and body are not the text its Approved card comment pins: it waits for a new OK`);
   const kept = comments.filter(trusted);
   return [`# ${repo}#${number}: ${escaped(issue.title)}\n`, entry(issue), ...kept.map((c) => entry(c)), `Untrusted comments left out: ${comments.length - kept.length}.\n`].join('\n');
 }
