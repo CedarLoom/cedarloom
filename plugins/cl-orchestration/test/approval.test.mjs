@@ -102,6 +102,8 @@ const CASES = [
   ['a placeholder with emphasis inside', swap(COST, '| Cost | <**sessions**> |'), ['Cost']],
   ['a placeholder in a code span', swap(COST, '| Cost | `<sessions>` |'), ['Cost']],
   ['a placeholder between escaped backticks', swap(COST, '| Cost | \\`<sessions>\\` sessions |'), ['Cost']],
+  ['a placeholder after a name between escaped backticks', swap(COST, '| Cost | \\`estimate<sessions>\\` sessions |'), ['Cost']],
+  ['a generic type after a non-ASCII name in a code span', swap('(plan: docs/plans/export.md)', '(returns `café<void>`)'), []],
   ['an HTML line break in a cell', swap('| Undo | revert each PR |', '| Undo | revert each PR<br>then the plan |'), []],
   ['an HTML line break in an option cell', swap('| Both PRs start |', '| Both PRs start<br/>at once |'), []],
   ['front matter left in', `---\nlabels: cl:needs-human\n---\n\n${FILLED}`, ['Front matter']],
