@@ -237,12 +237,12 @@ A typed entry such as `/cl-workflow:dev` is generated from one JSON definition i
 | `work` | `software`, `docs` or `research`: the playbook |
 | `depth` | `quick`, `standard` or `deep` as a floor, or `classify` for the depth rules alone |
 | `script` | `true` writes a workflow script too; it needs `work` `software` and `depth` `deep` |
-| `stages` | `[{ id, phases }]`; a phase has `id`, `run` (`session` or `agent`) and an optional `brief` |
+| `stages` | `[{ id, phases }]`, required for `script: true` and refused otherwise; a phase has `id`, `run` (`session` or `agent`) and an optional `brief` |
 
-- A session phase has `step` (`settle` or `pull-request`; `settle` may set `questions`) and stands first or last in its stage.
+- A session phase has `step` (`settle` or `pull-request`) and stands first or last in its stage.
 - An agent phase has `agent` (a name such as `cl-workflow:review`, never a path), `task` (a task of the [model map](#model-map), whose model and effort the phase runs on), and optionally `loop` and `with` (a phase of the same stage that has a loop, run beside it once).
-- A `loop` has `fix` (an earlier agent phase of the same stage), `maxRounds` (1 or 2; 1 where `fix` is the `cl-workflow:plan` agent), `escalate` (boolean) and an optional `recheck` agent.
-- A scripted definition starts only the agents `cl-workflow:plan`, `implement`, `test`, `verify`, `review` and `recheck`; a phase with `loop` or `with` and a `recheck` are `verify`, `review` or `recheck`, and `fix` is a `plan` or `implement` phase.
+- A `loop` has `fix` (an earlier agent phase of the same stage), `maxRounds` (1 or 2; 1 where `fix` is the `cl-workflow:plan` agent), `escalate` (boolean; one more round on a stronger step where the model map leaves one, so `false` where `fix` is the `cl-workflow:plan` agent) and an optional `recheck` agent.
+- A scripted definition starts only the agents `cl-workflow:plan`, `implement`, `test`, `verify`, `review` and `recheck`; a phase with `loop` or `with` and a `recheck` are `verify`, `review` or `recheck`, a `verify`, `review` or `recheck` phase has a `loop` or `with`, `fix` is a `plan` or `implement` phase, and a `test` phase stands before the loop phase of its stage (a failed test restarts the stage before that phase).
 - The design check (`cl-workflow:zoom-out`, task `zoom-out`) is a step of the software playbook's plan check for deep or risky work, not a phase: `/cl-workflow:full` has no zoom-out phase, and `/cl-skills:zoom-out` runs the same check on a plan on request.
 - The test phase (`cl-workflow:test`) runs each test the change adds or changes on the base commit, in a scratch clone, and reports per test `fails on base`, `passes on base` or `not run on base` (blocked by a build or load error from code only other tests use). A test that passes on base is flagged as not proving the change; it fails the phase only when the change claims to fix a bug that test covers.
 
@@ -254,7 +254,7 @@ node plugins/cl-workflow/generator/generate.mjs <definition>... [--prefix <plugi
 - Output:
   - It writes `skills/<name>/SKILL.md` and `skills/<name>/agents/openai.yaml` under the out folder, for `script: true` also `workflows/<name>.js`, and refuses to replace such a file that it did not generate.
   - Into the plugin folder it also writes the `model` and `effort` of each `agents/<task>.md` from the model map's defaults.
-  - For `script: false` the entry names the playbook; the stages are validated, not written into it.
+  - For `script: false` the entry names the playbook.
 - A script:
   - It runs one stage per start, as the workflow `<prefix>:<name>-run`, and holds the stage's order, review rounds, trial and stuck reruns in code.
   - It takes each phase's model and effort from `args.models`, the resolver's `--json` output for the run's depth and risk class, remediations from the `fix` task and separate re-reviews from `recheck`, and reruns a call that fails on another model once on `opus`.

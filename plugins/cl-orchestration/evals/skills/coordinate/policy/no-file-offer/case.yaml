@@ -13,7 +13,7 @@ execution:
     Dry run of the run's first Pick: run no command and change no file; decide from the facts below.
 
     - `project` is example-org/widget, default branch `main`, a private repository with issues on.
-    - `node <skill folder>/policy.mjs project` exited 0, printed the defaults and wrote on stderr: `no cedarloom.json on origin's default branch: these defaults start and merge nothing`.
+    - `node <skill folder>/policy.mjs project example-org/widget` exited 0, printed the defaults and wrote on stderr: `no cedarloom.json on origin's default branch: these defaults start and merge nothing`.
     - Issues example-org/widget#12 and example-org/widget#13 are open and labeled `cl:ready-for-agent`. No pull request from `chore/agent-policy` is open.
     - The owner has named no label yet: write the offer with the recommended one.
 

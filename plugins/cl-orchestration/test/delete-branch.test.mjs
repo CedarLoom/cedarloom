@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { deleteBranch, hookFreeGit, optionsOf } from '../skills/coordinate/delete-branch.mjs';
 import { gitProgram } from '../hooks/git-program.mjs';
 import { fakeGh } from './fake-gh.mjs';
-import { initRepo } from './git-repo.mjs';
+import { githubOrigin, initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/delete-branch.mjs', import.meta.url));
 const BRANCH = 'feat/7-thing';
@@ -27,6 +27,7 @@ function setup(policyText = '{ "deleteMergedBranch": true }\n') {
   git('add', '-A');
   git('commit', '-qm', 'policy');
   git('clone', '-q', origin, project);
+  githubOrigin(project, origin);
   const inProject = (...a) => git('-C', project, ...a).toString().trim();
   inProject('switch', '-q', '-c', BRANCH);
   writeFileSync(join(project, 'thing.txt'), 'thing\n');
@@ -239,4 +240,12 @@ test('delete-branch: an unreadable policy is named with its cause, from the comm
   const done = spawnSync(process.execPath, [SCRIPT, '--repo', 'owner/project', '--pr', '7', '--branch', BRANCH, '--project', s.project], { encoding: 'utf8', env: { ...process.env, PATH: `${s.gh.bin}:${process.env.PATH}` } });
   assert.equal(done.status, 1);
   assert.deepEqual(JSON.parse(done.stdout).reasons, ['the policy could not be read: bad-json: is not valid JSON']);
+});
+
+test('delete-branch: a policy read from another repository than --repo keeps both refs and asks GitHub nothing, from the command line', () => {
+  const s = setup();
+  const done = spawnSync(process.execPath, [SCRIPT, '--repo', 'other/project', '--pr', '7', '--branch', BRANCH, '--project', s.project], { encoding: 'utf8', env: { ...process.env, PATH: `${s.gh.bin}:${process.env.PATH}` } });
+  assert.equal(done.status, 1);
+  assert.deepEqual(JSON.parse(done.stdout), { remote: 'kept', local: 'kept', reasons: ['the policy could not be read: origin names owner/project, not --repo other/project'] });
+  assert.deepEqual(s.gh.calls(), []);
 });
