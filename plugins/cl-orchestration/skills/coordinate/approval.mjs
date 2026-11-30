@@ -31,7 +31,7 @@ const shown = (cell) => untargeted(cell
   .replace(/[*_~`]/g, '')
   .trim();
 // A code span shows a <...> after a name as written, such as Promise<void>; a <...> on its own there is still a placeholder, and a formatting tag is none.
-const SPAN_PLACEHOLDER = new RegExp(`(?<![\\p{L}\\p{N}_$])${PLACEHOLDER.source}`, 'iu');
+const SPAN_PLACEHOLDER = new RegExp(`(?<![\\p{L}\\p{N}_$])(?!${FORMAT.source})${PLACEHOLDER.source}`, 'iu');
 // An escaped backtick opens no code span.
 const SPAN = /(?<!\\)`[^`]*`/g;
 const placeholder = (cell) => PLACEHOLDER.test(shown(cell.replace(SPAN, ''))) || (cell.match(SPAN) ?? []).some((span) => SPAN_PLACEHOLDER.test(span));
