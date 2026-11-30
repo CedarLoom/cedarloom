@@ -1,5 +1,5 @@
 // Usage: node backlog.mjs propose <owner/repo> --now <ISO time> [--candidates <file>]: the week's batch of open issues to close (bot-maintain.md, Backlog), as one JSON line { repo, at, proposals, skipped } with each proposal { issue, reason, link, updatedAt }: done (a merged pull request names it as closed), stale (a cl:follow-up untouched for 4 weeks), and from the candidates file, a JSON list of { issue, reason, link } the maintain run judged, duplicate or overruled (a newer issue or pull request of the repository decided otherwise). skipped names each candidate left out and why.
-// Usage: node backlog.mjs close <owner/repo> <proposal file> --issues <n>[,<n>...]: closes each listed issue of the proposal file with a comment naming its reason and link, unless it is closed, held or changed since the proposal; prints { closed, skipped }, a failed read or close among skipped. Any error prints one line and exits 2.
+// Usage: node backlog.mjs close <owner/repo> <proposal file> --issues <n>[,<n>...]: closes each listed issue of the proposal file with a comment naming its reason and link, unless it is closed, held, without an updatedAt at or before the file's at, or changed since that updatedAt; prints { closed, skipped }, a failed read or close among skipped. Any error prints one line and exits 2.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { REPO } from './approval.mjs';
@@ -46,11 +46,13 @@ export function proposals(repo, { issues, merged, candidates = [], now }) {
   return { repo, at: now, proposals: [...found.values()].sort((a, b) => a.issue - b.issue), skipped };
 }
 
-// Why an approved proposal stays open, from what gh issue view printed now; null closes it. Any edit, comment or label since the proposal moves updatedAt: the owner approved the issue as it was.
-export function keepOpen(view, item) {
+// Why an approved proposal stays open, from what gh issue view printed now and the proposal file's at; null closes it. Any edit, comment or label since the proposal moves updatedAt: the owner approved the issue as it was.
+export function keepOpen(view, item, at) {
   if (view.state !== 'OPEN') return 'not open';
   if (held(view)) return 'held by cl:in-progress or cl:needs-human';
-  if (Date.parse(view.updatedAt) > Date.parse(item.updatedAt)) return 'changed since the proposal';
+  // Fail closed: a missing or unparsable time compares false, so it keeps the issue open.
+  if (!(Date.parse(item.updatedAt) <= Date.parse(at))) return 'no updatedAt at or before the proposal';
+  if (!(Date.parse(view.updatedAt) <= Date.parse(item.updatedAt))) return 'changed since the proposal';
   return null;
 }
 
@@ -77,7 +79,7 @@ if (isMain(import.meta.url)) {
       for (const number of new Set(values.issues.split(',').map(Number))) {
         const item = proposal.proposals.find((p) => p.issue === number);
         try {
-          const why = item ? keepOpen(JSON.parse(gh(['issue', 'view', String(number), '-R', repo, '--json', 'state,labels,updatedAt'])), item) : 'not in the proposal';
+          const why = item ? keepOpen(JSON.parse(gh(['issue', 'view', String(number), '-R', repo, '--json', 'state,labels,updatedAt'])), item, proposal.at) : 'not in the proposal';
           if (why) { skipped.push({ issue: number, why }); continue; }
           gh(['issue', 'close', String(number), '-R', repo, '--reason', item.reason === 'done' ? 'completed' : 'not planned', '--comment', comment(item)]);
           closed.push(number);
