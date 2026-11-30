@@ -6,6 +6,7 @@
 //   node commit-push.mjs remove --project <path> --worktree <path> [--force]
 // Commit and push of commit-and-push.md for a worker's worktree. sync is steps 4 and 5: it merges origin's branch (with --merge, origin's default branch, without a commit) into the worktree and prints { merged, conflicts }. commit is steps 1 to 3 for an automatic worker: it checks the base and the staged files, commits from the message file, checks that commit, pushes it (--dry-run: git push --dry-run), opens the draft pull request when --title and --body are given (the first round) and prints { commit, pullRequest }; --merged names the sha sync merged, for a merge round. supervised checks a supervised worker's reported commit and every file it publishes, then pushes and opens the pull request the same way.
 // owned checks that every file a branch of a clone publishes, against origin's default branch, is owned and outside .github/, and prints { commit, files }: the local branch, or with --origin origin's. remove removes an automatic worker's worktree of the project, after the same reads as the other modes, and prints { removed }.
+// commit and supervised run their fetches and the push against origin's URL, checked to name --repo on gh's host over https or ssh, never against the name origin.
 // Every refusal, and every failed command, prints one line naming its step and exits 1; nothing is pushed before every check passed.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { devNull } from 'node:os';
@@ -13,7 +14,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gitProgram } from '../../hooks/git-program.mjs';
 import { REPO } from './approval.mjs';
-import { escaped, isMain, json, OWN, redacted, redirecting, settings, sh } from './policy.mjs';
+import { escaped, hostOf, isMain, json, OWN, plainSsh, redacted, redirecting, repoOf, settings, sh, sshHostName } from './policy.mjs';
 import { linkedWorktree } from './worker-settings.mjs';
 
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\.)(?!.*\.lock$)(?!HEAD$)[A-Za-z0-9._/-]+$/;
@@ -70,16 +71,55 @@ export const gitIn = (worktree, program = gitProgram()) => {
 };
 // Keys of the repository's own config, which the worker shares, that make a merge, commit or push run a command or send it elsewhere, beside those the policy reader refuses.
 const RUNS = /^(hook\..*|filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(command|textconv)|gpg(\..*)?\.program|gpg\.ssh\.defaultkeycommand|core\.(pager|editor|askpass|alternaterefscommand|gitproxy)|remote\.origin\.(pushurl|push))$/i;
-// Returns git with each hook.<name> of the user's or system's config turned off: core.hooksPath does not reach those (git 2.54).
-function checkConfig(git) {
+const gh = () => (process.env.GH_HOST || 'github.com').toLowerCase();
+// ssh.github.com is github.com's ssh endpoint on port 443.
+const github = (host) => host === gh() || (gh() === 'github.com' && host === 'ssh.github.com');
+// origin's first URL, once every remote.origin.url names repo on gh's host by the rules of repoOf, names no ssh user but git, and an ssh alias resolves to that host with the plain ssh. The worker can rewrite them: another repository would get the change, and a local one runs its receive hooks as the coordinator. The repository's own insteadOf and pushurl are refused, and the caller uses the returned URL, never the name origin, which a rewrite after this listing would move. An insteadOf, or a remote named as the URL, cannot be pinned with -c (a key with a subsection), so checkConfig compares them again right before each call that names the URL; one written between that read and git's own still applies, as in the policy reader. Plain http and git:// send a credential header unencrypted.
+function checkOrigin(found, repo, ssh, dir) {
+  const urls = found.filter(([, key]) => /^remote\.origin\.url$/i.test(key)).map(([, , url = '']) => url.trim());
+  if (!urls.length) refuse('config', 'git config gives origin no URL');
+  for (const url of urls) {
+    // A leading - would be read as an option of git, and <name>:: selects git's remote helper <name> for the address after it, which repoOf would read as an ssh alias.
+    if (url.startsWith('-') || /^[a-z0-9+.-]+::/i.test(url) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^(https|ssh):\/\//i.test(url))) refuse('config', "origin's URL is refused: only https, ssh:// and host:path URLs are pushed to");
+    // git gets the URL as an argument, which the process list shows.
+    if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) refuse('config', "origin's URL holds a password, which the push's command line would show: use a credential helper");
+    let named;
+    try { named = repoOf(url); } catch (e) { refuse('config', `origin's URL is refused, as it may name another repository than --repo ${repo}: ${e.message}`); }
+    if (named.toLowerCase() !== repo.toLowerCase()) refuse('config', `origin's URL names ${named}, not --repo ${repo}`);
+    // repoOf accepts any host:path host without a dot as an ssh alias, but such a name can also reach this machine, a DNS search domain or another Host entry: the push goes where ssh resolves it.
+    const { host, scp } = hostOf(url);
+    // GitHub's ssh user is always git; another one can select a Match user block of the ssh config that sends the push to another host.
+    const user = (scp ? /^([^@/:\\\s]+)@/ : /^ssh:\/\/([^@/?#\\\s]*)@/i).exec(url)?.[1];
+    if ((scp || /^ssh:\/\//i.test(url)) && user !== undefined && user !== 'git') refuse('config', "origin's URL names another ssh user than git, which the ssh config can send to another host");
+    // ssh gets [user@]host as git passes it: a Match user or Host pattern of the ssh config can depend on either.
+    if (scp && !github(host)) {
+      if (!plainSsh(ssh)) refuse('config', `origin's ssh host ${host} is an alias, which only the plain ssh resolves: GIT_SSH_COMMAND, GIT_SSH or core.sshCommand sets another ssh command`);
+      if (!github(sshHostName(sh, dir, url.slice(0, url.indexOf(':'))))) refuse('config', `origin's ssh host ${host} does not resolve to ${gh()} in the user's ssh config`);
+    }
+  }
+  // git takes a configured remote of the name it is given before the URL itself.
+  if (found.some(([, key]) => /^remote\./i.test(key) && key.slice('remote.'.length, key.lastIndexOf('.')) === urls[0])) refuse('config', "git config defines a remote named as origin's URL, which git would use in place of that URL");
+  return urls[0];
+}
+// The settings that can still send a call naming url elsewhere after the listing: an insteadOf or pushInsteadOf at any scope, and a remote named as url.
+const routes = (found, url) => JSON.stringify(found.filter(([, key]) => /^url\..*\.(insteadof|pushinsteadof)$/is.test(key) || key.startsWith(`remote.${url}.`)));
+// { git, remote }: git with each hook.<name> of the user's or system's config turned off (core.hooksPath does not reach those, git 2.54), and the remote its fetches and pushes name: with repo, the repository a push goes to, origin's checked URL, else origin. With repo, git re-reads the config right before each call that names the URL and refuses one whose routes changed since the check.
+function checkConfig(git, repo, dir) {
   const found = settings(during('config', () => git('config', '--show-scope', '-z', '--list')));
   const refused = [...new Set([...redirecting(found), ...found.filter(([scope, key]) => OWN.includes(scope) && RUNS.test(key)).map(([, key]) => redacted(key))])];
   if (refused.length) refuse('config', `the repository's own git config sets ${refused.join(', ')}, which can run a command or send the push elsewhere`);
   const hooks = [...new Set(found.map(([, key]) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) refuse('config', 'git config defines a hook whose name holds =, which -c cannot turn off');
-  const off = hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]);
-  return (...args) => git(...off, ...args);
+  // The repository's own core.sshCommand is refused above, but one written after the listing would run on the fetch and the push: -c pins the user's or system's, else GIT_SSH (which git ranks below any core.sshCommand) quoted for the shell, else ssh.
+  const ssh = found.filter(([scope, key]) => !OWN.includes(scope) && /^core\.sshcommand$/i.test(key)).at(-1)?.[2] ?? (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replaceAll("'", String.raw`'\''`)}'` : 'ssh');
+  const off = [...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), '-c', `core.sshCommand=${ssh}`];
+  const pinned = (...args) => git(...off, ...args);
+  if (repo === undefined) return { git: pinned, remote: 'origin' };
+  const remote = checkOrigin(found, repo, ssh, dir);
+  const checked = routes(found, remote);
+  const same = () => routes(settings(git('config', '--show-scope', '-z', '--list')), remote) === checked;
+  return { git: (...args) => (!args.includes(remote) || same() ? pinned(...args) : refuse('config', "git config changed an insteadOf, or a remote named as origin's URL, after the check, which would send the fetch or push elsewhere")), remote };
 }
 const names = (output) => output.split('\0').filter(Boolean);
 const sameSet = (a, b) => { const x = new Set(a), y = new Set(b); return x.size === y.size && [...x].every((v) => y.has(v)); };
@@ -94,7 +134,7 @@ function ownedOnly(step, files, owned) {
 }
 
 // The sha origin's branch points at, or undefined while origin has no such branch.
-const remoteTip = (git, branch) => git('ls-remote', 'origin', `refs/heads/${branch}`).split('\n').find((line) => line.endsWith(`\trefs/heads/${branch}`))?.split('\t')[0];
+const remoteTip = (git, remote, branch) => git('ls-remote', remote, `refs/heads/${branch}`).split('\n').find((line) => line.endsWith(`\trefs/heads/${branch}`))?.split('\t')[0];
 
 // GitHub's compare of sha with ref: identical or ahead means origin's ref holds sha.
 const onOrigin = (exec, repo, sha, ref) => ['identical', 'ahead'].includes(exec('gh', ['api', `repos/${repo}/compare/${sha}...${ref}`, '--jq', '.status']).trim());
@@ -103,9 +143,9 @@ const onOrigin = (exec, repo, sha, ref) => ['identical', 'ahead'].includes(exec(
 export function sync({ project, worktree, branch, merge = false }, gitInW = gitIn(worktree)) {
   checkWorktree(project, worktree);
   const step = merge ? 'step 5' : 'step 4';
-  const git = checkConfig(gitInW);
-  const sha = during(step, () => remoteTip(git, branch)) ?? refuse(step, `origin has no branch ${branch}`);
-  during(step, () => git('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `refs/heads/${branch}`));
+  const { git, remote } = checkConfig(gitInW);
+  const sha = during(step, () => remoteTip(git, remote, branch)) ?? refuse(step, `origin has no branch ${branch}`);
+  during(step, () => git('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', remote, `refs/heads/${branch}`));
   if (!merge) {
     during(step, () => git('merge', '--quiet', '--ff-only', sha));
     return { merged: sha, conflicts: false };
@@ -122,9 +162,9 @@ export function sync({ project, worktree, branch, merge = false }, gitInW = gitI
 }
 
 // The end of step 3: the checked sha pushed, never HEAD, and on the first round the draft pull request.
-function publish(git, exec, { repo, branch, defaultBranch, title, body, dryRun }, sha) {
+function publish(git, remote, exec, { repo, branch, defaultBranch, title, body, dryRun }, sha) {
   // No tag and no submodule commit beside the checked one, whatever push.followTags or push.recurseSubmodules say. The line names the sha: after commit's step 3, supervised --commit <sha> retries the push.
-  during(`push of ${sha}`, () => git('push', '--quiet', ...(dryRun ? ['--dry-run'] : []), '--no-follow-tags', '--no-recurse-submodules', 'origin', `${sha}:refs/heads/${branch}`));
+  during(`push of ${sha}`, () => git('push', '--quiet', ...(dryRun ? ['--dry-run'] : []), '--no-follow-tags', '--no-recurse-submodules', remote, `${sha}:refs/heads/${branch}`));
   if (title === undefined) return { commit: sha, pullRequest: null };
   // The push is done by now, so the line names the pushed sha.
   const url = during(`pull request after the push of ${sha}`, () => exec('gh', ['pr', 'create', '-R', repo, '--draft', '--base', defaultBranch, '--head', branch, '--title', title, '--body-file', body]).trim());
@@ -138,9 +178,9 @@ const ghOutside = (options) => (cmd, args) => sh(dirname(options.body ?? options
 export function commit(options, exec = ghOutside(options), gitInW = gitIn(options.worktree)) {
   const { project, worktree, repo, branch, defaultBranch, message, files, owned, merged } = options;
   checkWorktree(project, worktree);
-  const git = checkConfig(gitInW);
+  const { git, remote } = checkConfig(gitInW, repo, worktree);
   const base = during('step 1', () => git('rev-parse', '--verify', 'HEAD^{commit}').trim());
-  const ref = during('step 1', () => remoteTip(git, branch)) === undefined ? defaultBranch : branch;
+  const ref = during('step 1', () => remoteTip(git, remote, branch)) === undefined ? defaultBranch : branch;
   if (!during('step 1', () => onOrigin(exec, repo, base, ref))) refuse('step 1', `HEAD ${base} is no commit of origin's ${ref}`);
   if (merged !== undefined) {
     const head = during('step 1', () => git('rev-parse', '--verify', 'MERGE_HEAD').trim());
@@ -167,14 +207,14 @@ export function commit(options, exec = ghOutside(options), gitInW = gitIn(option
   if (parents.join(' ') !== want.join(' ')) refuse('step 3', `commit ${sha} has the parents ${parents.join(' ') || 'none'}, not ${want.join(' ')}`);
   const committed = names(during('step 3', () => git('diff', '--no-renames', '--ignore-submodules=none', '--name-only', '-z', against, sha)));
   if (!sameSet(committed, staged)) refuse('step 3', `commit ${sha} changes ${committed.join(', ')}, not the checked ${staged.join(', ')}`);
-  return publish(git, exec, options, sha);
+  return publish(git, remote, exec, options, sha);
 }
 
 // Every file a push of sha publishes against origin's default branch, each owned and none under .github/.
-function published(step, git, { defaultBranch, owned }, sha) {
+function published(step, git, remote, { defaultBranch, owned }, sha) {
   // The sha ls-remote printed, not the tracking ref, which the worker can move.
-  const tip = during(step, () => remoteTip(git, defaultBranch)) ?? refuse(step, `origin has no branch ${defaultBranch}`);
-  during(step, () => git('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `refs/heads/${defaultBranch}`));
+  const tip = during(step, () => remoteTip(git, remote, defaultBranch)) ?? refuse(step, `origin has no branch ${defaultBranch}`);
+  during(step, () => git('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', remote, `refs/heads/${defaultBranch}`));
   // The diff covers the branch as a whole; the log covers a file one commit adds and a later one removes, and with --cc the files a merge's resolution changed.
   const files = [...new Set([
     ...names(during(step, () => git('diff', '--no-renames', '--ignore-submodules=none', '--name-only', '-z', `${tip}...${sha}`))),
@@ -188,33 +228,33 @@ function published(step, git, { defaultBranch, owned }, sha) {
 
 // The supervised paragraph: the reported commit is the branch's, and every file any of its commits touches is owned.
 export function supervised(options, exec = ghOutside(options)) {
-  const { project, worktree, branch, commit: reported } = options;
+  const { project, worktree, repo, branch, commit: reported } = options;
   const step = 'supervised';
   checkWorktree(project, worktree);
-  const git = checkConfig(gitIn(worktree));
+  const { git, remote } = checkConfig(gitIn(worktree), repo, worktree);
   const sha = during(step, () => git('rev-parse', '--verify', `refs/heads/${branch}^{commit}`).trim());
   if (sha !== reported) refuse(step, `refs/heads/${branch} is ${sha}, not the reported ${reported}`);
-  published(step, git, options, sha);
-  return publish(git, exec, options, sha);
+  published(step, git, remote, options, sha);
+  return publish(git, remote, exec, options, sha);
 }
 
 // A builder's branch in its clone before its push, or origin's branch in a new clone before the draft opens: the supervised rule, without a push.
 function branchOwned(options) {
   const { clone, branch, origin } = options;
   const step = 'owned';
-  const git = checkConfig(gitIn(clone));
+  const { git, remote } = checkConfig(gitIn(clone));
   let sha;
   if (origin) {
-    sha = during(step, () => remoteTip(git, branch)) ?? refuse(step, `origin has no branch ${branch}`);
-    during(step, () => git('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `refs/heads/${branch}`));
+    sha = during(step, () => remoteTip(git, remote, branch)) ?? refuse(step, `origin has no branch ${branch}`);
+    during(step, () => git('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', remote, `refs/heads/${branch}`));
   } else sha = during(step, () => git('rev-parse', '--verify', `refs/heads/${branch}^{commit}`).trim());
-  return { commit: sha, files: published(step, git, options, sha) };
+  return { commit: sha, files: published(step, git, remote, options, sha) };
 }
 
 // An automatic worker's worktree, removed by git with the pins: worktree remove runs git status in it, which a hook, a monitor or a filter there would run in.
 function remove({ project, worktree, force }) {
   checkWorktree(project, worktree);
-  const git = checkConfig(gitIn(project));
+  const { git } = checkConfig(gitIn(project));
   during('remove', () => git('worktree', 'remove', ...(force ? ['--force'] : []), worktree));
   return { removed: worktree };
 }
