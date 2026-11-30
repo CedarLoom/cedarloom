@@ -45,14 +45,14 @@ From the repository root, signed in to Claude Code:
 
 ```sh
 # one suite
-claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch --tag skill-lite --scaffold --no-publish --keep-temp --runs 3 --json skill-lite.json
+claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --tag skill-lite --scaffold --no-publish --keep-temp --runs 3 --json skill-lite.json
 # one case
-claude plugin eval plugins/cl-workflow --allow-tools Edit Bash --case skill-lite-config-value-edit --scaffold --no-publish
+claude plugin eval plugins/cl-workflow --allow-tools Edit Bash Read --case skill-lite-config-value-edit --scaffold --no-publish
 # everything
-claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
+claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
 ```
 
-- `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists, so the full list above is safe for any selection. A one-case run can grant just that case's list.
+- `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists, so the full list above is safe for any selection. A one-case run can grant just that case's list plus `Read`.
 - Granted `Bash` runs in Claude Code's OS sandbox: built in on macOS, and on Linux it needs `bubblewrap` (`bwrap`) and `socat` installed ([Sandboxing](https://code.claude.com/docs/en/sandboxing)).
 - `--scaffold` runs the cases' `setup.sh` (bash, as you); without it those cases run in an empty workspace and fail.
 - `--keep-temp` keeps each run's temporary folder, with its `trace.jsonl` (`tracePath` in the JSON); the traces hold the token counts a pull request comparison needs and are deleted without it.
