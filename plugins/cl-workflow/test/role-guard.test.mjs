@@ -738,14 +738,14 @@ test('role guard: the project bot deletes a head branch of the bot shape, never 
   for (const role of [undefined, ...ROLE_BOTS]) assert.equal(decision('gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', { role }), 'deny', role);
 });
 
-test('role guard: the cleanup bot reads GitHub, deletes only a head branch of the bot shape, never pushes and writes only in its home', () => {
+test('role guard: the cleanup bot reads GitHub, never pushes or deletes a branch itself and writes only in its home', () => {
   const role = 'cleanup-bot';
-  for (const command of ['gh pr list -R o/r --head feat/37-x --state all --json number,state', 'gh api repos/o/r/pulls/37', 'gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles']) {
+  for (const command of ['gh pr list -R o/r --head feat/37-x --state all --json number,state', 'gh api repos/o/r/pulls/37']) {
     assert.equal(decision(command, { role, cwd: feature }), 'none', command);
   }
   for (const command of [
     'git push origin feat/x', 'git push', 'git push origin --delete feat/x', 'git push origin :feat/x',
-    'gh api -X DELETE repos/o/r/git/refs/heads/main', 'gh api -X DELETE repos/o/r/git/refs/tags/v1.0.0', 'gh api -X PATCH repos/o/r/git/refs/heads/feat/37-x -f sha=abc',
+    'gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', 'gh api -X DELETE repos/o/r/git/refs/heads/main', 'gh api -X DELETE repos/o/r/git/refs/tags/v1.0.0', 'gh api -X PATCH repos/o/r/git/refs/heads/feat/37-x -f sha=abc',
     'gh api -X POST repos/o/r/issues -f title=x', 'gh api graphql -f query="mutation { deleteRef(input: {}) { clientMutationId } }"',
     'gh pr close 37 -R o/r', 'gh pr comment 37 -R o/r --body x', 'gh issue close 12 -R o/r', 'gh pr merge 37 -R o/r',
   ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);

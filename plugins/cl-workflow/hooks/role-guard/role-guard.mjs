@@ -49,10 +49,9 @@ const PLANNER_FLAGS = {
   edit: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
   comment: new Set(['-R', '--repo', '-b', '--body']),
 };
-// The project and cleanup bots delete a merged head branch, named <type>/<number>-<slug>, so never a default branch.
+// The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch. The cleanup bot deletes one
+// only through delete-branch.mjs, which checks the policy, the merge and the head and runs gh as a child process no hook reads.
 const BOT_BRANCH_REF = /^\/?repos\/[\w.-]+\/[\w.-]+\/git\/refs\/heads\/[a-z0-9-]+\/\d+-[a-z0-9-]+$/;
-const BRANCH_DELETERS = new Set(['project-bot', 'cleanup-bot']);
-const branchDelete = (role, call) => BRANCH_DELETERS.has(role) && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0]);
 const FORCE_OPTIONS = ['force', 'force-with-lease', 'force-if-includes', 'delete', 'prune'];
 // Programs that run the program after them, each with its options whose value is the next word.
 const WRAPPERS = new Map([
@@ -620,7 +619,7 @@ function api(args, source, role) {
     // A role bot posts nothing: any mutation, whatever the HTTP method.
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
-  if (branchDelete(role, call)) return null;
+  if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0])) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
   return path ? `gh api ${path}` : null;
@@ -648,10 +647,7 @@ function gh(args, source, role, command) {
   const why = sub === 'api' ? api(args.slice(at + 1), source, role) : null;
   if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
   const reads = BOT_GH_READS.get(sub);
-  if (sub === 'api') {
-    const call = apiCall(args.slice(at + 1));
-    return writes(call) && !branchDelete(role, call) ? 'a gh api call other than GET' : null;
-  }
+  if (sub === 'api') return writes(apiCall(args.slice(at + 1))) ? 'a gh api call other than GET' : null;
   if (role === 'planner-bot' && sub === 'issue') return plannerIssue(verb, args.slice(at + 1));
   return reads === null || reads?.includes(verb) ? null : `gh ${sub} ${verb ?? ''}`.trim();
 }

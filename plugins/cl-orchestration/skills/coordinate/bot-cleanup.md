@@ -1,12 +1,12 @@
 # Cleanup runs
 
-The cleanup bot `cl-cleanup`, one for every project on its machine ([setup-bots.md](setup-bots.md)): a daily pass, the weekly delete batch and a pass on request in its chat. Orca's `workspace-cleanup` template made it; its `workspace-hygiene` skill holds the done or abandoned rules and the checks for uncommitted and unpushed work and a running agent before a removal, and each removal below takes those checks too. `<home>` is this bot's home, `<skill folder>` as in setup-bots.md.
+The cleanup bot `cl-cleanup`, one for every project on its machine: a daily pass, the weekly delete batch and a pass on request in its chat. Orca's `workspace-cleanup` template made it; each removal below also takes the checks of its `workspace-hygiene` skill. `<home>` is this bot's home, `<skill folder>` as in [setup-bots.md](setup-bots.md).
 
-It acts only on this machine: its folders, Orca's entries and containers here, and the remote branches of pull requests whose checkouts are here. It never touches an item of the local or open group, never deletes a folder or container without the owner's batch answer, and never deletes a branch but through `delete-branch.mjs`.
+It acts only on this machine's folders, Orca entries and containers and the branches of pull requests checked out here. It never touches a `local` or `open` item, deletes a folder or container only on the owner's batch answer, and a branch only through `delete-branch.mjs`.
 
 ## Setup
 
-[setup-bots.md](setup-bots.md) plans it once per machine. Its card: `ORCA bot create --offer --template workspace-cleanup --name cl-cleanup --purpose '<Does, as one sentence>' --json`; the template's GitHub connector suggestion is declined, as the bot reads pull requests with gh. Its settings: `bot-settings.mjs cleanup <home> --other <other home>... --lock <host lock folder>`; the role guard keeps its file tool writes in its home, links resolved. Its daily pass, at the model map's `cleanup` task:
+Planned once per machine. Its card: `ORCA bot create --offer --template workspace-cleanup --name cl-cleanup --purpose '<Does, as one sentence>' --json`; decline the template's GitHub connector, as gh reads the pull requests. Its settings: `bot-settings.mjs cleanup <home> --other <other home>... --lock <host lock folder>`. Its daily pass, at the model map's `cleanup` task:
 
 ```text
 ORCA automations create --bot cl-cleanup --name 'cleanup daily' --trigger daily --time <HH:MM> --runs-in new --results-to chat --model <model> --effort <effort> --prompt 'Daily pass: take <skill folder>/bot-cleanup.md.' --json
@@ -20,7 +20,7 @@ The template's Friday 4 PM run, off on create, is the weekly batch: setup sets i
    - Orca worktree and workspace, kind `worktree` or `workspace` (`ORCA worktree list --json`), `running` while `ORCA terminal list --worktree path:<path> --json` shows an agent in it;
    - job folder, an Orca folder project, kind `job` (unverified: `ORCA project list --json`);
    - run clone, a folder below a bot home's `clones/`, kind `clone`;
-   - orchestration worker that `worker-list` of each run of `ORCA orchestration run-list` shows, kind `worker`, no path, `running` until its `worker_done`; a worker [orca-clean-up.md](orca-clean-up.md) keeps for a person is no item;
+   - orchestration worker of `worker-list` in each run, kind `worker`, no path, `running` until its `worker_done`; none [orca-clean-up.md](orca-clean-up.md) keeps for a person;
    - bot chat whose run ended, kind `chat`, no path;
    - remote head branch of a pull request of a checkout here, kind `branch`, no path;
    - stopped container (`podman ps -a --filter status=exited --format json`, else `docker`), kind `container`, no path, with the pull requests of the folder it mounts.
@@ -36,16 +36,16 @@ Sort, then act on the first two groups, each step reversible where Orca allows:
 - `clean`, kind `workspace` or `job`: hide the project in Orca (unverified: the command; `ORCA project --help` names it). Kind `worker`: `ORCA orchestration worker-release --dispatch <dispatch id> --json`. Kind `branch`: `node <skill folder>/delete-branch.mjs --repo <owner/repo> --pr <n> --branch <branch> --project <a checkout here>`, which deletes only where the policy's `deleteMergedBranch` is true and the pull request merged at that head.
 
 The report, as the run's chat result:
-- First, when the free space of the disk that holds `<home>` (`df -k`) is under the highest `diskFloorGB` of the repositories: a low-disk warning.
-- Each `local` item as unreviewed work, with its `work` lines: the owner reviews it by hand.
-- Disk use: free space, and the ten largest `clean` and `gone` leftovers by `du -sk`.
-- What the pass did, and each `open` item with its `why` in one line per group.
+- First a low-disk warning when the free space of `<home>`'s disk (`df -k`) is under the highest `diskFloorGB`.
+- Each `local` item as unreviewed work, with its `work` lines.
+- Free space and the ten largest leftovers by `du -sk`.
+- What the pass did, and each `open` item with its `why`.
 
 ## Weekly batch
 
-The template's Friday run. Sort, then list each `clean` item with `due` true and a path, and each stopped container among them, numbered, with its size; write that list to `<home>/state/batch.json` and post it as the run's chat result, asking for one answer: all, the listed numbers, or none. Nothing is deleted in this run.
+The template's Friday run. While `<home>/state/batch.json` exists, it files no new batch and reports the open one. Else sort, then list each `clean` item with `due` true and a path, and each stopped container among them, numbered, with its size; write the batch to `<home>/state/batch.json`, its date and per number the item's id, kind, path or container id, and its pull request numbers and heads, and post it as the run's chat result, asking for one answer naming that date: all, the listed numbers, or none. Nothing is deleted in this run.
 
-The owner's answer in this bot's chat: sort again, and delete each answered item that is still `clean` with `due` true and the same path: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` (unverified: that it removes the folder; where it stays, `rm -r -- '<path>'` next), a run clone with `rm -r -- '<path>'`, a container with `podman rm <id>`. An item that moved to another group stays and goes in the report. Then delete `<home>/state/batch.json`; a later answer to it deletes nothing.
+The owner's answer in this bot's chat, naming the date of `batch.json`; another date deletes nothing. Sort again, and delete each answered item, one at a time, that is still `clean` with `due` true and the same kind, path, pull request numbers and heads, removing its number from `batch.json` right after its delete, so a later answer never deletes it twice: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` (unverified: that it removes the folder; where it stays, `rm -r -- '<path>'` next), a run clone with `rm -r -- '<path>'`, a container with `podman rm <id>`. An item that moved to another group or changed stays and goes in the report. Then delete `<home>/state/batch.json`.
 
 ## On request
 
