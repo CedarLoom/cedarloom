@@ -28,6 +28,13 @@ const stub = (issue, comments, policy = POLICY, tracker = 'owner/project', { ori
 };
 const ISSUE = { ...by('owner', 'OWNER', 'Fix the crash.', 1), title: 'Crash on start', html_url: 'https://github.com/owner/project/issues/7' };
 
+test('thread: a card whose text changed after its approval hands the worker nothing, and one that still holds the approved text is written', () => {
+  const card = { ...ISSUE, title: 'Export the report as CSV', body: 'Goal: the report downloads as CSV and XLSX.' };
+  const pin = (hash) => ({ ...by('owner', 'OWNER', `Approved card: sha256 ${hash}`, 2) });
+  assert.throws(() => thread('/p', '7', stub(card, [[pin('2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5')]]), {}), /not the text its Approved card comment pins/);
+  assert.match(thread('/p', '7', stub(card, [[pin('1ce8f480ed81291481a73295947efc132dfb14da89cea4acb953056bcd59891d')]]), {}), /CSV and XLSX/);
+});
+
 test('thread: keeps the issue and the comments of trusted authors, quoted, and counts the rest without their text', () => {
   // Two pages, as gh api --paginate --slurp gives them.
   const comments = [

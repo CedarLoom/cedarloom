@@ -11,6 +11,7 @@
 // no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
 import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
@@ -33,12 +34,21 @@ const MAX_FOLDERS = 64;
 
 const ROLE = 'CEDARLOOM_ROLE';
 // The bots of a repository take the guarded rules and these on top: none merges but through merge.mjs, which runs gh as a child
-// process no hook reads. The project, reviewer and maintain bots never push; the builder bot pushes only the branch checked out.
-const BOTS = new Set(['project-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot']);
+// process no hook reads. The project, planner, reviewer and maintain bots never push; the builder bot pushes only the branch checked out.
+const BOTS = new Set(['project-bot', 'planner-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot']);
 const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot']);
 const OWN_BRANCH = new Set(['builder-bot']);
 // Role bots post nothing on GitHub but their push: per gh command the verbs they may run, null for any; gh api only with GET.
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
+// The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues with only the flags
+// listed per verb, so never with a label (approval.mjs apply --card puts every label of a card on), and comments only with a
+// plain --body that is no "Approved card" line, the pin approval.mjs apply --card posts. Any other program, and a file write outside its home, asks (plannerAsks).
+const PLANNER_ISSUE = ['view', 'list', 'status', 'create', 'edit', 'comment'];
+const PLANNER_FLAGS = {
+  create: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
+  edit: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
+  comment: new Set(['-R', '--repo', '-b', '--body']),
+};
 // The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch.
 const BOT_BRANCH_REF = /^\/?repos\/[\w.-]+\/[\w.-]+\/git\/refs\/heads\/[a-z0-9-]+\/\d+-[a-z0-9-]+$/;
 const FORCE_OPTIONS = ['force', 'force-with-lease', 'force-if-includes', 'delete', 'prune'];
@@ -606,7 +616,7 @@ function api(args, source, role) {
     if (call.input || call.fields.some((v) => /^query=@/.test(v ?? ''))) return 'a gh api graphql query from a file';
     if (MUTATIONS.test(source)) return 'a gh api graphql mutation';
     // A role bot posts nothing: any mutation, whatever the HTTP method.
-    if (ROLE_BOTS.has(role) && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
+    if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0])) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
@@ -634,10 +644,43 @@ function gh(args, source, role, command) {
   if (GH_READS.has(sub) && !GH_READS.get(sub).includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
   const why = sub === 'api' ? api(args.slice(at + 1), source, role) : null;
-  if (why || !ROLE_BOTS.has(role) || !command || sub === undefined) return why;
+  if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
   const reads = BOT_GH_READS.get(sub);
   if (sub === 'api') return writes(apiCall(args.slice(at + 1))) ? 'a gh api call other than GET' : null;
+  if (role === 'planner-bot' && sub === 'issue') return plannerIssue(verb, args.slice(at + 1));
   return reads === null || reads?.includes(verb) ? null : `gh ${sub} ${verb ?? ''}`.trim();
+}
+
+// The planner bot's gh issue command: the refusal, or null.
+function plannerIssue(verb, rest) {
+  if (!PLANNER_ISSUE.includes(verb)) return `gh issue ${verb ?? ''}`.trim();
+  const flags = PLANNER_FLAGS[verb];
+  if (!flags) return null;
+  // Only the listed flags pass: a label, --recover or --template (both can carry labels), an editor, a later edit or a delete of
+  // the last comment could start or unpark a card, or post or remove an Approved card line.
+  for (let k = 0; k < rest.length; k++) {
+    const flag = rest[k].split('=', 1)[0];
+    if (rest[k].startsWith('-') && !flags.has(flag)) return `gh issue ${verb} with ${flag}`;
+    if (flags.has(rest[k])) k++;
+  }
+  if (verb !== 'comment') return null;
+  // Only an inline comment body is read: a file could hold an Approved card line.
+  return rest.some((w) => /[$`]/.test(w) || /approved\s+card/i.test(w)) ? 'a gh issue comment with an Approved card line or a body the guard cannot read' : null;
+}
+
+// Whether a planner bot command needs the owner's OK: it runs gh, read by the rules above, and plain readers and filters without
+// a redirect on its own; any other program asks, so no copy, eval or interpreter run of approval.mjs or another script writes to
+// GitHub without the prompt. Quoted words the parser hands back with owner gh are gh's data, which gh runs as no command.
+// A substitution runs before gh starts, even in a quoted argument, so any one asks. gh passes only as the first word: an env
+// assignment or a wrapper could set GH_BROWSER, BROWSER, GH_PAGER, GH_EDITOR or NODE_OPTIONS, which make gh run a program.
+function plannerAsks(input, cwd) {
+  const { tool_name: tool, tool_input: toolInput } = input;
+  if (EDITS.has(tool)) return outsideHome(input, cwd);
+  if (typeof toolInput?.command !== 'string') return !(tool === 'Monitor' && toolInput?.ws);
+  if (/\$[({]|`|[<>]\(/.test(toolInput.command)) return true;
+  const powershell = tool === 'PowerShell';
+  const runsGh = (c) => programOf(c, powershell) === 'gh' && programIndex(c.words, powershell) === 0;
+  return readings(toolInput.command, powershell).flat().some((c) => !c.data && c.owner !== 'gh' && (c.targets.length > 0 || (c.words.length > 0 && !runsGh(c) && !plain(c, powershell))));
 }
 
 // The short options of git commit that take a value: no option letter follows them in their word. -S and -u take theirs only
@@ -827,6 +870,34 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
   return hits(QUEUE) ? 'a write into the local question queue (.cedarloom/questions/), or a command that names it,' : null;
 }
 
+const realPath = (path) => {
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    // Only a file that is not there, not even as a link, resolves through its folder.
+    if (error.code !== 'ENOENT' || lstatSync(path, { throwIfNoEntry: false })) throw error;
+    return join(realpathSync(dirname(path)), basename(path));
+  }
+};
+
+// Whether a planner bot file write leaves its home (the project folder): gh's config.yml can set the browser gh --web runs, and a
+// shell profile runs in the next shell, so such a write asks. A path resolves as in outsideResults; ~ is the user's home, as the
+// file tool may read it so. A missing or non-string path, no project folder or a path that does not resolve asks too.
+function outsideHome({ tool_input: toolInput }, cwd) {
+  const home = process.env.CLAUDE_PROJECT_DIR;
+  const fields = EDIT_PATHS.filter((key) => toolInput?.[key] !== undefined).map((key) => toolInput[key]);
+  if (!home || !fields.length || fields.some((path) => typeof path !== 'string')) return true;
+  try {
+    const root = realpathSync(resolve(home));
+    return fields.some((field) => {
+      const rel = relative(root, realPath(resolve(cwd, field === '~' || field.startsWith('~/') ? join(homedir(), field.slice(1)) : field)));
+      return !rel || rel.startsWith('..') || isAbsolute(rel);
+    });
+  } catch {
+    return true;
+  }
+}
+
 // The maintain bot writes with a file tool only its result file, below results/ of its home (the project folder of its run), and
 // its memory, MEMORY.md of its home; its clones and knowledge base it writes from its shell. Each path resolves through links, from
 // the folder that holds it where the file is new, so a link cannot lead out; a path that does not resolve (a dangling link
@@ -836,20 +907,11 @@ function outsideResults({ tool_input: toolInput }, cwd) {
   const home = process.env.CLAUDE_PROJECT_DIR;
   const fields = EDIT_PATHS.filter((key) => toolInput?.[key] !== undefined).map((key) => toolInput[key]);
   if (!home || !fields.length || fields.some((path) => typeof path !== 'string')) return what;
-  const real = (path) => {
-    try {
-      return realpathSync(path);
-    } catch (error) {
-      // Only a file that is not there, not even as a link, resolves through its folder.
-      if (error.code !== 'ENOENT' || lstatSync(path, { throwIfNoEntry: false })) throw error;
-      return join(realpathSync(dirname(path)), basename(path));
-    }
-  };
   try {
     const results = realpathSync(join(resolve(home), 'results'));
     const memory = join(realpathSync(resolve(home)), 'MEMORY.md');
     for (const field of fields) {
-      const path = real(resolve(cwd, field));
+      const path = realPath(resolve(cwd, field));
       const rel = relative(results, path);
       if (path !== memory && (!rel || rel.startsWith('..') || isAbsolute(rel))) return what;
     }
@@ -868,8 +930,8 @@ const input = await text(process.stdin).then(JSON.parse).catch(() => null);
 if (input === null || typeof input !== 'object' || Array.isArray(input)) refuse('the hook input is no JSON object');
 else {
   let line = null;
+  const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
   try {
-    const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
     const owners = queue(input, cwd);
     // A subagent inherits the coordinator's environment, so only the coordinator's main session passes.
     // A bot's subagents inherit its role and its rules.
@@ -897,4 +959,6 @@ else {
     refuse(`the guard failed (${error})`);
   }
   if (line) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: line } }));
+  // A run nobody answers cannot approve: ask is refused where no prompt can be shown.
+  else if (process.env[ROLE] === 'planner-bot' && plannerAsks(input, cwd)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: the planner bot runs gh and plain readers on its own and writes files only in its home; any other program or file write runs only after the owner allows it at this prompt. approval.mjs card only reads the card; approval.mjs apply --card is the owner\'s OK on the card whose title, hash and labels it names.' } }));
 }
