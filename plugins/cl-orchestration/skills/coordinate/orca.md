@@ -3,7 +3,7 @@
 Checked with Orca 1.4.254 to 1.4.274.
 Checked with Claude Code 2.1.330.
 
-The project bot starts and reaches its fresh workers only through Orca. `ORCA` stands for the executable the session resolved and used for `ORCA skills get orchestration`; substitute it, do not run `ORCA` literally. Load that guide first: it is the version-matched source for every command and state, and it wins where an Orca file differs. Prefer `--json`.
+The project bot starts and reaches its fresh workers only through Orca. `ORCA` stands for the executable the session resolved and used for `ORCA skills get orchestration`; substitute it, do not run `ORCA` literally. Load that guide first: it is the version-matched source for every command and state, and it wins where an Orca file differs, except on start pacing ([Host limit](#host-limit)). Prefer `--json`.
 
 Contents: [Start the run](#start-the-run), [Host limit](#host-limit).
 
