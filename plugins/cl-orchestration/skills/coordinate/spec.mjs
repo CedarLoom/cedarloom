@@ -96,7 +96,7 @@ const BRANCH_FORMS = {
 
 // The lines each worker kind changes: [text of the default spec, its replacement], each text found exactly once.
 export const VARIANTS = {
-  // Orca's own launch (a Codex worker) or a builder bot run's prompt.
+  // Orca's own launch (a Codex worker) or a build chat's prompt.
   default: [],
   // A Claude Code worker on Orca in supervised mode: it commits, and the coordinator pushes and opens the pull request.
   supervised: [

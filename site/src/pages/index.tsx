@@ -27,7 +27,7 @@ const plugins: PluginCard[] = [
   {
     name: 'cl-orchestration',
     icon: 'layers',
-    text: "Works a repository's labeled issues through its project bot: a builder run per issue, a fresh reviewer per pull request, and a merge only where the repository's written policy allows.",
+    text: "Works a repository's labeled issues through its project bot: a build chat per issue, a fresh reviewer per pull request, and a merge only where the repository's written policy allows.",
     commands: ['/cl-orchestration:coordinate'],
   },
   {

@@ -135,7 +135,7 @@ Also refused:
 
 - every `git push`,
 - every `gh` command outside this table,
-- the maintain bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
+- the maintainer bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
 
 | `gh` | Runs |
 |---|---|
