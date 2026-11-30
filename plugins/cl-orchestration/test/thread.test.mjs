@@ -115,6 +115,26 @@ test('reviewThreads: a failed permission lookup or a thread longer than one page
   assert.throws(() => reviewThreads('/p', '12', stub(ISSUE, [], POLICY, 'owner/project', { pages: unknown }), {}), /unexpected command: gh api repos\/owner\/project\/collaborators\/unknown\/permission/);
   const long = [page({ ...node('PRRT_1', 'a', 1, [said('owner', 'OWNER', 'Hi.', 1)]), comments: { totalCount: 101, nodes: [said('owner', 'OWNER', 'Hi.', 1)] } })];
   assert.throws(() => reviewThreads('/p', '12', stub(ISSUE, [], POLICY, 'owner/project', { pages: long }), {}), /review thread PRRT_1 has more comments than one page holds/);
+  assert.throws(() => reviewThreads('/p', '12', stub(ISSUE, [], POLICY, 'owner/project', { pages: [{ data: { repository: { pullRequest: null } } }] }), {}), /owner\/project#12 is no pull request/);
+});
+
+test('reviewThreads: a thread longer than one page that an untrusted author opened is left out and the file is written', () => {
+  const pages = [page(
+    node('PRRT_1', 'a', 1, [said('owner', 'OWNER', 'Fix this.', 1)]),
+    { ...node('PRRT_2', 'a', 2, [said('stranger', 'NONE', 'Flood.', 2)]), comments: { totalCount: 101, nodes: [said('stranger', 'NONE', 'Flood.', 2)] } },
+  )];
+  assert.equal(reviewThreads('/p', '12', stub(ISSUE, [], POLICY, 'owner/project', { pages }), {}), [
+    '# owner/project#12: unresolved review threads',
+    '',
+    '## Thread PRRT_1, a, line 1',
+    '',
+    '### owner, 2026-01-01T00:00:00Z, https://github.com/owner/project/pull/12#discussion_r1',
+    '',
+    '> Fix this.',
+    '',
+    'Untrusted threads left out: 1. Untrusted comments left out: 0.',
+    '',
+  ].join('\n'));
 });
 
 test('thread: the command line writes only into the run folder, never through .. or a link, and refuses any other file with exit 2', () => {
