@@ -29,6 +29,13 @@ test('the when column comes from the field, else from the description after its 
   const claudeOnly = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"', '  codex: "false"']), 'cl-orchestration');
   assert.equal(claudeOnly.start, 'you: `/cl-orchestration:u`');
 });
+test('the start column reads a flag without its trailing blanks, and refuses any other spelling of true or false', () => {
+  const entry = (flag) => skillEntry(skill(['name: u', 'description: "Does u."', flag, 'metadata:', '  when: "On request."', '  writes: "x"']), 'cl-repo');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cl-repo:u` (Codex `$cl-repo:u`)');
+  assert.equal(entry('user-invocable: false\t').start, 'the agent');
+  assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
+  assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
+});
 test('the first sentence ends where the earlier /^(.*?\.)(?:\s+(.*))?$/ ended it', () => {
   const FIRST = /^(.*?\.)(?:\s+(.*))?$/;
   for (const d of ['Does a. Use when b.', 'Does a.b. Use when c.', 'Does a.  Use when b.', 'v1.2 does a. When b.', 'Does a. When b. And c.']) {
