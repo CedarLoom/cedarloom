@@ -146,6 +146,16 @@ Also refused:
 | `search` | every subcommand |
 | `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
 
+#### `cleanup-bot`
+
+Also refused:
+
+- every `git push`, a delete push included,
+- the `gh` commands the reviewer bot is refused, except `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>` for a head branch named `<type>/<number>-<slug>`, as the project bot may,
+- file tool writes outside its home (`CLAUDE_PROJECT_DIR`), links resolved.
+
+Its procedure deletes a merged branch only through `delete-branch.mjs`, which checks the policy, the merge and the head; the hook does not.
+
 #### `builder-bot`
 
 Also refused:

@@ -6,7 +6,7 @@ description: What each Orca bot of a project does, and what it never does.
 
 # Bots
 
-With `cl-orchestration` and Orca, a few bots work a project's labeled issues: one project bot per project, and one builder, reviewer, maintainer and planner bot that every repository on the host shares. Each bot's name starts with `cl-`, and each is refused what its procedure does not need. Setup is in [setup-bots.md](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md).
+With `cl-orchestration` and Orca, a few bots work a project's labeled issues: one project bot per project, and one builder, reviewer, maintainer and planner bot that every repository on the host shares, and one cleanup bot for the whole host. Each bot's name starts with `cl-`, and each is refused what its procedure does not need. Setup is in [setup-bots.md](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md).
 
 | Bot | Scope | Duties | Never |
 |---|---|---|---|
@@ -15,6 +15,7 @@ With `cl-orchestration` and Orca, a few bots work a project's labeled issues: on
 | `cl-reviewer` | every repository on the host | one review per run, at the model and level the pull request's risk sets; ends each review with a handoff to the project bot: findings to fix, or approved at a named head | pushes, posts on GitHub, edits the pull request, keeps memory |
 | `cl-maintainer` | every repository on the host | a weekly maintenance pass per repository, a weekly batch of issues to close, a triage per security alert; its findings wait for the owner's approval | pushes, dismisses an alert, closes an issue itself |
 | `cl-planner` | every repository on the host | turns one triage issue per chat into a goal card with the owner | starts work: only the owner's OK puts the start label on |
+| `cl-cleanup` | every project on the host | a daily pass that sorts workspaces, worktrees, job folders, clones, workers, bot chats, merged branches and stopped containers, hides and releases what is done and clean, and reports disk use; one weekly batch of folders to delete, which you answer once | touches local-only work or anything not done, deletes a folder without your answer, pushes, acts outside its machine |
 
 ## Build chats
 
