@@ -8,7 +8,7 @@
 - A project's work items (`startLabel` issues), follow-up issues and questions live in `<owner/repo>`; a policy names no other repository (the reader drops an `issues.repository` with a warning).
 - A branch is `<type>/<number>-<slug>`, type and slug in lower-case letters, digits and hyphens. A branch name goes into a command only when it is plain as `merge-checks.mjs` requires.
 - Numbers and commit ids come from `gh` and `git` output; names from the state file or the spec the project bot wrote.
-- Per pull request: the state file `pr-<n>.json`, the event automations `<owner/repo>#<n> <event>`, the clones `<bot home>/clones/<repo>-<n>-<counter>`.
+- Per pull request: the state file `pr-<key>.json` (`<key>` as `state.mjs` names it), the event automations `<owner/repo>#<n> <event>`, the clones `<bot home>/clones/<repo>-<n>-<counter>`.
 
 ## Roles
 
