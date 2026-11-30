@@ -201,6 +201,12 @@ test('merge: an unreadable state file, one whose name names no repository, or a 
   writeFileSync(join(unnamed.state, 'pr-3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20) }));
   assert.deepEqual(unnamed.call(), { outcome: 'wait', reason: 'pr-3.json is unreadable' });
 
+  for (const root of ['{}', '[]']) {
+    const empty = bot();
+    writeFileSync(join(empty.state, 'pr-owner+project+3.json'), root);
+    assert.deepEqual(empty.call(), { outcome: 'wait', reason: 'pr-owner+project+3.json is unreadable' }, root);
+  }
+
   const held = bot();
   writeFileSync(join(held.state, 'pr-owner+project+3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20), held: 'the merge is not confirmed' }));
   writeFileSync(join(held.state, 'merge-log.md'), `- 2026-11-20T11:40:00Z ${REPO} #3 reviewed ${OTHER} merged ${OTHER} commit ${BEFORE} review none run run-0\n`);

@@ -88,9 +88,9 @@ export const unconfirmed = (state, s) => Boolean(s.mergeCommandAt && (s.held || 
 // The watch of the default branch, read from GitHub. null when it passed, else the answer.
 function watch({ gh, repo, n, branch, state, now }) {
   for (const file of prFiles(state)) {
-    const other = isPrFile(file) ? readState(join(state, file)) : null;
-    // A state that cannot be read could hide a merge command nobody confirmed.
-    if (!other) return { answer: wait(`${file} is unreadable`) };
+    const other = readState(join(state, file));
+    // A state that cannot be read, or that its name does not name, could hide a merge command nobody confirmed.
+    if (!named(file, other)) return { answer: wait(`${file} is unreadable`) };
     if (unconfirmed(state, other)) return { answer: wait(`the merge of ${other.repo}#${other.pr} is not confirmed`) };
   }
   const tip = JSON.parse(gh('api', `repos/${repo}/branches/${branch}`)).commit.sha;
