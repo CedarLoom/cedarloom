@@ -23,9 +23,9 @@ This folder is outside `skills/` and `agents/`, so the token budget does not cou
 A case lists the tools it needs in `execution.allowed_tools`: a case that changes a file needs `Edit` or `Write`, one that runs a command or commits needs `Bash`.
 
 - The gated tools (`Bash`, `Write`, `Edit`, `WebFetch`, `mcp__*`) reach a case only when the case lists them and the command grants them with `--allow-tools`; otherwise the runner removes them.
-- The read-only tools (Read, Glob, Grep, Skill) need no grant.
+- A run pre-approves the read-only tools a case lists in `allowed_tools` (`Read`, `Glob`, `Grep`, `Skill` and others), inside the run's workspace. A read outside it, such as a file in the plugin's skill folder, needs a `Read` grant in `--allow-tools`.
 
-Source: `claude plugin eval --help` (the `--allow-tools` option).
+Source: [Grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools).
 
 ### Graders
 
@@ -45,14 +45,14 @@ From the repository root, signed in to Claude Code:
 
 ```sh
 # one suite
-claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch --tag skill-lite --scaffold --no-publish --keep-temp --runs 3 --json skill-lite.json
+claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --tag skill-lite --scaffold --no-publish --keep-temp --runs 3 --json skill-lite.json
 # one case
-claude plugin eval plugins/cl-workflow --allow-tools Edit Bash --case skill-lite-config-value-edit --scaffold --no-publish
+claude plugin eval plugins/cl-workflow --allow-tools Edit Bash Read --case skill-lite-config-value-edit --scaffold --no-publish
 # everything
-claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
+claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
 ```
 
-- `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists, so the full list above is safe for any selection. A one-case run can grant just that case's list.
+- `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists, so the full list above is safe for any selection. A one-case run can grant just that case's list plus `Read`.
 - Granted `Bash` runs in Claude Code's OS sandbox: built in on macOS, and on Linux it needs `bubblewrap` (`bwrap`) and `socat` installed ([Sandboxing](https://code.claude.com/docs/en/sandboxing)).
 - `--scaffold` runs the cases' `setup.sh` (bash, as you); without it those cases run in an empty workspace and fail.
 - `--keep-temp` keeps each run's temporary folder, with its `trace.jsonl` (`tracePath` in the JSON); the traces hold the token counts a pull request comparison needs and are deleted without it.
@@ -94,27 +94,4 @@ A pull request that lowers the pass rate of an affected suite does not merge unt
 
 ## Baseline
 
-- Commit: `dbea48552b3c85cf8a2fbecf0e016a0ed7219d1f` on `main`.
-- Model: `claude-opus-5-5` at the default effort. Judge: `haiku` (default).
-- Runs: `--runs 3`, with the no-plugin arm (`with-without`).
-- Wall time and Cost per suite count the with-plugin runs only; the All cost covers both arms.
-- Tokens were not recorded for this run: the eval JSON has no token counts, and the traces that hold them are deleted unless the run passes `--keep-temp`.
-
-| Suite | Pass rate | Pass rate without plugin | Wall time | Cost |
-|---|---|---|---|---|
-| `agent-gather` | 5/9 (56%) | 0/9 | 6m52s | $1.22 |
-| `agent-implement` | 6/9 (67%) | 0/9 | 9m30s | $2.30 |
-| `agent-plan` | 7/9 (78%) | 0/9 | 15m08s | $2.82 |
-| `agent-recheck` | 4/9 (44%) | 0/9 | 17m07s | $2.42 |
-| `agent-research` | 9/9 (100%) | 0/9 | 7m33s | $1.98 |
-| `agent-review` | 7/9 (78%) | 0/9 | 11m52s | $2.85 |
-| `agent-test` | 8/9 (89%) | 0/9 | 15m37s | $3.33 |
-| `agent-verify` | 6/9 (67%) | 0/9 | 9m04s | $1.82 |
-| `skill-away` | 2/9 (22%) | 1/9 | 8m17s | $0.86 |
-| `skill-dev` | 9/9 (100%) | 0/9 | 5m33s | $1.35 |
-| `skill-full` | 7/9 (78%) | 1/9 | 6m20s | $1.56 |
-| `skill-lite` | 6/9 (67%) | 0/9 | 7m08s | $1.50 |
-| `skill-plan` | 7/9 (78%) | 0/9 | 7m56s | $2.38 |
-| `skill-research` | 3/9 (33%) | 0/9 | 13m22s | $2.59 |
-| `skill-workflow` | 12/12 (100%) | 0/12 | 8m58s | $1.84 |
-| All | 98/138 (71%) | 2/138 | 2h00m (run, 2 in parallel) | $44.66 (both arms) |
+No baseline is recorded. One is added after one full run of the suites on the corrected cases.

@@ -16,12 +16,12 @@ From the repository root, signed in to Claude Code:
 
 ```sh
 # one suite
-claude plugin eval plugins/cl-repo --model opus --allow-tools Bash Edit Write --tag skill-audit --scaffold --no-publish --runs 3 --json skill-audit.json
+claude plugin eval plugins/cl-repo --model opus --allow-tools Bash Edit Write Read --tag skill-audit --scaffold --no-publish --runs 3 --json skill-audit.json
 # every suite
-claude plugin eval plugins/cl-repo --model opus --allow-tools Bash Edit Write --scaffold --no-publish --runs 3 --max-cost-usd 20 --json cl-repo.json
+claude plugin eval plugins/cl-repo --model opus --allow-tools Bash Edit Write Read --scaffold --no-publish --runs 3 --max-cost-usd 20 --json cl-repo.json
 ```
 
-The same command with `--tag skill-debloat`, `skill-improve`, `skill-maintain` or `skill-setup` runs the other suites. Each case still gets only the gated tools its `allowed_tools` lists. Both sides of a comparison, and the baseline below, use the same `--model` and `--judge-model`.
+The same command with `--tag skill-debloat`, `skill-improve`, `skill-maintain` or `skill-setup` runs the other suites. Each case still gets only the gated tools its `allowed_tools` lists. Both sides of a comparison use the same `--model` and `--judge-model`.
 
 ## Rules block
 
@@ -42,17 +42,4 @@ Each run loads your user settings and plugins, so compare runs made with the sam
 
 ## Baseline
 
-- Commit: `51b561c45ee850757c5b7c3db6ca09c4ab9c88d4` (the suites as they merged).
-- Model: `claude-opus-5-5` at the default effort. Judge: `haiku` (default).
-- Runs: `--runs 3`, with the no-plugin arm (`with-without`).
-- Run total: 35/45 runs (78%), 15.94 USD both arms, 56 min (2 in parallel).
-- Pass rate, tokens, wall time and cost count the with-plugin runs only ([definitions](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/evals/README.md#before-and-after-in-a-pull-request)).
-
-| Suite | Pass rate | Tokens | Wall time | Cost |
-|---|---|---|---|---|
-| `skill-audit` | 8/9 (89%) | 1.26M | 10m56s | $2.24 |
-| `skill-debloat` | 9/9 (100%) | 0.89M | 11m08s | $1.58 |
-| `skill-improve` | 5/9 (56%) | 0.54M | 8m55s | $1.24 |
-| `skill-maintain` | 8/9 (89%) | 1.04M | 9m14s | $1.71 |
-| `skill-setup` | 5/9 (56%) | 1.78M | 15m45s | $3.02 |
-| rules block (`run.sh`) | 2/3 runs passed every check (one run changed dead code outside the task) | not reported | 3m31s | not reported |
+No baseline is recorded. One is added after one full run of the suites on the corrected cases.

@@ -3,13 +3,13 @@
 // node precheck.mjs --catch-up <clones...> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs).
 // node precheck.mjs --host-limit <n> --working <m> [--counted-at <UTC time> --reserve <prompt file> --result <result file> --lock <folder>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished role bot run in the folders, of every project bot on the host, and exits 0 when one more start fits within <n> beside <m> working Orca workers, 1 when not, 2 when it cannot count. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock folder, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
-// Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
+// Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
 // Unread: the prompt file of a builder run in round 0 (a build or plan from the spec, before its pull request) in the project bot's prompts folder whose result file holds text; the pick sweep deletes the prompt file once it read the result (bot-project.md, Pick and Start). Each is printed on stderr as "<folder>: <reason>".
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { readQueue, waiting } from './approval.mjs';
+import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
 import { errorLine, escaped, isMain, json, read, repoOf, sh } from './policy.mjs';
 import { unique } from './state.mjs';
 
@@ -52,6 +52,13 @@ export function pickable(policy, issues, pulls, writes = () => false, held = new
     .filter((i) => !pulls.some((p) => p.headRefName.includes(`/${i.number}-`)))
     .filter(trusts(policy, writes))
     .map((i) => i.number);
+}
+
+// Whether issue still holds the text its approval pinned (approval.mjs apply --card): true unless the newest comment "Approved card: sha256 <hex>" of a trusted author names another hash than its title and body give now. Only trusted comments count, so no other commenter holds a card back.
+export function cardHolds(issue, comments, trusted) {
+  const pinned = comments.filter((c) => typeof c.body === 'string' && CARD.test(c.body.trim()) && trusted(c))
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)).at(-1);
+  return !pinned || CARD.exec(pinned.body.trim())[1] === cardHash(issue.title, issue.body);
 }
 
 // gh resolves a bare `gh pr list` and {owner}/{repo} through an upstream remote or a set default; the policy came from origin, so origin's repository is named.
@@ -114,9 +121,13 @@ function picks(dir, run, env, queue) {
   const held = waiting(repo, asked, queue(), writes);
   // An answer that names no single option row holds its issue too: the line says why it is not picked.
   const said = [...held].sort((a, b) => a - b).map((n) => ({ rule: 'question', message: `a question without an answer that releases it holds ${repo}#${n}` }));
-  const numbers = pickable(policy, issues, pulls, writes, held);
+  // A card edited after its approval waits for a new OK, which posts a new hash; an issue the REST API counts no comments on pins nothing.
+  const trusted = trusts(policy, writes);
+  const holds = (n) => { const i = issues.find((found) => found.number === n); return i.comments === 0 || cardHolds(i, JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${n}/comments?per_page=100`])).flat(), trusted); };
+  const [numbers, changed] = pickable(policy, issues, pulls, writes, held).reduce(([kept, out], n) => (holds(n) ? [[...kept, n], out] : [kept, [...out, n]]), [[], []]);
+  const edited = changed.map((n) => ({ rule: 'card', message: `the card ${repo}#${n} changed after its approval: its title and body no longer give the hash of its Approved card comment, so it waits for a new OK` }));
   const created = Object.fromEntries(issues.filter((i) => numbers.includes(i.number)).map((i) => [i.number, i.created_at]));
-  return { tracker: repo, numbers, priority: priorities(repo, numbers, (cmd, args) => run(dir, cmd, args)), created, warnings: [...warnings, ...said] };
+  return { tracker: repo, numbers, priority: priorities(repo, numbers, (cmd, args) => run(dir, cmd, args)), created, warnings: [...warnings, ...said, ...edited] };
 }
 
 // queue() lists the local questions as approval.mjs queue does.

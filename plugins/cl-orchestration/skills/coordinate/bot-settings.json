@@ -26,6 +26,24 @@
       ]
     }
   },
+  "planner": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
+    "env": { "CEDARLOOM_ROLE": "planner-bot" },
+    "model": "<model>",
+    "effortLevel": "<effort>",
+    "permissions": {
+      "ask": ["Bash(node *approval.mjs apply *)"],
+      "deny": [
+        "Bash(git push *)", "Bash(gh label *)",
+        "Bash(gh pr create *)", "Bash(gh pr edit *)", "Bash(gh pr comment *)", "Bash(gh pr review *)", "Bash(gh pr merge *)", "Bash(gh pr close *)",
+        "Bash(gh pr reopen *)", "Bash(gh pr ready *)", "Bash(gh pr revert *)", "Bash(gh pr update-branch *)", "Bash(gh pr lock *)", "Bash(gh pr unlock *)",
+        "Bash(gh api * -X*)", "Bash(gh api *--method*)", "Bash(gh api * -f*)", "Bash(gh api * -F*)", "Bash(gh api *--field*)", "Bash(gh api *--raw-field*)", "Bash(gh api *--input*)",
+        "Bash(gh issue create *cl:ready-for-agent*)", "Bash(gh issue create *cl:in-progress*)", "Bash(gh issue create *cl:plan*)",
+        "Bash(gh issue edit *cl:ready-for-agent*)", "Bash(gh issue edit *cl:in-progress*)", "Bash(gh issue edit *cl:plan*)",
+        "mcp__*", "Edit(/<home>/*.md)", "Edit(/<home>/.mcp.json)", "Edit(/<home>/.claude/**)"
+      ]
+    }
+  },
   "project": {
     "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "project-bot" },

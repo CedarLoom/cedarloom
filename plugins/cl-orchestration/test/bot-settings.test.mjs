@@ -58,3 +58,31 @@ test('bot settings: a path with a pattern character, a role bot without other ho
   }
   assert.equal(existsSync(join(dir, 'b')) || existsSync(join(dir, 'p')) || existsSync(join(dir, 'b*')), false);
 });
+
+test('bot settings: the planner bot takes its home alone with the model and effort its settings set, and its settings ask before approval.mjs apply and deny a start label edit', () => {
+  const dir = folder(), home = join(dir, 'planner');
+  for (const args of [['--other', join(dir, 'p'), '--lock', join(dir, 'l'), '--model', 'opus', '--effort', 'high'], [], ['--model', 'opus'], ['--model', 'opus', '--effort', '']]) assert.equal(run(['planner', home, ...args]).status, 1, args.join(' '));
+  assert.equal(run(['project', join(dir, 'p'), '--model', 'opus', '--effort', 'high']).status, 1);
+  assert.equal(run(['planner', home, '--model', 'opus', '--effort', 'high']).status, 0);
+  const { permissions, model, effortLevel } = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.deepEqual([model, effortLevel], ['opus', 'high']);
+  assert.deepEqual(permissions.ask, ['Bash(node *approval.mjs apply *)']);
+  assert.ok(permissions.deny.includes('Bash(gh issue edit *cl:ready-for-agent*)'));
+  assert.ok(permissions.deny.includes(`Edit(/${home}/*.md)`));
+});
+
+test('bot settings: the planner bot keeps cl-workflow and cl-orchestration on and its whole deny list with --keep and --off', () => {
+  const dir = folder(), home = join(dir, 'planner'), session = ['--model', 'opus', '--effort', 'high'];
+  assert.equal(run(['planner', home, ...session, '--off', 'cl-workflow@cedarloom']).status, 1);
+  assert.equal(run(['planner', home, ...session, '--off', 'zeta@market', '--keep', 'kept@market']).status, 0);
+  const settings = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cl-orchestration@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
+  assert.deepEqual([settings.model, settings.effortLevel, settings.env.CEDARLOOM_ROLE], ['opus', 'high', 'planner-bot']);
+  assert.deepEqual(settings.permissions.deny, [
+    'Bash(git push *)', 'Bash(gh label *)', 'Bash(gh pr create *)', 'Bash(gh pr edit *)', 'Bash(gh pr comment *)', 'Bash(gh pr review *)', 'Bash(gh pr merge *)', 'Bash(gh pr close *)', 'Bash(gh pr reopen *)', 'Bash(gh pr ready *)', 'Bash(gh pr revert *)', 'Bash(gh pr update-branch *)', 'Bash(gh pr lock *)', 'Bash(gh pr unlock *)',
+    'Bash(gh api * -X*)', 'Bash(gh api *--method*)', 'Bash(gh api * -f*)', 'Bash(gh api * -F*)', 'Bash(gh api *--field*)', 'Bash(gh api *--raw-field*)', 'Bash(gh api *--input*)',
+    'Bash(gh issue create *cl:ready-for-agent*)', 'Bash(gh issue create *cl:in-progress*)', 'Bash(gh issue create *cl:plan*)', 'Bash(gh issue edit *cl:ready-for-agent*)', 'Bash(gh issue edit *cl:in-progress*)', 'Bash(gh issue edit *cl:plan*)',
+    'mcp__*', `Edit(/${home}/*.md)`, `Edit(/${home}/.mcp.json)`, `Edit(/${home}/.claude/**)`,
+  ]);
+  assert.equal(run(['--check', 'planner', home, ...session, '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
+});

@@ -72,7 +72,7 @@ Where the cl-orchestration plugin is installed, follow [policy.md](policy.md): t
 
 ## 6. Bots (ask)
 
-The bots that work this repository's labeled issues (a project bot per project, which also builds, and the reviewer, maintainer and planner bots every repository shares) come with the cl-orchestration plugin. Where it is installed, ask whether to set them up, recommending yes where `cedarloom.json` exists or is proposed. Yes: take the Setup steps of `<coordinate skill folder>/setup-bots.md` in Read only, Plan and Apply. Its plan items include the committed `docs/agents/bots.md`. Setup creates no bot: the user creates each one. Otherwise skip the step, naming why.
+The bots that work this repository's labeled issues (a project bot per project, which also builds, and the planner, reviewer and maintainer bots every repository shares) come with the cl-orchestration plugin. Where it is installed, ask whether to set them up, recommending yes where `cedarloom.json` exists or is proposed. Yes: take the Setup steps of `<coordinate skill folder>/setup-bots.md` in Read only, Plan and Apply. Its plan items include the committed `docs/agents/bots.md`. Setup creates no bot: the user creates each one. Otherwise skip the step, naming why.
 
 ## 7. Other configuration (ask)
 
