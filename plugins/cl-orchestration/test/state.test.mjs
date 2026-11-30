@@ -112,25 +112,30 @@ test('state: count refuses to add what is no count, and writes nothing', () => {
 
 test('state: a Hold decides no maintain finding, so each stays open; another answer decides each, keeping a filed issue number', () => {
   const dir = folder();
-  const path = join(dir, 'maintain.json');
-  assert.deepEqual(decide(dir, ['M1', 'M2'], null), []);
+  const path = join(dir, 'maintain-o+r.json');
+  assert.deepEqual(decide(dir, 'o/r', ['M1', 'M2'], null), []);
   assert.equal(readState(path), null);
   writeState(path, { M0: { approved: true, issue: 41 }, version: 3 });
-  assert.deepEqual(decide(dir, ['M0', 'M1', 'M2'], ['M0', 'M2']), ['M0', 'M1', 'M2']);
+  assert.deepEqual(decide(dir, 'o/r', ['M0', 'M1', 'M2'], ['M0', 'M2']), ['M0', 'M1', 'M2']);
   assert.deepEqual(readState(path), { M0: { approved: true, issue: 41 }, M1: { approved: false }, M2: { approved: true }, version: 4 });
+  // Another repository of the project keeps its own decisions, though its finding ids repeat.
+  assert.deepEqual(decide(dir, 'o/other', ['M0'], []), ['M0']);
+  assert.deepEqual(readState(join(dir, 'maintain-o+other.json')), { M0: { approved: false }, version: 1 });
+  assert.deepEqual(readState(path).M0, { approved: true, issue: 41 });
+  assert.throws(() => decide(dir, 'o', ['M0'], []), /decide: no owner\/repo/);
 });
 
-test('state: a decide refuses a maintain.json it cannot read as an object, and waits for a live writer, so no decision or issue number is lost', () => {
-  const dir = folder(), path = join(dir, 'maintain.json');
+test('state: a decide refuses a maintain file it cannot read as an object, and waits for a live writer, so no decision or issue number is lost', () => {
+  const dir = folder(), path = join(dir, 'maintain-o+r.json');
   for (const body of ['{ "M0": { "approved": true, "issue": 41 }, "M1": ', '[]']) {
     writeFileSync(path, body);
-    assert.throws(() => decide(dir, ['M2'], ['M2']), /maintain\.json is unreadable: nothing decided/, body);
+    assert.throws(() => decide(dir, 'o/r', ['M2'], ['M2']), /maintain-o\+r\.json is unreadable: nothing decided/, body);
     assert.equal(readFileSync(path, 'utf8'), body);
   }
   writeState(path, { M0: { approved: true, issue: 41 }, version: 3 });
   mkdirSync(`${path}.lock`);
   writeFileSync(join(`${path}.lock`, 'token'), JSON.stringify({ pid: process.pid, start: processStart(process.pid) ?? null }));
-  assert.throws(() => decide(dir, ['M2'], ['M2'], { sleep: () => {} }), /maintain\.json is locked by another write/);
+  assert.throws(() => decide(dir, 'o/r', ['M2'], ['M2'], { sleep: () => {} }), /maintain-o\+r\.json is locked by another write/);
   assert.deepEqual(readState(path), { M0: { approved: true, issue: 41 }, version: 3 });
 });
 
@@ -269,12 +274,12 @@ test('state: the command line answers a missing state file with exit 1, adds an 
   assert.deepEqual(readState(answered), ['#4 2026-11-20T10:00:00Z']);
   for (const entry of ['#5 2026-11-20T10:00:00Z\n#6 2026-11-20T10:00:00Z', '#5\r', ' ']) assert.throws(() => main(['write', answered, '--add', entry], NOW), /append: the entry is no single line/, JSON.stringify(entry));
   assert.deepEqual(readState(answered), ['#4 2026-11-20T10:00:00Z']);
-  for (const ids of ['M1,../M2', 'M1,M 2']) assert.throws(() => main(['decide', dir, '--ids', ids, '--hold'], NOW), /usage/, ids);
-  assert.throws(() => main(['decide', dir, '--ids', 'M1', '--approved', 'M2'], NOW), /usage/);
-  assert.throws(() => main(['decide', dir, '--ids', 'M1', '--approved', 'M1', '--hold'], NOW), /usage/);
-  assert.throws(() => main(['decide', dir, '--ids', 'M1'], NOW), /usage/);
-  for (const ids of ['__proto__', 'M1,version']) assert.throws(() => main(['decide', dir, '--ids', ids, '--hold'], NOW), /usage/, ids);
-  assert.deepEqual(main(['decide', dir, '--ids', 'M1,M2', '--approved', 'M2'], NOW), { out: { decided: ['M1', 'M2'] }, code: 0 });
+  for (const ids of ['M1,../M2', 'M1,M 2']) assert.throws(() => main(['decide', dir, 'o/r', '--ids', ids, '--hold'], NOW), /usage/, ids);
+  assert.throws(() => main(['decide', dir, 'o/r', '--ids', 'M1', '--approved', 'M2'], NOW), /usage/);
+  assert.throws(() => main(['decide', dir, 'o/r', '--ids', 'M1', '--approved', 'M1', '--hold'], NOW), /usage/);
+  assert.throws(() => main(['decide', dir, 'o/r', '--ids', 'M1'], NOW), /usage/);
+  for (const ids of ['__proto__', 'M1,version']) assert.throws(() => main(['decide', dir, 'o/r', '--ids', ids, '--hold'], NOW), /usage/, ids);
+  assert.deepEqual(main(['decide', dir, 'o/r', '--ids', 'M1,M2', '--approved', 'M2'], NOW), { out: { decided: ['M1', 'M2'] }, code: 0 });
   // pr-<key>.json holds an object: a list there would make the next read ask for a rebuild, which holds merges.
   assert.throws(() => main(['write', join(dir, 'pr-o+r+8.json'), '--add', '#4 2026-11-20T10:00:00Z'], NOW), /pr-o\+r\+8\.json holds an object: --add writes a list/);
   assert.deepEqual(main(['read', join(dir, 'pr-o+r+8.json')], NOW), { out: { rebuild: 'missing' }, code: 1 });

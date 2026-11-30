@@ -163,11 +163,14 @@ function premerge(home, pr, subject, body) {
   return r.status === 0 ? null : `the pre-merge command refused the merge (exit ${r.status ?? r.signal})`;
 }
 
+// The file's name carries the repository and number its state names, so a state copied or rewritten under another name merges nothing.
+const named = (file, s) => Number.isInteger(s?.pr) && typeof s.repo === 'string' && REPO.test(s.repo) && basename(file) === prFile(s.repo, s.pr);
+
 function locked({ stateFile, method, runId, run, now, sleep }) {
   const state = dirname(stateFile), home = dirname(state);
   const s = readState(stateFile);
   const n = s?.pr, repo = s?.repo;
-  if (!s || !REPO.test(repo ?? '')) return stop(`${basename(stateFile)} is no readable pull request state`);
+  if (!named(stateFile, s)) return stop(`${basename(stateFile)} is no readable pull request state`);
   // The state is the bot's to write; the list is not, so no state merges in a repository outside the project.
   let listed;
   try { listed = JSON.parse(readFileSync(join(home, 'repositories.json'), 'utf8')); } catch (e) { return stop(`repositories.json is unreadable: ${firstLine(e.code ?? e.message)}`); }
@@ -285,8 +288,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
 export function merge(stateFile, { method = 'squash', runId }, { run = sh, now = () => new Date(), sleep = pause } = {}) {
   const file = resolve(stateFile), state = dirname(file);
   const s = readState(file);
-  // The file's name carries the repository and number its state names, so a state copied under another name merges nothing.
-  if (!Number.isInteger(s?.pr) || !REPO.test(s?.repo ?? '') || basename(file) !== prFile(s.repo, s.pr)) return stop(`${basename(file)} is no readable pull request state`);
+  if (!named(file, s)) return stop(`${basename(file)} is no readable pull request state`);
   const holding = { pr: s.pr, head: s.handled?.head ?? null };
   let holder = takeLock(state, holding, now());
   if (!holder) {

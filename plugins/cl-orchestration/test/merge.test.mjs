@@ -499,4 +499,7 @@ test('merge: one state folder serves several repositories, each pull request mer
   writeFileSync(renamed.file, readFileSync(otherFile, 'utf8'));
   assert.deepEqual(renamed.call(), { outcome: 'stop', reason: 'pr-owner+project+1.json is no readable pull request state' });
   assert.deepEqual(renamed.calls(), []);
+  // A repository that is no string stops too, rather than throw.
+  const listed = bot({ fields: { repo: [REPO] } });
+  assert.deepEqual(listed.call(), { outcome: 'stop', reason: 'pr-owner+project+1.json is no readable pull request state' });
 });

@@ -4,7 +4,7 @@
 // pr-<key>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next).
 // Each entry of dispatches and runs: { startedAt, head, role, resultFile, result }, head the head it started for, role builder or reviewer for a role bot run in runs, worker, reviewer or fixer for an Orca worker in dispatches, resultFile naming its result file (a fresh worker's in its worktree), result set once the bot read the result.
 // tip-<key>.json: { sha, firstSeen, passed }, the repository's default branch's tip, when the bot first saw it, and the last tip whose watch passed. red-main-<key>.json: { sha, report, pr }, the red tip, its report and the pull request the answered report named.
-// answered.json: ["<file> <at>" or "<ref> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of the issue <ref> (approval.mjs answer). pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. claim-<key>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain.json: decide() below.
+// answered.json: ["<file> <at>" or "<ref> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of the issue <ref> (approval.mjs answer). pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. claim-<key>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain-<key>.json: a repository's maintain decisions, decide() below.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,6 +32,7 @@ export const prFile = (repo, n) => `pr-${keyOf(repo, n)}.json`;
 export const tipFile = (repo) => `tip-${keyOf(repo)}.json`;
 export const redMainFile = (repo) => `red-main-${keyOf(repo)}.json`;
 export const claimFolder = (repo, n, head) => `claim-${keyOf(repo, n)}-${head}`;
+export const maintainFile = (repo) => `maintain-${keyOf(repo)}.json`;
 export const isPrFile = (name) => /^pr-[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+[1-9]\d*\.json$/.test(name);
 
 const text = (path) => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
@@ -194,11 +195,12 @@ export function rebuild(state, ref, fields, now, options) {
   return { held };
 }
 
-// The owner's answer to a maintain question in maintain.json, { <id>: { approved, issue }, version } by the maintain bot's finding id: each id of ids is decided, approved when approved lists it, through change, so an issue number another run writes meanwhile is never lost.
+// The owner's answer to a maintain question of repo in its maintain-<key>.json, { <id>: { approved, issue }, version } by the maintain bot's finding id: each id of ids is decided, approved when approved lists it, through change, so an issue number another run writes meanwhile is never lost.
 // approved null is a Hold, which decides none: its findings stay open and come back in a later maintain result. An unreadable file throws and stays, so no earlier decision or issue number is dropped. Gives the ids decided.
-export function decide(state, ids, approved, options) {
+export function decide(state, repo, ids, approved, options) {
+  if (typeof repo !== 'string' || !REF.test(`${repo}#1`)) throw new Error('decide: no owner/repo');
   if (approved === null) return [];
-  const path = join(state, 'maintain.json');
+  const path = join(state, maintainFile(repo));
   change(path, (current, unreadable) => {
     if (unreadable) throw new Error(`${basename(path)} is unreadable: nothing decided`);
     const known = { ...current };
@@ -281,9 +283,9 @@ export function unlock(state, now = new Date()) {
   return { removed: removeLock(state, lock.raw), holder: lock.holder };
 }
 
-const USAGE = 'usage: node state.mjs count <state> [--pr <owner/repo#n>] [--catch-up] | count <state> --worker | read <file> | write <file> <fields file> | write <file> --add <entry> | decide <state> --ids <id,...> (--approved <id,...> | --hold) | rebuild <state> <owner/repo#n> <fields file> | unlock <state>';
+const USAGE = 'usage: node state.mjs count <state> [--pr <owner/repo#n>] [--catch-up] | count <state> --worker | read <file> | write <file> <fields file> | write <file> --add <entry> | decide <state> <owner/repo> --ids <id,...> (--approved <id,...> | --hold) | rebuild <state> <owner/repo#n> <fields file> | unlock <state>';
 const list = (value) => (value ? value.split(',') : []);
-// __proto__ would set no key of maintain.json, and version is its write count.
+// __proto__ would set no key of a maintain file, and version is its write count.
 const ID = /^(?!(?:__proto__|version)$)[\w.-]+$/;
 const fieldsOf = (file) => {
   const fields = load(file);
@@ -324,10 +326,10 @@ export function main(argv, now = new Date()) {
     return { out: result, code: result.written ? 0 : 1 };
   }
   if (command === 'decide') {
-    shape(1, 'ids', 'approved', 'hold');
+    shape(2, 'ids', 'approved', 'hold');
     const ids = list(values.ids), approved = values.hold ? null : list(values.approved);
     if (!ids.length || !ids.every((id) => ID.test(id)) || Boolean(values.hold) === (values.approved !== undefined) || (approved && !approved.every((id) => ids.includes(id)))) throw new Error(USAGE);
-    return { out: { decided: decide(target, ids, approved) }, code: 0 };
+    return { out: { decided: decide(target, second, ids, approved) }, code: 0 };
   }
   if (command === 'rebuild') {
     shape(3);
