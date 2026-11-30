@@ -556,7 +556,7 @@ test('approval: file creates the checked approval as an issue with cl:needs-huma
   const { dir, gh, run } = workspace();
   writeFileSync(join(dir, '.cedarloom/runs/r1/filled.md'), FILLED);
   writeFileSync(join(dir, '.cedarloom/runs/r1/no-cost.md'), NO_COST);
-  const create = ['issue', 'create', '-R', 'acme/app', '--title', 'Merge acme/app#31', '--body-file', join(dir, '.cedarloom/runs/r1/filled.md'), '--label', 'cl:needs-human'];
+  const create = ['issue', 'create', '-R', 'acme/app', '--title', 'Merge acme/app#31', '--body', `${FILLED.trimEnd()}\n\n<!-- cedarloom: agent -->`, '--label', 'cl:needs-human'];
   gh.answer([[['repo', 'view', 'acme/app', '--json', 'visibility,hasIssuesEnabled'], '{"visibility":"PRIVATE","hasIssuesEnabled":true}'], [create, 'https://github.com/acme/app/issues/40\n']]);
   const filed = run('file', '.cedarloom/runs/r1/filled.md', 'acme/app', '--title', 'Merge acme/app#31');
   assert.equal(filed.status, 0, filed.stderr);
@@ -587,7 +587,7 @@ test('approval: head posts one Head comment with the note and asks the owner aga
     [['pr', 'view', '31', '-R', 'acme/app', '--json', 'headRefOid'], JSON.stringify({ headRefOid: head })],
     [['api', 'repos/acme/app/collaborators/other/permission'], '{"permission":"read"}'],
     [['issue', 'edit', '40', '-R', 'acme/app', '--add-label', 'cl:needs-human'], ''],
-    [['issue', 'edit', '40', '-R', 'acme/app', '--body-file', join(dir, '.cedarloom/runs/r1/body.md')], ''],
+    [['issue', 'edit', '40', '-R', 'acme/app', '--body', `${filedBody(HEAD_A).trimEnd()}\n\n<!-- cedarloom: agent -->`], ''],
     [['issue', 'comment', '40', '-R', 'acme/app', '--body-file', comment], ''],
   ];
   const head = (...args) => { const r = run('head', 'acme/app', '40', '31', ...args); return [r.status, JSON.parse(r.stdout || 'null')]; };
@@ -606,7 +606,7 @@ test('approval: head posts one Head comment with the note and asks the owner aga
   for (const expected of [[], ['--head', HEAD_A]]) assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', ...expected).status, 2, expected.join(' '));
   assert.deepEqual(writes(), []);
   assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_B, '--body', '.cedarloom/runs/r1/body.md'), [1, { head: HEAD_B, named: HEAD_A, posted: true }]);
-  assert.deepEqual(gh.calls().map((c) => c.args.slice(0, 2).concat(c.args.at(-2)).join(' ')).filter((c) => /^issue (edit|comment)/.test(c)), ['issue edit --add-label', 'issue edit --body-file', 'issue comment --body-file']);
+  assert.deepEqual(gh.calls().map((c) => c.args.slice(0, 2).concat(c.args.at(-2)).join(' ')).filter((c) => /^issue (edit|comment)/.test(c)), ['issue edit --add-label', 'issue edit --body', 'issue comment --body-file']);
   assert.equal(readFileSync(comment, 'utf8'), `Head: ${HEAD_B}\n\nThe fix for the review finding changes no row.\n\n<!-- cedarloom: agent -->`);
   // The posted comment names the head; one by a member with only the Read role names none.
   const posted = { author: { login: 'coordinator' }, authorAssociation: 'COLLABORATOR', body: `Head: ${HEAD_B}\n\nThe fix.`, createdAt: '2026-11-20T10:00:00Z' };

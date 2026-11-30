@@ -14,7 +14,7 @@
 
 All bots and workers may act under one GitHub login, so each line holds by these steps, not by a permission: the daily reconciliation finds a breach after the fact.
 
-Every comment a bot or build chat posts, on an issue, a pull request or a review thread, ends with an empty line and the line `<!-- cedarloom: agent -->`. Under the owner's login, only that line tells it from the owner's words: `thread.mjs` heads such a comment `Agent text`. `approval.mjs head` and `backlog.mjs close` add it themselves; the `Approved card` comment of `approval.mjs apply --card` records the owner's OK and carries none.
+Every comment a bot, build chat or worker posts, on an issue, a pull request or a review thread, and every issue body a bot writes (a follow-up, a security fix, an approval), ends with an empty line and the line `<!-- cedarloom: agent -->`. Under the owner's login, only that line tells it from the owner's words: `thread.mjs` heads such a comment or body `Agent text`. `approval.mjs file` and `head` and `backlog.mjs close` add it themselves, and the worker spec (`spec.mjs` with `rules/worker.md`) tells each worker to. Two texts record the owner's OK and carry none: the `Approved card` comment of `approval.mjs apply --card`, and the goal card body it pins.
 
 | Action | Who | Never |
 |---|---|---|
