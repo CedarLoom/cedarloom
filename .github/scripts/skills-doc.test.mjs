@@ -25,9 +25,11 @@ test('the when column comes from the field, else from the description after its 
   assert.equal(agentOnly.start, 'the agent');
   const user = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cl-repo');
   assert.equal(user.when, 'On request.');
-  assert.equal(user.start, 'you: `/cl-repo:u` (Codex `$cl-repo:u`)');
+  assert.equal(user.start, 'you: `/cl-repo:u` or `/u` (Codex `$cl-repo:u`)');
   const claudeOnly = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"', '  codex: "false"']), 'cl-orchestration');
-  assert.equal(claudeOnly.start, 'you: `/cl-orchestration:u`');
+  assert.equal(claudeOnly.start, 'you: `/cl-orchestration:u` or `/u`');
+  const builtIn = skillEntry(skill(['name: plan', 'description: "Does p."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cl-workflow');
+  assert.equal(builtIn.start, 'you: `/cl-workflow:plan` (Codex `$cl-workflow:plan`)');
 });
 test('the first sentence ends where the earlier /^(.*?\.)(?:\s+(.*))?$/ ended it', () => {
   const FIRST = /^(.*?\.)(?:\s+(.*))?$/;
