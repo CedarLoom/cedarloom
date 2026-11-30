@@ -20,11 +20,12 @@ test('handoff: a fix continues the chat of the last run while it is warm, read f
   assert.deepEqual(handoffArgs({ bot: 'cl-acme', chat: 'c0ffee-1', subject: 'acme/app#12 builder 1', prompt: '/b/p.md', soul: '/s/SOUL.md' }).slice(6, 8), ['--chat', 'c0ffee-1']);
 });
 
-test('handoff: another model or account, an idle hour, 100k tokens of context, a compaction, a closed or unlisted chat or a missing fact starts a new chat', () => {
+test('handoff: another or an unknown model or account, an idle hour, 100k tokens of context, a compaction, a closed or unlisted chat or a missing fact starts a new chat', () => {
   const facts = runFacts(RESULT);
   const cold = [
     [{ ...facts, model: 'claude-sonnet-5' }, CHATS],
     [{ ...facts, account: 'other@example.com' }, CHATS],
+    [{ ...facts, account: 'unknown' }, CHATS, { ...WANT, account: 'unknown' }],
     [facts, [{ ...CHATS[0], lastActivityAt: Date.parse('2026-11-30T11:00:00Z') }]],
     [{ ...facts, context: 100000 }, CHATS],
     [{ ...facts, compacted: 'yes' }, CHATS],
@@ -34,7 +35,7 @@ test('handoff: another model or account, an idle hour, 100k tokens of context, a
     [runFacts('DONE\nChat: c0ffee-1\nModel: claude-opus-5-5\nAccount: bots@example.com\nContext: 61000\n'), CHATS],
     [runFacts(''), CHATS],
   ];
-  for (const [f, chats] of cold) assert.equal(warmChat(f, chats, WANT, NOW), 'new', JSON.stringify({ f, chats }));
+  for (const [f, chats, want = WANT] of cold) assert.equal(warmChat(f, chats, want, NOW), 'new', JSON.stringify({ f, chats, want }));
   // Idle just under an hour is still warm.
   assert.equal(warmChat(facts, [{ ...CHATS[0], lastActivityAt: Date.parse('2026-11-30T11:00:01Z') }], WANT, NOW), 'c0ffee-1');
 });
