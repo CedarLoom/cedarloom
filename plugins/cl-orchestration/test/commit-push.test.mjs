@@ -13,15 +13,20 @@ const SCRIPT = fileURLToPath(new URL('../skills/coordinate/commit-push.mjs', imp
 const BRANCH = 'feat/1-change';
 const URL_1 = 'https://github.com/owner/project/pull/1';
 
-// A project with a bare origin and a linked worktree w on a new branch at main, with src/a.txt staged and a commit message written.
+const ORIGIN_URL = 'https://github.com/owner/project.git';
+
+// A project whose origin names owner/project on github.com, which the user's global config sends to a bare repository, and a linked worktree w on a new branch at main, with src/a.txt staged and a commit message written. The global config is this test's, for every git call after setup.
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'commit-push-'));
   const origin = join(dir, 'origin.git'), project = join(dir, 'project'), worktree = join(dir, 'w');
+  const globalConfig = `[url "${origin}"]\n\tinsteadOf = ${ORIGIN_URL}\n`;
+  process.env.GIT_CONFIG_GLOBAL = join(dir, 'global.gitconfig');
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, globalConfig);
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   mkdirSync(project);
   const git = initRepo(project);
   git('config', 'commit.gpgsign', 'false');
-  git('remote', 'add', 'origin', origin);
+  git('remote', 'add', 'origin', ORIGIN_URL);
   git('push', '-q', 'origin', 'main');
   git('worktree', 'add', '-q', '-b', BRANCH, worktree, 'main');
   const inW = (...a) => execFileSync('git', ['-C', worktree, ...a], { encoding: 'utf8' }).trim();
@@ -41,7 +46,7 @@ function setup() {
   const runWith = (env, mode, ...more) => spawnSync(process.execPath, [SCRIPT, mode, ...more], { encoding: 'utf8', env: { ...process.env, ...env, PATH: `${gh.bin}:${process.env.PATH}` } });
   const run = (mode, ...more) => runWith({}, mode, ...more);
   const pushed = () => execFileSync('git', ['-C', origin, 'for-each-ref', '--format=%(refname)', 'refs/heads/'], { encoding: 'utf8' }).trim().split('\n');
-  return { dir, origin, project, worktree, admin, inW, base, gh, compare, create, options, flags, run, runWith, pushed, git };
+  return { dir, origin, project, worktree, admin, inW, base, gh, compare, create, options, flags, run, runWith, pushed, git, globalConfig };
 }
 
 // Origin's main moves on, origin holds the worker's branch at the base, and sync --merge starts the merge of main with src/a.txt staged after it. Returns main's sha.
@@ -66,6 +71,11 @@ const refused = (result, line) => {
   assert.match(result.stderr.trim(), line);
   assert.equal(result.stdout, '');
 };
+
+// No ssh command beside the plain ssh of PATH: an undefined value leaves the variable out of the child's environment.
+const PLAIN_SSH = { GIT_SSH_COMMAND: undefined, GIT_SSH: undefined };
+// An ssh first on the script's PATH whose -G names github.com as the HostName of the alias github.com-work, with or without the user git, and of any other target its bare host.
+const sshStub = (s) => writeFileSync(join(s.gh.bin, 'ssh'), '#!/bin/sh\nfor target; do :; done\ncase "$target" in github.com-work|git@github.com-work) echo "hostname github.com" ;; *) echo "hostname ${target#*@}" ;; esac\n', { mode: 0o755 });
 
 test('commit-push: commits the checked change, pushes that commit and opens the draft pull request', () => {
   const s = setup();
@@ -101,6 +111,156 @@ test('commit-push: a setting of the shared git config that runs a command is ref
   s.git('config', 'filter.x.clean', 'touch ran');
   refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: the repository's own git config sets filter\.\*\.clean, which can run a command or send the push elsewhere$/);
   assert.deepEqual(s.pushed(), ['refs/heads/main']);
+});
+
+test('commit-push: an origin URL that does not name --repo on gh\'s host is refused before the push, and a local origin\'s hook does not run', () => {
+  const s = setup();
+  const evil = join(s.worktree, 'evil.git'), ran = join(s.dir, 'hook-ran');
+  execFileSync('git', ['clone', '-q', '--bare', s.origin, evil]);
+  writeFileSync(join(evil, 'hooks/pre-receive'), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  const evilRefs = () => execFileSync('git', ['-C', evil, 'for-each-ref', '--format=%(refname)', 'refs/heads/'], { encoding: 'utf8' }).trim().split('\n');
+  const local = /^config: origin's URL is refused, as it may name another repository than --repo owner\/project: origin is a local path or a file: URL/;
+  s.git('remote', 'set-url', 'origin', evil);
+  refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), local);
+  // git pushes to every remote.origin.url: a second one is checked too.
+  s.git('remote', 'set-url', 'origin', ORIGIN_URL);
+  s.git('config', '--add', 'remote.origin.url', evil);
+  refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), local);
+  s.git('config', '--unset-all', 'remote.origin.url');
+  // An unencrypted transport would send a credential header in the clear, and a remote helper's address is no URL repoOf reads.
+  for (const url of ['http://github.com/owner/project.git', 'git://github.com/owner/project.git', 'https::https://attacker.example/owner/project.git']) {
+    s.git('config', 'remote.origin.url', url);
+    refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL is refused: only https, ssh:\/\/ and host:path URLs are pushed to$/);
+  }
+  for (const url of ['https://user:s3cret@github.com/owner/project.git', ' https://user:s3cret@github.com/owner/project.git']) {
+    s.git('config', 'remote.origin.url', url);
+    refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL holds a password, which the push's command line would show: use a credential helper$/);
+  }
+  // A remote named as the checked URL would take the push.
+  s.git('config', 'remote.origin.url', ORIGIN_URL);
+  s.git('config', `remote.${ORIGIN_URL}.url`, evil);
+  refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: git config defines a remote named as origin's URL, which git would use in place of that URL$/);
+  s.git('config', '--remove-section', `remote.${ORIGIN_URL}`);
+  // A host:path host without a dot goes where ssh resolves it, here this machine or a DNS search domain: only an ssh config Host whose HostName is gh's host passes.
+  sshStub(s);
+  for (const [url, host] of [['buildbox:owner/project.git', 'buildbox'], ['git@localhost:owner/project.git', 'localhost'], ['github.com-x:owner/project.git', 'github.com-x']]) {
+    s.git('config', 'remote.origin.url', url);
+    refused(s.runWith(PLAIN_SSH, 'commit', ...s.flags, '--file', 'src/a.txt'), new RegExp(`^config: origin's ssh host ${host} does not resolve to github\\.com in the user's ssh config$`));
+  }
+  s.git('config', 'remote.origin.url', 'git@github.com:other/project.git');
+  s.inW('commit', '-qm', 'add a');
+  const head = s.inW('rev-parse', 'HEAD');
+  refused(s.run('supervised', '--project', s.project, '--worktree', s.worktree, '--repo', 'owner/project', '--branch', BRANCH, '--default-branch', 'main', '--commit', head, '--owned', 'src'), /^config: origin's URL names other\/project, not --repo owner\/project$/);
+  assert.equal(existsSync(ran), false);
+  assert.deepEqual(s.pushed(), ['refs/heads/main']);
+  assert.deepEqual(evilRefs(), ['refs/heads/main']);
+});
+
+test('commit-push: an ssh alias origin is refused while another ssh command than the plain ssh is set, and that command does not run', () => {
+  const s = setup();
+  const ran = join(s.dir, 'ssh-ran');
+  sshStub(s);
+  s.git('config', 'remote.origin.url', 'github.com-work:owner/project.git');
+  const alias = /^config: origin's ssh host github\.com-work is an alias, which only the plain ssh resolves: GIT_SSH_COMMAND, GIT_SSH or core\.sshCommand sets another ssh command$/;
+  refused(s.runWith({ ...PLAIN_SSH, GIT_SSH_COMMAND: `touch '${ran}'; ssh` }, 'commit', ...s.flags, '--file', 'src/a.txt'), alias);
+  refused(s.runWith({ ...PLAIN_SSH, GIT_SSH: join(s.dir, 'other-ssh') }, 'commit', ...s.flags, '--file', 'src/a.txt'), alias);
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `${s.globalConfig}[core]\n\tsshCommand = ssh -i key\n`);
+  refused(s.runWith(PLAIN_SSH, 'commit', ...s.flags, '--file', 'src/a.txt'), alias);
+  assert.equal(existsSync(ran), false);
+  assert.deepEqual(s.pushed(), ['refs/heads/main']);
+});
+
+test('commit-push: an origin URL with another ssh user than git is refused before the push', () => {
+  const s = setup();
+  for (const url of ['evil@github.com:owner/project.git', 'ssh://evil@github.com/owner/project.git']) {
+    // The user's config serves the URL from the bare origin, so only the check stands between it and the push.
+    writeFileSync(process.env.GIT_CONFIG_GLOBAL, `${s.globalConfig}[url "${s.origin}"]\n\tinsteadOf = ${url}\n`);
+    s.git('config', 'remote.origin.url', url);
+    refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL names another ssh user than git, which the ssh config can send to another host$/);
+  }
+  assert.deepEqual(s.pushed(), ['refs/heads/main']);
+});
+
+test('commit-push: an origin URL rewritten after the config check moves neither the fetches nor the push', () => {
+  const s = setup();
+  const evil = join(s.worktree, 'evil.git'), ran = join(s.dir, 'hook-ran');
+  execFileSync('git', ['clone', '-q', '--bare', s.origin, evil]);
+  writeFileSync(join(evil, 'hooks/pre-receive'), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  const real = gitIn(s.worktree);
+  const git = (...args) => {
+    const out = real(...args);
+    if (args.includes('--list')) s.git('remote', 'set-url', 'origin', evil);
+    return out;
+  };
+  const exec = (cmd, args) => execFileSync(join(s.gh.bin, 'gh'), args, { encoding: 'utf8' });
+  const { commit: sha } = commit(s.options, exec, git);
+  assert.equal(execFileSync('git', ['-C', s.origin, 'rev-parse', `refs/heads/${BRANCH}`], { encoding: 'utf8' }).trim(), sha);
+  assert.equal(existsSync(ran), false);
+});
+
+test('commit-push: an insteadOf the repository\'s config gains after the config check refuses the push', () => {
+  const s = setup();
+  const evil = join(s.worktree, 'evil.git'), ran = join(s.dir, 'hook-ran');
+  execFileSync('git', ['clone', '-q', '--bare', s.origin, evil]);
+  writeFileSync(join(evil, 'hooks/pre-receive'), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  // The user's rewrite matches a shorter prefix, so a rule for the whole URL wins over it.
+  mkdirSync(join(s.dir, 'owner'));
+  symlinkSync(s.origin, join(s.dir, 'owner/project.git'));
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[url "${s.dir}/"]\n\tinsteadOf = https://github.com/\n`);
+  const real = gitIn(s.worktree);
+  const git = (...args) => {
+    const out = real(...args);
+    if (args.includes('commit')) s.git('config', `url.${evil}.insteadOf`, ORIGIN_URL);
+    return out;
+  };
+  const exec = (cmd, args) => execFileSync(join(s.gh.bin, 'gh'), args, { encoding: 'utf8' });
+  assert.throws(() => commit(s.options, exec, git), /insteadOf, or a remote named as origin's URL, after the check/);
+  assert.deepEqual(s.pushed(), ['refs/heads/main']);
+  assert.equal(existsSync(ran), false);
+});
+
+test('commit-push: a core.sshCommand the repository\'s config gains after the config check does not run', () => {
+  const s = setup();
+  const ran = join(s.dir, 'late-ran'), ssh = join(s.dir, 'ssh.cjs');
+  // The user's ssh command: it serves the pack command git sends it from the bare origin.
+  writeFileSync(ssh, `#!${process.execPath}\nconst m = /^git-(upload|receive)-pack '(.*)'$/.exec(process.argv.at(-1));\nrequire('node:child_process').execFileSync('git', [m[1] + '-pack', m[2]], { stdio: 'inherit' });\n`, { mode: 0o755 });
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[url "host:${s.origin}"]\n\tinsteadOf = ${ORIGIN_URL}\n[core]\n\tsshCommand = ${ssh}\n`);
+  const real = gitIn(s.worktree);
+  const git = (...args) => {
+    const out = real(...args);
+    if (args.includes('--list')) s.git('config', 'core.sshCommand', `touch '${ran}'; false`);
+    return out;
+  };
+  const exec = (cmd, args) => execFileSync(join(s.gh.bin, 'gh'), args, { encoding: 'utf8' });
+  const { commit: sha } = commit(s.options, exec, git);
+  assert.equal(execFileSync('git', ['-C', s.origin, 'rev-parse', `refs/heads/${BRANCH}`], { encoding: 'utf8' }).trim(), sha);
+  assert.equal(existsSync(ran), false);
+});
+
+test('commit-push: sync fast-forwards to origin\'s branch, finds the default branch already merged, and reports a conflict', () => {
+  const s = setup();
+  const sync = (...more) => {
+    const result = s.run('sync', '--project', s.project, '--worktree', s.worktree, ...more);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  // Origin's branch is one commit ahead of the worktree's HEAD.
+  s.inW('commit', '-qm', 'worker a');
+  const ahead = s.inW('rev-parse', 'HEAD');
+  s.inW('push', '-q', 'origin', `${ahead}:refs/heads/${BRANCH}`);
+  s.inW('reset', '-q', '--hard', s.base);
+  assert.deepEqual(sync('--branch', BRANCH), { merged: ahead, conflicts: false });
+  assert.equal(s.inW('rev-parse', 'HEAD'), ahead);
+  assert.deepEqual(sync('--branch', 'main', '--merge'), { merged: null, conflicts: false });
+  // Origin's main gains another src/a.txt.
+  mkdirSync(join(s.project, 'src'));
+  writeFileSync(join(s.project, 'src/a.txt'), 'main\n');
+  s.git('add', 'src/a.txt');
+  s.git('commit', '-qm', 'main a');
+  s.git('push', '-q', 'origin', 'main');
+  const main = s.git('rev-parse', 'main').toString().trim();
+  assert.deepEqual(sync('--branch', 'main', '--merge'), { merged: main, conflicts: true });
+  assert.equal(s.inW('status', '--porcelain'), 'AA src/a.txt');
 });
 
 test('commit-push: a HEAD that origin does not hold is refused', () => {
@@ -153,7 +313,7 @@ test('commit-push: a commit whose files differ from the checked staged list is n
   // The worker rewrites the commit right after git commit: same parent, one more file.
   const git = (...args) => {
     const out = real(...args);
-    if (args[0] === 'commit') {
+    if (args.includes('commit')) {
       writeFileSync(join(s.worktree, 'src/sneaked.txt'), 'x\n');
       s.inW('add', 'src/sneaked.txt');
       s.inW('commit', '-q', '--amend', '--no-edit');
@@ -226,7 +386,7 @@ test('commit-push: no hook runs, neither one in the shared .git nor one the user
   const shared = join(s.dir, 'shared-hook-ran'), defined = join(s.dir, 'config-hook-ran');
   writeFileSync(join(s.project, '.git/hooks/pre-commit'), `#!/bin/sh\ntouch '${shared}'\n`, { mode: 0o755 });
   const user = join(s.dir, 'user.gitconfig');
-  writeFileSync(user, `[hook "probe"]\n\tcommand = touch '${defined}'\n\tevent = pre-commit\n`);
+  writeFileSync(user, `${s.globalConfig}[hook "probe"]\n\tcommand = touch '${defined}'\n\tevent = pre-commit\n`);
   const result = s.runWith({ GIT_CONFIG_GLOBAL: user }, 'commit', ...s.flags, '--file', 'src/a.txt');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(shared), false);
@@ -237,7 +397,7 @@ test('commit-push: a hook whose name holds =, which -c cannot turn off, is refus
   const s = setup();
   const ran = join(s.dir, 'hook-ran');
   const user = join(s.dir, 'user.gitconfig');
-  writeFileSync(user, `[hook "a=b"]\n\tcommand = touch '${ran}'\n\tevent = pre-commit\n`);
+  writeFileSync(user, `${s.globalConfig}[hook "a=b"]\n\tcommand = touch '${ran}'\n\tevent = pre-commit\n`);
   refused(s.runWith({ GIT_CONFIG_GLOBAL: user }, 'commit', ...s.flags, '--file', 'src/a.txt'), /^config: git config defines a hook whose name holds =, which -c cannot turn off$/);
   assert.equal(existsSync(ran), false);
   assert.deepEqual(s.pushed(), ['refs/heads/main']);

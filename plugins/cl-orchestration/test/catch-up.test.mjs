@@ -115,6 +115,12 @@ test('catch-up 3: each owner answer not acted on starts a run, whether or not it
   assert.deepEqual(check(stateWith()), NOTHING);
   // A run that took cl:needs-human off and ended before its answered.json entry listed the issue in pending.json: its plain answer still starts one.
   assert.deepEqual(check(stateWith({ 'pending.json': ['acme/app#3'] })), ANSWERED);
+  // A malformed answer stops the scan only on a question: on any other issue it is an ordinary comment.
+  const malformed = { ...OWNER_ANSWER, number: 8, author: { login: 'stranger' }, comments: [{ ...OWNER_ANSWER.comments[0], body: 'Owner answer (see the plan) is the format we use.' }] };
+  github({ recent: [malformed] });
+  assert.deepEqual(check(stateWith()), NOTHING);
+  github({ asked: [malformed] });
+  assert.equal(check(stateWith()).condition, 'failed');
   // A repeated pass over an answer acted on starts none, in either form; a newer answer on that issue starts one.
   const acted = stateWith({ 'answered.json': [`acme/app#3 ${ago(5)}`] });
   github({ asked: [OWNER_ANSWER], recent: [OWNER_ANSWER] });
