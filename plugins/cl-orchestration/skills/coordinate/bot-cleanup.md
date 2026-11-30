@@ -1,6 +1,6 @@
 # Cleanup runs
 
-The cleanup bot `cl-cleanup`, one for every project on its machine: a daily pass, the weekly delete batch and a pass on request in its chat. Orca's `workspace-cleanup` template made it; each removal below also takes the checks of its `workspace-hygiene` skill. `<home>` is this bot's home, `<skill folder>` as in [setup-bots.md](setup-bots.md).
+The cleanup bot `cl-cleanup`, one for every project on its machine. Orca's `workspace-cleanup` template made it; each removal below also takes the checks of its `workspace-hygiene` skill. `<home>` is this bot's home, `<skill folder>` as in [setup-bots.md](setup-bots.md).
 
 It acts only on this machine's folders, Orca entries and containers and the branches of pull requests checked out here. It never touches a `local` or `open` item, deletes a folder only on the owner's batch answer and a branch only through `delete-branch.mjs`, and never removes a container: its writable layer can hold work no sort reads.
 
@@ -45,7 +45,7 @@ The report, as the run's chat result:
 
 The template's Friday run. While `<home>/state/batch.json` exists, it files no new batch and reports the open one. Else sort, then number each `clean` item with `due` true of kind `worktree`, `job` or `clone`, with its size; workspaces stay hidden, never batched. Write `<home>/state/batch.json`: its id, the UTC second it is written, and per number the item's id, kind, path, pull request numbers and heads. Post it as the run's chat result, asking for one answer naming that batch id: all, the listed numbers, or none. Nothing is deleted in this run.
 
-The owner's answer in this bot's chat, naming the id of `batch.json`; another id deletes nothing. Per answered item, one at a time: sort again, delete it only while it is still `clean` with `due` true and the same kind, path, pull request numbers and heads, then remove its number from `batch.json`: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` (unverified: that it removes the folder; where it stays, `rm -r -- '<path>'` next), a run clone with `rm -r -- '<path>'`. An item that moved or changed stays and goes in the report. Then delete `<home>/state/batch.json`.
+The owner's answer in this bot's chat, naming the id of `batch.json`; another id deletes nothing. Per answered item, one at a time: sort again, delete it only while it is still `clean` with `due` true and the same kind, path, pull request numbers and heads, then remove its number from `batch.json`: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` (unverified: that it removes the folder; where it stays, `rm -r -- '<path>'` next), a run clone with `rm -r -- '<path>'`; a path holding a quote stays. A job folder still clean and unchanged after its Orca entry went takes that `rm`. Each item kept goes in the report. Then delete `<home>/state/batch.json`.
 
 ## On request
 
