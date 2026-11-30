@@ -22,6 +22,24 @@ test('bot settings: a role bot denies each other home and the lock folder, and -
   assert.match(other.stderr, /is not the settings file this script writes for those arguments/);
 });
 
+test('bot settings: cl-workflow, cl-orchestration and each kept plugin are on, each other named plugin off, in any argument order', () => {
+  const dir = folder(), home = join(dir, 'p');
+  assert.equal(run(['project', home, '--off', 'zeta@market', '--keep', 'kept@market', '--off', 'cedarloom@cedarloom']).status, 0);
+  const file = join(home, '.claude', 'settings.json'), settings = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
+  assert.deepEqual(settings.permissions.deny, ['Bash(gh pr merge *)', `Edit(/${home}/SOUL.md)`, `Edit(/${home}/MEMORY.md)`, `Edit(/${home}/.claude/**)`, `Edit(/${home}/pre-merge.json)`]);
+  assert.equal(run(['--check', 'project', home, '--off', 'cedarloom@cedarloom', '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
+  assert.equal(run(['--check', 'project', home, '--keep', 'kept@market', '--off', 'zeta@market']).status, 1);
+});
+
+test('bot settings: an --off for cl-workflow or a kept plugin, or a plugin without a marketplace, writes nothing', () => {
+  const dir = folder(), home = join(dir, 'p');
+  for (const args of [['--off', 'cl-workflow@cedarloom'], ['--keep', 'kept@market', '--off', 'kept@market'], ['--off', 'zeta']]) {
+    assert.equal(run(['project', home, ...args]).status, 1);
+  }
+  assert.equal(existsSync(home), false);
+});
+
 test('bot settings: a dollar sequence in a path goes into its rules as it is', () => {
   const dir = folder(), home = join(dir, '$&r'), other = join(dir, "$'p"), lock = join(dir, '$`l');
   assert.equal(run(['reviewer', home, '--other', other, '--lock', lock]).status, 0);
