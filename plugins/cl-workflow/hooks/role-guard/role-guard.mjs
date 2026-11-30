@@ -670,10 +670,14 @@ function plannerIssue(verb, rest) {
 // Whether a planner bot command needs the owner's OK: it runs gh, read by the rules above, and plain readers and filters without
 // a redirect on its own; any other program asks, so no copy, eval or interpreter run of approval.mjs or another script writes to
 // GitHub without the prompt. Quoted words the parser hands back with owner gh are gh's data, which gh runs as no command.
+// A substitution runs before gh starts, even in a quoted argument, so any one asks. gh passes only as the first word: an env
+// assignment or a wrapper could set GH_BROWSER, BROWSER, GH_PAGER, GH_EDITOR or NODE_OPTIONS, which make gh run a program.
 function plannerAsks({ tool_name: tool, tool_input: toolInput }) {
   if (typeof toolInput?.command !== 'string') return !(tool === 'Monitor' && toolInput?.ws);
+  if (/\$[({]|`|[<>]\(/.test(toolInput.command)) return true;
   const powershell = tool === 'PowerShell';
-  return readings(toolInput.command, powershell).flat().some((c) => !c.data && c.owner !== 'gh' && (c.targets.length > 0 || (c.words.length > 0 && programOf(c, powershell) !== 'gh' && !plain(c, powershell))));
+  const runsGh = (c) => programOf(c, powershell) === 'gh' && programIndex(c.words, powershell) === 0;
+  return readings(toolInput.command, powershell).flat().some((c) => !c.data && c.owner !== 'gh' && (c.targets.length > 0 || (c.words.length > 0 && !runsGh(c) && !plain(c, powershell))));
 }
 
 // The short options of git commit that take a value: no option letter follows them in their word. -S and -u take theirs only

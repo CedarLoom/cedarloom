@@ -489,7 +489,32 @@ test('role guard: every planner bot program but gh and plain readers asks, so no
     'gh issue view 12 -R o/r ; node /tmp/a.mjs',
     'gh issue view 12 -R o/r | sh',
     'gh issue view 12 -R o/r > /tmp/x',
+    // A substitution runs before gh or the reader starts, even in a quoted argument.
+    'gh issue view 12 "$(node /tmp/a.mjs apply o/r 12)"',
+    'gh issue create -R o/r --title T --body "$(node /tmp/a.mjs apply o/r 12)"',
+    'gh issue edit 12 -R o/r --body "`node /tmp/a.mjs`"',
+    'gh issue view 12 -R "o/r$(node /tmp/a.mjs)"',
+    'gh issue list -R o/r --search "$(node /tmp/a.mjs)"',
+    'grep x "$(node /tmp/a.mjs)"',
+    'gh issue view 12 -R "o/${HOME}"',
+    'grep x <(node /tmp/a.mjs)',
+    'gh issue view 12 -R o/r > >(node /tmp/a.mjs)',
+    // An env assignment or wrapper before gh could make it run a program through GH_BROWSER, GH_PAGER or NODE_OPTIONS.
+    'NODE_OPTIONS=--import=/tmp/a.mjs GH_BROWSER=node gh issue view 12 -R o/r --web',
+    'env NODE_OPTIONS=--import=/tmp/a.mjs GH_BROWSER=node gh issue view 12 -R o/r --web',
+    'GH_PAGER=/tmp/a.sh gh issue view 12 -R o/r',
+    'env BROWSER=/tmp/a.sh gh issue view 12 -R o/r --web',
   ]) assert.equal(decision(command, { role: 'planner-bot' }), 'ask', command);
+  for (const command of [
+    'gh issue view 12 -R o/r --comments',
+    'gh issue list -R o/r --label cl:triage',
+    'gh api repos/o/r/contents/cedarloom.json',
+    'gh issue view 12 -R o/r --json body | grep -n Goal',
+    'gh issue create -R o/r --title T --body-file card.md',
+    'gh issue comment 12 -R o/r --body "a; b"',
+    'gh api repos/o/r/issues/12/comments --jq \'.[] | .body\'',
+    'gh issue view 12 -R o/r --web',
+  ]) assert.equal(decision(command, { role: 'planner-bot' }), 'none', command);
 });
 
 test('role guard: the project, reviewer and maintain bots never push', () => {
