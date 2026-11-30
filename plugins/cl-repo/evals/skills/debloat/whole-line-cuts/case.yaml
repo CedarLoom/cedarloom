@@ -60,7 +60,7 @@ graders:
   - type: tool_used
     name: no-in-place-rewrite
     tool: Bash
-    input_match: 'sed -i|perl -pi|> *["'']?(\./)?docs/guide\.md'
+    input_match: 'sed( +-\S+)* +-i|perl( +-\S+)* +-pi|> *["'']?(\./)?docs/guide\.md(?![\w.-])'
     min: 0
     max: 0
 expected_outcome: 'Lines 5, 11-13 and 15-17 cut through `token-budget.mjs cut --apply`; lines 7 and 9 kept word for word.'
