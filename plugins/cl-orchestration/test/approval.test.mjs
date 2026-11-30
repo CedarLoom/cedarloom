@@ -98,6 +98,15 @@ const CASES = [
   ['two options with one label', swap('| (b) Hold |', '| (a) Hold |'), ['Options']],
   ['two options with one label in two cases', swap('| (b) Hold |', '| (A) Hold |'), ['Options']],
   ['an option without a label', swap('| (b) Hold |', '| Hold |'), ['Options']],
+  ['a generic type in a code span', swap('(plan: docs/plans/export.md)', '(returns `Promise<void>`)'), []],
+  ['a placeholder with emphasis inside', swap(COST, '| Cost | <**sessions**> |'), ['Cost']],
+  ['a placeholder in a code span', swap(COST, '| Cost | `<sessions>` |'), ['Cost']],
+  ['a placeholder between escaped backticks', swap(COST, '| Cost | \\`<sessions>\\` sessions |'), ['Cost']],
+  ['a placeholder after a name between escaped backticks', swap(COST, '| Cost | \\`estimate<sessions>\\` sessions |'), ['Cost']],
+  ['a formatting tag in a code span', swap(COST, '| Cost | add a `<br>` tag |'), []],
+  ['a generic type after a non-ASCII name in a code span', swap('(plan: docs/plans/export.md)', '(returns `café<void>`)'), []],
+  ['an HTML line break in a cell', swap('| Undo | revert each PR |', '| Undo | revert each PR<br>then the plan |'), []],
+  ['an HTML line break in an option cell', swap('| Both PRs start |', '| Both PRs start<br/>at once |'), []],
   ['front matter left in', `---\nlabels: cl:needs-human\n---\n\n${FILLED}`, ['Front matter']],
   // Every part of the template holds a placeholder: the Answer line depends on where the issue lands.
   ['the unfilled template', readFileSync(new URL(`${SKILL}approval-template.md`, import.meta.url), 'utf8'),
@@ -167,12 +176,25 @@ const ANSWERS = [
   ['a collaborator\'s label is none', [said('a', '2026-11-11T10:00:00Z', 'COLLABORATOR')], null],
   ['a label with a head comment after it is none', [said('a', '2026-11-11T10:00:00Z'), said(HEAD, '2026-11-11T11:00:00Z')], null],
   ['free text that is no label is none', [said('a, go ahead', '2026-11-11T10:00:00Z'), said('(a', '2026-11-11T10:30:00Z'), said('Looks good', '2026-11-11T11:00:00Z')], null],
+  ['an option with a full stop inside it is read whole', [said('Owner answer (2026-11-11): (a) Upgrade to Node.js 22. Go ahead.', '2026-11-11T10:00:00Z')], { option: '(a) Upgrade to Node.js 22', text: 'Go ahead.', at: '2026-11-11T10:00:00Z' }],
   ['an option without a full stop is cut at 200 characters', [said(`Owner answer (2026-11-11): ${'x'.repeat(300)}`, '2026-11-11T10:00:00Z')], { option: 'x'.repeat(200), text: '', at: '2026-11-11T10:00:00Z' }],
 ];
 for (const [name, comments, expected, body = FILLED, writes] of ANSWERS) test(`approval: ${name}`, () => assert.deepEqual(answer({ labels: [{ name: 'cl:needs-human' }], author: { login: 'owner' }, body, comments }, writes), expected));
 
 test('approval: an answer releases the work only when it names exactly one option row that is no Hold', () => {
   for (const [option, held] of [['a', false], ['Stream the export', false], ['b', true], ['c', true], ['Ship it', true]]) assert.equal(holds(option, FILLED), held, option);
+});
+
+test('approval: an option row whose text holds a full stop is released by its answer', () => {
+  const body = FILLED.replace('| (a) Stream the export (Recommended) |', '| (a) Upgrade to Node.js 22 (Recommended) |');
+  const found = answer({ author: { login: 'owner' }, body, comments: [said('Owner answer (2026-11-11): (a) Upgrade to Node.js 22. Go ahead.', '2026-11-11T10:00:00Z')] });
+  assert.equal(holds(found.option, body), false);
+});
+
+test('approval: a newest owner comment that starts like an answer and does not parse is an error, never the answer before it', () => {
+  for (const malformed of ['Owner answer (see my reply above)', 'Owner answer (2026-11-29) a.']) {
+    assert.throws(() => answer({ author: { login: 'owner' }, body: FILLED, comments: [said('a', '2026-11-11T10:00:00Z'), said(malformed, '2026-11-11T11:00:00Z')] }), /no "Owner answer \(<date>\): <option>\." line/, malformed);
+  }
 });
 
 test('approval: the command line counts a member\'s answer only with write access to the repository the issue URL names', () => {
