@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { REPO } from './approval.mjs';
 import { escaped, isMain, json, sh } from './policy.mjs';
+import { agentPost } from './thread.mjs';
 
 const STALE_DAYS = 28;
 // A question or a running build holds such an issue: the pass proposes and closes none of them.
@@ -81,7 +82,7 @@ if (isMain(import.meta.url)) {
         try {
           const why = item ? keepOpen(JSON.parse(gh(['issue', 'view', String(number), '-R', repo, '--json', 'state,labels,updatedAt'])), item, proposal.at) : 'not in the proposal';
           if (why) { skipped.push({ issue: number, why }); continue; }
-          gh(['issue', 'close', String(number), '-R', repo, '--reason', item.reason === 'done' ? 'completed' : 'not planned', '--comment', comment(item)]);
+          gh(['issue', 'close', String(number), '-R', repo, '--reason', item.reason === 'done' ? 'completed' : 'not planned', '--comment', agentPost(comment(item))]);
           closed.push(number);
         } catch (e) {
           // One failed read or close leaves that issue open and the others still go: the report names it.
