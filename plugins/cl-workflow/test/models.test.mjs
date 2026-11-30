@@ -71,6 +71,25 @@ test('models: a critical lookup applies the high row, then the critical row', ()
   assert.equal(pick(resolveMap({ ...at, risk: 'medium' }).tasks.audit), 'opus medium');
 });
 
+test('models: a repository file that lowers a risk row below the defaults and the user file is refused, naming the file and the row', () => {
+  for (const [files, message] of [
+    // No user file: the floor is the defaults.
+    [{ repository: { models: { risk: { high: { review: { model: 'sonnet', effort: 'high' } } } } } }, /cedarloom\.json: risk\.high\.review is sonnet high from risk\.high\.review \(repository\), below opus high from risk\.high\.review \(default\), roles\.deep \(default\): a repository file cannot lower a risk row/],
+    [{ user: { models: { risk: { critical: { review: { model: 'fable', effort: 'high' } } } } }, repository: { models: { risk: { critical: { review: { model: 'opus', effort: 'max' } } } } } }, /cedarloom\.json: risk\.critical\.review is opus max from risk\.critical\.review \(repository\), below fable high from risk\.critical\.review \(user\)/],
+    [{ repository: { models: { roles: { deep: { model: 'sonnet', effort: 'high' } } } } }, /cedarloom\.json: risk\.high\.plan is sonnet high from risk\.high\.plan \(default\), roles\.deep \(repository\), below opus high/],
+    [{ user: { models: { risk: { high: { audit: 'strict' } } } }, repository: { models: { roles: { strict: { model: 'haiku', effort: 'low' } } } } }, /risk\.high\.audit in the user file names the role strict, which only the repository file defines/],
+  ]) assert.throws(() => resolveMap(setup(files)), message);
+});
+
+test('models: a repository file raises a risk row over the defaults and the user file', () => {
+  const raised = resolveMap({ ...setup({ repository: { models: { risk: { high: { review: { model: 'fable', effort: 'high' } } } } } }), risk: 'high' }).tasks.review;
+  assert.deepEqual([pick(raised), raised.row, raised.file], ['fable high', 'risk.high.review', 'repository']);
+  // The user file lowered the row, so the floor is the user's value.
+  const at = setup({ user: { models: { risk: { high: { plan: { model: 'sonnet', effort: 'low' } } } } }, repository: { models: { risk: { high: { plan: { model: 'sonnet', effort: 'xhigh' } } } } } });
+  const plan = resolveMap({ ...at, depth: 'quick', risk: 'high' }).tasks.plan;
+  assert.deepEqual([pick(plan), plan.file], ['sonnet xhigh', 'repository']);
+});
+
 test('models: implement and fix run only on opus, whatever row or role would move them', () => {
   for (const [user, message] of [
     [{ models: { tasks: { implement: 'light' } } }, /tasks\.implement \(user\), roles\.light \(default\) puts implement on sonnet: implement runs only on opus/],
