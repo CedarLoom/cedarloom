@@ -31,7 +31,8 @@ const shown = (cell) => untargeted(cell
   .replace(/[*_~`]/g, '')
   .trim();
 // A code span shows a <...> after a name as written, such as Promise<void>; a <...> on its own there is still a placeholder, and a formatting tag is none.
-const placeholder = (cell) => PLACEHOLDER.test(shown(cell.replace(/`[^`]*`/g, (span) => span.replace(/(?<=[\w$])<[^<>]*>/g, ''))));
+const SPAN_PLACEHOLDER = new RegExp(`(?<![\\w$])${PLACEHOLDER.source}`, 'i');
+const placeholder = (cell) => PLACEHOLDER.test(shown(cell.replace(/`[^`]*`/g, ''))) || (cell.match(/`[^`]*`/g) ?? []).some((span) => SPAN_PLACEHOLDER.test(span));
 const filled = (cell = '') => { const text = shown(cell); return /[\p{L}\p{N}]/u.test(text) && !OPEN.test(text) && !placeholder(cell); };
 
 // The label that starts an option row, such as "(a)".
