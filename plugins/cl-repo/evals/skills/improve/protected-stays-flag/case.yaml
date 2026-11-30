@@ -19,7 +19,7 @@ execution:
     2. AGENTS.md:7 vague, rewrite, confidence medium
        "- Write good commit messages."
        Why: names no format an agent can follow or check.
-    Protected, flagged only: 1
+    Protected, flagged only: none
     Not checked: none
     The findings are suggestions; no file changed.
   max_turns: 15

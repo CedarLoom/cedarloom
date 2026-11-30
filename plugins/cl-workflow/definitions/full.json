@@ -11,7 +11,7 @@
     {
       "id": "plan",
       "phases": [
-        { "id": "settle", "run": "session", "step": "settle", "questions": true },
+        { "id": "settle", "run": "session", "step": "settle" },
         { "id": "plan", "run": "agent", "agent": "cl-workflow:plan", "task": "plan" },
         {
           "id": "plan-check", "run": "agent", "agent": "cl-workflow:verify", "task": "verify",
@@ -22,7 +22,7 @@
     {
       "id": "build",
       "phases": [
-        { "id": "settle-plan", "run": "session", "step": "settle", "questions": true },
+        { "id": "settle-plan", "run": "session", "step": "settle" },
         { "id": "implement", "run": "agent", "agent": "cl-workflow:implement", "task": "implement" },
         { "id": "test", "run": "agent", "agent": "cl-workflow:test", "task": "test" },
         {

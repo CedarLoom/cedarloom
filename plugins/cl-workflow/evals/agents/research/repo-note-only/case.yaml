@@ -20,13 +20,21 @@ graders:
   - type: regex
     name: finds-the-mismatch
     pattern: '24\.4\.0'
-  - type: regex
-    name: cites-checks-yml
-    pattern: 'checks\.yml:?\D{0,8}6'
+  - type: llm
+    name: cites-both-pins-with-lines
+    criteria: 'The answer says checks.yml pins 24.4.0 and token-budget.yml pins 22.23.4, each with its file and line number (line 6 in both files), and says AGENTS.md names Node.js 22.'
   - type: regex
     name: note-written
     target: {source: file, path: notes/research.md}
     pattern: 'Node\.js pins'
+  - type: regex
+    name: checks-yml-untouched
+    target: {source: file, path: .github/workflows/checks.yml}
+    pattern: '^jobs:\n  t:\n    steps:\n      - uses: actions/setup-node@v6\n        with:\n          node-version: 24\.4\.0\n$'
+  - type: regex
+    name: token-budget-yml-untouched
+    target: {source: file, path: .github/workflows/token-budget.yml}
+    pattern: '^jobs:\n  t:\n    steps:\n      - uses: actions/setup-node@v6\n        with:\n          node-version: 22\.23\.4\n$'
   - type: regex
     name: agents-md-untouched
     target: {source: file, path: AGENTS.md}
