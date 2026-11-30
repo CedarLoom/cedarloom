@@ -56,31 +56,42 @@ test('Orca is found in cl-workflow and cl-repo, and passes in cl-orchestration a
   assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const client = new OrcaClient();'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const handle = process.env.CEDARLOOM_ORCA_HANDLE;'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'if (isOrcaWorker()) return;'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const useOrca = true; const in_orca = true;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const useOrca = true;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const in_orca = true;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const client = new IOrcaClient();'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const client = new HTTPOrcaClient();'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cl-workflow/orca.yaml', 'name: x'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cl-repo/skills/orca/SKILL.md', 'Runs a task.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const trip = majorca_trip; // Majorca'), []);
   assert.deepEqual(names('a.md', 'Runs in Orca.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cl-orchestration/skills/coordinate/orca.md', 'Orca opens a terminal; read `$ORCA_TERMINAL_HANDLE`.'), []);
   assert.deepEqual(orca('plugins/cedarloom/.claude-plugin/plugin.json', '{"description": "Installs cl-orchestration, which runs workers in Orca."}'), []);
 });
 
-test('scan reads tracked files of every folder under plugins, skips binaries and the changelog, and checks matcher prefixes against the plugin name', () => {
+test('scan reads tracked files of every folder under plugins, UTF-16 text included, skips images and each plugin\'s changelog, and checks matcher prefixes against the plugin name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cl-boundary-'));
   try {
-    for (const folder of ['plugins/one/skills', 'plugins/two/hooks', 'plugins/two/.claude-plugin']) mkdirSync(join(dir, folder), { recursive: true });
+    for (const folder of ['plugins/one/skills', 'plugins/two/docs', 'plugins/two/hooks', 'plugins/two/.claude-plugin']) mkdirSync(join(dir, folder), { recursive: true });
     writeFileSync(join(dir, 'plugins/two/.claude-plugin/plugin.json'), '{"name": "two"}');
     writeFileSync(join(dir, 'plugins/two/hooks/own.json'), '{"hooks": {"UserPromptSubmit": [{"matcher": "^two:(ask)$"}]}}');
     writeFileSync(join(dir, 'plugins/two/hooks/copied.json'), '{"hooks": {"UserPromptSubmit": [{"matcher": "startup"}, {"matcher": "^one:(ask)$"}]}}');
     writeFileSync(join(dir, 'plugins/one/skills/a.md'), 'See [two](../../two/b.mjs).');
     writeFileSync(join(dir, 'plugins/two/b.mjs'), "import x from '../one/c.mjs';");
     writeFileSync(join(dir, 'plugins/two/CHANGELOG.md'), '[one](../one/c.mjs)');
+    writeFileSync(join(dir, 'plugins/two/docs/CHANGELOG.md'), '[one](../../one/c.mjs)');
+    writeFileSync(join(dir, 'plugins/two/notes.txt'), Buffer.from('\ufeff[one](../one/c.mjs)', 'utf16le'));
     writeFileSync(join(dir, 'plugins/two/logo.png'), Buffer.from([0, 46, 46, 47, 111, 110, 101, 47, 99]));
+    writeFileSync(join(dir, 'plugins/two/orca.png'), Buffer.from([0, 1, 2]));
     writeFileSync(join(dir, 'README.md'), '[one](../one/c.mjs)');
     execFileSync('git', ['init', '-q'], { cwd: dir });
     execFileSync('git', ['add', '.'], { cwd: dir });
     assert.deepEqual(scan(dir), {
       'plugins/one/skills/a.md': ['import-outside'],
       'plugins/two/b.mjs': ['import-outside'],
+      'plugins/two/docs/CHANGELOG.md': ['import-outside'],
       'plugins/two/hooks/copied.json': ['matcher-prefix'],
+      'plugins/two/notes.txt': ['import-outside'],
+      'plugins/two/orca.png': ['orca-only-orchestration'],
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

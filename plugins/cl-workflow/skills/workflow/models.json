@@ -23,6 +23,7 @@
       "test": "light",
       "docs": "light",
       "triage": "light",
+      "cleanup": "light",
       "digest": { "model": "sonnet", "effort": "medium" },
       "merge": { "model": "sonnet", "effort": "medium" },
       "gather": "read",

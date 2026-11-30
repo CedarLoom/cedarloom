@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -194,6 +194,17 @@ test('worker-settings --supervised: reads the exclude file through no link and r
       assert.match(stderr, error, `${link.name} ${extra}`);
     }
   }
+});
+
+test('worker-settings --check --supervised: reads the exclude file through no linked info folder', () => {
+  const base = worktree('wt', (b) => `gitdir: ${b}/main/.git/worktrees/wt\n`);
+  const args = ['--supervised', join(base, 'wt'), join(base, 'main')];
+  assert.equal(run(args, base).status, 0);
+  renameSync(join(base, 'main/.git/info'), join(base, 'outside'));
+  symlinkSync(join(base, 'outside'), join(base, 'main/.git/info'));
+  const { status, stderr } = run(['--check', ...args], base);
+  assert.equal(status, 1);
+  assert.match(stderr, /info is a link: not written or read/);
 });
 
 test('worker-settings: lists the result file in the shared .git\'s exclude, and --check fails without it', () => {

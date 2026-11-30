@@ -90,3 +90,13 @@ test('spec: the command line writes no spec file for bad fields or a missing thr
     assert.equal(existsSync(join(dir, `${name}.txt`)), false, name);
   }
 });
+
+test('spec: the worker rules every subagent brief carries end each comment with the agent line thread.mjs heads as agent text', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spec-'));
+  writeFileSync(join(dir, 'fields.json'), JSON.stringify(FIELDS));
+  const out = spawnSync(process.execPath, [SCRIPT, join(dir, 'fields.json'), join(dir, 'spec.txt')], { encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  // Review thread replies have no comment line of their own in the spec: only the plugin's worker rules reach them.
+  const rules = readFileSync(join(dir, 'spec.txt'), 'utf8').split('\nWorker rules:')[1].split("\nThe project's own:")[0];
+  assert.match(rules, /^- End each comment you post, review thread replies included, with an empty line and then `<!-- cedarloom: agent -->`/m);
+});

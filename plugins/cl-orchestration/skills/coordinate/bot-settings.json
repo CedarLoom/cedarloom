@@ -26,6 +26,17 @@
       ]
     }
   },
+  "cleanup": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
+    "env": { "CEDARLOOM_ROLE": "cleanup-bot" },
+    "permissions": {
+      "deny": [
+        "Bash(gh pr merge *)", "WebFetch", "WebSearch", "mcp__*",
+        "Edit(/<home>/*.md)", "Edit(/<home>/.mcp.json)", "Edit(/<home>/.claude/**)", "Edit(/<home>/skills/**)",
+        "Edit(/<other home>/**)", "Edit(/<host lock folder>/**)"
+      ]
+    }
+  },
   "planner": {
     "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "planner-bot" },
