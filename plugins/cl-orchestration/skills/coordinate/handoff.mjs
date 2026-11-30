@@ -1,4 +1,4 @@
-// Usage: node handoff.mjs <orca> <bot> <prompt file> --subject <text> [--follow <result file> --model <id> --account <name>]: hands one build, plan or fix run of the project bot (bot-builder.md) to a chat of its own with `<orca> orchestration send --to bot:<bot> --type handoff --chat <chat>`, the body naming this folder's SOUL.md and the prompt file, and prints { chat } as JSON, the chat id it continued or "new".
+// Usage: node handoff.mjs <orca> <bot> <prompt file> --subject <text> [--follow <result file> --model <id> --account <name>]: hands one build, plan or fix run of the builder bot (bot-builder.md) to a chat of that bot with `<orca> orchestration send --to bot:<bot> --type handoff --chat <chat>`, the body naming this folder's SOUL.md and the prompt file, and prints { chat } as JSON, the chat id it continued or "new".
 // With --follow, the result file of the pull request's last build or fix run: that run's chat continues while it is warm (warmChat), read with `<orca> bot chats --json`, else a new chat starts; --model and --account are what the next run should run on. Any error prints one line and exits 2: nothing was sent, but a send that timed out may still have reached Orca.
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
@@ -20,13 +20,13 @@ export function runFacts(text) {
 }
 
 // The chat the next run continues, or 'new'. A chat stays warm only on the model and account the next run wants, idle under an hour, under 100k tokens of context and never compacted:
-// a colder chat would reload its cache, or carry a summary instead of what it read. A fact the run did not report or reported as unknown, or a chat Orca no longer lists open, starts a new one.
+// a colder chat would reload its cache, or carry a summary instead of what it read. A fact the run did not report or reported as unknown, or a chat Orca does not list with closed false and a numeric last activity, starts a new one.
 export function warmChat(facts, chats, want, now) {
   if (!CHAT.test(facts.chat ?? '')) return 'new';
   const row = chats.find((c) => c.id === facts.chat);
   const idle = now - row?.lastActivityAt;
   const same = (key) => Boolean(facts[key]) && facts[key] !== 'unknown' && facts[key] === want[key];
-  const warm = row && !row.closed && idle >= 0 && idle < IDLE_MS && same('model') && same('account') && facts.context !== null && facts.context < CONTEXT_MAX && facts.compacted === 'no';
+  const warm = row?.closed === false && Number.isFinite(row.lastActivityAt) && idle >= 0 && idle < IDLE_MS && same('model') && same('account') && facts.context !== null && facts.context < CONTEXT_MAX && facts.compacted === 'no';
   return warm ? facts.chat : 'new';
 }
 

@@ -7,9 +7,9 @@ const WANT = { model: 'claude-opus-5-5', account: 'bots@example.com' };
 const RESULT = 'DONE\n\nModel: quoted in the body\n\nChat: c0ffee-1\nModel: claude-opus-5-5\nAccount: bots@example.com\nContext: 61000\nCompacted: no\n';
 const CHATS = [{ id: 'c0ffee-1', lastActivityAt: Date.parse('2026-11-30T11:20:00Z'), closed: false }, { id: 'other', lastActivityAt: NOW, closed: false }];
 
-test('handoff: a build starts a new chat of the project bot that reads SOUL.md, then its prompt file', () => {
-  assert.deepEqual(handoffArgs({ bot: 'cl-acme', chat: 'new', subject: 'acme/app#12 builder 0', prompt: '/b/prompts/acme+app+12-builder-0-x.md', soul: '/s/SOUL.md' }), [
-    'orchestration', 'send', '--to', 'bot:cl-acme', '--type', 'handoff', '--chat', 'new', '--subject', 'acme/app#12 builder 0',
+test('handoff: a build starts a new chat of the builder bot that reads SOUL.md, then its prompt file', () => {
+  assert.deepEqual(handoffArgs({ bot: 'cl-builder', chat: 'new', subject: 'acme/app#12 builder 0', prompt: '/b/prompts/acme+app+12-builder-0-x.md', soul: '/s/SOUL.md' }), [
+    'orchestration', 'send', '--to', 'bot:cl-builder', '--type', 'handoff', '--chat', 'new', '--subject', 'acme/app#12 builder 0',
     '--body', 'Read /s/SOUL.md, then the prompt file /b/prompts/acme+app+12-builder-0-x.md.', '--json',
   ]);
 });
@@ -20,7 +20,7 @@ test('handoff: a fix continues the chat of the last run while it is warm, read f
   assert.deepEqual(handoffArgs({ bot: 'cl-acme', chat: 'c0ffee-1', subject: 'acme/app#12 builder 1', prompt: '/b/p.md', soul: '/s/SOUL.md' }).slice(6, 8), ['--chat', 'c0ffee-1']);
 });
 
-test('handoff: another or an unknown model or account, an idle hour, 100k tokens of context, a compaction, a closed or unlisted chat or a missing fact starts a new chat', () => {
+test('handoff: another or an unknown model or account, an idle hour, 100k tokens of context, a compaction, a closed, unlisted or unmarked chat, a last activity that is no number or a missing fact starts a new chat', () => {
   const facts = runFacts(RESULT);
   const cold = [
     [{ ...facts, model: 'claude-sonnet-5' }, CHATS],
@@ -30,6 +30,9 @@ test('handoff: another or an unknown model or account, an idle hour, 100k tokens
     [{ ...facts, context: 100000 }, CHATS],
     [{ ...facts, compacted: 'yes' }, CHATS],
     [facts, [{ ...CHATS[0], closed: true }]],
+    // A row without closed: false, or with its time as text, is not read as open.
+    [facts, [{ id: 'c0ffee-1', lastActivityAt: CHATS[0].lastActivityAt, status: 'closed' }]],
+    [facts, [{ ...CHATS[0], lastActivityAt: String(CHATS[0].lastActivityAt) }]],
     [facts, [CHATS[1]]],
     [runFacts('DONE\nChat: c0ffee-1\nModel: claude-opus-5-5\nAccount: bots@example.com\nCompacted: no\n'), CHATS],
     [runFacts('DONE\nChat: c0ffee-1\nModel: claude-opus-5-5\nAccount: bots@example.com\nContext: 61000\n'), CHATS],
