@@ -1,5 +1,6 @@
 {
   "role": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "<role>-bot" },
     "permissions": {
       "deny": [
@@ -12,6 +13,7 @@
     }
   },
   "maintain": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "maintain-bot" },
     "permissions": {
       "deny": [
@@ -25,11 +27,12 @@
     }
   },
   "project": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "project-bot" },
     "permissions": {
       "deny": [
         "Bash(gh pr merge *)",
-        "Edit(/<home>/SOUL.md)", "Edit(/<home>/MEMORY.md)", "Edit(/<home>/.claude/**)", "Edit(/<home>/pre-merge.json)"
+        "Edit(/<home>/SOUL.md)", "Edit(/<home>/MEMORY.md)", "Edit(/<home>/.claude/**)", "Edit(/<home>/pre-merge.json)", "Edit(/<home>/repositories.json)"
       ]
     }
   }

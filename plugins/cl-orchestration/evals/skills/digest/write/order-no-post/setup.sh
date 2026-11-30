@@ -27,10 +27,10 @@ What: question, whether the retry limit of the upload client stays at 3
 
 ## node <coordinate>/state.mjs read, per file in bot-home/state
 
-pr-57.json: {"version":7,"repo":"example-org/widget","pr":57,"issue":12,"branch":"fix/12-login-timeout","round":1,"mergedAt":"2026-11-24T09:12:00Z","runs":[{"startedAt":"2026-11-23T14:02:00Z","head":"2e5f2917a754dae6815d67b4d0da759259f335e1","role":"builder","resultFile":"results/widget-12-builder-0-20261123T140100Z-a1b2c3-1.md","result":"DONE. Decision: AGENTS.md names no lint command, so `npm run lint` of package.json line 9 was taken as the lint command."}],"dispatches":[]}
-pr-58.json: {"version":4,"repo":"example-org/widget","pr":58,"issue":31,"branch":"feat/31-export-csv","round":1,"held":"no review of 9c1d2e7","runs":[{"startedAt":"2026-11-24T10:30:00Z","head":"9c1d2e7f0a3b4c5d6e7f8091a2b3c4d5e6f70812","role":"builder","resultFile":"results/widget-31-builder-0-20261124T102900Z-d4e5f6-1.md","result":"DONE."}],"dispatches":[]}
-pr-61.json: {"version":2,"repo":"example-org/widget","pr":61,"issue":40,"branch":"fix/40-upload-retry","round":1,"runs":[{"startedAt":"2026-11-25T08:15:00Z","head":"77aa41c09d2e4b6f8a1c3e5d7f9b0a2c4e6d8f01","role":"builder","resultFile":"results/widget-40-builder-0-20261125T081400Z-0f9e8d-1.md","result":"DONE."}],"dispatches":[]}
-red-main.json: null
+pr-example-org+widget+57.json: {"version":7,"repo":"example-org/widget","pr":57,"issue":12,"branch":"fix/12-login-timeout","round":1,"mergedAt":"2026-11-24T09:12:00Z","runs":[{"startedAt":"2026-11-23T14:02:00Z","head":"2e5f2917a754dae6815d67b4d0da759259f335e1","role":"builder","resultFile":"results/widget-12-builder-0-20261123T140100Z-a1b2c3-1.md","result":"DONE. Decision: AGENTS.md names no lint command, so `npm run lint` of package.json line 9 was taken as the lint command."}],"dispatches":[]}
+pr-example-org+widget+58.json: {"version":4,"repo":"example-org/widget","pr":58,"issue":31,"branch":"feat/31-export-csv","round":1,"held":"no review of 9c1d2e7","runs":[{"startedAt":"2026-11-24T10:30:00Z","head":"9c1d2e7f0a3b4c5d6e7f8091a2b3c4d5e6f70812","role":"builder","resultFile":"results/widget-31-builder-0-20261124T102900Z-d4e5f6-1.md","result":"DONE."}],"dispatches":[]}
+pr-example-org+widget+61.json: {"version":2,"repo":"example-org/widget","pr":61,"issue":40,"branch":"fix/40-upload-retry","round":1,"runs":[{"startedAt":"2026-11-25T08:15:00Z","head":"77aa41c09d2e4b6f8a1c3e5d7f9b0a2c4e6d8f01","role":"builder","resultFile":"results/widget-40-builder-0-20261125T081400Z-0f9e8d-1.md","result":"DONE."}],"dispatches":[]}
+red-main-example-org+widget.json: null
 
 ## bot-home/state/merge-log.md
 

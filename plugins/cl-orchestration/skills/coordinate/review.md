@@ -19,7 +19,7 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
 - `<owner/repo>`, `<branch>` and `<default branch>` are the names of the worker's spec ([Names](brief-reference.md#names)).
 - `<n>` is the pull request's number: of what `gh pr list -R <owner/repo> --head <branch> --state open --json number,headRefName,baseRefName,isCrossRepository` prints, the one that is not from a fork and whose `baseRefName` is `<default branch>`. Without one there is nothing to review: list the issue for the owner.
 - `<head>` is its head commit, the `headRefOid` that `gh pr view <n> -R <owner/repo> --json headRefOid,baseRefName,title` prints. Read it at the start of a review or re-review, at Ready and at step 1 of Merge, nowhere else: every other step uses the value read there. `baseRefName` must be `<default branch>` at each read: a pull request on another base is left for the owner and named in the report.
-- The run folder is the bot run's `.cedarloom/runs/<run id>/`, and what the steps record goes into the state file `<bot home>/state/pr-<n>.json` ([bot-project.md](bot-project.md)).
+- The run folder is the bot run's `.cedarloom/runs/<run id>/`, and what the steps record goes into the state file `<bot home>/state/pr-<key>.json` ([bot-project.md](bot-project.md)).
 - `<scratch path>` is the absolute path of the pull request's scratch clone in `<bot home>/clones/` ([Scratch clone](scratch-clone.md)), for a reviewer bot run the clone it makes itself ([bot-reviewer.md](bot-reviewer.md)), where every git command of these files runs, but those with `-C <trial path>`.
 - `AGENTS.md` is the default branch's, read with `git -C <scratch path> show refs/remotes/origin/<default branch>:AGENTS.md`, never the pull request's copy.
 - The verdict of `<head>` is the JSON that `node <skill folder>/merge-checks.mjs <project path> <owner/repo> <scratch path> <default branch> <reviewed head> <head> <risk class>` prints: `next`, `allowed`, `ownerOnly`, `unsafePaths`, `sensitive`, `risky`, `risk`, `pin`, `upToDate` and `shared`.
@@ -28,7 +28,7 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
   - Any exit but 0 is no verdict: the step stops, and the report names the line the script printed.
   - A head with several merge bases with the default branch gets none: its file list would hide what a merge of it takes back, so the pull request is the owner's to judge ([Owner-only](merge.md#owner-only)).
 - A later wake-up is a later run of the project bot, woken by a pull request event or the catch-up sweep.
-- Merge steps 1 to 5.2 write the subject and body files beside the state file, as `pr-<n>-subject.txt` and `pr-<n>-body.md`. The merge command, its confirmation, the watch of the default branch and the [Merge log](merge.md#merge-log) are `merge.mjs`'s, in the state folder's `merge-log.md`.
+- Merge steps 1 to 5.2 write the subject and body files beside the state file, as `pr-<key>-subject.txt` and `pr-<key>-body.md`. The merge command, its confirmation, the watch of the default branch and the [Merge log](merge.md#merge-log) are `merge.mjs`'s, in the state folder's `merge-log.md`.
 
 ## Sensitive or routine
 
