@@ -9,10 +9,11 @@ const KINDS = { dependabot: 'dependabot/alerts', 'code-scanning': 'code-scanning
 export function triage(read) {
   return Object.entries(read).flatMap(([kind, list]) => list.map((alert) => {
     const version = kind === 'dependabot' ? alert.security_vulnerability?.first_patched_version?.identifier : null;
-    const base = { key: `${kind}-${alert.number}`, kind, number: alert.number, url: alert.html_url };
+    const base = { kind, number: alert.number, url: alert.html_url };
+    // The key holds the action, so an alert reported first is filed again once a patched version appears.
     return version
-      ? { ...base, action: 'fix', fix: { ecosystem: alert.dependency.package.ecosystem, package: alert.dependency.package.name, manifest: alert.dependency.manifest_path, version } }
-      : { ...base, action: 'report' };
+      ? { key: `${kind}-${alert.number}-fix`, ...base, action: 'fix', fix: { ecosystem: alert.dependency.package.ecosystem, package: alert.dependency.package.name, manifest: alert.dependency.manifest_path, version } }
+      : { key: `${kind}-${alert.number}-report`, ...base, action: 'report' };
   }));
 }
 

@@ -1,5 +1,5 @@
-// Usage: node backlog.mjs propose <owner/repo> --now <ISO time> [--candidates <file>]: the week's batch of open issues to close (bot-maintain.md, Backlog), as one JSON line { repo, at, proposals, skipped } with each proposal { issue, reason, link }: done (a merged pull request names it as closed), stale (a cl:follow-up untouched for 4 weeks), and from the candidates file, a JSON list of { issue, reason, link } the maintain run judged, duplicate or overruled (a newer issue or pull request of the repository decided otherwise). skipped names each candidate left out and why.
-// Usage: node backlog.mjs close <owner/repo> <proposal file> --issues <n>[,<n>...]: closes each listed issue of the proposal file with a comment naming its reason and link, unless it is closed, held or commented since the proposal; prints { closed, skipped }. Any error prints one line and exits 2.
+// Usage: node backlog.mjs propose <owner/repo> --now <ISO time> [--candidates <file>]: the week's batch of open issues to close (bot-maintain.md, Backlog), as one JSON line { repo, at, proposals, skipped } with each proposal { issue, reason, link, updatedAt }: done (a merged pull request names it as closed), stale (a cl:follow-up untouched for 4 weeks), and from the candidates file, a JSON list of { issue, reason, link } the maintain run judged, duplicate or overruled (a newer issue or pull request of the repository decided otherwise). skipped names each candidate left out and why.
+// Usage: node backlog.mjs close <owner/repo> <proposal file> --issues <n>[,<n>...]: closes each listed issue of the proposal file with a comment naming its reason and link, unless it is closed, held or changed since the proposal; prints { closed, skipped }, a failed read or close among skipped. Any error prints one line and exits 2.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { REPO } from './approval.mjs';
@@ -28,7 +28,7 @@ export function proposals(repo, { issues, merged, candidates = [], now }) {
   for (const pull of merged) {
     for (const ref of pull.closingIssuesReferences ?? []) {
       const issue = open.get(ref.number);
-      if (issue && ref.url === issue.url && !found.has(issue.number)) found.set(issue.number, { issue: issue.number, reason: 'done', link: pull.url });
+      if (issue && ref.url === issue.url && !found.has(issue.number)) found.set(issue.number, { issue: issue.number, reason: 'done', link: pull.url, updatedAt: issue.updatedAt });
     }
   }
   for (const candidate of candidates) {
@@ -37,20 +37,20 @@ export function proposals(repo, { issues, merged, candidates = [], now }) {
       : !linkOf(repo, candidate.link, candidate.issue) ? 'no link to another issue or pull request of the repository'
       : found.has(candidate.issue) ? 'already proposed' : null;
     if (why) skipped.push({ issue: candidate.issue, why });
-    else found.set(candidate.issue, { issue: candidate.issue, reason: candidate.reason, link: candidate.link });
+    else found.set(candidate.issue, { issue: candidate.issue, reason: candidate.reason, link: candidate.link, updatedAt: open.get(candidate.issue).updatedAt });
   }
   const before = Date.parse(now) - STALE_DAYS * 86_400_000;
   for (const issue of open.values()) {
-    if (!found.has(issue.number) && labels(issue).includes('cl:follow-up') && Date.parse(issue.updatedAt) < before) found.set(issue.number, { issue: issue.number, reason: 'stale', link: issue.url });
+    if (!found.has(issue.number) && labels(issue).includes('cl:follow-up') && Date.parse(issue.updatedAt) < before) found.set(issue.number, { issue: issue.number, reason: 'stale', link: issue.url, updatedAt: issue.updatedAt });
   }
   return { repo, at: now, proposals: [...found.values()].sort((a, b) => a.issue - b.issue), skipped };
 }
 
-// Why an approved proposal stays open, from what gh issue view printed now; null closes it.
-export function keepOpen(view, at) {
+// Why an approved proposal stays open, from what gh issue view printed now; null closes it. Any edit, comment or label since the proposal moves updatedAt: the owner approved the issue as it was.
+export function keepOpen(view, item) {
   if (view.state !== 'OPEN') return 'not open';
   if (held(view)) return 'held by cl:in-progress or cl:needs-human';
-  if ((view.comments ?? []).some((comment) => Date.parse(comment.createdAt) > Date.parse(at))) return 'commented since the proposal';
+  if (Date.parse(view.updatedAt) > Date.parse(item.updatedAt)) return 'changed since the proposal';
   return null;
 }
 
@@ -76,10 +76,15 @@ if (isMain(import.meta.url)) {
       const closed = [], skipped = [];
       for (const number of new Set(values.issues.split(',').map(Number))) {
         const item = proposal.proposals.find((p) => p.issue === number);
-        const why = item ? keepOpen(JSON.parse(gh(['issue', 'view', String(number), '-R', repo, '--json', 'state,labels,comments'])), proposal.at) : 'not in the proposal';
-        if (why) { skipped.push({ issue: number, why }); continue; }
-        gh(['issue', 'close', String(number), '-R', repo, '--reason', item.reason === 'done' ? 'completed' : 'not planned', '--comment', comment(item)]);
-        closed.push(number);
+        try {
+          const why = item ? keepOpen(JSON.parse(gh(['issue', 'view', String(number), '-R', repo, '--json', 'state,labels,updatedAt'])), item) : 'not in the proposal';
+          if (why) { skipped.push({ issue: number, why }); continue; }
+          gh(['issue', 'close', String(number), '-R', repo, '--reason', item.reason === 'done' ? 'completed' : 'not planned', '--comment', comment(item)]);
+          closed.push(number);
+        } catch (e) {
+          // One failed read or close leaves that issue open and the others still go: the report names it.
+          skipped.push({ issue: number, why: `failed: ${escaped(String(e.stderr || e.message).trim().split('\n')[0])}` });
+        }
       }
       console.log(json({ closed, skipped }));
     } else throw new Error(usage);

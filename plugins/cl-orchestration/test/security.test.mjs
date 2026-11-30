@@ -12,8 +12,8 @@ test('security: a Dependabot alert with a patched version gets a fix, every othe
     'secret-scanning': [{ number: 2, html_url: 'https://github.com/o/r/security/secret-scanning/2' }],
   };
   assert.deepEqual(triage(read), [
-    { key: 'dependabot-4', kind: 'dependabot', number: 4, url: 'https://github.com/o/r/security/dependabot/4', action: 'fix', fix: { ecosystem: 'npm', package: 'lodash', manifest: 'site/package-lock.json', version: '4.17.21' } },
-    { key: 'dependabot-5', kind: 'dependabot', number: 5, url: 'https://github.com/o/r/security/dependabot/5', action: 'report' },
-    { key: 'secret-scanning-2', kind: 'secret-scanning', number: 2, url: 'https://github.com/o/r/security/secret-scanning/2', action: 'report' },
+    { key: 'dependabot-4-fix', kind: 'dependabot', number: 4, url: 'https://github.com/o/r/security/dependabot/4', action: 'fix', fix: { ecosystem: 'npm', package: 'lodash', manifest: 'site/package-lock.json', version: '4.17.21' } },
+    { key: 'dependabot-5-report', kind: 'dependabot', number: 5, url: 'https://github.com/o/r/security/dependabot/5', action: 'report' },
+    { key: 'secret-scanning-2-report', kind: 'secret-scanning', number: 2, url: 'https://github.com/o/r/security/secret-scanning/2', action: 'report' },
   ]);
 });
