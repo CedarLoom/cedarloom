@@ -1,5 +1,6 @@
 {
   "role": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "<role>-bot" },
     "permissions": {
       "deny": [
@@ -12,6 +13,7 @@
     }
   },
   "maintain": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "maintain-bot" },
     "permissions": {
       "deny": [
@@ -25,6 +27,7 @@
     }
   },
   "planner": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "planner-bot" },
     "model": "<model>",
     "effortLevel": "<effort>",
@@ -42,6 +45,7 @@
     }
   },
   "project": {
+    "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "project-bot" },
     "permissions": {
       "deny": [

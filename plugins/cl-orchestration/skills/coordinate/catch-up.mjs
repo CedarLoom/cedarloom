@@ -82,8 +82,11 @@ function pending({ clone, state, now, run, queue, counts }) {
   const full = (issue, at) => issue.comments.some((c) => c.createdAt === at && c.body?.startsWith('Owner answer ('));
   const labeled = listed('--label', 'cl:needs-human');
   for (const issue of [...labeled, ...listed('--search', `updated:>=${since}`)]) {
+    const known = labeled.includes(issue) || pending.has(`#${issue.number}`);
+    // Only a question's answer is read: a malformed one fails the scan, and on any other issue it is an ordinary comment. asker calls the API, so it comes last.
+    if (!known && !(issue.comments.some((c) => c.body?.startsWith('Owner answer (')) && asker(issue))) continue;
     const found = answer(issue, writes);
-    if (found && !labeled.includes(issue) && !pending.has(`#${issue.number}`) && !(full(issue, found.at) && asker(issue))) continue;
+    if (found && !known && !full(issue, found.at)) continue;
     // An answer without a time has no key: it fails the precheck, which reports it, rather than start a run on every pass.
     if (found && !Number.isFinite(Date.parse(found.at))) throw new Error(`the answer on #${issue.number} has no time`);
     if (found && !acted.has(`#${issue.number} ${found.at}`)) return { condition: 3, reason: `#${issue.number} has an answer` };

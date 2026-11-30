@@ -24,13 +24,21 @@ const PLACEHOLDER = /<(?![a-z][a-z0-9+.-]*:\S)[a-z][^<>]*>/i;
 const OPEN = /^[^\p{L}\p{N}]*(tbd|todo|n\/a)[^\p{L}\p{N}]*$/iu;
 // Up to the last ")" every "](" finds its ")", so no attempt fails after a long scan: linear, where the pattern alone is quadratic on many "](".
 const untargeted = (text) => { const end = text.lastIndexOf(')') + 1; return text.slice(0, end).replace(/\]\([^)]*\)/g, ']') + text.slice(end); };
-// What the owner sees of a cell: a closing tag, an entity and a link target show no text, and emphasis, strike and code marks are no text. HTML comments are gone before cells are read (missing).
+// Tags GitHub shows as formatting, not as text.
+const FORMAT = /<(b|br|code|del|em|i|ins|kbd|s|strong|sub|sup)\s*\/?>/gi;
+// What the owner sees of a cell: a closing tag, a formatting tag, an entity and a link target show no text, and emphasis, strike and code marks are no text. HTML comments are gone before cells are read (missing).
 const shown = (cell) => untargeted(cell
   .replace(/<\/[a-z][^<>]*>/gi, '')
+  .replace(FORMAT, '')
   .replace(/&(#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi, ' '))
   .replace(/[*_~`]/g, '')
   .trim();
-const filled = (cell = '') => { const text = shown(cell); return /[\p{L}\p{N}]/u.test(text) && !OPEN.test(text) && !PLACEHOLDER.test(text); };
+// A code span shows a <...> after a name as written, such as Promise<void>; a <...> on its own there is still a placeholder, and a formatting tag is none.
+const SPAN_PLACEHOLDER = new RegExp(`(?<![\\p{L}\\p{N}_$])(?!${FORMAT.source})${PLACEHOLDER.source}`, 'iu');
+// An escaped backtick opens no code span.
+const SPAN = /(?<!\\)`[^`]*`/g;
+const placeholder = (cell) => PLACEHOLDER.test(shown(cell.replace(SPAN, ''))) || (cell.match(SPAN) ?? []).some((span) => SPAN_PLACEHOLDER.test(span));
+const filled = (cell = '') => { const text = shown(cell); return /[\p{L}\p{N}]/u.test(text) && !OPEN.test(text) && !placeholder(cell); };
 
 // The label that starts an option row, such as "(a)".
 const labelOf = (option) => /^\([^()]+\)/.exec(shown(option))?.[0];
@@ -72,7 +80,7 @@ export function missing(text) {
   const chosen = options.length >= 2
     && options.every(([option, impact, tradeOff], i) => filled(option) && filled(impact) && filled(tradeOff) && option.includes('(Recommended)') === (i === 0))
     && labels.every(Boolean) && new Set(labels.map((label) => label.toLowerCase())).size === labels.length
-    && !options.flat().some((cell) => PLACEHOLDER.test(cell));
+    && !options.flat().some(placeholder);
   // The question queue takes its recommendation from the Recommended line and the first option from the table: every such line must name that option.
   const label = labels[0];
   const agrees = !chosen || (label && [...text.matchAll(/^Recommended:(.*)$/gm)].every(([, said]) => shown(said).startsWith(label)));
@@ -100,6 +108,7 @@ function picked(labels, comment) {
 }
 
 // Only the repository's owner or a member with write access answers for the owner, or voids an answer: a collaborator can comment there too, and a member may have only the Read role.
+// The account that filed the approval answers it too when it is one of these: a coordinator running as the owner or as such a member can approve its own request, and only a coordinator account without that standing (a collaborator) cannot.
 const ownerOf = (writes) => (c) => c.authorAssociation === 'OWNER' || (c.authorAssociation === 'MEMBER' && writes(c.author?.login));
 // gh's order is not promised: the newest comment is the one written last.
 const byTime = (comments) => [...comments].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
@@ -120,13 +129,17 @@ export function answer(issue, writes = () => false) {
   if (newest < 0 || comments.slice(newest + 1).some(headComment(issue, owners))) return null;
   const { body, createdAt: at } = comments[newest];
   if (!full(comments[newest])) return { option: picked(labels, body), text: '', at };
-  return fullAnswer(body, at);
+  // Read as "no answer yet", a malformed newest answer would hide the answer before it, which it may replace: an error the coordinator reports.
+  const found = fullAnswer(body, at);
+  if (!found) throw new Error(`${issue.number ? `#${issue.number}: ` : ''}the owner's comment of ${at} starts with "Owner answer (" but is no "Owner answer (<date>): <option>." line`);
+  return found;
 }
 
 // An answer without a full stop has its whole first line as the option: the coordinator compares it with the option labels and needs no more of it.
+// The option ends at a full stop before a space or the line end, so that one inside it, as in "Node.js 22", is part of it.
 // The text is the rest after the option and its full stop, cut by slice: no pattern spans it.
 const fullAnswer = (body, at) => {
-  const found = /^Owner answer \(([^)]*)\): ([^.\n]*)/.exec(body);
+  const found = /^Owner answer \(([^)]*)\): ((?:[^.\n]|\.(?=\S))*)/.exec(body);
   if (!found) return null;
   const rest = body.slice(found[0].length);
   return { option: found[2].trim().slice(0, 200), text: (rest.startsWith('.') ? rest.slice(1) : rest).trim(), at: at ?? found[1] };
@@ -487,7 +500,7 @@ if (isMain(import.meta.url)) {
       if (name === FRONT) say('remove the front matter: its labels go on the command line');
       else if (name === 'Recommended') say('missing, unfilled or not starting with the label of the first option row, such as (a): Recommended');
       else if (name === 'What') say('missing, unfilled or not starting with <gate> <subject>: as approval.mjs new writes it: What');
-      else say(`missing or unfilled: ${name}`);
+      else say(`missing, unfilled or still holding a <...> placeholder: ${name}`);
     }
     // In head, exit 1 is a moved head: a body that fails the check is an error.
     if (mode === 'head' && lacks.length) process.exitCode = 2;
