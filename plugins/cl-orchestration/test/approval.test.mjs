@@ -520,6 +520,7 @@ test('approval: find lists the own issues and local questions on that gate and s
     { number: 42, state: 'open', body: body('What: design acme/app#31: the token change.') },
     { number: 43, state: 'open', body: `<!--\n${body('What: merge acme/app#31: hidden.')}\n-->` },
     { number: 44, state: 'open', body: body('What: merge acme/app#31: a pull request.'), pull_request: {} },
+    { number: 45, state: 'open', body: null },
   ]])]]);
   mkdirSync(join(dir, '.cedarloom/questions'));
   writeFileSync(join(dir, '.cedarloom/questions/app-1.md'), `Status: open\n\n${body('What: Merge Acme/App#31: merge the token change.')}`);

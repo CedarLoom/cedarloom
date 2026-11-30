@@ -369,10 +369,10 @@ export function find(repo, gate, subject, head, exec) {
   return [...queued, ...issues.filter((issue) => names(issue.body, gate, subject)).map((issue) => ({ issue: issue.number, state: issue.state.toUpperCase(), what: whatOf(issue.body) }))];
 }
 
-// The issues the authenticated account opened in repo, open or closed, without pull requests, which the REST API lists among issues.
+// The issues the authenticated account opened in repo, open or closed, without pull requests, which the REST API lists among issues. An empty body comes as null there.
 function ownIssues(repo, exec) {
   const login = encodeURIComponent(exec('gh', ['api', 'user', '--jq', '.login']).trim());
-  return JSON.parse(exec('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=all&creator=${login}&per_page=100`])).flat().filter((issue) => !issue.pull_request);
+  return JSON.parse(exec('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=all&creator=${login}&per_page=100`])).flat().filter((issue) => !issue.pull_request).map((issue) => ({ ...issue, body: issue.body ?? '' }));
 }
 
 // Files a checked approval: as an issue of repo with cl:needs-human while its issues are on, else, with queue, or when gh cannot tell, as the next question of the local queue.
