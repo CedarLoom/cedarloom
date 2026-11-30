@@ -34,9 +34,9 @@ const MAX_FOLDERS = 64;
 
 const ROLE = 'CEDARLOOM_ROLE';
 // The bots of a repository take the guarded rules and these on top: none merges but through merge.mjs, which runs gh as a child
-// process no hook reads. The project, planner, reviewer and maintain bots never push; the builder bot pushes only the branch checked out.
-const BOTS = new Set(['project-bot', 'planner-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot']);
-const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot']);
+// process no hook reads. The project, planner, reviewer, maintain and cleanup bots never push; the builder bot pushes only the branch checked out.
+const BOTS = new Set(['project-bot', 'planner-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
+const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const OWN_BRANCH = new Set(['builder-bot']);
 // Role bots post nothing on GitHub but their push: per gh command the verbs they may run, null for any; gh api only with GET.
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
@@ -49,7 +49,8 @@ const PLANNER_FLAGS = {
   edit: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
   comment: new Set(['-R', '--repo', '-b', '--body']),
 };
-// The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch.
+// The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch. The cleanup bot deletes one
+// only through delete-branch.mjs, which checks the policy, the merge and the head and runs gh as a child process no hook reads.
 const BOT_BRANCH_REF = /^\/?repos\/[\w.-]+\/[\w.-]+\/git\/refs\/heads\/[a-z0-9-]+\/\d+-[a-z0-9-]+$/;
 const FORCE_OPTIONS = ['force', 'force-with-lease', 'force-if-includes', 'delete', 'prune'];
 // Programs that run the program after them, each with its options whose value is the next word.
@@ -943,7 +944,7 @@ else {
     const why =
       owners ? null
       : unknown ? `a ${EDITS.has(input.tool_name) ? 'file write' : 'command'} in the unknown role ${JSON.stringify(role)}`
-      : EDITS.has(input.tool_name) ? (role === 'maintain-bot' ? outsideResults(input, cwd) : null)
+      : EDITS.has(input.tool_name) ? (role === 'maintain-bot' ? outsideResults(input, cwd) : role === 'cleanup-bot' && outsideHome(input, cwd) ? 'a file write outside its home' : null)
       : coordinator ? null
       : reason(input, cwd, role);
     // A role's own rules refuse first; a command they pass meets the rules of every role.

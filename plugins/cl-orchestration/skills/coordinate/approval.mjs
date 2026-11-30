@@ -1,8 +1,8 @@
 // Usage: node approval.mjs new <file> <gate> <subject> [<head>]: writes approval-template.md to <file>, a new file in .cedarloom/runs/ of the working directory (the run folder), its What line starting with the gate and subject (owner/name or owner/name#<n>), and with a head, a Head line naming it; prints { file }, exit 2 on an error.
 // Usage: node approval.mjs <file>, the file in .cedarloom/runs/ of the working directory (the run folder, approvals.md); any other path exits 2. Checks an approval or owner question against approval-template.md: exit 0 when every part is filled and no front matter is left, else one line per part on stderr and exit 1.
 // Usage: node approval.mjs find <owner/name> <gate> <subject> [<head>]: the approvals already filed on that gate and subject, as a JSON list of { issue, state, what } (issues of the own account in the repository) and { file, status, what } (local questions, with a head only those naming it); exit 0 with one or more, 1 with none, 2 on an error.
-// Usage: node approval.mjs file <file> <owner/name> (--title <title> | --queue), the file in the run folder: checks it as above, then files it as an issue of the repository with cl:needs-human while its issues are on, printing { issue, url, visibility }; with --queue, issues off or a failed gh repo view, as the next question of the local queue, .cedarloom/questions/<name>-<n>.md, printing { file } (and the reason).
-// Usage: node approval.mjs head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]]: { head, named, posted }, exit 0 while the pull request's head is the one the approval issue last named (its newest head comment, else its Head line), else 1. With a note file in the run folder holding what changed since the named head, and --head the head it describes (anything else exits 2), a moved head adds cl:needs-human, replaces the body with the checked --body file, and posts the comment "Head: <head>" with the note, which voids the answer.
+// Usage: node approval.mjs file <file> <owner/name> (--title <title> | --queue), the file in the run folder: checks it as above, then files it as an issue of the repository with cl:needs-human while its issues are on, its body ending with the agent line (thread.mjs), printing { issue, url, visibility }; with --queue, issues off or a failed gh repo view, as the next question of the local queue, .cedarloom/questions/<name>-<n>.md, printing { file } (and the reason).
+// Usage: node approval.mjs head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]]: { head, named, posted }, exit 0 while the pull request's head is the one the approval issue last named (its newest head comment, else its Head line), else 1. With a note file in the run folder holding what changed since the named head, and --head the head it describes (anything else exits 2), a moved head adds cl:needs-human, replaces the body with the checked --body file and the agent line, and posts the comment "Head: <head>" with the note, which voids the answer.
 // Usage: node approval.mjs answer <file>, the file in the run folder as above. Reads the owner's answer from a filed approval, the file holding what `gh issue view <n> -R <repository> --json labels,comments,author,body,url` printed: the answer as JSON and exit 0, exit 1 while there is none, or exit 2 with one line when the file cannot be read as that output.
 // Usage: node approval.mjs apply <owner/name> <number> [--start-label <label>]. Reads the issue with gh and its owner's answer as the answer mode does; on an answer takes cl:needs-human and cl:deferred off, and the start label (the policy's startLabel, default cl:ready-for-agent) too when the body holds an Approval table or an Issue line, else puts the start label on, then prints { option, text, at, labels } and exits 0; exit 1 while there is none, exit 2 with one line on an error.
 // Usage: node approval.mjs card <owner/name> <number>: { hash, title, body } of the goal card that issue holds, exit 2 with one line on an error.
@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json, sh, validate } from './policy.mjs';
 import { writers } from './precheck.mjs';
+import { agentPost } from './thread.mjs';
 
 // owner/name on GitHub; . and .. are no repository name.
 export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -363,14 +364,19 @@ export function find(repo, gate, subject, head, exec) {
   const queued = questions().filter(({ file, body }) => status.has(file) && names(body, gate, subject) && (head === undefined || headOf(body) === head))
     .map(({ file, body }) => ({ file, status: status.get(file), what: whatOf(body) }));
   const { hasIssuesEnabled } = JSON.parse(exec('gh', ['repo', 'view', repo, '--json', 'hasIssuesEnabled']));
-  const issues = hasIssuesEnabled ? JSON.parse(exec('gh', ['issue', 'list', '-R', repo, '--state', 'all', '--author', '@me', '--limit', '1000', '--json', 'number,state,body'])) : [];
-  // gh lists the newest first: at the limit, an older approval may be left out, and filing it again would ask the owner twice.
-  if (issues.length >= 1000) throw new Error(`gh listed 1000 issues of the own account in ${repo}, its limit: an approval may be left out`);
-  return [...queued, ...issues.filter((issue) => names(issue.body, gate, subject)).map((issue) => ({ issue: issue.number, state: issue.state, what: whatOf(issue.body) }))];
+  // Every page of the own account's issues: a list cut short could leave out an older approval, and filing it again would ask the owner twice. A failed page fails the lookup.
+  const issues = hasIssuesEnabled ? ownIssues(repo, exec) : [];
+  return [...queued, ...issues.filter((issue) => names(issue.body, gate, subject)).map((issue) => ({ issue: issue.number, state: issue.state.toUpperCase(), what: whatOf(issue.body) }))];
 }
 
-// Files a checked approval: as an issue of repo with cl:needs-human while its issues are on, else, with queue, or when gh cannot tell, as the next question of the local queue.
-export function file(path, text, repo, { title, queue }, exec, run) {
+// The issues the authenticated account opened in repo, open or closed, without pull requests, which the REST API lists among issues. An empty body comes as null there.
+function ownIssues(repo, exec) {
+  const login = encodeURIComponent(exec('gh', ['api', 'user', '--jq', '.login']).trim());
+  return JSON.parse(exec('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=all&creator=${login}&per_page=100`])).flat().filter((issue) => !issue.pull_request).map((issue) => ({ ...issue, body: issue.body ?? '' }));
+}
+
+// Files a checked approval: as an issue of repo with cl:needs-human while its issues are on, its body ending with the agent line, else, with queue, or when gh cannot tell, as the next question of the local queue.
+export function file(text, repo, { title, queue }, exec, run) {
   const local = (reason) => ({ file: fileQuestion(text, repo.split('/')[1], run), ...(reason && { reason }) });
   if (queue) return local();
   let view;
@@ -380,12 +386,12 @@ export function file(path, text, repo, { title, queue }, exec, run) {
     return local(`gh repo view failed: ${String(e.stderr || e.message).trim().split('\n')[0]}`);
   }
   if (!view.hasIssuesEnabled) return local('issues are off');
-  const url = exec('gh', ['issue', 'create', '-R', repo, '--title', title, '--body-file', path, '--label', 'cl:needs-human']).trim();
+  const url = exec('gh', ['issue', 'create', '-R', repo, '--title', title, '--body', agentPost(text), '--label', 'cl:needs-human']).trim();
   return { issue: Number(/\/issues\/(\d+)$/.exec(url)?.[1]), url, visibility: view.visibility };
 }
 
 // { head, named, posted } for the approval issue number of repo on pull request pr: head is the pull request's head, named the one the approval last named
-// (the newest head comment, else its Head line). When they differ and note holds what changed, it adds cl:needs-human, replaces the body with body where given,
+// (the newest head comment, else its Head line). When they differ and note holds what changed, it adds cl:needs-human, replaces the body with bodyText and the agent line where body is given,
 // then posts the comment "Head: <head>" with the note from a file in dir, which voids the answer: the comment comes last, so a rerun after a failure repeats the rest.
 export function head(repo, number, pr, { note, expected, body, bodyText, dir }, exec, writes) {
   const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'labels,comments,author,body']));
@@ -400,10 +406,10 @@ export function head(repo, number, pr, { note, expected, body, bodyText, dir }, 
   // A later head lives in comments only: a body naming it would read as named after a failed comment, and the comment would never be posted.
   if (body !== undefined && headOf(bodyText) !== headOf(issue.body)) throw new Error(`the --body text must keep the Head line of issue ${number}: a later head goes into the comment`);
   if (!issue.labels.some((label) => String(label.name).toLowerCase() === ASKING[0])) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--add-label', ASKING[0]]);
-  if (body !== undefined) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--body-file', body]);
+  if (body !== undefined) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--body', agentPost(bodyText)]);
   const comment = join(dir, `head-${number}-${current}.md`);
   // A link planted by the comment's name is not followed.
-  writeFileSync(comment, `Head: ${current}\n\n${note}`, { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
+  writeFileSync(comment, agentPost(`Head: ${current}\n\n${note}`), { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
   exec('gh', ['issue', 'comment', String(number), '-R', repo, '--body-file', comment]);
   return { head: current, named, posted: true };
 }
@@ -486,7 +492,7 @@ if (isMain(import.meta.url)) {
         console.log(json(found));
         if (found.length) process.exitCode = 0;
       } else if (mode === 'file') {
-        console.log(json(file(real[0], text, second, values, exec, exec)));
+        console.log(json(file(text, second, values, exec, exec)));
         process.exitCode = 0;
       } else if (mode === 'head') {
         const note = real[0] && readFileSync(real[0], 'utf8');

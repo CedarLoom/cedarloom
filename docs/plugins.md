@@ -146,6 +146,16 @@ Also refused:
 | `search` | every subcommand |
 | `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
 
+#### `cleanup-bot`
+
+Also refused:
+
+- every `git push`, a delete push included,
+- the `gh` commands the reviewer bot is refused, a branch delete with `gh api -X DELETE` included,
+- file tool writes outside its home (`CLAUDE_PROJECT_DIR`), links resolved.
+
+It deletes a merged branch only through `delete-branch.mjs`, which checks the policy, the merge and the head and runs `gh` as a child process the hook does not read.
+
 #### `builder-bot`
 
 Also refused:
@@ -305,7 +315,7 @@ The project bot passes workers and reviewers only issue and pull request text by
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | `thread.mjs` writes the trusted thread and counts the comments left out; the spec's `Thread:` block carries it |
+| Issue title, body and comments | `thread.mjs` writes the trusted thread and counts the comments left out; the spec's `Thread:` block carries it. A body or comment with the line `<!-- cedarloom: agent -->`, which every bot or worker post and every bot-written issue body but an approved goal card ends with since agents post under the owner's login, is headed `Agent text`, here and in review threads |
 | Unresolved review threads | `thread.mjs --pull` writes each thread a trusted author opened, with its trusted comments, and counts the rest; the reviewer's brief and the worker's follow-up carry it. Access counts in the project's repository |
 | Any other comment or review | not passed: the spec and `rules/worker.md` tell workers and reviewers to read none themselves |
 
