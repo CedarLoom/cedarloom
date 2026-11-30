@@ -6,14 +6,5 @@
   "writes": "The depth line before the first command; notes outside the repository, or a named note file in it for a result a later task builds on.",
   "work": "research",
   "depth": "classify",
-  "script": false,
-  "stages": [
-    {
-      "id": "research",
-      "phases": [
-        { "id": "research", "run": "agent", "agent": "cl-workflow:research", "task": "research" },
-        { "id": "verify", "run": "agent", "agent": "cl-workflow:verify", "task": "verify" }
-      ]
-    }
-  ]
+  "script": false
 }

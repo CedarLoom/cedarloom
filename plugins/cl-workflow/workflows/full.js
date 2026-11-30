@@ -31,11 +31,12 @@ const FLOW = {
     "agent": "cl-workflow:verify",
     "task": "verify"
   },
-  "models": [
-    "haiku",
-    "sonnet",
-    "opus",
-    "fable"
+  "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
   ],
   "rerun": "opus",
   "tasks": [
@@ -116,8 +117,6 @@ const FLOW = {
 // The runner each generated workflow script carries inline after its constants `meta` and `FLOW`: one stage per run, its rounds held in code.
 // Globals of a workflow script: agent, parallel, args. A stage returns { status, reason, plan?, findings, minor, rounds, phases, result? }.
 
-// The stronger step: the model one up in the map's rank (FLOW.models), at the top an effort below high to high; xhigh never. Code (implement and fix) stays on its model: only the effort goes up.
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const text = { type: 'string' };
 const texts = { type: 'array', items: text };
 const object = (properties, required) => ({ type: 'object', properties, required });
@@ -163,11 +162,9 @@ function resolved(phase, task = phase.task) {
   return { model: override.model ?? input.models[task].model, effort: override.effort ?? input.models[task].effort, recheckModel: override.recheckModel };
 }
 
-function stronger({ model, effort }, code) {
-  const at = FLOW.models.indexOf(model);
-  if (at === -1) return undefined;
-  if (!code && at < FLOW.models.length - 1) return { model: FLOW.models[at + 1], effort };
-  if (EFFORTS.indexOf(effort) < EFFORTS.indexOf('high')) return { model, effort: 'high' };
+// The stronger step of a code call: the same model, an effort below high raised to high; xhigh never.
+function stronger({ model, effort }) {
+  if (FLOW.efforts.indexOf(effort) < FLOW.efforts.indexOf('high')) return { model, effort: 'high' };
 }
 
 const context = (...more) =>
@@ -205,7 +202,7 @@ async function call(label, group, agentType, role, prompt, { model, effort }) {
 async function change(phase, label, prompt, step, findings) {
   const first = await call(label, phase.id, phase.agent, 'change', prompt, step);
   if (first.status !== 'stuck') return first;
-  const up = stronger(step, true);
+  const up = stronger(step);
   if (!up) throw new Stop(`${label} reported stuck with no stronger step left`, findings, first);
   const again = await call(`${label} rerun`, phase.id, phase.agent, 'change', prompt, up);
   if (again.status !== 'stuck') return again;
@@ -227,9 +224,9 @@ async function loop(phase) {
   const limit = phase.loop.maxRounds + (phase.loop.escalate ? 1 : 0);
   for (let round = 1; found.length; round++) {
     if (round > limit) throw new Stop(`${phase.id} findings remain after round ${round - 1}: a question for the user`, found);
-    // A remediation of code runs as the map's fix task; a plan revision as the plan's own.
+    // A remediation of code runs as the map's fix task; a plan revision as the plan's own. Only a code loop has a round past maxRounds.
     const fix = resolved(fixer, fixer.role === 'change' ? 'fix' : fixer.task);
-    const step = round > phase.loop.maxRounds ? stronger(fix, fixer.role === 'change') : fix;
+    const step = round > phase.loop.maxRounds ? stronger(fix) : fix;
     if (!step) throw new Stop(`${phase.id} findings remain after round ${round - 1} and no stronger step is left: a question for the user`, found);
     run.rounds++;
     // Disputed findings go unfixed, with their evidence, to the re-review.
@@ -266,12 +263,10 @@ async function phaseRun(phase) {
     if (!input.planPath) run.plan = await call(phase.id, phase.id, phase.agent, 'plan', context(phase.brief), resolved(phase));
   } else if (phase.role === 'change') {
     await change(phase, phase.id, context(phase.brief), resolved(phase), []);
-  } else if (phase.role === 'test') {
+  } else {
+    // The test phase: the generator refuses any other role without a loop.
     const result = await call(phase.id, phase.id, phase.agent, 'test', context(phase.brief), resolved(phase));
     if (result.status !== 'pass') throw new Stop(`${phase.id} failed: fix the failures by the playbook, then start the stage again with from "${phase.id}"`, [], result);
-  } else {
-    const found = open((await call(phase.id, phase.id, phase.agent, 'findings', context(phase.brief), resolved(phase))).findings);
-    if (found.length) throw new Stop(`${phase.id} has findings`, found);
   }
 }
 
