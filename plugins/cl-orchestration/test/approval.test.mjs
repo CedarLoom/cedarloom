@@ -99,6 +99,7 @@ const CASES = [
   ['two options with one label in two cases', swap('| (b) Hold |', '| (A) Hold |'), ['Options']],
   ['an option without a label', swap('| (b) Hold |', '| Hold |'), ['Options']],
   ['a generic type in a code span', swap('(plan: docs/plans/export.md)', '(returns `Promise<void>`)'), []],
+  ['a placeholder with emphasis inside', swap(COST, '| Cost | <**sessions**> |'), ['Cost']],
   ['an HTML line break in a cell', swap('| Undo | revert each PR |', '| Undo | revert each PR<br>then the plan |'), []],
   ['an HTML line break in an option cell', swap('| Both PRs start |', '| Both PRs start<br/>at once |'), []],
   ['front matter left in', `---\nlabels: cl:needs-human\n---\n\n${FILLED}`, ['Front matter']],

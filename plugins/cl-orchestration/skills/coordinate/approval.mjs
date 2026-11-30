@@ -31,7 +31,7 @@ const shown = (cell) => untargeted(cell
   .replace(/[*_~`]/g, '')
   .trim();
 // A code span shows its <...> as written, such as Promise<void>, and a formatting tag is no placeholder.
-const placeholder = (cell) => PLACEHOLDER.test(untargeted(cell.replace(/`[^`]*`/g, '')).replace(FORMAT, ''));
+const placeholder = (cell) => PLACEHOLDER.test(shown(cell.replace(/`[^`]*`/g, '')));
 const filled = (cell = '') => { const text = shown(cell); return /[\p{L}\p{N}]/u.test(text) && !OPEN.test(text) && !placeholder(cell); };
 
 // The label that starts an option row, such as "(a)".
@@ -125,7 +125,7 @@ export function answer(issue, writes = () => false) {
   if (!full(comments[newest])) return { option: picked(labels, body), text: '', at };
   // Read as "no answer yet", a malformed newest answer would hide the answer before it, which it may replace: an error the coordinator reports.
   const found = fullAnswer(body, at);
-  if (!found) throw new Error(`the owner's comment of ${at} starts with "Owner answer (" but is no "Owner answer (<date>): <option>." line`);
+  if (!found) throw new Error(`${issue.number ? `#${issue.number}: ` : ''}the owner's comment of ${at} starts with "Owner answer (" but is no "Owner answer (<date>): <option>." line`);
   return found;
 }
 
