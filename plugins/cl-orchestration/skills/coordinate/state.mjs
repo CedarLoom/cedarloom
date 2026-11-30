@@ -1,6 +1,6 @@
 // Usage: USAGE below. The command line the bot procedures run, so a run types no code: count (startRun, startWorker), read, write (update, append), decide, rebuild and unlock; each prints one JSON line.
 // A project bot's state folder, <bot home>/state/: per pull request pr-<n>.json, then tip.json, red-main.json, merge-log.md and the merge lock, which only merge.mjs takes; <file>.lock is a state file's write lock and <file>.lock-new-<token> a writer's folder before it takes it (change).
-// pr-<n>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), cappedOn (the UTC day the pull request reached its run limit), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next).
+// pr-<n>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next).
 // Each entry of dispatches and runs: { startedAt, head, role, resultFile, result }, head the head it started for, role builder or reviewer for a role bot run in runs, worker, reviewer or fixer for an Orca worker in dispatches, resultFile naming its result file (a fresh worker's in its worktree), result set once the bot read the result.
 // tip.json: { sha, firstSeen, passed }, the default branch's tip, when the bot first saw it, and the last tip whose watch passed. red-main.json: { sha, report, pr }, the red tip, its report and the pull request the answered report named.
 // answered.json: ["<file> <at>" or "#<n> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of issue n (approval.mjs answer). pending.json: ["#<n>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. claim-<n>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain.json: decide() below.
@@ -70,25 +70,14 @@ export function writeState(path, value) {
   }
 }
 
-const day = (now) => now.toISOString().slice(0, 10);
-
-// A project bot run's start: none at the daily limit of runs or worker starts. A run about pull request pr that had LIMITS.prRuns runs today counts { runs: 1 } and stops, and sets that pull request's cappedOn to the day (change, which decides report too); report is true unless cappedOn named the day already. Else it counts { runs: 1, pr, catchUp }.
+// A project bot run's start: none at the daily limit of runs or worker starts. Else it counts { runs: 1, pr, catchUp } and starts, but a run about pull request pr that had LIMITS.prRuns runs today stops; report is true for the first such run of the day only, which the pull request's count tells, so the cap is reported once whatever pr-<n>.json holds.
 export function startRun(state, now, { pr, catchUp = false } = {}) {
   const counts = count(state, now);
   if (counts.runs >= LIMITS.runs) return { go: false, limit: 'runs' };
   if (counts.workerStarts >= LIMITS.workerStarts) return { go: false, limit: 'workerStarts' };
-  const add = { runs: 1, ...(catchUp && { catchUp: 1 }) };
-  if (pr === undefined || (counts.prs[pr] ?? 0) < LIMITS.prRuns) {
-    count(state, now, { ...add, ...(pr !== undefined && { pr }) });
-    return { go: true };
-  }
-  count(state, now, add);
-  let report = true;
-  change(join(state, `pr-${pr}.json`), (current) => {
-    if (current?.cappedOn === day(now)) report = false;
-    return current && report ? { ...current, cappedOn: day(now) } : null;
-  });
-  return { go: false, limit: 'prRuns', report };
+  count(state, now, { runs: 1, ...(catchUp && { catchUp: 1 }), ...(pr !== undefined && { pr }) });
+  const before = pr === undefined ? 0 : counts.prs[pr] ?? 0;
+  return before < LIMITS.prRuns ? { go: true } : { go: false, limit: 'prRuns', report: before === LIMITS.prRuns };
 }
 
 // One worker start or role bot run: none at LIMITS.workerStarts today, else it counts { workerStarts: 1 }.
@@ -100,6 +89,8 @@ export function startWorker(state, now) {
 
 const WRITE_TRIES = 200;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// A folder's time in milliseconds; one gone meanwhile (its writer took the lock with it) counts as made now.
+const madeAt = (folder) => { try { return lstatSync(folder).mtimeMs; } catch (e) { if (e.code === 'ENOENT') return Date.now(); throw e; } };
 const holderIn = (file) => { try { const h = JSON.parse(readFileSync(file, 'utf8')); return Number.isInteger(h.pid) && h.pid > 0 && (typeof h.start === 'string' || h.start === null) ? h : null; } catch { return null; } };
 
 // A state file's write lock: the folder <file>.lock holding one file named by its holder's token, which holds { pid, start }. A writer takes it by renaming a folder of its own, holding its token file, onto the path; the rename fails while a token file is there, since it replaces only an empty folder.
@@ -122,11 +113,11 @@ function writeLocked(path, fn, sleep) {
     }
   } catch (e) { rmSync(own, { recursive: true, force: true }); throw e; }
   try {
-    // A writer that died before its rename left its own folder: gone once its holder is.
+    // A writer that died before its rename left its own folder: gone once its holder is, or, killed before it wrote a readable holder, once the folder is LOCK_LIMIT old (file times are wall-clock time).
     const prefix = `${basename(lock)}-new-`;
     for (const name of readdirSync(dirname(path)).filter((n) => n.startsWith(prefix))) {
-      const holder = holderIn(join(dirname(path), name, name.slice(prefix.length)));
-      if (holder && gone(holder)) rmSync(join(dirname(path), name), { recursive: true, force: true });
+      const folder = join(dirname(path), name), holder = holderIn(join(folder, name.slice(prefix.length)));
+      if (holder ? gone(holder) : Date.now() - madeAt(folder) > LOCK_LIMIT) rmSync(folder, { recursive: true, force: true });
     }
     return fn();
   } finally {
@@ -190,14 +181,17 @@ export function rebuild(state, pr, fields, now, options) {
   return { held };
 }
 
-// The owner's answer to a maintain question in maintain.json, { <id>: { approved, issue } } by the maintain bot's finding id: each id of ids is decided, approved when approved lists it.
-// approved null is a Hold, which decides none: its findings stay open and come back in a later maintain result. Gives the ids decided.
-export function decide(state, ids, approved) {
+// The owner's answer to a maintain question in maintain.json, { <id>: { approved, issue }, version } by the maintain bot's finding id: each id of ids is decided, approved when approved lists it, through change, so an issue number another run writes meanwhile is never lost.
+// approved null is a Hold, which decides none: its findings stay open and come back in a later maintain result. An unreadable file throws and stays, so no earlier decision or issue number is dropped. Gives the ids decided.
+export function decide(state, ids, approved, options) {
   if (approved === null) return [];
   const path = join(state, 'maintain.json');
-  const known = readState(path) ?? {};
-  for (const id of ids) known[id] = { ...known[id], approved: approved.includes(id) };
-  writeState(path, known);
+  change(path, (current, unreadable) => {
+    if (unreadable) throw new Error(`${basename(path)} is unreadable: nothing decided`);
+    const known = { ...current };
+    for (const id of ids) known[id] = { ...known[id], approved: approved.includes(id) };
+    return known;
+  }, options);
   return ids;
 }
 
@@ -276,7 +270,9 @@ export function unlock(state, now = new Date()) {
 
 const USAGE = 'usage: node state.mjs count <state> [--pr <n>] [--catch-up] | count <state> --worker | read <file> | write <file> <fields file> | write <file> --add <entry> | decide <state> --ids <id,...> (--approved <id,...> | --hold) | rebuild <state> <n> <fields file> | unlock <state>';
 const list = (value) => (value ? value.split(',') : []);
-const ID = /^[\w.-]+$/;
+// __proto__ would set no key of maintain.json, and version is its write count.
+const ID = /^(?!(?:__proto__|version)$)[\w.-]+$/;
+const prNumber = (value) => { if (!/^[1-9]\d*$/.test(value)) throw new Error(`${escaped(value)} is no pull request number`); return Number(value); };
 const fieldsOf = (file) => {
   const fields = load(file);
   if (!isRecord(fields)) throw new Error(`${basename(file)} holds no JSON object`);
@@ -292,8 +288,7 @@ export function main(argv, now = new Date()) {
   if (command === 'count') {
     shape(1, 'pr', 'catch-up', 'worker');
     if (values.worker && given.length > 1) throw new Error(USAGE);
-    const pr = values.pr === undefined ? undefined : Number(values.pr);
-    if (pr !== undefined && !(Number.isInteger(pr) && pr > 0)) throw new Error(`--pr ${escaped(values.pr)} is no pull request number`);
+    const pr = values.pr === undefined ? undefined : prNumber(values.pr);
     const result = values.worker ? startWorker(target, now) : startRun(target, now, { pr, catchUp: values['catch-up'] });
     return { out: result, code: result.go ? 0 : 1 };
   }
@@ -304,7 +299,11 @@ export function main(argv, now = new Date()) {
     return { out: value, code: 0 };
   }
   if (command === 'write') {
-    if (values.add !== undefined) { shape(1, 'add'); return { out: { added: append(target, values.add) }, code: 0 }; }
+    if (values.add !== undefined) {
+      shape(1, 'add');
+      if (isPrFile(basename(target))) throw new Error(`${basename(target)} holds an object: --add writes a list`);
+      return { out: { added: append(target, values.add) }, code: 0 };
+    }
     shape(2);
     const fields = fieldsOf(second);
     if (isPrFile(basename(target)) && fields.version === undefined) throw new Error(`${basename(second)} names no version: the one the last state read or write of ${basename(target)} printed`);
@@ -319,7 +318,7 @@ export function main(argv, now = new Date()) {
   }
   if (command === 'rebuild') {
     shape(3);
-    return { out: rebuild(target, Number(second), fieldsOf(third), now), code: 0 };
+    return { out: rebuild(target, prNumber(second), fieldsOf(third), now), code: 0 };
   }
   if (command === 'unlock') {
     shape(1);
