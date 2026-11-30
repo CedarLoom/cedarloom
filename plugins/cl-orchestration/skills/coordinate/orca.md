@@ -3,7 +3,7 @@
 Checked with Orca 1.4.254 to 1.4.274.
 Checked with Claude Code 2.1.330.
 
-The project bot starts and reaches its fresh workers only through Orca. `ORCA` stands for the executable the session resolved and used for `ORCA skills get orchestration`; substitute it, do not run `ORCA` literally. Load that guide first: it is the version-matched source for every command and state, and it wins where an Orca file differs, except on start pacing ([Host limit](#host-limit)). Prefer `--json`.
+The project bot starts and reaches its fresh workers only through Orca. `ORCA` stands for the executable the session resolved and used for `ORCA skills get orchestration`; substitute it, do not run `ORCA` literally. Load that guide first: it is the version-matched source for every command and state, and it wins where an Orca file differs. Prefer `--json`.
 
 Contents: [Start the run](#start-the-run), [Host limit](#host-limit).
 
@@ -73,9 +73,9 @@ An automatic project whose [Automatic start](automatic-start.md) failed runs sup
 
 ## Host limit
 
-The limit is machine-wide, and `worker-list` covers one run (the bound one unless `--run` is given). Count the rows whose `outcome` is `in_progress` in every run that `ORCA orchestration run-list` shows, before every start: a kept-open worker's terminal state is `retained` also while it works, so that state does not tell the working ones. An automatic or supervised Claude Code worker whose terminal close is confirmed (Release) does not count, whatever its row shows; for a row of another run, or one this run has no record of, the close is confirmed when `ORCA terminal list --json` no longer lists its terminal. A start held at a dialog ([Start the run](#start-the-run)) counts as working too: a terminal that `ORCA terminal list --json` lists in a worktree of the project that no worker row names is one, until that terminal closes.
+The limit is machine-wide, and `worker-list` covers one run (the bound one unless `--run` is given). Count the rows whose `outcome` is `in_progress` in every run that `ORCA orchestration run-list` shows, before every batch of starts: a kept-open worker's terminal state is `retained` also while it works, so that state does not tell the working ones. An automatic or supervised Claude Code worker whose terminal close is confirmed (Release) does not count, whatever its row shows; for a row of another run, or one this run has no record of, the close is confirmed when `ORCA terminal list --json` no longer lists its terminal. A start held at a dialog ([Start the run](#start-the-run)) counts as working too: a terminal that `ORCA terminal list --json` lists in a worktree of the project that no worker row names is one, until that terminal closes.
 
-Orca reserves no slot and lists a start in `worker-list` once `worker-start` returns: start workers one at a time, each once the last is listed, held at a dialog or failed.
+Orca reserves no slot and lists a start in `worker-list` once `worker-start` returns: start up to the free slots under the limit at once, no more than the guide's about 4, and count again for the next batch once each start of the last is listed, held at a dialog or failed.
 
 ### Project bot starts
 
