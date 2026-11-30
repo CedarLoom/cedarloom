@@ -42,13 +42,13 @@ The task ends with a report that names each check's command and result, and the 
 | Role | Does |
 |---|---|
 | Owner | chooses the work; owns releases, settings, secrets and every merge the policy does not allow |
-| Project bot | one per repository: picks labeled issues, starts builder runs or workers, has each pull request reviewed, merges by the policy |
+| Project bot | one per project: picks labeled issues, builds and fixes each in a chat of its own or starts workers, has each pull request reviewed, merges by the policy |
 | Worker | an issue, or a small batch, in its own worktree, by the workflow at its depth |
 | Reviewer | a fresh session per pull request; also re-reviews fixes |
 
 The role guard, a hook of `cl-workflow`, refuses merges, releases, tag pushes and pushes to the default branch in every subagent and every session but a person's session that may merge and release, started with the `coordinator` role. It is a hook, not a boundary: branch rulesets and a token without those rights stay binding.
 
-The worker and reviewer roles run as role bots (builder, reviewer, maintain) where the repository has them, else as fresh workers. A bot uses an Orca bot template only for an Orca-specific duty the template covers; the rest stays in CedarLoom skills, which also run outside Orca. The exceptions, added only when the user asks, are a `cl-security` bot from the `security-check` template and the `pr-review` template in a repository without project or role bots. Each bot is refused what its procedure does not need.
+The project bot builds in chats of its own, and the reviewer and maintenance roles run as role bots (`cl-reviewer`, `cl-maintainer`) where the repository has them, else as fresh workers. A bot uses an Orca bot template only for an Orca-specific duty the template covers; the rest stays in CedarLoom skills, which also run outside Orca. The exception, added only when the user asks, is the `pr-review` template in a repository without project or role bots. Each bot is refused what its procedure does not need: [Bots](/bots) lists each one's scope, duties and limits.
 
 ## Questions and away mode
 

@@ -27,7 +27,10 @@ test('bot settings: cl-workflow, cl-orchestration and each kept plugin are on, e
   assert.equal(run(['project', home, '--off', 'zeta@market', '--keep', 'kept@market', '--off', 'cedarloom@cedarloom']).status, 0);
   const file = join(home, '.claude', 'settings.json'), settings = JSON.parse(readFileSync(file, 'utf8'));
   assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
-  assert.deepEqual(settings.permissions.deny, ['Bash(gh pr merge *)', `Edit(/${home}/SOUL.md)`, `Edit(/${home}/MEMORY.md)`, `Edit(/${home}/.claude/**)`, `Edit(/${home}/pre-merge.json)`, `Edit(/${home}/repositories.json)`]);
+  assert.deepEqual(settings.permissions.deny, ['Bash(gh pr merge *)', `Edit(/${home}/SOUL.md)`, `Edit(/${home}/MEMORY.md)`, `Edit(/${home}/.claude/**)`, `Edit(/${home}/pre-merge.json)`, `Edit(/${home}/repositories.json)`,
+    `Edit(/${home}/CLAUDE.md)`, `Edit(/${home}/CLAUDE.local.md)`, `Edit(/${home}/AGENTS.md)`, `Edit(/${home}/.mcp.json)`,
+    `Edit(/${home}/clones/CLAUDE.md)`, `Edit(/${home}/clones/CLAUDE.local.md)`, `Edit(/${home}/clones/.claude/**)`,
+    `Edit(/${home}/results/CLAUDE.md)`, `Edit(/${home}/results/CLAUDE.local.md)`, `Edit(/${home}/results/.claude/**)`]);
   assert.equal(run(['--check', 'project', home, '--off', 'cedarloom@cedarloom', '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
   assert.equal(run(['--check', 'project', home, '--keep', 'kept@market', '--off', 'zeta@market']).status, 1);
 });
@@ -48,9 +51,9 @@ test('bot settings: a dollar sequence in a path goes into its rules as it is', (
   assert.ok(deny.includes(`Edit(/${dir}/$&r/state/**)`));
 });
 
-test('bot settings: a path with a pattern character, a role bot without other homes and a project bot with a lock write nothing', () => {
+test('bot settings: a path with a pattern character, a role bot without other homes, a project bot with a lock and a builder role write nothing', () => {
   const dir = folder();
-  for (const args of [['builder', join(dir, 'b*'), '--other', join(dir, 'p'), '--lock', join(dir, 'l')], ['builder', join(dir, 'b'), '--lock', join(dir, 'l')], ['project', join(dir, 'p'), '--lock', join(dir, 'l')]]) {
+  for (const args of [['reviewer', join(dir, 'b*'), '--other', join(dir, 'p'), '--lock', join(dir, 'l')], ['reviewer', join(dir, 'b'), '--lock', join(dir, 'l')], ['builder', join(dir, 'b'), '--other', join(dir, 'p'), '--lock', join(dir, 'l')], ['project', join(dir, 'p'), '--lock', join(dir, 'l')]]) {
     assert.equal(run(args).status, 1);
   }
   assert.equal(existsSync(join(dir, 'b')) || existsSync(join(dir, 'p')) || existsSync(join(dir, 'b*')), false);

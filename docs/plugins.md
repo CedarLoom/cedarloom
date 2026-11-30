@@ -105,7 +105,7 @@ Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coo
 
 ### Bot roles
 
-A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing.
+A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder-bot`, `worker-bot`) runs and writes nothing.
 
 No role, `coordinator` included, runs:
 
@@ -114,32 +114,8 @@ No role, `coordinator` included, runs:
 
 #### `project-bot`
 
-Also refused: every `git push`.
+Its build chats push their branches. Also refused:
 
-It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
-
-#### `reviewer-bot` and `maintain-bot`
-
-Also refused:
-
-- every `git push`,
-- every `gh` command outside this table,
-- the maintain bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
-
-| `gh` | Runs |
-|---|---|
-| `repo` | `clone`, `view`, `list` |
-| `pr` | `view`, `diff`, `list`, `checks`, `status` |
-| `issue` | `view`, `list`, `status` |
-| `run` | `view`, `list`, `watch` |
-| `search` | every subcommand |
-| `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
-
-#### `builder-bot`
-
-Also refused:
-
-- the `gh` commands the reviewer bot is refused,
 - a push whose refspec names any branch but the one checked out where git runs (on both sides),
 - a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
 - a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
@@ -149,7 +125,26 @@ Also refused:
   - a pipe into a program other than a reader, `head`, `tail`, `wc`, `sort`, `uniq` or `cut` with only known-safe long options and no wrapper option or env assignment before it (`git log | tee log.txt` and `git log | sort --compress-program=sh` are refused too),
 - a git subcommand that is no plain word (`git $p`, `git pu?h`).
 
-The builder bot pushes from a local branch named like its remote branch.
+The project bot pushes from a local branch named like its remote branch.
+
+It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
+
+#### `reviewer-bot` and `maintain-bot`
+
+Also refused:
+
+- every `git push`,
+- every `gh` command outside this table,
+- the maintainer bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
+
+| `gh` | Runs |
+|---|---|
+| `repo` | `clone`, `view`, `list` |
+| `pr` | `view`, `diff`, `list`, `checks`, `status` |
+| `issue` | `view`, `list`, `status` |
+| `run` | `view`, `list`, `watch` |
+| `search` | every subcommand |
+| `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
 
 #### Where the rules apply
 

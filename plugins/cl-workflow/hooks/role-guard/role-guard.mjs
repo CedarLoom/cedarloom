@@ -33,10 +33,10 @@ const MAX_FOLDERS = 64;
 
 const ROLE = 'CEDARLOOM_ROLE';
 // The bots of a repository take the guarded rules and these on top: none merges but through merge.mjs, which runs gh as a child
-// process no hook reads. The project, reviewer and maintain bots never push; the builder bot pushes only the branch checked out.
-const BOTS = new Set(['project-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot']);
-const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot']);
-const OWN_BRANCH = new Set(['builder-bot']);
+// process no hook reads. The reviewer and maintain bots never push; the project bot pushes only the branch checked out, for its build chats.
+const BOTS = new Set(['project-bot', 'reviewer-bot', 'maintain-bot']);
+const ROLE_BOTS = new Set(['reviewer-bot', 'maintain-bot']);
+const OWN_BRANCH = new Set(['project-bot']);
 // Role bots post nothing on GitHub but their push: per gh command the verbs they may run, null for any; gh api only with GET.
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
 // The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch.
@@ -304,7 +304,7 @@ const plain = ({ words }, powershell) => {
 };
 // Some command of the line may run what a reader prints: one that is no plain reader or filter (an unknown program fails closed), or a redirect.
 const opaque = (parsed, powershell) => parsed.some((c) => !c.data && (c.targets.length || (c.words.length && !plain(c, powershell))));
-// The builder bot's git may be filled in or run by a program the guard does not read: git behind a program or in a quoted word
+// The project bot's git may be filled in or run by a program the guard does not read: git behind a program or in a quoted word
 // of one that is neither git nor a reader (caffeinate xargs git, fish -c 'git ...'), or a pipe into anything but a plain reader or filter.
 const hidesGit = (parsed, powershell) =>
   parsed.some((c) => {
@@ -439,7 +439,7 @@ function push(args, dir, known, role, { switched, created, tags }) {
   const remoteHead = /^[\w.-]+$/.test(remote) ? gitLine(dir, ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`]) : '';
   const defaults = new Set([...DEFAULT_BRANCHES, remoteHead && branchOf(remoteHead)].filter(Boolean));
   const targets = specs.length ? [] : ['HEAD', branchOf(pushTarget)];
-  // The local side of each refspec, which the builder bot may only take from the branch checked out.
+  // The local side of each refspec, which the project bot may only take from the branch checked out.
   const sources = [];
   for (const spec of specs) {
     // A brace (tru{n,}k, {a..b}) or a pattern (tr[u]nk, tru?k) expands to other branch names; HEAD@{0} and @{u} do not.
@@ -545,7 +545,7 @@ function git(args, cwd, known, gitDir, role, line) {
     if (GIT_VALUE_OPTS.has(args[i])) i++;
   }
   const [sub, ...rest] = args.slice(i);
-  // The builder bot's push is read from its refspec, so the shell may not fill in the subcommand (git $p, git pu?h).
+  // The project bot's push is read from its refspec, so the shell may not fill in the subcommand (git $p, git pu?h).
   if (OWN_BRANCH.has(role) && sub !== undefined && !/^[\w-]+$/.test(sub)) return 'a git command whose subcommand is no plain word';
   if (sub === 'stash') return 'git stash';
   // git then pushes from the repository GIT_DIR or --git-dir names, whose branches and remotes the guard does not read.
@@ -698,7 +698,7 @@ function reason({ tool_name: tool, tool_input: toolInput }, cwd, role) {
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
   // Before the command, through env or export in bash, or $env:GIT_DIR in PowerShell.
   const gitDir = /\bGIT_DIR\s*=/i.test(source);
-  // Text run as commands may hide the builder bot's push or its refspec from the guard (sh -c 'git push origin `echo main`'),
+  // Text run as commands may hide the project bot's push or its refspec from the guard (sh -c 'git push origin `echo main`'),
   // also behind an apostrophe in a comment or a here-document, which the guard reads as a quote.
   if (OWN_BRANCH.has(role) && all.some((parsed) => parsed.some(({ words }) => words.some((w) => program(w) === 'git')) && (runsText(parsed, cmd, powershell) || hidesGit(parsed, powershell)))) {
     return 'git in a line that may run text as commands (a backtick or $( substitution, eval, a shell, source, xargs, git behind or quoted under another program, or a pipe into a program that is no reader or filter)';

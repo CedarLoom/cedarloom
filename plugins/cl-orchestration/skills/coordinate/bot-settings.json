@@ -1,5 +1,5 @@
 {
-  "role": {
+  "reviewer": {
     "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-workflow@cedarloom": true },
     "env": { "CEDARLOOM_ROLE": "<role>-bot" },
     "permissions": {
@@ -32,7 +32,10 @@
     "permissions": {
       "deny": [
         "Bash(gh pr merge *)",
-        "Edit(/<home>/SOUL.md)", "Edit(/<home>/MEMORY.md)", "Edit(/<home>/.claude/**)", "Edit(/<home>/pre-merge.json)", "Edit(/<home>/repositories.json)"
+        "Edit(/<home>/SOUL.md)", "Edit(/<home>/MEMORY.md)", "Edit(/<home>/.claude/**)", "Edit(/<home>/pre-merge.json)", "Edit(/<home>/repositories.json)",
+        "Edit(/<home>/CLAUDE.md)", "Edit(/<home>/CLAUDE.local.md)", "Edit(/<home>/AGENTS.md)", "Edit(/<home>/.mcp.json)",
+        "Edit(/<home>/clones/CLAUDE.md)", "Edit(/<home>/clones/CLAUDE.local.md)", "Edit(/<home>/clones/.claude/**)",
+        "Edit(/<home>/results/CLAUDE.md)", "Edit(/<home>/results/CLAUDE.local.md)", "Edit(/<home>/results/.claude/**)"
       ]
     }
   }
