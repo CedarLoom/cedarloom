@@ -46,7 +46,7 @@ export function programIndex(words, powershell) {
   let values = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
-    if (WRAPPERS.has(program(w))) values = WRAPPERS.get(program(w));
+    if (!w.startsWith('-') && WRAPPERS.has(program(w))) values = WRAPPERS.get(program(w));
     else if (w.startsWith('-')) i += values.includes(w) ? 1 : 0;
     else if (powershell && (PS_TARGET.test(w) || PS_OPERATOR.test(w))) values = [];
     else if (!/^([A-Za-z_]\w*=|\d+(\.\d+)?[smhd]?$)/.test(w)) return i;
