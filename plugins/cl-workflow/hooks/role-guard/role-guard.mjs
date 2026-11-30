@@ -10,7 +10,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
 // no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -39,6 +39,7 @@ const BOTS = new Set(['project-bot', 'planner-bot', 'builder-bot', 'reviewer-bot
 const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot']);
 const OWN_BRANCH = new Set(['builder-bot']);
 // Role bots post nothing on GitHub but their push: per gh command the verbs they may run, null for any; gh api only with GET.
+// They read no comment text either (commentRead).
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
 // The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues with only the flags
 // listed per verb, so never with a label (approval.mjs apply --card puts every label of a card on), and comments only with a
@@ -604,14 +605,17 @@ function apiCall(args) {
 // A path with each percent escape decoded, as the server may read it.
 const decoded = (path) => path.replace(/%[\da-f]{2}/gi, (escape) => String.fromCharCode(parseInt(escape.slice(1), 16)));
 
+// A REST call to /graphql or its full URL reaches the same endpoint, its fields sent as the JSON body. The request line
+// carries no fragment (#x), and a host may read the path in any case and with trailing slashes.
+const endpoint = (path) => decoded(path).split(/[?#]/)[0];
+const graphql = (call) => /(^|\/)graphql\/*$/i.test(endpoint(call.positionals[0] ?? ''));
+
 const writes = (call) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input);
 
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
 function api(args, source, role) {
   const call = apiCall(args);
-  // A REST call to /graphql or its full URL reaches the same endpoint, its fields sent as the JSON body. The request line
-  // carries no fragment (#x), and a host may read the path in any case and with trailing slashes.
-  if (/(^|\/)graphql\/*$/i.test(decoded(call.positionals[0] ?? '').split(/[?#]/)[0] ?? '')) {
+  if (graphql(call)) {
     // A query read from a file stays unseen, so it is denied.
     if (call.input || call.fields.some((v) => /^query=@/.test(v ?? ''))) return 'a gh api graphql query from a file';
     if (MUTATIONS.test(source)) return 'a gh api graphql mutation';
@@ -645,10 +649,44 @@ function gh(args, source, role, command) {
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
   const why = sub === 'api' ? api(args.slice(at + 1), source, role) : null;
   if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
+  const comments = ROLE_BOTS.has(role) ? commentRead(sub, verb, args.slice(at + 1)) : null;
+  if (comments) return comments;
   const reads = BOT_GH_READS.get(sub);
   if (sub === 'api') return writes(apiCall(args.slice(at + 1))) ? 'a gh api call other than GET' : null;
   if (role === 'planner-bot' && sub === 'issue') return plannerIssue(verb, args.slice(at + 1));
   return reads === null || reads?.includes(verb) ? null : `gh ${sub} ${verb ?? ''}`.trim();
+}
+
+// A role bot reads no comment, review or review thread of an issue or pull request: their text by trusted authors reaches it through
+// thread.mjs. The planner bot reads an issue's comments by its procedure.
+const COMMENTS = 'a read of issue or pull request comments, reviews or review threads, whose trusted text comes from thread.mjs';
+const COMMENT_FIELDS = new Set(['comments', 'reviews', 'latestreviews']);
+const COMMENT_PATH = /(^|\/)(comments|reviews|timeline)(\/|$)/i;
+// The refusal of a role bot's gh issue, gh pr or gh api command that reads comments (rest: the words after the gh command), or null.
+// Every gh api graphql query is refused: review threads are only there, and a query can name them under an alias.
+function commentRead(sub, verb, rest) {
+  if (sub === 'api') {
+    const call = apiCall(rest);
+    if (graphql(call)) return 'a gh api graphql query';
+    return call.positionals.some((path) => COMMENT_PATH.test(endpoint(path))) ? COMMENTS : null;
+  }
+  if (sub !== 'issue' && sub !== 'pr') return null;
+  for (let k = 0; k < rest.length && rest[k] !== '--'; k++) {
+    const word = rest[k];
+    const json = /^--json(=|$)/.test(word) ? (word.includes('=') ? word.slice(7) : rest[++k]) : null;
+    if (json?.split(',').some((field) => COMMENT_FIELDS.has(field.trim().toLowerCase()))) return COMMENTS;
+    // gh issue view and gh pr view print the comments with -c or --comments, also grouped (-wc) before a flag that takes a value.
+    if (verb !== 'view' || json !== null) continue;
+    if (/^--comments(=|$)/.test(word)) return COMMENTS;
+    if (GH_VALUE_FLAGS.has(word)) k++;
+    else if (/^-[^-]/.test(word)) {
+      for (const ch of word.slice(1)) {
+        if (ch === 'c') return COMMENTS;
+        if (GH_VALUE_FLAGS.has(`-${ch}`)) break;
+      }
+    }
+  }
+  return null;
 }
 
 // The planner bot's gh issue command: the refusal, or null.
@@ -822,22 +860,39 @@ const inside = (path, [parent, child]) => {
   return parts.some((part, i) => i + 1 < parts.length && !(wild(part) && wild(parts[i + 1])) && matches(part, parent) && matches(parts[i + 1], child));
 };
 
+// rm with a recursive option (-r, -R, also grouped as -rf, PowerShell's -Recurse, or --recursive and any prefix of it down to --r,
+// which GNU rm takes) and mv remove or move their operands.
+const recursive = (word) => /^-[a-z]*r[a-z]*$/i.test(word) || (word.length > 2 && '--recursive'.startsWith(word));
+function removed({ words }, powershell) {
+  const at = programIndex(words, powershell);
+  const name = at < 0 ? '' : program(words[at]);
+  const args = words.slice(at + 1);
+  return name === 'mv' || (name === 'rm' && args.some(recursive)) ? args.filter((w) => !w.startsWith('-')) : [];
+}
+
 // Every path a command may reach: the session folder, the folder each cd, pushd or Set-Location names (its first word that is
 // no option, read from the folder the cd before it reached), and each word and redirection target read from each of those
-// folders; null past MAX_FOLDERS.
-function reached(parsed, cwd) {
+// folders; null past MAX_FOLDERS. moved: the paths of the operands of rm -r and mv, read the same way.
+function reached(parsed, cwd, powershell) {
   const seen = [resolve(cwd)];
   const paths = [];
+  const moved = [];
   const local = (word) => word.replace(/\\/g, '/');
-  for (const { words, targets } of parsed) {
+  for (const command of parsed) {
+    const { words, targets } = command;
     for (const word of [...words, ...targets]) for (const dir of seen) paths.push(resolve(dir, local(word)));
+    for (const word of removed(command, powershell)) for (const dir of seen) moved.push(resolve(dir, local(word)));
     const at = words.findIndex((word) => CHANGE_DIR.has(word.toLowerCase()));
     const to = at >= 0 && words.slice(at + 1).find((w) => !w.startsWith('-'));
     if (to) seen.push(resolve(seen.at(-1), local(to)));
     if (seen.length > MAX_FOLDERS) return null;
   }
-  return [...seen, ...paths];
+  return { paths: [...seen, ...paths], moved };
 }
+
+// A path that names the .cedarloom folder of an existing queue, also as a pattern; the shell expands a pattern to a dot folder only
+// where it starts with the dot.
+const holdsQueue = (path) => basename(path).startsWith('.') && matches(basename(path), QUEUE[0]) && existsSync(join(dirname(path), ...QUEUE));
 
 // The coordinator files a question through approval.mjs, which writes a new file; changing one, its answer included, is the owner's.
 function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd) {
@@ -846,6 +901,7 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
   const window = data ? [basename(resolve(data)), 'ask'] : null;
   let texts = [];
   let paths;
+  let moved = [];
   if (EDITS.has(tool)) {
     const fields = EDIT_PATHS.filter((key) => toolInput?.[key] !== undefined).map((key) => toolInput[key]);
     if (!fields.length || fields.some((path) => typeof path !== 'string')) return 'an edit the guard cannot read';
@@ -856,9 +912,10 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
     const all = readings(cmd, tool === 'PowerShell');
     const parsed = all.flat();
     texts = [cmd, ...parsed.flatMap(({ words, targets }) => [...words, ...targets])];
-    const each = all.map((reading) => reached(reading, cwd));
+    const each = all.map((reading) => reached(reading, cwd, tool === 'PowerShell'));
     if (each.includes(null)) return `a command with more than ${MAX_FOLDERS} folders to follow, which may name the local question queue (.cedarloom/questions/),`;
-    paths = each.flat();
+    paths = each.flatMap((r) => r.paths);
+    moved = each.flatMap((r) => r.moved);
     if (QUESTIONS.test(texts.join('\n')) && parsed.some(({ words }) => words.some((word) => LAUNCHERS.has(launcher(word))))) {
       return 'a session started with /cl-workflow:away off, which could write into the local question queue (.cedarloom/questions/),';
     }
@@ -867,7 +924,9 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
   if (window && hits(window)) return 'a write into the window files of /cl-workflow:away, or a command that names them,';
   // The window is the Claude Code process's: a subagent of the session that answers writes nothing there.
   if (!agent && answerFlag(windowFile())) return null;
-  return hits(QUEUE) ? 'a write into the local question queue (.cedarloom/questions/), or a command that names it,' : null;
+  if (hits(QUEUE)) return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
+  // An rm -r or mv of the folder above the queue takes its questions and answers with it.
+  return moved.some(holdsQueue) ? 'an rm -r or mv of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
 }
 
 const realPath = (path) => {

@@ -370,6 +370,19 @@ test('approval: a tracked question file adds no second exclude line', () => {
   assert.deepEqual(lines, ['/.cedarloom/questions/']);
 });
 
+test('approval: a .gitignore that re-includes the queue folder files no question', () => {
+  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
+  const repo = mkdtempSync(join(tmpdir(), 'cl-approval-'));
+  gitInit(repo);
+  mkdirSync(join(repo, '.cedarloom/runs/r1'), { recursive: true });
+  writeFileSync(join(repo, '.cedarloom/runs/r1/filled.md'), FILLED);
+  writeFileSync(join(repo, '.gitignore'), '!/.cedarloom/questions/\n');
+  const r = spawnSync(process.execPath, [script, 'file', '.cedarloom/runs/r1/filled.md', 'acme/project', '--queue'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, '');
+  assert.deepEqual(readdirSync(join(repo, '.cedarloom/questions')), []);
+});
+
 test('approval: a fatal git error in a repository files no question', () => {
   const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
   const repo = mkdtempSync(join(tmpdir(), 'cl-approval-'));

@@ -254,6 +254,13 @@ function keepOut(folder, run) {
       const exclude = resolve(run('git', ['rev-parse', '--git-path', 'info/exclude']).trim());
       mkdirSync(dirname(exclude), { recursive: true });
       appendFileSync(exclude, `\n/${prefix.replace(/[\\[*?]/g, '\\$&')}${folder.replaceAll(sep, '/')}/\n`);
+      // A .gitignore pattern that re-includes the folder ranks above info/exclude (https://git-scm.com/docs/gitignore).
+      try {
+        run('git', ['check-ignore', '-q', '--no-index', folder]);
+      } catch (again) {
+        if (again.status === 1) throw new Error(`refused: a .gitignore pattern keeps ${folder} visible to git, so git add could stage its files`);
+        throw again;
+      }
     } else if (e.status !== 128 || inRepository()) throw e;
   }
 }
