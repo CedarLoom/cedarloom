@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from './skill-lint.mjs';
+import { BUILT_IN, flag, frontMatter } from './skill-lint.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const START = '<!-- generated:skills -->';
@@ -30,8 +30,10 @@ export function skillEntry(text, plugin) {
   const user = flag(fm, 'disable-model-invocation') === true;
   // `metadata.codex: "false"` marks a skill that runs only in Claude Code.
   const codex = unquote(metadata.codex) === 'false' ? '' : ` (Codex \`$${plugin}:${name}\`)`;
+  // The bare form starts the skill too, unless a built-in command takes its name.
+  const slash = `\`/${plugin}:${name}\`${BUILT_IN.has(name) ? '' : ` or \`/${name}\``}`;
   // `user-invocable: false` hides the skill from the / menu: only the agent starts it.
-  const start = user ? `you: \`/${plugin}:${name}\`${codex}` : flag(fm, 'user-invocable') === false ? 'the agent' : `the agent, or you with \`/${plugin}:${name}\``;
+  const start = user ? `you: ${slash}${codex}` : flag(fm, 'user-invocable') === false ? 'the agent' : `the agent, or you with ${slash}`;
   return { name, plugin, purpose, start, when, writes };
 }
 

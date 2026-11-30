@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
 
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
@@ -67,7 +67,7 @@ test('a skill flag is a bare true or false, read without its trailing blanks', (
 });
 test('the skills table reads the start flags as the lint does', () => {
   const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cl-repo');
-  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cl-repo:u` (Codex `$cl-repo:u`)');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cl-repo:u` or `/u` (Codex `$cl-repo:u`)');
   assert.equal(entry('user-invocable: false\t').start, 'the agent');
   assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
   assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
@@ -90,6 +90,14 @@ test('issue text handed to a worker needs the author filter', () => {
   assert.match(lintSkill(skill('a', { body: `${body}\nTrusted authors: the owner.` })).join(), /author filter/);
 });
 test('a skill that reads an issue without a worker needs no filter', () => assert.deepEqual(lintSkill(skill('a', { body: 'Read the issue with all its comments.' })), []));
+test('two plugins\' skills of one name fail; a skill named like a built-in command warns', () => {
+  const dirs = ['plugins/one/skills/a', 'plugins/two/skills/a', 'plugins/two/skills/b', 'plugins/one/skills/review'];
+  assert.deepEqual(skillNames(dirs), {
+    errors: ['skill name "a" is used by plugins/one/skills/a and plugins/two/skills/a: give each skill a name of its own'],
+    warnings: ['plugins/one/skills/review: "review" is also a built-in command, so only /one:review starts the skill'],
+  });
+  assert.deepEqual(skillNames(['plugins/one/skills/a', 'plugins/two/skills/b']), { errors: [], warnings: [] });
+});
 test('own skills pass', () => assert.deepEqual(ownSkills().flatMap(lintSkill), []));
 test('own agents pass', () => assert.deepEqual(ownAgents().flatMap(lintAgent), []));
 test('a literal model value outside the model map fails; a model named in a rule about its behavior passes', () => {

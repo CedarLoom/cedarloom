@@ -31,11 +31,14 @@ const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;
 const HOOKS = /^plugins\/[^/]+\/hooks\/[^/]+\.json$/;
 const PREFIX = /^\^([\w-]+):/;
 const MANIFEST = '.claude-plugin/plugin.json';
-// Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the plugin folders that may hold it: cl-workflow and cl-repo work without Orca.
-const ORCA = /(?<![A-Za-z])orca|(?<![A-Z])Orca|(?<![A-Z])ORCA/;
+// Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `IOrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the plugin folders that may hold it: cl-workflow and cl-repo work without Orca.
+const ORCA = /(?<![A-Za-z])orca|Orca|(?<![A-Z])ORCA/;
 const ORCA_PLUGINS = new Set(['plugins/cl-orchestration', 'plugins/cedarloom']);
 
-const GENERATED = /(?:^|\/)CHANGELOG\.md$/;
+// release-please writes each plugin's changelog.
+const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
+// Image files hold no text; any other file is read as text.
+const BINARY = /\.(?:gif|jpe?g|png|webp)$/i;
 
 // JSON text as a value, null when it does not parse (the plugin validation reports that).
 function parsed(text) {
@@ -77,7 +80,7 @@ function blanked(text) {
 // Rule names that match in `text` of the file `path` (relative to the repository root), `plugin` being the plugin's folder and `name` its manifest name.
 export function offences(path, text, plugin, name) {
   const found = new Set();
-  if (!ORCA_PLUGINS.has(plugin) && ORCA.test(text)) found.add('orca-only-orchestration');
+  if (!ORCA_PLUGINS.has(plugin) && (ORCA.test(path) || ORCA.test(text))) found.add('orca-only-orchestration');
   const outside = (spec) => {
     const target = posix.join(posix.dirname(path), spec);
     return target !== plugin && !target.startsWith(`${plugin}/`);
@@ -122,12 +125,11 @@ export function scan(cwd = root) {
   const result = {};
   const names = {};
   for (const path of files) {
-    if (GENERATED.test(path)) continue;
-    const buffer = readFileSync(resolve(cwd, path));
-    if (buffer.includes(0)) continue;
+    if (GENERATED.test(path) || BINARY.test(path)) continue;
     const plugin = path.split('/').slice(0, 2).join('/');
     names[plugin] ??= existsSync(resolve(cwd, plugin, MANIFEST)) ? parsed(readFileSync(resolve(cwd, plugin, MANIFEST), 'utf8'))?.name : undefined;
-    const found = offences(path, buffer.toString('utf8'), plugin, names[plugin]);
+    // NUL bytes dropped, so UTF-16 text reads as its ASCII letters.
+    const found = offences(path, readFileSync(resolve(cwd, path), 'utf8').replaceAll('\0', ''), plugin, names[plugin]);
     if (found.length) result[path] = found;
   }
   return result;

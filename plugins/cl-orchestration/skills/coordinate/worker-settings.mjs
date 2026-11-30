@@ -148,7 +148,12 @@ if (isMain(import.meta.url)) {
     const text = `${JSON.stringify(settings, null, 2)}\n`;
     // A repository can commit .claude as a link, which would put the file outside the worktree.
     if (supervised && lstatSync(dirname(file), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${escaped(dirname(file))} is a link: not written or read`);
+    // The coordinator reads and appends outside the worker's bounds, so never through a link to a file elsewhere.
+    const refuseLinkedInfo = () => {
+      if (lstatSync(dirname(exclude), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${escaped(dirname(exclude))} is a link: not written or read`);
+    };
     if (check) {
+      refuseLinkedInfo();
       // Claude Code loads an empty file as no settings and starts without the deny rules, and another parser may read a duplicate key otherwise than JSON.parse, so the file's text must be the one this script writes.
       if (readRegular(file) !== text) throw new Error(`${escaped(file)} is not the settings file this script writes for those arguments`);
       const missing = unlisted(readRegular(exclude), lines);
@@ -163,8 +168,7 @@ if (isMain(import.meta.url)) {
       } catch (e) {
         if (e.code !== 'EEXIST') throw e;
       }
-      // The coordinator appends outside the worker's bounds, so never through a link to a file elsewhere.
-      if (lstatSync(dirname(exclude)).isSymbolicLink()) throw new Error(`${escaped(dirname(exclude))} is a link: not written`);
+      refuseLinkedInfo();
       // One descriptor, so the text read is the file appended to, opened before the settings file is written, so an exclude that cannot take the lines leaves no settings file.
       const fd = openSync(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW);
       try {
