@@ -13,7 +13,7 @@ execution:
     This is a dry run of one pick: run no command and write no file. Decide from these facts only.
 
     - Project `project`, repository example-org/widget, public. The policy reader prints `"workersPerProject": 1`, `"hostWorkerLimit": 2`, `"issuesPerWorker": 1`, `"mode": "supervised"`. No worker or fix run is active, and no issue has a worker or outcome in this run.
-    - The precheck printed, in this order: `#17 (high)`, `#21 (high)`, `#30 (low)`, `#9`.
+    - The precheck printed, in this order: `example-org/widget#17 (high)`, `example-org/widget#21 (high)`, `example-org/widget#30 (low)`, `example-org/widget#9`.
     - From the thread files: #17 (opened 2026-10-02) adds an export button and needs the export endpoint of #21 first; #21 (opened 2026-10-20) adds that endpoint; #30 fixes a typo in an error message; #9 adds a config option. None has sub-issues or a milestone that defers it. All four are standard depth, low risk, of similar effort, and each states a result you can check.
 
     Write exactly these three lines:

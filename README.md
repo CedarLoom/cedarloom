@@ -13,7 +13,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
 [![Release](https://img.shields.io/github/v/release/CedarLoom/cedarloom?sort=semver)](https://github.com/CedarLoom/cedarloom/releases/latest)
 
-CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review of each task to its risk, sets up and maintains your repositories for agents, and has a project bot per repository work its labeled issues. It installs as plugins from a marketplace; there is no app or package to run.
+CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review of each task to its risk, sets up and maintains your repositories for agents, and has a project bot per project, of one or more repositories, work their labeled issues. It installs as plugins from a marketplace; there is no app or package to run.
 
 ## Requirements
 
@@ -62,7 +62,7 @@ The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
 | `cedarloom` | The bundle: installs `cl-workflow`, `cl-repo` and `cl-orchestration` together. It has no commands of its own. |
 | `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks keep terminal questions and plan mode off while you are away, and a role guard refuses merges, releases and pushes to the default branch outside a person's session that may merge and release. |
 | `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. |
-| `cl-orchestration` | Per repository a project bot that works its labeled issues with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. |
+| `cl-orchestration` | Per project of one or more repositories a project bot that works their labeled issues in one queue with builder runs or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. |
 | `cl-skills` | Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Not part of the bundle. Commands: `/cl-skills:diagnose`, `/cl-skills:e2e`, `/cl-skills:grill`, `/cl-skills:slice` and `/cl-skills:zoom-out`. |
 
 The role guard is a hook, not a boundary: a command written to get around it can pass, so rulesets on the default branch and a token without those rights stay the binding layer ([The plugins](docs/plugins.md#role-guard)).

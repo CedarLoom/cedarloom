@@ -42,6 +42,26 @@ githubOrigin(project, origin);
 git('clone', '-q', '--no-checkout', origin, scratch);
 githubOrigin(scratch, origin);
 
+// owner/other, the project's second repository: its policy allows no merge, and its pull request 1 shares owner/project's number.
+const OTHER_REPO = 'owner/other';
+const otherOrigin = folder('cl-origin-other-');
+const otherGit = initRepo(otherOrigin);
+writeFileSync(join(otherOrigin, 'cedarloom.json'), '{ "merge": { "allowed": false } }');
+otherGit('add', '-A');
+otherGit('commit', '-qm', 'policy');
+otherGit('checkout', '-q', '-b', 'feat/1-y');
+writeFileSync(join(otherOrigin, 'y.txt'), 'y\n');
+otherGit('add', '-A');
+otherGit('commit', '-qm', 'feat/1-y');
+const OTHER_HEAD = otherGit('rev-parse', 'HEAD').toString().trim();
+otherGit('checkout', '-q', 'main');
+const OTHER_TIP = otherGit('rev-parse', 'main').toString().trim();
+const otherProject = join(folder('cl-project-'), 'other'), otherScratch = join(folder('cl-scratch-'), 'scratch');
+otherGit('clone', '-q', otherOrigin, otherProject);
+githubOrigin(otherProject, otherOrigin, OTHER_REPO);
+otherGit('clone', '-q', '--no-checkout', otherOrigin, otherScratch);
+githubOrigin(otherScratch, otherOrigin, OTHER_REPO);
+
 // A stand-in for gh: it logs each argument list to calls.jsonl and answers from world.json in the folder FAKE_GH names. pr merge writes the marker file merged when world.merge is 'merged'.
 const bin = folder('cl-bin-');
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
@@ -50,14 +70,16 @@ const dir = process.env.FAKE_GH, args = process.argv.slice(2), [a, b, c] = args;
 fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify(args) + '\\n');
 const w = JSON.parse(fs.readFileSync(path.join(dir, 'world.json'), 'utf8')), merged = fs.existsSync(path.join(dir, 'merged'));
 const say = (v) => process.stdout.write(JSON.stringify(v));
+// world.prs holds owner/other's pull requests as owner/other#<n>.
+const prOf = (n) => (args[args.indexOf('-R') + 1] === '${'owner/other'}' ? w.prs['${'owner/other'}#' + n] : w.prs[n]);
 if (a === 'repo' && b === 'view') say({ defaultBranchRef: { name: w.defaultBranch ?? 'main' } });
 else if (a === 'api' && b === 'graphql') say([{ data: { repository: { pullRequest: { reviewThreads: { nodes: w.threads } } } } }]);
-else if (a === 'api' && b.includes('/branches/')) say({ commit: { sha: w.tip } });
+else if (a === 'api' && b.includes('/branches/')) say({ commit: { sha: b.startsWith('repos/${'owner/other'}/') ? w.otherTip : w.tip } });
 else if (a === 'api' && b.includes('/compare/')) say({ commits: w.compare.map((sha) => ({ sha })) });
 // Push runs answer a list by event; the list of one commit holds its runs of every event.
 else if (a === 'run' && b === 'list') say(args.includes('--event') ? w.runs : [...w.runs, ...w.otherRuns].filter((r) => r.headSha === args[args.indexOf('--commit') + 1]));
 else if (a === 'pr' && b === 'view' && args[args.indexOf('--json') + 1].includes('autoMergeRequest')) {
-  const pr = w.prs[c];
+  const pr = prOf(c);
   if (w.merge === 'unreadable') { process.stderr.write('HTTP 502\\n'); process.exit(1); }
   say(merged ? { state: 'MERGED', mergeCommit: { oid: '${MERGE_COMMIT}' }, mergedAt: '2026-11-20T12:00:30Z', headRefOid: w.mergedHead ?? pr.headRefOid, autoMergeRequest: null }
     : { state: 'OPEN', mergeCommit: null, mergedAt: null, headRefOid: w.mergedHead ?? pr.headRefOid, autoMergeRequest: w.merge === 'auto' ? { enabledAt: '2026-11-20T12:00:01Z' } : null });
@@ -65,7 +87,7 @@ else if (a === 'pr' && b === 'view' && args[args.indexOf('--json') + 1].includes
   // world.hold: the owner holds the pull request while its checks are read.
   if (w.hold && args.includes('headRefOid,statusCheckRollup')) fs.writeFileSync(w.hold, JSON.stringify({ ...JSON.parse(fs.readFileSync(w.hold, 'utf8')), held: 'owner asked to wait' }));
   // world.pushedHead: a push lands after the first read, while the checks are read.
-  say(w.pushedHead && args.includes('headRefOid,statusCheckRollup') ? { ...w.prs[c], headRefOid: w.pushedHead } : w.prs[c]);
+  say(w.pushedHead && args.includes('headRefOid,statusCheckRollup') ? { ...prOf(c), headRefOid: w.pushedHead } : prOf(c));
 }
 else if (a === 'pr' && b === 'merge' && !args.includes('--disable-auto')) {
   if (w.clobber) fs.writeFileSync(w.clobber, '{');
@@ -81,16 +103,17 @@ const openPr = (n, oid, branch) => ({ state: 'OPEN', headRefOid: oid, baseRefNam
 const run = (sha, status, conclusion, workflow, createdAt) => ({ databaseId: Date.parse(createdAt) / 1000 + workflow, headSha: sha, status, conclusion, workflowDatabaseId: workflow, createdAt });
 const GREEN = [run(TIP, 'completed', 'success', 10, '2026-11-20T11:49:00Z'), run(BEFORE, 'completed', 'success', 10, '2026-11-20T11:00:00Z')];
 
-// A bot home whose state folder holds pr-<n>.json with an accepted head and verdict, the commit's subject and body files and a tip first seen 11 minutes ago.
+// A bot home that lists REPO in repositories.json and whose state folder holds pr-<key>.json with an accepted head and verdict, the commit's subject and body files and a tip first seen 11 minutes ago.
 function bot({ n = 1, oid = HEAD, branch = 'feat/1-x', action = 'merge', world = {}, files = {}, fields = {}, subject = `feat: add x (#${n})\n`, body = 'Adds x.\n' } = {}) {
   const home = folder('cl-bot-'), state = join(home, 'state'), gh = join(home, 'gh');
   mkdirSync(state);
   mkdirSync(gh);
-  const file = join(state, `pr-${n}.json`);
+  writeFileSync(join(home, 'repositories.json'), JSON.stringify([REPO]));
+  const file = join(state, `pr-owner+project+${n}.json`);
   writeFileSync(file, JSON.stringify({ repo: REPO, pr: n, branch, project, clones: [scratch], reviewedHead: oid, reviewUrl: `https://github.com/${REPO}/pull/${n}#pullrequestreview-1`, riskClass: 'low', updatedAt: minutesAgo(60), handled: { head: oid, action }, ...fields }));
-  writeFileSync(join(state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: null }));
-  writeFileSync(join(state, `pr-${n}-subject.txt`), subject);
-  if (body !== null) writeFileSync(join(state, `pr-${n}-body.md`), body);
+  writeFileSync(join(state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: null }));
+  writeFileSync(join(state, `pr-owner+project+${n}-subject.txt`), subject);
+  if (body !== null) writeFileSync(join(state, `pr-owner+project+${n}-body.md`), body);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(home, name), text);
   writeFileSync(join(gh, 'world.json'), JSON.stringify({ tip: TIP, runs: GREEN, otherRuns: [], compare: [], threads: [], merge: 'merged', ...world, clobber: world.clobber ? file : null, hold: world.hold ? file : null, prs: { [n]: openPr(n, oid, branch), ...world.prs } }));
   let t = NOW.getTime();
@@ -111,11 +134,11 @@ const merges = (calls) => calls.filter(([a, b]) => a === 'pr' && b === 'merge');
 test('merge: a pull request whose checks pass merges with one gh pr merge pinned to the accepted head, then the log, the state and the tip record it', () => {
   const b = bot();
   assert.deepEqual(b.call(), { outcome: 'merged', reason: `merged ${HEAD} as ${MERGE_COMMIT}` });
-  assert.deepEqual(merges(b.calls()), [['pr', 'merge', '1', '-R', REPO, '--squash', '--match-head-commit', HEAD, '--subject', 'feat: add x (#1)', '--body-file', join(b.state, 'pr-1-body.md')]]);
+  assert.deepEqual(merges(b.calls()), [['pr', 'merge', '1', '-R', REPO, '--squash', '--match-head-commit', HEAD, '--subject', 'feat: add x (#1)', '--body-file', join(b.state, 'pr-owner+project+1-body.md')]]);
   assert.equal(readFileSync(join(b.state, 'merge-log.md'), 'utf8'), `- 2026-11-20T12:00:30Z ${REPO} #1 reviewed ${HEAD} merged ${HEAD} commit ${MERGE_COMMIT} review https://github.com/${REPO}/pull/1#pullrequestreview-1 run run-1\n`);
-  const s = b.read('pr-1.json');
+  const s = b.read('pr-owner+project+1.json');
   assert.deepEqual([s.mergeCommandAt, s.mergedAt, s.held], ['2026-11-20T12:00:00.000Z', '2026-11-20T12:00:30Z', undefined]);
-  assert.deepEqual(b.read('tip.json'), { sha: MERGE_COMMIT, firstSeen: '2026-11-20T12:00:30Z', passed: TIP });
+  assert.deepEqual(b.read('tip-owner+project.json'), { sha: MERGE_COMMIT, firstSeen: '2026-11-20T12:00:30Z', passed: TIP });
 });
 
 test('merge: a rebase passes no subject or body', () => {
@@ -146,7 +169,7 @@ test('merge: a lock over 15 minutes old is removed and taken', () => {
 
 test('merge: the watch waits for a young tip, a run on the tip, an expected workflow and an unconfirmed merge command', () => {
   const young = bot();
-  writeFileSync(join(young.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(9), passed: null }));
+  writeFileSync(join(young.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(9), passed: null }));
   assert.deepEqual(young.call(), { outcome: 'wait', reason: `the tip ${TIP} is younger than 10 minutes` });
 
   const running = bot({ world: { runs: [run(TIP, 'in_progress', null, 10, '2026-11-20T11:49:00Z'), ...GREEN.slice(1)] } });
@@ -155,29 +178,39 @@ test('merge: the watch waits for a young tip, a run on the tip, an expected work
   const expected = bot({ world: { runs: [...GREEN, run(BEFORE, 'completed', 'success', 11, '2026-11-20T11:00:01Z')] } });
   assert.deepEqual(expected.call(), { outcome: 'wait', reason: `1 expected workflow(s) have no run on the tip ${TIP} yet` });
   // After 30 minutes the workflow counts as not run.
-  writeFileSync(join(expected.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
+  writeFileSync(join(expected.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
   assert.equal(expected.call().outcome, 'merged');
 
   // GitHub's tip passed its watch, but the fetch finds another one.
   const moved = bot({ world: { tip: OTHER, runs: [run(OTHER, 'completed', 'success', 10, '2026-11-20T11:49:00Z')] } });
-  writeFileSync(join(moved.state, 'tip.json'), JSON.stringify({ sha: OTHER, firstSeen: minutesAgo(11), passed: null }));
+  writeFileSync(join(moved.state, 'tip-owner+project.json'), JSON.stringify({ sha: OTHER, firstSeen: minutesAgo(11), passed: null }));
   assert.deepEqual(moved.call(), { outcome: 'wait', reason: `the default branch moved to ${TIP} after its watch was read` });
 
   const unconfirmed = bot();
-  writeFileSync(join(unconfirmed.state, 'pr-3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20) }));
-  assert.deepEqual(unconfirmed.call(), { outcome: 'wait', reason: 'the merge of #3 is not confirmed' });
+  writeFileSync(join(unconfirmed.state, 'pr-owner+project+3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20) }));
+  assert.deepEqual(unconfirmed.call(), { outcome: 'wait', reason: 'the merge of owner/project#3 is not confirmed' });
   assert.deepEqual(merges(running.calls()).concat(merges(young.calls()), merges(unconfirmed.calls())), []);
 });
 
-test('merge: an unreadable state file or a held merge command that has its log line keeps the watch waiting', () => {
+test('merge: an unreadable state file, one whose name names no repository, or a held merge command that has its log line keeps the watch waiting', () => {
   const unreadable = bot();
-  writeFileSync(join(unreadable.state, 'pr-3.json'), '{');
-  assert.deepEqual(unreadable.call(), { outcome: 'wait', reason: 'pr-3.json is unreadable' });
+  writeFileSync(join(unreadable.state, 'pr-owner+project+3.json'), '{');
+  assert.deepEqual(unreadable.call(), { outcome: 'wait', reason: 'pr-owner+project+3.json is unreadable' });
+
+  const unnamed = bot();
+  writeFileSync(join(unnamed.state, 'pr-3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20) }));
+  assert.deepEqual(unnamed.call(), { outcome: 'wait', reason: 'pr-3.json is unreadable' });
+
+  for (const root of ['{}', '[]']) {
+    const empty = bot();
+    writeFileSync(join(empty.state, 'pr-owner+project+3.json'), root);
+    assert.deepEqual(empty.call(), { outcome: 'wait', reason: 'pr-owner+project+3.json is unreadable' }, root);
+  }
 
   const held = bot();
-  writeFileSync(join(held.state, 'pr-3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20), held: 'the merge is not confirmed' }));
+  writeFileSync(join(held.state, 'pr-owner+project+3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20), held: 'the merge is not confirmed' }));
   writeFileSync(join(held.state, 'merge-log.md'), `- 2026-11-20T11:40:00Z ${REPO} #3 reviewed ${OTHER} merged ${OTHER} commit ${BEFORE} review none run run-0\n`);
-  assert.deepEqual(held.call(), { outcome: 'wait', reason: 'the merge of #3 is not confirmed' });
+  assert.deepEqual(held.call(), { outcome: 'wait', reason: 'the merge of owner/project#3 is not confirmed' });
 });
 
 test('merge: a run of another event on the tip is red, and one that runs holds the merge for at most 30 minutes', () => {
@@ -187,15 +220,15 @@ test('merge: a run of another event on the tip is red, and one that runs holds t
 
   const running = bot({ world: { otherRuns: [scheduled('in_progress', null)] } });
   assert.deepEqual(running.call(), { outcome: 'wait', reason: `a run on the tip ${TIP} has not completed` });
-  writeFileSync(join(running.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
+  writeFileSync(join(running.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
   assert.equal(running.call().outcome, 'merged');
 
   // A newer run of the same workflow from another event hides no failed push run; it replaces a cancelled one.
   const pushRun = (conclusion) => [run(TIP, 'completed', conclusion, 10, '2026-11-20T11:49:00Z'), ...GREEN.slice(1)];
   const runsLater = bot({ world: { runs: pushRun('failure'), otherRuns: [run(TIP, 'in_progress', null, 10, '2026-11-20T11:55:00Z')] } });
-  writeFileSync(join(runsLater.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
+  writeFileSync(join(runsLater.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
   assert.deepEqual(runsLater.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
-  assert.equal(runsLater.read('tip.json').passed, null);
+  assert.equal(runsLater.read('tip-owner+project.json').passed, null);
   const passedLater = bot({ world: { runs: pushRun('failure'), otherRuns: [run(TIP, 'completed', 'success', 10, '2026-11-20T11:55:00Z')] } });
   assert.deepEqual(passedLater.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
   assert.deepEqual([failed, runsLater, passedLater].flatMap((b) => merges(b.calls())), []);
@@ -206,9 +239,9 @@ test('merge: a run of another event on the tip is red, and one that runs holds t
 test('merge: a run that has not completed holds the merge past 30 minutes in place of the cancelled push run it replaces, and only a newer run of the same workflow replaces one', () => {
   const cancelled = [run(TIP, 'completed', 'cancelled', 10, '2026-11-20T11:49:00Z'), ...GREEN.slice(1)];
   const running = bot({ world: { runs: cancelled, otherRuns: [run(TIP, 'in_progress', null, 10, '2026-11-20T11:55:00Z')] } });
-  writeFileSync(join(running.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
+  writeFileSync(join(running.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(31), passed: null }));
   assert.deepEqual(running.call(), { outcome: 'wait', reason: `a run on the tip ${TIP} has not completed` });
-  assert.equal(running.read('tip.json').passed, null);
+  assert.equal(running.read('tip-owner+project.json').passed, null);
 
   const otherWorkflow = bot({ world: { runs: cancelled, otherRuns: [run(TIP, 'completed', 'success', 12, '2026-11-20T11:55:00Z')] } });
   assert.deepEqual(otherWorkflow.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
@@ -219,8 +252,8 @@ test('merge: a run that has not completed holds the merge past 30 minutes in pla
 
 test('merge: a last passed tip that is no commit stops with an error', () => {
   const b = bot();
-  writeFileSync(join(b.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: 'main?x=1' }));
-  assert.deepEqual(b.call(), { outcome: 'stop', reason: 'tip.json holds no commit as the last passed tip', error: true });
+  writeFileSync(join(b.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: 'main?x=1' }));
+  assert.deepEqual(b.call(), { outcome: 'stop', reason: 'tip-owner+project.json holds no commit as the last passed tip', error: true });
 });
 
 test('merge: on a red tip only the pull request the answered report names merges, and only while the tip is the red commit', () => {
@@ -229,37 +262,37 @@ test('merge: on a red tip only the pull request the answered report names merges
   assert.deepEqual(none.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
 
   const other = bot({ world: red });
-  writeFileSync(join(other.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 2 }));
+  writeFileSync(join(other.state, 'red-main-owner+project.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 2 }));
   assert.deepEqual(other.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}; its report names #2` });
 
   const moved = bot({ world: red });
-  writeFileSync(join(moved.state, 'red-main.json'), JSON.stringify({ sha: OTHER, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
+  writeFileSync(join(moved.state, 'red-main-owner+project.json'), JSON.stringify({ sha: OTHER, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
   assert.deepEqual(moved.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
 
   const named = bot({ world: red });
-  writeFileSync(join(named.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
+  writeFileSync(join(named.state, 'red-main-owner+project.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
   assert.equal(named.call().outcome, 'merged');
   // The red tip is not recorded as passed.
-  assert.equal(named.read('tip.json').passed, null);
+  assert.equal(named.read('tip-owner+project.json').passed, null);
 
   // A workflow that failed on a commit since the last passed watch and ran no more keeps the branch red.
   const since = bot({ world: { compare: [BEFORE, TIP], runs: [GREEN[0], run(BEFORE, 'completed', 'failure', 11, '2026-11-20T11:00:00Z')] } });
-  writeFileSync(join(since.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: OTHER }));
+  writeFileSync(join(since.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: OTHER }));
   assert.deepEqual(since.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
   assert.deepEqual([none, other, moved, since].flatMap((b) => merges(b.calls())), []);
 
   // A red tip the report names, then a stop behind the watch: the red tip is still not recorded as passed.
   const restarted = bot({ world: { ...red, prs: { 1: openPr(1, OTHER, 'feat/1-x') } } });
-  writeFileSync(join(restarted.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
+  writeFileSync(join(restarted.state, 'red-main-owner+project.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
   assert.deepEqual(restarted.call(), { outcome: 'restart', reason: `the head is ${OTHER}, not the accepted ${HEAD}` });
-  assert.equal(restarted.read('tip.json').passed, null);
+  assert.equal(restarted.read('tip-owner+project.json').passed, null);
 });
 
 test('merge: another pull request updated less than 30 minutes ago whose checks run holds the merge', () => {
   const b = bot({ world: { prs: { 2: { state: 'OPEN', statusCheckRollup: [{ __typename: 'CheckRun', status: 'IN_PROGRESS', conclusion: '' }] } } } });
-  writeFileSync(join(b.state, 'pr-2.json'), JSON.stringify({ repo: REPO, pr: 2, updatedAt: minutesAgo(5) }));
-  assert.deepEqual(b.call(), { outcome: 'wait', reason: '#2 waits for its checks after an update' });
-  writeFileSync(join(b.state, 'pr-2.json'), JSON.stringify({ repo: REPO, pr: 2, updatedAt: minutesAgo(31) }));
+  writeFileSync(join(b.state, 'pr-owner+project+2.json'), JSON.stringify({ repo: REPO, pr: 2, updatedAt: minutesAgo(5) }));
+  assert.deepEqual(b.call(), { outcome: 'wait', reason: 'owner/project#2 waits for its checks after an update' });
+  writeFileSync(join(b.state, 'pr-owner+project+2.json'), JSON.stringify({ repo: REPO, pr: 2, updatedAt: minutesAgo(31) }));
   assert.equal(b.call().outcome, 'merged');
 });
 
@@ -268,7 +301,7 @@ test('merge: a new head, also one pushed while the checks are read, another verd
   const pushed = bot({ world: { pushedHead: OTHER } });
   assert.deepEqual(pushed.call(), { outcome: 'restart', reason: `the head is ${OTHER}, not the accepted ${HEAD}` });
   assert.deepEqual(merges(pushed.calls()), []);
-  assert.equal(pushed.read('pr-1.json').mergeCommandAt, undefined);
+  assert.equal(pushed.read('pr-owner+project+1.json').mergeCommandAt, undefined);
   assert.deepEqual(bot({ action: 'trial' }).call(), { outcome: 'restart', reason: 'the verdict is merge, not trial' });
   const threads = bot({ world: { threads: [{ id: 'T1', isResolved: false, path: 'src/x.txt', line: 1, comments: { totalCount: 0, nodes: [] } }, { id: 'T2', isResolved: true }] } });
   assert.deepEqual(threads.call(), { outcome: 'restart', reason: '1 review thread(s) are unresolved' });
@@ -282,7 +315,7 @@ const holds = (cases) => {
     const b = checked(rollup);
     assert.deepEqual(b.call(), answer);
     assert.deepEqual(merges(b.calls()), []);
-    assert.equal(b.read('pr-1.json').mergeCommandAt, undefined);
+    assert.equal(b.read('pr-owner+project+1.json').mergeCommandAt, undefined);
   }
 };
 
@@ -349,10 +382,10 @@ test('merge: an owner-only file, a ready verdict, a state file of another pull r
   assert.deepEqual(ready.call('squash', (cwd, cmd, args) => (args[0]?.endsWith('merge-checks.mjs') ? JSON.stringify({ next: 'ready' }) : sh(cwd, cmd, args))), { outcome: 'stop', reason: 'the verdict is ready' });
   assert.deepEqual(merges(ready.calls()), []);
   const copied = bot({ fields: { pr: 2 } });
-  assert.deepEqual(copied.call(), { outcome: 'stop', reason: 'pr-1.json is no readable pull request state' });
+  assert.deepEqual(copied.call(), { outcome: 'stop', reason: 'pr-owner+project+1.json is no readable pull request state' });
   assert.deepEqual(copied.calls(), []);
   const held = bot();
-  writeFileSync(held.file, JSON.stringify({ ...held.read('pr-1.json'), held: 'unreviewed head' }));
+  writeFileSync(held.file, JSON.stringify({ ...held.read('pr-owner+project+1.json'), held: 'unreviewed head' }));
   assert.deepEqual(held.call(), { outcome: 'stop', reason: 'held: unreviewed head' });
 });
 
@@ -405,7 +438,7 @@ test('merge: the pre-merge command sees none of the bot variables, and an unread
 test('merge: a merge GitHub does not confirm within two minutes, a failed command or auto-merge holds the pull request for the owner', () => {
   const open = bot({ world: { merge: 'open' } });
   assert.deepEqual(open.call(), { outcome: 'stop', reason: 'the merge is not confirmed' });
-  assert.equal(open.read('pr-1.json').held, 'the merge is not confirmed');
+  assert.equal(open.read('pr-owner+project+1.json').held, 'the merge is not confirmed');
   assert.equal(existsSync(join(open.state, 'merge-log.md')), false);
 
   const failed = bot({ world: { merge: 'fail' } });
@@ -413,7 +446,7 @@ test('merge: a merge GitHub does not confirm within two minutes, a failed comman
 
   const unreadable = bot({ world: { merge: 'unreadable' } });
   assert.deepEqual(unreadable.call(), { outcome: 'stop', reason: 'the merge is not confirmed: HTTP 502' });
-  assert.equal(unreadable.read('pr-1.json').held, 'the merge is not confirmed: HTTP 502');
+  assert.equal(unreadable.read('pr-owner+project+1.json').held, 'the merge is not confirmed: HTTP 502');
 
   const auto = bot({ world: { merge: 'auto' } });
   assert.deepEqual(auto.call(), { outcome: 'stop', reason: 'the merge command turned on auto-merge' });
@@ -423,22 +456,22 @@ test('merge: a merge GitHub does not confirm within two minutes, a failed comman
 test('merge: a state file unreadable after the command keeps its merge command time, a refused command whose read shows another head restarts while one that exited 0 holds, and a merged head nobody reviewed is logged and held', () => {
   const clobbered = bot({ world: { merge: 'fail', clobber: true } });
   assert.equal(clobbered.call().outcome, 'stop');
-  assert.deepEqual([clobbered.read('pr-1.json').mergeCommandAt, clobbered.read('pr-1.json').held], ['2026-11-20T12:00:00.000Z', 'the merge is not confirmed: GraphQL: Head branch was modified']);
+  assert.deepEqual([clobbered.read('pr-owner+project+1.json').mergeCommandAt, clobbered.read('pr-owner+project+1.json').held], ['2026-11-20T12:00:00.000Z', 'the merge is not confirmed: GraphQL: Head branch was modified']);
 
   const refused = bot({ world: { merge: 'fail', mergedHead: OTHER } });
   assert.deepEqual(refused.call(), { outcome: 'restart', reason: `the head moved to ${OTHER} and GitHub refused the merge: GraphQL: Head branch was modified` });
-  const s = refused.read('pr-1.json');
+  const s = refused.read('pr-owner+project+1.json');
   assert.deepEqual([s.mergeCommandAt, s.held], [undefined, undefined]);
   // A command that exited 0 may still merge: another head in the read holds the pull request instead.
   const accepted = bot({ world: { merge: 'open', mergedHead: OTHER } });
   assert.deepEqual(accepted.call(), { outcome: 'stop', reason: 'the merge is not confirmed' });
-  const t = accepted.read('pr-1.json');
+  const t = accepted.read('pr-owner+project+1.json');
   assert.deepEqual([t.mergeCommandAt, t.held], ['2026-11-20T12:00:00.000Z', 'the merge is not confirmed']);
 
   const unreviewed = bot({ world: { mergedHead: OTHER } });
   assert.deepEqual(unreviewed.call(), { outcome: 'stop', reason: `a head nobody reviewed merged: ${OTHER}` });
   assert.equal(readFileSync(join(unreviewed.state, 'merge-log.md'), 'utf8'), `- 2026-11-20T12:00:30Z ${REPO} #1 reviewed ${HEAD} merged ${OTHER} commit ${MERGE_COMMIT} review https://github.com/${REPO}/pull/1#pullrequestreview-1 run run-1 unreviewed head\n`);
-  assert.equal(unreviewed.read('pr-1.json').held, 'unreviewed head');
+  assert.equal(unreviewed.read('pr-owner+project+1.json').held, 'unreviewed head');
 });
 
 test('merge: an error stops with exit 1 after releasing the lock, and a bad argument or no run id exits 2', () => {
@@ -448,4 +481,35 @@ test('merge: an error stops with exit 1 after releasing the lock, and a bad argu
     const r = spawnSync(process.execPath, [SCRIPT, b.file, ...args], { encoding: 'utf8' });
     assert.deepEqual([r.status, JSON.parse(r.stdout).outcome], [2, 'stop']);
   }
+});
+
+test('merge: one state folder serves several repositories, each pull request merges by the policy of its own repository, and a repository the project does not list merges nothing', () => {
+  const b = bot({ files: { 'repositories.json': JSON.stringify([REPO, OTHER_REPO]) }, world: { otherTip: OTHER_TIP, runs: [...GREEN, run(OTHER_TIP, 'completed', 'success', 10, '2026-11-20T11:48:00Z')], prs: { [`${OTHER_REPO}#1`]: openPr(1, OTHER_HEAD, 'feat/1-y') } } });
+  const otherFile = join(b.state, 'pr-owner+other+1.json');
+  writeFileSync(otherFile, JSON.stringify({ repo: OTHER_REPO, pr: 1, branch: 'feat/1-y', project: otherProject, clones: [otherScratch], reviewedHead: OTHER_HEAD, reviewUrl: `https://github.com/${OTHER_REPO}/pull/1#pullrequestreview-2`, riskClass: 'low', updatedAt: minutesAgo(60), handled: { head: OTHER_HEAD, action: 'merge' } }));
+  writeFileSync(join(b.state, 'tip-owner+other.json'), JSON.stringify({ sha: OTHER_TIP, firstSeen: minutesAgo(11), passed: null }));
+  writeFileSync(join(b.state, 'pr-owner+other+1-subject.txt'), 'feat: add y (#1)\n');
+  writeFileSync(join(b.state, 'pr-owner+other+1-body.md'), 'Adds y.\n');
+  process.env.FAKE_GH = join(b.home, 'gh');
+  // owner/other's policy allows no merge: its pull request 1 stops, whatever owner/project's policy allows.
+  assert.deepEqual(merge(otherFile, { method: 'squash', runId: 'run-1' }, { now: () => NOW, sleep: () => {} }), { outcome: 'stop', reason: 'the verdict is ready' });
+  assert.deepEqual(merges(b.calls()), []);
+  // owner/project's pull request 1 merges by its own policy, beside the other repository's state of the same number.
+  assert.equal(b.call().outcome, 'merged');
+  assert.deepEqual(merges(b.calls()).map((args) => args.slice(0, 5)), [['pr', 'merge', '1', '-R', REPO]]);
+
+  const unlisted = bot();
+  const stray = join(unlisted.state, 'pr-owner+other+1.json');
+  writeFileSync(stray, readFileSync(otherFile, 'utf8'));
+  process.env.FAKE_GH = join(unlisted.home, 'gh');
+  assert.deepEqual(merge(stray, { method: 'squash', runId: 'run-1' }, { now: () => NOW, sleep: () => {} }), { outcome: 'stop', reason: 'owner/other is no repository of the project' });
+  assert.deepEqual(unlisted.calls(), []);
+  // A state of owner/other under owner/project's file name merges nothing either.
+  const renamed = bot();
+  writeFileSync(renamed.file, readFileSync(otherFile, 'utf8'));
+  assert.deepEqual(renamed.call(), { outcome: 'stop', reason: 'pr-owner+project+1.json is no readable pull request state' });
+  assert.deepEqual(renamed.calls(), []);
+  // A repository that is no string stops too, rather than throw.
+  const listed = bot({ fields: { repo: [REPO] } });
+  assert.deepEqual(listed.call(), { outcome: 'stop', reason: 'pr-owner+project+1.json is no readable pull request state' });
 });

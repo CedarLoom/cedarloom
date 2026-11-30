@@ -27,7 +27,7 @@ test('bot settings: cl-workflow, cl-orchestration and each kept plugin are on, e
   assert.equal(run(['project', home, '--off', 'zeta@market', '--keep', 'kept@market', '--off', 'cedarloom@cedarloom']).status, 0);
   const file = join(home, '.claude', 'settings.json'), settings = JSON.parse(readFileSync(file, 'utf8'));
   assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
-  assert.deepEqual(settings.permissions.deny, ['Bash(gh pr merge *)', `Edit(/${home}/SOUL.md)`, `Edit(/${home}/MEMORY.md)`, `Edit(/${home}/.claude/**)`, `Edit(/${home}/pre-merge.json)`]);
+  assert.deepEqual(settings.permissions.deny, ['Bash(gh pr merge *)', `Edit(/${home}/SOUL.md)`, `Edit(/${home}/MEMORY.md)`, `Edit(/${home}/.claude/**)`, `Edit(/${home}/pre-merge.json)`, `Edit(/${home}/repositories.json)`]);
   assert.equal(run(['--check', 'project', home, '--off', 'cedarloom@cedarloom', '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
   assert.equal(run(['--check', 'project', home, '--keep', 'kept@market', '--off', 'zeta@market']).status, 1);
 });
