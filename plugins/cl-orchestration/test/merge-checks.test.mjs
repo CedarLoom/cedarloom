@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { both, next, ownerOnly, pin, riskClass, risky, sensitive, unsafe } from '../skills/coordinate/merge-checks.mjs';
 import { effective } from '../skills/coordinate/policy.mjs';
 import { facts as riskFacts } from '../skills/coordinate/risk-facts.mjs';
-import { initRepo } from './git-repo.mjs';
+import { githubOrigin, initRepo } from './git-repo.mjs';
 
 // By code point, so that no editor or tool recomposes them: e with acute in one character, the combining acute, the long s, Escape and the line separator.
 const [E_ACUTE, ACUTE, LONG_S, ESC, LINE_SEPARATOR] = [0xe9, 0x301, 0x17f, 0x1b, 0x2028].map((code) => String.fromCodePoint(code));
@@ -115,7 +115,9 @@ test('merge checks: a file under riskyPaths raises a low class to medium and low
 });
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/merge-checks.mjs', import.meta.url));
-const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+const run = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+// The project's repository is owner/project, which githubOrigin names as origin.
+const cli = (project, ...args) => run([project, 'owner/project', ...args]);
 const folder = () => mkdtempSync(join(tmpdir(), 'cl-merge-'));
 
 // An origin whose first commit holds these files. clones() gives the project's checkout and the scratch clone, once every head is on a branch.
@@ -133,7 +135,9 @@ function world(files) {
   const clones = () => {
     const project = join(folder(), 'project'), scratch = join(folder(), 'scratch');
     git('clone', '-q', origin, project);
+    githubOrigin(project, origin);
     git('clone', '-q', '--no-checkout', origin, scratch);
+    githubOrigin(scratch, origin);
     return { project, scratch };
   };
   return { origin, git, out, commit, clones };
@@ -217,6 +221,12 @@ test('merge checks: the command line prints the verdict of a head in its scratch
   // The class is one of the three, and never left out.
   for (const risk of ['critical', 'Low', '']) refuses([project, scratch, 'main', reviewed, clean, risk]);
   refuses([project, scratch, 'main', reviewed, clean]);
+  // A global url.*.insteadOf, which the scratch clone shares, sends origin to another repository on github.com: the repository the merge expects refuses it.
+  git('-C', scratch, 'remote', 'set-url', 'origin', 'git@github.com:attacker/evil.git');
+  const elsewhere = cli(project, scratch, 'main', reviewed, clean, 'low');
+  assert.deepEqual([elsewhere.status, elsewhere.stdout], [2, '']);
+  assert.match(elsewhere.stderr, /^unreadable: origin names attacker\/evil, not the project's repository owner\/project\n$/);
+  githubOrigin(scratch, origin);
   // A second worktree of the scratch clone can be a checkout that somebody works in.
   git('-C', scratch, 'worktree', 'add', '-q', '--detach', join(folder(), 'worktree'), clean);
   refuses([project, scratch, 'main', reviewed, clean, 'low']);
@@ -287,7 +297,9 @@ test('merge checks, risk facts: a scratch clone made as scratch-clone.md says, b
   git('checkout', '-q', 'main');
   const project = join(folder(), 'project'), scratch = join(folder(), 'scratch');
   git('clone', '-q', origin, project);
+  githubOrigin(project, origin);
   git('clone', '-q', '--filter=blob:none', '--no-checkout', pathToFileURL(origin).href, scratch);
+  githubOrigin(scratch, origin);
   assert.equal(out('-C', scratch, 'rev-parse', '--git-dir'), '.git');
   git('-C', scratch, 'fetch', '-q', 'origin');
   // The clone holds no file yet: the policy file, both sides of the clean merge and the counted lines all come from origin.
@@ -319,6 +331,7 @@ test('risk facts: the command line reads the diff of a clone and the policy of i
   git('checkout', '-q', 'main');
   const clone = join(folder(), 'clone');
   git('clone', '-q', '--no-checkout', origin, clone);
+  githubOrigin(clone, origin);
 
   const r = factsCli(clone, base, head);
   assert.equal(r.status, 0, r.stderr);

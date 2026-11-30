@@ -14,23 +14,20 @@ export const optionMode = () => process.env.CLAUDE_PLUGIN_OPTION_MODE;
 // Unset is here; any value but here, a typo too, starts away: coming back is one command, a job that waits for an answer is not.
 export const startsAway = (mode) => mode !== undefined && mode.trim().toLowerCase() !== 'here';
 
+// A window file's content as { window }, or as { error } when it cannot be read or parsed.
 const read = (path) => {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return null;
+    return { window: JSON.parse(readFileSync(path ?? '', 'utf8')) };
+  } catch (error) {
+    return { error };
   }
 };
 
 // The end of a window file's away span while it lasts (Infinity until off), else null. No file is here, unless the mode starts
 // away (the start could not write it); state it cannot read is away until off.
 export function awayEnd(path, now, mode = optionMode()) {
-  let window;
-  try {
-    window = JSON.parse(readFileSync(path ?? '', 'utf8'));
-  } catch (error) {
-    return error.code === 'ENOENT' && !startsAway(mode) ? null : Infinity;
-  }
+  const { window, error } = read(path);
+  if (error) return error.code === 'ENOENT' && !startsAway(mode) ? null : Infinity;
   if (window?.answers === true && Object.keys(window).length === 1) return null;
   const until = window?.awayUntil;
   if (until === SESSION) return Infinity;
@@ -41,4 +38,4 @@ export function awayEnd(path, now, mode = optionMode()) {
 }
 
 // Whether /cl-workflow:away off set the answer flag that lets this session write answers into the local question queue.
-export const answerFlag = (path) => read(path)?.answers === true;
+export const answerFlag = (path) => read(path).window?.answers === true;

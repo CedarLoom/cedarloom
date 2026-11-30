@@ -4,7 +4,7 @@ These suites check that each `cl-repo` skill does what its text says, on small s
 
 | Suite | Cases | Gated tools its cases list |
 |---|---|---|
-| `skill-audit` | planted duplicate, wrong default and dead link with the tree unchanged; two instruction files that contradict; a clean target | `Bash` |
+| `skill-audit` | planted duplicate, wrong default and dead link with the tree unchanged; two instruction files that contradict; a clean target; one rule file with each kind of the rule file prompt at a known line | `Bash` |
 | `skill-debloat` | whole-line cuts with the Never rule kept; a budget only protected text could meet; a reword request | `Bash`, `Write` |
 | `skill-improve` | one diff per finding; a Never rule stays a flag; a description keeps its trigger sentences | `Edit`, `Write`, `Bash` |
 | `skill-maintain` | grouped dependency updates; a stale knowledge entry re-checked; a fresh one reused | `Bash` |
@@ -35,7 +35,8 @@ The script takes two optional positional arguments: the number of runs (default 
 
 1. builds a fixture repository whose `AGENTS.md` holds the block ([fixture.sh](rules-block/fixture.sh));
 2. gives one headless `claude -p` session a small refactor there;
-3. checks the result ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task reported but left alone, no em dash and no catch-all file name.
+3. checks the workspace ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task left alone, no em dash and no catch-all file name;
+4. has a judge session (`haiku`) grade the answer on one stated criterion: the dead code outside the task reported.
 
 Each run loads your user settings and plugins, so compare runs made with the same setup.
 

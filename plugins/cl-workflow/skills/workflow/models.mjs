@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 // Rank for "only raises": the model first, then the effort.
-export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const MODELS =['haiku', 'sonnet', 'opus', 'fable'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Implement and fix run only on this model, and a call whose model the account refuses reruns once on it.
 export const BUILD_MODEL = 'opus';
@@ -21,7 +21,7 @@ const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
 export class Refused extends Error {}
 
 // The user file by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
-export const userFile = (env) => join(env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(env.HOME || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
+const userFile = (env) => join(env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(env.HOME || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.

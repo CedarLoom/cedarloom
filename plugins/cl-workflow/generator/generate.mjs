@@ -1,11 +1,11 @@
-// Validates workflow definitions and writes the entry skill of each, and the workflow script of a scripted one; the only validator of the definition format (docs/plugins.md, Workflows). Writing into the plugin folder it also sets the `model` and `effort` of each agent file from the model map's defaults.
+// Validates workflow definitions and writes the entry skill of each, and the workflow script of a scripted one; the only validator of the definition format (docs/plugins.md, Workflows). Writing into the plugin folder it also sets the `model` and `effort` of each agent file from the model map's defaults, and refuses a generated file there that no definition produces.
 // Usage: node generator/generate.mjs <definition>... [--prefix <plugin name>|--prefix ''] [--out <folder>] [--check] [--json]   (--prefix '' needs --out)
 // Exit 0 written or no difference, 1 a refusal or (with --check) a difference, 2 a usage error.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { BUILD_MODEL, MODELS, defaultMap } from '../skills/workflow/models.mjs';
+import { BUILD_MODEL, EFFORTS, defaultMap } from '../skills/workflow/models.mjs';
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // An agent by name, optionally with its plugin, never a file path.
@@ -49,11 +49,11 @@ const TOP = {
   work: [...oneOf('software', 'docs', 'research'), true],
   depth: [...oneOf('quick', 'standard', 'deep', 'classify'), true],
   script: [...bool, true],
-  stages: [...list, true],
+  stages: [...list, false],
 };
 const STAGE = { id: [...text, true], phases: [...list, true] };
 const PHASE = { id: [...text, true], run: [...oneOf('session', 'agent'), true], brief: [...text, false] };
-const SESSION = { ...PHASE, step: [...oneOf('settle', 'pull-request'), true], questions: [...bool, false] };
+const SESSION = { ...PHASE, step: [...oneOf('settle', 'pull-request'), true] };
 const AGENT_PHASE = {
   ...PHASE,
   agent: [...agent, true],
@@ -85,6 +85,12 @@ function refusals(def) {
   };
   if (!fields(def, '', TOP)) return found;
   if (def.script === true && (def.work !== 'software' || def.depth !== 'deep')) refuse('script', 'a script needs work "software" and depth "deep"');
+  // Only a script reads the stages; the entry of any other definition names the playbook.
+  if (def.script !== true) {
+    if (def.stages !== undefined) refuse('stages', 'only for a script');
+    return found;
+  }
+  if (def.stages === undefined) return refuse('stages', 'required for a script'), found;
   if (!list[0](def.stages)) return found;
   const phaseIds = new Set();
   const stageIds = new Set();
@@ -104,12 +110,16 @@ function refusals(def) {
       phaseIds.add(phase.id);
       if (phase.run === 'session') {
         if (p !== 0 && p !== stage.phases.length - 1) refuse(`${here}.run`, 'a session phase stands only first or last in its stage');
-        if (phase.questions !== undefined && phase.step !== 'settle') refuse(`${here}.questions`, 'only for step "settle"');
         return;
       }
-      if (def.script === true) {
-        if (!Object.hasOwn(ROLES, phase.agent)) refuse(`${here}.agent`, `a script starts only ${Object.keys(ROLES).join(', ')}`);
-        else if ((phase.loop !== undefined || phase.with !== undefined) && ROLES[phase.agent] !== 'findings') refuse(`${here}.agent`, 'a phase with a loop or "with" returns findings: cl-workflow:verify, review or recheck');
+      if (!Object.hasOwn(ROLES, phase.agent)) refuse(`${here}.agent`, `a script starts only ${Object.keys(ROLES).join(', ')}`);
+      else {
+        const findings = ROLES[phase.agent] === 'findings';
+        const checked = phase.loop !== undefined || phase.with !== undefined;
+        if (checked && !findings) refuse(`${here}.agent`, 'a phase with a loop or "with" returns findings: cl-workflow:verify, review or recheck');
+        else if (findings && !checked) refuse(`${here}.agent`, 'a phase that returns findings has a loop or "with"');
+        // A failed test restarts the stage before its loop phase, so a test after the loop could not be restarted.
+        if (ROLES[phase.agent] === 'test' && stage.phases.slice(0, p).some((other) => object[0](other) && object[0](other.loop))) refuse(`${here}.agent`, 'a test phase stands before the loop phase of its stage');
       }
       if (phase.with !== undefined) {
         const target = phases.find((other) => other.id === phase.with && other !== phase);
@@ -118,11 +128,12 @@ function refusals(def) {
       }
       if (!object[0](phase.loop) || !fields(phase.loop, `${here}.loop`, LOOP)) return;
       const fix = stage.phases.slice(0, p).find((other) => object[0](other) && other.run === 'agent' && other.id === phase.loop.fix);
-      if (def.script === true && phase.loop.recheck !== undefined && ROLES[phase.loop.recheck] !== 'findings') refuse(`${here}.loop.recheck`, 'in a script names cl-workflow:verify, review or recheck');
+      if (phase.loop.recheck !== undefined && ROLES[phase.loop.recheck] !== 'findings') refuse(`${here}.loop.recheck`, 'in a script names cl-workflow:verify, review or recheck');
       if (!fix) refuse(`${here}.loop.fix`, 'names an earlier agent phase of the same stage');
-      else if (fix.agent === PLAN_AGENT && Number.isInteger(phase.loop.maxRounds) && phase.loop.maxRounds > MAX_PLAN_ROUNDS)
-        refuse(`${here}.loop.maxRounds`, `at most ${MAX_PLAN_ROUNDS} where fix is a plan phase`);
-      else if (def.script === true && !['plan', 'change'].includes(ROLES[fix.agent])) refuse(`${here}.loop.fix`, 'in a script names a cl-workflow:plan or cl-workflow:implement phase');
+      else if (fix.agent === PLAN_AGENT) {
+        if (Number.isInteger(phase.loop.maxRounds) && phase.loop.maxRounds > MAX_PLAN_ROUNDS) refuse(`${here}.loop.maxRounds`, `at most ${MAX_PLAN_ROUNDS} where fix is a plan phase`);
+        if (phase.loop.escalate === true) refuse(`${here}.loop.escalate`, 'false where fix is a plan phase');
+      } else if (!['plan', 'change'].includes(ROLES[fix.agent])) refuse(`${here}.loop.fix`, 'in a script names a cl-workflow:plan or cl-workflow:implement phase');
     });
   });
   return found;
@@ -174,14 +185,14 @@ function scripted(def, scope) {
   const run = `${scope}${def.name}-run`;
   const cell = (value) => value.replaceAll('|', '\\|').replace(/\s*\n\s*/g, ' ');
   const step = {
-    settle: (phase) => `session: step 2 (Settle) of \`cl-workflow:workflow\`${phase.questions === false ? ', its questions by that skill\'s questions line' : ''}`,
+    settle: () => 'session: step 2 (Settle) of `cl-workflow:workflow`',
     'pull-request': () => 'session: the pull request by step 3 of `cl-workflow:workflow`, with the Minor findings of the runs, then its checks watched as step 5 says',
   };
   const rule = (phase, stage) => {
     if (phase.loop) {
       const { fix, maxRounds, escalate, recheck } = phase.loop;
       const fixer = stage.phases.find((other) => other.id === fix);
-      return `fixed by \`${fix}\`${ROLES[fixer.agent] === 'change' ? ' as map task `fix`' : ''}, ${maxRounds} round${maxRounds > 1 ? 's' : ''}${escalate ? ' and one more on the stronger step' : ''}, re-checked by \`${recheck ?? phase.agent}\`${recheck ? ' as map task `recheck`' : ''}`;
+      return `fixed by \`${fix}\`${ROLES[fixer.agent] === 'change' ? ' as map task `fix`' : ''}, ${maxRounds} round${maxRounds > 1 ? 's' : ''}${escalate ? ' and one more where the map leaves a stronger step' : ''}, re-checked by \`${recheck ?? phase.agent}\`${recheck ? ' as map task `recheck`' : ''}`;
     }
     if (phase.with) return `once, beside the first \`${phase.with}\`; its Blocking and Important findings join that loop`;
     const loop = stage.phases.find((other) => other.loop?.fix === phase.id);
@@ -215,8 +226,8 @@ function script(def, scope, note) {
     name: def.name,
     entry: `/${scope}${def.name}`,
     trial: TRIAL,
-    // The map's model rank, the model a refused call reruns on, and the tasks args.models must hold: each phase's, the fix and recheck of its loops, the trial's.
-    models: MODELS,
+    // The map's effort order, the model a refused call reruns on, and the tasks args.models must hold: each phase's, the fix and recheck of its loops, the trial's.
+    efforts: EFFORTS,
     rerun: BUILD_MODEL,
     tasks: [...new Set([...agents.map((phase) => phase.task), 'fix', 'recheck', TRIAL.task])],
     stages: def.stages.map((stage) => ({
@@ -234,19 +245,40 @@ function script(def, scope, note) {
   return `// ${note}\nexport const meta = ${JSON.stringify(meta, null, 2)};\n\nconst FLOW = ${JSON.stringify(flow, null, 2)};\n\n${RUNNER}`;
 }
 
-// The plugin's agent files with the `model` and `effort` of the task each is named for, from the model map's defaults.
-function agentFiles() {
+// The plugin's agent files with the `model` and `effort` of the task each is named for, from the model map's defaults; an agent file it cannot set is a refusal in `found`.
+function agentFiles(found) {
   return readdirSync(join(PLUGIN, 'agents'))
     .filter((file) => file.endsWith('.md'))
-    .map((file) => {
+    .flatMap((file) => {
+      const path = `agents/${file}`;
       const task = DEFAULTS[file.slice(0, -3)];
-      if (!task) throw new Error(`agents/${file} names no task of the model map`);
-      const current = readFileSync(join(PLUGIN, 'agents', file), 'utf8');
+      if (!task) return found.push({ file: path, field: '', rule: 'names no task of the model map' }), [];
+      const current = readFileSync(join(PLUGIN, path), 'utf8');
       const front = /^---\n[\s\S]*?\n---\n/.exec(current)?.[0];
-      if (!front || !/^model: /m.test(front) || !/^effort: /m.test(front)) throw new Error(`agents/${file} has no front matter with a model and an effort line`);
+      if (!front || !/^model: /m.test(front) || !/^effort: /m.test(front)) return found.push({ file: path, field: '', rule: 'has no front matter with a model and an effort line' }), [];
       const set = front.replace(/^model: .*$/m, `model: ${task.model}`).replace(/^effort: .*$/m, `effort: ${task.effort}`);
-      return { path: `agents/${file}`, current, content: set + current.slice(front.length) };
+      return [{ path, current, content: set + current.slice(front.length) }];
     });
+}
+
+// The generated files in the plugin folder that neither a given definition nor a valid one in definitions/ produces: left behind by a removed, renamed or unscripted definition.
+function strays(given, prefix) {
+  const definitions = readdirSync(join(PLUGIN, 'definitions')).filter((file) => file.endsWith('.json'));
+  const produced = new Set(given);
+  for (const { def } of load(definitions.map((file) => join(PLUGIN, 'definitions', file))).defs) for (const path of Object.keys(outputs(def, prefix))) produced.add(path);
+  const skills = entries('skills').filter((entry) => entry.isDirectory()).flatMap(({ name }) => [`skills/${name}/SKILL.md`, `skills/${name}/agents/openai.yaml`]);
+  const workflows = entries('workflows').filter((entry) => entry.isFile() && entry.name.endsWith('.js')).map(({ name }) => `workflows/${name}`);
+  return [...skills, ...workflows].filter((path) => !produced.has(path) && existing(join(PLUGIN, path))?.includes(MARK));
+}
+
+// The entries of a plugin folder, none when it does not exist: git keeps no empty folder, so deleting the last workflow script removes `workflows/`.
+function entries(folder) {
+  try {
+    return readdirSync(join(PLUGIN, folder), { withFileTypes: true });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  }
 }
 
 // Reads and validates each file; refusals carry the file as given.
@@ -293,7 +325,10 @@ function main() {
     Object.entries(outputs(def, values.prefix)).map(([path, content]) => ({ file, path, content, current: existing(join(out, path)) })),
   );
   for (const { file, path, current } of files) if (current !== undefined && !current.includes(MARK)) found.push({ file, field: 'name', rule: `${path} exists and was not generated: pick another name` });
-  if (out === PLUGIN) files.push(...agentFiles());
+  if (out === PLUGIN) {
+    for (const path of strays(files.map((f) => f.path), values.prefix)) found.push({ file: path, field: '', rule: 'was generated, but no valid definition produces it' });
+    files.push(...agentFiles(found));
+  }
   if (values.json) console.log(JSON.stringify(found));
   else for (const r of found) console.error(`${r.file}: ${r.field || '(file)'}: ${r.rule}`);
   if (found.length) return 1;

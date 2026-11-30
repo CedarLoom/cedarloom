@@ -200,7 +200,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   if (base !== watched.tip) return wait(`the default branch moved to ${base} after its watch was read`);
   let verdict;
   try {
-    verdict = JSON.parse(run(home, process.execPath, [CHECKS, s.project, scratch, branch, s.reviewedHead, accepted, s.riskClass]));
+    verdict = JSON.parse(run(home, process.execPath, [CHECKS, s.project, repo, scratch, branch, s.reviewedHead, accepted, s.riskClass]));
   } catch (e) {
     return stop(`no verdict: ${firstLine(e.stderr || e.message)}`);
   }

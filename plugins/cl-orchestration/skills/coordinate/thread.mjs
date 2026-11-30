@@ -6,7 +6,7 @@ import { lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorLine, escaped, isMain, read, sh } from './policy.mjs';
-import { originRepo, trusts, writers } from './precheck.mjs';
+import { trusts, writers } from './precheck.mjs';
 
 // Each body line quoted and without control or format characters, so no text, even quoted from someone else, reads as a block of the spec it is pasted into. A tab becomes spaces, so indented code keeps its indent.
 // The run folder comes from a command line: one that is a link, or resolves outside .cedarloom/runs of the working directory, is refused, as approval.mjs refuses a file there.
@@ -26,9 +26,9 @@ const entry = (item, level = '##') => `${level} ${item.user.login}, ${item.creat
 // { repo, trusted }. run(dir, cmd, args) gives stdout or throws; a failed lookup throws, so nothing is written on a guess.
 function setup(dir, number, run, env) {
   if (!/^[1-9]\d*$/.test(number)) throw new Error('the number is not a positive integer');
-  const { policy, errors } = read(dir, run);
+  // The repository the policy was read from: a second look at origin could name another one.
+  const { policy, errors, repo } = read(dir, run, env);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
-  const repo = originRepo(dir, run, env);
   return { repo, trusted: trusts(policy, writers(repo, (cmd, args) => run(dir, cmd, args))) };
 }
 
@@ -48,24 +48,35 @@ const QUERY = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: Stri
 // A GraphQL comment in the REST shape trusts() reads: GraphQL gives a bot's login without the [bot] suffix that REST and trustedAuthors carry.
 const rest = (c) => ({ user: { login: c.author && (c.author.__typename === 'Bot' ? `${c.author.login}[bot]` : c.author.login) }, author_association: c.authorAssociation, body: c.body, created_at: c.createdAt, html_url: c.url });
 
+// gh exits 1 on a GraphQL error and leaves the answer on stdout: a NOT_FOUND at the pull request means the number names none.
+function noPull(stdout) {
+  let pages;
+  try { pages = JSON.parse(stdout); } catch { return false; }
+  return Array.isArray(pages) && pages.some((page) => page?.errors?.some((e) => e.type === 'NOT_FOUND' && e.path?.join('.') === 'repository.pullRequest'));
+}
+
 // The pull request's unresolved review threads, whoever opened them.
 export function unresolvedThreads(dir, repo, number, run = sh) {
   const [owner, name] = repo.split('/');
-  const pages = JSON.parse(run(dir, 'gh', ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`]));
-  return pages.flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes).filter((t) => !t.isResolved);
+  let out;
+  try {
+    out = run(dir, 'gh', ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`]);
+  } catch (e) {
+    if (noPull(e.stdout)) throw new Error(`${repo}#${number} is no pull request`);
+    throw e;
+  }
+  return JSON.parse(out).flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes).filter((t) => !t.isResolved);
 }
 
 export function reviewThreads(dir, number, run = sh, env = process.env) {
   const { repo, trusted } = setup(dir, number, run, env);
-  const open = unresolvedThreads(dir, repo, number, run);
-  // A comment past the first 100 of a thread is never read: such a thread gives no file rather than one that looks whole.
-  const long = open.find((t) => t.comments.totalCount > t.comments.nodes.length);
-  if (long) throw new Error(`review thread ${long.id} has more comments than one page holds`);
   let threadsOut = 0, commentsOut = 0;
   const kept = [];
-  for (const t of open) {
+  for (const t of unresolvedThreads(dir, repo, number, run)) {
     const comments = t.comments.nodes.map(rest);
     if (!comments.length || !trusted(comments[0])) { threadsOut++; continue; }
+    // A comment past the first 100 of a trusted thread is never read: such a thread gives no file rather than one that looks whole. An untrusted thread is left out whatever its length, so its author cannot stop the pull.
+    if (t.comments.totalCount > t.comments.nodes.length) throw new Error(`review thread ${t.id} has more comments than one page holds`);
     const mine = comments.filter(trusted);
     commentsOut += comments.length - mine.length;
     kept.push(`## Thread ${t.id}, ${escaped(t.path)}, line ${t.line ?? 'none'}\n\n${mine.map((c) => entry(c, '###')).join('\n')}`);

@@ -29,6 +29,6 @@ Typed as `/cl-workflow:full <task>`. No task given and none open in the conversa
 | build | settle-plan | session: step 2 (Settle) of `cl-workflow:workflow` |  |  |
 | build | implement | `cl-workflow:implement` | implement | fixes the findings of `review` |
 | build | test | `cl-workflow:test` | test |  |
-| build | review | `cl-workflow:review` | review | fixed by `implement` as map task `fix`, 2 rounds and one more on the stronger step, re-checked by `cl-workflow:recheck` as map task `recheck` |
+| build | review | `cl-workflow:review` | review | fixed by `implement` as map task `fix`, 2 rounds and one more where the map leaves a stronger step, re-checked by `cl-workflow:recheck` as map task `recheck` |
 | build | audit | `cl-workflow:review` | audit | once, beside the first `review`; its Blocking and Important findings join that loop. Brief: Security pass only, read-only: trust boundaries, authentication, permissions, secrets and input handling of the diff. |
 | build | pull-request | session: the pull request by step 3 of `cl-workflow:workflow`, with the Minor findings of the runs, then its checks watched as step 5 says |  |  |

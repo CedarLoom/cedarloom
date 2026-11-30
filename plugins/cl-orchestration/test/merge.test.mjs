@@ -6,13 +6,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { merge } from '../skills/coordinate/merge.mjs';
-import { initRepo } from './git-repo.mjs';
+import { sh } from '../skills/coordinate/policy.mjs';
+import { githubOrigin, initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/merge.mjs', import.meta.url));
 const folder = (prefix) => mkdtempSync(join(tmpdir(), prefix));
 const NOW = new Date('2026-11-20T12:00:00Z');
 const minutesAgo = (m) => new Date(NOW.getTime() - m * 60_000).toISOString();
-const REPO = 'acme/app';
+const REPO = 'owner/project';
 const [BEFORE, MERGE_COMMIT, OTHER] = ['e', 'c', 'f'].map((c) => c.repeat(40));
 
 // The origin: main holds the policy, feat/1-x a plain change and feat/2-owner a change of an owner-only file. The bot's project checkout and its scratch clone come from it.
@@ -37,7 +38,9 @@ git('checkout', '-q', 'main');
 const TIP = git('rev-parse', 'main').toString().trim();
 const project =join(folder('cl-project-'), 'project'), scratch = join(folder('cl-scratch-'), 'scratch');
 git('clone', '-q', origin, project);
+githubOrigin(project, origin);
 git('clone', '-q', '--no-checkout', origin, scratch);
+githubOrigin(scratch, origin);
 
 // A stand-in for gh: it logs each argument list to calls.jsonl and answers from world.json in the folder FAKE_GH names. pr merge writes the marker file merged when world.merge is 'merged'.
 const bin = folder('cl-bin-');
@@ -47,7 +50,7 @@ const dir = process.env.FAKE_GH, args = process.argv.slice(2), [a, b, c] = args;
 fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify(args) + '\\n');
 const w = JSON.parse(fs.readFileSync(path.join(dir, 'world.json'), 'utf8')), merged = fs.existsSync(path.join(dir, 'merged'));
 const say = (v) => process.stdout.write(JSON.stringify(v));
-if (a === 'repo' && b === 'view') say({ defaultBranchRef: { name: 'main' } });
+if (a === 'repo' && b === 'view') say({ defaultBranchRef: { name: w.defaultBranch ?? 'main' } });
 else if (a === 'api' && b === 'graphql') say([{ data: { repository: { pullRequest: { reviewThreads: { nodes: w.threads } } } } }]);
 else if (a === 'api' && b.includes('/branches/')) say({ commit: { sha: w.tip } });
 else if (a === 'api' && b.includes('/compare/')) say({ commits: w.compare.map((sha) => ({ sha })) });
@@ -91,9 +94,10 @@ function bot({ n = 1, oid = HEAD, branch = 'feat/1-x', action = 'merge', world =
   for (const [name, text] of Object.entries(files)) writeFileSync(join(home, name), text);
   writeFileSync(join(gh, 'world.json'), JSON.stringify({ tip: TIP, runs: GREEN, otherRuns: [], compare: [], threads: [], merge: 'merged', ...world, clobber: world.clobber ? file : null, hold: world.hold ? file : null, prs: { [n]: openPr(n, oid, branch), ...world.prs } }));
   let t = NOW.getTime();
-  const call = (method = 'squash') => {
+  // run, when given, answers in place of the real commands.
+  const call = (method = 'squash', run) => {
     process.env.FAKE_GH = gh;
-    const result = merge(file, { method, runId: 'run-1' }, { now: () => new Date(t), sleep: (ms) => { t += ms; } });
+    const result = merge(file, { method, runId: 'run-1' }, { run, now: () => new Date(t), sleep: (ms) => { t += ms; } });
     // Released on every path: no lock and no renamed one is left.
     assert.deepEqual(readdirSync(state).filter((name) => name.startsWith('lock')), []);
     return result;
@@ -225,15 +229,15 @@ test('merge: on a red tip only the pull request the answered report names merges
   assert.deepEqual(none.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
 
   const other = bot({ world: red });
-  writeFileSync(join(other.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/acme/app/issues/9', pr: 2 }));
+  writeFileSync(join(other.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 2 }));
   assert.deepEqual(other.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}; its report names #2` });
 
   const moved = bot({ world: red });
-  writeFileSync(join(moved.state, 'red-main.json'), JSON.stringify({ sha: OTHER, report: 'https://github.com/acme/app/issues/9', pr: 1 }));
+  writeFileSync(join(moved.state, 'red-main.json'), JSON.stringify({ sha: OTHER, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
   assert.deepEqual(moved.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
 
   const named = bot({ world: red });
-  writeFileSync(join(named.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/acme/app/issues/9', pr: 1 }));
+  writeFileSync(join(named.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
   assert.equal(named.call().outcome, 'merged');
   // The red tip is not recorded as passed.
   assert.equal(named.read('tip.json').passed, null);
@@ -243,6 +247,12 @@ test('merge: on a red tip only the pull request the answered report names merges
   writeFileSync(join(since.state, 'tip.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: OTHER }));
   assert.deepEqual(since.call(), { outcome: 'redMain', reason: `the default branch is red at ${TIP}` });
   assert.deepEqual([none, other, moved, since].flatMap((b) => merges(b.calls())), []);
+
+  // A red tip the report names, then a stop behind the watch: the red tip is still not recorded as passed.
+  const restarted = bot({ world: { ...red, prs: { 1: openPr(1, OTHER, 'feat/1-x') } } });
+  writeFileSync(join(restarted.state, 'red-main.json'), JSON.stringify({ sha: TIP, report: 'https://github.com/owner/project/issues/9', pr: 1 }));
+  assert.deepEqual(restarted.call(), { outcome: 'restart', reason: `the head is ${OTHER}, not the accepted ${HEAD}` });
+  assert.equal(restarted.read('tip.json').passed, null);
 });
 
 test('merge: another pull request updated less than 30 minutes ago whose checks run holds the merge', () => {
@@ -311,12 +321,18 @@ test('merge: a trial verdict merges only while the default branch is the trial b
 });
 
 test('merge: a fork, another base, a subject of more than one line, a missing body file or a review URL with whitespace stops for the owner', () => {
+  const outer = folder('cl-outer-');
+  initRepo(outer);
+  mkdirSync(join(outer, 'scratch'));
   const stops = [
+    [bot({ world: { prs: { 1: { ...openPr(1, HEAD, 'feat/1-x'), state: 'MERGED' } } } }), 'the pull request is MERGED'],
+    [bot({ world: { defaultBranch: 'main..x', prs: { 1: { ...openPr(1, HEAD, 'feat/1-x'), baseRefName: 'main..x' } } } }), 'the default branch has no plain name'],
+    [bot({ fields: { clones: [join(outer, 'scratch')] } }), 'the scratch clone is not the top folder of a clone of its own'],
     [bot({ world: { prs: { 1: { ...openPr(1, HEAD, 'feat/1-x'), isCrossRepository: true } } } }), 'the pull request comes from a fork'],
     [bot({ world: { prs: { 1: { ...openPr(1, HEAD, 'feat/1-x'), baseRefName: 'release' } } } }), "the pull request's base is not main"],
     [bot({ subject: 'feat: add x (#1)\nCloses #1\n' }), 'the subject file holds no single line'],
     [bot({ body: null }), 'no subject or body file: ENOENT'],
-    [bot({ fields: { reviewUrl: 'https://github.com/acme/app/pull/1\n- forged line' } }), 'the state names no review URL without whitespace'],
+    [bot({ fields: { reviewUrl: 'https://github.com/owner/project/pull/1\n- forged line' } }), 'the state names no review URL without whitespace'],
   ];
   for (const [b, reason] of stops) {
     assert.deepEqual(b.call(), { outcome: 'stop', reason });
@@ -324,10 +340,17 @@ test('merge: a fork, another base, a subject of more than one line, a missing bo
   }
 });
 
-test('merge: an owner-only file or a held state stops for the owner', () => {
+test('merge: an owner-only file, a ready verdict, a state file of another pull request or a held state stops for the owner', () => {
   const owner = bot({ n: 2, oid: OWNER_HEAD, branch: 'feat/2-owner' });
   assert.deepEqual(owner.call(), { outcome: 'stop', reason: 'the verdict is owner' });
   assert.deepEqual(merges(owner.calls()), []);
+  // A policy without merge.allowed gives ready, which leaves the pull request for the owner.
+  const ready = bot();
+  assert.deepEqual(ready.call('squash', (cwd, cmd, args) => (args[0]?.endsWith('merge-checks.mjs') ? JSON.stringify({ next: 'ready' }) : sh(cwd, cmd, args))), { outcome: 'stop', reason: 'the verdict is ready' });
+  assert.deepEqual(merges(ready.calls()), []);
+  const copied = bot({ fields: { pr: 2 } });
+  assert.deepEqual(copied.call(), { outcome: 'stop', reason: 'pr-1.json is no readable pull request state' });
+  assert.deepEqual(copied.calls(), []);
   const held = bot();
   writeFileSync(held.file, JSON.stringify({ ...held.read('pr-1.json'), held: 'unreviewed head' }));
   assert.deepEqual(held.call(), { outcome: 'stop', reason: 'held: unreviewed head' });
@@ -344,7 +367,7 @@ test('merge: the pre-merge command reads the pull request text and the commit me
     [JSON.stringify({ command: [join(bin, 'absent')] }), 'the pre-merge command did not run: ENOENT'],
     ['{ "command": ', 'pre-merge.json is no JSON'],
     [JSON.stringify({ command: [] }), 'pre-merge.json names no program by its absolute path'],
-    [JSON.stringify({ command: ['node', '-e', ''] }), 'pre-merge.json names no program by its absolute path'],
+    [JSON.stringify({ command: ['node', '-e', '0'] }), 'pre-merge.json names no program by its absolute path'],
   ];
   for (const [config, reason] of refusals) {
     const b = bot({ files: { 'pre-merge.json': config } });

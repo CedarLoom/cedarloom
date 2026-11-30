@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { deleteBranch, hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { deleteBranch, hookFreeGit, optionsOf } from '../skills/coordinate/delete-branch.mjs';
 import { gitProgram } from '../hooks/git-program.mjs';
 import { fakeGh } from './fake-gh.mjs';
-import { initRepo } from './git-repo.mjs';
+import { githubOrigin, initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/delete-branch.mjs', import.meta.url));
 const BRANCH = 'feat/7-thing';
@@ -27,6 +27,7 @@ function setup(policyText = '{ "deleteMergedBranch": true }\n') {
   git('add', '-A');
   git('commit', '-qm', 'policy');
   git('clone', '-q', origin, project);
+  githubOrigin(project, origin);
   const inProject = (...a) => git('-C', project, ...a).toString().trim();
   inProject('switch', '-q', '-c', BRANCH);
   writeFileSync(join(project, 'thing.txt'), 'thing\n');
@@ -43,6 +44,21 @@ function setup(policyText = '{ "deleteMergedBranch": true }\n') {
   return { dir, project, gh, head, run, local, inProject, merged, remoteAt };
 }
 const deletes = (s) => s.gh.calls().filter((c) => c.args.includes('DELETE')).length;
+
+test('delete-branch: the command line takes a repo, a pull request number, a plain branch name and an absolute project path, and refuses any other', () => {
+  const argv = (more = {}) => Object.entries({ repo: 'owner/project', pr: '7', branch: BRANCH, project: '/p', ...more }).flatMap(([k, v]) => (v === undefined ? [] : [`--${k}`, v]));
+  assert.deepEqual(optionsOf(argv()), { repo: 'owner/project', pr: 7, branch: BRANCH, project: '/p' });
+  for (const [more, message] of [
+    [{ project: undefined }, /--project is missing/],
+    [{ repo: 'owner/project/git/refs/heads/main#' }, /--repo must be owner\/name/],
+    [{ pr: '07' }, /--pr must be a pull request number/],
+    [{ branch: 'feat/../../main' }, /--branch is no plain branch name/],
+    [{ branch: 'HEAD' }, /--branch is no plain branch name/],
+    [{ project: 'project' }, /--project must be an absolute path/],
+  ]) {
+    assert.throws(() => optionsOf(argv(more)), message, JSON.stringify(more));
+  }
+});
 
 test('delete-branch: a merged pull request whose refs still point at its head loses both, from the command line', () => {
   const s = setup();
@@ -224,4 +240,12 @@ test('delete-branch: an unreadable policy is named with its cause, from the comm
   const done = spawnSync(process.execPath, [SCRIPT, '--repo', 'owner/project', '--pr', '7', '--branch', BRANCH, '--project', s.project], { encoding: 'utf8', env: { ...process.env, PATH: `${s.gh.bin}:${process.env.PATH}` } });
   assert.equal(done.status, 1);
   assert.deepEqual(JSON.parse(done.stdout).reasons, ['the policy could not be read: bad-json: is not valid JSON']);
+});
+
+test('delete-branch: a policy read from another repository than --repo keeps both refs and asks GitHub nothing, from the command line', () => {
+  const s = setup();
+  const done = spawnSync(process.execPath, [SCRIPT, '--repo', 'other/project', '--pr', '7', '--branch', BRANCH, '--project', s.project], { encoding: 'utf8', env: { ...process.env, PATH: `${s.gh.bin}:${process.env.PATH}` } });
+  assert.equal(done.status, 1);
+  assert.deepEqual(JSON.parse(done.stdout), { remote: 'kept', local: 'kept', reasons: ['the policy could not be read: origin names owner/project, not --repo other/project'] });
+  assert.deepEqual(s.gh.calls(), []);
 });
