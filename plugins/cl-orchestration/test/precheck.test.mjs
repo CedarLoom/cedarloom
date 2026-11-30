@@ -287,13 +287,21 @@ test('precheck: reads the Priority field through GraphQL, and an issue without i
   assert.throws(() => priorities('owner/project', [7], fails('gh: HTTP 502')), /HTTP 502/);
 });
 
+// Runs fn with git's ssh variables as vars gives them and the others removed, then restores the process's own: an alias resolves only with the plain ssh.
+const withSsh = (vars, fn) => {
+  const own = { GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND, GIT_SSH: process.env.GIT_SSH };
+  const set = (values) => { for (const [k, v] of Object.entries(values)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
+  set({ GIT_SSH_COMMAND: undefined, GIT_SSH: undefined, ...vars });
+  try { return fn(); } finally { set(own); }
+};
+
 const calls = [];
-const stub = (policy, origin = 'git@github.com:owner/project.git') => (dir, cmd, withSettings) => {
+const stub =(policy, origin = 'git@github.com:owner/project.git') => (dir, cmd, withSettings) => {
   calls.push([cmd, ...withSettings].join(' '));
   // The command without the -c settings the policy reader puts before it.
   const args = withSettings.filter((a, i) => a !== '-c' && withSettings[i - 1] !== '-c');
   // ssh -G of the reader: the aliases of these tests are github.com's, a Match user block sends the user evil to attacker.example, any other name is its own host.
-  if (cmd === '/bin/sh') {
+  if (cmd === 'ssh') {
     const name = args.at(-1);
     if (name.startsWith('evil@')) return 'hostname attacker.example\n';
     return `hostname ${['work', 'github.com-work', 'git@work', 'git@github.com-work'].includes(name) ? 'github.com' : name}\n`;
@@ -372,7 +380,7 @@ test('precheck: an origin on another host than gh\'s fails instead of listing th
     assert.ok(!calls.some((c) => c.startsWith('gh')), origin);
   }
   // An ssh alias names no host, ssh.github.com is github.com's own, and GH_HOST names the host gh asks.
-  assert.deepEqual(check('/p', stub(POLICY, 'work:owner/project'), {}), [7]);
+  assert.deepEqual(withSsh({}, () => check('/p', stub(POLICY, 'work:owner/project'), {})), [7]);
   assert.deepEqual(check('/p', stub(POLICY, 'ssh://git@ssh.github.com:443/owner/project.git'), {}), [7]);
   assert.deepEqual(check('/p', stub(POLICY, 'https://gitlab.com/owner/project.git'), { GH_HOST: 'gitlab.com' }), [7]);
   assert.throws(() => check('/p', stub(POLICY), { GH_HOST: 'gitlab.com' }), { message: /^origin's URL names the host github\.com, and gh asks gitlab\.com:/ });
@@ -381,7 +389,7 @@ test('precheck: an origin on another host than gh\'s fails instead of listing th
 test('precheck: an origin whose host cannot be compared with gh\'s fails, and an ssh alias passes', () => {
   const fails = (origin, why) => {
     calls.length = 0;
-    assert.throws(() => check('/p', stub(POLICY, origin), {}), why, origin);
+    assert.throws(() => withSsh({}, () => check('/p', stub(POLICY, origin), {})), why, origin);
     assert.ok(!calls.some((c) => c.startsWith('gh')), origin);
   };
   // A local path and a file: URL name no host: gh would list the github.com repository of the same path.
@@ -403,7 +411,22 @@ test('precheck: an origin whose host cannot be compared with gh\'s fails, and an
   }
   // An alias of ~/.ssh/config: a name without a dot, or gh's host with a suffix, as in the accounts of one user.
   // One trailing slash, which git and GitHub accept, still names owner/repo.
-  for (const origin of ['git@github.com-work:owner/project.git', 'github.com-work:owner/project', 'git@work:owner/project.git', 'https://github.com/owner/project.git/']) assert.deepEqual(check('/p', stub(POLICY, origin), {}), [7], origin);
+  for (const origin of ['git@github.com-work:owner/project.git', 'github.com-work:owner/project', 'git@work:owner/project.git', 'https://github.com/owner/project.git/']) assert.deepEqual(withSsh({}, () => check('/p', stub(POLICY, origin), {})), [7], origin);
+});
+
+test('precheck: an ssh alias origin fails when git would run another ssh command than the plain ssh', () => {
+  const origin = 'git@github.com-work:owner/project.git';
+  const fails = (vars, run) => {
+    calls.length = 0;
+    assert.throws(() => withSsh(vars, () => check('/p', run, {})), { message: /its host github\.com-work is an ssh alias, which only the plain ssh resolves: GIT_SSH_COMMAND, GIT_SSH or core\.sshCommand sets another ssh command/ }, JSON.stringify(vars));
+    assert.ok(!calls.some((c) => c.startsWith('ssh') || c.startsWith('gh')), JSON.stringify(vars));
+  };
+  fails({ GIT_SSH_COMMAND: 'ssh -F /x' }, stub(POLICY, origin));
+  fails({ GIT_SSH: '/opt/ssh' }, stub(POLICY, origin));
+  const userSsh = (dir, cmd, args) => (args[0] === 'config' ? 'global\0core.sshcommand\nssh -i key\0' : stub(POLICY, origin)(dir, cmd, args));
+  fails({}, userSsh);
+  // With the plain ssh the same alias resolves to github.com.
+  assert.deepEqual(withSsh({}, () => check('/p', stub(POLICY, origin), {})), [7]);
 });
 
 test('precheck and policy: started through a symlinked folder they still run, so no project means exit 1, not a silent 0', () => {

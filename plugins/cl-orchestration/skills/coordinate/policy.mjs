@@ -193,7 +193,10 @@ function checkedOrigin(url, found, env, resolve) {
   if ((scp || /^ssh:\/\//i.test(url)) && user !== undefined && user !== 'git') throw new Error('it names another ssh user than git');
   const real = (name) => name === gh || (gh === 'github.com' && name === 'ssh.github.com');
   // An alias passes only when ssh names gh's host as its HostName: a name without a dot can also be this machine, a host the DNS search domain completes, or a number ssh reads as an address. ssh resolves it as git passes it, with the URL's user.
-  if (scp && !real(host) && !real(/^hostname (\S+)$/m.exec(resolve(user === undefined ? host : `${user}@${host}`))?.[1])) throw new Error(`ssh resolves the host ${host} to another host than ${gh}`);
+  if (scp && !real(host)) {
+    if (!resolve) throw new Error(`its host ${host} is an ssh alias, which only the plain ssh resolves: GIT_SSH_COMMAND, GIT_SSH or core.sshCommand sets another ssh command`);
+    if (!real(resolve(user === undefined ? host : `${user}@${host}`))) throw new Error(`ssh resolves the host ${host} to another host than ${gh}`);
+  }
   if (url.startsWith('-') || /^[a-z0-9+.-]+::/i.test(url) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^(https|ssh):\/\//i.test(url))) throw new Error('only https, ssh:// and host:path URLs are read from');
   // The reader gives git the URL as an argument, which the process list shows.
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) throw new Error('it holds a password, which the command line of git would show: use a credential helper');
@@ -223,6 +226,10 @@ export const otherPromisor = (found) => found.some(([, key, value]) => { const n
 export const redirecting = (found) => [...new Set(found.filter(([scope, key, value = '']) => OWN.includes(scope) && (REDIRECTS.test(key) || (/^core\.fsmonitor$/i.test(key) && !BOOLEAN.test(value)))).map(([, key]) => redacted(key)))];
 // Set again for every call after the listing, as a worker could write the config between the check and the call: no hook (the fetch writes a ref, which runs reference-transaction), no ext:: command as the remote, and git's own monitor. core.sshCommand keeps the user's or system's value, else GIT_SSH, which git ranks below any core.sshCommand, quoted for the shell git runs it with.
 const sshCommand = (found) => found.filter(([scope, key]) => !OWN.includes(scope) && /^core\.sshcommand$/i.test(key)).at(-1)?.[2] ?? (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replaceAll("'", String.raw`'\''`)}'` : 'ssh');
+// git runs the ssh of PATH: no GIT_SSH_COMMAND (an empty one counts as set), and ssh, the pinned core.sshCommand, is plain ssh (no core.sshCommand of the user or system, and no GIT_SSH).
+export const plainSsh = (ssh) => process.env.GIT_SSH_COMMAND === undefined && ssh === 'ssh';
+// The HostName ssh connects to for target, [user@]host as git passes it, lowercased, or undefined without an answer: ssh -G prints the settings of a connection and connects nowhere. It asks the ssh of PATH without a shell, so a caller resolves an alias only where plainSsh holds: a configured ssh command can read another ssh config.
+export const sshHostName = (run, dir, target) => { try { return /^hostname (\S+)$/m.exec(run(dir, 'ssh', ['-G', '--', target]))?.[1]?.toLowerCase(); } catch { return undefined; } };
 const pinned = (ssh) => {
   return ['-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', `core.sshCommand=${ssh}`];
 };
@@ -240,8 +247,7 @@ export function read(dir, run = sh, env = process.env, expected) {
   if (refused.length) return unreadable(`the repository's own git config sets ${refused.join(', ')}, which can send the reader to another repository or run a command: remove it from the repository's git config`);
   if (otherPromisor(found)) return unreadable('git config makes another remote than origin a promisor, whose fetch of a missing object can run a command: remove that setting');
   const ssh = sshCommand(found), pins = pinned(ssh);
-  // ssh -G prints the settings ssh would connect with, HostName among them, and connects nowhere; git runs core.sshCommand through the shell, and so does this. GIT_SSH_COMMAND outranks core.sshCommand in git.
-  const resolve = (host) => { try { return run(dir, '/bin/sh', ['-c', `${process.env.GIT_SSH_COMMAND ?? ssh} -G -- "$1"`, 'sh', host]); } catch { return ''; } };
+  const resolve = plainSsh(ssh) ? (target) => sshHostName(run, dir, target) : undefined;
   // get-url gives the URL a fetch of origin would reach, after insteadOf; every remote call below names that checked URL, so a later rewrite of origin's URL moves none of them. An insteadOf written after the listing still applies, as for the other keys above: a key with a subsection cannot be pinned with -c.
   let url, repo;
   try { url = run(dir, 'git', ['remote', 'get-url', 'origin']).trim(); } catch { return unreadable('git names no URL for origin: no git repository here, or no remote named origin'); }

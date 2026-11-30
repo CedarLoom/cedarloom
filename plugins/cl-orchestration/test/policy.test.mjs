@@ -356,6 +356,18 @@ test('policy: a repository whose own git config redirects origin or runs a comma
   }
   assert.equal(existsSync(marker), false, 'core.sshCommand');
   assert.equal(existsSync(join(tools, 'used')), true, 'GIT_SSH');
+  // An alias origin with GIT_SSH_COMMAND set is refused before any command runs: only the plain ssh resolves an alias, and no shell runs for it.
+  const ran = join(mkdtempSync(join(tmpdir(), 'cl-policy-')), 'ran');
+  const viaAlias = project()('user.name', 't');
+  origin.git('-C', viaAlias, 'remote', 'set-url', 'origin', 'work:owner/project.git');
+  const fakeSsh = process.env.GIT_SSH_COMMAND;
+  process.env.GIT_SSH_COMMAND = `touch '${ran}'; ssh`;
+  try {
+    const { policy, errors } = read(viaAlias);
+    assert.equal(policy, null);
+    assert.match(errors[0].message, /its host work is an ssh alias, which only the plain ssh resolves: GIT_SSH_COMMAND, GIT_SSH or core\.sshCommand sets another ssh command$/);
+  } finally { if (fakeSsh === undefined) delete process.env.GIT_SSH_COMMAND; else process.env.GIT_SSH_COMMAND = fakeSsh; }
+  assert.equal(existsSync(ran), false, 'GIT_SSH_COMMAND');
 });
 
 test('policy: with origin as the promisor, a missing tree or file comes through the pinned settings: no hook and no upload-pack command of the shared git directory runs', () => {
