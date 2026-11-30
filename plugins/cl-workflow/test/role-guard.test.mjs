@@ -867,9 +867,11 @@ test('role guard: an rm -r or mv of the .cedarloom folder above the queue is ref
   mkdirSync(join(session, '.cedarloom', 'questions'), { recursive: true });
   const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
   for (const role of [undefined, 'coordinator']) {
-    for (const command of ['rm -rf .cedarloom', 'rm -r ./.cedarloom', 'mv .cedarloom old', `cd .. && rm -fR ${basename(session)}/.cedarloom/`, 'rm --recur .ced*']) {
+    for (const command of ['rm -rf .cedarloom', 'rm -r ./.cedarloom', 'mv .cedarloom old', `cd .. && rm -fR ${basename(session)}/.cedarloom/`, 'cd .. && rm -fR */.cedarloom', 'rm --recur .ced*']) {
       assert.equal(decision(command, { cwd: session, env, role }), 'deny', `${role}: ${command}`);
     }
+    // PowerShell's Remove-Item -Force expands * to dot folders too.
+    assert.equal(decision('rm -Recurse -Force *', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
     for (const command of ['ls .cedarloom', 'rm -rf *', 'rm .cedarloom/runs/r1.md']) assert.equal(decision(command, { cwd: session, env, role }), 'none', `${role}: ${command}`);
   }
   // Without a queue the folder is ordinary.

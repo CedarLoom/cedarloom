@@ -10,9 +10,9 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
 // no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
 import { answerFlag, windowFile } from '../ask/window-file.mjs';
@@ -890,9 +890,27 @@ function reached(parsed, cwd, powershell) {
   return { paths: [...seen, ...paths], moved };
 }
 
-// A path that names the .cedarloom folder of an existing queue, also as a pattern; the shell expands a pattern to a dot folder only
-// where it starts with the dot.
-const holdsQueue = (path) => basename(path).startsWith('.') && matches(basename(path), QUEUE[0]) && existsSync(join(dirname(path), ...QUEUE));
+// The names in a folder; none where the shell could list none either.
+const listed = (dir) => {
+  try {
+    return readdirSync(dir);
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) return [];
+    throw error;
+  }
+};
+// Whether a path names the .cedarloom folder of an existing queue, with each pattern segment expanded against the folders that exist:
+// bash and zsh expand a segment that starts with no dot to no dot name, PowerShell (Remove-Item -Force) to any.
+function holdsQueue(path, powershell) {
+  const dots = (segment, name) => powershell || segment.startsWith('.') || !name.startsWith('.');
+  if (!dots(basename(path), QUEUE[0]) || !matches(basename(path), QUEUE[0])) return false;
+  const { root } = parse(path);
+  let found = [root];
+  for (const segment of path.slice(root.length).split(/[\\/]+/).filter(Boolean)) {
+    found = wild(segment) ? found.flatMap((dir) => listed(dir).filter((name) => dots(segment, name) && matches(segment, name)).map((name) => join(dir, name))) : found.map((dir) => join(dir, segment));
+  }
+  return found.some((dir) => basename(dir).toLowerCase() === QUEUE[0] && existsSync(join(dir, QUEUE[1])));
+}
 
 // The coordinator files a question through approval.mjs, which writes a new file; changing one, its answer included, is the owner's.
 function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd) {
@@ -926,7 +944,7 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
   if (!agent && answerFlag(windowFile())) return null;
   if (hits(QUEUE)) return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
   // An rm -r or mv of the folder above the queue takes its questions and answers with it.
-  return moved.some(holdsQueue) ? 'an rm -r or mv of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
+  return moved.some((path) => holdsQueue(path, tool === 'PowerShell')) ? 'an rm -r or mv of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
 }
 
 const realPath = (path) => {
