@@ -17,6 +17,10 @@ test('a path that climbs out of the plugin is found in a file of any kind', () =
   assert.deepEqual(names('x/a.mjs', 'const m = await import(`../../../${name}.mjs`);'), ['import-outside']);
   assert.deepEqual(names('a.md', '[guide](docs/../../two/guide.md)'), ['import-outside']);
   assert.deepEqual(names('a.md', '[guide](docs/a/../b/guide.md)'), []);
+  assert.deepEqual(names('x/a.mjs', "const p = resolve(here, '..', '..', 'two', 'hooks', 'git-program.mjs');\nawait import(p);"), ['import-outside']);
+  assert.deepEqual(names('x/a.mjs', 'const p = join(dirname(fileURLToPath(import.meta.url)), "..", "../two");'), ['import-outside']);
+  assert.deepEqual(names('x/a.mjs', "const p = join(here, '..' /* up */, '..', 'two', 'b.mjs');"), ['import-outside']);
+  assert.deepEqual(names('x/y/a.mjs', "const p = join(here, '..', '..', 'lib', 'b.mjs'); const parts = segments.join('/');"), []);
   assert.deepEqual(names('x/y/a.md', 'See [the library](../../library/README.md) and ${CLAUDE_PLUGIN_ROOT}/hooks/a.mjs.'), []);
 });
 
@@ -36,6 +40,13 @@ test('imports must stay inside the plugin or name a Node built-in or the Claude 
   assert.deepEqual(names('a.mjs', "import fs from 'node:fs'; import x from 'left-pad';"), ['import-outside']);
   assert.deepEqual(names('a.mjs', 'const message = "import \'cache\' failed"; // require(\'x\')\n/* import \'y\' */ const t = `import \'z\'`;'), []);
   assert.deepEqual(names('a.mjs', "const m = await import(/* chunk */ 'left-pad');"), ['import-outside']);
+  assert.deepEqual(names('a.mjs', "import { x }\n  from\n  'left-pad';"), ['import-outside']);
+  assert.deepEqual(names('a.mjs', "const m = await import(\n  'left-pad'\n);"), ['import-outside']);
+  assert.deepEqual(names('a.cjs', "const m = require(\n  'left-pad'\n);"), ['import-outside']);
+  assert.deepEqual(names('a.mjs', "const load = createRequire(import.meta.url);\nconst m = load('left-pad');"), ['import-outside']);
+  assert.deepEqual(names('a.mjs', "const m = module.createRequire(import.meta.url)('left-pad');"), ['import-outside']);
+  assert.deepEqual(names('a.mjs', "const m = createRequire(new URL(import.meta.url))('left-pad');"), ['import-outside']);
+  assert.deepEqual(names('x/a.mjs', "const load = createRequire(import.meta.url);\nconst data = load('../b.json'); const fs = load('node:fs');"), []);
 });
 
 test('Orca is found in cl-workflow and cl-repo, and passes in cl-orchestration and the cedarloom bundle', () => {

@@ -28,7 +28,7 @@ The required checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
   - generated docs,
-  - version pins: the release tag in install lines, and in the Orca files of the coordinate skill no version cite or unverified or observed note outside the pin lines at the top of `orca.md`.
+  - Orca version pins: in the Orca files of the coordinate skill, no version cite or unverified or observed note outside the pin lines at the top of `orca.md`.
 - The token budget (`token-budget.mjs check --budget-only`).
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
