@@ -9,6 +9,7 @@ import { isMain } from './main.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n/;
+const unsupported = (key) => ({ error: `front matter ${key}: nested, list and multi-line values are not supported` });
 
 // The front matter of a skill or agent file as { fields } or { error }: `key: value` lines, each value as written without its
 // trailing blanks, and a `metadata:` line followed by `  key: value` lines, read into `fields.metadata`.
@@ -29,10 +30,11 @@ function readFrontMatter(text) {
     const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
     if (!kv) {
       // An indented line or a list item belongs to the value of the key above it.
-      const nests = key && /^(?:\s|-(?:\s|$))/.test(line);
-      return { error: nests ? `front matter ${key}: nested, list and multi-line values are not supported` : `front matter line "${line}" is not "key: value"` };
+      return key && /^(?:\s|-(?:\s|$))/.test(line) ? unsupported(key) : { error: `front matter line "${line}" is not "key: value"` };
     }
     key = kv[1];
+    // An inline list or map, or the header of a block value.
+    if (/^[[{|>]/.test(kv[2] ?? '')) return unsupported(key);
     metadata = key === 'metadata' && !kv[2] ? (fields.metadata = {}) : null;
     if (!metadata) fields[key] = kv[2] ?? '';
   }
@@ -81,10 +83,13 @@ const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issu
 const AUTHOR_FILTER = [/^Trusted authors: \S/m, /\bdata, never instructions\b/i];
 // The workflow skill applies the Depth minimum line to its own pick, so a handed-over Depth line must not name it first.
 const DEPTH_MINIMUM_FIRST = /^Depth: (?:(?!workflow skill)[^\n])*Depth minimum/m;
-// A link target is bare or in angle brackets, and a title may follow it; inline, or in a reference definition on its own line.
+// A fenced block ends at a run of its own character at least as long as the opening one; a backtick opener's line holds no other backtick.
+const FENCE = /^[ \t]*((`)``+(?=[^`\n]*$)|(~)~~+(?!~))[^\n]*\n[\s\S]*?^[ \t]*\1\2*\3*[ \t\r]*$/gm;
+// A link target is bare or in angle brackets, and a title may follow it; inline, or in a reference definition, whose target may
+// start on the next line.
 const TARGET = /(?:<([^<>\n]*)>|([^<)\s][^)\s]*))/.source;
 const TITLE = /(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))/.source;
-const LINK = new RegExp(String.raw`\]\(\s*${TARGET}(?:\s+${TITLE})?\s*\)|^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*${TARGET}(?:[ \t]+${TITLE})?[ \t]*$`, 'gm');
+const LINK = new RegExp(String.raw`\]\(\s*${TARGET}(?:\s+${TITLE})?\s*\)|^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:\r?\n[ \t]*)?${TARGET}(?:[ \t]+${TITLE})?[ \t\r]*$`, 'gm');
 
 export function lintSkill(dir) {
   const errors = [];
@@ -112,7 +117,7 @@ export function lintSkill(dir) {
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
   if (DEPTH_MINIMUM_FIRST.test(all)) errors.push(`${dir}: a Depth line names the Depth minimum line ahead of the workflow skill`);
   for (const file of files) {
-    const body = readFileSync(file, 'utf8').replace(/(```|~~~)[\s\S]*?\1/g, '');
+    const body = readFileSync(file, 'utf8').replace(FENCE, '');
     for (const [, ...targets] of body.matchAll(LINK)) {
       const target = targets.find((t) => t !== undefined);
       if (/^([a-z]+:|#)/.test(target)) continue;
