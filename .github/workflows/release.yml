@@ -31,8 +31,6 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-    env:
-      REPO: ${{ github.repository }}
     steps:
       - id: app-token
         if: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
@@ -48,36 +46,6 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           skip-github-release: true
-      # release-please bumps the versions in the files it knows; a plugin install line in the docs that names a release
-      # tag (version-pins.mjs, checked in checks.yml) gets the new one in one more commit. The next release-please run
-      # rebuilds the branch, and this step runs again.
-      - id: pr
-        name: Find the release pull request
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
-        run: |
-          branch=$(gh pr list --repo "$REPO" --state open --label 'autorelease: pending' --json headRefName --jq '.[0].headRefName // empty')
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
-      - if: ${{ steps.pr.outputs.branch != '' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: # zizmor: ignore[artipacked] the next step pushes to the release branch with these credentials
-          ref: ${{ steps.pr.outputs.branch }}
-          token: ${{ steps.app-token.outputs.token || github.token }}
-          path: release-pr
-      - if: ${{ steps.pr.outputs.branch != '' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22.23.4
-          package-manager-cache: false
-      - if: ${{ steps.pr.outputs.branch != '' }}
-        name: Pin the install commands to the release version
-        working-directory: release-pr
-        run: |
-          node .github/scripts/version-pins.mjs
-          if git diff --quiet; then echo "Pins are current."; exit 0; fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -a -m 'chore: pin the install commands to the release version'
-          git push
 
   # The merge of the release pull request: each plugin releases at the version of its .claude-plugin/plugin.json.
   # Every step skips what a previous run did, so rerunning the job after a failure continues where it stopped.

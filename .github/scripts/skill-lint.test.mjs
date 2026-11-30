@@ -6,7 +6,8 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
+import { skillEntry } from './skills-doc.mjs';
 
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'lint-')), name);
@@ -22,7 +23,16 @@ test('a valid skill passes', () => {
   assert.deepEqual(lintSkill(dir), []);
 });
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
-test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '```\n[x](nope.md)\n```\n[y](https://example.com) [z](#top)' })), []));
+test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));
+test('a link with a title or angle brackets and a reference definition are checked', () => {
+  const body = '[a](one.md "Title")\n[b](<two words.md>)\n[c]: three.md\n  [d]: <four.md> \'Title\'\n[e]:\n  five.md';
+  const targets = ['one.md', 'two words.md', 'three.md', 'four.md', 'five.md'];
+  const errors = lintSkill(skill('a', { body })).join('\n');
+  for (const target of targets) assert.match(errors, new RegExp(`link target ${target} not found`), target);
+  const dir = skill('a', { body });
+  for (const target of targets) writeFileSync(join(dir, target), 'x');
+  assert.deepEqual(lintSkill(dir), []);
+});
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "x"' })).join(), /differs from the folder/));
 test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "x"' })).join(), /lowercase/));
 test('unquoted description fails', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x: y' })).join(), /double quotes/));
@@ -40,6 +50,28 @@ test('a skill nobody can start fails', () => {
   assert.deepEqual(lintSkill(skill('a', { fm: 'name: a\ndescription: "x"\nuser-invocable: false' })), []);
 });
 test('broken front matter fails', () => assert.match(lintSkill(skill('a', { fm: 'just text' })).join(), /front matter/));
+test('a nested, list or block value fails with its key named, in a skill and in an agent', () => {
+  for (const [key, lines] of [['hooks', 'hooks:\n  Stop:\n    - x'], ['allowed-tools', 'allowed-tools:\n- Read'], ['description', 'description: >-\n  Does a.'], ['allowed-tools', 'allowed-tools: [Read]'], ['hooks', 'hooks: {Stop: x}']])
+    assert.match(lintSkill(skill('a', { fm: `name: a\n${lines}` })).join(), new RegExp(`front matter ${key}: nested`), key);
+  const agent = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
+  writeFileSync(agent, '---\nname: a\ndescription: "x"\ntools:\n  - Read\n---\n\nBody.\n');
+  assert.match(lintAgent(agent).join(), /front matter tools: nested/);
+});
+test('a skill flag is a bare true or false, read without its trailing blanks', () => {
+  const lint = (flags, yaml) => lintSkill(skill('a', { fm: `name: a\ndescription: "x"\n${flags}`, yaml })).join('\n');
+  assert.match(lint('disable-model-invocation: true '), /allow_implicit_invocation/);
+  assert.match(lint('user-invocable: false \ndisable-model-invocation: true\t', 'policy:\n  allow_implicit_invocation: false\n'), /no way to start/);
+  for (const value of ['"true"', "'true'", 'True', 'yes', 'true # why'])
+    assert.match(lint(`disable-model-invocation: ${value}`), /disable-model-invocation must be a bare true or false/, value);
+  assert.match(lint('user-invocable: "false"'), /user-invocable must be a bare true or false/);
+});
+test('the skills table reads the start flags as the lint does', () => {
+  const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cl-repo');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cl-repo:u` (Codex `$cl-repo:u`)');
+  assert.equal(entry('user-invocable: false\t').start, 'the agent');
+  assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
+  assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
+});
 test('own front matter fields go under metadata as quoted strings of the known keys', () => {
   const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "x"\n${fields}` })).join();
   assert.equal(lint('metadata:\n  when: "On request."\n  writes: "Nothing."\n  codex: "false"'), '');
@@ -69,6 +101,10 @@ test('a literal model value outside the model map fails; a model named in a rule
     ['c.json', '{ "model": "haiku" }'],
     ['d.md', 'The verifier (`cl-workflow:verify`, model `opus`).'],
     ['e.md', 'A fresh verifier on `fable` at `xhigh`.'],
+    ['g.sh', 'claude --model claude-opus-4-1'],
+    ['h.md', 'model: claude-sonnet-4-5'],
+    ['i.json', '{ "model": "claude-haiku-4-5-20251001" }'],
+    ['j.sh', 'claude --model claude-3-5-sonnet-20241022'],
   ].map(([name, text]) => file(name, text));
   assert.deepEqual(literalModels(literal).map((e) => e.split(':')[0]), literal);
   assert.deepEqual(literalModels([file('f.md', 'A session on `fable` takes one issue and gets no follow-up.')]), []);
@@ -123,14 +159,20 @@ test('an instruction file over its soft word budget warns and passes', () => {
     assert.deepEqual(wordBudget(path, words(soft), {}), { errors: [], warnings: [] }, path);
   }
 });
+test('an AT_SIZE entry that names no instruction file fails', () => {
+  const atSize = { 'plugins/p/rules/r.md': 700, 'plugins/p/rules/gone.md': 700 };
+  assert.deepEqual(orphanAtSize(['plugins/p/rules/r.md'], atSize), ['plugins/p/rules/gone.md: AT_SIZE names no instruction file: remove the entry']);
+});
 test('front matter words do not count', () =>
   assert.deepEqual(wordBudget('plugins/p/agents/a.md', `---\nname: a\ndescription: "${words(50)}"\n---\n${words(400)}`, {}), { errors: [], warnings: [] }));
-test('a file at size may keep its size, never grow past it', () => {
-  const atSize = { 'plugins/p/skills/s/SKILL.md': 3005 };
-  assert.deepEqual(wordBudget('plugins/p/skills/s/SKILL.md', words(3005), atSize).errors, []);
-  assert.deepEqual(wordBudget('plugins/p/skills/s/SKILL.md', words(3006), atSize).errors,
-    ['plugins/p/skills/s/SKILL.md: 3006 words, over its at-size cap of 3005 (a SKILL.md allows 3000)']);
-  assert.equal(wordBudget('plugins/p/skills/s/ref.md', words(3001), atSize).errors.length, 1);
+test('an AT_SIZE entry is the file\'s exact size: growth fails, and a cut lowers or removes the entry', () => {
+  const path = 'plugins/p/skills/s/SKILL.md';
+  const errors = (count) => wordBudget(path, words(count), { [path]: 3005 }).errors;
+  assert.deepEqual(errors(3005), []);
+  assert.deepEqual(errors(3006), [`${path}: 3006 words, over its at-size cap of 3005 (a SKILL.md allows 3000)`]);
+  assert.deepEqual(errors(3001), [`${path}: 3001 words, under its AT_SIZE entry of 3005: lower the entry to 3001`]);
+  assert.deepEqual(errors(3000), [`${path}: 3000 words fit the 3000-word cap of a SKILL.md: remove its AT_SIZE entry`]);
+  assert.equal(wordBudget('plugins/p/skills/s/ref.md', words(3001), { [path]: 3005 }).errors.length, 1);
 });
 test('a listed description over 300 characters warns; an agent description over 1024 fails', () => {
   const dir = skill('a', { fm: `name: a\ndescription: "${'x'.repeat(301)}"` });
@@ -153,6 +195,10 @@ test('a plugin file that starts claude with --bare fails, in a command line and 
     'operator.sh': 'claude -p "$PROMPT" --bare; echo done\n',
     'spawn.mjs': "spawn('claude', ['-p', prompt, '--bare']);\n",
     'variable.mjs': "execFile(claude, ['-p', prompt, '--bare']);\n",
+    'npx.sh': 'npx @anthropic-ai/claude-code --bare -p x\n',
+    'npx-version.sh': 'npx @anthropic-ai/claude-code@latest --bare\n',
+    'package.sh': 'claude-code --bare -p x\n',
+    'windows.ps1': 'claude.cmd --bare -p x\n',
   };
   for (const [name, body] of Object.entries(launches)) assert.match(bareLaunches([file(name, body)]).join(), /starts claude with --bare/, name);
   assert.deepEqual(bareLaunches([file('ok.sh', 'claude -p "$PROMPT" --permission-mode dontAsk\ngit init --bare origin\n')]), []);

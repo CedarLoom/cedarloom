@@ -69,9 +69,9 @@ jobs:
       # The docs/skills.md table is generated from the skills' front matter.
       - name: Skills page
         run: node --test .github/scripts/skills-doc.test.mjs && node .github/scripts/skills-doc.mjs --check
-      # Plugin install lines in the docs that name a release tag name the plugins version (#cedarloom-v<x.y.z>).
-      - name: Version pins
-        run: node --test .github/scripts/version-pins.test.mjs && node .github/scripts/version-pins.mjs --check
+      # The Orca files of the coordinate skill cite Orca and Claude Code versions only in the pin lines at the top of orca.md.
+      - name: Orca version pins
+        run: node --test .github/scripts/version-pins.test.mjs && node .github/scripts/version-pins.mjs
       # The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
       - name: Token budget
         run: node --test .github/scripts/token-budget-block.test.mjs && node plugins/*/skills/debloat/token-budget.mjs check --budget-only
