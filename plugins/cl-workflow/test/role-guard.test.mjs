@@ -635,14 +635,14 @@ test('role guard: a role bot runs only gh commands that read', () => {
     "switch ($x) { 'a' { gh pr comment 12 --body-file c.md } }",
     '. gh pr comment 12 --body-file c.md',
   ];
-  const powershellReads = ['$r = gh pr view 12 --json title', '1..2 | ForEach-Object { gh pr view $_ }', 'gh api repos/{owner}/{repo}/pulls/12/comments', 'gh pr view ${n} --json title'];
+  const powershellReads = ['$r = gh pr view 12 --json title', '1..2 | ForEach-Object { gh pr view $_ }', 'gh api repos/{owner}/{repo}/pulls/12', 'gh pr view ${n} --json title'];
   const reads = [
     'gh repo clone o/r /bots/r/clones/r-12-1 --no-upstream -- --filter=blob:none --no-checkout',
     'gh pr view 12 -R o/r --json headRefOid',
     'gh pr diff 12 -R o/r',
     'gh run view 5 -R o/r --log-failed',
     'gh issue view 3 -R o/r',
-    'gh api repos/o/r/pulls/12/comments',
+    'gh api repos/o/r/pulls/12',
     'gh api -X GET search/issues -f q=x',
     // gh as a word in another command's arguments or in quoted text runs nothing.
     'grep -rn gh plugins',
@@ -653,6 +653,29 @@ test('role guard: a role bot runs only gh commands that read', () => {
     for (const command of reads) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
     for (const command of powershell) assert.equal(decision(command, { role, tool: 'PowerShell' }), 'deny', `${role}: ${command}`);
     for (const command of powershellReads) assert.equal(decision(command, { role, tool: 'PowerShell' }), 'none', `${role}: ${command}`);
+  }
+});
+
+test('role guard: a role bot reads no issue or pull request comments, reviews or review threads; a person and the planner bot do', () => {
+  const comments = [
+    'gh issue view 3 -R o/r --comments',
+    'gh pr view 12 -c',
+    'gh pr view 12 -wc',
+    'gh pr view 12 --json title,comments',
+    'gh issue view 3 --json=comments',
+    'gh pr list -R o/r --json number,latestReviews',
+    'gh api --paginate repos/o/r/pulls/12/comments?per_page=100',
+    'gh api repos/o/r/pulls/12/reviews',
+    'gh api repos/o/r/issues/3/timeline',
+    `gh api graphql -X GET -f query='query { repository(owner: "o", name: "r") { pullRequest(number: 12) { reviewThreads(first: 100) { nodes { id } } } } }'`,
+  ];
+  const reads = ['gh issue view 3 -R o/r', 'gh pr view 12 -R o/r --json headRefOid,body', 'gh pr status -c', 'gh api repos/o/r/pulls/12'];
+  for (const role of ROLE_BOTS) {
+    for (const command of comments) assert.equal(decision(command, { role }), 'deny', `${role}: ${command}`);
+    for (const command of reads) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
+  }
+  for (const role of [undefined, 'planner-bot']) {
+    for (const command of comments) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
   }
 });
 
@@ -863,6 +886,34 @@ test('role guard: a command reaches the queue or the window files through a cd, 
   ];
   for (const command of alike) assert.equal(decision(command, { cwd: session, env }), 'none', command);
   assert.equal(decision('Get-ChildItem *\\*', { tool: 'PowerShell', cwd: session, env }), 'none');
+});
+
+test('role guard: an rm -r or mv of the .cedarloom folder above the queue is refused, a read of it passes', () => {
+  const data = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  const session = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(session, '.cedarloom', 'questions'), { recursive: true });
+  const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
+  for (const role of [undefined, 'coordinator']) {
+    for (const command of ['rm -rf .cedarloom', 'rm -r ./.cedarloom', 'mv .cedarloom old', `cd .. && rm -fR ${basename(session)}/.cedarloom/`, 'cd .. && rm -fR */.cedarloom', 'rm --recur .ced*']) {
+      assert.equal(decision(command, { cwd: session, env, role }), 'deny', `${role}: ${command}`);
+    }
+    // PowerShell's Remove-Item -Force expands * to dot folders too.
+    assert.equal(decision('rm -Recurse -Force *', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
+    assert.equal(decision('rm .cedarloom -Recurse:$true', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
+    for (const command of ['ls .cedarloom', 'rm -rf *', 'rm .cedarloom/runs/r1.md']) assert.equal(decision(command, { cwd: session, env, role }), 'none', `${role}: ${command}`);
+  }
+  // A leading ~ is the home folder: the queue of a project in it, or in it itself.
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(home, 'proj', '.cedarloom', 'questions'), { recursive: true });
+  mkdirSync(join(home, '.cedarloom', 'questions'), { recursive: true });
+  for (const command of ['rm -rf ~/proj/.cedarloom', 'rm -rf ~/.cedarloom', 'cd ~ && mv proj/.cedarloom old']) {
+    assert.equal(decision(command, { cwd: session, env, home }), 'deny', command);
+  }
+  assert.equal(decision('rm -Recurse ~\\proj\\.cedarloom', { tool: 'PowerShell', cwd: session, env, home }), 'deny');
+  // Without a queue the folder is ordinary.
+  const empty = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(empty, '.cedarloom', 'runs'), { recursive: true });
+  assert.equal(decision('rm -rf .cedarloom', { cwd: empty, env }), 'none');
 });
 
 // The commands as written: String.raw keeps the backslashes of the shell's escapes.

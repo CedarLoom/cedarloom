@@ -35,7 +35,7 @@ With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and
 A repository's project bot files an owner question in the approval layout:
 
 - as an issue labeled `cl:needs-human` in the repository, when it has issues on;
-- else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git.
+- else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git: where a `.gitignore` pattern re-includes the queue folder, `approval.mjs file` files nothing and exits 2.
 
 Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
 
@@ -56,7 +56,8 @@ Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists th
 - No hook input tells a typed command from a piped one, so no flag is set outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value); there `off` changes nothing and the question tool and plan mode stay refused.
 - Each `off` logs a line in the plugin's data folder (`ask/log/`); a flagged run shows the runs since the last flagged one.
 - A command reaches the queue when its text names `.cedarloom/questions` or a word or redirection target, as the shell decodes it from the session folder and from each folder a prior `cd`, `pushd` or `Set-Location` names, lies in it (`*`, `?` and `[...]` match any name; `*/*` matches none). A session whose folder lies in the queue writes nothing there.
-- Not prevented: a process on your account typing into a session in a mode above or writing the queue, state or log files; a command written to get around the check (`.c*/q*`, braces, variables, bracket classes, look-alike letters, `git -C`) or one that acts on `.cedarloom` itself.
+- An `rm` with a recursive option (`-r`, `-R`, `--recursive` or a prefix of it, PowerShell's `-Recurse` or `-Recurse:$true`) or an `mv` whose operand, read the same way, is a `.cedarloom` folder holding `questions/`, also as a pattern the shell expands to one (`.ced*`, `*/.cedarloom`, and in PowerShell `*`), is refused too; reading it (`ls .cedarloom`) passes.
+- Not prevented: a process on your account typing into a session in a mode above or writing the queue, state or log files; a command written to get around the check (`.c*/q*`, braces, variables, bracket classes, look-alike letters, `~user`, a bare `cd`, `git -C`) or one that acts on `.cedarloom` itself in another way or on a folder above it (`rm -rf .`).
 - In every session the guard also refuses writes to the state files of `/cl-workflow:away`, commands that name them, and a `claude` launch with `/cl-workflow:away off` or `/away off` in its command line, since `claude -p` expands such a command ([headless mode](https://code.claude.com/docs/en/headless)); with cl-orchestration on, its hook refuses the same in an `orca` command, even one that only mentions both.
 
 ## Role guard
@@ -135,6 +136,7 @@ Also refused:
 
 - every `git push`,
 - every `gh` command outside this table,
+- every read of issue or pull request comments, reviews or review threads, whose text by trusted authors reaches the bot through `thread.mjs`: `gh issue view` or `gh pr view` with `--comments` (`-c`), a `--json` field `comments`, `reviews` or `latestReviews` on `gh issue` or `gh pr`, a `gh api` path with a `comments`, `reviews` or `timeline` segment, and every `gh api graphql` call; the planner bot and a session without a bot role keep these reads,
 - the maintainer bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
 
 | `gh` | Runs |
@@ -144,7 +146,7 @@ Also refused:
 | `issue` | `view`, `list`, `status` |
 | `run` | `view`, `list`, `watch` |
 | `search` | every subcommand |
-| `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
+| `api` | GET only, no `graphql` and no comment read (above) |
 
 #### `cleanup-bot`
 
