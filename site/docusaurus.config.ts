@@ -8,6 +8,11 @@ import {repoFacts} from './scripts/repo-facts.mts';
 const slug = 'CedarLoom/cedarloom';
 const repo = `https://github.com/${slug}`;
 const root = resolve(__dirname, '..');
+// The other CedarLoom sites, linked from the navbar and the footer.
+const moreProjects = [
+  {label: 'App', href: 'https://cedarloom.github.io/app/'},
+  {label: 'Directory', href: 'https://cedarloom.github.io/directory/'},
+];
 
 // An async config creator, so the build can read the repository facts first.
 export default async (): Promise<Config> => ({
@@ -71,6 +76,7 @@ export default async (): Promise<Config> => ({
         {to: '/skills', label: 'Skills', position: 'left'},
         {to: '/lifecycle', label: 'Lifecycle', position: 'left'},
         {type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left'},
+        {type: 'dropdown', label: 'More', position: 'left', items: moreProjects},
         // read once per build, the browser makes no request to GitHub
         {type: 'custom-repo', repo: slug, facts: await repoFacts(slug), position: 'right'},
       ],
@@ -94,6 +100,7 @@ export default async (): Promise<Config> => ({
             {label: 'License', href: `${repo}/blob/main/LICENSE`},
           ],
         },
+        {title: 'More from CedarLoom', items: moreProjects},
       ],
       copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
     },
