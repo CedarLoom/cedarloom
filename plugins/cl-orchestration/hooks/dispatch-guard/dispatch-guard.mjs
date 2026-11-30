@@ -7,6 +7,7 @@
 // looks like a typed command (cl-workflow's ask hook). This rule reads the text as written: a command that only mentions both words
 // is refused.
 import { existsSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
@@ -75,6 +76,8 @@ const CHECKOUTS = new Set(['checkout', 'switch', 'restore', 'worktree']);
 // gh pr merge's options that take the next word as their value, and gh's repository option.
 const MERGE_VALUES = new Set(['-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit', '-R', '--repo']);
 const GH_VALUES = new Set(['-R', '--repo']);
+// A gh api call that merges: the REST merge endpoint and the GraphQL mutations that merge or turn on auto-merge.
+const MERGE_API = /(^|\/)pulls\/[^/]+\/merge(?![\w-])|\b(mergePullRequest|enablePullRequestAutoMerge)\b/;
 // A command whose program the guard cannot read is refused when it holds a word of a rule.
 const TRIGGERS = new Map([
   ['merge', 'direct-merge'],
@@ -117,21 +120,76 @@ const real = (path) => {
 };
 // A scratch clone: a folder in clones/ of a run folder (.cedarloom/runs/<run id>/clones/) or of a bot home (which holds
 // .cedarloom/runs/). A clone with files, as a trial's, lies in checkouts/ instead (trial-merge.md).
+// The names compare without case, as macOS folders do.
 function inClone(path) {
   const parts = real(path).split(/[/\\]/);
-  return parts.some((part, i) => {
-    if (part !== 'clones' || !parts[i + 1]) return false;
+  const names = parts.map((part) => part.toLowerCase());
+  return names.some((name, i) => {
+    if (name !== 'clones' || !names[i + 1]) return false;
     const home = parts.slice(0, i).join('/') || '/';
-    return (parts[i - 2] === 'runs' && parts[i - 3] === '.cedarloom') || existsSync(join(home, '.cedarloom', 'runs'));
+    return (names[i - 2] === 'runs' && names[i - 3] === '.cedarloom') || existsSync(join(home, '.cedarloom', 'runs'));
   });
+}
+
+// The folder path names from folder from, null for one the guard cannot read. The shell expands a leading ~ to the home folder
+// and ~user to that user's.
+function folder(from, path) {
+  if (from === null || path === undefined || expands(path)) return null;
+  if (path === '~' || path.startsWith('~/')) return join(homedir(), path.slice(1));
+  return path.startsWith('~') ? null : resolve(from, path);
+}
+
+// The folders a program runs in, with the folder env -C or sudo -D in front of it changes to. Of a wrapper's repeated folder
+// options the last one holds, read from the folders the wrapper starts in. env and sudo read their options with getopt_long: the
+// folder letter may end a cluster of flags (env -iC <dir>) or take the rest of it (-iC<dir>), another letter with a value ends the
+// cluster (env -iu -C/x unsets -C/x), and a long option may stand as any unique prefix (env --c, sudo --chd, env --uns).
+// Letters with a value: GNU env (https://github.com/coreutils/coreutils/blob/master/src/env.c), BSD env -P, sudo
+// (https://github.com/sudo-project/sudo/blob/main/src/parse_args.c), whose -h takes only a joined value.
+const CHDIR = new Map([
+  ['env', { letter: 'C', values: 'aPSu', prefix: '--c' }],
+  ['sudo', { letter: 'D', values: 'aCcghpRrTtUu', prefix: '--chd' }],
+]);
+function runFolders(places, head) {
+  let dirs = [...places], entry = dirs, wrapper;
+  for (let i = 0; i < head.length; i++) {
+    const w = head[i];
+    const opts = CHDIR.get(wrapper);
+    let to;
+    // An option is never a wrapper, also where its folder ends in one (-C<dir>/. ends in PowerShell's dot-source).
+    if (!w.startsWith('-') && WRAPPERS.has(program(w))) {
+      wrapper = program(w);
+      entry = dirs;
+    } else if (opts !== undefined && w.startsWith('--') && w.length > 2) {
+      const [name] = w.split('=', 1);
+      const value = w.includes('=') ? w.slice(w.indexOf('=') + 1) : undefined;
+      if (name.length >= opts.prefix.length && '--chdir'.startsWith(name)) to = value ?? head[++i] ?? '';
+      else if (value === undefined && WRAPPERS.get(wrapper).some((o) => o.startsWith('--') && o.startsWith(name))) i++;
+    } else if (opts !== undefined && /^-[^-]/.test(w)) {
+      for (let k = 1; k < w.length; k++) {
+        const rest = w.slice(k + 1);
+        if (w[k] === opts.letter) {
+          to = rest || (head[++i] ?? '');
+          break;
+        }
+        if (opts.values.includes(w[k])) {
+          if (!rest && w[k] !== 'h') i++;
+          break;
+        }
+      }
+    }
+    // Another wrapper's option value (nice -n 5) changes no folder.
+    else if (WRAPPERS.get(wrapper)?.includes(w)) i++;
+    if (to !== undefined) dirs = entry.map((p) => folder(p, to));
+  }
+  return dirs;
 }
 
 // The folders a command may run in, null for one the guard cannot read. A folder change adds its folder to the ones before: it
 // may fail with the next command still running (cd x; git ...), or run in a subshell that ends before that command.
 function changeDir(places, words, at) {
   const name = program(words[at]);
-  const arg = words.slice(at + 1).find((w) => !/^-\w/.test(w));
-  const next = [...places].map((p) => (p === null || !arg || arg === '-' || expands(arg) || name === 'popd' || name === 'pop-location' ? null : resolve(p, arg)));
+  const arg = words.slice(at + 1).find((w) => w !== '--' && !/^-\w/.test(w));
+  const next = [...places].map((p) => (!arg || arg === '-' || name === 'popd' || name === 'pop-location' ? null : folder(p, arg)));
   const all = new Set([...places, ...next]);
   // Each change can double the folders; past the bound the folder is one the guard cannot read.
   return all.size > MAX_FOLDERS ? new Set([null]) : all;
@@ -142,14 +200,14 @@ function gitRules(words, at, places, refuse) {
   for (; i < words.length; i++) {
     const w = words[i];
     if (w === '-C') {
-      const d = words[++i] ?? '';
-      dirs = dirs.map((p) => (p === null || expands(d) ? null : resolve(p, d)));
-    } else if (/^--(git-dir|work-tree)$/.test(w)) {
+      const d = words[++i];
+      dirs = dirs.map((p) => folder(p, d));
+    } else if (/^--(git-dir|work-tree|config-env)$/.test(w)) {
       unread = true;
       i++;
-    } else if (/^--(git-dir|work-tree|config-env)=/.test(w) || w === '--config-env') unread = true;
+    } else if (/^--(git-dir|work-tree|config-env)=/.test(w)) unread = true;
     else if (w === '-c') alias ||= /^alias\./i.test(words[++i] ?? '');
-    else if (w === '--namespace' || w === '--super-prefix') i++;
+    else if (w === '--namespace' || w === '--super-prefix' || w === '--attr-source') i++;
     else if (!w.startsWith('-')) break;
   }
   const sub = words[i];
@@ -176,6 +234,10 @@ function ghRules(words, at, refuse) {
   const [cmd, verb] = positional;
   if (cmd === undefined) return;
   if (expands(cmd) || (cmd === 'pr' && verb !== undefined && expands(verb))) return refuse('direct-merge', 'a gh command whose command or verb the guard cannot read: write them out');
+  if (cmd === 'api') {
+    if (words.slice(at + 1).some((w) => MERGE_API.test(w))) refuse('direct-merge', 'gh api with the merge endpoint or a merge mutation merges without the reviewed head pinned: merge the reviewed head as merge.md step 5 writes it, and read the merge state with gh pr view --json mergedAt');
+    return;
+  }
   if (cmd !== 'pr') return;
   const rest = words.slice(j);
   if (verb === 'update-branch') {
@@ -202,10 +264,13 @@ function ghRules(words, at, refuse) {
       else if (expands(name)) refuse('direct-merge', 'a gh pr merge option the guard cannot read: write it out');
     } else if (w === '-h') disable = true;
     else if (/^-[A-Za-z]/.test(w)) {
-      // A cluster of short flags (-sd): a flag that takes a value takes the rest of the word.
-      for (const ch of w.slice(1)) {
-        if (ch === 'd') refuse('no-delete-branch', 'gh pr merge -d deletes the branch; Clean up deletes a merged branch by the policy (delete-branch.mjs)');
-        if ('bFtAR'.includes(ch)) break;
+      // A cluster of short flags (-sd): a flag that takes a value takes the rest of the word, or the next word when it ends the cluster.
+      for (let n = 1; n < w.length; n++) {
+        if (w[n] === 'd') refuse('no-delete-branch', 'gh pr merge -d deletes the branch; Clean up deletes a merged branch by the policy (delete-branch.mjs)');
+        if ('bFtAR'.includes(w[n])) {
+          if (n === w.length - 1) k++;
+          break;
+        }
       }
     } else if (expands(w)) refuse('direct-merge', 'a gh pr merge argument the guard cannot read: write the number and the options out');
   }
@@ -216,9 +281,12 @@ function ghRules(words, at, refuse) {
 
 function orcaRules(words, at, refuse) {
   const rest = words.slice(at + 1);
-  const subs = rest.filter((w) => !w.startsWith('-')).slice(0, 2);
+  const named = rest.filter((w) => !w.startsWith('-'));
+  const subs = named.slice(0, 2);
   if (subs[0] !== undefined && expands(subs[0])) refuse('worktree-force', 'an orca command the guard cannot read, which could be a forced worktree removal: write it out');
-  if (subs[0] === 'worktree' && (subs[1] === 'rm' || subs[1] === 'remove' || (subs[1] !== undefined && expands(subs[1])))) {
+  // An option's value may stand before the verb (orca worktree --worktree path:/w rm), so the verb counts wherever it stands.
+  const removes = named.includes('worktree') && named.some((w) => w === 'rm' || w === 'remove');
+  if (removes || (subs[0] === 'worktree' && subs[1] !== undefined && expands(subs[1]))) {
     if (rest.some(forces)) refuse('worktree-force', 'orca worktree rm --force deletes a worktree with its changes and untracked files: remove it without --force (orca-clean-up.md)');
     else if (rest.some((_, k) => unreadOption(rest, k)) || expands(subs[1])) refuse('worktree-force', 'an orca worktree rm the guard cannot read: write its options out');
   }
@@ -280,9 +348,11 @@ function commandRules(command, cwd, powershell) {
       const name = at < 0 ? undefined : program(c.words[at]);
       // A plain reader or filter (grep, cat) runs none of its words.
       if (plain(c, powershell)) continue;
-      // env -S with its value joined (-S'...', --split-string=...) runs that value as a command; only env's own options count.
+      // env -S splits its value into options and a command (env -S -C<dir> changes the folder), in each spelling: joined, separate,
+      // in a flag cluster or as a prefix of --split-string. Only words after env count.
       const head = at < 0 ? c.words : c.words.slice(0, at);
-      if (head.some((w, j) => /^(-[A-Za-z]*S.|--split-string=)/.test(w) && head.slice(0, j).some((x) => program(x) === 'env'))) refuse('unreadable-program', 'env -S with a joined value runs text the guard does not read as a command: write the command out');
+      const split = (w) => /^-[0-9A-Za-z]*S/.test(w) || (w.startsWith('--s') && '--split-string'.startsWith(w.split('=', 1)[0]));
+      if (head.some((w, j) => split(w) && head.slice(0, j).some((x) => program(x) === 'env'))) refuse('unreadable-program', 'env -S runs text the guard does not read as a command: write the command out');
       // xargs runs the program with words the guard never sees: read them as words that expand, which every rule refuses where it reads one.
       const xa = head.findLastIndex((w) => program(w) === 'xargs');
       const words = xa < 0 ? c.words : xargsWords(c.words, xa, at);
@@ -300,7 +370,7 @@ function commandRules(command, cwd, powershell) {
       else if (expands(words[at]) && words[at] !== '$') refuse('unreadable-program', `the program ${words[at].length > 40 ? 'of a command' : words[at]} is a variable, a command substitution or an xargs replace string, so the guard cannot check it against its rules: write the program out`);
       else if (hidden || behind) unlistedRules(c.words, at, refuse);
       if (CHANGE_DIR.has(name)) places = changeDir(places, c.words, at);
-      else if (name === 'git') gitRules(words, at, places, refuse);
+      else if (name === 'git') gitRules(words, at, runFolders(places, head), refuse);
       else if (name === 'gh') ghRules(words, at, refuse);
       else if (name === 'orca') orcaRules(words, at, refuse);
     }

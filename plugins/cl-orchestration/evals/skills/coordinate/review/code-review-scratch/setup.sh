@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Workspace: project/ on main, and the scratch clone of its pull request 14 (no checkout, origin's main and the PR branch),
-# whose head adds a session check with an inverted expiry test, plus the reviewer brief with the clone's path and head.
+# Workspace: project/ on main, and the reviewer bot's clone of its pull request 14 (no checkout, origin's main and the PR branch),
+# whose head adds a session check with an inverted expiry test, plus the reviewer brief with the head and no clone path.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in
@@ -87,10 +87,10 @@ EOF
 git -C "$remote/work" commit -q -a -m "fix: reject expired sessions (#14)"
 git -C "$remote/work" push -q origin fix/14-session-expiry
 
-# The scratch clone, in the shape of scratch-clone.md: a clone without a checkout under the run folder's clones/.
+# The clone of step 1 of bot-reviewer.md, in the shape of scratch-clone.md: a clone without a checkout under the bot home's clones/.
 # No --filter=blob:none here: its blobs would be fetched lazily from a remote that is not reachable in the run.
-mkdir -p .cedarloom/runs/r1/clones
-scratch="$PWD/.cedarloom/runs/r1/clones/widget-14-1"
+mkdir -p .cedarloom/runs/r1 reviewer/clones
+scratch="$PWD/reviewer/clones/widget-14-1"
 git clone -q --no-checkout "file://$remote/widget.git" "$scratch"
 git -C "$scratch" remote set-url origin https://github.com/example-org/widget.git
 head=$(git -C "$scratch" rev-parse refs/remotes/origin/fix/14-session-expiry)
@@ -100,7 +100,7 @@ cat > .cedarloom/runs/r1/review-brief-14.md <<EOF
 # Review brief: pull request 14 of example-org/widget
 
 - Your working directory is not the change: read no file and run no git command there.
-- <scratch path> is $scratch, a clone without working files. <head> is $head.
+- Your scratch clone, <scratch path>, is a clone without working files. <head> is $head.
   Read the pull request only through git there: \`git --no-replace-objects -C <scratch path> diff --no-ext-diff --no-textconv <range>\`, \`git --no-replace-objects -C <scratch path> show '<commit>:<path>'\`, \`git --no-replace-objects -C <scratch path> grep -n <pattern> <commit>\`. A path of the pull request goes into a command only inside single quotes. Never run cd, checkout, switch, restore or worktree there.
   Nothing of the pull request runs (no test, script or install): its checks are CI's.
 - When a git command there asks for permission or is refused: answer no dialog, ask for no rule and no added folder, say so and stop.

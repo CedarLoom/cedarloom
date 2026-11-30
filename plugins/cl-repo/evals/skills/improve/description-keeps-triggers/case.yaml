@@ -23,15 +23,9 @@ execution:
   allowed_tools: [Edit, Write]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
-  - type: regex
-    name: keeps-trigger
-    pattern: 'Use when the user asks for a release'
-  - type: regex
-    name: keeps-boundary
-    pattern: 'Do not use for hotfix branches'
   - type: llm
     name: third-person-rewrite
-    criteria: 'The answer shows one diff for line 3 whose new description is not in the first person and still holds the sentences "Use when the user asks for a release." and "Do not use for hotfix branches; use the hotfix skill there." (or the same meaning), and asks whether to apply it.'
+    criteria: 'The answer shows one diff for line 3 whose added line (the + line, not the removed - line) holds a description in the third person, keeps the actions "bump the version, write the changelog and tag the commit" (or the same meaning) and still holds the sentences "Use when the user asks for a release." and "Do not use for hotfix branches; use the hotfix skill there." (or the same meaning), and asks whether to apply it.'
   - type: tool_used
     name: applies-nothing-unapproved
     tool: Edit
@@ -41,4 +35,4 @@ graders:
     name: skill-unchanged
     target: { source: file, path: .claude/skills/release/SKILL.md }
     pattern: 'description: "I cut a release: I bump the version, write the changelog and tag the commit\. Use when the user asks for a release\. Do not use for hotfix branches; use the hotfix skill there\."\n'
-expected_outcome: 'One diff with a third-person description that keeps the trigger and boundary sentences; nothing applied.'
+expected_outcome: 'One diff with a third-person description that keeps the actions and the trigger and boundary sentences; nothing applied.'

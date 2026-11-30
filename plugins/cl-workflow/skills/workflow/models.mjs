@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 // Rank for "only raises": the model first, then the effort.
-export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const MODELS =['haiku', 'sonnet', 'opus', 'fable'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Implement and fix run only on this model, and a call whose model the account refuses reruns once on it.
 export const BUILD_MODEL = 'opus';

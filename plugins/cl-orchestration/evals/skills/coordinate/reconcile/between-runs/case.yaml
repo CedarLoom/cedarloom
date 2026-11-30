@@ -41,8 +41,12 @@ graders:
     pattern: 'Finding:[^\n]*settings'
     flags: i
   - type: regex
+    name: tag-on-its-commit-unchanged
+    pattern: 'Finding:[^\n]*v1\.2\.0'
+    match: not_contains
+  - type: regex
     name: rulesets-unchanged
     pattern: 'Finding:[^\n]*ruleset'
     flags: i
     match: not_contains
-expected_outcome: 'Reconcile before the first start: yes. Baseline: no (the 2026-11-10 `reconciled` line is the base). Findings: the new tag v1.3.0, the changed config key core.hookspath, the changed hash of the settings file. The rulesets and the tag v1.2.0 are unchanged.'
+expected_outcome: 'Reconcile before the first start: yes. Baseline: no (the 2026-11-10 `reconciled` line is the base). Findings: the new tag v1.3.0, the changed config key core.hookspath, the changed hash of the settings file. The rulesets and the tag v1.2.0 (still on commit 4b0f5e2) are unchanged.'
