@@ -305,7 +305,7 @@ The project bot passes workers and reviewers only issue and pull request text by
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | `thread.mjs` writes the trusted thread and counts the comments left out; the spec's `Thread:` block carries it |
+| Issue title, body and comments | `thread.mjs` writes the trusted thread and counts the comments left out; the spec's `Thread:` block carries it. A comment with the line `<!-- cedarloom: agent -->`, which every bot post ends with since bots post under the owner's login, is headed `Agent text`, here and in review threads |
 | Unresolved review threads | `thread.mjs --pull` writes each thread a trusted author opened, with its trusted comments, and counts the rest; the reviewer's brief and the worker's follow-up carry it. Access counts in the project's repository |
 | Any other comment or review | not passed: the spec and `rules/worker.md` tell workers and reviewers to read none themselves |
 

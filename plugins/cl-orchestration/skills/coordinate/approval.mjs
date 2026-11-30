@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json, sh, validate } from './policy.mjs';
 import { writers } from './precheck.mjs';
+import { agentPost } from './thread.mjs';
 
 // owner/name on GitHub; . and .. are no repository name.
 export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -363,10 +364,15 @@ export function find(repo, gate, subject, head, exec) {
   const queued = questions().filter(({ file, body }) => status.has(file) && names(body, gate, subject) && (head === undefined || headOf(body) === head))
     .map(({ file, body }) => ({ file, status: status.get(file), what: whatOf(body) }));
   const { hasIssuesEnabled } = JSON.parse(exec('gh', ['repo', 'view', repo, '--json', 'hasIssuesEnabled']));
-  const issues = hasIssuesEnabled ? JSON.parse(exec('gh', ['issue', 'list', '-R', repo, '--state', 'all', '--author', '@me', '--limit', '1000', '--json', 'number,state,body'])) : [];
-  // gh lists the newest first: at the limit, an older approval may be left out, and filing it again would ask the owner twice.
-  if (issues.length >= 1000) throw new Error(`gh listed 1000 issues of the own account in ${repo}, its limit: an approval may be left out`);
-  return [...queued, ...issues.filter((issue) => names(issue.body, gate, subject)).map((issue) => ({ issue: issue.number, state: issue.state, what: whatOf(issue.body) }))];
+  // Every page of the own account's issues: a list cut short could leave out an older approval, and filing it again would ask the owner twice. A failed page fails the lookup.
+  const issues = hasIssuesEnabled ? ownIssues(repo, exec) : [];
+  return [...queued, ...issues.filter((issue) => names(issue.body, gate, subject)).map((issue) => ({ issue: issue.number, state: issue.state.toUpperCase(), what: whatOf(issue.body) }))];
+}
+
+// The issues the authenticated account opened in repo, open or closed, without pull requests, which the REST API lists among issues.
+function ownIssues(repo, exec) {
+  const login = encodeURIComponent(exec('gh', ['api', 'user', '--jq', '.login']).trim());
+  return JSON.parse(exec('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=all&creator=${login}&per_page=100`])).flat().filter((issue) => !issue.pull_request);
 }
 
 // Files a checked approval: as an issue of repo with cl:needs-human while its issues are on, else, with queue, or when gh cannot tell, as the next question of the local queue.
@@ -403,7 +409,7 @@ export function head(repo, number, pr, { note, expected, body, bodyText, dir }, 
   if (body !== undefined) exec('gh', ['issue', 'edit', String(number), '-R', repo, '--body-file', body]);
   const comment = join(dir, `head-${number}-${current}.md`);
   // A link planted by the comment's name is not followed.
-  writeFileSync(comment, `Head: ${current}\n\n${note}`, { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
+  writeFileSync(comment, agentPost(`Head: ${current}\n\n${note}`), { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
   exec('gh', ['issue', 'comment', String(number), '-R', repo, '--body-file', comment]);
   return { head: current, named, posted: true };
 }

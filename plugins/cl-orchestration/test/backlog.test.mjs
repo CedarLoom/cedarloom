@@ -73,8 +73,8 @@ test('backlog: close closes only open, unheld approved proposals unchanged since
     [view(10), JSON.stringify({ state: 'OPEN', labels: [{ name: 'cl:needs-human' }], updatedAt: '2026-11-20T00:00:00Z' })],
     [view(12), JSON.stringify({ state: 'CLOSED', labels: [], updatedAt: '2026-11-20T00:00:00Z' })],
     [view(13), JSON.stringify({ state: 'OPEN', labels: [] })],
-    [['issue', 'close', '3', '-R', 'o/r', '--reason', 'completed', '--comment', 'Closed in the weekly backlog pass: done in https://github.com/o/r/pull/20'], ''],
-    [['issue', 'close', '7', '-R', 'o/r', '--reason', 'not planned', '--comment', 'Closed in the weekly backlog pass: duplicate of https://github.com/o/r/issues/2'], ''],
+    [['issue', 'close', '3', '-R', 'o/r', '--reason', 'completed', '--comment', 'Closed in the weekly backlog pass: done in https://github.com/o/r/pull/20\n\n<!-- cedarloom: agent -->'], ''],
+    [['issue', 'close', '7', '-R', 'o/r', '--reason', 'not planned', '--comment', 'Closed in the weekly backlog pass: duplicate of https://github.com/o/r/issues/2\n\n<!-- cedarloom: agent -->'], ''],
   ]);
   const r = spawnSync(process.execPath, [SCRIPT, 'close', 'o/r', file, '--issues', '3,4,5,7,8,9,10,11,12,13'], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${gh.bin}:${process.env.PATH}` } });
   assert.equal(r.status, 0, r.stderr);
