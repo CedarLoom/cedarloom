@@ -6,7 +6,8 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists,ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
+import { skillEntry } from './skills-doc.mjs';
 
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'lint-')), name);
