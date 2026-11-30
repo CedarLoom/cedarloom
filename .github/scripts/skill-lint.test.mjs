@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists,ownSkills, pluginFiles, wordBudget } from './skill-lint.mjs';
 
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'lint-')), name);
@@ -149,6 +149,10 @@ test('an instruction file over its soft word budget warns and passes', () => {
     assert.deepEqual(wordBudget(path, words(soft + 1), {}), { errors: [], warnings: [`${path}: ${soft + 1} words, over the ${soft}-word budget of a ${kind}`] });
     assert.deepEqual(wordBudget(path, words(soft), {}), { errors: [], warnings: [] }, path);
   }
+});
+test('an AT_SIZE entry that names no instruction file fails', () => {
+  const atSize = { 'plugins/p/rules/r.md': 700, 'plugins/p/rules/gone.md': 700 };
+  assert.deepEqual(orphanAtSize(['plugins/p/rules/r.md'], atSize), ['plugins/p/rules/gone.md: AT_SIZE names no instruction file: remove the entry']);
 });
 test('front matter words do not count', () =>
   assert.deepEqual(wordBudget('plugins/p/agents/a.md', `---\nname: a\ndescription: "${words(50)}"\n---\n${words(400)}`, {}), { errors: [], warnings: [] }));

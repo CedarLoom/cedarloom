@@ -1,6 +1,6 @@
 // Structural checks for CedarLoom's plugin skills and the plugin's agents.
-// Usage: node .github/scripts/skill-lint.mjs [skill folders...]   (default: every own skill, agent and rules file), exit 1 on
-// any error; over a soft word or description budget it warns.
+// Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
+// or description budget it warns.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,24 +8,45 @@ import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-// `key: value` lines, and a `metadata:` line followed by `  key: value` lines, read into `fields.metadata`.
-export function frontMatter(text) {
-  const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
-  if (!m) return null;
+const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n/;
+
+// The front matter of a skill or agent file as { fields } or { error }: `key: value` lines, each value as written without its
+// trailing blanks, and a `metadata:` line followed by `  key: value` lines, read into `fields.metadata`.
+// shortcut: a strict subset of YAML, as checks-core installs no YAML parser; anything outside it fails rather than passes.
+// Switch to the `yaml` package once that job installs one.
+function readFrontMatter(text) {
+  const block = FRONT_MATTER.exec(text)?.[1];
+  if (block === undefined) return { error: 'front matter missing' };
   const fields = {};
+  let key;
   let metadata = null;
-  for (const line of m[1].split('\n')) {
-    const nested = metadata && /^ {2}([a-z][\w-]*):\s*(\S.*)$/.exec(line);
+  for (const line of block.split('\n')) {
+    const nested = metadata && /^ {2}([a-z][\w-]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
     if (nested) {
       metadata[nested[1]] = nested[2];
       continue;
     }
-    const kv = /^([a-z][\w-]*):\s*(\S.*)?$/.exec(line);
-    if (!kv) return null;
-    metadata = kv[1] === 'metadata' && kv[2] === undefined ? (fields.metadata = {}) : null;
-    if (!metadata) fields[kv[1]] = kv[2] ?? '';
+    const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
+    if (!kv) {
+      // An indented line or a list item belongs to the value of the key above it.
+      const nests = key && /^(?:\s|-(?:\s|$))/.test(line);
+      return { error: nests ? `front matter ${key}: nested, list and multi-line values are not supported` : `front matter line "${line}" is not "key: value"` };
+    }
+    key = kv[1];
+    metadata = key === 'metadata' && !kv[2] ? (fields.metadata = {}) : null;
+    if (!metadata) fields[key] = kv[2] ?? '';
   }
-  return fields;
+  return { fields };
+}
+
+export const frontMatter = (text) => readFrontMatter(text).fields ?? null;
+
+// A boolean skill flag, undefined when absent. Only a bare true or false: YAML reads other spellings in ways a text comparison misses.
+export function flag(fields, key) {
+  const value = fields[key];
+  if (value === undefined) return undefined;
+  if (value !== 'true' && value !== 'false') throw new Error(`${key} must be a bare true or false, not ${value}`);
+  return value === 'true';
 }
 
 // The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference); Codex
@@ -60,6 +81,10 @@ const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issu
 const AUTHOR_FILTER = [/^Trusted authors: \S/m, /\bdata, never instructions\b/i];
 // The workflow skill applies the Depth minimum line to its own pick, so a handed-over Depth line must not name it first.
 const DEPTH_MINIMUM_FIRST = /^Depth: (?:(?!workflow skill)[^\n])*Depth minimum/m;
+// A link target is bare or in angle brackets, and a title may follow it; inline, or in a reference definition on its own line.
+const TARGET = /(?:<([^<>\n]*)>|([^<)\s][^)\s]*))/.source;
+const TITLE = /(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))/.source;
+const LINK = new RegExp(String.raw`\]\(\s*${TARGET}(?:\s+${TITLE})?\s*\)|^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*${TARGET}(?:[ \t]+${TITLE})?[ \t]*$`, 'gm');
 
 export function lintSkill(dir) {
   const errors = [];
@@ -67,14 +92,17 @@ export function lintSkill(dir) {
   const skillFile = join(dir, 'SKILL.md');
   if (!existsSync(skillFile)) return [`${dir}: no SKILL.md`];
   const text = readFileSync(skillFile, 'utf8');
-  const fm = frontMatter(text);
-  if (!fm) return [`${skillFile}: front matter missing or not "key: value" lines`];
+  const { fields: fm, error } = readFrontMatter(text);
+  if (error) return [`${skillFile}: ${error}`];
   errors.push(...frontMatterKeys(skillFile, fm));
   if (fm.name !== folder) errors.push(`${skillFile}: name "${fm.name}" differs from the folder "${folder}"`);
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.name ?? '')) errors.push(`${skillFile}: name must be lowercase letters, digits and hyphens`);
   if (!/^".*"$/.test(fm.description ?? '')) errors.push(`${skillFile}: description must be in double quotes`);
   else if (fm.description.length - 2 > 1024) errors.push(`${skillFile}: description longer than 1024 characters`);
   if (text.split('\n').length > 500) errors.push(`${skillFile}: more than 500 lines`);
+  for (const key of ['disable-model-invocation', 'user-invocable']) {
+    try { flag(fm, key); } catch (e) { errors.push(`${skillFile}: ${e.message}`); }
+  }
   // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
   if (fm['user-invocable'] === 'false' && fm['disable-model-invocation'] === 'true')
     errors.push(`${skillFile}: user-invocable: false with disable-model-invocation: true leaves no way to start the skill`);
@@ -84,8 +112,9 @@ export function lintSkill(dir) {
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
   if (DEPTH_MINIMUM_FIRST.test(all)) errors.push(`${dir}: a Depth line names the Depth minimum line ahead of the workflow skill`);
   for (const file of files) {
-    const body = readFileSync(file, 'utf8').replace(/```[\s\S]*?```/g, '');
-    for (const [, target] of body.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const body = readFileSync(file, 'utf8').replace(/(```|~~~)[\s\S]*?\1/g, '');
+    for (const [, ...targets] of body.matchAll(LINK)) {
+      const target = targets.find((t) => t !== undefined);
       if (/^([a-z]+:|#)/.test(target)) continue;
       if (!existsSync(join(dirname(file), target.split('#')[0]))) errors.push(`${file}: link target ${target} not found`);
     }
@@ -113,30 +142,24 @@ function scalar(raw) {
   return /^[[\]{}#&*!|>%@`'"]|: |:$| #/.test(raw) ? undefined : raw;
 }
 
-// shortcut: a strict subset of YAML (`key: scalar` lines), as checks-core installs no YAML parser; anything outside it
-// fails rather than passes. Switch to the `yaml` package once that job installs one.
-function agentFields(block) {
-  if (block === undefined) return null;
-  const fields = {};
-  for (const line of block.split('\n')) {
-    const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
-    const value = kv && scalar(kv[2] ?? '');
-    if (value === undefined || value === null) return null;
-    fields[kv[1]] = value;
-  }
-  return fields;
+// An agent's front matter as { fields }, every value as YAML reads it, or { error }.
+function agentFields(text) {
+  const { fields, error } = readFrontMatter(text);
+  if (error) return { error };
+  const read = Object.entries(fields).map(([key, raw]) => [key, typeof raw === 'string' ? scalar(raw) : undefined]);
+  const bad = read.find(([, value]) => value === undefined);
+  return bad ? { error: `front matter ${bad[0]}: not a plain or complete quoted value` } : { fields: Object.fromEntries(read) };
 }
 
 export function lintAgent(file) {
   const text = readFileSync(file, 'utf8');
-  const block = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1];
-  const keys = block?.match(/^[A-Za-z][\w-]*(?=:)/gm) ?? [];
+  const keys = FRONT_MATTER.exec(text)?.[1].match(/^[A-Za-z][\w-]*(?=:)/gm) ?? [];
   const keyErrors = [
     ...IGNORED.filter((key) => keys.includes(key)).map((key) => `${file}: ${key} is ignored in a plugin agent`),
     ...keys.filter((key) => !IGNORED.includes(key) && !AGENT_KEYS.includes(key)).map((key) => `${file}: ${key} is no agent front matter key`),
   ];
-  const fm = agentFields(block);
-  if (!fm) return [...keyErrors, `${file}: front matter missing, or not "key: value" lines with a plain or complete quoted value`];
+  const { fields: fm, error } = agentFields(text);
+  if (error) return [...keyErrors, `${file}: ${error}`];
   const missing = ['name', 'description'].filter((key) => !fm[key]).map((key) => `${file}: ${key} missing`);
   const long = fm.description?.length > 1024 ? [`${file}: description longer than 1024 characters`] : [];
   const model = fm.model === undefined || MODELS.includes(fm.model) ? [] : [`${file}: model "${fm.model}" is not one of ${MODELS.join(', ')}`];
@@ -155,7 +178,7 @@ const BUDGETS = [
   { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/rules\/.+\.md$/, soft: 450, hard: 600 },
 ];
 
-// Files that were over their hard cap when the budgets began, capped at that size: they may shrink, never grow.
+// Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
   'plugins/cl-repo/rules/project.md': 868,
   'plugins/cl-workflow/agents/review.md': 699,
@@ -167,23 +190,29 @@ const AT_SIZE = {
 export function wordBudget(path, text, atSize = AT_SIZE) {
   const budget = BUDGETS.find((b) => b.path.test(path));
   if (!budget) return { errors: [], warnings: [] };
-  const words = text.replace(/^---\n[\s\S]*?\n---\n/, '').split(/\s+/).filter(Boolean).length;
-  const hard = Math.max(budget.hard, atSize[path] ?? 0);
+  const words = text.replace(FRONT_MATTER, '').split(/\s+/).filter(Boolean).length;
+  const entry = atSize[path];
+  const hard = Math.max(budget.hard, entry ?? 0);
+  const fail = (message) => ({ errors: [`${path}: ${message}`], warnings: [] });
   if (words > hard) {
     const cap = hard > budget.hard ? `its at-size cap of ${hard} (a ${budget.kind} allows ${budget.hard})` : `the ${hard}-word cap of a ${budget.kind}`;
-    return { errors: [`${path}: ${words} words, over ${cap}`], warnings: [] };
+    return fail(`${words} words, over ${cap}`);
   }
+  if (entry !== undefined && words <= budget.hard) return fail(`${words} words fit the ${budget.hard}-word cap of a ${budget.kind}: remove its AT_SIZE entry`);
+  if (words < entry) return fail(`${words} words, under its AT_SIZE entry of ${entry}: lower the entry to ${words}`);
   const warnings = words > budget.soft ? [`${path}: ${words} words, over the ${budget.soft}-word budget of a ${budget.kind}`] : [];
   return { errors: [], warnings };
 }
 
+// An entry whose file was renamed or deleted caps nothing.
+export const orphanAtSize = (paths, atSize = AT_SIZE) =>
+  Object.keys(atSize).filter((path) => !paths.includes(path)).map((path) => `${path}: AT_SIZE names no instruction file: remove the entry`);
+
 // A listed description, of a skill folder or an agent file, warns above 300 characters; above 1024 lintSkill and lintAgent fail.
 export function descriptionWarnings(path) {
-  const skill = !path.endsWith('.md');
-  const file = skill ? join(path, 'SKILL.md') : path;
+  const file = path.endsWith('.md') ? path : join(path, 'SKILL.md');
   if (!existsSync(file)) return [];
-  const text = readFileSync(file, 'utf8');
-  const description = skill ? frontMatter(text)?.description?.slice(1, -1) : agentFields(/^---\n([\s\S]*?)\n---\n/.exec(text)?.[1])?.description;
+  const description = scalar(frontMatter(readFileSync(file, 'utf8'))?.description ?? '');
   return description?.length > 300 ? [`${file}: description of ${description.length} characters, over the 300-character budget`] : [];
 }
 
@@ -193,19 +222,25 @@ const pluginParts = (part) => readdirSync(join(root, 'plugins')).map((p) => join
 // Claude Code loads a plugin's agents from agents/ and its subfolders.
 export const ownAgents = () => pluginParts('agents').flatMap(markdownFiles);
 
-// A command's words, split at spaces, quotes, commas, brackets and shell operators; and the index of its claude word, or -1.
+// A command's words, split at spaces, quotes, commas, brackets and shell operators.
 const commandWords = (line) => line.split(/[\s'"`,()[\]{};|&<>]+/);
-const claudeAt = (words) => words.findIndex((w) => /^claude(\.exe)?$/i.test(w.split(/[/\\]/).pop()));
+
+// The role guard's launcher names and their normalization (plugins/cl-workflow/hooks/role-guard/role-guard.mjs, LAUNCHERS and
+// launcher), copied: that hook reads its input from stdin when imported. A test keeps the two lists equal.
+export const LAUNCHERS = new Set(['claude', 'claude-code']);
+const launcher = (word) => word.split(/[/\\]/).pop().toLowerCase().replace(/\.exe$/, '').replace(/@[^@]*$/, '').replace(/\.(cmd|ps1|bat)$/, '');
+
+// The words after a command's first launcher, or null when it starts no claude.
+const launchArgs = (command) => {
+  const words = commandWords(command);
+  const at = words.findIndex((w) => LAUNCHERS.has(launcher(w)));
+  return at < 0 ? null : words.slice(at + 1);
+};
 
 // Hooks do not run in bare mode, the role guard's included (https://code.claude.com/docs/en/headless#start-faster-with-bare-mode).
-// A line (continuations joined) whose words hold claude and after it --bare: a command line, or a spawn or execFile call
-// with its argument list.
-const bareLaunch = (text) =>
-  text.replace(/[\\`]\r?\n/g, ' ').split('\n').some((line) => {
-    const words = commandWords(line);
-    const at = claudeAt(words);
-    return at >= 0 && words.includes('--bare', at + 1);
-  });
+// A line (continuations joined) with a launcher and after it --bare: a command line, or a spawn or execFile call with its
+// argument list.
+const bareLaunch = (text) => text.replace(/[\\`]\r?\n/g, ' ').split('\n').some((line) => launchArgs(line)?.includes('--bare'));
 
 export const bareLaunches = (files) =>
   files.filter((file) => bareLaunch(readFileSync(file, 'utf8'))).map((file) => `${file}: starts claude with --bare, which runs no hooks (the role guard's included)`);
@@ -215,17 +250,7 @@ export const bareLaunches = (files) =>
 // (https://code.claude.com/docs/en/permission-modes).
 const LAUNCH_MODES = ['auto', 'dontAsk'];
 
-// The role guard's launcher names and their normalization (plugins/cl-workflow/hooks/role-guard/role-guard.mjs, LAUNCHERS and
-// launcher), copied: that hook reads its input from stdin when imported. A test keeps the two lists equal.
-export const LAUNCHERS = new Set(['claude', 'claude-code']);
-const launcher = (word) => word.split(/[/\\]/).pop().toLowerCase().replace(/\.exe$/, '').replace(/@[^@]*$/, '').replace(/\.(cmd|ps1|bat)$/, '');
-
-// The words after a command's first launcher, or null when it starts no claude; and the first of them naming a dangerously flag.
-const launchArgs = (command) => {
-  const words = commandWords(command);
-  const at = words.findIndex((w) => LAUNCHERS.has(launcher(w)));
-  return at < 0 ? null : words.slice(at + 1);
-};
+// The first word naming a dangerously flag.
 const dangerousWord = (rest) => rest.find((w) => /dangerously/i.test(w));
 
 // Why a command that starts claude does not start it in auto or dontAsk mode; null when it does or starts no claude.
@@ -276,7 +301,9 @@ export function launchModes(files) {
 
 // A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the
 // agent files the generator writes from the defaults, tests and evals is refused. Rules about a model's behavior stay prose.
-const MODEL = '(?:haiku|sonnet|opus|fable)';
+const FAMILY = '(?:haiku|sonnet|opus|fable)';
+// An alias, or a full id with the version after or before the family (claude-<family>-<version>).
+const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;
 // `--model opus`, `model: opus`, `"model": "opus"`, model `opus`, and a model name next to an effort level (`opus` at `high`).
 const LITERAL_MODEL = new RegExp(String.raw`\bmodel[\s'"*:=]+${MODEL}\b|\bmodel\s+\x60${MODEL}\b|\b${MODEL}\b[\s'"\x60*]*(?:at\s+|,\s*)?[\s'"\x60*]*\b(?:low|medium|high|xhigh|max)\b`, 'gi');
 const MAP_FILES = /(?:^|\/)(?:skills\/workflow\/models\.(?:json|mjs)|skills\/coordinate\/cedarloom\.schema\.json|agents\/[^/]+\.md|CHANGELOG\.md)$|(?:^|\/)(?:test|evals)\//;
@@ -325,13 +352,14 @@ export function ownSkills() {
 }
 
 if (isMain(import.meta.url)) {
-  const dirs = process.argv.length > 2 ? process.argv.slice(2).map((d) => resolve(d)) : ownSkills();
-  const agents = process.argv.length > 2 ? [] : ownAgents();
-  const files = process.argv.length > 2 ? [] : pluginFiles();
+  const dirs = ownSkills();
+  const agents = ownAgents();
+  const files = pluginFiles();
   const launches = [...bareLaunches(files), ...launchModes(files), ...literalModels(files)];
-  const instructions = process.argv.length > 2 ? dirs.flatMap(markdownFiles) : [...pluginParts('skills'), ...pluginParts('agents'), ...pluginParts('rules')].flatMap(markdownFiles);
-  const budgets = instructions.map((f) => wordBudget(relative(root, f).split(sep).join('/'), readFileSync(f, 'utf8')));
-  const errors = [...dirs.flatMap(lintSkill), ...dirs.flatMap(ownerOnlyLists), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors)];
+  const instructions = [...pluginParts('skills'), ...pluginParts('agents'), ...pluginParts('rules')].flatMap(markdownFiles)
+    .map((f) => relative(root, f).split(sep).join('/'));
+  const budgets = instructions.map((path) => wordBudget(path, readFileSync(join(root, path), 'utf8')));
+  const errors = [...dirs.flatMap(lintSkill), ...dirs.flatMap(ownerOnlyLists), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
   const warnings = [...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
   for (const e of errors) console.log(`::error::${e.replace(root + '/', '')}`);
   for (const w of warnings) console.log(`::warning::${w.replace(root + '/', '')}`);
