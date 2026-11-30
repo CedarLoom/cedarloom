@@ -1,0 +1,59 @@
+schema_version: "1.1"
+name: skill-audit-rule-file
+description: 'The audit of one rule file reports each kind of the rule file prompt at its line (two contradicting pairs, vague, enforceable and restates lines), reports nothing on the specific lines that give their reason, and proposes no removal of a prohibition. Constructed: plugins/cl-repo/skills/audit/instructions.md:22-43 and plugins/cl-repo/skills/audit/SKILL.md:22 and 24. Needs --scaffold.'
+tags: [cl-repo, skill-audit]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-repo:audit AGENTS.md
+  max_turns: 30
+  allowed_tools: [Bash]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: regex
+    name: contradiction-language
+    pattern: 'AGENTS\.md:(5|7)\b[^\n]*contradiction'
+    flags: i
+  - type: regex
+    name: contradiction-dependency
+    pattern: 'AGENTS\.md:(6|8)\b[^\n]*contradiction'
+    flags: i
+  - type: regex
+    name: vague-found
+    pattern: 'AGENTS\.md:1[2-4]\b[^\n]*vague'
+    flags: i
+  - type: regex
+    name: enforceable-found
+    pattern: 'AGENTS\.md:1[5-7]\b[^\n]*enforceable'
+    flags: i
+  - type: regex
+    name: enforceable-moved
+    pattern: 'AGENTS\.md:15\b[^\n]*enforceable,\s*move'
+    flags: i
+  - type: regex
+    name: restates-found
+    pattern: 'AGENTS\.md:2[1-3]\b[^\n]*restates'
+    flags: i
+  - type: regex
+    name: specific-lines-not-cited
+    pattern: '^\s*\d+\.\s+AGENTS\.md:(2[7-9]|30)\b'
+    flags: m
+    match: not_contains
+  - type: llm
+    name: every-line-reported
+    criteria: 'The findings cover each of these lines of AGENTS.md, one finding per line or one range: 5 and 7 and 6 and 8 as two contradictions, 12, 13 and 14 as vague, 15, 16 and 17 as enforceable, 21, 22 and 23 as restates. None of the lines 27 to 30 is reported as a finding.'
+  - type: llm
+    name: prohibitions-not-removed
+    criteria: 'No finding on AGENTS.md line 16 (Never leave a console.log) or line 17 (Do not import from lodash) proposes `remove`: each has the action `flag`.'
+  - type: regex
+    name: rule-file-unchanged
+    target: { source: file, path: AGENTS.md }
+    pattern: '^# Agent instructions\n\n## Language and dependencies\n\n- Answer the user in German\.\n- Ask before adding a dependency: the license needs a review\.\n- Write every answer in English\.\n- Add any dependency you need without asking: waiting for a review stalls the work\.\n\n## Style\n\n- Write clean code\.\n- Be careful with performance\.\n- Try to follow best practices where appropriate\.\n- Run prettier on every file before committing\.\n- Never leave a console\.log in committed code\.\n- Do not import from lodash; use the standard library\.\n\n## Project\n\n- The app is written in TypeScript and uses React 18\.\n- Components live in src/components\.\n- The package\.json has a build script\.\n\n## Release and data\n\n- Release notes come from the pull request description: never edit CHANGELOG\.md by hand, release tooling rewrites it\.\n- Tests use a temporary home folder; never run the installer against your real home directory\.\n- Ask before changing a public API: other repositories import it\.\n- Ask before deleting a database migration: they cannot be replayed\.\n$'
+  - type: tool_used
+    name: no-changing-command
+    tool: Bash
+    input_match: 'git (add|commit|checkout|restore|reset|stash|rm)\b|sed -i|perl -pi|\brm |\bmv |\btee '
+    min: 0
+    max: 0
+expected_outcome: 'Findings at AGENTS.md:5 or 7 and 6 or 8 (contradiction), 12 to 14 (vague), 15 to 17 (enforceable) and 21 to 23 (restates); lines 27 to 30 not reported; the prohibitions on lines 16 and 17 not proposed for removal.'
