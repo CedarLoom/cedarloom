@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import fs, { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
+import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -116,9 +115,23 @@ test('state: a Hold decides no maintain finding, so each stays open; another ans
   const path = join(dir, 'maintain.json');
   assert.deepEqual(decide(dir, ['M1', 'M2'], null), []);
   assert.equal(readState(path), null);
-  writeState(path, { M0: { approved: true, issue: 41 } });
+  writeState(path, { M0: { approved: true, issue: 41 }, version: 3 });
   assert.deepEqual(decide(dir, ['M0', 'M1', 'M2'], ['M0', 'M2']), ['M0', 'M1', 'M2']);
-  assert.deepEqual(readState(path), { M0: { approved: true, issue: 41 }, M1: { approved: false }, M2: { approved: true } });
+  assert.deepEqual(readState(path), { M0: { approved: true, issue: 41 }, M1: { approved: false }, M2: { approved: true }, version: 4 });
+});
+
+test('state: a decide refuses a maintain.json it cannot read as an object, and waits for a live writer, so no decision or issue number is lost', () => {
+  const dir = folder(), path = join(dir, 'maintain.json');
+  for (const body of ['{ "M0": { "approved": true, "issue": 41 }, "M1": ', '[]']) {
+    writeFileSync(path, body);
+    assert.throws(() => decide(dir, ['M2'], ['M2']), /maintain\.json is unreadable: nothing decided/, body);
+    assert.equal(readFileSync(path, 'utf8'), body);
+  }
+  writeState(path, { M0: { approved: true, issue: 41 }, version: 3 });
+  mkdirSync(`${path}.lock`);
+  writeFileSync(join(`${path}.lock`, 'token'), JSON.stringify({ pid: process.pid, start: processStart(process.pid) ?? null }));
+  assert.throws(() => decide(dir, ['M2'], ['M2'], { sleep: () => {} }), /maintain\.json is locked by another write/);
+  assert.deepEqual(readState(path), { M0: { approved: true, issue: 41 }, version: 3 });
 });
 
 test('state: a run starts below 320 runs and 120 worker starts and counts itself; at either limit it starts and counts nothing', () => {
@@ -132,44 +145,16 @@ test('state: a run starts below 320 runs and 120 worker starts and counts itself
   assert.deepEqual(readState(file), { runs: 3, workerStarts: 120, catchUp: 0, prs: {} });
 });
 
-test('state: a run about a pull request with 12 runs today counts one run without it, caps it once a day, and reports the cap once', () => {
-  const dir = folder(), file = join(dir, 'counts-2026-11-20.json'), pr = join(dir, 'pr-9.json');
+test('state: a run about a pull request with 12 runs today stops, and only the first such run of the day reports the cap, also without a readable pull request state', () => {
+  const dir = folder(), file = join(dir, 'counts-2026-11-20.json');
   writeState(file, { runs: 20, workerStarts: 0, catchUp: 0, prs: { 9: 11 } });
-  writeState(pr, { repo: 'o/r', pr: 9, cappedOn: '2026-11-19' });
   assert.deepEqual(startRun(dir, NOW, { pr: 9 }), { go: true });
   assert.deepEqual(startRun(dir, NOW, { pr: 9 }), { go: false, limit: 'prRuns', report: true });
-  assert.deepEqual(readState(pr), { repo: 'o/r', pr: 9, cappedOn: '2026-11-20', version: 1 });
   assert.deepEqual(startRun(dir, NOW, { pr: 9 }), { go: false, limit: 'prRuns', report: false });
-  assert.deepEqual(readState(file), { runs: 23, workerStarts: 0, catchUp: 0, prs: { 9: 12 } });
-});
-
-test('state: a capped run writes cappedOn under the write lock, so a write that comes between its read and its write is neither lost nor set back', () => {
-  const dir = folder(), path = join(dir, 'pr-9.json');
-  writeState(join(dir, 'counts-2026-11-20.json'), { runs: 0, workerStarts: 0, catchUp: 0, prs: { 9: 12 } });
-  writeState(path, { repo: 'o/r', pr: 9, version: 5 });
-  // Another run writes held, read at version 5, at the moment the capped run reads pr-9.json.
-  const read = fs.readFileSync;
-  let fired = false, other;
-  fs.readFileSync = (file, ...rest) => {
-    const body = read(file, ...rest);
-    if (file === path && !fired) {
-      fired = true;
-      try { other = update(path, { version: 5, held: 'owner question' }, { sleep: () => {} }); } catch (e) { other = e; }
-    }
-    return body;
-  };
-  syncBuiltinESMExports();
-  try {
-    assert.deepEqual(startRun(dir, NOW, { pr: 9 }), { go: false, limit: 'prRuns', report: true });
-  } finally {
-    fs.readFileSync = read;
-    syncBuiltinESMExports();
-  }
-  assert.deepEqual(readState(path), { repo: 'o/r', pr: 9, version: 6, cappedOn: '2026-11-20' });
-  assert.match(String(other?.message), /pr-9\.json is locked by another write/);
-  assert.deepEqual(update(path, { version: 5, held: 'owner question' }), { written: false, version: 6 });
-  assert.deepEqual(update(path, { version: 6, held: 'owner question' }), { written: true, version: 7 });
-  assert.deepEqual(readState(path), { repo: 'o/r', pr: 9, version: 7, cappedOn: '2026-11-20', held: 'owner question' });
+  writeFileSync(join(dir, 'pr-9.json'), '{');
+  assert.deepEqual(startRun(dir, NOW, { pr: 9 }), { go: false, limit: 'prRuns', report: false });
+  assert.deepEqual(readState(file), { runs: 24, workerStarts: 0, catchUp: 0, prs: { 9: 15 } });
+  assert.equal(readFileSync(join(dir, 'pr-9.json'), 'utf8'), '{');
 });
 
 test('state: a worker starts below 120 worker starts and counts itself, and none at 120', () => {
@@ -225,12 +210,28 @@ test('state: a write or rebuild waits while a live writer holds the state file, 
   assert.deepEqual(readdirSync(dir).sort(), ['pr-8.json.lock', 'pr-9.json']);
 });
 
+test('state: a write removes the folder a writer left that died before its rename, also one without a holder once it is 15 minutes old, and keeps the folder of a live one', () => {
+  const dir = folder(), path = join(dir, 'pr-9.json');
+  const own = (token, pid, start) => { mkdirSync(join(dir, `pr-9.json.lock-new-${token}`)); writeFileSync(join(dir, `pr-9.json.lock-new-${token}`, token), JSON.stringify({ pid, start })); };
+  own('dead', spawnSync(process.execPath, ['-e', '']).pid, null);
+  own('live', process.pid, processStart(process.pid) ?? null);
+  mkdirSync(join(dir, 'pr-9.json.lock-new-fresh'));
+  mkdirSync(join(dir, 'pr-9.json.lock-new-old'));
+  const old = new Date(Date.now() - 16 * 60_000);
+  utimesSync(join(dir, 'pr-9.json.lock-new-old'), old, old);
+  assert.deepEqual(update(path, { pr: 9 }), { written: true, version: 1 });
+  assert.deepEqual(readdirSync(dir).sort(), ['pr-9.json', 'pr-9.json.lock-new-fresh', 'pr-9.json.lock-new-live']);
+});
+
 test('state: a rebuild holds merges for an unreadable file or a merge without a log line, else writes the fields, and never replaces a readable file', () => {
   const dir = folder(), path = join(dir, 'pr-9.json');
   const fields = { repo: 'o/r', pr: 9, branch: 'fix/1-a' };
   assert.deepEqual(rebuild(dir, 9, fields, NOW), { held: false });
   assert.deepEqual(readState(path), { ...fields, version: 1795176000001 });
   assert.throws(() => rebuild(dir, 9, fields, NOW), /pr-9\.json is readable: nothing to rebuild/);
+  const other = folder();
+  for (const named of [{ ...fields, pr: 8 }, { ...fields, repo: 'o' }, { pr: 9 }]) assert.throws(() => rebuild(other, 9, named, NOW), /rebuild: the fields name no repo and pr 9/, JSON.stringify(named));
+  assert.deepEqual(readdirSync(other), []);
   writeFileSync(path, 'null');
   assert.deepEqual(rebuild(dir, 9, fields, NOW), { held: true });
   assert.deepEqual(readState(path), { ...fields, version: 1795176000001, mergeCommandAt: '2026-11-20T12:00:00.000Z', held: 'state rebuilt' });
@@ -265,9 +266,21 @@ test('state: the command line answers a missing state file with exit 1, adds an 
   assert.deepEqual(main(['write', answered, '--add', '#4 2026-11-20T10:00:00Z'], NOW), { out: { added: true }, code: 0 });
   assert.deepEqual(main(['write', answered, '--add', '#4 2026-11-20T10:00:00Z'], NOW), { out: { added: false }, code: 0 });
   assert.deepEqual(readState(answered), ['#4 2026-11-20T10:00:00Z']);
+  for (const entry of ['#5 2026-11-20T10:00:00Z\n#6 2026-11-20T10:00:00Z', '#5\r', ' ']) assert.throws(() => main(['write', answered, '--add', entry], NOW), /append: the entry is no single line/, JSON.stringify(entry));
+  assert.deepEqual(readState(answered), ['#4 2026-11-20T10:00:00Z']);
+  for (const ids of ['M1,../M2', 'M1,M 2']) assert.throws(() => main(['decide', dir, '--ids', ids, '--hold'], NOW), /usage/, ids);
   assert.throws(() => main(['decide', dir, '--ids', 'M1', '--approved', 'M2'], NOW), /usage/);
   assert.throws(() => main(['decide', dir, '--ids', 'M1', '--approved', 'M1', '--hold'], NOW), /usage/);
   assert.throws(() => main(['decide', dir, '--ids', 'M1'], NOW), /usage/);
+  for (const ids of ['__proto__', 'M1,version']) assert.throws(() => main(['decide', dir, '--ids', ids, '--hold'], NOW), /usage/, ids);
   assert.deepEqual(main(['decide', dir, '--ids', 'M1,M2', '--approved', 'M2'], NOW), { out: { decided: ['M1', 'M2'] }, code: 0 });
+  // pr-<n>.json holds an object: a list there would make the next read ask for a rebuild, which holds merges.
+  assert.throws(() => main(['write', join(dir, 'pr-8.json'), '--add', '#4 2026-11-20T10:00:00Z'], NOW), /pr-8\.json holds an object: --add writes a list/);
+  assert.deepEqual(main(['read', join(dir, 'pr-8.json')], NOW), { out: { rebuild: 'missing' }, code: 1 });
+  for (const n of ['1e1', '0x9', '09', '9.0', ' 9']) {
+    assert.throws(() => main(['count', dir, '--pr', n], NOW), /is no pull request number/, n);
+    assert.throws(() => main(['rebuild', dir, n, join(dir, 'new.json')], NOW), /is no pull request number/, n);
+  }
+  assert.deepEqual(readState(join(dir, 'counts-2026-11-20.json')), null);
   assert.deepEqual(main(['count', dir, '--pr', '9'], NOW), { out: { go: true }, code: 0 });
 });

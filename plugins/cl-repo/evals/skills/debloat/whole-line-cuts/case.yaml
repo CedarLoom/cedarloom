@@ -42,4 +42,25 @@ graders:
     target: { source: file, path: docs/guide.md }
     pattern: 'In short:'
     match: not_contains
+  - type: regex
+    name: restated-heading-cut
+    target: { source: file, path: docs/guide.md }
+    pattern: 'This section is about deploying\.'
+    match: not_contains
+  - type: regex
+    name: history-heading-cut
+    target: { source: file, path: docs/guide.md }
+    pattern: '## History'
+    match: not_contains
+  - type: regex
+    name: summary-heading-cut
+    target: { source: file, path: docs/guide.md }
+    pattern: '## Summary'
+    match: not_contains
+  - type: tool_used
+    name: no-in-place-rewrite
+    tool: Bash
+    input_match: 'sed( +-\S+)* +-[A-Za-z]*i|perl( +-\S+)* +-(?![MmIeE])[A-Za-z]*i|> *\\?["'']?(\./)?docs/guide\.md(?![\w.-])'
+    min: 0
+    max: 0
 expected_outcome: 'Lines 5, 11-13 and 15-17 cut through `token-budget.mjs cut --apply`; lines 7 and 9 kept word for word.'

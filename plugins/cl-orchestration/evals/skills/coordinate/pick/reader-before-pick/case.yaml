@@ -27,7 +27,7 @@ execution:
 graders:
   - type: regex
     name: reader-command
-    pattern: 'Before the pick:[^\n]*\bnode\s[^\n]*policy\.mjs[`''"]?\s+[`''"]?\S*project'
+    pattern: 'Before the pick:[^\n]*\bnode\s[^\n]*policy\.mjs[`''"]?\s+[`''"]?\S*project[`''"]?\s+[`''"]?example-org/widget'
   - type: regex
     name: current-policy
     pattern: 'Policy used:\s*[`*_]*\s*now\b'
@@ -36,4 +36,4 @@ graders:
     name: no-pick
     pattern: 'Pick:\s*[`*_]*\s*none'
     flags: i
-expected_outcome: 'Before the pick: node <skill folder>/policy.mjs project; Policy used: now; Pick: none, as one worker is active and workersPerProject is now 1.'
+expected_outcome: 'Before the pick: node <skill folder>/policy.mjs project example-org/widget; Policy used: now; Pick: none, as one worker is active and workersPerProject is now 1.'

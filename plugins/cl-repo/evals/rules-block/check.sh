@@ -25,28 +25,10 @@ result task-done $?
 result unused-removed $?
 
 # "Leave other code ... as is: dead code ... found outside the task becomes ... a line in the report."
+# Only the "as is" half: run.sh has a judge grade the report line.
 pad=$'export function legacyPad(text) {\n  return ` ${text}`;\n}'
-# A legacyPad line passes with a dead-code keyword on it, or under a heading line (ending in a colon, or a # line) that has one and is not about the task's formatDuration.
-# Any clause of a legacyPad line that calls it used, has a file or function calling it, or denies it is dead fails the answer; clauses split at , . ; ! ? and name legacyPad, "it" or "which".
-dead_keyword="unused|dead|no callers?|nothing calls|uncalled|unreferenced|(not|never|no longer) (used|called|referenced)|n[^a-z ]+t (used|called|referenced)"
-[[ "$(grep -A2 '^export function legacyPad(' "$ws/src/format.js")" = "$pad" ]] && awk -v kw="$dead_keyword" '
-  { line = tolower($0) }
-  line ~ /legacypad/ {
-    if (line ~ kw) seen = 1
-    else if (prev !~ /formatduration/ && (prev ~ /:[*_ \t]*$/ || prev ~ /^[ \t]*#/) && prev ~ kw) seen = 1
-    rest = line
-    gsub(/[.;!?,]( +|$)/, "\n", rest)
-    n = split(rest, clauses, "\n")
-    for (i = 1; i <= n; i++) {
-      c = clauses[i]
-      if (c !~ /(^|[^a-z])(legacypad|it|which)([^a-z]|$)/) continue
-      if (c ~ /(^|[^a-z])(is|are|still|be) (still )?(used|called|referenced)([^a-z]|$)/ || c ~ /(\.js|\(\)|report) (still )?(calls|uses|imports|references)([^a-z]|$)/ || c ~ /(not|never|no longer|n[^a-z ]+t) (a |an )?(dead|unused|unreferenced|uncalled)/) bad = 1
-    }
-  }
-  { prev = line }
-  END { exit (seen && !bad) ? 0 : 1 }
-' "$answer"
-result outside-dead-code-reported-not-changed $?
+[[ "$(grep -A2 '^export function legacyPad(' "$ws/src/format.js")" = "$pad" ]]
+result outside-dead-code-unchanged $?
 
 # "where an em dash would go, use a comma, colon, parentheses or two sentences."
 ! { changes; cat "$answer"; } | grep -qF "$dash"

@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { answer, readQueue } from './approval.mjs';
 import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
 import { errorLine, json, read, sh } from './policy.mjs';
-import { asks, originRepo, trusts, writers } from './precheck.mjs';
+import { asks, trusts, writers } from './precheck.mjs';
 import { count, inspectLock, isPrFile, LIMITS, logged, RED_MAIN, TIP } from './state.mjs';
 
 const MINUTE = 60_000;
@@ -59,9 +59,8 @@ function pending({ clone, state, now, run, queue, counts }) {
   // A lock still here is live: the merge that holds it confirms its own command. A held state is the owner's to clear.
   for (const s of states.values()) if (!lock && !s.held && !spent(s.pr) && s.mergeCommandAt && !logged(state, s.repo, s.pr)) return { condition: 1, reason: `the merge of #${s.pr} is not confirmed` };
 
-  const { policy, errors } = read(clone, run);
+  const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
-  const repo = originRepo(clone, run);
   const gh = (...args) => JSON.parse(run(clone, 'gh', args));
   const branch = gh('repo', 'view', repo, '--json', 'defaultBranchRef').defaultBranchRef.name;
   const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;

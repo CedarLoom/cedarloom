@@ -1,0 +1,5 @@
+interface:
+  display_name: "Zoom out"
+  short_description: "Check a plan or idea for a simpler route before it is built"
+policy:
+  allow_implicit_invocation: false
