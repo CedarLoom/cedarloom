@@ -373,6 +373,25 @@ test('precheck: a member or collaborator counts only with write access to the re
   assert.throws(() => check('/p', run(true), {}), /HTTP 502/);
 });
 
+test('precheck: an approved card starts while its text is the one its hash pins, and an edit after the approval holds it until a new hash', () => {
+  const pinned = (hash, extra = {}) => ({ body: `Approved card: sha256 ${hash}`, author_association: 'OWNER', user: { login: 'owner' }, created_at: '2026-11-30T10:00:00Z', ...extra });
+  const approved = '2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5';
+  const card = (number, body) => issue(number, { title: 'Export the report as CSV', body, comments: 1 });
+  const comments = {
+    7: [pinned(approved)],
+    11: [pinned(approved)],
+    // A new OK posts the hash of the edited text; a hash an untrusted commenter posts after it counts for nothing.
+    12: [pinned(approved), pinned('1ce8f480ed81291481a73295947efc132dfb14da89cea4acb953056bcd59891d', { created_at: '2026-11-30T11:00:00Z' }), pinned('0'.repeat(64), { created_at: '2026-11-30T12:00:00Z', author_association: 'NONE', user: { login: 'someone' } })],
+  };
+  const issues = [card(7, 'Goal: the report downloads as CSV.'), card(11, 'Goal: the report downloads as CSV and XLSX.'), card(12, 'Goal: the report downloads as CSV and XLSX.')];
+  const run = (dir, cmd, args) => {
+    if (args[0] !== 'api' || args[1] !== '--paginate') return stub(POLICY)(dir, cmd, args);
+    const n = /issues\/(\d+)\/comments/.exec(args[3])?.[1];
+    return JSON.stringify(n ? [comments[n]] : [issues]);
+  };
+  assert.deepEqual(check('/p', run, {}), [7, 12]);
+});
+
 test('precheck: an origin on another host than gh\'s fails instead of listing the github.com repository of the same path', () => {
   for (const origin of ['https://gitlab.com/owner/project.git', 'git@gitlab.com:owner/project.git', 'ssh://git@gitlab.com:2222/owner/project']) {
     calls.length = 0;

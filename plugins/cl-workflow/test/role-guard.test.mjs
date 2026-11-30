@@ -440,6 +440,38 @@ test('role guard: passes a commit that runs the commit hooks', () => {
 
 const ROLE_BOTS = ['builder-bot', 'reviewer-bot', 'maintain-bot'];
 
+test('role guard: the planner bot writes cards but never a work label, an Approved card line, a push or a pull request', () => {
+  const role = 'planner-bot';
+  for (const command of [
+    'gh issue create -R o/r --title "Export the report as CSV" --body-file card.md --label cl:triage',
+    'gh issue edit 12 -R o/r --body-file card.md',
+    'gh issue comment 12 -R o/r --body "Card filed as o/r#13."',
+    'gh issue view 12 -R o/r --comments',
+    'gh api repos/o/r/issues/12/comments',
+  ]) assert.equal(decision(command, { role }), 'none', command);
+  for (const command of [
+    'gh issue edit 12 -R o/r --add-label cl:ready-for-agent',
+    'gh issue edit 12 --add-label CL:Ready-For-Agent',
+    'gh issue create --title x --body y --label bug,cl:in-progress',
+    'gh issue edit 12 --add-label cl:plan',
+    'gh label create cl:x',
+    'gh issue comment 12 --body "Approved card: sha256 2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5"',
+    'gh issue comment 12 --body-file approved.md',
+    'gh issue comment 12 --delete-last --yes',
+    'gh issue close 12',
+    'gh pr create --fill',
+    'gh api -X POST repos/o/r/issues/12/labels -f labels[]=cl:ready-for-agent',
+    'git push origin feat/x',
+  ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+});
+
+test('role guard: the planner bot\'s approval.mjs apply always asks, so a run nobody answers cannot approve a card', () => {
+  for (const command of ['node /plugins/cl-orchestration/skills/coordinate/approval.mjs apply o/r 12 --card', 'cd /plugins/cl-orchestration/skills/coordinate && node approval.mjs apply o/r 12 --card', 'env node ./approval.mjs apply o/r 12']) {
+    assert.equal(decision(command, { role: 'planner-bot' }), 'ask', command);
+  }
+  assert.equal(decision('node approval.mjs queue', { role: 'planner-bot' }), 'none');
+});
+
 test('role guard: the project, reviewer and maintain bots never push', () => {
   for (const role of ['project-bot', 'reviewer-bot', 'maintain-bot']) {
     for (const command of ['git push origin feat/x', 'git push']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
@@ -590,8 +622,8 @@ test('role guard: in PowerShell a bot is refused a merge or a write after any as
 });
 
 test('role guard: a set role it does not know, empty or without the -bot suffix included, runs no command and writes no file', () => {
-  // A bot role the guard does not list (planner-bot and the others below) runs nothing either.
-  for (const role of ['builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'Coordinator', 'planner-bot', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
+  // A bot role the guard does not list (worker-bot and the others below) runs nothing either.
+  for (const role of ['builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
     assert.equal(decision('gh pr view 12', { role }), 'deny', JSON.stringify(role));
     assert.equal(decision(undefined, { role, tool: 'Write', toolInput: { file_path: 'notes.md', content: 'x' } }), 'deny', JSON.stringify(role));
   }

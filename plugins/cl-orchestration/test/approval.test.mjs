@@ -247,6 +247,24 @@ test('approval: apply moves a question the owner answered to cl:ready-for-agent,
   }
 });
 
+test('approval: apply --card pins the card text by its hash before the start label goes on, and refuses an approval or a closed issue', () => {
+  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
+  const bin = mkdtempSync(join(tmpdir(), 'cl-approval-bin-'));
+  const run = ({ body = 'Goal: the report downloads as CSV.', state = 'OPEN' } = {}) => {
+    writeFileSync(join(bin, 'issue.json'), JSON.stringify({ number: 12, state, title: 'Export the report as CSV', labels: [{ name: 'cl:needs-human' }, { name: 'bug' }], body }));
+    writeFileSync(join(bin, 'log'), '');
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> '${bin}/log'\ncase "$1 $2" in\n'issue view') cat '${bin}/issue.json' ;;\nesac\n`, { mode: 0o755 });
+    const r = spawnSync(process.execPath, [script, 'apply', 'owner/tracker', '12', '--card'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    return { ...r, writes: readFileSync(join(bin, 'log'), 'utf8').split('\n').filter((line) => /^issue (comment|edit)/.test(line)) };
+  };
+  const card = run();
+  assert.equal(card.status, 0, card.stderr);
+  const hash = '2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5';
+  assert.deepEqual(JSON.parse(card.stdout), { hash, labels: ['bug', 'cl:ready-for-agent'] });
+  assert.deepEqual(card.writes, [`issue comment 12 -R owner/tracker --body Approved card: sha256 ${hash}`, 'issue edit 12 -R owner/tracker --remove-label cl:needs-human --add-label cl:ready-for-agent']);
+  for (const refused of [run({ body: FILLED }), run({ body: 'Which export format?\n\nIssue: owner/tracker#7' }), run({ state: 'CLOSED' })]) assert.deepEqual([refused.status, refused.writes], [2, []]);
+});
+
 test('approval: the command line refuses a file outside the run folder with exit 2', () => {
   const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), 'cl-approval-'));

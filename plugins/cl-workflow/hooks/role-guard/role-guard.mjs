@@ -33,12 +33,18 @@ const MAX_FOLDERS = 64;
 
 const ROLE = 'CEDARLOOM_ROLE';
 // The bots of a repository take the guarded rules and these on top: none merges but through merge.mjs, which runs gh as a child
-// process no hook reads. The project, reviewer and maintain bots never push; the builder bot pushes only the branch checked out.
-const BOTS = new Set(['project-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot']);
+// process no hook reads. The project, planner, reviewer and maintain bots never push; the builder bot pushes only the branch checked out.
+const BOTS = new Set(['project-bot', 'planner-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot']);
 const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot']);
 const OWN_BRANCH = new Set(['builder-bot']);
 // Role bots post nothing on GitHub but their push: per gh command the verbs they may run, null for any; gh api only with GET.
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
+// The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues, but never with a label
+// that starts, holds or plans work, which only approval.mjs apply puts on, and comments only with a plain --body that is no
+// "Approved card" line, the pin approval.mjs apply --card posts. Its approval.mjs apply always asks (approves).
+const PLANNER_ISSUE = ['view', 'list', 'status', 'create', 'edit', 'comment'];
+const WORK_LABELS = /cl:(ready-for-agent|in-progress|plan)(?![\w-])/i;
+const PLANNER_COMMENT_FLAGS = new Set(['-R', '--repo', '-b', '--body']);
 // The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch.
 const BOT_BRANCH_REF = /^\/?repos\/[\w.-]+\/[\w.-]+\/git\/refs\/heads\/[a-z0-9-]+\/\d+-[a-z0-9-]+$/;
 const FORCE_OPTIONS = ['force', 'force-with-lease', 'force-if-includes', 'delete', 'prune'];
@@ -606,7 +612,7 @@ function api(args, source, role) {
     if (call.input || call.fields.some((v) => /^query=@/.test(v ?? ''))) return 'a gh api graphql query from a file';
     if (MUTATIONS.test(source)) return 'a gh api graphql mutation';
     // A role bot posts nothing: any mutation, whatever the HTTP method.
-    if (ROLE_BOTS.has(role) && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
+    if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0])) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
@@ -634,10 +640,31 @@ function gh(args, source, role, command) {
   if (GH_READS.has(sub) && !GH_READS.get(sub).includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
   const why = sub === 'api' ? api(args.slice(at + 1), source, role) : null;
-  if (why || !ROLE_BOTS.has(role) || !command || sub === undefined) return why;
+  if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
   const reads = BOT_GH_READS.get(sub);
   if (sub === 'api') return writes(apiCall(args.slice(at + 1))) ? 'a gh api call other than GET' : null;
+  if (role === 'planner-bot' && sub === 'issue') return plannerIssue(verb, args.slice(at + 1));
   return reads === null || reads?.includes(verb) ? null : `gh ${sub} ${verb ?? ''}`.trim();
+}
+
+// The planner bot's gh issue command: the refusal, or null.
+function plannerIssue(verb, rest) {
+  if (!PLANNER_ISSUE.includes(verb)) return `gh issue ${verb ?? ''}`.trim();
+  if (['create', 'edit'].includes(verb) && rest.some((w) => WORK_LABELS.test(w))) return `gh issue ${verb} with cl:ready-for-agent, cl:in-progress or cl:plan`;
+  if (verb !== 'comment') return null;
+  // Only an inline body is read: a file, an editor, a later edit or a delete of the last comment could post or remove an Approved card line.
+  for (let k = 0; k < rest.length; k++) {
+    const flag = rest[k].split('=', 1)[0];
+    if (rest[k].startsWith('-') && !PLANNER_COMMENT_FLAGS.has(flag)) return `gh issue comment with ${flag}`;
+    if (PLANNER_COMMENT_FLAGS.has(rest[k])) k++;
+  }
+  return rest.some((w) => /[$`]/.test(w) || /approved\s+card/i.test(w)) ? 'a gh issue comment with an Approved card line or a body the guard cannot read' : null;
+}
+
+// The planner bot's approval.mjs apply, in any spelling the guard reads: the owner's OK is its permission prompt.
+function approves({ tool_name: tool, tool_input: toolInput }) {
+  if (typeof toolInput?.command !== 'string') return false;
+  return readings(toolInput.command, tool === 'PowerShell').flat().some(({ words }) => words.some((w, j) => /(^|[\\/])approval\.mjs$/i.test(w) && words.slice(j + 1).includes('apply')));
 }
 
 // The short options of git commit that take a value: no option letter follows them in their word. -S and -u take theirs only
@@ -897,4 +924,6 @@ else {
     refuse(`the guard failed (${error})`);
   }
   if (line) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: line } }));
+  // A run nobody answers cannot approve: ask is refused where no prompt can be shown.
+  else if (process.env[ROLE] === 'planner-bot' && !EDITS.has(input.tool_name) && approves(input)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: approval.mjs apply is the owner\'s OK on a card or an answer, so the planner bot runs it only after the owner allows it at this prompt.' } }));
 }

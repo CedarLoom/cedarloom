@@ -1,6 +1,6 @@
 # Bot brief
 
-This brief holds for every run of a repository's project bot and of its role bots (builder, reviewer, maintain). Each automation prompt names one procedure file in the coordinate skill folder (`<skill folder>`): read this brief, then that file, and take only its steps, reading each file a step links whole before that step. Every run is a new conversation. What it knows of earlier runs comes from GitHub, from Orca and from the project bot's state folder, `<bot home>/state/` (the head of `state.mjs` lists its files). Then read [brief-reference.md](brief-reference.md) (`<skill folder>/brief-reference.md`) whole.
+This brief holds for every run of each CedarLoom bot. Each automation prompt or planner chat names one procedure file in the coordinate skill folder (`<skill folder>`): read this brief, then that file, and take only its steps, reading each file a step links whole before that step. Every run is a new conversation. What it knows of earlier runs comes from GitHub, Orca and the project bot's state folder, `<bot home>/state/` (the head of `state.mjs` lists its files). Then read [brief-reference.md](brief-reference.md) (`<skill folder>/brief-reference.md`) whole.
 
 | Automation | Procedure |
 |---|---|
@@ -8,6 +8,7 @@ This brief holds for every run of a repository's project bot and of its role bot
 | Project bot: weekly maintenance, daily reconciliation | `bot-upkeep.md` |
 | Project bot: every other automation | `bot-project.md` |
 | Role bot runs | `bot-<role>.md` |
+| Planner chat | `bot-planner.md` |
 
 ## Rules
 

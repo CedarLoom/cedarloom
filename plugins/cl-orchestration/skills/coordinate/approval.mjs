@@ -5,7 +5,9 @@
 // Usage: node approval.mjs head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]]: { head, named, posted }, exit 0 while the pull request's head is the one the approval issue last named (its newest head comment, else its Head line), else 1. With a note file in the run folder holding what changed since the named head, and --head the head it describes (anything else exits 2), a moved head adds cl:needs-human, replaces the body with the checked --body file, and posts the comment "Head: <head>" with the note, which voids the answer.
 // Usage: node approval.mjs answer <file>, the file in the run folder as above. Reads the owner's answer from a filed approval, the file holding what `gh issue view <n> -R <repository> --json labels,comments,author,body,url` printed: the answer as JSON and exit 0, exit 1 while there is none, or exit 2 with one line when the file cannot be read as that output.
 // Usage: node approval.mjs apply <owner/name> <number> [--start-label <label>]. Reads the issue with gh and its owner's answer as the answer mode does; on an answer takes cl:needs-human and cl:deferred off, and the start label (the policy's startLabel, default cl:ready-for-agent) too when the body holds an Approval table or an Issue line, else puts the start label on, then prints { option, text, at, labels } and exits 0; exit 1 while there is none, exit 2 with one line on an error.
+// Usage: node approval.mjs apply <owner/name> <number> --card [--start-label <label>]: approves the goal card that issue holds (bot-planner.md). Posts the comment "Approved card: sha256 <hex>" over its title and body as they are now (cardHash), then takes cl:needs-human and cl:deferred off and puts the start label on; prints { hash, labels } and exits 0, exit 2 with one line on an error, an approval, a question with an Issue line or a closed issue among them. The owner's OK is the permission prompt on this command.
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
+import { createHash } from 'node:crypto';
 import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -150,6 +152,22 @@ function settle(repo, issue, exec, start = START) {
   const on = approval || labels.some((name) => name.toLowerCase() === start.toLowerCase()) ? [] : [start];
   if (off.length || on.length) exec('gh', ['issue', 'edit', String(issue.number), '-R', repo, ...off.flatMap((name) => ['--remove-label', name]), ...on.flatMap((name) => ['--add-label', name])]);
   return [...labels.filter((name) => !off.includes(name)), ...on];
+}
+
+// The hash an approved card pins: sha256 over its title, a line break and its body, as gh and the REST API print them (an empty body as none). A title is one line, so no other title and body give the same text.
+export const cardHash = (title, body) => createHash('sha256').update(`${title}\n${body ?? ''}`).digest('hex');
+// The comment apply --card posts, the newest of which precheck.mjs compares with the card's text at pickup.
+export const CARD = /^Approved card: sha256 ([0-9a-f]{64})$/;
+
+// { hash, labels } after approving the goal card in issue number of repo: the hash comment comes before the label edit, so a failed edit leaves no card that starts without a pinned text, and a rerun pins the text it reads then.
+export function approveCard(repo, number, exec, start = START) {
+  const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'number,state,title,labels,body']));
+  if (issue.state !== 'OPEN') throw new Error(`issue ${number} of ${repo} is not open: only an open card is approved`);
+  // settle would take the start label off such an issue: its work lives in what it names.
+  if (tables(String(issue.body).replace(COMMENT, ''), 'Approval').length || namedIssues(issue.body).length) throw new Error(`issue ${number} of ${repo} is an approval or names an issue, no goal card: apply it without --card`);
+  const hash = cardHash(issue.title, issue.body);
+  exec('gh', ['issue', 'comment', String(number), '-R', repo, '--body', `Approved card: sha256 ${hash}`]);
+  return { hash, labels: settle(repo, issue, exec, start) };
 }
 
 // { option, text, at, labels } of the owner's answer on issue number of repo after its label edit, or null with no edit. exec(cmd, args) gives stdout or throws.
@@ -373,10 +391,10 @@ if (isMain(import.meta.url)) {
   const exec = (cmd, cmdArgs) => sh('.', cmd, cmdArgs);
   try {
     // Only these modes take options: the others read each argument as a path or a name.
-    const options = { apply: { 'start-label': { type: 'string' } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' }, head: { type: 'string' } } }[mode];
+    const options = { apply: { 'start-label': { type: 'string' }, card: { type: 'boolean' } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' }, head: { type: 'string' } } }[mode];
     const { values, positionals: args } = options ? parseArgs({ args: argv, options, allowPositionals: true }) : { values: {}, positionals: argv };
     const counts = { check: [1], answer: [1], apply: [2], file: [2], find: [3, 4], head: [3, 4], new: [3, 4], queue: [0] }[mode];
-    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, new <file> <gate> <subject> [<head>], find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--start-label <label>], or queue');
+    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, new <file> <gate> <subject> [<head>], find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--card] [--start-label <label>], or queue');
     const start = startLabel(values['start-label']);
     const [first, second, third, fourth] = args;
     const number = (value) => /^[1-9]\d*$/.test(value ?? '');
@@ -407,7 +425,10 @@ if (isMain(import.meta.url)) {
     if (values.head !== undefined && !SHA.test(values.head)) throw new Error(`no head as a 40-character commit id: ${values.head}`);
     const lacks = ['check', 'file'].includes(mode) || (mode === 'head' && text !== undefined) ? missing(text) : [];
     if (!lacks.length) {
-      if (mode === 'answer' || mode === 'apply') {
+      if (mode === 'apply' && values.card) {
+        console.log(json(approveCard(first, second, exec, start)));
+        process.exitCode = 0;
+      } else if (mode === 'answer' || mode === 'apply') {
         const found = mode === 'answer' ? answer(issue, writes) : apply(first, second, exec, start);
         if (found) { console.log(json(found)); process.exitCode = 0; }
       } else if (mode === 'queue') {

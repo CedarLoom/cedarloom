@@ -37,3 +37,13 @@ test('bot settings: a path with a pattern character, a role bot without other ho
   }
   assert.equal(existsSync(join(dir, 'b')) || existsSync(join(dir, 'p')) || existsSync(join(dir, 'b*')), false);
 });
+
+test('bot settings: the planner bot takes its home alone, and its settings ask before approval.mjs apply and deny a start label edit', () => {
+  const dir = folder(), home = join(dir, 'planner');
+  assert.equal(run(['planner', home, '--other', join(dir, 'p'), '--lock', join(dir, 'l')]).status, 1);
+  assert.equal(run(['planner', home]).status, 0);
+  const { permissions } = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.deepEqual(permissions.ask, ['Bash(node *approval.mjs apply *)']);
+  assert.ok(permissions.deny.includes('Bash(gh issue edit *cl:ready-for-agent*)'));
+  assert.ok(permissions.deny.includes(`Edit(/${home}/*.md)`));
+});

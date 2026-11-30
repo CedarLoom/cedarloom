@@ -1,4 +1,4 @@
-// Usage: node bot-settings.mjs [--check] <role> <home> [--other <home>]... [--lock <host lock folder>], every path absolute. Writes <home>/.claude/settings.json of a bot (setup-bots.md, Bot homes) from its template in bot-settings.json: role is builder, reviewer, maintain or project; a role bot names every other bot's home with --other and the host lock folder with --lock, the project bot neither. A rule with <other home> repeats for each --other. With --check it writes nothing and exits 0 only when the file's text is exactly what it would write now. Any other input prints the error, exits 1 and writes nothing.
+// Usage: node bot-settings.mjs [--check] <role> <home> [--other <home>]... [--lock <host lock folder>], every path absolute. Writes <home>/.claude/settings.json of a bot (setup-bots.md, Bot homes) from its template in bot-settings.json: role is builder, reviewer, maintain, project or planner; a role bot names every other bot's home with --other and the host lock folder with --lock, the project and planner bots neither. A rule with <other home> repeats for each --other. With --check it writes nothing and exits 0 only when the file's text is exactly what it would write now. Any other input prints the error, exits 1 and writes nothing.
 // The role templates deny file-tool writes to the instruction files of a home, its clones/ and its results/ since Claude Code and Codex load CLAUDE.md, CLAUDE.local.md, AGENTS.md and .mcp.json from the folder a run starts in, and Claude Code loads CLAUDE.md and .claude/ from clones/ or results/ once a run reads files below it: a run that wrote one would steer the next. A refused MEMORY.md write keeps the builder's and reviewer's memory off.
 import { lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,7 +7,7 @@ import { escaped, isMain } from './policy.mjs';
 import { writeState } from './state.mjs';
 import { PLAIN, readRegular } from './worker-settings.mjs';
 
-const ROLES = ['builder', 'reviewer', 'maintain', 'project'];
+const ROLES = ['builder', 'reviewer', 'maintain', 'project', 'planner'];
 
 // The settings of one bot from templates (bot-settings.json); paths are checked by the caller.
 export function botSettings(templates, role, { home, others = [], lock }) {
@@ -24,8 +24,8 @@ if (isMain(import.meta.url)) {
     const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, strict: true, options: { check: { type: 'boolean' }, other: { type: 'string', multiple: true }, lock: { type: 'string' } } });
     const [role, home, ...rest] = positionals;
     const others = values.other ?? [];
-    const project = role === 'project';
-    if (!ROLES.includes(role) || !home || rest.length || project !== (values.lock === undefined && !others.length) || (!project && (!values.lock || !others.length))) throw new Error(usage);
+    const alone = role === 'project' || role === 'planner';
+    if (!ROLES.includes(role) || !home || rest.length || alone !== (values.lock === undefined && !others.length) || (!alone && (!values.lock || !others.length))) throw new Error(usage);
     // A pattern character or a bracket in a path would widen or break every rule with it.
     for (const path of [home, ...others, ...(values.lock ? [values.lock] : [])]) if (!PLAIN.test(path)) throw new Error(`${escaped(path)} is not an absolute path without a pattern character, a bracket or a trailing /`);
     if (others.includes(home)) throw new Error('--other names the bot\'s own home');

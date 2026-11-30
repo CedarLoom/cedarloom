@@ -118,6 +118,17 @@ Also refused: every `git push`.
 
 It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
 
+#### `planner-bot`
+
+Also refused:
+
+- every `git push`,
+- the `gh` commands the reviewer bot is refused, except `gh issue create`, `edit` and `comment`,
+- `gh issue create` or `edit` with a word naming `cl:ready-for-agent`, `cl:in-progress` or `cl:plan`, in any case,
+- `gh issue comment` with any option but `-R`, `--repo`, `-b` and `--body`, or with a body holding `Approved card` or `$` or a backtick.
+
+Its `approval.mjs apply`, in any spelling the hook reads, gets `ask`: the owner's OK is that permission prompt, and a run nobody answers cannot approve a card.
+
 #### `reviewer-bot` and `maintain-bot`
 
 Also refused:
