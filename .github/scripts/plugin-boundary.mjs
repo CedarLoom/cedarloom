@@ -9,9 +9,17 @@ import { isMain } from './main.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-// Specifiers of import and export statements (at the start of a line or after `;`, so a string that says "from 'x'" is none), dynamic import and require.
-const STATIC = /(?:^|;)[ \t]*(?:import|export)\b[^'";]*\bfrom[ \t]*(['"])([^'"\n]+)\1/gmd;
-const DYNAMIC = /\b(?:import[ \t]*(?:\([ \t]*)?|require\([ \t]*)(['"])([^'"\n]+)\1/gd;
+// Specifiers of import and export statements (at the start of a line or after `;`, so a string that says "from 'x'" is none), dynamic import and require, each of which may span lines.
+const STATIC = /(?:^|;)[ \t]*(?:import|export)\b[^'";]*\bfrom\s*(['"])([^'"\n]+)\1/gmd;
+const DYNAMIC = /\b(?:import\s*(?:\(\s*)?|require\(\s*)(['"])([^'"\n]+)\1/gd;
+// A require function made by `createRequire`: a name it is bound to, and the call that makes it, which a load may follow in place.
+const REQUIRER = /(?<![\w$.])([\w$]+)\s*=\s*(?:[\w$]+\.)?createRequire\b/g;
+const CREATE = /\bcreateRequire\s*\(/g;
+const LOAD = /\s*\(\s*(['"])([^'"\n]+)\1/dy;
+// A path join or resolve call, whose string arguments may climb segment by segment (`'..', '..', 'two'`).
+const JOIN = /(?<![\w$])(?:[\w$]+\.)?(?:join|resolve)\s*\(/g;
+// A string argument in the blanked code, comments around it blanked to spaces.
+const QUOTED = /^(\s*)(['"])_*\2\s*$/;
 // Comments and strings, which hold text but no statement; a template literal counts as a string.
 const LITERALS = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g;
 // What Claude Code supplies to a plugin's mods besides Node's built-ins.
@@ -45,6 +53,22 @@ function matchers(value) {
   return Object.entries(value).flatMap(([key, entry]) => (key === 'matcher' && typeof entry === 'string' ? [entry] : matchers(entry)));
 }
 
+// The source ranges of the arguments of the call whose `(` is at `open` in the blanked code.
+function argumentRanges(code, open) {
+  const ranges = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open; i < code.length; i++) {
+    if ('([{'.includes(code[i])) depth++;
+    else if (')]}'.includes(code[i]) && --depth === 0) return [...ranges, [start, i]];
+    else if (code[i] === ',' && depth === 1) {
+      ranges.push([start, i]);
+      start = i + 1;
+    }
+  }
+  return ranges;
+}
+
 // The text with comments and the inside of strings blanked to spaces and underscores of the same length, so a match position indexes the original.
 function blanked(text) {
   return text.replace(LITERALS, (token) => (/^['"`]/.test(token) ? token[0] + token.slice(1, -1).replace(/[^\n]/g, '_') + token.at(-1) : token.replace(/[^\n]/g, ' ')));
@@ -61,9 +85,27 @@ export function offences(path, text, plugin, name) {
   if (ABOVE_ROOT.test(text) || [...text.matchAll(PARENT)].some(([spec]) => outside(spec))) found.add('import-outside');
   if (CODE.test(path)) {
     const code = blanked(text);
-    for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC)]) {
+    const requirers = [...code.matchAll(REQUIRER)].map(([, name]) => name.replaceAll('$', '\\$'));
+    const loads = requirers.length ? [...code.matchAll(new RegExp(`(?<![\\w$.])(?:${requirers.join('|')})\\s*\\(\\s*(['"])([^'"\\n]+)\\1`, 'gd'))] : [];
+    const created = [...code.matchAll(CREATE)].flatMap((call) => {
+      const close = argumentRanges(code, call.index + call[0].length - 1).at(-1)?.[1];
+      LOAD.lastIndex = close + 1;
+      const load = code[close] === ')' && LOAD.exec(code);
+      return load ? [load] : [];
+    });
+    for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC), ...created, ...loads]) {
       const spec = text.slice(...indices[2]);
       if (spec.startsWith('.') ? outside(spec) : !PROVIDED.test(spec)) found.add('import-outside');
+    }
+    // The string arguments of a join or resolve call, taken from the file's folder.
+    for (const call of code.matchAll(JOIN)) {
+      const segments = argumentRanges(code, call.index + call[0].length - 1).flatMap(([start, end]) => {
+        const quoted = QUOTED.exec(code.slice(start, end));
+        if (!quoted) return [];
+        const from = start + quoted[1].length + 1;
+        return [text.slice(from, from + code.slice(from).indexOf(quoted[2]))];
+      });
+      if (segments.some((segment) => segment.split('/').includes('..')) && outside(posix.join(...segments))) found.add('import-outside');
     }
   }
   // A matcher keeps firing only for the commands of its own plugin, whose name is the command prefix.
