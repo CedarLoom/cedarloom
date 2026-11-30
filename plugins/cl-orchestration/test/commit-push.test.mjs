@@ -72,6 +72,11 @@ const refused = (result, line) => {
   assert.equal(result.stdout, '');
 };
 
+// No ssh command beside the plain ssh of PATH: an undefined value leaves the variable out of the child's environment.
+const PLAIN_SSH = { GIT_SSH_COMMAND: undefined, GIT_SSH: undefined };
+// An ssh first on the script's PATH whose -G names github.com as the HostName of the alias github.com-work, with or without the user git, and of any other target its bare host.
+const sshStub = (s) => writeFileSync(join(s.gh.bin, 'ssh'), '#!/bin/sh\nfor target; do :; done\ncase "$target" in github.com-work|git@github.com-work) echo "hostname github.com" ;; *) echo "hostname ${target#*@}" ;; esac\n', { mode: 0o755 });
+
 test('commit-push: commits the checked change, pushes that commit and opens the draft pull request', () => {
   const s = setup();
   const result = s.run('commit', ...s.flags, '--file', 'src/a.txt', '--title', 'Add a', '--body', join(s.dir, 'body.md'));
@@ -122,7 +127,7 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
   s.git('config', '--add', 'remote.origin.url', evil);
   refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), local);
   s.git('config', '--unset-all', 'remote.origin.url');
-  // An unencrypted transport would send a credential header in the clear, and a remote helper's address is no URL originRepo reads.
+  // An unencrypted transport would send a credential header in the clear, and a remote helper's address is no URL repoOf reads.
   for (const url of ['http://github.com/owner/project.git', 'git://github.com/owner/project.git', 'https::https://attacker.example/owner/project.git']) {
     s.git('config', 'remote.origin.url', url);
     refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL is refused: only https, ssh:\/\/ and host:path URLs are pushed to$/);
@@ -137,18 +142,11 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
   refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: git config defines a remote named as origin's URL, which git would use in place of that URL$/);
   s.git('config', '--remove-section', `remote.${ORIGIN_URL}`);
   // A host:path host without a dot goes where ssh resolves it, here this machine or a DNS search domain: only an ssh config Host whose HostName is gh's host passes.
-  const sshConfig = join(s.dir, 'ssh_config');
-  writeFileSync(sshConfig, 'Host github.com-work\n\tHostName github.com\n');
+  sshStub(s);
   for (const [url, host] of [['buildbox:owner/project.git', 'buildbox'], ['git@localhost:owner/project.git', 'localhost'], ['github.com-x:owner/project.git', 'github.com-x']]) {
     s.git('config', 'remote.origin.url', url);
-    refused(s.runWith({ GIT_SSH_COMMAND: `ssh -F '${sshConfig}'` }, 'commit', ...s.flags, '--file', 'src/a.txt'), new RegExp(`^config: origin's ssh host ${host} does not resolve to github\\.com in the user's ssh config$`));
+    refused(s.runWith(PLAIN_SSH, 'commit', ...s.flags, '--file', 'src/a.txt'), new RegExp(`^config: origin's ssh host ${host} does not resolve to github\\.com in the user's ssh config$`));
   }
-  // git runs ssh in the worktree, so a relative ssh config path is read there, not in the coordinator's folder.
-  writeFileSync(join(s.dir, 'relative_config'), 'Host buildbox\n\tHostName github.com\n');
-  writeFileSync(join(s.worktree, 'relative_config'), 'Host buildbox\n\tHostName buildbox\n');
-  s.git('config', 'remote.origin.url', 'buildbox:owner/project.git');
-  const fromDir = spawnSync(process.execPath, [SCRIPT, 'commit', ...s.flags, '--file', 'src/a.txt'], { cwd: s.dir, encoding: 'utf8', env: { ...process.env, GIT_SSH_COMMAND: 'ssh -F relative_config', PATH: `${s.gh.bin}:${process.env.PATH}` } });
-  refused(fromDir, /^config: origin's ssh host buildbox does not resolve to github\.com in the user's ssh config$/);
   s.git('config', 'remote.origin.url', 'git@github.com:other/project.git');
   s.inW('commit', '-qm', 'add a');
   const head = s.inW('rev-parse', 'HEAD');
@@ -156,6 +154,31 @@ test('commit-push: an origin URL that does not name --repo on gh\'s host is refu
   assert.equal(existsSync(ran), false);
   assert.deepEqual(s.pushed(), ['refs/heads/main']);
   assert.deepEqual(evilRefs(), ['refs/heads/main']);
+});
+
+test('commit-push: an ssh alias origin is refused while another ssh command than the plain ssh is set, and that command does not run', () => {
+  const s = setup();
+  const ran = join(s.dir, 'ssh-ran');
+  sshStub(s);
+  s.git('config', 'remote.origin.url', 'github.com-work:owner/project.git');
+  const alias = /^config: origin's ssh host github\.com-work is an alias, which only the plain ssh resolves: GIT_SSH_COMMAND, GIT_SSH or core\.sshCommand sets another ssh command$/;
+  refused(s.runWith({ ...PLAIN_SSH, GIT_SSH_COMMAND: `touch '${ran}'; ssh` }, 'commit', ...s.flags, '--file', 'src/a.txt'), alias);
+  refused(s.runWith({ ...PLAIN_SSH, GIT_SSH: join(s.dir, 'other-ssh') }, 'commit', ...s.flags, '--file', 'src/a.txt'), alias);
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `${s.globalConfig}[core]\n\tsshCommand = ssh -i key\n`);
+  refused(s.runWith(PLAIN_SSH, 'commit', ...s.flags, '--file', 'src/a.txt'), alias);
+  assert.equal(existsSync(ran), false);
+  assert.deepEqual(s.pushed(), ['refs/heads/main']);
+});
+
+test('commit-push: an origin URL with another ssh user than git is refused before the push', () => {
+  const s = setup();
+  for (const url of ['evil@github.com:owner/project.git', 'ssh://evil@github.com/owner/project.git']) {
+    // The user's config serves the URL from the bare origin, so only the check stands between it and the push.
+    writeFileSync(process.env.GIT_CONFIG_GLOBAL, `${s.globalConfig}[url "${s.origin}"]\n\tinsteadOf = ${url}\n`);
+    s.git('config', 'remote.origin.url', url);
+    refused(s.run('commit', ...s.flags, '--file', 'src/a.txt'), /^config: origin's URL names another ssh user than git, which the ssh config can send to another host$/);
+  }
+  assert.deepEqual(s.pushed(), ['refs/heads/main']);
 });
 
 test('commit-push: an origin URL rewritten after the config check moves neither the fetches nor the push', () => {
