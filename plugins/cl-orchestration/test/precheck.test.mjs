@@ -56,25 +56,25 @@ const RUN = '20261124T101500Z-a1b2c3-1.md';
 
 test('precheck: a builder result of round 0 the pick sweep has not read is work', () => {
   const h = home();
-  h.prompt(`project-12-builder-0-${RUN}`, `bot-builder.md\n\nResult file: ${join(h.results, `project-12-builder-0-${RUN}`)}\n`);
-  h.result(`project-12-builder-0-${RUN}`, 'The plan.\n');
-  assert.deepEqual(unread(h.prompts), [`project-12-builder-0-${RUN}: the builder result is unread`]);
+  h.prompt(`owner+project+12-builder-0-${RUN}`, `bot-builder.md\n\nResult file: ${join(h.results, `owner+project+12-builder-0-${RUN}`)}\n`);
+  h.result(`owner+project+12-builder-0-${RUN}`, 'The plan.\n');
+  assert.deepEqual(unread(h.prompts), [`owner+project+12-builder-0-${RUN}: the builder result is unread`]);
   // The spec before the result line may quote such a line: the last one names the result file.
-  h.prompt(`my-project-14-builder-0-${RUN}`, `bot-builder.md\nResult file: ${join(h.results, 'example.md')}\nResult file: ${join(h.results, 'w.md')}`);
+  h.prompt(`owner+my-project+14-builder-0-${RUN}`, `bot-builder.md\nResult file: ${join(h.results, 'example.md')}\nResult file: ${join(h.results, 'w.md')}`);
   h.result('w.md', 'DONE\n');
-  assert.deepEqual(unread(h.prompts), [`my-project-14-builder-0-${RUN}: the builder result is unread`, `project-12-builder-0-${RUN}: the builder result is unread`]);
+  assert.deepEqual(unread(h.prompts), [`owner+my-project+14-builder-0-${RUN}: the builder result is unread`, `owner+project+12-builder-0-${RUN}: the builder result is unread`]);
 });
 
 test('precheck: a read result, a run without its result yet and a reviewer or later builder round result are no work', () => {
   const h = home();
   // Read: the pick sweep deleted the prompt file, and the result file stays.
-  h.result(`project-12-builder-0-${RUN}`, 'DONE\n');
-  h.prompt(`project-14-builder-0-${RUN}`, `Result file: ${join(h.results, 'pending.md')}\n`);
+  h.result(`owner+project+12-builder-0-${RUN}`, 'DONE\n');
+  h.prompt(`owner+project+14-builder-0-${RUN}`, `Result file: ${join(h.results, 'pending.md')}\n`);
   // A reviewer's result and a builder's fix round are read through the state file.
-  h.prompt(`project-15-reviewer-1-${RUN}`, `Result file: ${h.result('r.md', 'Head: c0ffee\n')}\n`);
-  h.prompt(`project-15-builder-1-${RUN}`, `Result file: ${h.result('f.md', 'DONE\n')}\n`);
+  h.prompt(`owner+project+15-reviewer-1-${RUN}`, `Result file: ${h.result('r.md', 'Head: c0ffee\n')}\n`);
+  h.prompt(`owner+project+15-builder-1-${RUN}`, `Result file: ${h.result('f.md', 'DONE\n')}\n`);
   // An empty result file is a write not done.
-  h.prompt(`project-16-builder-0-${RUN}`, `Result file: ${h.result('empty.md', '')}\n`);
+  h.prompt(`owner+project+16-builder-0-${RUN}`, `Result file: ${h.result('empty.md', '')}\n`);
   h.prompt('.DS_Store', '');
   assert.deepEqual(unread(h.prompts), []);
 });
@@ -83,29 +83,29 @@ test('precheck: a prompts folder, prompt or result file that cannot be checked c
   const h = home();
   assert.deepEqual(unread(join(h.prompts, 'none')), ['the folder does not exist']);
   h.prompt('notes.md', 'x');
-  h.prompt(`project-1-builder-0-${RUN}`, 'bot-builder.md\n');
-  h.prompt(`project-2-builder-0-${RUN}`, 'Result file: results/plan.md\n');
-  h.prompt(`project-3-worker-1-${RUN}`, `Result file: ${h.result('w.md', 'DONE\n')}\n`);
-  h.prompt(`project-4-builder-0-${RUN}`, `Result file: ${h.results}\n`);
+  h.prompt(`owner+project+1-builder-0-${RUN}`, 'bot-builder.md\n');
+  h.prompt(`owner+project+2-builder-0-${RUN}`, 'Result file: results/plan.md\n');
+  h.prompt(`owner+project+3-worker-1-${RUN}`, `Result file: ${h.result('w.md', 'DONE\n')}\n`);
+  h.prompt(`owner+project+4-builder-0-${RUN}`, `Result file: ${h.results}\n`);
   assert.deepEqual(unread(h.prompts), [
     'notes.md is no role bot prompt file',
-    `project-1-builder-0-${RUN} names no absolute result file`,
-    `project-2-builder-0-${RUN} names no absolute result file`,
-    `project-3-worker-1-${RUN} is no role bot prompt file`,
-    `project-4-builder-0-${RUN}: its result file is no file`,
+    `owner+project+1-builder-0-${RUN} names no absolute result file`,
+    `owner+project+2-builder-0-${RUN} names no absolute result file`,
+    `owner+project+3-worker-1-${RUN} is no role bot prompt file`,
+    `owner+project+4-builder-0-${RUN}: its result file is no file`,
   ]);
 });
 
 test('precheck: a file it cannot check counts only while it or its result file changed within the last hour, and an unread result at any age', () => {
   const h = home();
   const now = Date.now(), old = new Date(now - 61 * 60_000), recent = new Date(now - 59 * 60_000);
-  const plan = h.prompt(`project-5-builder-0-${RUN}`, `Result file: ${h.result('plan.md', 'The plan.\n')}\n`);
-  const noFile = h.prompt(`project-4-builder-0-${RUN}`, `Result file: ${h.results}\n`);
+  const plan = h.prompt(`owner+project+5-builder-0-${RUN}`, `Result file: ${h.result('plan.md', 'The plan.\n')}\n`);
+  const noFile = h.prompt(`owner+project+4-builder-0-${RUN}`, `Result file: ${h.results}\n`);
   for (const file of [h.prompt('notes.md', 'x'), plan, join(h.results, 'plan.md'), noFile]) utimesSync(file, old, old);
   utimesSync(h.prompt('todo.md', 'x'), recent, recent);
   utimesSync(h.results, recent, recent);
-  const listed = [`project-5-builder-0-${RUN}: the builder result is unread`, 'todo.md is no role bot prompt file'];
-  assert.deepEqual(unread(h.prompts, now), [`project-4-builder-0-${RUN}: its result file is no file`, ...listed]);
+  const listed = [`owner+project+5-builder-0-${RUN}: the builder result is unread`, 'todo.md is no role bot prompt file'];
+  assert.deepEqual(unread(h.prompts, now), [`owner+project+4-builder-0-${RUN}: its result file is no file`, ...listed]);
   utimesSync(h.results, old, old);
   assert.deepEqual(unread(h.prompts, now), listed);
 });
@@ -113,18 +113,18 @@ test('precheck: a file it cannot check counts only while it or its result file c
 test('precheck: an unread result exits 0 with no issue to pick and is named on stderr', () => {
   assert.deepEqual(report(['/a'], () => ({ tracker: 'owner/project', numbers: [] }), ['/home/prompts: p.md: the builder result is unread']), { out: [], err: ['/home/prompts: p.md: the builder result is unread'], code: 0 });
   const h = home();
-  h.prompt(`project-12-builder-0-${RUN}`, `Result file: ${h.result('plan.md', 'The plan.\n')}\n`);
+  h.prompt(`owner+project+12-builder-0-${RUN}`, `Result file: ${h.result('plan.md', 'The plan.\n')}\n`);
   // A project without a policy picks nothing: the exit is the result's.
   const script = fileURLToPath(new URL('../skills/coordinate/precheck.mjs', import.meta.url));
   const run = spawnSync(process.execPath, [script, '--prompts', h.prompts, join(h.prompts, 'missing')], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, '');
-  assert.ok(run.stderr.split('\n').includes(`${h.prompts}: project-12-builder-0-${RUN}: the builder result is unread`), run.stderr);
+  assert.ok(run.stderr.split('\n').includes(`${h.prompts}: owner+project+12-builder-0-${RUN}: the builder result is unread`), run.stderr);
 });
 
 test('precheck: two repositories share one role bot: each project bot reads only its own results, and the host limit counts the unfinished runs of both', () => {
   const alpha = home(), beta = home(), shared = home();
-  const name = (repo, n, role) => `${repo}-${n}-${role}-0-${RUN}`;
+  const name = (repo, n, role) => `owner+${repo}+${n}-${role}-0-${RUN}`;
   // Same issue number and run id in both repositories: the repository prefix keeps the shared bot's result files apart.
   alpha.prompt(name('alpha', 12, 'builder'), `Result file: ${join(shared.results, name('alpha', 12, 'builder'))}\n`);
   beta.prompt(name('beta', 12, 'builder'), `Result file: ${join(shared.results, name('beta', 12, 'builder'))}\n`);
@@ -151,9 +151,9 @@ test('precheck: starts of two repositories at the same time for one free slot: e
   for (let round = 0; round < 3; round++) {
     const alpha = home(), beta = home(), shared = home();
     const lock = join(shared.prompts, '..', 'host-limit.lock');
-    alpha.prompt(`alpha-12-builder-0-${RUN}`, `Result file: ${join(shared.results, 'alpha-12.md')}\n`);
+    alpha.prompt(`owner+alpha+12-builder-0-${RUN}`, `Result file: ${join(shared.results, 'alpha-12.md')}\n`);
     const start = (repo, n) => new Promise((done) => spawn(process.execPath, [script, '--host-limit', '2', '--working', '0', '--counted-at', '2026-11-24T10:15:00Z',
-      '--reserve', join(repo === 'alpha' ? alpha.prompts : beta.prompts, `${repo}-${n}-builder-0-${RUN}`), '--result', join(shared.results, `${repo}-${n}.md`), '--lock', lock,
+      '--reserve', join(repo === 'alpha' ? alpha.prompts : beta.prompts, `owner+${repo}+${n}-builder-0-${RUN}`), '--result', join(shared.results, `${repo}-${n}.md`), '--lock', lock,
       alpha.prompts, beta.prompts]).on('exit', done));
     const codes = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => start(n % 2 ? 'alpha' : 'beta', n)));
     assert.deepEqual(codes.sort(), [0, 1, 1, 1, 1, 1], `round ${round}`);
@@ -207,24 +207,24 @@ test('precheck: a start that waited for the host limit lock holds it for the sta
 test('precheck: the host limit lock needs no bot home: its folder is made on first use and left empty', () => {
   const alpha = home(), folder = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit');
   const script = fileURLToPath(new URL('../skills/coordinate/precheck.mjs', import.meta.url));
-  const run = spawnSync(process.execPath, [script, '--host-limit', '1', '--working', '0', '--counted-at', '2026-11-24T10:15:00Z', '--reserve', join(alpha.prompts, `alpha-3-builder-0-${RUN}`),
+  const run = spawnSync(process.execPath, [script, '--host-limit', '1', '--working', '0', '--counted-at', '2026-11-24T10:15:00Z', '--reserve', join(alpha.prompts, `owner+alpha+3-builder-0-${RUN}`),
     '--result', join(alpha.results, 'alpha-3.md'), '--lock', join(folder, 'host-limit.lock'), alpha.prompts], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(readdirSync(alpha.prompts), [`alpha-3-builder-0-${RUN}`]);
+  assert.deepEqual(readdirSync(alpha.prompts), [`owner+alpha+3-builder-0-${RUN}`]);
   assert.deepEqual(readdirSync(folder), []);
 });
 
 test('precheck: a fresh worker handed to the Orca count after another start began its count refuses that start, so two starts never pass a limit of 1', () => {
   const alpha = home(), beta = home(), lock = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit.lock');
   const at = (time) => () => Date.parse(time), folders = [alpha.prompts, beta.prompts];
-  const start = (repo, countedAt, time) => reserveStart({ limit: 1, working: 0, folders, countedAt: Date.parse(countedAt), reserve: join(repo.prompts, `r-1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, at(time));
+  const start = (repo, countedAt, time) => reserveStart({ limit: 1, working: 0, folders, countedAt: Date.parse(countedAt), reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, at(time));
   assert.deepEqual(start(alpha, '2026-11-24T10:00:00Z', '2026-11-24T10:00:01Z'), { runs: [], fits: true });
   // Beta's Orca count begins at 10:00:05 and sees no worker; alpha's worker then shows in the Orca count and its prompt file goes at 10:00:10.
-  handOver({ prompt: join(alpha.prompts, `r-1-builder-0-${RUN}`), lock }, at('2026-11-24T10:00:10Z'));
+  handOver({ prompt: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), lock }, at('2026-11-24T10:00:10Z'));
   assert.deepEqual(start(beta, '2026-11-24T10:00:05Z', '2026-11-24T10:00:12Z'), { runs: [], fits: false, recount: true });
   assert.deepEqual(readdirSync(beta.prompts), []);
   // A hand-over that stalled since 10:00:07 lands last: the 10:00:10 one still counts.
-  handOver({ prompt: join(alpha.prompts, `r-2-builder-0-${RUN}`), lock }, at('2026-11-24T10:00:07Z'));
+  handOver({ prompt: join(alpha.prompts, `o+r+2-builder-0-${RUN}`), lock }, at('2026-11-24T10:00:07Z'));
   assert.equal(start(beta, '2026-11-24T10:00:08Z', '2026-11-24T10:00:13Z').recount, true);
   // A count that began after the hand-over holds alpha's worker, so its working count is taken as it is.
   assert.equal(start(beta, '2026-11-24T10:00:15Z', '2026-11-24T10:00:16Z').fits, true);
@@ -234,7 +234,7 @@ test('precheck: a start that died before it took the host limit lock leaves its 
   const lock = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit.lock'), alpha = home();
   const dead = lockToken(lock), waiting = lockToken(lock);
   utimesSync(join(`${lock}-new-${dead}`, dead), STALE, STALE);
-  reserveStart({ limit: 1, working: 0, folders: [alpha.prompts], countedAt: Date.now(), reserve: join(alpha.prompts, `r-1-builder-0-${RUN}`), result: join(alpha.results, 'r-1.md'), lock });
+  reserveStart({ limit: 1, working: 0, folders: [alpha.prompts], countedAt: Date.now(), reserve: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), result: join(alpha.results, 'r-1.md'), lock });
   assert.deepEqual(readdirSync(join(lock, '..')), [`host-limit.lock-new-${waiting}`]);
 });
 
@@ -260,16 +260,26 @@ test('precheck: the command line prints no issue that several projects list, nam
   // An Escape sequence in a folder name and a right-to-left override in a program's message would rewrite the terminal line.
   const odd = `/c${String.fromCodePoint(0x1b)}[2K`;
   const pick = (dir) => { if (!lists[dir]) throw new Error(`no ${String.fromCodePoint(0x202e)}policy\nsecond line`); return lists[dir]; };
-  assert.deepEqual(report(['/a', '/b', odd], pick), { out: ['/a: #12'], err: ['/c?[2K: no ?policy', 'several projects: owner/tracker#14 (/a, /b)'], code: 0 });
+  assert.deepEqual(report(['/a', '/b', odd], pick), { out: ['/a: owner/tracker#12'], err: ['/c?[2K: no ?policy', 'several projects: owner/tracker#14 (/a, /b)'], code: 0 });
   assert.deepEqual(report(['/b', '/a'], (dir) => ({ tracker: 'owner/tracker', numbers: lists[dir].numbers.filter((n) => n === 14) })), { out: [], err: ['several projects: owner/tracker#14 (/b, /a)'], code: 1 });
-  assert.deepEqual(report(['/a'], () => ({ tracker: 'owner/project', numbers: [31, 7] })), { out: ['/a: #7 #31'], err: [], code: 0 });
+  assert.deepEqual(report(['/a'], () => ({ tracker: 'owner/project', numbers: [31, 7], created: { 7: '2026-10-01T00:00:00Z', 31: '2026-11-01T00:00:00Z' } })), { out: ['/a: owner/project#7', '/a: owner/project#31'], err: [], code: 0 });
   // A field the reader dropped is named, so a policy that changed meaning does not go quiet.
   assert.deepEqual(report(['/a'], () => ({ tracker: 'owner/project', numbers: [], warnings: [{ rule: 'refused', path: 'issues.repository', message: 'is refused' }] })), { out: [], err: ['/a: refused at issues.repository: is refused'], code: 1 });
 });
 
 test('precheck: prints the issues by Priority, Urgent to Low and then none, oldest first within a level, each with its level', () => {
   const priority = { 3: 'Low', 8: 'Urgent', 9: 'high', 12: 'Medium', 14: 'High', 15: 'Someday' };
-  assert.deepEqual(report(['/a'], () => ({ tracker: 'owner/project', numbers: [15, 14, 12, 9, 8, 5, 3], priority })).out, ['/a: #8 (urgent) #9 (high) #14 (high) #12 (medium) #3 (low) #5 #15']);
+  const created = Object.fromEntries([15, 14, 12, 9, 8, 5, 3].map((n) => [n, `2026-11-${String(n).padStart(2, '0')}T00:00:00Z`]));
+  assert.deepEqual(report(['/a'], () => ({ tracker: 'owner/project', numbers: [15, 14, 12, 9, 8, 5, 3], priority, created })).out,
+    ['/a: owner/project#8 (urgent)', '/a: owner/project#9 (high)', '/a: owner/project#14 (high)', '/a: owner/project#12 (medium)', '/a: owner/project#3 (low)', '/a: owner/project#5', '/a: owner/project#15']);
+});
+
+test('precheck: the issues of several repositories form one queue, by Priority and then creation time, and equal numbers stay apart', () => {
+  const lists = {
+    '/home/app': { tracker: 'acme/app', numbers: [5, 7], priority: { 7: 'High' }, created: { 5: '2026-11-03T00:00:00Z', 7: '2026-11-04T00:00:00Z' } },
+    '/home/lib': { tracker: 'acme/lib', numbers: [5, 2], priority: {}, created: { 5: '2026-11-01T00:00:00Z', 2: '2026-11-05T00:00:00Z' } },
+  };
+  assert.deepEqual(report(['/home/app', '/home/lib'], (dir) => lists[dir]), { out: ['/home/app: acme/app#7 (high)', '/home/lib: acme/lib#5', '/home/app: acme/app#5', '/home/lib: acme/lib#2'], err: [], code: 0 });
 });
 
 test('precheck: reads the Priority field through GraphQL, and an issue without it or an API without issue fields has none', () => {

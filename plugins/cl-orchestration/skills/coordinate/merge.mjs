@@ -1,6 +1,6 @@
 // Usage: node merge.mjs <state file> --run <run id> [--method squash|merge|rebase]. The only place a project bot runs gh pr merge. The bot first takes the judgment steps of Merge (merge.md, steps 1 to 5.2) and records the head and verdict it accepted in the state file's handled; this script then merges that pull request or says why not, in one JSON line { outcome, reason }:
 // merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, or a check of merge.requiredChecks still runs on the head: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed: the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head; exit 1 when an error stopped it, exit 2 for a bad argument).
-// <state file> is <bot home>/state/pr-<n>.json (state.mjs). The squash or merge commit's subject and body come from pr-<n>-subject.txt and pr-<n>-body.md beside it (step 5.1). <bot home>/pre-merge.json, if present, names a command that gets the pull request's text on stdin and must exit 0: { "command": [<program>, <args>...] }.
+// <state file> is <bot home>/state/pr-<key>.json (state.mjs), and its repository one that <bot home>/repositories.json lists. The squash or merge commit's subject and body come from pr-<key>-subject.txt and pr-<key>-body.md beside it (step 5.1). <bot home>/pre-merge.json, if present, names a command that gets the pull request's text on stdin and must exit 0: { "command": [<program>, <args>...] }.
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { REPO } from './approval.mjs';
 import { escaped, isMain, json, sh } from './policy.mjs';
-import { appendLog, change, inspectLock, isPrFile, logged, readState, RED_MAIN, removeLock, takeLock, TIP, writeState } from './state.mjs';
+import { appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, readState, redMainFile, removeLock, takeLock, tipFile, writeState } from './state.mjs';
 import { unresolvedThreads } from './thread.mjs';
 
 const MINUTE = 60_000;
@@ -82,7 +82,7 @@ function required(names, rollup) {
 // A check that has not finished, or no check yet: the runs of a pushed update appear some time after the push.
 const pending = (rollup) => !rollup?.length || rollup.some((c) => (c.status !== undefined && c.status !== 'COMPLETED') || ['PENDING', 'EXPECTED'].includes(c.state));
 
-// A merge command the merge log does not confirm, or one held for the owner: it pauses every merge in the state folder.
+// A merge command the merge log does not confirm, or one held for the owner: it pauses every merge in the state folder, in each of the project's repositories.
 export const unconfirmed = (state, s) => Boolean(s.mergeCommandAt && (s.held || !logged(state, s.repo, s.pr)));
 
 // The watch of the default branch, read from GitHub. null when it passed, else the answer.
@@ -91,16 +91,16 @@ function watch({ gh, repo, n, branch, state, now }) {
     const other = readState(join(state, file));
     // A state that cannot be read could hide a merge command nobody confirmed.
     if (!other) return { answer: wait(`${file} is unreadable`) };
-    if (unconfirmed(state, other)) return { answer: wait(`the merge of #${other.pr} is not confirmed`) };
+    if (unconfirmed(state, other)) return { answer: wait(`the merge of ${other.repo}#${other.pr} is not confirmed`) };
   }
   const tip = JSON.parse(gh('api', `repos/${repo}/branches/${branch}`)).commit.sha;
   if (!COMMIT.test(tip)) throw new Error('GitHub gave no commit for the default branch');
-  let seen = readState(join(state, TIP));
+  let seen = readState(join(state, tipFile(repo)));
   // The last passed tip goes into an API path.
-  if ((seen?.passed ?? null) !== null && !COMMIT.test(seen.passed)) throw new Error(`${TIP} holds no commit as the last passed tip`);
+  if ((seen?.passed ?? null) !== null && !COMMIT.test(seen.passed)) throw new Error(`${tipFile(repo)} holds no commit as the last passed tip`);
   if (seen?.sha !== tip || Number.isNaN(Date.parse(seen.firstSeen))) {
     seen = { sha: tip, firstSeen: now.toISOString(), passed: seen?.passed ?? null };
-    writeState(join(state, TIP), seen);
+    writeState(join(state, tipFile(repo)), seen);
   }
   const list = (...filter) => JSON.parse(gh('run', 'list', '-R', repo, '--branch', branch, ...filter, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt'))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -113,7 +113,7 @@ function watch({ gh, repo, n, branch, state, now }) {
     ...latestRuns(runs, [tip, ...since.filter((sha) => sha !== tip)]).filter((r) => r.headSha !== tip && isRed(r)),
   ];
   if (red.length) {
-    const report = readState(join(state, RED_MAIN));
+    const report = readState(join(state, redMainFile(repo)));
     if (report?.sha !== tip || report?.pr !== n) return { answer: redMain(`the default branch is red at ${tip}${report?.sha === tip ? `; its report names #${report.pr ?? 'none'}` : ''}`) };
   }
   const age = ageOf(now, seen.firstSeen);
@@ -127,7 +127,7 @@ function watch({ gh, repo, n, branch, state, now }) {
   const missing = new Set(runs.filter((r) => r.headSha === before).map((r) => r.workflowDatabaseId).filter((id) => !onTip.some((r) => r.workflowDatabaseId === id)));
   if (missing.size && age < WAIT_MAX) return { answer: wait(`${missing.size} expected workflow(s) have no run on the tip ${tip} yet`) };
   // A red tip the answered report names passes for that pull request only, so it is not marked as passed.
-  if (!red.length && seen.passed !== tip) writeState(join(state, TIP), { ...seen, passed: tip });
+  if (!red.length && seen.passed !== tip) writeState(join(state, tipFile(repo)), { ...seen, passed: tip });
   return { tip, passed: red.length ? seen.passed : tip };
 }
 
@@ -135,9 +135,9 @@ function watch({ gh, repo, n, branch, state, now }) {
 function order({ gh, repo, n, state, now }) {
   for (const file of readdirSync(state).filter(isPrFile)) {
     const other = readState(join(state, file));
-    if (!other || other.pr === n || other.repo !== repo || other.mergedAt || !(ageOf(now, other.updatedAt) < WAIT_MAX)) continue;
+    if (!other || other.repo?.toLowerCase() !== repo.toLowerCase() || other.pr === n || other.mergedAt || !(ageOf(now, other.updatedAt) < WAIT_MAX)) continue;
     const pr = JSON.parse(gh('pr', 'view', String(other.pr), '-R', repo, '--json', 'state,statusCheckRollup'));
-    if (pr.state === 'OPEN' && pending(pr.statusCheckRollup)) return wait(`#${other.pr} waits for its checks after an update`);
+    if (pr.state === 'OPEN' && pending(pr.statusCheckRollup)) return wait(`${repo}#${other.pr} waits for its checks after an update`);
   }
   return null;
 }
@@ -168,6 +168,11 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   const s = readState(stateFile);
   const n = s?.pr, repo = s?.repo;
   if (!s || !REPO.test(repo ?? '')) return stop(`${basename(stateFile)} is no readable pull request state`);
+  // The state is the bot's to write; the list is not, so no state merges in a repository outside the project.
+  let listed;
+  try { listed = JSON.parse(readFileSync(join(home, 'repositories.json'), 'utf8')); } catch (e) { return stop(`repositories.json is unreadable: ${firstLine(e.code ?? e.message)}`); }
+  if (!Array.isArray(listed) || !listed.every((r) => typeof r === 'string' && REPO.test(r))) return stop('repositories.json holds no list of owner/repo');
+  if (!listed.some((r) => r.toLowerCase() === repo.toLowerCase())) return stop(`${repo} is no repository of the project`);
   if (s.held) return stop(`held: ${s.held}`);
   const accepted = s.handled?.head;
   if (!COMMIT.test(accepted ?? '') || !ACTIONS.includes(s.handled?.action) || !COMMIT.test(s.reviewedHead ?? '')) return stop('the state holds no accepted head with a merge or trial verdict');
@@ -212,9 +217,9 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
 
   let subject = '', bodyFile = null, body = '';
   if (method !== 'rebase') {
-    bodyFile = join(state, `pr-${n}-body.md`);
+    bodyFile = join(state, `pr-${keyOf(repo, n)}-body.md`);
     try {
-      subject = readFileSync(join(state, `pr-${n}-subject.txt`), 'utf8').replace(/\r?\n$/, '');
+      subject = readFileSync(join(state, `pr-${keyOf(repo, n)}-subject.txt`), 'utf8').replace(/\r?\n$/, '');
       body = readFileSync(bodyFile, 'utf8');
     } catch (e) {
       return stop(`no subject or body file: ${e.code}`);
@@ -272,7 +277,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   const unreviewed = merged.headRefOid !== accepted;
   appendLog(state, `- ${merged.mergedAt} ${repo} #${n} reviewed ${s.reviewedHead} merged ${merged.headRefOid} commit ${merged.mergeCommit?.oid} review ${s.reviewUrl ?? 'none'} run ${runId}${unreviewed ? ' unreviewed head' : ''}`);
   amend((current) => ({ ...current, mergedAt: merged.mergedAt, ...(unreviewed ? { held: 'unreviewed head' } : {}) }));
-  if (COMMIT.test(merged.mergeCommit?.oid ?? '')) writeState(join(state, TIP), { sha: merged.mergeCommit.oid, firstSeen: merged.mergedAt, passed: watched.passed });
+  if (COMMIT.test(merged.mergeCommit?.oid ?? '')) writeState(join(state, tipFile(repo)), { sha: merged.mergeCommit.oid, firstSeen: merged.mergedAt, passed: watched.passed });
   return unreviewed ? stop(`a head nobody reviewed merged: ${merged.headRefOid}`) : { outcome: 'merged', reason: `merged ${accepted} as ${merged.mergeCommit?.oid}` };
 }
 
@@ -280,7 +285,8 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
 export function merge(stateFile, { method = 'squash', runId }, { run = sh, now = () => new Date(), sleep = pause } = {}) {
   const file = resolve(stateFile), state = dirname(file);
   const s = readState(file);
-  if (!isPrFile(basename(file)) || s?.pr !== Number(basename(file).slice(3, -5))) return stop(`${basename(file)} is no readable pull request state`);
+  // The file's name carries the repository and number its state names, so a state copied under another name merges nothing.
+  if (!Number.isInteger(s?.pr) || !REPO.test(s?.repo ?? '') || basename(file) !== prFile(s.repo, s.pr)) return stop(`${basename(file)} is no readable pull request state`);
   const holding = { pr: s.pr, head: s.handled?.head ?? null };
   let holder = takeLock(state, holding, now());
   if (!holder) {

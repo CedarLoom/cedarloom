@@ -1,9 +1,10 @@
 // Usage: USAGE below. The command line the bot procedures run, so a run types no code: count (startRun, startWorker), read, write (update, append), decide, rebuild and unlock; each prints one JSON line.
-// A project bot's state folder, <bot home>/state/: per pull request pr-<n>.json, then tip.json, red-main.json, merge-log.md and the merge lock, which only merge.mjs takes; <file>.lock is a state file's write lock and <file>.lock-new-<token> a writer's folder before it takes it (change).
-// pr-<n>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next).
+// A project bot's state folder, <bot home>/state/, one for all the project's repositories: per pull request pr-<key>.json, per repository tip-<key>.json and red-main-<key>.json, then merge-log.md and the merge lock, which only merge.mjs takes; <file>.lock is a state file's write lock and <file>.lock-new-<token> a writer's folder before it takes it (change).
+// <ref> is <owner>/<repo>#<n>, so equal numbers in two repositories never meet; <key> is its file name form, <owner>+<repo>+<n> in lower case, without +<n> for a repository's own files (+ is in no owner or repository name, and GitHub matches names without case).
+// pr-<key>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next).
 // Each entry of dispatches and runs: { startedAt, head, role, resultFile, result }, head the head it started for, role builder or reviewer for a role bot run in runs, worker, reviewer or fixer for an Orca worker in dispatches, resultFile naming its result file (a fresh worker's in its worktree), result set once the bot read the result.
-// tip.json: { sha, firstSeen, passed }, the default branch's tip, when the bot first saw it, and the last tip whose watch passed. red-main.json: { sha, report, pr }, the red tip, its report and the pull request the answered report named.
-// answered.json: ["<file> <at>" or "#<n> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of issue n (approval.mjs answer). pending.json: ["#<n>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. claim-<n>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain.json: decide() below.
+// tip-<key>.json: { sha, firstSeen, passed }, the repository's default branch's tip, when the bot first saw it, and the last tip whose watch passed. red-main-<key>.json: { sha, report, pr }, the red tip, its report and the pull request the answered report named.
+// answered.json: ["<file> <at>" or "<ref> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of the issue <ref> (approval.mjs answer). pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. claim-<key>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain.json: decide() below.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,15 +12,27 @@ import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json } from './policy.mjs';
 
-export const TIP = 'tip.json';
-export const RED_MAIN = 'red-main.json';
 export const LOG = 'merge-log.md';
 const LOCK = 'lock';
 const HOLDER = 'holder.json';
 // A merge holds the lock for seconds to a few minutes; one older than this was left behind.
 export const LOCK_LIMIT = 15 * 60_000;
 
-export const isPrFile = (name) => /^pr-[1-9]\d*\.json$/.test(name);
+const REF = /^([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?#)[A-Za-z0-9._-]+)#([1-9]\d*)$/;
+// { repo, n } of a <ref>; anything else throws.
+export function parseRef(ref) {
+  const found = REF.exec(ref);
+  if (!found) throw new Error(`${escaped(String(ref))} is no <owner>/<repo>#<n>`);
+  return { repo: found[1], n: Number(found[2]) };
+}
+// The <ref> that counts and lists hold, in lower case.
+export const refOf = (repo, n) => `${repo.toLowerCase()}#${n}`;
+export const keyOf = (repo, n) => `${repo.toLowerCase().replace('/', '+')}${n === undefined ? '' : `+${n}`}`;
+export const prFile = (repo, n) => `pr-${keyOf(repo, n)}.json`;
+export const tipFile = (repo) => `tip-${keyOf(repo)}.json`;
+export const redMainFile = (repo) => `red-main-${keyOf(repo)}.json`;
+export const claimFolder = (repo, n, head) => `claim-${keyOf(repo, n)}-${head}`;
+export const isPrFile = (name) => /^pr-[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+[1-9]\d*\.json$/.test(name);
 
 const text = (path) => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
 // The parsed file, or null for a missing or unreadable one: the caller rebuilds it or fails closed.
@@ -32,7 +45,7 @@ function load(path) {
   try { const value = JSON.parse(raw); return value !== null && typeof value === 'object' ? value : UNREADABLE; } catch { return UNREADABLE; }
 }
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-// pr-<n>.json holds an object: other JSON in it is UNREADABLE, so the run rebuilds it.
+// pr-<key>.json holds an object: other JSON in it is UNREADABLE, so the run rebuilds it.
 const loadPr = (path) => { const value = load(path); return value === MISSING || isRecord(value) ? value : UNREADABLE; };
 
 export const unique = () => `${process.pid}-${randomBytes(6).toString('hex')}`;
@@ -40,11 +53,11 @@ export const unique = () => `${process.pid}-${randomBytes(6).toString('hex')}`;
 export const LIMITS = { runs: 320, workerStarts: 120, prRuns: 12 };
 const COUNTED = ['runs', 'workerStarts', 'catchUp'];
 const countable = (n) => Number.isInteger(n) && n >= 0;
-// The counts of now's UTC day, counts-<YYYY-MM-DD>.json: { runs, workerStarts, catchUp (catch-up runs), prs: { <n>: runs } }; a day without a file counts zero. add's counts, its runs also for add.pr, are added and written first; counts that are no non-negative integers, or a pr that is no positive one, throw and write nothing.
+// The counts of now's UTC day, counts-<YYYY-MM-DD>.json: { runs, workerStarts, catchUp (catch-up runs), prs: { <ref>: runs } }; a day without a file counts zero. add's counts, its runs also for add.pr, are added and written first; counts that are no non-negative integers, or a pr that is no <ref> in lower case, throw and write nothing.
 // An unreadable or malformed file throws, so a limit never resets unseen.
 // shortcut: two runs that count at the same moment can lose one count (read, then rename); count under the lock if runs ever overlap often.
 export function count(state, now, add = {}) {
-  if (!COUNTED.every((k) => add[k] === undefined || countable(add[k])) || !(add.pr === undefined || (Number.isInteger(add.pr) && add.pr > 0))) throw new Error('count: add holds no counts');
+  if (!COUNTED.every((k) => add[k] === undefined || countable(add[k])) || !(add.pr === undefined || (REF.test(add.pr) && add.pr === add.pr.toLowerCase()))) throw new Error('count: add holds no counts');
   const file = join(state, `counts-${now.toISOString().slice(0, 10)}.json`);
   let counts = { runs: 0, workerStarts: 0, catchUp: 0, prs: {} };
   try { counts = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`${basename(file)} is unreadable`); }
@@ -70,7 +83,7 @@ export function writeState(path, value) {
   }
 }
 
-// A project bot run's start: none at the daily limit of runs or worker starts. Else it counts { runs: 1, pr, catchUp } and starts, but a run about pull request pr that had LIMITS.prRuns runs today stops; report is true for the first such run of the day only, which the pull request's count tells, so the cap is reported once whatever pr-<n>.json holds.
+// A project bot run's start: none at the daily limit of runs or worker starts. Else it counts { runs: 1, pr, catchUp } and starts, but a run about pull request pr that had LIMITS.prRuns runs today stops; report is true for the first such run of the day only, which the pull request's count tells, so the cap is reported once whatever its state file holds. pr is a <ref>.
 export function startRun(state, now, { pr, catchUp = false } = {}) {
   const counts = count(state, now);
   if (counts.runs >= LIMITS.runs) return { go: false, limit: 'runs' };
@@ -167,11 +180,11 @@ export function append(path, entry, { sleep = pause } = {}) {
   }, sleep);
 }
 
-// pr-<pr>.json rebuilt from fields the run gathered (the pull request, its reviews and claim comment, worker-list, automations list), through change. Its version starts after now in milliseconds, so a version read before the rebuild never comes back. A file that was unreadable, or fields whose pull request merged (mergedAt) with no merge log line, also get mergeCommandAt and held "state rebuilt", which pause every merge until the owner's answer. A readable file is never replaced. Gives { held }.
-export function rebuild(state, pr, fields, now, options) {
-  if (!Number.isInteger(pr) || pr < 1) throw new Error('rebuild: no pull request number');
-  if (!isRecord(fields) || fields.pr !== pr || typeof fields.repo !== 'string' || !/^\S+\/\S+$/.test(fields.repo)) throw new Error(`rebuild: the fields name no repo and pr ${pr}`);
-  const path = join(state, `pr-${pr}.json`);
+// The state file of ref, pr-<key>.json, rebuilt from fields the run gathered (the pull request, its reviews and claim comment, worker-list, automations list), through change. Its version starts after now in milliseconds, so a version read before the rebuild never comes back. A file that was unreadable, or fields whose pull request merged (mergedAt) with no merge log line, also get mergeCommandAt and held "state rebuilt", which pause every merge until the owner's answer. A readable file is never replaced. Gives { held }.
+export function rebuild(state, ref, fields, now, options) {
+  const { repo, n: pr } = parseRef(ref);
+  if (!isRecord(fields) || fields.pr !== pr || typeof fields.repo !== 'string' || fields.repo.toLowerCase() !== repo.toLowerCase()) throw new Error(`rebuild: the fields name no repo and pr of ${ref}`);
+  const path = join(state, prFile(repo, pr));
   let held;
   change(path, (current, unreadable) => {
     if (current) throw new Error(`${basename(path)} is readable: nothing to rebuild`);
@@ -268,11 +281,10 @@ export function unlock(state, now = new Date()) {
   return { removed: removeLock(state, lock.raw), holder: lock.holder };
 }
 
-const USAGE = 'usage: node state.mjs count <state> [--pr <n>] [--catch-up] | count <state> --worker | read <file> | write <file> <fields file> | write <file> --add <entry> | decide <state> --ids <id,...> (--approved <id,...> | --hold) | rebuild <state> <n> <fields file> | unlock <state>';
+const USAGE = 'usage: node state.mjs count <state> [--pr <owner/repo#n>] [--catch-up] | count <state> --worker | read <file> | write <file> <fields file> | write <file> --add <entry> | decide <state> --ids <id,...> (--approved <id,...> | --hold) | rebuild <state> <owner/repo#n> <fields file> | unlock <state>';
 const list = (value) => (value ? value.split(',') : []);
 // __proto__ would set no key of maintain.json, and version is its write count.
 const ID = /^(?!(?:__proto__|version)$)[\w.-]+$/;
-const prNumber = (value) => { if (!/^[1-9]\d*$/.test(value)) throw new Error(`${escaped(value)} is no pull request number`); return Number(value); };
 const fieldsOf = (file) => {
   const fields = load(file);
   if (!isRecord(fields)) throw new Error(`${basename(file)} holds no JSON object`);
@@ -288,7 +300,8 @@ export function main(argv, now = new Date()) {
   if (command === 'count') {
     shape(1, 'pr', 'catch-up', 'worker');
     if (values.worker && given.length > 1) throw new Error(USAGE);
-    const pr = values.pr === undefined ? undefined : prNumber(values.pr);
+    const { repo, n } = values.pr === undefined ? {} : parseRef(values.pr);
+    const pr = values.pr === undefined ? undefined : refOf(repo, n);
     const result = values.worker ? startWorker(target, now) : startRun(target, now, { pr, catchUp: values['catch-up'] });
     return { out: result, code: result.go ? 0 : 1 };
   }
@@ -318,7 +331,7 @@ export function main(argv, now = new Date()) {
   }
   if (command === 'rebuild') {
     shape(3);
-    return { out: rebuild(target, prNumber(second), fieldsOf(third), now), code: 0 };
+    return { out: rebuild(target, second, fieldsOf(third), now), code: 0 };
   }
   if (command === 'unlock') {
     shape(1);

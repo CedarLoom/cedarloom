@@ -1,5 +1,6 @@
-// Usage: node precheck.mjs [--prompts <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md): exit 0 when a project has an issue to pick or a builder's build result in <folder> is unread, else 1. It starts and merges nothing.
-// node precheck.mjs --catch-up <clone> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs).
+// Usage: node precheck.mjs [--prompts <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), each path a clone of one of the project's repositories: exit 0 when a project has an issue to pick or a builder's build result in <folder> is unread, else 1. It starts and merges nothing.
+// It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
+// node precheck.mjs --catch-up <clones...> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs).
 // node precheck.mjs --host-limit <n> --working <m> [--counted-at <UTC time> --reserve <prompt file> --result <result file> --lock <folder>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished role bot run in the folders, of every project bot on the host, and exits 0 when one more start fits within <n> beside <m> working Orca workers, 1 when not, 2 when it cannot count. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock folder, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
 // Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
@@ -86,7 +87,7 @@ export function priorities(repo, numbers, exec) {
 // gh issue list reads at most --limit issues and the first 100 comments of each (comments(first: 100) in https://github.com/cli/cli/blob/trunk/api/query_builder.go); gh issue view reads every comment (preloadIssueComments in https://github.com/cli/cli/blob/trunk/pkg/cmd/issue/view/http.go).
 const ISSUES_LIMIT = 1000, COMMENTS_LIMIT = 100;
 
-// { tracker, numbers, priority }: the repository that holds the project's issues, the pickable ones and their Priority field; no tracker is read without a startLabel.
+// { tracker, numbers, priority, created }: the repository that holds the project's issues, the pickable ones, their Priority field and creation times; no tracker is read without a startLabel.
 function picks(dir, run, env, queue) {
   // Asked first, so an origin gh cannot list fails in its own words rather than as the reader's refusal of it; the issues are then listed in the repository the policy was read from.
   originRepo(dir, run, env);
@@ -114,7 +115,8 @@ function picks(dir, run, env, queue) {
   // An answer that names no single option row holds its issue too: the line says why it is not picked.
   const said = [...held].sort((a, b) => a - b).map((n) => ({ rule: 'question', message: `a question without an answer that releases it holds ${repo}#${n}` }));
   const numbers = pickable(policy, issues, pulls, writes, held);
-  return { tracker: repo, numbers, priority: priorities(repo, numbers, (cmd, args) => run(dir, cmd, args)), warnings: [...warnings, ...said] };
+  const created = Object.fromEntries(issues.filter((i) => numbers.includes(i.number)).map((i) => [i.number, i.created_at]));
+  return { tracker: repo, numbers, priority: priorities(repo, numbers, (cmd, args) => run(dir, cmd, args)), created, warnings: [...warnings, ...said] };
 }
 
 // queue() lists the local questions as approval.mjs queue does.
@@ -133,8 +135,8 @@ export function distinct(lists) {
   return { lists: lists.map((list) => ({ ...list, numbers: list.numbers.filter((number) => !gone.has(key(list.tracker, number))) })), shared };
 }
 
-// A role bot run's prompt file name, <repo>-<n>-<role>-<round>-<run id>-<k>.md, and the line that names its result file: the last one, since the spec before it may hold such a line.
-const PROMPT = /-(builder|reviewer|maintain)-(\d+)-\d{8}T\d{6}Z-[0-9a-f]{6}-[1-9]\d*\.md$/;
+// A role bot run's prompt file name, <owner>+<repo>+<n>-<role>-<round>-<run id>-<k>.md in lower case, maintain for <n> of a maintain run (bot-project.md, Start), and the line that names its result file: the last one, since the spec before it may hold such a line.
+const PROMPT = /^[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+(?:[1-9]\d*|maintain)-(builder|reviewer|maintain)-(\d+)-\d{8}T\d{6}Z-[0-9a-f]{6}-[1-9]\d*\.md$/;
 const RESULT_LINE = /^Result file: (.+)$/gm;
 
 // shortcut: a fixed window of two ticks, since stallMinutes is read per project only after the precheck. Past it, a file the precheck cannot check is the sweep's to report, and no longer starts it every tick.
@@ -293,7 +295,7 @@ export function reserveStart({ limit, working, folders, countedAt, reserve, lock
   });
 }
 
-// What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, priority, warnings } or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
+// What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, priority, created, warnings } or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
 export function report(dirs, pick, results = []) {
   const found = [], err = [];
   for (const dir of dirs) {
@@ -306,9 +308,10 @@ export function report(dirs, pick, results = []) {
   const { lists, shared } = distinct(found);
   for (const { tracker, number, dirs: listing } of shared) err.push(`several projects: ${tracker}#${number} (${listing.join(', ')})`);
   err.push(...results);
-  // By Priority, then oldest first, which is the lowest number; each number with a level is followed by it from PRIORITIES, never the field's own text.
+  // One queue across the projects: by Priority, then oldest first; each issue with a level is followed by it from PRIORITIES, never the field's own text.
   const level = (option) => (rank(option) < PRIORITIES.length ? ` (${PRIORITIES[rank(option)]})` : '');
-  const out = lists.filter(({ numbers }) => numbers.length).map(({ dir, numbers, priority = {} }) => `${dir}: ${[...numbers].sort((a, b) => rank(priority[a]) - rank(priority[b]) || a - b).map((n) => `#${n}${level(priority[n])}`).join(' ')}`);
+  const queue = lists.flatMap(({ dir, tracker, numbers, priority = {}, created = {} }) => numbers.map((n) => ({ dir, tracker, n, option: priority[n], at: Date.parse(created[n]) })));
+  const out = queue.sort((a, b) => rank(a.option) - rank(b.option) || a.at - b.at).map(({ dir, tracker, n, option }) => `${dir}: ${tracker}#${n}${level(option)}`);
   return { out: out.map((line) => escaped(line)), err: err.map((line) => escaped(line)), code: out.length || results.length ? 0 : 1 };
 }
 

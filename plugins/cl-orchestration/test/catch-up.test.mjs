@@ -24,9 +24,13 @@ const pr = (extra = {}) => ({ number: 9, headRefName: 'feat/5-x', headRefOid: HE
 const OWNER_ANSWER = { number: 3, labels: [], body: '', url: 'u', author: { login: 'owner' }, comments: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Owner answer (2026-11-20): Yes.', createdAt: ago(5) }] };
 
 // The GitHub of acme/app: the tip's runs, the open needs-human issues and the open pull requests; skip leaves one read unanswered.
-// recent: the open issues updated in the last 7 days, where an answer through the question queue took cl:needs-human off.
-function github({ runs = [run('success')], asked = [], recent = [], prs = [], skip } = {}) {
-  const answers = [
+// recent: the open issues updated in the last 7 days, where an answer through the question queue took cl:needs-human off. lib: the same of acme/lib, the project's second repository.
+function github({ lib, ...app } = {}) {
+  const answers = [...answersOf('acme/app', app), ...(lib ? answersOf('acme/lib', lib) : [])];
+  gh.answer(answers.filter(([args]) => args[0] !== app.skip).map(([args, out]) => [args, JSON.stringify(out)]));
+}
+function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs = [] }) {
+  return [
     [['repo', 'view', 'acme/app', '--json', 'defaultBranchRef'], { defaultBranchRef: { name: 'main' } }],
     [['api', 'repos/acme/app/branches/main'], { commit: { sha: TIP } }],
     [['run', 'list', '-R', 'acme/app', '--branch', 'main', '--commit', TIP, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt'], runs],
@@ -38,17 +42,16 @@ function github({ runs = [run('success')], asked = [], recent = [], prs = [], sk
     [['api', 'repos/acme/app/issues/6'], { number: 6, author_association: 'OWNER', user: { login: 'owner' }, pull_request: { url: 'https://api.github.com/repos/acme/app/pulls/6' } }],
     [['api', 'repos/acme/app/issues/8'], { number: 8, author_association: 'NONE', user: { login: 'stranger' } }],
     ...['owner', 'stranger'].map((login) => [['api', `repos/acme/app/collaborators/${login}/permission`], { permission: login === 'owner' ? 'admin' : 'read' }]),
-  ];
-  gh.answer(answers.filter(([args]) => args[0] !== skip).map(([args, out]) => [args, JSON.stringify(out)]));
+  ].map(([args, out]) => [args.map((a) => a.replace('acme/app', repo)), out]);
 }
 
-// git answers as a clone of acme/app whose default branch holds the policy file text, or none (the defaults: stallMinutes 20); gh runs the fake, and issue 77 does not exist.
+// git answers as a clone of acme/app, or of acme/lib in LIB, whose default branch holds the policy file text, or none (the defaults: stallMinutes 20); gh runs the fake, and issue 77 does not exist.
 const gitWith = (policy) => (cwd, cmd, args, timeout) => {
   if (args[1] === 'repos/acme/app/issues/77') throw Object.assign(new Error('Command failed: gh'), { stderr: 'gh: Not Found (HTTP 404)\n' });
   if (cmd !== 'git') return sh(cwd, cmd, args, timeout);
   const plain = args.filter((a, i) => a !== '-c' && args[i - 1] !== '-c');
   if (plain[0] === 'ls-remote') return `${'c'.repeat(40)}\tHEAD\n`;
-  if (plain[0] === 'remote') return 'https://github.com/acme/app.git\n';
+  if (plain[0] === 'remote') return `https://github.com/acme/${cwd === LIB ? 'lib' : 'app'}.git\n`;
   if (plain[0] === 'ls-tree' && policy) return 'cedarloom.json\n';
   if (plain[0] === 'show' && policy) return policy;
   return '';
@@ -62,15 +65,15 @@ function stateWith(files = {}, counts = { runs: 1, workerStarts: 0, catchUp: 1, 
   for (const [name, value] of Object.entries(files)) writeFileSync(join(state, name), JSON.stringify(value));
   return state;
 }
-const CLONE = mkdtempSync(join(tmpdir(), 'cl-catch-up-clone-'));
-const check = (state, { now = NOW, queue = () => [], run = git } = {}) => catchUp({ clone: CLONE, state, now, run, queue });
+const CLONE = mkdtempSync(join(tmpdir(), 'cl-catch-up-clone-')), LIB = mkdtempSync(join(tmpdir(), 'cl-catch-up-lib-'));
+const check = (state, { now = NOW, queue = () => [], run = git } = {}) => catchUp({ clones: [CLONE], state, now, run, queue });
 const holds = (condition, probe = false) => (r) => r.start === true && r.condition === condition && r.probe === probe;
 const NOTHING = { start: false, condition: null, reason: 'nothing pending', probe: false };
-const SPENT = { ...NOTHING, reason: 'nothing pending; at the daily limit of 12 runs: #9' };
+const SPENT = { ...NOTHING, reason: 'nothing pending; at the daily limit of 12 runs: acme/app#9' };
 
 test('catch-up: nothing pending starts no run', () => {
   github({ prs: [pr()] });
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'update' } } })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'update' } } })), NOTHING);
 });
 
 test('catch-up 1: a stale merge lock, or a merge command time without a merge log line, starts a run', () => {
@@ -79,27 +82,27 @@ test('catch-up 1: a stale merge lock, or a merge command time without a merge lo
   mkdirSync(join(locked, 'lock'));
   writeFileSync(join(locked, 'lock', 'holder.json'), JSON.stringify({ pid: process.pid, start: null, pr: 9, head: HEAD, takenAt: ago(20) }));
   assert.deepEqual(check(locked), { start: true, condition: 1, reason: 'the merge lock is stale', probe: false });
-  const merged = stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(3) } });
-  assert.deepEqual(check(merged), { start: true, condition: 1, reason: 'the merge of #9 is not confirmed', probe: false });
+  const merged = stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(3) } });
+  assert.deepEqual(check(merged), { start: true, condition: 1, reason: 'the merge of acme/app#9 is not confirmed', probe: false });
   writeFileSync(join(merged, 'merge-log.md'), `- ${ago(2)} acme/app #9 merged\n`);
   assert.deepEqual(check(merged), NOTHING);
   // The merge that holds a live lock confirms its own command; a held merge is the owner's to clear.
-  const merging = stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(0.2) } });
+  const merging = stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(0.2) } });
   mkdirSync(join(merging, 'lock'));
   writeFileSync(join(merging, 'lock', 'holder.json'), JSON.stringify({ pid: process.pid, start: null, pr: 9, head: HEAD, takenAt: ago(0.5) }));
   assert.deepEqual(check(merging), NOTHING);
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(600), held: 'the merge is not confirmed' } })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(600), held: 'the merge is not confirmed' } })), NOTHING);
 });
 
 test('catch-up 2: a red tip without a report for that tip starts a run', () => {
   github({ runs: [run('failure')] });
   assert.ok(holds(2)(check(stateWith())));
-  assert.ok(holds(2)(check(stateWith({ 'red-main.json': { sha: 'd'.repeat(40), report: 'https://github.com/acme/app/issues/4' } }))));
-  assert.deepEqual(check(stateWith({ 'red-main.json': { sha: TIP, report: 'https://github.com/acme/app/issues/4' } })), NOTHING);
+  assert.ok(holds(2)(check(stateWith({ 'red-main-acme+app.json': { sha: 'd'.repeat(40), report: 'https://github.com/acme/app/issues/4' } }))));
+  assert.deepEqual(check(stateWith({ 'red-main-acme+app.json': { sha: TIP, report: 'https://github.com/acme/app/issues/4' } })), NOTHING);
 });
 
 test('catch-up 3: each owner answer not acted on starts a run, whether or not its label is off; a local one too', () => {
-  const ANSWERED = { start: true, condition: 3, reason: '#3 has an answer', probe: false };
+  const ANSWERED = { start: true, condition: 3, reason: 'acme/app#3 has an answer', probe: false };
   // A plain comment keeps cl:needs-human; the question queue takes it off at once.
   github({ asked: [OWNER_ANSWER] });
   assert.deepEqual(check(stateWith()), ANSWERED);
@@ -111,16 +114,16 @@ test('catch-up 3: each owner answer not acted on starts a run, whether or not it
   github({ recent: [{ ...OWNER_ANSWER, body: '| Option | Impact |\n|---|---|\n| (a) Go | x |\n| (b) Hold | y |\n', comments: [{ ...OWNER_ANSWER.comments[0], body: 'a' }] }] });
   assert.deepEqual(check(stateWith()), NOTHING);
   // A run that took cl:needs-human off and ended before its answered.json entry listed the issue in pending.json: its plain answer still starts one.
-  assert.deepEqual(check(stateWith({ 'pending.json': ['#3'] })), ANSWERED);
+  assert.deepEqual(check(stateWith({ 'pending.json': ['acme/app#3'] })), ANSWERED);
   // A repeated pass over an answer acted on starts none, in either form; a newer answer on that issue starts one.
-  const acted = stateWith({ 'answered.json': [`#3 ${ago(5)}`] });
+  const acted = stateWith({ 'answered.json': [`acme/app#3 ${ago(5)}`] });
   github({ asked: [OWNER_ANSWER], recent: [OWNER_ANSWER] });
   assert.deepEqual(check(acted), NOTHING);
   github({ recent: [{ ...OWNER_ANSWER, comments: [...OWNER_ANSWER.comments, { ...OWNER_ANSWER.comments[0], body: 'Owner answer (2026-11-20): No.', createdAt: ago(1) }] }] });
   assert.deepEqual(check(acted), ANSWERED);
   // An answer without a time has no key: it is reported, never acted on at every pass.
   github({ asked: [{ ...OWNER_ANSWER, comments: [{ ...OWNER_ANSWER.comments[0], body: 'Owner answer (soon): Yes.', createdAt: undefined }] }] });
-  assert.deepEqual(check(stateWith()), { start: true, condition: 'failed', reason: 'the answer on #3 has no time', probe: false });
+  assert.deepEqual(check(stateWith()), { start: true, condition: 'failed', reason: 'the answer on acme/app#3 has no time', probe: false });
   // A question still open starts none: no comment yet, or only one without write access.
   github({ asked: [{ ...OWNER_ANSWER, comments: [] }] });
   assert.deepEqual(check(stateWith()), NOTHING);
@@ -134,37 +137,37 @@ test('catch-up 3: each owner answer not acted on starts a run, whether or not it
 test('catch-up 4: a merge-ready pull request starts a run once the lock is free and the tip\'s watch ended', () => {
   const ready = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
   github({ prs: [pr()] });
-  assert.ok(holds(4)(check(stateWith({ 'pr-9.json': ready, 'tip.json': { sha: TIP, firstSeen: ago(11) } }))));
-  assert.ok(holds(4)(check(stateWith({ 'pr-9.json': { ...ready, handled: { head: HEAD, action: 'trial' } } }))));
+  assert.ok(holds(4)(check(stateWith({ 'pr-acme+app+9.json': ready, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } }))));
+  assert.ok(holds(4)(check(stateWith({ 'pr-acme+app+9.json': { ...ready, handled: { head: HEAD, action: 'trial' } } }))));
   // The verdict must name the head, which needs a review; a merged pull request waits for nothing.
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { ...ready, handled: { head: 'e'.repeat(40), action: 'merge' } } })), NOTHING);
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { ...ready, reviewedHead: undefined } })), NOTHING);
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { ...ready, mergedAt: ago(1) } })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, handled: { head: 'e'.repeat(40), action: 'merge' } } })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, reviewedHead: undefined } })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, mergedAt: ago(1) } })), NOTHING);
   // A merge held for the owner pauses every merge, as merge.mjs does, also once it is logged.
-  const paused = stateWith({ 'pr-9.json': ready, 'pr-8.json': { repo: 'acme/app', pr: 8, mergeCommandAt: ago(60), held: 'the merged head was not reviewed' } });
+  const paused = stateWith({ 'pr-acme+app+9.json': ready, 'pr-acme+app+8.json': { repo: 'acme/app', pr: 8, mergeCommandAt: ago(60), held: 'the merged head was not reviewed' } });
   writeFileSync(join(paused, 'merge-log.md'), `- ${ago(59)} acme/app #8 merged\n`);
   assert.deepEqual(check(paused), NOTHING);
   // The watch runs 10 minutes from the tip's first sight.
-  assert.deepEqual(check(stateWith({ 'pr-9.json': ready, 'tip.json': { sha: TIP, firstSeen: ago(5) } })), NOTHING);
-  const locked = stateWith({ 'pr-9.json': ready });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(5) } })), NOTHING);
+  const locked = stateWith({ 'pr-acme+app+9.json': ready });
   mkdirSync(join(locked, 'lock'));
   writeFileSync(join(locked, 'lock', 'holder.json'), JSON.stringify({ pid: process.pid, start: null, pr: 8, head: TIP, takenAt: ago(1) }));
   assert.deepEqual(check(locked), NOTHING);
   github({ prs: [pr()], runs: [run(null, 'in_progress')] });
-  assert.deepEqual(check(stateWith({ 'pr-9.json': ready })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready })), NOTHING);
   // A red tip merges only the pull request the answered report names.
   github({ prs: [pr()], runs: [run('failure')] });
-  assert.ok(holds(4)(check(stateWith({ 'pr-9.json': ready, 'red-main.json': { sha: TIP, report: 'r', pr: 9 } }))));
-  assert.deepEqual(check(stateWith({ 'pr-9.json': ready, 'red-main.json': { sha: TIP, report: 'r', pr: 8 } })), NOTHING);
+  assert.ok(holds(4)(check(stateWith({ 'pr-acme+app+9.json': ready, 'red-main-acme+app.json': { sha: TIP, report: 'r', pr: 9 } }))));
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready, 'red-main-acme+app.json': { sha: TIP, report: 'r', pr: 8 } })), NOTHING);
   // A report for the tip holds it red also where the tip's own runs are green: the watch found red on an earlier commit.
   github({ prs: [pr()] });
-  assert.deepEqual(check(stateWith({ 'pr-9.json': ready, 'red-main.json': { sha: TIP, report: 'r' } })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready, 'red-main-acme+app.json': { sha: TIP, report: 'r' } })), NOTHING);
 });
 
 test('catch-up 5: a bot pull request whose head is red or in conflict and not handled starts a run', () => {
   github({ prs: [pr({ statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] });
-  assert.deepEqual(check(stateWith()), { start: true, condition: 5, reason: `#9 is red or in conflict at ${HEAD}`, probe: false });
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, handled: { head: HEAD, action: 'update' } } })), NOTHING);
+  assert.deepEqual(check(stateWith()), { start: true, condition: 5, reason: `acme/app#9 is red or in conflict at ${HEAD}`, probe: false });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, handled: { head: HEAD, action: 'update' } } })), NOTHING);
   github({ prs: [pr({ mergeable: 'CONFLICTING', statusCheckRollup: [{ state: 'PENDING' }] })] });
   assert.ok(holds(5)(check(stateWith())));
   // A fork's pull request is no bot pull request.
@@ -199,10 +202,10 @@ test('catch-up 5: a bot pull request whose head is red or in conflict and not ha
 
 test('catch-up 6: a green bot pull request without a review, verdict or recent claim for its head starts a run', () => {
   github({ prs: [pr()] });
-  assert.deepEqual(check(stateWith()), { start: true, condition: 6, reason: `#9 has no review for ${HEAD}`, probe: false });
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, reviewedHead: HEAD } })), NOTHING);
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, handled: { head: HEAD, action: 'update' } } })), NOTHING);
-  const claimed = stateWith(), claim = join(claimed, `claim-9-${HEAD}`);
+  assert.deepEqual(check(stateWith()), { start: true, condition: 6, reason: `acme/app#9 has no review for ${HEAD}`, probe: false });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, reviewedHead: HEAD } })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, handled: { head: HEAD, action: 'update' } } })), NOTHING);
+  const claimed = stateWith(), claim = join(claimed, `claim-acme+app+9-${HEAD}`);
   mkdirSync(claim);
   utimesSync(claim, new Date(ago(5)), new Date(ago(5)));
   assert.deepEqual(check(claimed), NOTHING);
@@ -217,23 +220,23 @@ test('catch-up 6: a green bot pull request without a review, verdict or recent c
   // A head handled as fix that turned green, a check run again, starts a run once no run for that head is open.
   github({ prs: [pr()] });
   const fix = { repo: 'acme/app', pr: 9, handled: { head: HEAD, action: 'fix' } };
-  assert.ok(holds(6)(check(stateWith({ 'pr-9.json': { ...fix, runs: [{ startedAt: ago(30), head: HEAD, role: 'builder', result: 'done' }] } }))));
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { ...fix, runs: [{ startedAt: ago(5), head: HEAD, role: 'builder', result: null }] } })), NOTHING);
+  assert.ok(holds(6)(check(stateWith({ 'pr-acme+app+9.json': { ...fix, runs: [{ startedAt: ago(30), head: HEAD, role: 'builder', result: 'done' }] } }))));
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...fix, runs: [{ startedAt: ago(5), head: HEAD, role: 'builder', result: null }] } })), NOTHING);
   // A conflict stays the fix's.
   github({ prs: [pr({ mergeable: 'CONFLICTING' })] });
-  assert.deepEqual(check(stateWith({ 'pr-9.json': fix })), NOTHING);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': fix })), NOTHING);
 });
 
 test('catch-up 7: a dispatch past the stall limit, or a headless job whose result nobody read, starts a run', () => {
   // Pull request 4 is open and no bot pull request, so conditions 5 and 6 pass it.
   github({ prs: [pr({ number: 4, headRefName: 'docs-edit' })] });
-  const job = (entry) => stateWith({ 'pr-4.json': { repo: 'acme/app', pr: 4, dispatches: [entry] } });
-  assert.deepEqual(check(job({ startedAt: ago(21) })), { start: true, condition: 7, reason: 'a dispatch or run of #4 has no result', probe: false });
+  const job = (entry) => stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [entry] } });
+  assert.deepEqual(check(job({ startedAt: ago(21) })), { start: true, condition: 7, reason: 'a dispatch or run of acme/app#4 has no result', probe: false });
   assert.deepEqual(check(job({ startedAt: ago(10) })), NOTHING);
   assert.deepEqual(check(job({ startedAt: ago(30), result: 'merged' })), NOTHING);
   const result = join(mkdtempSync(join(tmpdir(), 'cl-catch-up-job-')), 'result.json');
   writeFileSync(result, '{}');
-  assert.ok(holds(7)(check(stateWith({ 'pr-4.json': { repo: 'acme/app', pr: 4, runs: [{ startedAt: ago(1), resultFile: result }] } }))));
+  assert.ok(holds(7)(check(stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, runs: [{ startedAt: ago(1), resultFile: result }] } }))));
   // A closed pull request's dispatch starts nothing.
   github();
   assert.deepEqual(check(job({ startedAt: ago(21) })), NOTHING);
@@ -241,28 +244,28 @@ test('catch-up 7: a dispatch past the stall limit, or a headless job whose resul
 
 test('catch-up: the first condition that holds names the run', () => {
   github({ runs: [run('failure')], asked: [OWNER_ANSWER], prs: [pr({ mergeable: 'CONFLICTING' })] });
-  assert.ok(holds(2)(check(stateWith({ 'pr-4.json': { repo: 'acme/app', pr: 4, runs: [{ startedAt: ago(30) }] } }))));
+  assert.ok(holds(2)(check(stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, runs: [{ startedAt: ago(30) }] } }))));
   github({ asked: [OWNER_ANSWER], prs: [pr({ mergeable: 'CONFLICTING' })] });
   assert.ok(holds(3)(check(stateWith())));
   github({ prs: [pr({ mergeable: 'CONFLICTING' })] });
-  assert.ok(holds(1)(check(stateWith({ 'pr-4.json': { repo: 'acme/app', pr: 4, mergeCommandAt: ago(1), runs: [{ startedAt: ago(30) }] } }))));
+  assert.ok(holds(1)(check(stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, mergeCommandAt: ago(1), runs: [{ startedAt: ago(30) }] } }))));
 });
 
 test('catch-up: a failed read starts a run that reports it', () => {
   github({ skip: 'pr' });
   assert.deepEqual(check(stateWith()), { start: true, condition: 'failed', reason: 'not faked: pr list -R acme/app --state open --limit 1000 --json number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup', probe: false });
   github();
-  assert.deepEqual(check(stateWith({ 'pr-9.json': 'cut' })), { start: true, condition: 'failed', reason: 'pr-9.json is unreadable', probe: false });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': 'cut' })), { start: true, condition: 'failed', reason: 'pr-acme+app+9.json is unreadable', probe: false });
   const broken = stateWith({}, null);
   writeFileSync(join(broken, 'counts-2026-11-20.json'), '{ "runs": ');
   assert.deepEqual(check(broken), { start: true, condition: 'failed', reason: 'counts-2026-11-20.json is unreadable', probe: false });
   // A cut optional file is no missing one: the run reports it, also on a day that still needs the probe.
   const cut = stateWith({}, { runs: 1, workerStarts: 0, catchUp: 0, prs: {} });
-  writeFileSync(join(cut, 'red-main.json'), '{ "sha": ');
-  assert.deepEqual(check(cut), { start: true, condition: 'failed', reason: 'red-main.json is unreadable', probe: true });
+  writeFileSync(join(cut, 'red-main-acme+app.json'), '{ "sha": ');
+  assert.deepEqual(check(cut), { start: true, condition: 'failed', reason: 'red-main-acme+app.json is unreadable', probe: true });
   // A null root is no missing file either.
-  writeFileSync(join(cut, 'red-main.json'), 'null');
-  assert.deepEqual(check(cut), { start: true, condition: 'failed', reason: 'red-main.json is unreadable', probe: true });
+  writeFileSync(join(cut, 'red-main-acme+app.json'), 'null');
+  assert.deepEqual(check(cut), { start: true, condition: 'failed', reason: 'red-main-acme+app.json is unreadable', probe: true });
 });
 
 test('catch-up: a precheck near its 90-second limit starts the run, which reports it', () => {
@@ -271,7 +274,7 @@ test('catch-up: a precheck near its 90-second limit starts the run, which report
   const timeouts = [];
   // The first gh read takes 90 seconds: the next command would start past the limit.
   const slow = (cwd, cmd, args, timeout) => { timeouts.push(timeout); if (cmd === 'gh') at += 90_000; return git(cwd, cmd, args, timeout); };
-  assert.deepEqual(catchUp({ clone: CLONE, state: stateWith(), now: NOW, run: slow, queue: () => [], clock: () => at }), { start: true, condition: 'failed', reason: 'the 90-second limit nears', probe: false });
+  assert.deepEqual(catchUp({ clones: [CLONE], state: stateWith(), now: NOW, run: slow, queue: () => [], clock: () => at }), { start: true, condition: 'failed', reason: 'the 90-second limit nears', probe: false });
   // A command may take only what is left of the limit, less the 5-second margin.
   assert.equal(timeouts[0], 85_000);
 });
@@ -285,16 +288,16 @@ test('catch-up: a daily limit reached starts no run and says which', () => {
 
 test('catch-up: a pull request that had 12 runs today, or is held, starts none', () => {
   github({ prs: [pr()] });
-  assert.deepEqual(check(stateWith({}, { runs: 12, workerStarts: 0, catchUp: 1, prs: { 9: 12 } })), SPENT);
-  assert.ok(holds(6)(check(stateWith({}, { runs: 11, workerStarts: 0, catchUp: 1, prs: { 9: 11 } }))));
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, held: 'a question to the owner' } })), NOTHING);
+  assert.deepEqual(check(stateWith({}, { runs: 12, workerStarts: 0, catchUp: 1, prs: { 'acme/app#9': 12 } })), SPENT);
+  assert.ok(holds(6)(check(stateWith({}, { runs: 11, workerStarts: 0, catchUp: 1, prs: { 'acme/app#9': 11 } }))));
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, held: 'a question to the owner' } })), NOTHING);
   github();
-  assert.deepEqual(check(stateWith({ 'pr-9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(1) } }, { runs: 12, workerStarts: 0, catchUp: 1, prs: { 9: 12 } })), SPENT);
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, mergeCommandAt: ago(1) } }, { runs: 12, workerStarts: 0, catchUp: 1, prs: { 'acme/app#9': 12 } })), SPENT);
 });
 
 test('catch-up: the counts start again at the UTC day\'s start, with the probe', () => {
   github();
-  const state = stateWith({}, { runs: 320, workerStarts: 120, catchUp: 1, prs: { 9: 12 } });
+  const state = stateWith({}, { runs: 320, workerStarts: 120, catchUp: 1, prs: { 'acme/app#9': 12 } });
   assert.equal(check(state, { now: new Date('2026-11-20T23:59:59Z') }).start, false);
   assert.deepEqual(check(state, { now: new Date('2026-11-21T00:00:01Z') }), { start: true, condition: 'probe', reason: 'no catch-up run started today', probe: true });
 });
@@ -320,5 +323,19 @@ test('catch-up: the command line exits 0 to start a run and 1 to start none, wit
   assert.deepEqual(JSON.parse(later.stdout), { start: false, condition: null, reason: 'the daily limit of 320 runs is reached', probe: false });
   const bad = spawnSync(process.execPath, [precheck, '--catch-up'], { encoding: 'utf8' });
   assert.equal(bad.status, 0);
-  assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clone> [--state <folder>]', probe: false });
+  assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> [--state <folder>]', probe: false });
+});
+
+test('catch-up: one state folder holds the pull requests of every clone, and equal numbers in two repositories keep their own state', () => {
+  github({ prs: [pr()], lib: { prs: [pr()] } });
+  const both = (state) => catchUp({ clones: [CLONE, LIB], state, now: NOW, run: git, queue: () => [] });
+  const handled = { pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'update' } };
+  // acme/app#9's state answers its head; acme/lib#9 has none of its own, so it still waits for a review.
+  assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 6, reason: `acme/lib#9 has no review for ${HEAD}`, probe: false });
+  assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', ...handled }, 'pr-acme+lib+9.json': { repo: 'acme/lib', ...handled } })), NOTHING);
+  // A merge-ready pull request of the second repository is named with its repository.
+  const ready = { repo: 'acme/lib', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
+  assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', ...handled }, 'pr-acme+lib+9.json': ready, 'tip-acme+lib.json': { sha: TIP, firstSeen: ago(11) } })), { start: true, condition: 4, reason: 'acme/lib#9 is merge-ready', probe: false });
+  // A state under the file name of another repository's pull request fails the precheck.
+  assert.deepEqual(both(stateWith({ 'pr-acme+lib+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 'failed', reason: 'pr-acme+lib+9.json is unreadable', probe: false });
 });
