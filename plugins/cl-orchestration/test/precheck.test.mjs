@@ -292,8 +292,12 @@ const stub = (policy, origin = 'git@github.com:owner/project.git') => (dir, cmd,
   calls.push([cmd, ...withSettings].join(' '));
   // The command without the -c settings the policy reader puts before it.
   const args = withSettings.filter((a, i) => a !== '-c' && withSettings[i - 1] !== '-c');
-  // ssh -G of the reader: the aliases of these tests are github.com's, any other name is its own host.
-  if (cmd === '/bin/sh') return `hostname ${['work', 'github.com-work'].includes(args.at(-1)) ? 'github.com' : args.at(-1)}\n`;
+  // ssh -G of the reader: the aliases of these tests are github.com's, a Match user block sends the user evil to attacker.example, any other name is its own host.
+  if (cmd === '/bin/sh') {
+    const name = args.at(-1);
+    if (name.startsWith('evil@')) return 'hostname attacker.example\n';
+    return `hostname ${['work', 'github.com-work', 'git@work', 'git@github.com-work'].includes(name) ? 'github.com' : name}\n`;
+  }
   if (args[0] === 'fetch') return '';
   if (args[0] === 'ls-remote') return 'c0ffee0000000000000000000000000000000001\tHEAD\n';
   if (args[0] === 'remote') return `${origin}\n`;
@@ -391,12 +395,15 @@ test('precheck: an origin whose host cannot be compared with gh\'s fails, and an
   fails('localhost:owner/project.git', /resolves the host localhost/);
   fails('git@github.com:attacker/evil/owner/project.git', /more than owner\/repo/);
   fails('ssh://git@github.com/attacker/evil.git#/owner/project', /more than owner\/repo/);
+  // ssh resolves the host with the URL's user, and a Match user block of the ssh config can send another user to another host.
+  for (const origin of ['evil@github.com-work:owner/project.git', 'evil@github.com:owner/project.git', 'ssh://evil@github.com/owner/project.git']) fails(origin, /another ssh user than git/);
   // The error names the host and nothing of a credential.
   for (const origin of ['https://user:s3cret@gitlab.com/owner/project.git', 'https://user:s3@cret@gitlab.com/owner/project.git', 'https://user:s3/cret@gitlab.com/owner/project.git']) {
     fails(origin, (e) => !/s3|cret|user/.test(e.message));
   }
   // An alias of ~/.ssh/config: a name without a dot, or gh's host with a suffix, as in the accounts of one user.
-  for (const origin of ['git@github.com-work:owner/project.git', 'github.com-work:owner/project', 'git@work:owner/project.git']) assert.deepEqual(check('/p', stub(POLICY, origin), {}), [7], origin);
+  // One trailing slash, which git and GitHub accept, still names owner/repo.
+  for (const origin of ['git@github.com-work:owner/project.git', 'github.com-work:owner/project', 'git@work:owner/project.git', 'https://github.com/owner/project.git/']) assert.deepEqual(check('/p', stub(POLICY, origin), {}), [7], origin);
 });
 
 test('precheck and policy: started through a symlinked folder they still run, so no project means exit 1, not a silent 0', () => {

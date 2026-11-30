@@ -187,10 +187,13 @@ function checkedOrigin(url, found, env, resolve) {
   const repo = repoOf(url, env);
   const { host, scp } = hostOf(url), gh = (env.GH_HOST || 'github.com').toLowerCase();
   // The whole path is owner/repo: a longer one names another repository on a host that serves one, or ends after a # git drops.
-  if (!/^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+\/|[^/:]+:\/?)[^/]+\/[^/]+$/i.test(url)) throw new Error('its path is more than owner/repo');
+  if (!/^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+\/|[^/:]+:\/?)[^/]+\/[^/]+\/?$/i.test(url)) throw new Error('its path is more than owner/repo');
+  // GitHub's ssh user is always git; another one can select a Match user block of the ssh config that sends the connection to another host.
+  const user = (scp ? /^([^@/:\\\s]+)@/ : /^ssh:\/\/([^@/?#\\\s]*)@/i).exec(url)?.[1];
+  if ((scp || /^ssh:\/\//i.test(url)) && user !== undefined && user !== 'git') throw new Error('it names another ssh user than git');
   const real = (name) => name === gh || (gh === 'github.com' && name === 'ssh.github.com');
-  // An alias passes only when ssh names gh's host as its HostName: a name without a dot can also be this machine, a host the DNS search domain completes, or a number ssh reads as an address.
-  if (scp && !real(host) && !real(/^hostname (\S+)$/m.exec(resolve(host))?.[1])) throw new Error(`ssh resolves the host ${host} to another host than ${gh}`);
+  // An alias passes only when ssh names gh's host as its HostName: a name without a dot can also be this machine, a host the DNS search domain completes, or a number ssh reads as an address. ssh resolves it as git passes it, with the URL's user.
+  if (scp && !real(host) && !real(/^hostname (\S+)$/m.exec(resolve(user === undefined ? host : `${user}@${host}`))?.[1])) throw new Error(`ssh resolves the host ${host} to another host than ${gh}`);
   if (url.startsWith('-') || /^[a-z0-9+.-]+::/i.test(url) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^(https|ssh):\/\//i.test(url))) throw new Error('only https, ssh:// and host:path URLs are read from');
   // The reader gives git the URL as an argument, which the process list shows.
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(url)) throw new Error('it holds a password, which the command line of git would show: use a credential helper');
