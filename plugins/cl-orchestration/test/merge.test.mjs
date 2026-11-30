@@ -192,10 +192,14 @@ test('merge: the watch waits for a young tip, a run on the tip, an expected work
   assert.deepEqual(merges(running.calls()).concat(merges(young.calls()), merges(unconfirmed.calls())), []);
 });
 
-test('merge: an unreadable state file or a held merge command that has its log line keeps the watch waiting', () => {
+test('merge: an unreadable state file, one whose name names no repository, or a held merge command that has its log line keeps the watch waiting', () => {
   const unreadable = bot();
   writeFileSync(join(unreadable.state, 'pr-owner+project+3.json'), '{');
   assert.deepEqual(unreadable.call(), { outcome: 'wait', reason: 'pr-owner+project+3.json is unreadable' });
+
+  const unnamed = bot();
+  writeFileSync(join(unnamed.state, 'pr-3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20) }));
+  assert.deepEqual(unnamed.call(), { outcome: 'wait', reason: 'pr-3.json is unreadable' });
 
   const held = bot();
   writeFileSync(join(held.state, 'pr-owner+project+3.json'), JSON.stringify({ repo: REPO, pr: 3, mergeCommandAt: minutesAgo(20), held: 'the merge is not confirmed' }));

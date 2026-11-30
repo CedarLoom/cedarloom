@@ -10,14 +10,14 @@
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
 // A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { answer, readQueue } from './approval.mjs';
 import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { asks, trusts, writers } from './precheck.mjs';
-import { claimFolder, count, inspectLock, isPrFile, LIMITS, logged, prFile, redMainFile, refOf, tipFile } from './state.mjs';
+import { claimFolder, count, inspectLock, isPrFile, LIMITS, logged, prFile, prFiles, redMainFile, refOf, tipFile } from './state.mjs';
 
 const MINUTE = 60_000;
 // Orca's --precheck-timeout is set above this, so the precheck answers before Orca skips the run.
@@ -51,8 +51,8 @@ function pending({ clones, state, now, run, queue, counts }) {
   const acted = new Set(stored('answered.json') ?? []);
   // By <ref>, so equal numbers in two repositories stay apart.
   const states = new Map();
-  for (const file of readdirSync(state).filter(isPrFile)) {
-    const s = stored(file);
+  for (const file of prFiles(state)) {
+    const s = isPrFile(file) ? stored(file) : null;
     if (!Number.isInteger(s?.pr) || typeof s.repo !== 'string' || prFile(s.repo, s.pr) !== file) throw new Error(`${file} is unreadable`);
     states.set(refOf(s.repo, s.pr), s);
   }

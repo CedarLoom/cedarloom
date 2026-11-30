@@ -34,6 +34,8 @@ export const redMainFile = (repo) => `red-main-${keyOf(repo)}.json`;
 export const claimFolder = (repo, n, head) => `claim-${keyOf(repo, n)}-${head}`;
 export const maintainFile = (repo) => `maintain-${keyOf(repo)}.json`;
 export const isPrFile = (name) => /^pr-[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+[1-9]\d*\.json$/.test(name);
+// Every pull request state file, pr-*.json: a reader takes one that isPrFile rejects as unreadable, so a state it cannot place never lets a merge through.
+export const prFiles = (state) => readdirSync(state).filter((name) => name.startsWith('pr-') && name.endsWith('.json'));
 
 const text = (path) => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
 // The parsed file, or null for a missing or unreadable one: the caller rebuilds it or fails closed.
@@ -167,10 +169,13 @@ export function update(path, fields, options) {
   return { written: written !== null, version: written?.version ?? version };
 }
 
-// Adds entry to the list in the state file at path (answered.json, pending.json) unless it lists it; a missing file starts empty. Gives true when added.
+// Adds entry to the list in the state file at path (answered.json, pending.json) unless it lists it; a missing file starts empty, and a <ref> first word is stored in lower case. Gives true when added.
 // Under the file's write lock, as change() writes: two runs that add at once would else drop one entry.
 export function append(path, entry, { sleep = pause } = {}) {
   if (typeof entry !== 'string' || !entry.trim() || /\p{Cc}/u.test(entry)) throw new Error('append: the entry is no single line');
+  // A <ref> in the case a run typed would never match the lower-case <ref> that catch-up looks up.
+  const [first, ...rest] = entry.split(' ');
+  if (REF.test(first)) { const { repo, n } = parseRef(first); entry = [refOf(repo, n), ...rest].join(' '); }
   return writeLocked(path, () => {
     const current = load(path);
     if (current !== MISSING && !Array.isArray(current)) throw new Error(`${basename(path)} holds no list`);

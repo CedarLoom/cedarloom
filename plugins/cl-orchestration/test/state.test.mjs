@@ -259,6 +259,16 @@ test('state: unlock removes a stale lock only, naming its holder', () => {
   assert.equal(inspectLock(dir), null);
 });
 
+test('state: an added <ref> key is stored in lower case, so the key in the repository\'s own case is found once', () => {
+  const dir = folder(), answered = join(dir, 'answered.json'), pending = join(dir, 'pending.json');
+  assert.deepEqual(main(['write', answered, '--add', 'Acme/App#3 2026-11-20T11:55:00.000Z'], NOW), { out: { added: true }, code: 0 });
+  assert.deepEqual(main(['write', answered, '--add', 'acme/app#3 2026-11-20T11:55:00.000Z'], NOW), { out: { added: false }, code: 0 });
+  assert.deepEqual(main(['write', answered, '--add', 'Q-Local.md 2026-11-20T11:55:00.000Z'], NOW), { out: { added: true }, code: 0 });
+  assert.deepEqual(readState(answered), ['acme/app#3 2026-11-20T11:55:00.000Z', 'Q-Local.md 2026-11-20T11:55:00.000Z']);
+  assert.deepEqual(main(['write', pending, '--add', 'Acme/App#3'], NOW), { out: { added: true }, code: 0 });
+  assert.deepEqual(readState(pending), ['acme/app#3']);
+});
+
 test('state: the command line answers a missing state file with exit 1, adds an answered key once, and refuses a decide that names an id it does not decide', () => {
   const dir = folder(), answered = join(dir, 'answered.json');
   assert.deepEqual(main(['read', join(dir, 'pr-o+r+9.json')], NOW), { out: { rebuild: 'missing' }, code: 1 });

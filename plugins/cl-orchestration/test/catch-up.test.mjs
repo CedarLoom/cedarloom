@@ -256,6 +256,8 @@ test('catch-up: a failed read starts a run that reports it', () => {
   assert.deepEqual(check(stateWith()), { start: true, condition: 'failed', reason: 'not faked: pr list -R acme/app --state open --limit 1000 --json number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup', probe: false });
   github();
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': 'cut' })), { start: true, condition: 'failed', reason: 'pr-acme+app+9.json is unreadable', probe: false });
+  // A state whose name names no repository could hold a merge command nobody confirmed.
+  assert.deepEqual(check(stateWith({ 'pr-12.json': { repo: 'acme/app', pr: 12, mergeCommandAt: ago(20) } })), { start: true, condition: 'failed', reason: 'pr-12.json is unreadable', probe: false });
   const broken = stateWith({}, null);
   writeFileSync(join(broken, 'counts-2026-11-20.json'), '{ "runs": ');
   assert.deepEqual(check(broken), { start: true, condition: 'failed', reason: 'counts-2026-11-20.json is unreadable', probe: false });

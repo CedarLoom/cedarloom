@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { REPO } from './approval.mjs';
 import { escaped, isMain, json, sh } from './policy.mjs';
-import { appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, readState, redMainFile, removeLock, takeLock, tipFile, writeState } from './state.mjs';
+import { appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, prFiles, readState, redMainFile, removeLock, takeLock, tipFile, writeState } from './state.mjs';
 import { unresolvedThreads } from './thread.mjs';
 
 const MINUTE = 60_000;
@@ -87,8 +87,8 @@ export const unconfirmed = (state, s) => Boolean(s.mergeCommandAt && (s.held || 
 
 // The watch of the default branch, read from GitHub. null when it passed, else the answer.
 function watch({ gh, repo, n, branch, state, now }) {
-  for (const file of readdirSync(state).filter(isPrFile)) {
-    const other = readState(join(state, file));
+  for (const file of prFiles(state)) {
+    const other = isPrFile(file) ? readState(join(state, file)) : null;
     // A state that cannot be read could hide a merge command nobody confirmed.
     if (!other) return { answer: wait(`${file} is unreadable`) };
     if (unconfirmed(state, other)) return { answer: wait(`the merge of ${other.repo}#${other.pr} is not confirmed`) };
@@ -171,7 +171,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   const s = readState(stateFile);
   const n = s?.pr, repo = s?.repo;
   if (!named(stateFile, s)) return stop(`${basename(stateFile)} is no readable pull request state`);
-  // The state is the bot's to write; the list is not, so no state merges in a repository outside the project.
+  // The bot's file tools write the state but not the list, so no state merges in a repository outside the project; the gh login's repository scope bounds a shell write of the list.
   let listed;
   try { listed = JSON.parse(readFileSync(join(home, 'repositories.json'), 'utf8')); } catch (e) { return stop(`repositories.json is unreadable: ${firstLine(e.code ?? e.message)}`); }
   if (!Array.isArray(listed) || !listed.every((r) => typeof r === 'string' && REPO.test(r))) return stop('repositories.json holds no list of owner/repo');
