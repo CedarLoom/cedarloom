@@ -23,9 +23,9 @@ const named = (paths, names, byName = false) => {
 export const ownerOnly = (policy, files) => files.filter(named(policy.merge.ownerOnlyPaths, policy.merge.ownerOnlyNames, true));
 export const sensitive = (policy, files) => files.filter(named([...policy.review.sensitivePaths, ...policy.riskyPaths, ...policy.merge.ownerOnlyPaths], policy.merge.ownerOnlyNames, true));
 export const risky = (policy, files) => files.filter(named(policy.riskyPaths, []));
-const RISKS = ['low', 'medium', 'high'];
-// A file under riskyPaths sets the impact high, so the class is at least medium (risk.md of the workflow skill), whatever class the coordinator gave.
-export const riskClass = (stated, riskyFiles) => (riskyFiles.length && stated === 'low' ? 'medium' : stated);
+const RISKS = ['routine', 'elevated', 'critical'];
+// A file under riskyPaths makes the class at least elevated (risk.md of the workflow skill), whatever class the coordinator gave.
+export const riskClass = (stated, riskyFiles) => (riskyFiles.length && stated === 'routine' ? 'elevated' : stated);
 // The files of the pull request that the default branch changed too.
 export const both = (files, theirs) => { const changed = new Set(theirs.map(fold)); return files.filter((file) => changed.has(fold(file))); };
 // Paths nobody types into a command: a single quote ends the quotes a path stands in, and a control character or a line break starts another line.
@@ -48,10 +48,10 @@ export function pin(reviewed, head, lines, facts) {
   return accepted === head ? 'clean-merges' : 'fail';
 }
 
-// What happens to the head, the first that applies: 'owner' (left for the owner; also a class above autoMergeMax, and high always), 're-review', 'ready' (no merge.allowed: left ready for the owner), 'merge', 'update' (the default branch is merged in first) or 'trial' (a trial merge decides).
+// What happens to the head, the first that applies: 'owner' (left for the owner; also a class above autoMergeMax, and critical always), 're-review', 'ready' (no merge.allowed: left ready for the owner), 'merge', 'update' (the default branch is merged in first) or 'trial' (a trial merge decides).
 export function next({ ownerOnlyFiles, unsafePaths = [], risk, autoMergeMax, pin: pinned, allowed, upToDate, mode, shared = [], additive = [] }) {
   // Named cases, so a missing or unknown class or limit leaves the head for the owner.
-  const below = risk === 'low' || (risk === 'medium' && autoMergeMax === 'medium');
+  const below = risk === 'routine' || (risk === 'elevated' && autoMergeMax === 'elevated');
   if (ownerOnlyFiles.length || unsafePaths.length || !below) return 'owner';
   if (pinned !== 'reviewed' && pinned !== 'clean-merges') return 're-review';
   if (allowed !== true) return 'ready';

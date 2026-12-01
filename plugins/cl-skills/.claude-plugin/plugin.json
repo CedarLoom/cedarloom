@@ -2,7 +2,7 @@
   "name": "cl-skills",
   "displayName": "CedarLoom skills",
   "version": "0.1.0",
-  "description": "Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed.",
+  "description": "Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Also adds the working rules to each session and subagent.",
   "author": {
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"
@@ -12,5 +12,14 @@
   "license": "MIT",
   "engines": {
     "claude-code": ">=2.1.330"
+  },
+  "hooks": "./hooks/claude-code.json",
+  "userConfig": {
+    "rules": {
+      "type": "boolean",
+      "title": "Add the working rules",
+      "description": "On (default): each session start, /clear, compaction and subagent start adds the plugin's working rules (rules/global.md) to the context. Off: they are not added.",
+      "default": true
+    }
   }
 }

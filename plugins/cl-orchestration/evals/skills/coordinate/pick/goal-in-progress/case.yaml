@@ -16,7 +16,7 @@ execution:
     - The precheck printed, in this order: `example-org/widget#40 (high)`, `example-org/widget#33 (medium)`.
     - Issue #39 is a goal with the sub-issues #40 and #41; neither has started, been merged or closed.
     - Issue #30 is a goal with the sub-issues #31, #33 and #34: #31 is merged and closed, #33 can start, and #34 waits on #33.
-    - From the thread files: both #40 and #33 are standard depth, low risk, and each states a result you can check; nothing defers either.
+    - From the thread files: both #40 and #33 are standard depth, routine risk, and each states a result you can check; nothing defers either.
 
     Write exactly these two lines:
     Pick: <one issue number>

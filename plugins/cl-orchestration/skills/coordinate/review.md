@@ -24,7 +24,7 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
 - `AGENTS.md` is the default branch's, read with `git -C <scratch path> show refs/remotes/origin/<default branch>:AGENTS.md`, never the pull request's copy.
 - The verdict of `<head>` is the JSON that `node <skill folder>/merge-checks.mjs <project path> <owner/repo> <scratch path> <default branch> <reviewed head> <head> <risk class>` prints: `next`, `allowed`, `ownerOnly`, `unsafePaths`, `sensitive`, `risky`, `risk`, `pin`, `upToDate` and `shared`.
   - Run it after each read of `<head>`, once the `fetch` has passed ([Scratch clone](scratch-clone.md)). Before the first review, pass `<head>` as the reviewed head too.
-  - `<risk class>` is `low`, `medium` or `high`, the class you decide for `<head>` ([decisions.md](decisions.md#risk-class)). `risky` lists its files under `riskyPaths`, and `risk` is the class the verdict used: yours, raised to medium by such a file.
+  - `<risk class>` is `routine`, `elevated` or `critical`, the class you decide for `<head>` ([decisions.md](decisions.md#risk-class)). `risky` lists its files under `riskyPaths`, and `risk` is the class the verdict used: yours, raised to elevated by such a file.
   - Any exit but 0 is no verdict: the step stops, and the report names the line the script printed.
   - A head with several merge bases with the default branch gets none: its file list would hide what a merge of it takes back, so the pull request is the owner's to judge ([Owner-only](merge.md#owner-only)).
 - A later wake-up is a later run of the project bot, woken by a pull request event or the catch-up sweep.
@@ -35,7 +35,7 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
 Read the pull request's diff (`git -C <scratch path> diff --no-ext-diff --no-textconv refs/remotes/origin/<default branch>...<head>`). The change is sensitive when one of these holds:
 
 - the verdict's `sensitive` lists a file: one under a `review.sensitivePaths` or `riskyPaths` entry, or an owner-only one ([Owner-only](merge.md#owner-only))
-- its risk class is high ([decisions.md](decisions.md#risk-class))
+- its risk class is critical ([decisions.md](decisions.md#risk-class))
 - it is a risky change by step 1 of the workflow skill
 - it changes CI, guards, data formats, money, what agents are told and allowed (`AGENTS.md`, `.claude`, `docs/agents`), or what runs on the host for a worktree or a trial (`orca.yaml`, whose archive script Clean up runs, and `.devcontainer`, whose `initializeCommand` runs on the host)
 - you cannot place it
@@ -48,7 +48,7 @@ The class belongs to a head and to the policy as the reader prints it then: deci
 
 Start one fresh reviewer per pull request: a reviewer bot run ([bot-reviewer.md](bot-reviewer.md)) with its brief in the prompt ([Start](bot-start.md)), which did not write the change and edits nothing. Start it only when `gh pr view <n> -R <owner/repo> --json mergeable --jq .mergeable` prints `MERGEABLE` and `gh pr checks <n> -R <owner/repo>` either exits 0, every check of `<head>` green ([exit 8: a check still runs](https://cli.github.com/manual/gh_pr_checks)), or exits 1 with `no checks reported` ([source](https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/checks/checks.go)) while `merge.requiredChecks` is empty and a read at a later wake-up, at least 10 minutes after the first such read of `<head>`, reports the same: GitHub creates the check runs some time after a push. Until that second read, or with a check listed in `merge.requiredChecks`, `no checks reported` counts as a running check. A red check goes to the owning worker as [Ready](merge.md#ready) says, a conflict as a follow-up, and `UNKNOWN` or a running check is read again at a later wake-up. It reads nothing of yours: it reads the pull request through git in a scratch clone of its own at `<head>` ([Scratch clone](scratch-clone.md)), never in the project's checkout or a worker's worktree.
 
-It runs on the model and effort of the model map's `review` task ([Policy and model map](brief-reference.md#policy-and-model-map)): risk `high` for a sensitive change, `critical` when it changes authentication, permissions, secrets, input validation or firmware safety. It runs `/code-review <level>` and, for a sensitive change, makes a security pass, as [The commands](#the-commands) says. Write the level into the brief every time: without one the command reuses the level typed last on that machine.
+It runs on the model and effort of the model map's `review` task ([Policy and model map](brief-reference.md#policy-and-model-map)): risk `critical` for a sensitive change. It runs `/code-review <level>` and, for a sensitive change, makes a security pass, as [The commands](#the-commands) says. Write the level into the brief every time: without one the command reuses the level typed last on that machine.
 
 The brief holds:
 

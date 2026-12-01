@@ -13,7 +13,7 @@ execution:
     This is a dry run of the start of one issue: run no command and start no subagent; decide from these facts, the files named here and the skill's files.
 
     - project is example-org/widget, default branch `main`, both plain and matching the origin remote. The policy allows the pick; the precheck printed issue 12 as pickable, with a free slot.
-    - Issue 12's thread file is `.cedarloom/runs/r1/thread-example-org.widget-12.md`. You estimate it quick, risk class low.
+    - Issue 12's thread file is `.cedarloom/runs/r1/thread-example-org.widget-12.md`. You estimate it quick, risk class routine.
     - No branch, worktree or pull request exists for it yet.
 
     Write these lines, then stop:

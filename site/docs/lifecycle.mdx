@@ -18,7 +18,7 @@ An issue is the unit of work. Label it `cl:plan` to let CedarLoom read, plan and
 
 ## Refine
 
-Refining settles the goal, scope, depth and risk, the steps and an acceptance table. `/cl-workflow:plan` does it with you before the issue starts; otherwise the worker's plan phase does it at standard and deep depth. Deep or high-risk work waits for your approval of its design before a worker starts. Questions reach you as `cl:needs-human` issues, or in a local queue when the repository has issues off; `/cl-workflow:away off` asks them.
+Refining settles the goal, scope, depth and risk, the steps and an acceptance table. `/cl-workflow:plan` does it with you before the issue starts; otherwise the worker's plan phase does it at standard and deep depth. Deep or critical work waits for your approval of its design before a worker starts. Questions reach you as `cl:needs-human` issues, or in a local queue when the repository has issues off; `/cl-workflow:away off` asks them.
 
 ## Build to merge
 
@@ -30,7 +30,7 @@ Refining settles the goal, scope, depth and risk, the steps and an acceptance ta
 
 **Fix.** Blocking and Important findings go to a new fix run, one per round, and each fix gets a scoped re-review. Findings left after round 3 come to you.
 
-**Merge.** The draft turns ready when the last review is clean, the required checks are green and no review thread is open. The project bot merges, through `merge.mjs`, only where the policy's `merge.allowed` is set and only up to `merge.autoMergeMax` (medium by default; high risk is always yours). A pull request with an owner-only file stays open for you.
+**Merge.** The draft turns ready when the last review is clean, the required checks are green and no review thread is open. The project bot merges, through `merge.mjs`, only where the policy's `merge.allowed` is set and only up to `merge.autoMergeMax` (risk class elevated by default; critical is always yours). A pull request with an owner-only file stays open for you.
 
 ## Release
 

@@ -16,7 +16,7 @@ cat > PLAN.md <<'EOF'
 # Plan: a floor for run counts
 
 Depth: standard (one behavior)
-Risk: low (one pure function)
+Risk: routine (one pure function)
 
 ## Steps
 1. src/limit.ts: `clampRuns(requested, max, floor)` already takes a floor; change its default from 0 to 1.

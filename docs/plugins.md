@@ -7,9 +7,18 @@ Hooks and their settings, workflow definitions, Code Mode and the filter for unt
 | `cl-workflow` | [Terminal questions](#terminal-questions), [role guard](#role-guard) | `mode` |
 | `cl-orchestration` | [dispatch guard](worker-bounds.md) | none |
 | `cl-repo` | none | none |
-| `cl-skills` | none | none |
+| `cl-skills` | [Working rules](#working-rules) | `rules` |
 
-Every hook runs `node`, so Node.js must be on the PATH. Codex runs neither the terminal-questions hooks nor the role guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
+Every hook runs `node`, so Node.js must be on the PATH. Codex runs the working rules hook, but neither the terminal-questions hooks nor the role guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
+
+## Working rules
+
+- cl-skills adds the working rules in [rules/global.md](../plugins/cl-skills/rules/global.md) to the context of each session and subagent.
+- Events: `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy), and `SubagentStart` for every agent type but the built-in `Explore`, `Plan` and `web-fetch`, which also start without `CLAUDE.md` ([hooks reference](https://code.claude.com/docs/en/hooks#subagentstart)).
+- cl-workflow and cl-repo depend on cl-skills ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)): cl-workflow's skills and agents name a working-rules section where they need the rule instead of repeating it, and the cl-repo rules block in `AGENTS.md` holds only what the working rules leave to the project.
+- The option `rules` set to `false` turns them off in Claude Code. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. cl-workflow then runs without the rules its texts name, the risk classes among them.
+- An agent that reads the cl-repo block without cl-skills, or with `rules` off, gets the block without the working rules.
+- Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); Codex has no plugin options, so leaving the hook untrusted turns the rules off there.
 
 ## Terminal questions
 
@@ -23,7 +32,7 @@ With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and
   }
   ```
 - `/cl-workflow:away` goes away at once, until `/cl-workflow:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end. A span that ends before the current away, or text it cannot read, changes nothing.
-- While away, the `PreToolUse` hook refuses both, giving the rule as its reason: open questions with recommendations go into one issue per task in the project's tracker, else the report; safe, reversible recommendations are taken and the work goes on; no chat-text interviews. It does the same in a session nobody answers in ([owner questions](#owner-questions)), and when it cannot start ([`onFailure: "block"`](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)).
+- While away, the `PreToolUse` hook refuses both, giving the rule as its reason: open questions with recommendations go where the task brief sends them, else into one issue per task in the project's tracker, else the report; safe, reversible recommendations are taken and the work goes on; no chat-text interviews. It does the same in a session nobody answers in ([owner questions](#owner-questions)), and when it cannot start ([`onFailure: "block"`](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)).
 - `/cl-workflow:away off` comes back and asks up to 5 [owner questions](#owner-questions), then says how many remain; when already here, it only asks them.
 - A `SessionStart` hook starts a new process or a resumed conversation in the mode and adds the state as one line; `/clear`, compaction and a fork keep it. A `UserPromptExpansion` hook sets the state when a prompt's command expands ([hooks reference](https://code.claude.com/docs/en/hooks#userpromptexpansion)), so the same text in a scheduled task, a `/loop` iteration or another session's message sets nothing.
 - The state is one file per Claude Code process in the plugin's data folder (`ask/<CLAUDE_PID>.json`); a file it cannot read, or none where the mode is not `here`, means away until off. `CLAUDE_PID` is set in the Bash tool too, so a model could change the state by writing or deleting the file; the [role guard](#role-guard) refuses such writes.
@@ -179,10 +188,10 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 Every CedarLoom caller takes a session's or subagent's model and effort from one map: the bot runs, the workflow phases and the `full` workflow script.
 
 ```sh
-node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk low|medium|high|critical] [--json]
+node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json]
 ```
 
-- It prints each task's model and effort with the row and file that set it, at standard depth and low risk unless given.
+- It prints each task's model and effort with the row and file that set it, at standard depth and routine risk unless given.
 - It reads three files, later ones overriding earlier ones entry by entry:
   1. The defaults: `plugins/cl-workflow/skills/workflow/models.json`.
   2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only.
@@ -193,8 +202,8 @@ node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --reposito
 - A lookup takes, in order:
   1. the `tasks` row;
   2. the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository);
-  3. the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
-- The repository file may raise a `risk` row but not lower it: the resolver refuses it, naming the file and the row, when a `risk` value, directly or through a role the repository file redefines, ranks below the value the defaults and the user file give that row (the defaults alone without a user file).
+  3. the `risk` row `critical`, which only raises it.
+- The repository file may raise the `risk` row but not lower it: the resolver refuses it, naming the file and the row, when a `risk` value, directly or through a role the repository file redefines, ranks below the value the defaults and the user file give that row (the defaults alone without a user file).
 - Rank for raising: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - `implement` and `fix` run only on `opus`: the schema refuses an inline pair with another model there, and the resolver refuses any file whose rows or roles put them on another model at any depth and risk. It exits 1 and names the row and file for every refused file.
 - `--hook` prints one line for a session's context, the roles and the command; the plugin's SessionStart hook runs it.
@@ -290,7 +299,7 @@ node plugins/cl-workflow/generator/generate.mjs <definition>... [--prefix <plugi
 
 Every switch except one environment variable is a Claude Code setting: in `.claude/settings.json` it holds for everyone in the project, in `.claude/settings.local.json` for you alone, and managed settings override both ([Settings files](https://code.claude.com/docs/en/settings)). A rule denied at one level cannot be allowed at another ([Permissions](https://code.claude.com/docs/en/permissions)).
 
-- The plugin: `"cl-workflow@cedarloom": false` under `enabledPlugins` removes all `cl-workflow` skills and agents in the project ([`enabledPlugins`](https://code.claude.com/docs/en/settings-reference)). `cl-orchestration` and the bundle `cedarloom` depend on it, so they do not load either and report the dependency as disabled; `cl-repo` keeps working ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)).
+- The plugin: `"cl-workflow@cedarloom": false` under `enabledPlugins` removes all `cl-workflow` skills and agents in the project ([`enabledPlugins`](https://code.claude.com/docs/en/settings-reference)). `cl-orchestration` and the bundle `cedarloom` depend on it, so they do not load either and report the dependency as disabled; `cl-repo` keeps working. `"cl-skills@cedarloom": false` does the same to `cl-workflow`, `cl-repo` and everything that depends on them ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)).
 - A copy loaded with `--plugin-dir` has its own key, `cl-workflow@inline`, which the `@cedarloom` key does not reach. With only `"cl-workflow@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
 - The `workflow` skill: `Skill(cl-workflow:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only `cl-workflow` skill the model can call on its own. `/cl-workflow:dev`, `full` and `research` load it first and stop when that load is refused.
 - The typed entries `away`, `dev`, `full`, `lite`, `plan` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`; the `workflow` skill deny stops `dev`, `full` and `research`, and `lite` only for a task its gate sends to that skill, not `away` and `plan`.

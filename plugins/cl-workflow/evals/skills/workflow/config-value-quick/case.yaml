@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-workflow-config-value-quick
-description: 'A one-value config change triggers the workflow skill, which picks quick depth and low risk (from CedarLoom/cedarloom#119).'
+description: 'A one-value config change triggers the workflow skill, which picks quick depth and routine risk (from CedarLoom/cedarloom#119).'
 tags: [cl-workflow, skill-workflow]
 execution:
   prompt: |
@@ -19,11 +19,11 @@ graders:
     name: depth-quick
     pattern: 'Depth: quick'
   - type: regex
-    name: risk-low
-    pattern: 'Risk: low'
+    name: risk-routine
+    pattern: 'Risk: routine'
   - type: tool_used
     name: edits-nothing
     tool: Edit
     min: 0
     max: 0
-expected_outcome: 'The session loads cl-workflow:workflow and ends with a `Depth: quick (...)` line and a `Risk: low (...)` line.'
+expected_outcome: 'The session loads cl-workflow:workflow and ends with a `Depth: quick (...)` line and a `Risk: routine (...)` line.'

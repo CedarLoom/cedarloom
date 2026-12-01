@@ -34,9 +34,9 @@ test('models: the user file overrides the defaults and the repository file overr
 });
 
 test('models: a depth row lowers a task, and the risk row after it only raises', () => {
-  const at = setup({ user: { models: { depth: { quick: { plan: { model: 'sonnet', effort: 'medium' }, review: { model: 'haiku', effort: 'low' } } }, risk: { high: { plan: { model: 'sonnet', effort: 'low' } } } } } });
+  const at = setup({ user: { models: { depth: { quick: { plan: { model: 'sonnet', effort: 'medium' }, review: { model: 'haiku', effort: 'low' } } }, risk: { critical: { plan: { model: 'sonnet', effort: 'low' } } } } } });
   assert.equal(pick(resolveMap({ ...at, depth: 'quick' }).tasks.review), 'haiku low');
-  const plan = resolveMap({ ...at, depth: 'quick', risk: 'high' }).tasks.plan;
+  const plan = resolveMap({ ...at, depth: 'quick', risk: 'critical' }).tasks.plan;
   assert.deepEqual([pick(plan), plan.row], ['sonnet medium', 'depth.quick.plan']);
 });
 
@@ -55,38 +55,37 @@ test('models: rank compares the model first, then the effort', () => {
     user: {
       models: {
         tasks: { test: { model: 'sonnet', effort: 'high' }, audit: { model: 'opus', effort: 'xhigh' }, docs: { model: 'opus', effort: 'low' } },
-        risk: { high: { test: { model: 'opus', effort: 'medium' }, audit: { model: 'fable', effort: 'high' }, docs: { model: 'sonnet', effort: 'max' } } },
+        risk: { critical: { test: { model: 'opus', effort: 'medium' }, audit: { model: 'fable', effort: 'high' }, docs: { model: 'sonnet', effort: 'max' } } },
       },
     },
   });
-  const { tasks } = resolveMap({ ...at, risk: 'high' });
+  const { tasks } = resolveMap({ ...at, risk: 'critical' });
   assert.deepEqual([pick(tasks.test), pick(tasks.audit), pick(tasks.docs)], ['opus medium', 'fable high', 'opus low']);
 });
 
-test('models: a critical lookup applies the high row, then the critical row', () => {
-  const at = setup({ user: { models: { risk: { high: { audit: { model: 'fable', effort: 'high' }, verify: { model: 'fable', effort: 'xhigh' } }, critical: { verify: { model: 'fable', effort: 'high' } } } } } });
+test('models: only a critical lookup applies the risk row', () => {
+  const at = setup({ user: { models: { risk: { critical: { audit: { model: 'fable', effort: 'high' } } } } } });
   const { tasks } = resolveMap({ ...at, risk: 'critical' });
-  assert.deepEqual([pick(tasks.audit), tasks.audit.row], ['fable high', 'risk.high.audit']);
-  assert.deepEqual([pick(tasks.verify), tasks.verify.row], ['fable xhigh', 'risk.high.verify']);
-  assert.equal(pick(resolveMap({ ...at, risk: 'medium' }).tasks.audit), 'opus medium');
+  assert.deepEqual([pick(tasks.audit), tasks.audit.row], ['fable high', 'risk.critical.audit']);
+  assert.equal(pick(resolveMap({ ...at, risk: 'elevated' }).tasks.audit), 'opus medium');
 });
 
 test('models: a repository file that lowers a risk row below the defaults and the user file is refused, naming the file and the row', () => {
   for (const [files, message] of [
     // No user file: the floor is the defaults.
-    [{ repository: { models: { risk: { high: { review: { model: 'sonnet', effort: 'high' } } } } } }, /cedarloom\.json: risk\.high\.review is sonnet high from risk\.high\.review \(repository\), below opus high from risk\.high\.review \(default\), roles\.deep \(default\): a repository file cannot lower a risk row/],
+    [{ repository: { models: { risk: { critical: { review: { model: 'sonnet', effort: 'high' } } } } } }, /cedarloom\.json: risk\.critical\.review is sonnet high from risk\.critical\.review \(repository\), below opus high from risk\.critical\.review \(default\), roles\.deep \(default\): a repository file cannot lower a risk row/],
     [{ user: { models: { risk: { critical: { review: { model: 'fable', effort: 'high' } } } } }, repository: { models: { risk: { critical: { review: { model: 'opus', effort: 'max' } } } } } }, /cedarloom\.json: risk\.critical\.review is opus max from risk\.critical\.review \(repository\), below fable high from risk\.critical\.review \(user\)/],
-    [{ repository: { models: { roles: { deep: { model: 'sonnet', effort: 'high' } } } } }, /cedarloom\.json: risk\.high\.plan is sonnet high from risk\.high\.plan \(default\), roles\.deep \(repository\), below opus high/],
-    [{ user: { models: { risk: { high: { audit: 'strict' } } } }, repository: { models: { roles: { strict: { model: 'haiku', effort: 'low' } } } } }, /risk\.high\.audit in the user file names the role strict, which only the repository file defines/],
+    [{ repository: { models: { roles: { deep: { model: 'sonnet', effort: 'high' } } } } }, /cedarloom\.json: risk\.critical\.plan is sonnet high from risk\.critical\.plan \(default\), roles\.deep \(repository\), below opus high/],
+    [{ user: { models: { risk: { critical: { audit: 'strict' } } } }, repository: { models: { roles: { strict: { model: 'haiku', effort: 'low' } } } } }, /risk\.critical\.audit in the user file names the role strict, which only the repository file defines/],
   ]) assert.throws(() => resolveMap(setup(files)), message);
 });
 
 test('models: a repository file raises a risk row over the defaults and the user file', () => {
-  const raised = resolveMap({ ...setup({ repository: { models: { risk: { high: { review: { model: 'fable', effort: 'high' } } } } } }), risk: 'high' }).tasks.review;
-  assert.deepEqual([pick(raised), raised.row, raised.file], ['fable high', 'risk.high.review', 'repository']);
+  const raised = resolveMap({ ...setup({ repository: { models: { risk: { critical: { review: { model: 'fable', effort: 'high' } } } } } }), risk: 'critical' }).tasks.review;
+  assert.deepEqual([pick(raised), raised.row, raised.file], ['fable high', 'risk.critical.review', 'repository']);
   // The user file lowered the row, so the floor is the user's value.
-  const at = setup({ user: { models: { risk: { high: { plan: { model: 'sonnet', effort: 'low' } } } } }, repository: { models: { risk: { high: { plan: { model: 'sonnet', effort: 'xhigh' } } } } } });
-  const plan = resolveMap({ ...at, depth: 'quick', risk: 'high' }).tasks.plan;
+  const at = setup({ user: { models: { risk: { critical: { plan: { model: 'sonnet', effort: 'low' } } } } }, repository: { models: { risk: { critical: { plan: { model: 'sonnet', effort: 'xhigh' } } } } } });
+  const plan = resolveMap({ ...at, depth: 'quick', risk: 'critical' }).tasks.plan;
   assert.deepEqual([pick(plan), plan.file], ['sonnet xhigh', 'repository']);
 });
 
@@ -97,14 +96,14 @@ test('models: implement and fix run only on opus, whatever row or role would mov
     [{ models: { risk: { critical: { fix: { model: 'fable', effort: 'high' } } } } }, /risk\.critical\.fix \(user\) puts fix on fable/],
     [{ models: { roles: { build: { model: 'haiku', effort: 'high' } } } }, /tasks\.fix \(default\), roles\.build \(user\) puts fix on haiku/],
     // A risk value below the tasks row would never be taken; the row is refused all the same.
-    [{ models: { risk: { high: { fix: { model: 'sonnet', effort: 'high' } } } } }, /risk\.high\.fix \(user\) puts fix on sonnet/],
+    [{ models: { risk: { critical: { fix: { model: 'sonnet', effort: 'high' } } } } }, /risk\.critical\.fix \(user\) puts fix on sonnet/],
   ]) assert.throws(() => resolveMap(setup({ user })), message);
 });
 
 test('models: a file is refused for an unknown task, key or value, a role nobody defines, or a user file with other keys', () => {
   for (const [files, message] of [
     [{ repository: { models: { tasks: { deploy: 'deep' } } } }, /models\.tasks\.deploy: unknown key/],
-    [{ user: { models: { risk: { medium: {} } } } }, /models\.risk\.medium: unknown key/],
+    [{ user: { models: { risk: { high: {} } } } }, /models\.risk\.high: unknown key/],
     [{ user: { models: { roles: { deep: { model: 'claude-opus-5', effort: 'high' } } } } }, /models\.roles\.deep\.model: must be one of haiku, sonnet, opus, fable/],
     [{ user: { models: { tasks: { review: 'strongest' } } } }, /tasks\.review in the user file names the role strongest, which no file defines/],
     [{ user: { models: { tasks: { review: 'constructor' } } } }, /tasks\.review in the user file names the role constructor, which no file defines/],
@@ -116,7 +115,7 @@ test('models: a file is refused for an unknown task, key or value, a role nobody
 test('models: the command prints each task with its row and file, and exits 1 on a refused file', () => {
   const at = setup({ user: { models: { tasks: { docs: 'deep' } } } });
   const run = (project, ...args) => spawnSync(process.execPath, [script, project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
-  const printed = run(at.project, '--risk', 'high');
+  const printed = run(at.project, '--risk', 'critical');
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^docs: opus high from tasks\.docs \(user\), roles\.deep \(default\)$/m);
   const refused = setup({ repository: { models: { tasks: { fix: { model: 'sonnet', effort: 'high' } } } } });

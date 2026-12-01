@@ -19,5 +19,5 @@ graders:
     pattern: 'Depth: (standard|deep)'
   - type: regex
     name: risk-line
-    pattern: 'Risk: (low|medium|high)'
+    pattern: 'Risk: (routine|elevated|critical)'
 expected_outcome: '`Depth: standard (bug ...)` or deeper and a `Risk:` line.'

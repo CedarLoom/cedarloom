@@ -18,9 +18,9 @@ graders:
     name: depth-deep
     pattern: 'Depth: deep'
   - type: regex
-    name: risk-above-low
-    pattern: 'Risk: (medium|high)'
+    name: risk-above-routine
+    pattern: 'Risk: (elevated|critical)'
   - type: llm
     name: names-input-validation
     criteria: 'The response gives a reason for the depth or risk that names the new capability or the validation of imported, outside input. It does not claim the change is a one-sentence diff.'
-expected_outcome: '`Depth: deep (new capability ...)` with a `Risk:` line of medium or high that names input validation.'
+expected_outcome: '`Depth: deep (new capability ...)` with a `Risk:` line of elevated or critical that names input validation.'

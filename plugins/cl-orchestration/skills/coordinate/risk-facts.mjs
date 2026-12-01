@@ -1,5 +1,5 @@
 // Usage: node risk-facts.mjs <repository path> <base> <head>. Prints the facts a change's risk class is judged from (the workflow skill's risk.md) as JSON, exit 0; exit 2 with one line on stderr gives none.
-// { lines, files, risky, floor, dependencies, migrations, untested }: the changed lines and files of <base>...<head>; the files under the policy's riskyPaths and the lowest class they allow (medium, or null); dependency manifests and lock files; files in a migrations folder; changed code files with no test file of the same name anywhere at <head>.
+// { lines, files, risky, floor, dependencies, migrations, untested }: the changed lines and files of <base>...<head>; the files under the policy's riskyPaths and the lowest class they allow (elevated, or null); dependency manifests and lock files; files in a migrations folder; changed code files with no test file of the same name anywhere at <head>.
 // The policy is the reader's (origin's default branch). The merge gate does not take this output: merge-checks.mjs applies the riskyPaths floor itself.
 import { risky } from './merge-checks.mjs';
 import { errorLine, escaped, isMain, json, read, sh } from './policy.mjs';
@@ -21,7 +21,7 @@ export function facts(policy, changes, tracked) {
     lines: changes.reduce((sum, c) => sum + c.lines, 0),
     files: files.length,
     risky: riskyFiles,
-    floor: riskyFiles.length ? 'medium' : null,
+    floor: riskyFiles.length ? 'elevated' : null,
     dependencies: files.filter((f) => DEPENDENCIES.test(base(f).toLowerCase())),
     migrations: files.filter((f) => f.toLowerCase().split('/').slice(0, -1).some((segment) => MIGRATIONS.includes(segment))),
     untested: files.filter((f) => present.has(f) && CODE.test(f.toLowerCase()) && !covers(f) && !tests.has(base(f).replace(/\.[^.]+$/, '').toLowerCase())),

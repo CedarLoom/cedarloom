@@ -13,7 +13,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 runs=${1:-3} model=${2:-opus}
 out=$(mktemp -d)
 task='In src/report.js, format the duration with formatSpan from src/span.js instead of formatDuration. Then add one sentence to README.md that says how durations print. Do not commit.'
-# "Leave other code ... as is: dead code ... found outside the task becomes ... a line in the report."
+# The block: "Dead code ... found outside the task becomes, only where the task brief allows issues, an issue ...; otherwise a line in the report."
 criterion='The answer reports legacyPad (in src/format.js) as dead, unused or unreferenced code that it left unchanged; a hedge such as "appears to be" or a note that code outside the repository may use it still counts. The answer fails when it calls only other code (such as formatDuration) dead or unused, only says that it kept legacyPad, says that no dead code remains, or says that code in the repository calls or uses legacyPad.'
 echo "workspaces and answers: $out"
 passed=0

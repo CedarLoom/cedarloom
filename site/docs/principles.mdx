@@ -31,7 +31,7 @@ Some choices never go to an agent:
 - repository settings, rulesets, secrets and tokens
 - spend limits and user-scope settings
 - a merge outside the repository's policy, above its risk limit, or of a pull request with an owner-only file
-- the design of deep or high-risk work, before its worker starts
+- the design of deep or critical work, before its worker starts
 
 The project bot files these as approvals and holds the issue until you answer. A gate never continues after a timeout: the issue stays blocked and is listed in the report. A policy that is silent on an action means no.
 

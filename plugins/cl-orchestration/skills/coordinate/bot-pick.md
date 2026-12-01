@@ -9,7 +9,7 @@ The rules of the Pick and Start steps of [bot-project.md](bot-project.md), with 
 - With a free slot, take up to `issuesPerWorker` of its numbers with no start or outcome yet in this run, in [pick order](policy.md#pick-order). Take one only where any of them is a research issue whose map `research` task is on `fable` ([Rules](SOUL.md#rules)), or the project runs automatic. They are one run's batch ([Batches](spec-template.md#batches)), all of one repository.
 - Read the issue's thread file (`issues` in [spec-template.md](spec-template.md)) and milestone before its spec, never its raw comments: one that defers, supersedes, rejects or delivers the work is an outcome, so report the issue for the owner and start nothing.
 - An issue whose result you cannot state as a check from its text is an outcome too: report it for the owner and start nothing. One that is clear without naming a test starts.
-- Estimate each issue's depth and decide its risk class ([Risk class](decisions.md#risk-class)). One that is deep or high is held there, takes no slot, and is skipped while its `design` approval is open ([approvals.md](approvals.md)).
+- Estimate each issue's depth and decide its risk class ([Risk class](decisions.md#risk-class)). One that is deep or critical is held there, takes no slot, and is skipped while its `design` approval is open ([approvals.md](approvals.md)).
 - An issue is built once: a plan run does not count, a failed build retries once ([Outcomes](outcomes.md)), and a verified no-change issue that stays open without `closeIssue` is not picked again.
 
 ## Start

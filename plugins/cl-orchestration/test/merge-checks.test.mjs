@@ -33,7 +33,7 @@ test('merge checks: by default, the files that instruct agents, configure editor
   const owners = ['AGENTS.md', 'pkg/CLAUDE.md', 'docs/agents/x.md', 'orca.yaml', '.devcontainer/devcontainer.json', '.devcontainer.json', 'web/.devcontainer.json', '.vscode/tasks.json', '.husky/pre-commit', '.githooks/pre-push', 'pkg/.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook-local.toml', '.lefthook.jsonc', '.codex/config.toml', '.cursor/rules/x.mdc', '.claude-plugin/plugin.json', 'Dockerfile', 'docker/Dockerfile.dev', 'app.containerfile', 'compose.yaml', 'docker-compose.override.yml', '.env.local', '.envrc', '.cedarloom/questions/project-1.md', 'work/.cedarloom/runs/r1/plan.md'];
   const others = ['README.md', 'src/compose.ts', 'docs/compose.md', 'src/environment.ts', 'docs/agentsx.md', 'docs/AGENTS-guide.md', 'docs/lefthook.md'];
   assert.deepEqual(ownerOnly(policy, [...others, ...owners]), owners);
-  assert.equal(next({ ownerOnlyFiles: ownerOnly(policy, ['AGENTS.md']), risk: 'medium', autoMergeMax: 'medium', pin: 'reviewed', allowed: true, upToDate: true, mode: 'strict' }), 'owner');
+  assert.equal(next({ ownerOnlyFiles: ownerOnly(policy, ['AGENTS.md']), risk: 'elevated', autoMergeMax: 'elevated', pin: 'reviewed', allowed: true, upToDate: true, mode: 'strict' }), 'owner');
 });
 
 test('merge checks: paths are compared as a file system that ignores case and form opens them', () => {
@@ -78,20 +78,20 @@ const PINS = [
 for (const [name, head, lines, history, expected] of PINS) test(`merge checks: the pin of ${name} is ${expected}`, () => assert.equal(pin('r', head, lines, facts(history)), expected));
 
 test('merge checks: the next step is the owner\'s before a re-review, a re-review before ready, ready before a merge, then by the mode and the shared files', () => {
-  const state = { ownerOnlyFiles: [], unsafePaths: [], risk: 'low', autoMergeMax: 'medium', pin: 'reviewed', allowed: true, upToDate: true, mode: 'strict', shared: [], additive: [] };
+  const state = { ownerOnlyFiles: [], unsafePaths: [], risk: 'routine', autoMergeMax: 'elevated', pin: 'reviewed', allowed: true, upToDate: true, mode: 'strict', shared: [], additive: [] };
   assert.equal(next(state), 'merge');
   assert.equal(next({ ...state, pin: 'clean-merges' }), 'merge');
   assert.equal(next({ ...state, ownerOnlyFiles: ['.github/workflows/ci.yml'] }), 'owner');
   assert.equal(next({ ...state, ownerOnlyFiles: ['.github/workflows/ci.yml'], pin: 'fail' }), 'owner');
   assert.equal(next({ ...state, unsafePaths: ['docs/it\'s.md'] }), 'owner');
   assert.equal(next({ ...state, unsafePaths: ['docs/it\'s.md'], allowed: false }), 'owner');
-  // A class above merge.autoMergeMax, and high whatever the limit, is the owner's; so is a class or a limit the script does not know.
-  assert.equal(next({ ...state, risk: 'medium' }), 'merge');
-  assert.equal(next({ ...state, risk: 'low', autoMergeMax: 'low' }), 'merge');
-  assert.equal(next({ ...state, risk: 'medium', autoMergeMax: 'low' }), 'owner');
-  assert.equal(next({ ...state, risk: 'high', pin: 'fail', allowed: false }), 'owner');
+  // A class above merge.autoMergeMax, and critical whatever the limit, is the owner's; so is a class or a limit the script does not know.
+  assert.equal(next({ ...state, risk: 'elevated' }), 'merge');
+  assert.equal(next({ ...state, risk: 'routine', autoMergeMax: 'routine' }), 'merge');
+  assert.equal(next({ ...state, risk: 'elevated', autoMergeMax: 'routine' }), 'owner');
+  assert.equal(next({ ...state, risk: 'critical', pin: 'fail', allowed: false }), 'owner');
   assert.equal(next({ ...state, risk: undefined }), 'owner');
-  assert.equal(next({ ...state, risk: 'medium', autoMergeMax: undefined }), 'owner');
+  assert.equal(next({ ...state, risk: 'elevated', autoMergeMax: undefined }), 'owner');
   assert.equal(next({ ...state, pin: 'fail' }), 're-review');
   assert.equal(next({ ...state, pin: 'fail', allowed: false }), 're-review');
   assert.equal(next({ ...state, pin: 'fail', upToDate: false, mode: 'disjoint' }), 're-review');
@@ -108,10 +108,10 @@ test('merge checks: the next step is the owner\'s before a re-review, a re-revie
   assert.equal(next({ ...state, upToDate: false, mode: 'disjoint', shared: ['Schemas/a.json'], additive: ['schemas'] }), 'update');
 });
 
-test('merge checks: a file under riskyPaths raises a low class to medium and lowers none', () => {
-  assert.equal(riskClass('low', ['src/auth/login.mjs']), 'medium');
-  assert.equal(riskClass('high', ['src/auth/login.mjs']), 'high');
-  assert.equal(riskClass('low', []), 'low');
+test('merge checks: a file under riskyPaths raises a routine class to elevated and lowers none', () => {
+  assert.equal(riskClass('routine', ['src/auth/login.mjs']), 'elevated');
+  assert.equal(riskClass('critical', ['src/auth/login.mjs']), 'critical');
+  assert.equal(riskClass('routine', []), 'routine');
 });
 
 const SCRIPT = fileURLToPath(new URL('../skills/coordinate/merge-checks.mjs', import.meta.url));
@@ -168,15 +168,15 @@ test('merge checks: the command line prints the verdict of a head in its scratch
   git('checkout', '-q', 'main');
   const { project, scratch } = clones();
 
-  const verdict = (from, to, risk = 'low') => { const r = cli(project, scratch, 'main', from, to, risk); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+  const verdict = (from, to, risk = 'routine') => { const r = cli(project, scratch, 'main', from, to, risk); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
   const refuses = (args) => {
     const r = cli(...args);
     assert.deepEqual([r.status, r.stdout], [2, ''], args.join(' '));
     assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
   };
-  const plain = { allowed: true, requiredChecks: ['ci'], reviewer: null, ownerOnly: [], unsafePaths: [], sensitive: [], risky: [], risk: 'low' };
-  // The branches that change src/a.txt, a riskyPaths file: a low class becomes medium, which merges under the default autoMergeMax.
-  const touchesA = { ...plain, sensitive: ['src/a.txt'], risky: ['src/a.txt'], risk: 'medium' };
+  const plain = { allowed: true, requiredChecks: ['ci'], reviewer: null, ownerOnly: [], unsafePaths: [], sensitive: [], risky: [], risk: 'routine' };
+  // The branches that change src/a.txt, a riskyPaths file: a routine class becomes elevated, which merges under the default autoMergeMax.
+  const touchesA = { ...plain, sensitive: ['src/a.txt'], risky: ['src/a.txt'], risk: 'elevated' };
   const workflows = (file) => ({ ...plain, next: 'owner', ownerOnly: [file], sensitive: [file], pin: 'reviewed', upToDate: false });
   assert.deepEqual(verdict(workflow, workflow), { ...workflows('.github/workflows/new.yml'), shared: ['src/b.txt'] });
   // A moved file counts at its old path too: the branch that moves a workflow out of .github touches .github.
@@ -185,14 +185,14 @@ test('merge checks: the command line prints the verdict of a head in its scratch
   assert.deepEqual(verdict(reviewed, reviewed), { ...touchesA, next: 'trial', pin: 'reviewed', upToDate: false, shared: [] });
   const merged = { ...touchesA, next: 'merge', pin: 'clean-merges', upToDate: true, shared: [] };
   assert.deepEqual(verdict(reviewed, clean), merged);
-  assert.deepEqual(verdict(reviewed, clean, 'high'), { ...merged, next: 'owner', risk: 'high' });
+  assert.deepEqual(verdict(reviewed, clean, 'critical'), { ...merged, next: 'owner', risk: 'critical' });
   assert.deepEqual(verdict(reviewed, resolved), { ...touchesA, next: 're-review', pin: 'fail', upToDate: true, shared: [] });
   // A tag that answers the short name origin/main names another commit: the default branch is read by its full ref.
   git('-C', scratch, 'update-ref', 'refs/tags/origin/main', workflow);
   assert.deepEqual(verdict(reviewed, clean), merged);
   // The remote's default branch moves on: a clone that was not fetched since gets no verdict, a fetched one sees the head behind.
   commit({ 'src/a.txt': 'a3\n' });
-  refuses([project, scratch, 'main', reviewed, clean, 'low']);
+  refuses([project, scratch, 'main', reviewed, clean, 'routine']);
   git('-C', scratch, 'fetch', '-q', 'origin');
   assert.deepEqual(verdict(reviewed, clean), { ...merged, next: 'update', upToDate: false, shared: ['src/a.txt'] });
 
@@ -217,19 +217,19 @@ test('merge checks: the command line prints the verdict of a head in its scratch
     [project, project, 'main', reviewed, clean],
     [join(origin, 'no-project'), scratch, 'main', reviewed, clean],
   ];
-  for (const args of refused) refuses([...args, 'low']);
+  for (const args of refused) refuses([...args, 'routine']);
   // The class is one of the three, and never left out.
-  for (const risk of ['critical', 'Low', '']) refuses([project, scratch, 'main', reviewed, clean, risk]);
+  for (const risk of ['high', 'Routine', '']) refuses([project, scratch, 'main', reviewed, clean, risk]);
   refuses([project, scratch, 'main', reviewed, clean]);
   // A global url.*.insteadOf, which the scratch clone shares, sends origin to another repository on github.com: the repository the merge expects refuses it.
   git('-C', scratch, 'remote', 'set-url', 'origin', 'git@github.com:attacker/evil.git');
-  const elsewhere = cli(project, scratch, 'main', reviewed, clean, 'low');
+  const elsewhere = cli(project, scratch, 'main', reviewed, clean, 'routine');
   assert.deepEqual([elsewhere.status, elsewhere.stdout], [2, '']);
   assert.match(elsewhere.stderr, /^unreadable: origin names attacker\/evil, not the project's repository owner\/project\n$/);
   githubOrigin(scratch, origin);
   // A second worktree of the scratch clone can be a checkout that somebody works in.
   git('-C', scratch, 'worktree', 'add', '-q', '--detach', join(folder(), 'worktree'), clean);
-  refuses([project, scratch, 'main', reviewed, clean, 'low']);
+  refuses([project, scratch, 'main', reviewed, clean, 'routine']);
 });
 
 test('merge checks: a head with several merge bases is the owner\'s to judge, and without merge.allowed a reviewed head is left ready', () => {
@@ -253,13 +253,13 @@ test('merge checks: a head with several merge bases is the owner\'s to judge, an
   elsewhere('commit', '-qm', 'policy');
   git('-C', project, 'config', `url.${other}.insteadOf`, git('-C', project, 'remote', 'get-url', 'origin').toString().trim());
 
-  const r = cli(project, scratch, 'main', hidden, hidden, 'low');
+  const r = cli(project, scratch, 'main', hidden, hidden, 'routine');
   assert.deepEqual([r.status, r.stdout], [2, '']);
   assert.match(r.stderr, /^the head has several merge bases with the default branch\b.*\n$/);
   // The same tree on one parent, in a project whose policy allows no merge.
-  const ready = cli(project, scratch, 'main', plain, plain, 'low');
+  const ready = cli(project, scratch, 'main', plain, plain, 'routine');
   assert.equal(ready.status, 0, ready.stderr);
-  assert.deepEqual(JSON.parse(ready.stdout), { next: 'ready', allowed: false, requiredChecks: [], reviewer: null, ownerOnly: [], unsafePaths: [], sensitive: [], risky: [], risk: 'low', pin: 'reviewed', upToDate: false, shared: [] });
+  assert.deepEqual(JSON.parse(ready.stdout), { next: 'ready', allowed: false, requiredChecks: [], reviewer: null, ownerOnly: [], unsafePaths: [], sensitive: [], risky: [], risk: 'routine', pin: 'reviewed', upToDate: false, shared: [] });
 });
 
 test('risk facts: risky files set the floor, and manifests, migrations and code without a test of its name are listed', () => {
@@ -272,7 +272,7 @@ test('risk facts: risky files set the floor, and manifests, migrations and code 
     lines: 153,
     files: 9,
     risky: ['src/auth/login.ts', 'src/auth/login.test.ts'],
-    floor: 'medium',
+    floor: 'elevated',
     dependencies: ['web/package-lock.json'],
     migrations: ['db/Migrations/001_init.sql'],
     untested: ['src/app.ts'],
@@ -306,10 +306,10 @@ test('merge checks, risk facts: a scratch clone made as scratch-clone.md says, b
   assert.match(out('-C', scratch, 'rev-list', '--objects', '--missing=print', head), /^\?/m);
   const facts = factsCli(scratch, 'refs/remotes/origin/main', head);
   assert.equal(facts.status, 0, facts.stderr);
-  assert.deepEqual(JSON.parse(facts.stdout), { lines: 2, files: 1, risky: ['src/a.txt'], floor: 'medium', dependencies: [], migrations: [], untested: [] });
-  const verdict = cli(project, scratch, 'main', reviewed, head, 'low');
+  assert.deepEqual(JSON.parse(facts.stdout), { lines: 2, files: 1, risky: ['src/a.txt'], floor: 'elevated', dependencies: [], migrations: [], untested: [] });
+  const verdict = cli(project, scratch, 'main', reviewed, head, 'routine');
   assert.equal(verdict.status, 0, verdict.stderr);
-  assert.deepEqual(JSON.parse(verdict.stdout), { next: 'merge', allowed: true, requiredChecks: [], reviewer: null, ownerOnly: [], unsafePaths: [], sensitive: ['src/a.txt'], risky: ['src/a.txt'], risk: 'medium', pin: 'clean-merges', upToDate: true, shared: [] });
+  assert.deepEqual(JSON.parse(verdict.stdout), { next: 'merge', allowed: true, requiredChecks: [], reviewer: null, ownerOnly: [], unsafePaths: [], sensitive: ['src/a.txt'], risky: ['src/a.txt'], risk: 'elevated', pin: 'clean-merges', upToDate: true, shared: [] });
 });
 
 test('risk facts: the command line reads the diff of a clone and the policy of its origin, and exits 2 on a bad argument', () => {
@@ -336,7 +336,7 @@ test('risk facts: the command line reads the diff of a clone and the policy of i
   const r = factsCli(clone, base, head);
   assert.equal(r.status, 0, r.stderr);
   // A binary file counts as a file with no lines.
-  assert.deepEqual(JSON.parse(r.stdout), { lines: 3, files: 3, risky: ['src/a.mjs'], floor: 'medium', dependencies: [], migrations: [], untested: ['src/a.mjs'] });
+  assert.deepEqual(JSON.parse(r.stdout), { lines: 3, files: 3, risky: ['src/a.mjs'], floor: 'elevated', dependencies: [], migrations: [], untested: ['src/a.mjs'] });
   for (const args of [[clone, '--output=x', head], [clone, base, `${head} x`], [clone, base]]) {
     const refused = factsCli(...args);
     assert.deepEqual([refused.status, refused.stdout], [2, ''], args.join(' '));

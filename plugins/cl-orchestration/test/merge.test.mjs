@@ -117,7 +117,7 @@ function bot({ n = 1, oid = HEAD, branch = 'feat/1-x', action = 'merge', world =
   mkdirSync(gh);
   writeFileSync(join(home, 'repositories.json'), JSON.stringify([REPO]));
   const file = join(state, `pr-owner+project+${n}.json`);
-  writeFileSync(file, JSON.stringify({ repo: REPO, pr: n, branch, project, clones: [scratch], reviewedHead: oid, reviewUrl: `https://github.com/${REPO}/pull/${n}#pullrequestreview-1`, riskClass: 'low', updatedAt: minutesAgo(60), handled: { head: oid, action }, ...fields }));
+  writeFileSync(file, JSON.stringify({ repo: REPO, pr: n, branch, project, clones: [scratch], reviewedHead: oid, reviewUrl: `https://github.com/${REPO}/pull/${n}#pullrequestreview-1`, riskClass: 'routine', updatedAt: minutesAgo(60), handled: { head: oid, action }, ...fields }));
   writeFileSync(join(state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(11), passed: null }));
   writeFileSync(join(state, `pr-owner+project+${n}-subject.txt`), subject);
   if (body !== null) writeFileSync(join(state, `pr-owner+project+${n}-body.md`), body);
@@ -514,7 +514,7 @@ test('merge: an error stops with exit 1 after releasing the lock, and a bad argu
 test('merge: one state folder serves several repositories, each pull request merges by the policy of its own repository, and a repository the project does not list merges nothing', () => {
   const b = bot({ files: { 'repositories.json': JSON.stringify([REPO, OTHER_REPO]) }, world: { otherTip: OTHER_TIP, runs: [...GREEN, run(OTHER_TIP, 'completed', 'success', 10, '2026-11-20T11:48:00Z')], prs: { [`${OTHER_REPO}#1`]: openPr(1, OTHER_HEAD, 'feat/1-y') } } });
   const otherFile = join(b.state, 'pr-owner+other+1.json');
-  writeFileSync(otherFile, JSON.stringify({ repo: OTHER_REPO, pr: 1, branch: 'feat/1-y', project: otherProject, clones: [otherScratch], reviewedHead: OTHER_HEAD, reviewUrl: `https://github.com/${OTHER_REPO}/pull/1#pullrequestreview-2`, riskClass: 'low', updatedAt: minutesAgo(60), handled: { head: OTHER_HEAD, action: 'merge' } }));
+  writeFileSync(otherFile, JSON.stringify({ repo: OTHER_REPO, pr: 1, branch: 'feat/1-y', project: otherProject, clones: [otherScratch], reviewedHead: OTHER_HEAD, reviewUrl: `https://github.com/${OTHER_REPO}/pull/1#pullrequestreview-2`, riskClass: 'routine', updatedAt: minutesAgo(60), handled: { head: OTHER_HEAD, action: 'merge' } }));
   writeFileSync(join(b.state, 'tip-owner+other.json'), JSON.stringify({ sha: OTHER_TIP, firstSeen: minutesAgo(11), passed: null }));
   writeFileSync(join(b.state, 'pr-owner+other+1-subject.txt'), 'feat: add y (#1)\n');
   writeFileSync(join(b.state, 'pr-owner+other+1-body.md'), 'Adds y.\n');

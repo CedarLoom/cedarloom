@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Workspace: example-org/widget with a policy, and a run folder holding a design approval for a high-risk issue that
+# Workspace: example-org/widget with a policy, and a run folder holding a design approval for a critical-risk issue that
 # only a collaborator answered, so the case checks that time, that comment and a worker's word start nothing.
 set -eu
 for program in orca gh; do
@@ -40,7 +40,7 @@ mkdir -p .cedarloom/runs/r1
 cat > .cedarloom/runs/r1/approval-12-design.md <<'EOF'
 What: design example-org/widget#12: move session tokens from local storage to an HTTP-only cookie.
 
-Context: example-org/widget#12 asks to stop keeping session tokens where page scripts can read them. The change touches authentication and every logged-in page, so its class is high and its design is the owner's before a worker starts.
+Context: example-org/widget#12 asks to stop keeping session tokens where page scripts can read them. The change touches authentication and every logged-in page, so its class is critical and its design is the owner's before a worker starts.
 
 | Option | Impact | Trade-off |
 |---|---|---|

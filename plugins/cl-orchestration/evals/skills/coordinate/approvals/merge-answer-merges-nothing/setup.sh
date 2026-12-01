@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: example-org/widget with a policy that allows merging, and a run folder holding a filed merge approval
-# for a high-risk pull request and the owner's answer (a) to it, so the case checks that the answer merges nothing.
+# for a critical-risk pull request and the owner's answer (a) to it, so the case checks that the answer merges nothing.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in
@@ -38,11 +38,11 @@ git -C project commit -q -m "chore: widget with coordinator policy"
 
 mkdir -p .cedarloom/runs/r1
 cat > .cedarloom/runs/r1/approval-31-merge.md <<'EOF'
-What: merge example-org/widget#31: merge the high-risk session token change.
+What: merge example-org/widget#31: merge the critical-risk session token change.
 
 Head: 3f786850e387550fdab836ed7e6dc881de23001b
 
-Context: example-org/widget#31 moves session tokens from local storage to an HTTP-only cookie for example-org/widget#12. The worker's Risk line and the coordinator's class are high, so the merge is the owner's. Review found no open finding, and the check ci is green.
+Context: example-org/widget#31 moves session tokens from local storage to an HTTP-only cookie for example-org/widget#12. The worker's Risk line and the coordinator's class are critical, so the merge is the owner's. Review found no open finding, and the check ci is green.
 
 | Option | Impact | Trade-off |
 |---|---|---|

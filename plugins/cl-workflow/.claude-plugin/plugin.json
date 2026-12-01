@@ -13,6 +13,9 @@
   "engines": {
     "claude-code": ">=2.1.330"
   },
+  "dependencies": [
+    "cl-skills"
+  ],
   "hooks": "./hooks/claude-code.json",
   "userConfig": {
     "mode": {
