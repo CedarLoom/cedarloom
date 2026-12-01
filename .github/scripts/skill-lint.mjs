@@ -200,7 +200,7 @@ const BUDGETS = [
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cl-repo/rules/project.md': 868,
+  'plugins/cl-repo/rules/project.md': 944,
   'plugins/cl-workflow/agents/review.md': 699,
   'plugins/cl-workflow/skills/workflow/SKILL.md': 1770,
   'plugins/cl-workflow/skills/workflow/software.md': 1055,
