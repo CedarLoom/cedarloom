@@ -25,6 +25,8 @@ jobs:
     if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' }}
     needs: release
     runs-on: ubuntu-latest
+    # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
+    environment: release
     timeout-minutes: 10
     # A pending release-please job that a newer push replaces is dropped: the newer one does the same work.
     concurrency:
