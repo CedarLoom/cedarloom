@@ -24,7 +24,7 @@ Refining settles the goal, scope, depth and risk, the steps and an acceptance ta
 
 <BuildToMerge />
 
-**Build.** The project bot writes a spec per issue and hands it to a new chat of the builder bot, or to a fresh worker through Orca, within the policy's worker limits. The `cl:in-progress` label keeps an issue from starting twice. The worker runs the workflow at the spec's depth, and its change becomes a draft pull request.
+**Build.** The project bot writes a spec per issue and hands it to a new chat of its own, or to a fresh worker through Orca, within the policy's worker limits. The `cl:in-progress` label keeps an issue from starting twice. The worker runs the workflow at the spec's depth, and its change becomes a draft pull request.
 
 **Review.** A fresh reviewer checks the head. The project bot posts the verdict as the review of record.
 

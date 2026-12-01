@@ -21,9 +21,9 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 | Choose the work (`startLabel`), merge a pull request with an owner-only file, releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
 | Merge any other pull request | the project bot, through `merge.mjs` only | role bots, workers |
 | Start a worker, build chat or role bot run, route a pull request event | the project bot | role bots |
-| Plan a deep or open issue | a build chat of the builder bot that only plans | the project bot's other runs |
+| Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
 | Split an issue into several pull requests | a build chat posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a build chat implementing a list nobody approved |
-| Implement an issue | a build chat of the builder bot | the project bot's other runs, reviewers |
+| Implement an issue | a build chat of the project bot | the project bot's other runs, reviewers |
 | Review a head | a new reviewer bot run per first review and round | a run reviewing its own change; a built-in review bot counting as one |
 | Post the review of record | the project bot, with the verdict its reviewer run returned | role bots |
 | Fix findings, a red head or a conflict | a build chat per round, the last one while it is warm | reviewers |
