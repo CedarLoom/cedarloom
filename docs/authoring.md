@@ -17,7 +17,7 @@ Budgets count the words of the body after the front matter, the same on every ho
 | Bot procedure (`coordinate/bot-*.md`) | 450 | 900 |
 | Listed description of a skill or an agent | 300 characters | 1,024 characters |
 
-A file that was over its cap when the budgets began is listed in `AT_SIZE` in the lint at that size: it may shrink, never grow. When it shrinks, lower its entry in the same change.
+A file that was over its cap when the budgets began is listed in `AT_SIZE` in the lint at that size: it may shrink, never grow. So is `plugins/cl-workflow/rules/global.md`, the global rules a hook adds at session start; its hard limit is the 10,000 characters of hook context, held by its token budget. When it shrinks, lower its entry in the same change.
 
 ## Structure
 

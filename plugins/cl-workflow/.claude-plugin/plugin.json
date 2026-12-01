@@ -20,6 +20,12 @@
       "title": "How a session starts: here or away",
       "description": "here (default): the agent may ask you with the question tool and plan mode. away: both are refused from the start, the agent takes safe defaults and files the rest, until /cl-workflow:away off. Applies to each new Claude Code process and resumed conversation.",
       "default": "here"
+    },
+    "rules": {
+      "type": "boolean",
+      "title": "Load the global behavior rules",
+      "description": "On (default): each session start, resume, /clear and compaction adds the plugin's global rules (rules/global.md) to the context. Off: they are not added.",
+      "default": true
     }
   }
 }

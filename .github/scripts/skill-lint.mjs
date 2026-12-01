@@ -187,6 +187,7 @@ const BUDGETS = [
 const AT_SIZE = {
   'plugins/cl-repo/rules/project.md': 868,
   'plugins/cl-workflow/agents/review.md': 699,
+  'plugins/cl-workflow/rules/global.md': 1134,
   'plugins/cl-workflow/skills/workflow/SKILL.md': 1770,
   'plugins/cl-workflow/skills/workflow/software.md': 1055,
 };

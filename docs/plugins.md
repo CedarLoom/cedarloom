@@ -4,12 +4,16 @@ Hooks and their settings, workflow definitions, Code Mode and the filter for unt
 
 | Plugin | Hooks | Settings |
 |---|---|---|
-| `cl-workflow` | [Terminal questions](#terminal-questions), [role guard](#role-guard) | `mode` |
+| `cl-workflow` | [Global rules](#global-rules), [terminal questions](#terminal-questions), [role guard](#role-guard) | `mode`, `rules` |
 | `cl-orchestration` | [dispatch guard](worker-bounds.md) | none |
 | `cl-repo` | none | none |
 | `cl-skills` | none | none |
 
 Every hook runs `node`, so Node.js must be on the PATH. Codex runs neither the terminal-questions hooks nor the role guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
+
+## Global rules
+
+A `SessionStart` hook of cl-workflow adds the behavior rules in [rules/global.md](../plugins/cl-workflow/rules/global.md) to the context on startup, resume, `/clear` and compaction. The option `rules` set to `false` turns them off; a missing file adds nothing. The file stays under the 10,000 characters Claude Code passes as hook context ([hooks reference](https://code.claude.com/docs/en/hooks#add-context-for-claude)): its token budget in `.github/token-budget.json` is 2,500 at 4 bytes per token.
 
 ## Terminal questions
 

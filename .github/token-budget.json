@@ -18,7 +18,8 @@
     "alwaysLoaded": 1200,
     "listed": 400,
     "files": {
-      "plugins/cl-repo/rules/project.md": 1400
+      "plugins/cl-repo/rules/project.md": 1400,
+      "plugins/cl-workflow/rules/global.md": 2500
     },
     "skills": {
       "default": {

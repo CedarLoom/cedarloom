@@ -24,6 +24,8 @@ Each path with what it holds and how it reaches a session.
   - Linked as plugin skills `cl-workflow:<name>`, `cl-repo:<name>`, `cl-orchestration:<name>` and `cl-skills:<name>`.
 - [plugins/cl-workflow/agents](../plugins/cl-workflow/agents): the phase agents, each with its effort and tools. The workflow starts them at standard and deep (plan, implement, test, review) and per item when research runs items in parallel; the workflow skill passes the model in the call.
   - Linked as Claude Code plugin agents `cl-workflow:<role>`; Codex uses general subagents.
+- [plugins/cl-workflow/hooks/global-rules.mjs](../plugins/cl-workflow/hooks/global-rules.mjs): adds the global rules to each session's context unless the plugin option `rules` is `false` ([plugins](plugins.md#global-rules)).
+  - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled; the text itself is no rule file.
 - [plugins/cl-workflow/hooks/ask](../plugins/cl-workflow/hooks/ask/ask.mjs): refuses the question tool and plan mode while `/cl-workflow:away` or the plugin option `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cl-workflow/hooks/role-guard](../plugins/cl-workflow/hooks/role-guard/role-guard.mjs): denies merge, release, default-branch push, repository settings, account and config commands in every session but a person's session that may merge and release (the `coordinator` role) and in every subagent ([plugins](plugins.md#role-guard)).
