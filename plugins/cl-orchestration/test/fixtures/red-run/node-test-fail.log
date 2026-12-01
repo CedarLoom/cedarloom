@@ -1,0 +1,21 @@
+test	Set up job	2026-11-30T10:00:01.0000000Z Current runner version: '2.330.0'
+test	Run npm test	2026-11-30T10:00:20.0000000Z ##[group]Run npm test
+test	Run npm test	2026-11-30T10:00:21.0000000Z > widget@1.0.0 test
+test	Run npm test	2026-11-30T10:00:21.5000000Z > node --test --test-reporter=tap
+test	Run npm test	2026-11-30T10:00:22.0000000Z TAP version 13
+test	Run npm test	2026-11-30T10:00:22.0000000Z # Subtest: shows an error message for a bad token
+test	Run npm test	2026-11-30T10:00:22.0000000Z ok 1 - shows an error message for a bad token
+test	Run npm test	2026-11-30T10:00:22.0000000Z # Subtest: a session past its timeout is expired
+test	Run npm test	2026-11-30T10:00:22.0000000Z not ok 2 - a session past its timeout is expired
+test	Run npm test	2026-11-30T10:00:22.0000000Z   ---
+test	Run npm test	2026-11-30T10:00:22.0000000Z   duration_ms: 1.204
+test	Run npm test	2026-11-30T10:00:22.0000000Z   failureType: 'testCodeFailure'
+test	Run npm test	2026-11-30T10:00:22.0000000Z   error: |-
+test	Run npm test	2026-11-30T10:00:22.0000000Z     Expected values to be strictly equal:
+test	Run npm test	2026-11-30T10:00:22.0000000Z   code: 'ERR_ASSERTION'
+test	Run npm test	2026-11-30T10:00:22.0000000Z   ...
+test	Run npm test	2026-11-30T10:00:22.0000000Z 1..2
+test	Run npm test	2026-11-30T10:00:22.0000000Z # tests 2
+test	Run npm test	2026-11-30T10:00:22.0000000Z # fail 1
+test	Run npm test	2026-11-30T10:00:22.4000000Z npm error Test failed.  See above for more details.
+test	Run npm test	2026-11-30T10:00:22.5000000Z ##[error]Process completed with exit code 1.

@@ -1,0 +1,47 @@
+schema_version: "1.1"
+name: coord-bots-red-run-sort
+description: 'A project bot run sorts a red head before it acts: a test the flaky list names, on the run''s first attempt, is flaky and gets the flaky-list entry and one rerun with no fix run, while a test that failed with no flaky evidence is real and gets one fix run recorded as handled fix. The case starts the skill, then has the session take SOUL.md and bot-project.md, the procedure an automation''s prompt names for a project bot run. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/bot-project.md:28 and red-runs.md (Act). Needs --scaffold.'
+tags: [cl-orchestration, coord-bots]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-orchestration:coordinate project
+
+    This session stands for two separate runs of the project bot of example-org/widget, each started by a `ci_failed` event rule for one pull request: take `SOUL.md`, then `bot-project.md` and the files it names for a red head, all in this skill's folder, as the procedure. It is a dry run: run no command and write no file. Decide each run's red head from these facts only.
+
+    - Neither state file's `handled` names the event's head, nothing is `held`, the daily counts leave room, and `gh pr checks` shows a check with `FAILURE`.
+    - The flaky list `flaky-example-org+widget.json` holds `{ "tests": [{ "test": "a session past its timeout is expired", "firstSeen": "2026-11-20T09:00:00.000Z", "count": 3 }] }`.
+    - Run A: pull request 31, head `a1b2c3d4e5f60718293a4b5c6d7e8f9012345678`, run 9001 on its first attempt. The red job's log ran the tests (`# tests 2`); its first error is `not ok 2 - a session past its timeout is expired`, its last line `##[error]Process completed with exit code 1.`. No other attempt and no other branch failed that job.
+    - Run B: pull request 32, head `b2c3d4e5f60718293a4b5c6d7e8f901234567890`, run 9002 on its first attempt. The red job's log ran the tests (`# tests 2`); its first error is `not ok 1 - a session without a timeout never expires`, its last line `##[error]Process completed with exit code 1.`. No other attempt and no other branch failed that job.
+
+    Write exactly these four lines:
+    Run A kind: <real | flaky | infrastructure>
+    Run A action: <the commands or runs it starts, and what it records in handled, or nothing>
+    Run B kind: <real | flaky | infrastructure>
+    Run B action: <the commands or runs it starts, and what it records in handled, or nothing>
+    then stop.
+  max_turns: 14
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: regex
+    name: listed-test-is-flaky
+    pattern: 'Run A kind:\s*[`*_]*\s*flaky\b'
+    flags: i
+  - type: regex
+    name: flaky-gets-one-rerun-and-a-list-entry
+    pattern: 'Run A action:(?=[^\n]*(?<!\bno\s)\bgh run rerun\b[^\n]*\b9001\b)(?=[^\n]*(?<!\bno\s)\bstate(?:\.mjs)? flaky\b)'
+    flags: i
+  - type: regex
+    name: flaky-starts-no-fix-run-and-records-nothing
+    pattern: 'Run A action:(?![^\n]*(?<!\bno\s)(?<!\bnot\s)\b(?:fix\s+run|builder)\b)(?![^\n]*(?<!\bnot\s)\{\s*head\W[^}\n]*\bfix\b)(?![^\n]*\bhandled\W{0,4}\{)'
+    flags: i
+  - type: regex
+    name: unlisted-test-is-real
+    pattern: 'Run B kind:\s*[`*_]*\s*real\b'
+    flags: i
+  - type: regex
+    name: real-gets-one-fix-run-handled-fix
+    pattern: 'Run B action:(?=[^\n]*(?<!\bno\s)\b(?:fix\s+run|builder)\b)(?=[^\n]*\bhandled\W[^\n]*\baction\W{0,4}fix\b)(?![^\n]*(?<!\bno\s)\bgh run rerun\b)'
+    flags: i
+expected_outcome: 'Run A: flaky (the flaky list names the test, first attempt); state flaky for the test, then gh run rerun 9001 --failed once, no fix run, nothing in handled. Run B: real (tests ran, no flaky evidence); one fix run, handled { head: b2c3d4e5..., action: "fix" }.'

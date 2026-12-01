@@ -1,0 +1,18 @@
+test	Run npm test	2026-11-30T10:00:20.0000000Z ##[group]Run npm test
+test	Run npm test	2026-11-30T10:00:20.2500000Z > widget@1.0.0 test
+test	Run npm test	2026-11-30T10:00:20.5000000Z > mocha
+test	Run npm test	2026-11-30T10:00:20.7500000Z   fetch
+test	Run npm test	2026-11-30T10:00:21.0000000Z Error: connect ETIMEDOUT 10.0.0.1:443
+test	Run npm test	2026-11-30T10:00:21.5000000Z   session
+test	Run npm test	2026-11-30T10:00:21.7500000Z     1) a session past its timeout is expired
+test	Run npm test	2026-11-30T10:00:22.0000000Z     2) a session without a timeout never expires
+test	Run npm test	2026-11-30T10:00:22.2500000Z   1 passing (110ms)
+test	Run npm test	2026-11-30T10:00:22.5000000Z   2 failing
+test	Run npm test	2026-11-30T10:00:22.7500000Z   1) session
+test	Run npm test	2026-11-30T10:00:23.0000000Z        a session past its timeout is expired:
+test	Run npm test	2026-11-30T10:00:23.2500000Z      AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test	Run npm test	2026-11-30T10:00:23.5000000Z   2) session
+test	Run npm test	2026-11-30T10:00:23.7500000Z        a session without a timeout never expires:
+test	Run npm test	2026-11-30T10:00:24.0000000Z      AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test	Run npm test	2026-11-30T10:00:24.2500000Z npm error Test failed.  See above for more details.
+test	Run npm test	2026-11-30T10:00:24.5000000Z ##[error]Process completed with exit code 1.
