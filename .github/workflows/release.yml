@@ -4,7 +4,8 @@ name: Release
 # pull request open from the Conventional Commits on main (release-please-config.json: the plugins under plugins/, one
 # version for all, set in each .claude-plugin/plugin.json). It creates no tag or Release: after the merge the job
 # `release` tags each plugin, creates the Release cedarloom-v<x.y.z>, moves the branch stable (the ref users add the
-# marketplace at) to the commit that tag names.
+# marketplace at) to the commit that tag names. The job release-please runs after the job release, so on that merge it
+# finds the new tags and opens the next release pull request from the commits after them.
 #
 # The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
 # approval (a pull request changed with GITHUB_TOKEN starts no runs until someone approves them). Without one the job
@@ -20,7 +21,9 @@ permissions: {}
 # it, and only the run of the release merge releases, so a later push must not cancel it.
 jobs:
   release-please:
-    if: github.repository == 'CedarLoom/cedarloom'
+    # It also runs after a failed release: while the merged release pull request is still pending it opens nothing.
+    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' }}
+    needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # A pending release-please job that a newer push replaces is dropped: the newer one does the same work.
@@ -58,7 +61,6 @@ jobs:
       group: ${{ github.workflow }}-release-${{ github.sha }}
       cancel-in-progress: false
     permissions:
-      actions: write
       contents: write
       pull-requests: write
       issues: write
@@ -124,9 +126,3 @@ jobs:
         run: |
           gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
           gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
-      # A push during the release ran release-please while the pull request was still pending, and that run opened no
-      # release pull request; the job release-please of this run is its own group, so it can run before the label
-      # changes. One more run of this workflow does that work now.
-      - if: ${{ steps.pr.outputs.number != '' }}
-        name: Run release-please again
-        run: gh workflow run release.yml --repo "$REPO" --ref main
