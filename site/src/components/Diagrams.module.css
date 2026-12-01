@@ -233,7 +233,8 @@
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;
     justify-items: center;
-    gap: 0.75rem;
+    /* Room for a two-line connector label between the discs and the cards. */
+    gap: 1.25rem;
     padding-bottom: 0;
     text-align: center;
   }
@@ -266,18 +267,18 @@
     justify-content: center;
   }
 
-  /* Centred on the connector, between the two discs. */
+  /* Under the connector, between the two discs, so the whole line shows. */
   .via {
     position: absolute;
-    top: 1.5rem;
-    right: calc(-50% + 1.25rem + 8px);
+    top: calc(1.5rem + 0.3rem);
+    right: calc(-50% + 1.25rem);
     left: calc(50% + 2.25rem);
-    width: fit-content;
-    margin: 0 auto;
-    padding: 0 0.3rem;
+    justify-self: center;
+    margin: 0;
+    padding: 0;
     border: 0;
-    border-radius: 0.25rem;
-    transform: translateY(-50%);
+    background: none;
+    text-align: center;
   }
 
   .outcomes {
@@ -401,6 +402,7 @@
     color: var(--cl-ink);
     font-size: 0.85rem;
     font-weight: var(--cl-font-weight-strong);
+    white-space: nowrap;
   }
 }
 

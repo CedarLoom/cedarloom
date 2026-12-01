@@ -6,7 +6,7 @@ import styles from './Diagrams.module.css';
 // Every diagram is lists and text in the page: each step, branch and message reads in order without the visuals.
 
 // An outcome names its target step by title. next takes the connector to the following step, ahead skips past it,
-// back returns to an earlier step; exit leaves the flow to a terminal that is not a step.
+// back returns to an earlier step; exit leaves the flow to a terminal that is not a step. Flow throws on any other target.
 type Outcome =
   | {kind: 'next' | 'ahead' | 'back'; when: string; to: string; note?: string}
   | {kind: 'exit'; when: string; to: string; icon: IconName};
@@ -17,11 +17,14 @@ const note = (o: Outcome) => (o.kind !== 'exit' && o.note ? `: ${o.note}` : '');
 
 // The steps are the list; arcs, stems and exits are drawn beside it on the same grid columns and hidden from screen readers.
 function Flow({steps, caption}: {steps: Step[]; caption: string}): ReactNode {
-  const column = (title: string) => {
-    const i = steps.findIndex((s) => s.title === title);
-    if (i < 0) throw new Error(`Flow: no step titled "${title}"`);
-    return i;
-  };
+  const column = (title: string) => steps.findIndex((s) => s.title === title);
+  steps.forEach((s, from) =>
+    s.outcomes?.forEach((o) => {
+      const to = column(o.to);
+      const fits = {next: to === from + 1, ahead: to > from + 1, back: to >= 0 && to < from, exit: to < 0}[o.kind];
+      if (!fits) throw new Error(`Flow: "${s.title}" to "${o.to}" is not a ${o.kind} outcome`);
+    }),
+  );
   const branches = steps.flatMap((s, from) =>
     (s.outcomes ?? []).filter((o) => o.kind !== 'next').map((o) => ({o, from})),
   );
@@ -113,6 +116,7 @@ function Flow({steps, caption}: {steps: Step[]; caption: string}): ReactNode {
   );
 }
 
+// \u2011 is a non-breaking hyphen, so a narrow column never splits "re-review".
 export function Lifecycle(): ReactNode {
   return (
     <Flow
@@ -127,7 +131,7 @@ export function Lifecycle(): ReactNode {
           text: 'A fresh reviewer.',
           outcomes: [
             {kind: 'next', when: 'clean', to: 'Merge'},
-            {kind: 'back', when: 'findings', to: 'Build', note: 'fix run, then re-review'},
+            {kind: 'back', when: 'findings', to: 'Build', note: 'fix run, then re\u2011review'},
           ],
         },
         {icon: 'merge', title: 'Merge', text: 'The project bot, by the policy.'},
@@ -154,7 +158,7 @@ export function ReviewLoop(): ReactNode {
         {icon: 'code', title: 'Worker fixes'},
         {
           icon: 'eye',
-          title: 'Scoped re-review',
+          title: 'Scoped re\u2011review',
           outcomes: [
             {kind: 'next', when: 'clean', to: 'Ready to merge'},
             {kind: 'back', when: 'findings, rounds 1 and 2', to: 'Worker fixes'},
