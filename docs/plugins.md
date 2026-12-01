@@ -16,7 +16,7 @@ Every hook runs `node`, so Node.js must be on the PATH. Codex runs the working r
 - cl-skills adds the working rules in [rules/global.md](../plugins/cl-skills/rules/global.md) to the context of each session and subagent.
 - Events: `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy), and `SubagentStart` for every agent type but the built-in `Explore`, `Plan` and `web-fetch`, which also start without `CLAUDE.md` ([hooks reference](https://code.claude.com/docs/en/hooks#subagentstart)).
 - cl-workflow depends on cl-skills ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)): its skills and agents name a working-rules section where they need the rule instead of repeating it.
-- The option `rules` set to `false` turns them off in Claude Code; a missing file adds nothing and never blocks a start.
+- The option `rules` set to `false` turns them off in Claude Code; a missing file adds nothing and never blocks a start. cl-workflow then runs without the rules its texts name, the risk classes among them.
 - Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); Codex has no plugin options, so leaving the hook untrusted turns the rules off there.
 
 ## Terminal questions

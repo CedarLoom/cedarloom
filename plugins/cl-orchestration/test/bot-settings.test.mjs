@@ -26,14 +26,14 @@ test('bot settings: cl-workflow, cl-orchestration and each kept plugin are on, e
   const dir = folder(), home = join(dir, 'p');
   assert.equal(run(['project', home, '--off', 'zeta@market', '--keep', 'kept@market', '--off', 'cedarloom@cedarloom']).status, 0);
   const file = join(home, '.claude', 'settings.json'), settings = JSON.parse(readFileSync(file, 'utf8'));
-  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
+  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-skills@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
   assert.equal(run(['--check', 'project', home, '--off', 'cedarloom@cedarloom', '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
   assert.equal(run(['--check', 'project', home, '--keep', 'kept@market', '--off', 'zeta@market']).status, 1);
 });
 
 test('bot settings: an --off for cl-workflow or a kept plugin, or a plugin without a marketplace, writes nothing', () => {
   const dir = folder(), home = join(dir, 'p');
-  for (const args of [['--off', 'cl-workflow@cedarloom'], ['--keep', 'kept@market', '--off', 'kept@market'], ['--off', 'zeta']]) {
+  for (const args of [['--off', 'cl-workflow@cedarloom'], ['--off', 'cl-skills@cedarloom'], ['--keep', 'kept@market', '--off', 'kept@market'], ['--off', 'zeta']]) {
     assert.equal(run(['project', home, ...args]).status, 1);
   }
   assert.equal(existsSync(home), false);
@@ -72,7 +72,7 @@ test('bot settings: the planner bot keeps cl-workflow and cl-orchestration on an
   assert.equal(run(['planner', home, ...session, '--off', 'cl-workflow@cedarloom']).status, 1);
   assert.equal(run(['planner', home, ...session, '--off', 'zeta@market', '--keep', 'kept@market']).status, 0);
   const settings = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
-  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cl-orchestration@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
+  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cl-orchestration@cedarloom', true], ['cl-skills@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
   assert.deepEqual([settings.model, settings.effortLevel, settings.env.CEDARLOOM_ROLE], ['opus', 'high', 'planner-bot']);
   assert.deepEqual(settings.permissions.deny, [
     'Bash(git push *)', 'Bash(gh label *)', 'Bash(gh pr create *)', 'Bash(gh pr edit *)', 'Bash(gh pr comment *)', 'Bash(gh pr review *)', 'Bash(gh pr merge *)', 'Bash(gh pr close *)', 'Bash(gh pr reopen *)', 'Bash(gh pr ready *)', 'Bash(gh pr revert *)', 'Bash(gh pr update-branch *)', 'Bash(gh pr lock *)', 'Bash(gh pr unlock *)',

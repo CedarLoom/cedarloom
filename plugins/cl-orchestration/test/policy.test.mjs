@@ -151,7 +151,7 @@ const REFUSED = [
   [{ models: { roles: { deep: { model: 'opus' } } } }, 'required', 'models.roles.deep.effort'],
   [{ models: { roles: { Deep: { model: 'opus', effort: 'high' } } } }, 'unknown-key', 'models.roles.Deep'],
   [{ models: { tasks: { deploy: 'deep' } } }, 'unknown-key', 'models.tasks.deploy'],
-  [{ models: { risk: { medium: {} } } }, 'unknown-key', 'models.risk.medium'],
+  [{ models: { risk: { high: {} } } }, 'unknown-key', 'models.risk.high'],
   [{ models: { tasks: { review: 'Deep' } } }, 'any-of', 'models.tasks.review'],
   [{ models: { depth: { quick: { implement: { model: 'sonnet', effort: 'high' } } } } }, 'any-of', 'models.depth.quick.implement'],
   [{ models: { risk: { critical: { fix: { model: 'fable', effort: 'xhigh' } } } } }, 'any-of', 'models.risk.critical.fix'],

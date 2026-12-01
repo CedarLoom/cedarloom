@@ -27,7 +27,7 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `issuesPerWorker` | pickable issues of the project that one worker takes as its batch | 1 |
 | `mode` | `supervised` or `automatic` ([modes](modes.md#modes)). Nothing raises it. | `supervised` |
 | `review.depth`, `review.sensitiveDepth` | the review level of a routine and of a sensitive change (`low`, `medium`, `high`, `xhigh`) | both `high` |
-| `riskyPaths` | paths whose change has high impact: the risk class is at least elevated and the change sensitive ([Risk class](decisions.md#risk-class)). | none |
+| `riskyPaths` | paths whose change makes the risk class at least elevated and the change sensitive ([Risk class](decisions.md#risk-class)). | none |
 | `review.sensitivePaths` | paths that make a change sensitive, besides the built-in classes ([review.md](review.md#sensitive-or-routine)) | none |
 | `models` | the model map's `roles`, `tasks`, `depth` and `risk` rows for this project, read by the model map's resolver after CedarLoom's defaults and the user file, not by this reader ([Policy and model map](brief-reference.md#policy-and-model-map)); implement and fix run only on `opus` | CedarLoom's defaults and the user file |
 | `issues.labels` | labels an issue must carry besides `startLabel`; the issues live in the project's repository ([Names](brief-reference.md#names)), so the reader drops an `issues.repository` with a warning | no further label |

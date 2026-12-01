@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: a Node.js project whose policy allows merges but sets merge.autoMergeMax to routine,
-# so a medium-class pull request head is the owner's to merge.
+# so an elevated-class pull request head is the owner's to merge.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in

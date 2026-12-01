@@ -103,7 +103,7 @@ test('models: implement and fix run only on opus, whatever row or role would mov
 test('models: a file is refused for an unknown task, key or value, a role nobody defines, or a user file with other keys', () => {
   for (const [files, message] of [
     [{ repository: { models: { tasks: { deploy: 'deep' } } } }, /models\.tasks\.deploy: unknown key/],
-    [{ user: { models: { risk: { medium: {} } } } }, /models\.risk\.medium: unknown key/],
+    [{ user: { models: { risk: { high: {} } } } }, /models\.risk\.high: unknown key/],
     [{ user: { models: { roles: { deep: { model: 'claude-opus-5', effort: 'high' } } } } }, /models\.roles\.deep\.model: must be one of haiku, sonnet, opus, fable/],
     [{ user: { models: { tasks: { review: 'strongest' } } } }, /tasks\.review in the user file names the role strongest, which no file defines/],
     [{ user: { models: { tasks: { review: 'constructor' } } } }, /tasks\.review in the user file names the role constructor, which no file defines/],
