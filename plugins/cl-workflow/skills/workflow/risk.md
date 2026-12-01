@@ -1,6 +1,6 @@
 # Risk class
 
-The depth says how hard you work; the risk class says who approves. The classes are those of Classify the risk in the working rules. Write the class under the depth line, before the first edit: `Risk: <critical|elevated|routine> (<reason in a few words>)`.
+The classes are those of Classify the risk in the working rules. Write the class under the depth line, before the first edit: `Risk: <critical|elevated|routine> (<reason in a few words>)`.
 
 1. Read the facts: lines and files changed, files under the project's `riskyPaths` (in `cedarloom.json` as the default branch has it), dependency manifests and lock files, migrations, and changed code files with no test. Where the `coordinate` skill is installed, its `risk-facts.mjs` prints them: `node <that skill folder>/risk-facts.mjs <repository path> <base> <head>`. Before the first edit, judge them from the task and the files it will touch.
 2. Place the change by those facts as Classify the risk says. A file under `riskyPaths` makes it at least elevated.
