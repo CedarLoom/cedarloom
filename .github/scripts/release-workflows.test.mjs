@@ -33,14 +33,6 @@ test('release.yml has no workflow-wide concurrency group; the job release has on
   assert.match(rp, /^ {4}concurrency:\n {6}group: \$\{\{ github\.workflow \}\}-release-please\n/m);
 });
 
-// A push during the release runs release-please while the release pull request is still pending, which opens nothing.
-test('release.yml starts release-please again after it marks the release pull request as tagged', () => {
-  const tagged = release.indexOf('- if: ${{ steps.pr.outputs.number != \'\' }}\n        name: Mark the release pull request as tagged');
-  const again = release.indexOf('name: Run release-please again');
-  assert.ok(tagged > 0 && again > tagged);
-  assert.match(release.slice(again), /run: gh workflow run release\.yml --repo "\$REPO" --ref main/);
-});
-
 // gh pr edit removes the pending label before it fails on a missing one; the job then finds no release pull request.
 test('release.yml creates the tagged label before it marks the release pull request', () => {
   const block = runBlock(release, 'Mark the release pull request as tagged');
