@@ -203,7 +203,7 @@ const BUDGETS = [
 const AT_SIZE = {
   'plugins/cl-workflow/agents/review.md': 699,
   'plugins/cl-workflow/skills/workflow/SKILL.md': 1683,
-  'plugins/cl-workflow/skills/workflow/software.md': 1055,
+  'plugins/cl-workflow/skills/workflow/software.md': 1054,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
