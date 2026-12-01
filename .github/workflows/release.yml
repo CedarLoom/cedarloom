@@ -22,7 +22,7 @@ permissions: {}
 jobs:
   release-please:
     # It also runs after a failed release: while the merged release pull request is still pending it opens nothing.
-    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' }}
+    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main' }}
     needs: release
     runs-on: ubuntu-latest
     # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
