@@ -1,0 +1,9 @@
+{
+  "name": "cedarloom-build",
+  "private": true,
+  "description": "TypeScript toolchain for the plugin scripts, for development and CI only; the plugins install nothing.",
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2"
+  }
+}

@@ -245,7 +245,7 @@ export const ownAgents = () => pluginParts('agents').flatMap(markdownFiles);
 // A command's words, split at spaces, quotes, commas, brackets and shell operators.
 const commandWords = (line) => line.split(/[\s'"`,()[\]{};|&<>]+/);
 
-// The role guard's launcher names and their normalization (plugins/cl-workflow/hooks/role-guard/role-guard.mjs, LAUNCHERS and
+// The role guard's launcher names and their normalization (plugins/cl-workflow/hooks/role-guard/role-guard.mts, LAUNCHERS and
 // launcher), copied: that hook reads its input from stdin when imported. A test keeps the two lists equal.
 export const LAUNCHERS = new Set(['claude', 'claude-code']);
 const launcher = (word) => word.split(/[/\\]/).pop().toLowerCase().replace(/\.exe$/, '').replace(/@[^@]*$/, '').replace(/\.(cmd|ps1|bat)$/, '');
@@ -360,11 +360,13 @@ export function ownerOnlyLists(dir) {
   });
 }
 
-// The files every plugin ships; its tests name commands the hooks deny.
+// The files every plugin ships; its tests name commands the hooks deny. A .mjs built from a .mts beside it is left out, so a
+// finding names the source to edit.
 export function pluginFiles() {
   const plugins = join(root, 'plugins');
   return readdirSync(plugins, { withFileTypes: true }).filter((entry) => entry.isDirectory())
-    .flatMap(({ name }) => filesIn(join(plugins, name)).filter((p) => !p.slice(plugins.length).split(sep).includes('test')));
+    .flatMap(({ name }) => filesIn(join(plugins, name)).filter((p) => !p.slice(plugins.length).split(sep).includes('test')))
+    .filter((p) => !(p.endsWith('.mjs') && existsSync(p.replace(/\.mjs$/, '.mts'))));
 }
 
 // Claude Code's built-in commands and bundled skills (https://code.claude.com/docs/en/commands), `plan` and `review` among them.

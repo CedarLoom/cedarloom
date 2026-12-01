@@ -6,7 +6,7 @@ Every workflow:
 
 - Has `permissions: {}` at the top and per job, `timeout-minutes` on every job and a `concurrency` group that cancels superseded pull request runs.
 - Runs its jobs only in `CedarLoom/cedarloom` (`if: github.repository == 'CedarLoom/cedarloom'`), so a fork or a copy runs none. `dependency-review` also skips in a private repository, CodeQL and Scorecard in one that is not public.
-- Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins weekly.
+- Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins and the root `package.json` weekly.
 
 The required checks:
 
@@ -24,6 +24,7 @@ The required checks:
 - `actionlint` and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
 - No `2.1.x` version other than `2.1.330`, the Claude Code minimum in the README's Requirements, written into the step (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows and the `plugin-checks` pin apart).
+- The TypeScript build (a plugin script with a `.mts` source: edit the `.mts`, never its `.mjs`, and commit both): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `npx --no -- tsc -p .`, which type-checks the `.mts` sources under `plugins/` and emits each `.mjs` beside its source (a type error writes nothing). The drift check then fails when `git status --porcelain --untracked-files=all -- plugins` prints anything: a source edited without a rebuild, a hand-edited `.mjs` or an output never committed. Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` without its `.mts` that is not on its list of unconverted scripts, and on a listed script that has its `.mts` or is no longer tracked.
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
