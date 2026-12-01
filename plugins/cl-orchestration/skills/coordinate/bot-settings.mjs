@@ -7,11 +7,11 @@ import { escaped, isMain } from './policy.mjs';
 import { writeState } from './state.mjs';
 import { PLAIN, readRegular } from './worker-settings.mjs';
 
-const ROLES = ['builder', 'reviewer', 'maintain', 'cleanup', 'project', 'planner'];
+const ROLES = ['reviewer', 'maintain', 'cleanup', 'project', 'planner'];
 const PLUGIN_ID = /^[A-Za-z0-9][\w.-]*@[A-Za-z0-9][\w.-]*$/;
 
 // The settings of one bot from templates (bot-settings.json); paths and plugin ids are checked by the caller. A template with a model key (the planner bot's) takes model and effort from the model map.
-const templateOf = (templates, role) => templates[role === 'builder' || role === 'reviewer' ? 'role' : role];
+const templateOf = (templates, role) => templates[role === 'reviewer' ? 'role' : role];
 
 export function botSettings(templates, role, { home, others = [], lock, model, effort, keep = [], off = [] }) {
   const template = templateOf(templates, role);

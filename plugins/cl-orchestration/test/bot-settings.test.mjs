@@ -50,7 +50,7 @@ test('bot settings: a dollar sequence in a path goes into its rules as it is', (
 
 test('bot settings: a path with a pattern character, a role bot without other homes and a project bot with a lock write nothing', () => {
   const dir = folder();
-  for (const args of [['builder', join(dir, 'b*'), '--other', join(dir, 'p'), '--lock', join(dir, 'l')], ['builder', join(dir, 'b'), '--lock', join(dir, 'l')], ['project', join(dir, 'p'), '--lock', join(dir, 'l')]]) {
+  for (const args of [['reviewer', join(dir, 'b*'), '--other', join(dir, 'p'), '--lock', join(dir, 'l')], ['reviewer', join(dir, 'b'), '--lock', join(dir, 'l')], ['project', join(dir, 'p'), '--lock', join(dir, 'l')]]) {
     assert.equal(run(args).status, 1);
   }
   assert.equal(existsSync(join(dir, 'b')) || existsSync(join(dir, 'p')) || existsSync(join(dir, 'b*')), false);

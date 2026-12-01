@@ -7,9 +7,9 @@ const WANT = { model: 'claude-opus-5-5', account: 'bots@example.com' };
 const RESULT = 'DONE\n\nModel: quoted in the body\n\nChat: c0ffee-1\nModel: claude-opus-5-5\nAccount: bots@example.com\nContext: 61000\nCompacted: no\n';
 const CHATS = [{ id: 'c0ffee-1', lastActivityAt: Date.parse('2026-11-30T11:20:00Z'), closed: false }, { id: 'other', lastActivityAt: NOW, closed: false }];
 
-test('handoff: a build starts a new chat of the builder bot that reads SOUL.md, then its prompt file', () => {
-  assert.deepEqual(handoffArgs({ bot: 'cl-builder', chat: 'new', subject: 'acme/app#12 builder 0', prompt: '/b/prompts/acme+app+12-builder-0-x.md', soul: '/s/SOUL.md' }), [
-    'orchestration', 'send', '--to', 'bot:cl-builder', '--type', 'handoff', '--chat', 'new', '--subject', 'acme/app#12 builder 0',
+test('handoff: a build starts a new chat of the project bot that reads SOUL.md, then its prompt file', () => {
+  assert.deepEqual(handoffArgs({ bot: 'cl-acme', chat: 'new', subject: 'acme/app#12 builder 0', prompt: '/b/prompts/acme+app+12-builder-0-x.md', soul: '/s/SOUL.md' }), [
+    'orchestration', 'send', '--to', 'bot:cl-acme', '--type', 'handoff', '--chat', 'new', '--subject', 'acme/app#12 builder 0',
     '--body', 'Read /s/SOUL.md, then the prompt file /b/prompts/acme+app+12-builder-0-x.md.', '--json',
   ]);
 });
