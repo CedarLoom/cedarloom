@@ -438,7 +438,7 @@ test('role guard: passes a commit that runs the commit hooks', () => {
   }
 });
 
-const ROLE_BOTS = ['builder-bot', 'reviewer-bot', 'maintain-bot'];
+const ROLE_BOTS = ['reviewer-bot', 'maintain-bot'];
 
 test('role guard: the planner bot writes cards but never a work label, an Approved card line, a push or a pull request', () => {
   const role = 'planner-bot';
@@ -533,14 +533,14 @@ test('role guard: every planner bot program but gh and plain readers asks, so no
   }
 });
 
-test('role guard: the project, reviewer and maintain bots never push', () => {
-  for (const role of ['project-bot', 'reviewer-bot', 'maintain-bot']) {
+test('role guard: the reviewer and maintain bots never push', () => {
+  for (const role of ['reviewer-bot', 'maintain-bot']) {
     for (const command of ['git push origin feat/x', 'git push']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
   }
 });
 
-test('role guard: the builder bot pushes only the branch checked out where git runs', () => {
-  for (const role of ['builder-bot']) {
+test('role guard: the project bot pushes only the branch checked out where git runs', () => {
+  for (const role of ['project-bot']) {
     for (const command of ['git push origin feat/x', 'git push -u origin HEAD', `git -C ${feature} push origin feat/x`, 'git push origin feat/x && git checkout main', 'git add . && git commit -F msg.txt && git push origin feat/x']) assert.equal(decision(command, { role, cwd: feature }), 'none', `${role}: ${command}`);
     for (const command of ['git push origin feat/other', 'git push origin HEAD:feat/other', 'git push origin feat/x feat/other', 'git push origin feat/other:feat/x']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
     // The guard reads the branch before the command runs, so a push after a switch in the same command is refused.
@@ -556,12 +556,19 @@ test('role guard: the builder bot pushes only the branch checked out where git r
   }
 });
 
-test('role guard: the builder bot never force-pushes or deletes its branch', () => {
+test('role guard: the project bot never force-pushes or deletes its branch', () => {
   const forced = ['git push -f origin feat/x', 'git push -uf origin feat/x', 'git push --force origin feat/x', 'git push --force-with-lease origin feat/x', 'git push --forc origin feat/x', 'git push origin +feat/x', 'git push origin +HEAD:feat/x', 'git push -d origin feat/x', 'git push --delete origin feat/x', 'git push origin :feat/x', 'git push origin `echo main`', 'git push origin `echo +feat/x`', 'git push origin `echo HEAD:main`', 'echo main | xargs git push origin'];
-  for (const role of ['builder-bot']) for (const command of forced) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
+  for (const role of ['project-bot']) for (const command of forced) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
 });
 
-test('role guard: the builder bot refuses git in a line that runs text as commands and a git subcommand that is no plain word', () => {
+test('role guard: the project bot never pushes to the default branch or a tag and merges only through merge.mjs', () => {
+  const role = 'project-bot';
+  for (const command of ['git push origin HEAD:trunk', 'git push origin feat/x:main', 'git push origin feat/x:refs/heads/master']) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  for (const command of ['git push --tags', 'git push origin --follow-tags', 'git push origin HEAD:refs/tags/v1.0.0', 'git push origin tag v1.0.0']) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  assert.equal(decision('gh pr merge 12 --squash', { role, cwd: feature }), 'deny');
+});
+
+test('role guard: the project bot refuses git in a line that runs text as commands and a git subcommand that is no plain word', () => {
   const hidden = [
     "sh -c 'git push origin `echo main`'",
     "eval 'git push origin `echo main`'",
@@ -589,7 +596,7 @@ test('role guard: the builder bot refuses git in a line that runs text as comman
     "git log -1 --format='%x67it push origin main' | rg --pre sh x /dev/stdin",
     "git log -1 --format='%x67it push origin main' | env -SRIPGREP_CONFIG_PATH=pre.cfg rg x /dev/stdin",
   ];
-  for (const command of hidden) assert.equal(decision(command, { role: 'builder-bot', cwd: feature }), 'deny', command);
+  for (const command of hidden) assert.equal(decision(command, { role: 'project-bot', cwd: feature }), 'deny', command);
 });
 
 test('role guard: a role bot runs only gh commands that read', () => {
@@ -707,7 +714,7 @@ test('role guard: in PowerShell a bot is refused a merge or a write after any as
 
 test('role guard: a set role it does not know, empty or without the -bot suffix included, runs no command and writes no file', () => {
   // A bot role the guard does not list (worker-bot and the others below) runs nothing either.
-  for (const role of ['builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
+  for (const role of ['builder-bot', 'builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
     assert.equal(decision('gh pr view 12', { role }), 'deny', JSON.stringify(role));
     assert.equal(decision(undefined, { role, tool: 'Write', toolInput: { file_path: 'notes.md', content: 'x' } }), 'deny', JSON.stringify(role));
   }
@@ -746,7 +753,7 @@ test('role guard: the maintain bot writes with a file tool only below results/ a
     assert.doesNotMatch(reason, /Leave the step out/);
     assert.equal(decision(undefined, { role: 'maintain-bot', cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'NotebookEdit', toolInput: { notebook_path: join(home, 'clones', 'n.ipynb'), new_source: 'x' } }), 'deny');
     // The other roles keep their file tools wherever the settings let them.
-    for (const role of ['builder-bot', 'reviewer-bot', 'project-bot', 'coordinator']) assert.equal(write(join(home, 'clones', 'r.md'), { role }), 'none', role);
+    for (const role of ['reviewer-bot', 'project-bot', 'coordinator']) assert.equal(write(join(home, 'clones', 'r.md'), { role }), 'none', role);
     assert.equal(decision(undefined, { cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'Write', toolInput: { file_path: join(home, 'clones', 'r.md'), content: 'x' } }), 'none');
   } finally {
     rmSync(home, { recursive: true, force: true });
