@@ -51,6 +51,25 @@ test('ask hook: questions are open by default; /cl-workflow:away refuses them un
   assert.equal(flagged(data), true);
 });
 
+test('ask hook: /cl-workflow:away all refuses the question tool in every process, also one that starts meanwhile, until off in any of them', () => {
+  const data = scratch();
+  run(data, typed('all'));
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
+  const line = run(data, start('startup'), { CLAUDE_PID: '4444' }).additionalContext;
+  assert.match(line, /^Away until \/cl-workflow:away off:/);
+  assert.ok(line.includes('/home/user/proj') && line.includes('4242'), line);
+  run(data, off, { CLAUDE_PID: '4343' });
+  for (const pid of ['4242', '4343', '4444']) assert.equal(decision(data, {}, { CLAUDE_PID: pid }), 'none', pid);
+});
+
+test('ask hook: an ended /cl-workflow:away all span stops applying', () => {
+  const data = scratch();
+  run(data, typed('all 2h'));
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
+  writeFileSync(join(data, 'ask', 'all.json'), '{"awayUntil":"2000-01-01T00:00:00.000Z","by":"/home/user/proj, process 4242"}');
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
+});
+
 test('ask hook: each span form goes away until its end', () => {
   for (const [args, minutes] of [['30', 30], ['30m', 30], ['2h', 120]]) {
     const data = scratch();

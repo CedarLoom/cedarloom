@@ -7,15 +7,16 @@
 // the boundary is a gh token without those rights.
 // For Write, Edit, MultiEdit and NotebookEdit too: an answer in the local question queue counts as the owner's, so every session, the
 // coordinator's included, may only write there or reach it in a command (a word, a redirection or a cd, read from the session folder)
-// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
-// no session writes the window files that record that or starts a session with that command.
+// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session),
+// while no /cl-workflow:away all holds every session away; no session writes the window files that record that or starts a session
+// with that command.
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
-import { answerFlag, windowFile } from '../ask/window-file.mjs';
+import { answerFlag, machineEnd, windowFile } from '../ask/window-file.mjs';
 import { gitProgram } from '../git-program.mjs';
 // The local question queue in any folder, as a folder and the folder inside it.
 const QUEUE = ['.cedarloom', 'questions'];
@@ -1100,7 +1101,8 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
     if (window && hits(window))
         return 'a write into the window files of /cl-workflow:away, or a command that names them,';
     // The window is the Claude Code process's: a subagent of the session that answers writes nothing there.
-    if (!agent && answerFlag(windowFile()))
+    // The flag stands only while no /cl-workflow:away all holds every session away: the owner who typed off has left.
+    if (!agent && answerFlag(windowFile()) && machineEnd(Date.now()) === null)
         return null;
     if (hits(QUEUE))
         return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
