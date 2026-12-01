@@ -12,7 +12,7 @@ function clock(at, now) {
 // Away without a span lasts until off: an end of Infinity, kept as SESSION in the window file.
 export const SESSION = 'session';
 
-const RULE = 'the question tool (AskUserQuestion) and plan mode (EnterPlanMode) are refused; run no chat-text interviews either (rounds of questions in plain text, as a grilling skill asks them). Put the open questions with your recommendations into one issue per task in the issue tracker the project names, else the report; take each recommendation that is safe and reversible (an item without one waits), and go on.';
+const RULE = 'the question tool (AskUserQuestion) and plan mode (EnterPlanMode) are refused; run no chat-text interviews either (rounds of questions in plain text, as a grilling skill asks them). Put the open questions with your recommendations where the task brief sends them, else into one issue per task in the issue tracker the project names, else the report; take each recommendation that is safe and reversible (an item without one waits), and go on.';
 
 // The line a session reads while away, and the reason the hook gives when it refuses the question tool or plan mode.
 export const away = (until, now) => `Away ${until === Infinity ? 'until /cl-workflow:away off' : `until ${clock(until, now)}`}: ${RULE} Only the user comes back, with /cl-workflow:away off.`;
