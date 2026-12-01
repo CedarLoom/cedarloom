@@ -345,3 +345,12 @@ test('token-budget: a strict check fails on a dead link, anchor and import', () 
   const { failures } = check(root, loadConfig(root));
   for (const f of ['docs/links.md:1: dead link missing.md', 'docs/links.md:2: dead anchor second.md#nope', 'CLAUDE.md:1: dead import @docs/gone.md']) assert.ok(failures.includes(f), f);
 });
+
+test('token-budget: a ${CLAUDE_PLUGIN_ROOT}/ link resolves against the plugin folder that holds the file', () => {
+  const root = repo(undefined, {
+    'plugins/p/.claude-plugin/plugin.json': '{"name":"p"}\n',
+    'plugins/p/agents/linker.md': '[a](${CLAUDE_PLUGIN_ROOT}/skills/codex-hidden/SKILL.md)\n[b](${CLAUDE_PLUGIN_ROOT}/skills/gone/SKILL.md)\n',
+  });
+  const dead = check(root, loadConfig(root)).failures.filter((f) => f.startsWith('plugins/p/agents/linker.md'));
+  assert.deepEqual(dead, ['plugins/p/agents/linker.md:2: dead link ${CLAUDE_PLUGIN_ROOT}/skills/gone/SKILL.md']);
+});

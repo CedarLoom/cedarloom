@@ -137,6 +137,17 @@ test('a plugin agent needs a name and description, a model alias, and no key plu
   assert.match(agent('name: a\ndescription: "x"\nwrites: "y"'), /writes is no agent front matter key/);
   assert.equal(agent('name: a\ndescription: "x"\nomitClaudeMd: true'), '');
 });
+test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that exists', () => {
+  const plugin = mkdtempSync(join(tmpdir(), 'lint-'));
+  mkdirSync(join(plugin, 'agents'));
+  mkdirSync(join(plugin, 'skills', 'x'), { recursive: true });
+  writeFileSync(join(plugin, 'skills', 'x', 'guide.md'), 'Guide.\n');
+  const file = join(plugin, 'agents', 'a.md');
+  const lint = (body) => (writeFileSync(file, `---\nname: a\ndescription: "x"\n---\n\n${body}\n`), lintAgent(file));
+  assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/guide.md#part) and [site](https://example.com).'), []);
+  assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md).'), [`${file}: link target \${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md not found`]);
+  assert.deepEqual(lint('Read [guide](../skills/x/guide.md).'), [`${file}: link target ../skills/x/guide.md must start with \${CLAUDE_PLUGIN_ROOT}/`]);
+});
 test('a Depth line naming the Depth minimum line ahead of the workflow skill fails', () => {
   assert.match(lintSkill(skill('a', { body: '```text\nDepth: <issue depth, else the Depth minimum line of AGENTS.md, else the workflow skill decides>\n```' })).join(), /Depth minimum line ahead/);
   assert.deepEqual(lintSkill(skill('a', { body: 'Depth: <issue depth, else leave this line out: the workflow skill decides>' })), []);
