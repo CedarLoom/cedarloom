@@ -15,7 +15,7 @@ const skip = !hasClaude && !process.env.CI;
 
 const EXPECTED = {
   'cl-workflow': ['cl-skills@cedarloom', 'cl-workflow@cedarloom'],
-  'cl-repo': ['cl-repo@cedarloom'],
+  'cl-repo': ['cl-repo@cedarloom', 'cl-skills@cedarloom'],
   'cl-orchestration': ['cl-orchestration@cedarloom', 'cl-skills@cedarloom', 'cl-workflow@cedarloom'],
   'cl-skills': ['cl-skills@cedarloom'],
   cedarloom: ['cedarloom@cedarloom', 'cl-orchestration@cedarloom', 'cl-repo@cedarloom', 'cl-skills@cedarloom', 'cl-workflow@cedarloom'],

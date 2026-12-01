@@ -10,7 +10,7 @@ metadata:
 
 Every depth:
 - Loop until the check of each step passes (Verify in proportion in the working rules), and stop and report on the stuck signals of step 6 of [the implement agent](../../agents/implement.md).
-- Without terminal questions, the questions of Decide or ask in the working rules go into one issue per task in the project's issue tracker, else the report.
+- Without terminal questions, questions of Decide or ask go where the task brief sends them, else into one issue per task in the issue tracker the project names, else the report.
 - An installed skill may run a step of this skill or its playbooks in more detail: these texts set its floor and gates and win where the two differ; one only the user starts is suggested, then wait; reviews, research notes and pull request text always follow these playbooks.
 
 1. **Classify.** Kind: software change, docs pass (several documents or product copy checked against the code; a one-file rewrite with no claim about code is a quick software change), research, or a mix or several requests (one item each). Each item gets one depth:
@@ -93,7 +93,7 @@ A follow-up commit on an open pull request keeps its depth and needs no workflow
 
 - Run the project's own build, types, lint and tests where `AGENTS.md` says, then run the change as a user meets it (app, CLI, browser with a browser-check skill where installed, local service) as a project skill or doc says where one does (Claude Code: `/verify`); the pull request body says how, or "not run" and why.
 - A failing test gets its cause fixed (Verify in proportion). A flaky one gets no rerun, sleep or skip to green; no cause found: delete it, the reason in the commit and an issue. Edit a test only when it is wrong or the requirement changed, and say so in the pull request.
-- Test rule: a test is added only where Verify in proportion in the working rules allows one; the project's own test rules in `AGENTS.md` replace it.
+- Test rule: a test is added only where Verify in proportion allows one; the project's own test rules in `AGENTS.md` replace it.
 - Test type, when chosen, at the owning layer: property for a parser, round trip or invariant; differential (old code as oracle, same inputs) for a rewrite; else end-to-end. The property or oracle replaces hardcoded values; a rewrite's need not fail first or on revert.
 - A new test follows [tests.md](tests.md): written first and seen failing for the reason the change addresses; one that passes at once proves nothing.
 - One slice (a row of the plan's acceptance table, where there is one) at a time: one test, the code that makes it pass, then the next.
