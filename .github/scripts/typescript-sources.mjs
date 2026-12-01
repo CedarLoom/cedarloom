@@ -48,7 +48,7 @@ const tracked = new Set(execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'p
 const scripts = [...tracked].filter((path) => /^plugins\/[^/]+\/.+\.mjs$/.test(path) && !path.split('/').includes('test'));
 const twins = [...tracked].filter((path) => path.endsWith('.mjs') && tracked.has(path.replace(/\.mjs$/, '.mts')));
 const errors = [
-  ...scripts.filter((path) => !UNCONVERTED.includes(path)).map((path) => `${path}: a plugin script is written as .mts; rename it and type it`),
+  ...scripts.filter((path) => !UNCONVERTED.includes(path) && !twins.includes(path)).map((path) => `${path}: a plugin script is written as .mts; rename it and type it`),
   ...twins.map((path) => `${path}: a .mts of the same name is beside it; keep only the .mts`),
   ...UNCONVERTED.filter((path) => !tracked.has(path)).map((path) => `${path}: not tracked; remove it from the unconverted list`),
 ];
