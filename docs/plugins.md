@@ -7,9 +7,16 @@ Hooks and their settings, workflow definitions, Code Mode and the filter for unt
 | `cl-workflow` | [Terminal questions](#terminal-questions), [role guard](#role-guard) | `mode` |
 | `cl-orchestration` | [dispatch guard](worker-bounds.md) | none |
 | `cl-repo` | none | none |
-| `cl-skills` | none | none |
+| `cl-skills` | [Working rules](#working-rules) | `rules` |
 
-Every hook runs `node`, so Node.js must be on the PATH. Codex runs neither the terminal-questions hooks nor the role guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
+Every hook runs `node`, so Node.js must be on the PATH. Codex runs the working rules hook, but neither the terminal-questions hooks nor the role guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
+
+## Working rules
+
+- cl-skills adds the working rules in [rules/global.md](../plugins/cl-skills/rules/global.md) to the context of each session and subagent.
+- Events: `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy), and `SubagentStart` for every agent type but the built-in `Explore`, `Plan` and `web-fetch`, which also start without `CLAUDE.md` ([hooks reference](https://code.claude.com/docs/en/hooks#subagentstart)).
+- The option `rules` set to `false` turns them off in Claude Code; a missing file adds nothing and never blocks a start.
+- Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); Codex has no plugin options, so leaving the hook untrusted turns the rules off there.
 
 ## Terminal questions
 

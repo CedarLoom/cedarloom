@@ -30,7 +30,7 @@
     {
       "name": "cl-skills",
       "source": "./plugins/cl-skills",
-      "description": "Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Not part of the cedarloom bundle.",
+      "description": "Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Also adds the working rules to each session and subagent. Not part of the cedarloom bundle.",
       "category": "development"
     }
   ]

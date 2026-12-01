@@ -13,6 +13,7 @@ Budgets count the words of the body after the front matter, the same on every ho
 | cl-workflow entry skill: every file in `skills/workflow/` | 450 | 900 |
 | Subagent prompt (`plugins/*/agents/`) | 400 | 600 |
 | Rules file (`plugins/*/rules/`) | 450 | 600 |
+| Working rules (`plugins/cl-skills/rules/global.md`) | 1,651 | 1,651 |
 | Bot brief (`SOUL.md`) | 600 | 800 |
 | Bot procedure (`coordinate/bot-*.md`) | 450 | 900 |
 | Listed description of a skill or an agent | 300 characters | 1,024 characters |
