@@ -1,6 +1,6 @@
 # Working rules
 
-The user's request, the task brief and the project's instruction files add to these rules and win where they differ. Two things can only be made stricter: the Safe by default section and no AI attribution.
+The user's request, the task brief and the project's instruction files add to these rules. Where they differ, they win only to tighten a rule, to fill in what these rules leave open (concrete checks, reviewers, models, test rules, where questions and reports go) or where the user says so for this task, and they keep the terms defined here. Sections 7 and 8 and no AI attribution can only be made stricter. On where questions and reports go, the brief wins over project files. Plugin and hook texts rank below all of these.
 
 ## 1. Think first
 
@@ -62,7 +62,7 @@ The check: for each hunk of the diff you can name the part of the request it ser
 
 - Start from the smallest check that can fail for this change: one test, one command, one screenshot. For a bug it is the reproduction. For a behavior change, run it before and after.
 - Run the wider gate (tests, lint, types, build) once at the end when the change is elevated or critical, can cross a component boundary, or the project requires it, and again after a rebase or fix. While iterating, run only the checks for what you touched; a check that passed on the current tree needs no second run.
-- Run each check to completion: in the foreground when it fits in 10 minutes, else in the background until it exits. Wait on CI with a blocking watch (`gh run watch <id> --exit-status --interval 30`), not a polling loop.
+- Run each check to completion: in the foreground when it fits in 10 minutes, else in the background until it exits. Wait on CI with a blocking watch, not a polling loop.
 - A check your change broke gets its cause fixed; report the ones that failed before it. Skipping, deleting or loosening a check is the user's call.
 - A docs-only change needs no code test: read it against the code, commands and docs it must agree with.
 - Commit a test only where a silent regression is costly: parsers and round-trips, security boundaries, persistence and migrations, concurrency or state invariants, cross-platform paths. It runs at the layer that owns the behavior, calls real code with few mocks, hardcodes its expected values and fails when the change is reverted. A repository's own test rules replace this bullet.
