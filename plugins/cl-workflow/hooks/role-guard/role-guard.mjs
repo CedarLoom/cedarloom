@@ -39,11 +39,11 @@ const BOTS = new Set(['project-bot', 'planner-bot', 'reviewer-bot', 'maintain-bo
 const ROLE_BOTS = new Set(['reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const OWN_BRANCH = new Set(['project-bot']);
 // The variables that give gh its token or config folder (https://cli.github.com/manual/gh_help_environment), where a command sets or
-// exports one: an assignment (also behind env, export or declare), a builtin that sets or exports the name it takes, or PowerShell's
-// env: drive and SetEnvironmentVariable. A search or a message that only names one passes.
-const GH_LOGIN_NAMES = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR)';
+// exports one: an assignment (also behind env, export or declare, or a ${name:=value} expansion), a builtin that sets or exports the name
+// it takes, or PowerShell's env: drive and SetEnvironmentVariable. A search or a message that only names one passes.
+const GH_LOGIN_NAMES = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR|XDG_CONFIG_HOME)';
 const GH_LOGIN = new RegExp([
-  `\\b${GH_LOGIN_NAMES}\\+?=(?!=)`,
+  `\\b${GH_LOGIN_NAMES}(\\+|:)?=(?!=)`,
   `\\b(export|declare|typeset|readonly|local|read|setenv|printf\\s+-v)\\b[^;&|\\n]*\\b${GH_LOGIN_NAMES}\\b`,
   `\\benv:[\\\\/]?${GH_LOGIN_NAMES}\\b`,
   `SetEnvironmentVariable\\W+${GH_LOGIN_NAMES}\\b`,
@@ -630,6 +630,10 @@ const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
 const approves = (call, source) =>
   graphql(call) ? /\bAPPROVE\b/.test(source)
   : writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p))) && (call.input || call.fields.some((f) => /^event=/i.test(f ?? '') && !/^event=(COMMENT|REQUEST_CHANGES)$/i.test(f)));
+// An edit of a review's body: approve.mjs carries the reviewer login's findings forward from its reviews, so the project bot edits none.
+// A person may edit their own reviews, so the mutation is not in MUTATIONS.
+const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
+const editsReview = (call, source) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
 function api(args, source, role) {
@@ -642,6 +646,7 @@ function api(args, source, role) {
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
   if (role === 'project-bot' && approves(call, source)) return 'an approving review post, which only the reviewer bot makes';
+  if (role === 'project-bot' && editsReview(call, source)) return 'an edit of a pull request review, whose findings the reviewer bot carries forward';
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0])) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
@@ -804,7 +809,7 @@ function reason({ tool_name: tool, tool_input: toolInput }, cwd, role) {
   const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
   if (texts.some((text) => text.toUpperCase().includes(ROLE))) return `a command that names ${ROLE}`;
   // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
-  if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN or GH_CONFIG_DIR, which set the login gh runs under (a search for one goes through the Grep tool)';
+  if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, GH_CONFIG_DIR or XDG_CONFIG_HOME, which set the login gh runs under (a search for one goes through the Grep tool)';
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
   // Before the command, through env or export in bash, or $env:GIT_DIR in PowerShell.
   const gitDir = /\bGIT_DIR\s*=/i.test(source);
