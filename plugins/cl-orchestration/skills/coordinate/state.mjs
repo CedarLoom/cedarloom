@@ -217,10 +217,12 @@ export function decide(state, repo, ids, approved, options) {
   return ids;
 }
 
-// One sighting of the flaky test in repo's flaky-<key>.json, through change: a new test gets firstSeen now and count 1, a listed one count one up. An unreadable list throws and stays, so no count is lost. Gives the test's entry.
+// A flaky list keeps the tests seen last, and a test name is one log line: CI output sets both.
+const FLAKY_TESTS = 200, FLAKY_NAME = 500;
+// One sighting of the flaky test in repo's flaky-<key>.json, through change: a new test gets firstSeen now and count 1, a listed one count one up and moves to the end, past FLAKY_TESTS the first goes. An unreadable list throws and stays, so no count is lost. Gives the test's entry.
 export function noteFlaky(state, repo, test, now, options) {
   if (typeof repo !== 'string' || !REF.test(`${repo}#1`)) throw new Error('flaky: no owner/repo');
-  if (typeof test !== 'string' || !test.trim() || /\p{Cc}/u.test(test)) throw new Error('flaky: the test is no single line');
+  if (typeof test !== 'string' || !test.trim() || /\p{Cc}/u.test(test) || test.length > FLAKY_NAME) throw new Error(`flaky: the test is no single line of at most ${FLAKY_NAME} characters`);
   const path = join(state, flakyFile(repo));
   let entry;
   change(path, (current, unreadable) => {
@@ -228,7 +230,7 @@ export function noteFlaky(state, repo, test, now, options) {
     if (unreadable || !Array.isArray(tests) || !tests.every((t) => isRecord(t) && countable(t.count))) throw new Error(`${basename(path)} is unreadable: nothing counted`);
     const listed = tests.find((t) => t.test === test);
     entry = listed ? { ...listed, count: listed.count + 1 } : { test, firstSeen: now.toISOString(), count: 1 };
-    return { ...current, tests: [...tests.filter((t) => t !== listed), entry] };
+    return { ...current, tests: [...tests.filter((t) => t !== listed), entry].slice(-FLAKY_TESTS) };
   }, options);
   return entry;
 }
