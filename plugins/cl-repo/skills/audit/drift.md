@@ -7,7 +7,7 @@ Scope: the docs path after `drift`; none given: `docs/`, ADRs, `GLOSSARY.md`, `A
 ## Per document
 
 1. Read it in full and list the files, symbols, fields and behavior it names.
-2. Find the code of each: by the path the document gives, else by search (`git grep -n`).
+2. Find the code of each: by the path the document gives, else by search (`git grep -n --untracked`, so untracked source files count).
 3. Read that code. Each divergence is a candidate that cites the doc line and the code line, or the search that found nothing.
 
 A document that names no code is listed under `Not checked` and skipped. One pass: no second round, no fixes.

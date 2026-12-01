@@ -16,7 +16,7 @@
 | misplaced | An always-loaded file carries what only some paths or tasks need. | move to a path-scoped rule, a skill or a linked doc |
 | trigger text | A skill or agent description that does not say what it does and when, is in the first person or lists keywords. | rewrite; the rewrite keeps every trigger and boundary sentence ("Use when", "Use only when", "Do not use", "Prefer ... over") |
 | hook | A hook command whose path does not exist, a matcher that matches no tool, a "must always" rule with no hook behind it, prose that repeats what a hook enforces. | rewrite, add or remove |
-| always-loaded cost | Every session pays for text only some tasks use: the listed description of a skill only the user starts, an `@` import of a file one task needs. | rewrite: unlist the skill (`disable-model-invocation: true`), link the file instead of importing it |
+| always-loaded cost | Every session pays for text only some tasks use: the listed description of a skill only the user starts, an `@` import of a file one task needs. | rewrite: unlist the skill (Claude Code `disable-model-invocation: true`, Codex `policy.allow_implicit_invocation: false` in `agents/openai.yaml`), link the file instead of importing it |
 | buried trigger | The condition that decides when a skill, agent or step applies comes after its details, where a host that shortens descriptions cuts it off or a reader has already acted. | rewrite: the condition goes first |
 | synonym branches | Two names for one thing or step in files that load together ("check" and "verify"), so the agent may follow them as two paths. | rewrite to one term |
 | no done criterion | A step that does not say which result, file or state ends it, so the agent stops early or loops. | add the criterion |
