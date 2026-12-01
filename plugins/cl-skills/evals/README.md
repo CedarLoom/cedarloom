@@ -1,6 +1,6 @@
 # cl-skills evals
 
-These suites check that each `cl-skills` skill does what its text says, with `claude plugin eval`. Each folder under `skills/` is the suite of one skill: `skills/<folder>/<case>/case.yaml` belongs to the suite `skill-<folder>`, every case is tagged `cl-skills` and `skill-<folder>`, and named `skill-<folder>-<case>`. Layout, tool grants, graders, cost and the before and after table follow the [cl-workflow evals](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/evals/README.md).
+These suites check that each `cl-skills` skill does what its text says, with `claude plugin eval`. Each folder under `skills/` is the suite of one skill: `skills/<folder>/<case>/case.yaml` belongs to the suite `skill-<folder>`, every case is tagged `cl-skills` and `skill-<folder>`, and named `skill-<folder>-<case>`. `rules/<case>/case.yaml` belongs to the suite `rules` (tags `cl-skills` and `rules`, named `rules-<case>`) and checks that the working rules reach a new session and a general-purpose subagent. Layout, tool grants, graders, cost and the before and after table follow the [cl-workflow evals](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/evals/README.md).
 
 ## Run
 
