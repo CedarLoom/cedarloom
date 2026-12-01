@@ -142,7 +142,7 @@ Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,0
 
 - CI, job `checks-core`, step "TypeScript check": `npm ci --ignore-scripts --no-audit --no-fund`, `npx --no -- tsc -p .`, `npx --no -- oxlint plugins`, `node .github/scripts/typescript-sources.mjs`. Locally the same in the dev container (without `--`, npx reads `-p` as its own `--package`).
 - `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed path that no longer exists. Each conversion removes the scripts it converts from the list; the last one empties it, so from then on a new `.mjs` script fails.
-- `plugin-tests` stays as it is: no install, no build, `node --test` on the sources users run, on Linux and macOS.
+- `plugin-tests` stays as it is until the tests convert: no install, no build, `node --test` on the sources users run, on Linux and macOS.
 - `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folders as they are; both passed on `main` at 1cf4111 with `.mts` files in `cl-workflow` and `cl-orchestration`.
 - Plugin boundary: its code pattern `[cm]?[jt]s` reads `.mts`, and `import type` counts as an import. Skill lint reads every plugin file once, since no file has an emitted twin. Token budget, skills page, version pins, REUSE (`**` covers `.mts`), forbidden characters: no change. CodeQL already analyzes `javascript-typescript`.
 - `.github/dependabot.yml`: the existing `npm` entry for `/` covers the lint packages.
@@ -150,7 +150,7 @@ Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,0
 ## Tests
 
 - In each conversion pull request the tests stay `.mjs` and change only the paths they import and start (`../hooks/role-guard/role-guard.mts`), so they keep checking the files users run, as a user runs them: 28 of the 41 test files start child processes.
-- After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked.
+- After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked. The first test pull request changes the test selection in `plugin-tests` and in the AGENTS.md command from `*.test.mjs` to the `.test.mts` files, and the last one removes `*.test.mjs` from it.
 
 ## Conversion order
 
