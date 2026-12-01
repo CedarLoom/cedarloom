@@ -769,6 +769,41 @@ test('role guard: the project bot deletes a head branch of the bot shape, never 
   for (const role of [undefined, ...ROLE_BOTS]) assert.equal(decision('gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', { role }), 'deny', role);
 });
 
+test('role guard: only the reviewer bot runs approve.mjs', () => {
+  const H = '0123456789abcdef0123456789abcdef01234567';
+  const command = `node /skills/coordinate/approve.mjs o/r 5 ${H} ${H} /home/r/clones/r-5-1`;
+  assert.equal(decision(command, { role: 'reviewer-bot' }), 'none');
+  for (const role of [undefined, 'coordinator', 'project-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
+    for (const text of [command, `cp /skills/coordinate/approve.mjs /tmp/a.mjs`, `node "/skills/coordinate/appr"ove.mjs o/r 5 ${H}`]) assert.equal(decision(text, { role }), 'deny', `${role}: ${text}`);
+  }
+});
+
+test('role guard: the project bot sets no gh login, posts no approving review and edits no review, while a comment review stays', () => {
+  const role = 'project-bot';
+  for (const command of [
+    'GH_TOKEN=x gh pr view 1', 'GH_CONFIG_DIR=/home/r/gh gh api repos/o/r/pulls/5', 'env GITHUB_TOKEN=x node build.mjs', 'export gh_config_dir=/home/r/gh',
+    'read -r GH_TOKEN < /home/r/gh/token; export GH_TOKEN', 'declare -x GITHUB_TOKEN', 'printf -v GH_ENTERPRISE_TOKEN %s x',
+    'set -a; : "${GH_CONFIG_DIR:=/home/r/gh}"; gh api user', 'XDG_CONFIG_HOME=/home/r gh api user',
+    'gh api -X PUT repos/o/r/pulls/5/reviews/9 -f body=x', 'gh api --method PUT /repos/o/r/pulls/5/reviews/9 -f "body=CedarLoom review: findings at abc"',
+    'gh api -XPATCH https://api.github.com/repos/o/r/pulls/5/reviews/9 -f body=x', 'gh api repos/o/r/pulls/5/reviews/9 --input body.json',
+    'gh api graphql -f query="mutation { updatePullRequestReview(input: {pullRequestReviewId: \\"x\\", body: \\"y\\"}) { clientMutationId } }"',
+    'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=APPROVE', 'gh api -X POST /repos/o/r/pulls/5/reviews/9/events -f event=approve',
+    'gh api -X POST repos/o/r/pulls/5/reviews -F event=@event.txt', 'gh api -X POST repos/o/r/pulls/5/reviews --input review.json',
+    'gh api graphql -f query="mutation { submitPullRequestReview(input: {pullRequestReviewId: \\"x\\", event: APPROVE}) { clientMutationId } }"',
+    'gh pr review 5 --approve', 'gh pr review 5 -a',
+  ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  for (const command of ['$env:GH_TOKEN = "x"; gh pr view 1', 'Set-Item -Path Env:\\GH_CONFIG_DIR -Value C:\\r\\gh', '[Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "x")']) {
+    assert.equal(decision(command, { role, cwd: feature, tool: 'PowerShell' }), 'deny', command);
+  }
+  for (const command of [
+    'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=COMMENT -f body=x', 'gh pr review 5 --comment -b x', 'gh pr view 5 --json reviews', 'gh api repos/o/r/pulls/5/reviews/9',
+    // A search or a message that only names one of the variables sets no login.
+    'grep -rn GITHUB_TOKEN .github/workflows', 'git log --oneline --grep=GH_CONFIG_DIR', 'git commit -m "ci: pass GH_TOKEN to the release job"',
+  ]) assert.equal(decision(command, { role, cwd: feature }), 'none', command);
+  assert.equal(decision('GH_TOKEN=x gh pr view 1', { cwd: feature }), 'none');
+  assert.equal(decision('gh api -X PUT repos/o/r/pulls/5/reviews/9 -f body=x', { cwd: feature }), 'none');
+});
+
 test('role guard: the cleanup bot reads GitHub, never pushes or deletes a branch itself and writes only in its home', () => {
   const role = 'cleanup-bot';
   for (const command of ['gh pr list -R o/r --head feat/37-x --state all --json number,state', 'gh api repos/o/r/pulls/37']) {

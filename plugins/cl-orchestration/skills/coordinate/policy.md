@@ -28,10 +28,11 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `mode` | `supervised` or `automatic` ([modes](modes.md#modes)). Nothing raises it. | `supervised` |
 | `review.depth`, `review.sensitiveDepth` | the review level of a routine and of a sensitive change (`low`, `medium`, `high`, `xhigh`) | both `high` |
 | `riskyPaths` | paths whose change makes the risk class at least elevated and the change sensitive ([Risk class](decisions.md#risk-class)). | none |
+| `review.reviewer` | the GitHub login of the reviewer bot's own account: `merge.mjs` merges only a reviewed head whose latest review by this login is an approval ([merge.md](merge.md#merge)) | none, so `merge.mjs` merges nothing |
 | `review.sensitivePaths` | paths that make a change sensitive, besides the built-in classes ([review.md](review.md#sensitive-or-routine)) | none |
 | `models` | the model map's `roles`, `tasks`, `depth` and `risk` rows for this project, read by the model map's resolver after CedarLoom's defaults and the user file, not by this reader ([Policy and model map](brief-reference.md#policy-and-model-map)); implement and fix run only on `opus` | CedarLoom's defaults and the user file |
 | `issues.labels` | labels an issue must carry besides `startLabel`; the issues live in the project's repository ([Names](brief-reference.md#names)), so the reader drops an `issues.repository` with a warning | no further label |
-| `minPlugin` | the oldest plugin version that may run this policy; on an older plugin the reader exits 1. A policy that sets `mode`, `riskyPaths`, `merge.autoMergeMax` or `models` names the first plugin version with that key here: an older plugin refuses the key | any |
+| `minPlugin` | the oldest plugin version that may run this policy; on an older plugin the reader exits 1. A policy that sets `mode`, `riskyPaths`, `merge.autoMergeMax`, `review.reviewer` or `models` names the first plugin version with that key here: an older plugin refuses the key | any |
 
 ## Pick order
 
