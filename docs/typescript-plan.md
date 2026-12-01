@@ -150,7 +150,7 @@ Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,0
 ## Tests
 
 - In each conversion pull request the tests stay `.mjs` and change only the paths they import and start (`../hooks/role-guard/role-guard.mts`), so they keep checking the files users run, as a user runs them: 28 of the 41 test files start child processes.
-- After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked. The first test pull request changes the test selection in `plugin-tests` and in the AGENTS.md command from `*.test.mjs` to the `.test.mts` files, and the last one removes `*.test.mjs` from it.
+- After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked. The first test pull request adds `*.test.mts` to the test selection in `plugin-tests` and in the AGENTS.md command, so no converted test is skipped, and the last one removes `*.test.mjs` from it.
 
 ## Conversion order
 
