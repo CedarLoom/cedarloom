@@ -39,7 +39,7 @@ App site, before alignment:
 1. Tables are striped with square corners and no header band.
 2. Inline code has no tinted band; code is 95 % instead of 90 %.
 3. The navbar has a drop shadow instead of a bottom line, and the footer has no top line.
-4. The repository button has a plain border and the Infima radius instead of the raised surface and 0.6rem.
+4. The repository button has a plain border and a fixed 8px radius instead of the raised surface and 0.6rem.
 5. Running text spans the full column instead of the 38rem measure; the line height is tighter.
 6. The home hero has no tinted glow, and its lead is in ink rather than muted ink.
 7. No More menu and no link to the Directory.
@@ -63,12 +63,29 @@ Organization profile: the wordmark is 360 px wide against 400 px in the READMEs,
 - Directory type scale: a 1.5rem `h1` at weight 600, not the 2.4rem doc `h1` at 300, and 0.8125 to 1.25rem text sizes, as the Directory is a dense table site and 300 reads too light at 1.5rem.
 - Directory links in the accent: the item names in tables and tiles rely on the color to read as links without an underline.
 - Directory header: no More menu, as its header already wraps on phones; the footer carries the links to the other sites.
-- Directory repository link: plain text with counts, not the outlined button.
+- Directory line height: 1.55 for body text against 1.7, which keeps the tables and tiles dense.
+- Directory header height: about 45 px against 3.75rem, as the header carries more links and wraps on phones.
 - Directory font stack: `"Albert Sans", "Albert Sans Fallback", system-ui, sans-serif`. The generated token line has to fit Biome's 120 columns, and `system-ui` covers the platform fonts of the reference stack.
 - App home hero: the site name as text, not the wordmark.
+
+## Follow-ups
+
+- Directory repository link: plain text with counts, where the reference shows the outlined button on the raised surface. `apps/site/src/layout/RepoWidget.tsx` already renders the link, so this is a stylesheet change.
+- Directory focus ring: the accent in the light scheme (Mantine's primary color), where the reference uses the ink. Both pass WCAG.
 
 ## One source for the tokens
 
 `brand/` is already served by the reference site, as `site/docusaurus.config.ts` lists `../brand` as a static directory: [tokens.css](https://cedarloom.github.io/cedarloom/tokens.css), the fonts under `/cedarloom/fonts/` and [the icon](https://cedarloom.github.io/cedarloom/cedarloom-icon.svg). All three sites share the origin `cedarloom.github.io`, so a site could load that stylesheet and its fonts at runtime without CORS settings.
 
-Proposal: keep the copies for now. The app holds a copy of `tokens.css` and the Directory a copy of the font faces, each naming the commit it was taken from. Loading the reference at runtime would let a deploy of this repository change the other sites without their builds, the Directory's contrast lint and its visual tests. A drift check that compares each copy with `brand/` at `main`, run on a schedule in each repository, would catch a stale copy (confidence medium: not built or tried).
+Proposal: keep the copies for now. Loading the reference at runtime would let a deploy of this repository change the other sites without their builds, the Directory's contrast lint and its visual tests. Four copies exist:
+
+- the app's `brand/tokens.css`, which names the commit it was taken from;
+- the shared rules of `site/src/css/custom.css` that the app's own `custom.css` repeats, with no source note;
+- the Directory's Albert Sans faces and font files, the faces with a source line;
+- the Directory's palette in `apps/site/tokens/*.tokens.json`, a hand conversion of `brand/tokens.json` and the reference site tokens to sRGB hex, with no source note.
+
+A drift check that compares each copy with its source on `main` would catch a stale one: CedarLoom/cedarloom#397.
+
+## End of this file
+
+This file describes the state of the sites around the alignment. Once the drift check of CedarLoom/cedarloom#397 exists, the reference table and the differences that stay move to [Development](development.md#site), and this file is removed.
