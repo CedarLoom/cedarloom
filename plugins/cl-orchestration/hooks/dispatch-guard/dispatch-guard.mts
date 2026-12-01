@@ -1,0 +1,443 @@
+// PreToolUse hook for Bash, Monitor and PowerShell. It refuses, in every
+// session that loads this plugin, the commands that docs/worker-bounds.md lists, each refusal naming its rule; a command it cannot
+// read for a rule (a variable, a command substitution) is refused under that rule. It reads the command text with the role guard's
+// reading (shell-commands.mjs): a script, a file a command names or a program that runs git or gh as a child is not seen.
+// Rule away-off: no session hands /cl-workflow:away off to another session through Orca's CLI (worker-start and send give a session
+// its prompt, typed into its terminal). Such a session could set the answer flag of the local question queue, since its hook input
+// looks like a typed command (cl-workflow's ask hook). This rule reads the text as written: a command that only mentions both words
+// is refused.
+import { existsSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { text } from 'node:stream/consumers';
+import { ansiC } from '../ansi-c-quote.mjs';
+import { CHANGE_DIR, LAUNCHERS, launcher, plain, program, programIndex, readings, runsText, WRAPPERS } from './shell-commands.mjs';
+
+// A rule check's refusal: the rule's name and why the command breaks it.
+type Refuse = (rule: string, why: string) => void;
+// The fields of the hook input the guard reads.
+interface HookInput { tool_name?: unknown; tool_input?: { command?: unknown } | null; cwd?: unknown }
+
+// The command's own and its short form, as cl-workflow's role guard reads them.
+const QUESTIONS = /(^|[^\w-])\/(cl-workflow:)?away\s+off(?![\w.-])/i;
+// A word ends at blanks, shell separators and quotes.
+const WORDS = /[\s;&|()`'"{}<>=]+/;
+// Inside double quotes bash drops a backslash only before these (https://www.gnu.org/software/bash/manual/html_node/Double-Quotes.html).
+const QUOTED_ESCAPES = '$`"\\\n';
+
+// The command as the shell of mode ('bash', 'bash3' or 'zsh') joins its words: quotes removed, backslash escapes and line
+// continuations resolved and ANSI-C quoted strings ($'...') decoded (ansi-c-quote.mjs).
+function joined(command: string, mode: Parameters<typeof ansiC>[2]) {
+  let out = '', quote: string | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]!;
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else out += c;
+    } else if (c === '"' && quote) quote = null;
+    else if (c === '\\' && (!quote || QUOTED_ESCAPES.includes(command[i + 1] ?? ''))) {
+      const next = command[++i] ?? '';
+      if (next !== '\n') out += next;
+    } else if (quote) out += c;
+    else if (c === '$' && command[i + 1] === "'") {
+      const { value, end } = ansiC(command, i + 2, mode);
+      out += value;
+      i = end;
+    } else if (c === "'" || c === '"') quote = c;
+    // bash reads $"..." as a double-quoted string, translated for the locale.
+    else if (!(c === '$' && command[i + 1] === '"')) out += c;
+  }
+  return out;
+}
+
+// The text as written, as current bash and bash 3.2 join it, as zsh joins it for a program (each word up to its first NUL) and for a
+// builtin (here without the NUL), and without any quote, a $ before one or a backslash, which PowerShell joins alike
+// ("/cl-workflow:away"' off').
+function awayOff(command: string) {
+  const zsh = joined(command, 'zsh');
+  const texts = [command, joined(command, 'bash'), joined(command, 'bash3'), zsh.replace(/\0\S*/g, ''), zsh.replaceAll('\0', ''), command.replace(/\$?["'\\]/g, '')];
+  if (!texts.some((t) => QUESTIONS.test(t)) || !texts.some((t) => t.split(WORDS).some((word) => program(word) === 'orca'))) return [];
+  return ['away-off: an Orca command with /cl-workflow:away off in it would hand that command to a session, which could then write answers into the local question queue (.cedarloom/questions/); only the owner runs it, typed into their own terminal session. Text a session receives names it without the leading slash. This rule reads text only, so a command that merely mentions orca and the command, as a commit message or a search may, is refused too: take that text from a file (git commit -F, gh --body-file, rg -f).'];
+}
+
+const ROLE = 'CEDARLOOM_ROLE';
+// The folders the guard follows in one command, as the role guard does.
+const MAX_FOLDERS = 64;
+const SHA = /^[0-9a-f]{40}$/;
+// A word the shell fills in when it runs: a variable, a command substitution or a backtick.
+const expands = (word: string) => /[$`]/.test(word);
+// Flags and values that bypass or skip permission prompts: Claude Code's --dangerously-skip-permissions,
+// --allow-dangerously-skip-permissions and bypassPermissions mode (https://code.claude.com/docs/en/cli-reference), Codex's
+// --dangerously-bypass-approvals-and-sandbox with its --yolo alias, the danger-full-access sandbox and the never approval policy
+// (https://developers.openai.com/codex/cli/reference). --dan covers an abbreviation; disableBypassPermissionsMode, the setting
+// that turns bypass mode off, passes.
+const BYPASS = /^--(allow-)?dan|^--yolo(=|$)|(?<![a-z])bypass_?permissions(?!mode)|danger-full-access|approval_policy\W*never/i;
+// Codex's approval flag, whose value never skips every prompt.
+const APPROVAL = new Set(['-a', '--ask-for-approval']);
+// git accepts an unambiguous abbreviation of a long option (--f for --force) and a cluster of short ones (-ff).
+const forces = (w: string) => /^--f(o(r(ce?)?)?)?(=.*)?$/.test(w) || /^-[A-Za-z]*f[A-Za-z]*$/.test(w);
+// The git commands that write the working files of a clone, which a scratch clone holds none of.
+const CHECKOUTS = new Set(['checkout', 'switch', 'restore', 'worktree']);
+// gh pr merge's options that take the next word as their value, and gh's repository option.
+const MERGE_VALUES = new Set(['-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit', '-R', '--repo']);
+const GH_VALUES = new Set(['-R', '--repo']);
+// A gh api call that merges: the REST merge endpoint and the GraphQL mutations that merge or turn on auto-merge.
+const MERGE_API = /(^|\/)pulls\/[^/]+\/merge(?![\w-])|\b(mergePullRequest|enablePullRequestAutoMerge)\b/;
+// A command whose program the guard cannot read is refused when it holds a word of a rule.
+const TRIGGERS = new Map<string, string>([
+  ['merge', 'direct-merge'],
+  ['--admin', 'no-admin'],
+  ['--auto', 'no-auto'],
+  ['--delete-branch', 'no-delete-branch'],
+  ['update-branch', 'update-branch-rebase'],
+  ['--rebase', 'update-branch-rebase'],
+  ['checkout', 'clone-checkout'],
+  ['switch', 'clone-checkout'],
+  ['restore', 'clone-checkout'],
+  ['worktree', 'worktree-force'],
+  ['--command', 'launch-env'],
+]);
+const KNOWN = new Set(['gh', 'git', 'orca']);
+// A gh, git, orca or agent word after a program the guard does not list may be a command that program runs (caffeinate, find -exec).
+const runsKnown = (words: string[], at: number) => words.slice(at + 1).some((w) => KNOWN.has(program(w)) || LAUNCHERS.has(launcher(w)));
+function unlistedRules(words: string[], at: number, refuse: Refuse) {
+  if (KNOWN.has(program(words[at]!)) || LAUNCHERS.has(launcher(words[at]!))) return;
+  for (const w of words) if (TRIGGERS.has(w)) refuse(TRIGGERS.get(w)!, `a command of a program the guard does not list, on a line that runs text as commands or before a gh, git, orca or agent word, holds ${w}: write the program out`);
+}
+
+// A word the guard cannot read where an option may stand: one that expands, unless it is the value of the option before it
+// (--worktree "$p") or an option's own value after = (--subject="$s").
+function unreadOption(words: string[], j: number, values?: Set<string>) {
+  const w = words[j]!;
+  if (!expands(w)) return false;
+  if (/^--[\w-]+=/.test(w)) return expands(w.slice(0, w.indexOf('=')));
+  const before = words[j - 1] ?? '';
+  return !(values ? values.has(before) : /^--[\w-]+$/.test(before));
+}
+
+// The real path where it exists, so a link to a clone counts as the clone.
+const real = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+// A scratch clone: a folder in clones/ of a run folder (.cedarloom/runs/<run id>/clones/) or of a bot home (which holds
+// .cedarloom/runs/). A clone with files, as a trial's, lies in checkouts/ instead (trial-merge.md).
+// The names compare without case, as macOS folders do.
+function inClone(path: string) {
+  const parts = real(path).split(/[/\\]/);
+  const names = parts.map((part) => part.toLowerCase());
+  return names.some((name, i) => {
+    if (name !== 'clones' || !names[i + 1]) return false;
+    const home = parts.slice(0, i).join('/') || '/';
+    return (names[i - 2] === 'runs' && names[i - 3] === '.cedarloom') || existsSync(join(home, '.cedarloom', 'runs'));
+  });
+}
+
+// The folder path names from folder from, null for one the guard cannot read. The shell expands a leading ~ to the home folder
+// and ~user to that user's.
+function folder(from: string | null, path: string | undefined) {
+  if (from === null || path === undefined || expands(path)) return null;
+  if (path === '~' || path.startsWith('~/')) return join(homedir(), path.slice(1));
+  return path.startsWith('~') ? null : resolve(from, path);
+}
+
+// The folders a program runs in, with the folder env -C or sudo -D in front of it changes to. Of a wrapper's repeated folder
+// options the last one holds, read from the folders the wrapper starts in. env and sudo read their options with getopt_long: the
+// folder letter may end a cluster of flags (env -iC <dir>) or take the rest of it (-iC<dir>), another letter with a value ends the
+// cluster (env -iu -C/x unsets -C/x), and a long option may stand as any unique prefix (env --c, sudo --chd, env --uns).
+// Letters with a value: GNU env (https://github.com/coreutils/coreutils/blob/master/src/env.c), BSD env -P, sudo
+// (https://github.com/sudo-project/sudo/blob/main/src/parse_args.c), whose -h takes only a joined value.
+const CHDIR = new Map<string | undefined, { letter: string; values: string; prefix: string }>([
+  ['env', { letter: 'C', values: 'aPSu', prefix: '--c' }],
+  ['sudo', { letter: 'D', values: 'aCcghpRrTtUu', prefix: '--chd' }],
+]);
+function runFolders(places: Iterable<string | null>, head: string[]) {
+  let dirs = [...places], entry = dirs, wrapper: string | undefined;
+  for (let i = 0; i < head.length; i++) {
+    const w = head[i]!;
+    const opts = CHDIR.get(wrapper);
+    let to: string | undefined;
+    // An option is never a wrapper, also where its folder ends in one (-C<dir>/. ends in PowerShell's dot-source).
+    if (!w.startsWith('-') && WRAPPERS.has(program(w))) {
+      wrapper = program(w);
+      entry = dirs;
+    } else if (opts !== undefined && w.startsWith('--') && w.length > 2) {
+      const [name] = w.split('=', 1);
+      const value = w.includes('=') ? w.slice(w.indexOf('=') + 1) : undefined;
+      if (name!.length >= opts.prefix.length && '--chdir'.startsWith(name!)) to = value ?? head[++i] ?? '';
+      else if (value === undefined && WRAPPERS.get(wrapper!)!.some((o) => o.startsWith('--') && o.startsWith(name!))) i++;
+    } else if (opts !== undefined && /^-[^-]/.test(w)) {
+      for (let k = 1; k < w.length; k++) {
+        const rest = w.slice(k + 1);
+        if (w[k] === opts.letter) {
+          to = rest || (head[++i] ?? '');
+          break;
+        }
+        if (opts.values.includes(w[k]!)) {
+          if (!rest && w[k] !== 'h') i++;
+          break;
+        }
+      }
+    }
+    // Another wrapper's option value (nice -n 5) changes no folder.
+    else if (WRAPPERS.get(wrapper as string)?.includes(w)) i++;
+    if (to !== undefined) dirs = entry.map((p) => folder(p, to));
+  }
+  return dirs;
+}
+
+// The folders a command may run in, null for one the guard cannot read. A folder change adds its folder to the ones before: it
+// may fail with the next command still running (cd x; git ...), or run in a subshell that ends before that command.
+function changeDir(places: Set<string | null>, words: string[], at: number) {
+  const name = program(words[at]!);
+  const arg = words.slice(at + 1).find((w) => w !== '--' && !/^-\w/.test(w));
+  const next = [...places].map((p) => (!arg || arg === '-' || name === 'popd' || name === 'pop-location' ? null : folder(p, arg)));
+  const all = new Set([...places, ...next]);
+  // Each change can double the folders; past the bound the folder is one the guard cannot read.
+  return all.size > MAX_FOLDERS ? new Set<string | null>([null]) : all;
+}
+
+function gitRules(words: string[], at: number, places: (string | null)[], refuse: Refuse) {
+  let dirs = [...places], unread = words.slice(0, at).some((w) => /^GIT_(DIR|WORK_TREE)=/.test(w)), alias = false, i = at + 1;
+  for (; i < words.length; i++) {
+    const w = words[i]!;
+    if (w === '-C') {
+      const d = words[++i];
+      dirs = dirs.map((p) => folder(p, d));
+    } else if (/^--(git-dir|work-tree|config-env)$/.test(w)) {
+      unread = true;
+      i++;
+    } else if (/^--(git-dir|work-tree|config-env)=/.test(w)) unread = true;
+    else if (w === '-c') alias ||= /^alias\./i.test(words[++i] ?? '');
+    else if (w === '--namespace' || w === '--super-prefix' || w === '--attr-source') i++;
+    else if (!w.startsWith('-')) break;
+  }
+  const sub = words[i];
+  if (sub === undefined) return;
+  if (expands(sub)) refuse('worktree-force', 'a git command the guard cannot read (a variable, a substitution or words xargs adds), which could be a forced worktree removal: write it out');
+  if (sub === 'worktree' && (words[i + 1] === 'remove' || expands(words[i + 1] ?? ''))) {
+    const rest = words.slice(i + 2);
+    if (rest.some(forces)) refuse('worktree-force', 'git worktree remove --force deletes a worktree with its changes and untracked files: remove it without --force, or through commit-push.mjs remove');
+    else if (expands(words[i + 1]!) || rest.some(expands)) refuse('worktree-force', 'a git worktree remove the guard cannot read (a variable or command substitution): write it out');
+  }
+  if (!CHECKOUTS.has(sub) && !expands(sub) && !alias) return;
+  const folders = unread ? [null] : dirs;
+  if (folders.includes(null)) refuse('clone-checkout', `git ${sub} in a folder the guard cannot read (a variable, cd -, --git-dir, GIT_DIR): name the folder as a path`);
+  else if ((folders as string[]).some(inClone)) refuse('clone-checkout', `git ${expands(sub) || alias ? 'with a command the guard cannot read' : sub} in a scratch clone would put the pull request's files on disk, where Claude Code may load them as instructions: read through git (diff, show, grep) only`);
+}
+
+function ghRules(words: string[], at: number, refuse: Refuse) {
+  const positional: string[] = [];
+  let j = at + 1;
+  for (; j < words.length && positional.length < 2; j++) {
+    if (GH_VALUES.has(words[j]!)) j++;
+    else if (!words[j]!.startsWith('-')) positional.push(words[j]!);
+  }
+  const [cmd, verb] = positional;
+  if (cmd === undefined) return;
+  if (expands(cmd) || (cmd === 'pr' && verb !== undefined && expands(verb))) return refuse('direct-merge', 'a gh command whose command or verb the guard cannot read: write them out');
+  if (cmd === 'api') {
+    if (words.slice(at + 1).some((w) => MERGE_API.test(w))) refuse('direct-merge', 'gh api with the merge endpoint or a merge mutation merges without the reviewed head pinned: merge the reviewed head as merge.md step 5 writes it, and read the merge state with gh pr view --json mergedAt');
+    return;
+  }
+  if (cmd !== 'pr') return;
+  const rest = words.slice(j);
+  if (verb === 'update-branch') {
+    if (rest.some((w) => w === '--rebase' || w.startsWith('--rebase='))) refuse('update-branch-rebase', 'gh pr update-branch --rebase rewrites the branch and drops its review; update with a merge of the default branch: gh pr update-branch <n> -R <owner/repo>');
+    else if (rest.some((_, k) => unreadOption(rest, k, GH_VALUES))) refuse('update-branch-rebase', 'a gh pr update-branch option the guard cannot read: write it out');
+    return;
+  }
+  if (verb !== 'merge') return;
+  // With --disable-auto or --help gh merges nothing.
+  let pin: string | undefined, disable = false;
+  for (let k = 0; k < rest.length; k++) {
+    const w = rest[k]!;
+    if (MERGE_VALUES.has(w)) {
+      if (w === '--match-head-commit') pin = rest[k + 1];
+      k++;
+    } else if (w.startsWith('--')) {
+      const name = w.slice(2).split('=')[0]!;
+      if (name === 'match-head-commit') pin = w.slice(w.indexOf('=') + 1);
+      else if (name === 'admin') refuse('no-admin', 'gh pr merge --admin passes over the branch rules and their required checks');
+      else if (name === 'auto') refuse('no-auto', 'gh pr merge --auto merges later, also a head pushed after the review');
+      else if (name === 'delete-branch') refuse('no-delete-branch', 'gh pr merge --delete-branch deletes the branch and its local copy; Clean up deletes a merged branch by the policy (delete-branch.mjs)');
+      // A boolean flag holds only without a value or with true (--disable-auto=false merges).
+      else if (name === 'disable-auto' || name === 'help') disable ||= !w.includes('=') || /=true$/i.test(w);
+      else if (expands(name)) refuse('direct-merge', 'a gh pr merge option the guard cannot read: write it out');
+    } else if (w === '-h') disable = true;
+    else if (/^-[A-Za-z]/.test(w)) {
+      // A cluster of short flags (-sd): a flag that takes a value takes the rest of the word, or the next word when it ends the cluster.
+      for (let n = 1; n < w.length; n++) {
+        if (w[n] === 'd') refuse('no-delete-branch', 'gh pr merge -d deletes the branch; Clean up deletes a merged branch by the policy (delete-branch.mjs)');
+        if ('bFtAR'.includes(w[n]!)) {
+          if (n === w.length - 1) k++;
+          break;
+        }
+      }
+    } else if (expands(w)) refuse('direct-merge', 'a gh pr merge argument the guard cannot read: write the number and the options out');
+  }
+  if (disable) return;
+  if (pin === undefined) refuse('direct-merge', 'a gh pr merge without --match-head-commit <head> merges whatever the branch holds then: merge the reviewed head as merge.md step 5 writes it');
+  else if (!SHA.test(pin)) refuse('direct-merge', 'gh pr merge takes --match-head-commit with the full 40-character head commit, written out');
+}
+
+function orcaRules(words: string[], at: number, refuse: Refuse) {
+  const rest = words.slice(at + 1);
+  const named = rest.filter((w) => !w.startsWith('-'));
+  const subs = named.slice(0, 2);
+  if (subs[0] !== undefined && expands(subs[0])) refuse('worktree-force', 'an orca command the guard cannot read, which could be a forced worktree removal: write it out');
+  // An option's value may stand before the verb (orca worktree --worktree path:/w rm), so the verb counts wherever it stands.
+  const removes = named.includes('worktree') && named.some((w) => w === 'rm' || w === 'remove');
+  if (removes || (subs[0] === 'worktree' && subs[1] !== undefined && expands(subs[1]))) {
+    if (rest.some(forces)) refuse('worktree-force', 'orca worktree rm --force deletes a worktree with its changes and untracked files: remove it without --force (orca-clean-up.md)');
+    else if (rest.some((_, k) => unreadOption(rest, k)) || expands(subs[1]!)) refuse('worktree-force', 'an orca worktree rm the guard cannot read: write its options out');
+  }
+  rest.forEach((w, k) => {
+    const name = w.split('=')[0]!;
+    if (name.length < 5 || !'--command'.startsWith(name)) return;
+    const value = w.includes('=') ? w.slice(w.indexOf('=') + 1) : rest[k + 1];
+    if (value === undefined) return;
+    if (expands(value)) return refuse('launch-env', 'an Orca launch line the guard cannot read (a variable or command substitution): write it out');
+    for (const parsed of readings(value, false)) {
+      for (const { words: launch } of parsed) {
+        const p = programIndex(launch, false);
+        if (p < 0) continue;
+        if (expands(launch[p]!)) refuse('launch-env', 'an Orca launch line whose program the guard cannot read: write it out');
+        // An agent behind another program (npx @anthropic-ai/claude-code, caffeinate claude, zsh -lc claude) inherits the role too.
+        else if (launch.slice(p).some((w) => LAUNCHERS.has(launcher(w))) && !unsetsRole(launch.slice(0, p))) refuse('launch-env', `a launch line starts an agent without env -u ${ROLE} in front, so the session would inherit the coordinator's role: start it as orca.md writes it`);
+        // The new terminal runs the launch line (caffeinate gh pr merge 12); Orca's other quoted arguments are text.
+        if (runsKnown(launch, p)) unlistedRules(launch, p, refuse);
+      }
+    }
+  });
+}
+
+// env unsets the role before the program and nothing after sets it again.
+function unsetsRole(before: string[]) {
+  let inEnv = false, unset = false;
+  for (let i = 0; i < before.length; i++) {
+    const w = before[i]!;
+    if (!w.startsWith('-') && !w.includes('=')) inEnv = program(w) === 'env';
+    else if (inEnv && (w === '-u' || w === '--unset')) unset ||= before[++i] === ROLE;
+    else if (inEnv && (w === `-u${ROLE}` || w === `--unset=${ROLE}`)) unset = true;
+    else if (w.startsWith(`${ROLE}=`)) unset = false;
+  }
+  return unset;
+}
+
+function bypassRules(words: string[], at: number, refuse: Refuse) {
+  const first = at < 0 ? undefined : launcher(words[at]!);
+  // Codex behind another program (npx @openai/codex) reads -a never as well.
+  const name = LAUNCHERS.has(first) ? first : words.slice(at + 1).map(launcher).find((w) => LAUNCHERS.has(w)) ?? first;
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k]!;
+    if (BYPASS.test(w)) refuse('bypass-flag', `${w.length > 60 ? 'a word' : w} bypasses or skips permission prompts; no session writes such a flag, for any agent (the guard reads text only: take a message that names one from a file, git commit -F, gh --body-file)`);
+    if (name === 'codex' && ((APPROVAL.has(w) && words[k + 1] === 'never') || /^(--ask-for-approval=|-a=?)never$/.test(w))) refuse('bypass-flag', 'codex with the never approval policy skips every prompt');
+  }
+  if (name !== undefined && LAUNCHERS.has(name) && words.slice(at + 1).some(expands)) refuse('bypass-flag', 'an agent launch with a word the guard cannot read (a variable or command substitution), which could hold a bypass flag: write it out');
+}
+
+function commandRules(command: string, cwd: unknown, powershell: boolean) {
+  const reasons = new Set<string>();
+  const refuse: Refuse = (rule, why) => reasons.add(`${rule}: ${why}.`);
+  for (const parsed of readings(command, powershell)) {
+    // Text the line runs as commands (a substitution, eval, a shell, source, xargs), as the role guard reads it.
+    const hidden = runsText(parsed, command, powershell);
+    let places = new Set<string | null>([typeof cwd === 'string' && isAbsolute(cwd) ? cwd : null]);
+    // readings() keeps a reader's quoted arguments only where text of the line may run as commands, a substitution among them.
+    for (const c of parsed) {
+      const at = programIndex(c.words, powershell);
+      const name = at < 0 ? undefined : program(c.words[at]!);
+      // A plain reader or filter (grep, cat) runs none of its words.
+      if (plain(c, powershell)) continue;
+      // env -S splits its value into options and a command (env -S -C<dir> changes the folder), in each spelling: joined, separate,
+      // in a flag cluster or as a prefix of --split-string. Only words after env count.
+      const head = at < 0 ? c.words : c.words.slice(0, at);
+      const split = (w: string) => /^-[0-9A-Za-z]*S/.test(w) || (w.startsWith('--s') && '--split-string'.startsWith(w.split('=', 1)[0]!));
+      if (head.some((w, j) => split(w) && head.slice(0, j).some((x) => program(x) === 'env'))) refuse('unreadable-program', 'env -S runs text the guard does not read as a command: write the command out');
+      // xargs runs the program with words the guard never sees: read them as words that expand, which every rule refuses where it reads one.
+      const xa = head.findLastIndex((w) => program(w) === 'xargs');
+      const words = xa < 0 ? c.words : xargsWords(c.words, xa, at);
+      bypassRules(words, at, refuse);
+      // xargs before a wrapper with no program after it (xargs env) runs a program it reads from stdin; xargs alone runs echo.
+      if (at < 0 && xa >= 0 && c.words.slice(xa + 1).some((w) => WRAPPERS.has(program(w)))) refuse('unreadable-program', 'xargs runs a program it reads from a file or stdin, which the guard cannot check: write the program out');
+      if (name === undefined) continue;
+      if (xa >= 0 && name === 'orca') refuse('launch-env', 'orca run by xargs takes words the guard cannot read, a launch line or --force among them: write them out');
+      // A quoted argument of another program (a commit title, an Orca message) is text; orcaRules reads the Orca launch line.
+      const behind = c.owner === undefined && runsKnown(c.words, at);
+      // A lone $ is where a substitution starts ($(...), $((...))); its commands are read on their own.
+      // PowerShell runs a leading variable that no assignment operator follows (& $gh pr merge), which programIndex skips as a target.
+      const called = powershell && /^\$[^=]*$/.test(c.words[0]!) && !/^(\?\?|[-+*/%])?=$/.test(c.words[1] ?? '');
+      if (called) refuse('unreadable-program', `the program ${c.words[0]} is a variable, so the guard cannot check it against its rules: write the program out`);
+      else if (expands(words[at]!) && words[at] !== '$') refuse('unreadable-program', `the program ${words[at]!.length > 40 ? 'of a command' : words[at]} is a variable, a command substitution or an xargs replace string, so the guard cannot check it against its rules: write the program out`);
+      else if (hidden || behind) unlistedRules(c.words, at, refuse);
+      if (CHANGE_DIR.has(name)) places = changeDir(places, c.words, at);
+      else if (name === 'git') gitRules(words, at, runFolders(places, head), refuse);
+      else if (name === 'gh') ghRules(words, at, refuse);
+      else if (name === 'orca') orcaRules(words, at, refuse);
+    }
+  }
+  return [...reasons];
+}
+
+// The words xargs runs: one it appends, and with a replace string (-I {}, -i, --replace, -J) each word that holds it, as words that expand.
+const UNSEEN = '$XARGS';
+function xargsWords(words: string[], from: number, at: number) {
+  let replace: string | undefined;
+  for (let i = from + 1; i < at; i++) {
+    const w = words[i]!;
+    if (w === '--replace') replace = '{}';
+    else if (w.startsWith('--replace=')) replace = w.slice('--replace='.length);
+    else if (/^-[^-]/.test(w)) {
+      // A cluster of short options, as getopt reads it (-0I{}): -I and -J take the rest of the word or the next word, -i the rest
+      // or {}; an option with a value ends the cluster and takes the next word when nothing follows it; -e and -l end it.
+      for (let k = 1; k < w.length; k++) {
+        const ch = w[k]!;
+        const rest = w.slice(k + 1);
+        if (ch === 'I' || ch === 'J') {
+          replace = rest || words[++i];
+          break;
+        }
+        if (ch === 'i') {
+          replace = rest || '{}';
+          break;
+        }
+        if ('adELnPsRS'.includes(ch)) {
+          if (!rest) i++;
+          break;
+        }
+        if (ch === 'e' || ch === 'l') break;
+      }
+    }
+  }
+  // The replace string can stand in the program word too (xargs -I x env x).
+  const p = Math.max(at, 0);
+  return [...words.slice(0, p), ...words.slice(p).map((w) => (replace && w.includes(replace) ? UNSEEN : w)), UNSEEN];
+}
+
+// Exit 2 refuses the call; onFailure "block" also refuses it when the hook cannot start.
+const fail = (why: string) => {
+  process.stderr.write(`CedarLoom dispatch guard: ${why}, so the call is refused.\n`);
+  process.exitCode = 2;
+};
+const input: HookInput | null = await text(process.stdin).then(JSON.parse).catch(() => null);
+if (input === null || typeof input !== 'object' || Array.isArray(input)) fail('the hook input is no JSON object');
+else {
+  const tool = input.tool_name;
+  const command = input.tool_input?.command;
+  try {
+    let reasons: string[] = [];
+    // A Monitor call on a WebSocket runs no command.
+    if (command !== undefined && typeof command !== 'string') fail('the command is no string');
+    else if (command) reasons = [...awayOff(command), ...commandRules(command, input.cwd, tool === 'PowerShell')];
+    if (reasons.length) {
+      const reason = `CedarLoom dispatch guard refused the call. ${reasons.join(' ')} See docs/worker-bounds.md of the CedarLoom repository.`;
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+    }
+  } catch (error) {
+    fail(`the guard failed (${(error as Error).message})`);
+  }
+}

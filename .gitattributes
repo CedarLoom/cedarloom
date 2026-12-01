@@ -1,6 +1,11 @@
 # A .mjs that tsc emits from the .mts beside it: GitHub collapses it in diffs, and review reads the source.
 plugins/cl-orchestration/hooks/ansi-c-quote.mjs linguist-generated
+plugins/cl-orchestration/hooks/dispatch-guard/dispatch-guard.mjs linguist-generated
+plugins/cl-orchestration/hooks/dispatch-guard/shell-commands.mjs linguist-generated
 plugins/cl-orchestration/hooks/git-program.mjs linguist-generated
+plugins/cl-orchestration/skills/coordinate/merge-checks.mjs linguist-generated
+plugins/cl-orchestration/skills/coordinate/policy.mjs linguist-generated
+plugins/cl-orchestration/skills/coordinate/state.mjs linguist-generated
 plugins/cl-workflow/hooks/ansi-c-quote.mjs linguist-generated
 plugins/cl-workflow/hooks/ask/window-file.mjs linguist-generated
 plugins/cl-workflow/hooks/ask/window.mjs linguist-generated

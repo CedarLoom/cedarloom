@@ -10,8 +10,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 // The plugin scripts that are still written in JavaScript (docs/typescript-plan.md, Conversion order).
 const UNCONVERTED = [
-  'plugins/cl-orchestration/hooks/dispatch-guard/dispatch-guard.mjs',
-  'plugins/cl-orchestration/hooks/dispatch-guard/shell-commands.mjs',
   'plugins/cl-orchestration/skills/coordinate/approval.mjs',
   'plugins/cl-orchestration/skills/coordinate/approve.mjs',
   'plugins/cl-orchestration/skills/coordinate/backlog.mjs',
@@ -21,9 +19,7 @@ const UNCONVERTED = [
   'plugins/cl-orchestration/skills/coordinate/commit-push.mjs',
   'plugins/cl-orchestration/skills/coordinate/delete-branch.mjs',
   'plugins/cl-orchestration/skills/coordinate/handoff.mjs',
-  'plugins/cl-orchestration/skills/coordinate/merge-checks.mjs',
   'plugins/cl-orchestration/skills/coordinate/merge.mjs',
-  'plugins/cl-orchestration/skills/coordinate/policy.mjs',
   'plugins/cl-orchestration/skills/coordinate/precheck.mjs',
   'plugins/cl-orchestration/skills/coordinate/reconcile.mjs',
   'plugins/cl-orchestration/skills/coordinate/red-run.mjs',
@@ -31,7 +27,6 @@ const UNCONVERTED = [
   'plugins/cl-orchestration/skills/coordinate/security.mjs',
   'plugins/cl-orchestration/skills/coordinate/spec.mjs',
   'plugins/cl-orchestration/skills/coordinate/start-checks.mjs',
-  'plugins/cl-orchestration/skills/coordinate/state.mjs',
   'plugins/cl-orchestration/skills/coordinate/thread.mjs',
   'plugins/cl-orchestration/skills/coordinate/worker-settings.mjs',
   'plugins/cl-repo/skills/debloat/token-budget.mjs',
