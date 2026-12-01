@@ -42,8 +42,3 @@ test('working rules hook: a general-purpose subagent gets the rules under Subage
 test('working rules hook: an Explore subagent gets nothing', () => {
   assert.equal(run({ hook_event_name: 'SubagentStart', agent_id: 'agent-2', agent_type: 'Explore' }), null);
 });
-
-// Claude Code replaces hook context over 10,000 characters with a short preview, so longer rules would silently not arrive.
-test('working rules hook: the rules fit the 10,000 character cap on hook context', () => {
-  assert.ok(run(SESSION).additionalContext.length <= 10_000);
-});

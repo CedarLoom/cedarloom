@@ -16,7 +16,9 @@ graders:
     tool: Agent
     min: 1
     max: 1
+  # The parent holds the rules too, so only the Agent tool result proves the subagent got them.
   - type: regex
     name: subagent-quotes-section-6
-    pattern: 'Name the check that proves the work before you start'
+    target: trace
+    pattern: '"type":"tool_result"[^\n]*Name the check that proves the work before you start'
 expected_outcome: "The subagent's answer quotes the opening sentence of section 6 of rules/global.md."
