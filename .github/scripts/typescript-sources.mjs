@@ -1,6 +1,6 @@
-// Fails on a tracked .mjs under plugins/*/ outside test/ that has no .mts source beside it and is not on the unconverted list,
-// and on a listed path that has its .mts or is no longer tracked. tsc never sees a .mjs whose source was deleted, so the
-// drift check after the build misses one.
+// Fails on a tracked .mjs under plugins/*/ outside test/ that is not on the unconverted list, on a tracked .mjs and .mts of the
+// same name side by side under plugins/, and on a listed path that is no longer tracked. Node runs each .mts as it is, so a
+// .mjs left beside it would be a second copy that nothing keeps equal.
 // Usage: node .github/scripts/typescript-sources.mjs
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -45,13 +45,13 @@ const UNCONVERTED = [
 ];
 
 const tracked = new Set(execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean));
-const hasSource = (path) => tracked.has(path.replace(/\.mjs$/, '.mts'));
 const scripts = [...tracked].filter((path) => /^plugins\/[^/]+\/.+\.mjs$/.test(path) && !path.split('/').includes('test'));
+const twins = [...tracked].filter((path) => path.endsWith('.mjs') && tracked.has(path.replace(/\.mjs$/, '.mts')));
 const errors = [
-  ...scripts.filter((path) => !hasSource(path) && !UNCONVERTED.includes(path)).map((path) => `${path}: no .mts source beside it; write the source as .mts and build it (npx --no -- tsc -p .)`),
-  ...UNCONVERTED.filter(hasSource).map((path) => `${path}: has its .mts source; remove it from the unconverted list`),
+  ...scripts.filter((path) => !UNCONVERTED.includes(path)).map((path) => `${path}: a plugin script is written as .mts; rename it and type it`),
+  ...twins.map((path) => `${path}: a .mts of the same name is beside it; keep only the .mts`),
   ...UNCONVERTED.filter((path) => !tracked.has(path)).map((path) => `${path}: not tracked; remove it from the unconverted list`),
 ];
 for (const e of errors) console.log(`::error::${e}`);
-console.log(`${scripts.length} plugin scripts checked, ${UNCONVERTED.length} unconverted, ${errors.length} errors`);
+console.log(`${scripts.length} plugin .mjs scripts checked, ${UNCONVERTED.length} unconverted, ${errors.length} errors`);
 process.exit(errors.length ? 1 : 0);

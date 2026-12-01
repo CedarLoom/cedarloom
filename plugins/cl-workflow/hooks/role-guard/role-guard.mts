@@ -14,9 +14,9 @@ import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { ansiC } from '../ansi-c-quote.mjs';
-import { answerFlag, windowFile } from '../ask/window-file.mjs';
-import { gitProgram } from '../git-program.mjs';
+import { ansiC } from '../ansi-c-quote.mts';
+import { answerFlag, windowFile } from '../ask/window-file.mts';
+import { gitProgram } from '../git-program.mts';
 
 // The local question queue in any folder, as a folder and the folder inside it.
 const QUEUE: [string, string] = ['.cedarloom', 'questions'];
@@ -164,7 +164,7 @@ interface Command { words: string[]; targets: string[]; nested: boolean; piped?:
 // (https://github.com/PowerShell/PowerShell/blob/ba2221aed027041b6620c5fe1c0675567f14452a/src/System.Management.Automation/engine/MinishellParameterBinderController.cs#L177-L192).
 // PowerShell also runs the command after an assignment operator, whatever its target ($r =gh, ${r}=gh, [int] $a[0] += gh,
 // @{ a = gh }): the words after each = of a command are read as a command of their own as well.
-// An ANSI-C quoted string ($'...') holds its decoded value, as the shell of mode reads it (ansi-c-quote.mjs).
+// An ANSI-C quoted string ($'...') holds its decoded value, as the shell of mode reads it (ansi-c-quote.mts).
 // fill: null reads a substitution or parameter expansion as the text typed; otherwise each one stands for that text and the words
 // around it run on, as the shell joins its output into the command it opens in ('' for an empty output: git `true` push).
 function commands(source: string, powershell: boolean, nested = false, mode: Parameters<typeof ansiC>[2] = 'bash', fill: string | null = null) {

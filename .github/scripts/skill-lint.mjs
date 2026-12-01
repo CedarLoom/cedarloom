@@ -360,13 +360,11 @@ export function ownerOnlyLists(dir) {
   });
 }
 
-// The files every plugin ships; its tests name commands the hooks deny. A .mjs built from a .mts beside it is left out, so a
-// finding names the source to edit.
+// The files every plugin ships; its tests name commands the hooks deny.
 export function pluginFiles() {
   const plugins = join(root, 'plugins');
   return readdirSync(plugins, { withFileTypes: true }).filter((entry) => entry.isDirectory())
-    .flatMap(({ name }) => filesIn(join(plugins, name)).filter((p) => !p.slice(plugins.length).split(sep).includes('test')))
-    .filter((p) => !(p.endsWith('.mjs') && existsSync(p.replace(/\.mjs$/, '.mts'))));
+    .flatMap(({ name }) => filesIn(join(plugins, name)).filter((p) => !p.slice(plugins.length).split(sep).includes('test')));
 }
 
 // Claude Code's built-in commands and bundled skills (https://code.claude.com/docs/en/commands), `plan` and `review` among them.
