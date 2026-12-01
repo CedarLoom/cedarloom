@@ -563,7 +563,8 @@ test('role guard: the project bot never force-pushes or deletes its branch', () 
 
 test('role guard: the project bot never pushes to the default branch or a tag and merges only through merge.mjs', () => {
   const role = 'project-bot';
-  for (const command of ['git push origin HEAD:trunk', 'git push origin feat/x:main', 'git push origin feat/x:refs/heads/master']) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  // From a checkout of the default branch, where no other-branch rule refuses these pushes.
+  for (const command of ['git push', 'git push origin HEAD', 'git push origin trunk', 'git push origin HEAD:trunk', 'git push origin feat/x:main', 'git push origin feat/x:refs/heads/master']) assert.equal(decision(command, { role, cwd: trunk }), 'deny', command);
   for (const command of ['git push --tags', 'git push origin --follow-tags', 'git push origin HEAD:refs/tags/v1.0.0', 'git push origin tag v1.0.0']) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
   assert.equal(decision('gh pr merge 12 --squash', { role, cwd: feature }), 'deny');
 });
