@@ -1,6 +1,6 @@
 {
   "name": "cl-skills",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Preview for Codex: the skills. Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Also adds the working rules to each session and subagent.",
   "author": {
     "name": "CedarLoom",
