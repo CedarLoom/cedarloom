@@ -64,7 +64,7 @@ Measured on `main` at 51f03cb:
 
 ## Build and drift check
 
-- Build: `npx --no tsc -p .` in the dev container after `npm ci`. It type-checks and emits each `.mjs` beside its `.mts`. With `noEmitOnError`, a type error writes nothing and exits non-zero, so this one run is both the type check and the build; no separate `tsc --noEmit` step.
+- Build: `npx --no -- tsc -p .` in the dev container after `npm ci` (without `--`, npx reads `-p` as its own `--package`). It type-checks and emits each `.mjs` beside its `.mts`. With `noEmitOnError`, a type error writes nothing and exits non-zero, so this one run is both the type check and the build; no separate `tsc --noEmit` step.
 - Drift check: CI runs the build, then fails when `git status --porcelain --untracked-files=all -- plugins` prints anything. That catches a source edited without a rebuild, a hand-edited `.mjs`, and a new source whose `.mjs` was never committed (the pattern of `skills-doc.mjs --check`).
 - Orphans: `tsc` does not see a `.mjs` whose source was deleted. A script `.github/scripts/typescript-sources.mjs`, run after the drift check from the first conversion pull request on, fails on a tracked `.mjs` under `plugins/*/` outside `test/` that has no sibling `.mts` and is not on its list of unconverted scripts, and on a listed path that has a sibling `.mts` or no longer exists. The first conversion pull request writes the list with the 32 scripts it leaves unconverted; each later one removes the scripts it converts; the last one removes the list, so from then on every such `.mjs` needs its `.mts`. A deleted source with a hand-edited `.mjs` therefore fails in every pull request.
 - The output is deterministic: two builds of the spike gave byte-identical files.
@@ -107,7 +107,7 @@ Unchanged: Node.js 22 ([README](../README.md#requirements)), CI on 22.23.4. The 
 
 ## CI changes
 
-- `.github/workflows/checks.yml`, job `checks-core`, after `setup-node`: a step "TypeScript build" that runs `npm ci --ignore-scripts --no-audit --no-fund`, `npx --no tsc -p .`, the drift check and `node .github/scripts/typescript-sources.mjs`. The first conversion pull request adds it.
+- `.github/workflows/checks.yml`, job `checks-core`, after `setup-node`: a step "TypeScript build" that runs `npm ci --ignore-scripts --no-audit --no-fund`, `npx --no -- tsc -p .`, the drift check and `node .github/scripts/typescript-sources.mjs`. The first conversion pull request adds it.
 - `.github/dependabot.yml`: an `npm` entry for `/`, weekly with the 3-day cooldown of the actions entry, ignoring major updates of `@types/node`.
 - No change to `plugin-checks`, `plugin-tests`, `token-budget.yml`, `codeql.yml` or `release.yml`; the required check names stay.
 - AGENTS.md (Commands) and [Development](development.md) (Checks) name the build and the drift check, in the first conversion pull request.
