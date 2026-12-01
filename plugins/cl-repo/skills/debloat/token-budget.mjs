@@ -428,6 +428,18 @@ const INLINE = new RegExp(String.raw`\]\(\s*${DESTINATION}(?:\s+(?:"(?:\\.|[^"\\
 const DEFINITION = new RegExp(String.raw`^ {0,3}\[(?!\^)[^\]]+\]:\s*${DESTINATION}`);
 const unescape = (s) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 
+// Claude Code replaces ${CLAUDE_PLUGIN_ROOT} with the plugin folder when it loads a plugin file
+// (https://code.claude.com/docs/en/plugins-reference#environment-variables).
+const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+
+// The plugin folder that holds a file: the nearest folder from `dir` up to `root` with .claude-plugin/plugin.json.
+function pluginFolder(root, dir) {
+  for (let d = dir; ; d = dirname(d)) {
+    if (existsSync(join(d, '.claude-plugin', 'plugin.json'))) return d;
+    if (d === root || d === dirname(d)) return undefined;
+  }
+}
+
 // Dead references: links, heading anchors and CLAUDE.md imports are errors; a backticked path is a warning, as that match is a heuristic.
 function deadRefs(root, cfg, paths = scope(root, cfg)) {
   const out = [];
@@ -447,7 +459,8 @@ function deadRefs(root, cfg, paths = scope(root, cfg)) {
         if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
         const [path, fragment] = target.split('#');
         const clean = decode(path.split('?')[0]);
-        const to = !clean ? abs : clean.startsWith('/') ? join(root, clean) : join(dir, clean);
+        const plugin = clean.startsWith(PLUGIN_ROOT) && pluginFolder(root, dir);
+        const to = !clean ? abs : plugin ? join(plugin, clean.slice(PLUGIN_ROOT.length)) : clean.startsWith('/') ? join(root, clean) : join(dir, clean);
         if (!existsSync(to)) dead('link', target);
         else if (fragment && to.endsWith('.md') && isFile(to) && !anchorsIn(to).has(decode(fragment).toLowerCase())) dead('anchor', target);
       }

@@ -23,14 +23,16 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `merge.ownerOnlyPaths`, `merge.ownerOnlyNames` | the paths and names the reader prints: a PR that touches one is left for the owner, and so does a file named like a container file or a lefthook config ([Owner-only](merge.md#owner-only)). A policy adds paths only: names are built-in | the built-in ones |
 | `closeIssue` | a worker's PR carries `Closes #<number>`, so GitHub closes its issue at any merge of it, the owner's too; the project bot closes one left open after its PR merged or after a verified no-change finding | no close |
 | `deleteMergedBranch` | the owner allows deleting a branch whose PR is merged | no deletion |
+| `cleanup.daysKept`, `cleanup.diskFloorGB` | the cleanup bot ([bot-cleanup.md](bot-cleanup.md)): days a done folder stays on disk after its last pull request closed, and the free disk space in GB below which its report leads with a low-disk warning | 7 days, 20 GB |
 | `issuesPerWorker` | pickable issues of the project that one worker takes as its batch | 1 |
 | `mode` | `supervised` or `automatic` ([modes](modes.md#modes)). Nothing raises it. | `supervised` |
 | `review.depth`, `review.sensitiveDepth` | the review level of a routine and of a sensitive change (`low`, `medium`, `high`, `xhigh`) | both `high` |
 | `riskyPaths` | paths whose change has high impact: the risk class is at least medium and the change sensitive ([Risk class](decisions.md#risk-class)). | none |
+| `review.reviewer` | the GitHub login of the reviewer bot's own account: `merge.mjs` merges only a reviewed head whose latest review by this login is an approval ([merge.md](merge.md#merge)) | none, so `merge.mjs` merges nothing |
 | `review.sensitivePaths` | paths that make a change sensitive, besides the built-in classes ([review.md](review.md#sensitive-or-routine)) | none |
 | `models` | the model map's `roles`, `tasks`, `depth` and `risk` rows for this project, read by the model map's resolver after CedarLoom's defaults and the user file, not by this reader ([Policy and model map](brief-reference.md#policy-and-model-map)); implement and fix run only on `opus` | CedarLoom's defaults and the user file |
 | `issues.labels` | labels an issue must carry besides `startLabel`; the issues live in the project's repository ([Names](brief-reference.md#names)), so the reader drops an `issues.repository` with a warning | no further label |
-| `minPlugin` | the oldest plugin version that may run this policy; on an older plugin the reader exits 1. A policy that sets `mode`, `riskyPaths`, `merge.autoMergeMax` or `models` names the first plugin version with that key here: an older plugin refuses the key | any |
+| `minPlugin` | the oldest plugin version that may run this policy; on an older plugin the reader exits 1. A policy that sets `mode`, `riskyPaths`, `merge.autoMergeMax`, `review.reviewer` or `models` names the first plugin version with that key here: an older plugin refuses the key | any |
 
 ## Pick order
 

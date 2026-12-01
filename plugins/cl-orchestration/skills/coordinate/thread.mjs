@@ -1,4 +1,4 @@
-// Usage: node thread.mjs <project path> <issue number> <file>. Writes the issue's trusted thread to <file>: its title, body and the comments whose author precheck.mjs trusts, oldest first, from the project's repository, then the count of the comments left out, never their text.
+// Usage: node thread.mjs <project path> <issue number> <file>. Writes the issue's trusted thread to <file>: its title, body and the comments whose author precheck.mjs trusts, oldest first, from the project's repository, then the count of the comments left out, never their text. A body or comment with the agent line is headed as agent text.
 // node thread.mjs <project path> --pull <pull request number> <file> writes the pull request's unresolved review threads the same way: a thread only when its first comment's author is trusted, in it only trusted comments, then the counts left out.
 // <file> lies in .cedarloom/runs/ of the working directory (the run folder); any other path, or one through a link, exits 2.
 // The coordinator pastes these files into the spec, the reviewer's brief and the follow-up: workers and reviewers never read comments themselves.
@@ -20,8 +20,14 @@ export function runFolder(path) {
   } catch { return null; }
 }
 
+// The last line of every comment a bot or worker posts and of every issue body an agent writes: they post under the owner's gh login, so only this line tells their text from the owner's words.
+export const AGENT_LINE = '<!-- cedarloom: agent -->';
+export const agentPost = (text) => `${text.trimEnd()}\n\n${AGENT_LINE}`;
+// A line anywhere counts, so text that moves the line up still reads as agent text.
+const byAgent = (body) => (body ?? '').split(/\r?\n/).some((line) => line.trim() === AGENT_LINE);
+
 const quoted = (text) => (text ?? '').split(/\r?\n/).map((line) => `> ${escaped(line.replaceAll('\t', '    '))}`).join('\n');
-const entry = (item, level = '##') => `${level} ${item.user.login}, ${item.created_at}, ${item.html_url}\n\n${quoted(item.body)}\n`;
+const entry = (item, level = '##') => `${level} ${byAgent(item.body) ? 'Agent text, ' : ''}${item.user.login}, ${item.created_at}, ${item.html_url}\n\n${quoted(item.body)}\n`;
 
 // { repo, trusted }. run(dir, cmd, args) gives stdout or throws; a failed lookup throws, so nothing is written on a guess.
 function setup(dir, number, run, env) {

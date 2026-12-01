@@ -5,7 +5,7 @@ The pick sweep and pull request event runs. [SOUL.md](SOUL.md) holds first. `<st
 ## Every run
 
 1. **Run folder.** Run id: the UTC start `YYYYMMDDTHHMMSSZ`, `-`, `openssl rand -hex 3`. `mkdir` without `-p` `<bot home>/.cedarloom/runs/<run id>/` (an existing one takes a new id) for the run's files; delete it at the end but for files a report names.
-2. **Count.** `state count <state>`, `--pr <owner/repo>#<n>` for a run about a pull request. Exit 1 ends the run: report `limit`, a `prRuns` cap only where `report` is true, never in an approval issue. Right before each worker or role bot start, `state count <state> --worker`: exit 1 starts none. Exit 2 stops the run: report it.
+2. **Count.** `state count <state>`, `--pr <owner/repo>#<n>` for a run about a pull request. Exit 1 ends the run: report `limit`, a `prRuns` cap only where `report` is true, never in an approval issue. Right before each start of a worker, a builder chat or another role bot run, `state count <state> --worker`: exit 1 starts none. Exit 2 stops the run: report it.
 3. **State.** With `--pr`: `state read <state>/pr-<key>.json`; exit 1: rebuild it as [SOUL.md](SOUL.md) says. End when `handled` names the event's head with an action that answers it (`fix` a red head or conflict; `merge`, `trial` or `update` a green one), or the pull request is `held`: [catch-up](bot-catch-up.md#the-run) condition 3 takes the owner's answer.
 4. **Write** each decision right after it: its fields to a file, `pr-<key>.json`'s with the `version` its last `state read` or `state write` printed, then `state write <state file> <fields file>`. Exit 1: another run wrote it since; read and decide again. Reports go to `chat`.
 
@@ -19,14 +19,11 @@ Each automatic worker starts after checks 2 to 4 of [Automatic start](automatic-
 
 ## Start
 
-- **Host limit:** [Project bot starts](orca.md#project-bot-starts), after a fresh worker's worktree; only exit 0 starts.
-- **Branch and label:** the branch check and `cl:in-progress` of [Start](bot-pick.md#start).
-- **Role bot run.** `<name>`: `<key>-<role>-<round>-<run id>-<k>`, `maintain` for `<n>`, `<round>` 0 but for a fix (its review round), `<k>` the run's start count from 1. The prompt file: `bot-<role>.md`, then the spec (build), `Plan only.` and the spec (plan), the follow-up (fix), the brief of [Review](review.md#review), or `<maintain folder>` and `<state>/maintain-<owner>+<repo>.json`; last, on its own line, `Result file: <role bot home>/results/<name>.md`. Then `ORCA automations create --bot cl-<role> --name '<owner/repo>#<n> <role> <round>' --model <model> --effort <effort> --runs-in new --results-to none --once --by <UTC now plus one minute> --prompt 'Read <skill folder>/SOUL.md, then the prompt file <its absolute path>.' --json`.
-- **Fresh worker** where the repository has no role bots, `docs/agents/bots.md` names them for the role, or the role bot's home holds `state/guard-failed` (reported once): an Orca worker with that prompt, its result file `<worktree path>/.cedarloom-result.md` ([orca.md](orca.md#start-the-run)). An existing branch: the forms of [Start](bot-pick.md#start).
-- **Record** `{ startedAt, head, role, resultFile, result: null }` in `runs` (role bot) or `dispatches` (worker), the automation ids in `rules`. Delete a role bot run's prompt file once its result is in, a worker's by [Project bot starts](orca.md#project-bot-starts).
+Each start as [bot-start.md](bot-start.md) says.
 
 ## Pull request events
 
+- **Review handoff** from `cl-reviewer`, naming `<owner/repo>#<n>`, the reviewed head and the result file: steps 1 to 4 of Every run with `--pr`, then the report of the `runs` entry with that result file as [bot-reports.md](bot-reports.md) says. A result file that no entry names starts nothing.
 - **Green head, not reviewed.** `mkdir <state>/claim-<key>-<head>`; an existing folder younger than `stallMinutes` ends the run. An older one: catch-up condition 7 where a reviewer entry for that head has no `result`, else `rmdir` it and claim again. Then the claim comment and a reviewer run at the level of [Sensitive or routine](review.md#sensitive-or-routine), the re-review of [Rounds](review.md#rounds) where `reviewedHead` is set.
 - **Red head or conflict** not in `handled`: on `ci_failed`, `gh pr checks <n> -R <owner/repo> --json state` without `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ERROR` starts nothing. Else one fix run, `handled` `{ head, action: "fix" }`.
 - **Green accepted head** ([Ready](merge.md#ready), the review read only at `reviewUrl`): Ready, then Merge. Verdict `update`: `gh pr update-branch <n> -R <owner/repo>`, record `updatedAt` and `handled` `{ head, action: "update" }`, end.

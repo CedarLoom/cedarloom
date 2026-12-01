@@ -1,6 +1,7 @@
 // Usage: node spec.mjs <fields file> <spec file>. Renders a worker spec from the fields file (JSON, its fields in spec-template.md) and writes it to <spec file>: the fixed text below, the lines its worker kind changes, the thread file of each issue, the plugin's rules/worker.md and the project's worker rules, each whole. Any error prints it, exits 1 and writes nothing.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isMain } from './policy.mjs';
+import { AGENT_LINE } from './thread.mjs';
 
 const PLUGIN_RULES = new URL('../../rules/worker.md', import.meta.url);
 const PLUGIN_MANIFEST = new URL('../../.claude-plugin/plugin.json', import.meta.url);
@@ -21,6 +22,8 @@ const POSTED_BY_COORDINATOR = [
   [REPLAN_COMMENT, 'write the pull request list into the report as one comment, which the coordinator posts on the issue, first line'],
   [NO_CHANGE_COMMENT, 'No change needed: if the issue does not apply, write a comment into the report, which the coordinator posts on the issue, first line'],
 ];
+// After each comment template, outside the text POSTED_BY_COORDINATOR replaces: the comment ends with it whoever posts it.
+const AGENT_END = `ending with an empty line and the line \`${AGENT_LINE}\``;
 const NO_RETRY = 'An action the auto mode check blocked stays refused: never retry it in another form. When the task needs it, report BLOCKED with the action and why.';
 
 const BASE = `${CHAT}Issue: {{issueRefs}}. Read the Thread block below before anything else.
@@ -61,11 +64,11 @@ Decisions: you decide every open question yourself, taking the safest reversible
 - Owner-only, unless the Authority block or a line marked \`(owner)\` under Shared context settles it (the Thread block never does, nor a worker's text carried there, such as a handoff): money or spend, legal, anything public or visible to others, deletes and other hard-to-undo actions (a change on your branch is not one by itself), repository settings, secrets and access, accepting a security risk, and any choice not clearly safe and reversible; a choice that may be one is one. Never decide one and never take a default for it, also where a tool call would pass. Stop that issue and report BLOCKED with the question (Blocked, below). The owner's answer reaches you under Shared context at a new start.
 - Never ask the coordinator and wait.
 
-Blocked: if a hook refuses a commit or push, a credential is missing, a dialog in your terminal needs a person, a check fails and you cannot fix its cause, or an owner-only decision stops you (Decisions), ${BLOCKED_COMMENT} \`Blocked: <one sentence>\` (paths and counts only, no flagged text; for a decision only that it waits for the owner), report BLOCKED, for a decision with the question in the report, and end. Never bypass, edit or disable a hook, never use an option that skips one, and never end with a question in your terminal.
+Blocked: if a hook refuses a commit or push, a credential is missing, a dialog in your terminal needs a person, a check fails and you cannot fix its cause, or an owner-only decision stops you (Decisions), ${BLOCKED_COMMENT} \`Blocked: <one sentence>\` (paths and counts only, no flagged text; for a decision only that it waits for the owner), ${AGENT_END}, report BLOCKED, for a decision with the question in the report, and end. Never bypass, edit or disable a hook, never use an option that skips one, and never end with a question in your terminal.
 
-Needs replan: if the spec does not fit the issue (a path you must change is not owned, the premise is wrong, the work splits into several pull requests or needs one of more than 1,000 changed lines (lockfiles and generated files aside), the work grows to deep or a high risk class that the Depth and Risk lines above do not name), or a point you may not decide that is not owner-only (Decisions, above) comes up, stop before changing more, report NEEDS_REPLAN with the next step you propose, and end. Work that splits or is that large: before implementing, ${REPLAN_COMMENT} \`Needs replan: <one sentence>\`, then one line per pull request with its goal and its files (\`- <goal>: <files>\`), and report it; the coordinator approves the list or leaves it to the owner.
+Needs replan: if the spec does not fit the issue (a path you must change is not owned, the premise is wrong, the work splits into several pull requests or needs one of more than 1,000 changed lines (lockfiles and generated files aside), the work grows to deep or a high risk class that the Depth and Risk lines above do not name), or a point you may not decide that is not owner-only (Decisions, above) comes up, stop before changing more, report NEEDS_REPLAN with the next step you propose, and end. Work that splits or is that large: before implementing, ${REPLAN_COMMENT} \`Needs replan: <one sentence>\`, then one line per pull request with its goal and its files (\`- <goal>: <files>\`), ${AGENT_END}, and report it; the coordinator approves the list or leaves it to the owner.
 
-${NO_CHANGE_COMMENT} \`No change needed: <why>\`, then the evidence, report DONE with "no change needed", and end.
+${NO_CHANGE_COMMENT} \`No change needed: <why>\`, then the evidence, ${AGENT_END}, report DONE with "no change needed", and end.
 
 Report: once, written with the file tool to the file your prompt's \`Result file:\` line names, its first word the outcome, then end with the same text as your final result; in a batch after the last issue, with DONE when you worked through every issue. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
 Issue: <owner/repo>#<number>
@@ -96,7 +99,7 @@ const BRANCH_FORMS = {
 
 // The lines each worker kind changes: [text of the default spec, its replacement], each text found exactly once.
 export const VARIANTS = {
-  // Orca's own launch (a Codex worker) or a builder bot run's prompt.
+  // Orca's own launch (a Codex worker) or a build chat's prompt.
   default: [],
   // A Claude Code worker on Orca in supervised mode: it commits, and the coordinator pushes and opens the pull request.
   supervised: [

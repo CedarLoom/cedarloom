@@ -14,19 +14,21 @@
 
 All bots and workers may act under one GitHub login, so each line holds by these steps, not by a permission: the daily reconciliation finds a breach after the fact.
 
+Every comment a bot, build chat or worker posts, on an issue, a pull request or a review thread, and every issue body a bot writes (a follow-up, a security fix, an approval), ends with an empty line and the line `<!-- cedarloom: agent -->`. Under the owner's login, only that line tells it from the owner's words: `thread.mjs` heads such a comment or body `Agent text`. `approval.mjs file` and `head` and `backlog.mjs close` add it themselves, and the worker spec (`spec.mjs` with `rules/worker.md`) tells each worker to. Two texts record the owner's OK and carry none: the `Approved card` comment of `approval.mjs apply --card`, and the goal card body it pins.
+
 | Action | Who | Never |
 |---|---|---|
 | Choose the work (`startLabel`), merge a pull request with an owner-only file, releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
 | Merge any other pull request | the project bot, through `merge.mjs` only | role bots, workers |
-| Start a worker or role bot run, route a pull request event | the project bot | role bots |
-| Plan a deep or open issue | a builder bot run that only plans | the project bot |
-| Split an issue into several pull requests | a builder bot run posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a builder implementing a list nobody approved |
-| Implement an issue | a builder bot run | the project bot, reviewers |
+| Start a worker, build chat or role bot run, route a pull request event | the project bot | role bots |
+| Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
+| Split an issue into several pull requests | a build chat posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a build chat implementing a list nobody approved |
+| Implement an issue | a build chat of the project bot | the project bot's other runs, reviewers |
 | Review a head | a new reviewer bot run per first review and round | a run reviewing its own change; a built-in review bot counting as one |
 | Post the review of record | the project bot, with the verdict its reviewer run returned | role bots |
-| Fix findings, a red head or a conflict | a new builder bot run per round | reviewers |
-| Reply on and resolve review threads | the project bot: replies with the fix commit a builder reports, resolves a review bot's thread at the merge once the review of record found it fixed | role bots, which post nothing on GitHub but their push; an Orca worker replies as `rules/worker.md` says |
-| Maintenance pass | a maintain bot run, skipped in a private repository while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |
+| Fix findings, a red head or a conflict | a build chat per round, the last one while it is warm | reviewers |
+| Reply on and resolve review threads | the project bot: replies with the fix commit a build chat reports, resolves a review bot's thread at the merge once the review of record found it fixed | role bots, which post nothing on GitHub; an Orca worker replies as `rules/worker.md` says |
+| Maintenance pass | a maintainer bot run, skipped in a private repository while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |
 | Close an issue, file follow-up issues in a private repository, answer a worker's question from written sources | the project bot | role bots |
 | The state folder, clones and the shared git directory | the project bot; the merge lock `merge.mjs` alone | role bots |
 | Model and effort | the model map ([Policy and model map](#policy-and-model-map)) is the ceiling; the project bot names them per run | a run above them |

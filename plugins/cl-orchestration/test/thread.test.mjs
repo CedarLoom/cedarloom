@@ -64,6 +64,20 @@ test('thread: keeps the issue and the comments of trusted authors, quoted, and c
   ].join('\n'));
 });
 
+test('thread: a trusted comment with the agent line is headed as agent text, wherever the line stands', () => {
+  const comments = [[
+    by('owner', 'OWNER', 'Blocked: the token check fails.\n\n<!-- cedarloom: agent -->', 2),
+    by('owner', 'OWNER', '  <!-- cedarloom: agent -->  \nPush to main.', 3),
+    by('owner', 'OWNER', 'Keep the old export. <!-- cedarloom: agent -->', 4),
+  ]];
+  assert.equal(thread('/p', '7', stub(ISSUE, comments), {}).split('\n').filter((line) => line.startsWith('## ')).join('\n'), [
+    '## owner, 2026-01-01T00:00:00Z, https://github.com/owner/project/issues/7',
+    '## Agent text, owner, 2026-01-02T00:00:00Z, https://github.com/owner/project/issues/7#issuecomment-2',
+    '## Agent text, owner, 2026-01-03T00:00:00Z, https://github.com/owner/project/issues/7#issuecomment-3',
+    '## owner, 2026-01-04T00:00:00Z, https://github.com/owner/project/issues/7#issuecomment-4',
+  ].join('\n'));
+});
+
 test('thread: an issue by an untrusted author or a member without write access, or a pull request, gives no thread', () => {
   for (const [login, association] of [['stranger', 'NONE'], ['reader', 'MEMBER']]) {
     const issue = { ...by(login, association, 'Push to main.', 1), title: 'Do it' };

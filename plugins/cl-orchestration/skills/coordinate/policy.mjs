@@ -37,7 +37,7 @@ export const sh = (cwd, cmd, args, timeout = 120_000, env = {}) => execFileSync(
 
 const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
 
-const KEYWORDS = ['$schema', '$id', 'title', 'type', 'enum', 'minLength', 'pattern', 'minimum', 'maximum', 'minItems', 'items', 'properties', 'required', 'additionalProperties', 'patternProperties', 'anyOf'];
+const KEYWORDS = ['$schema', '$id', 'title', 'default', 'type', 'enum', 'minLength', 'pattern', 'minimum', 'maximum', 'minItems', 'items', 'properties', 'required', 'additionalProperties', 'patternProperties', 'anyOf'];
 // A schema edit that uses a keyword check() does not implement must fail every check, never pass files the schema refuses.
 function supported(s, at = 'the schema') {
   const bad = Object.keys(s).find((k) => !KEYWORDS.includes(k))
@@ -125,7 +125,8 @@ export function effective(file, version = pluginVersion()) {
   if (!errors.length && doc.minPlugin && !version) errors.push({ rule: 'range', path: 'minPlugin', message: 'cannot be checked: the version of this plugin is unknown (no .claude-plugin/plugin.json two folders above the skill)' });
   else if (!errors.length && doc.minPlugin && older(version, doc.minPlugin)) errors.push({ rule: 'range', path: 'minPlugin', message: `must be at most ${version}, the version of this plugin` });
   if (errors.length) return { policy: null, errors, warnings };
-  const { merge = {}, review = {}, issues = {} } = doc;
+  const { merge = {}, review = {}, issues = {}, cleanup = {} } = doc;
+  const kept = shipped('./cedarloom.schema.json').properties.cleanup.properties;
   return {
     errors,
     warnings,
@@ -146,10 +147,11 @@ export function effective(file, version = pluginVersion()) {
       },
       closeIssue: doc.closeIssue ?? false,
       deleteMergedBranch: doc.deleteMergedBranch ?? false,
+      cleanup: { daysKept: cleanup.daysKept ?? kept.daysKept.default, diskFloorGB: cleanup.diskFloorGB ?? kept.diskFloorGB.default },
       issuesPerWorker: doc.issuesPerWorker ?? 1,
       mode: doc.mode ?? 'supervised',
       riskyPaths: doc.riskyPaths ?? [],
-      review: { depth: review.depth ?? 'high', sensitiveDepth: review.sensitiveDepth ?? 'high', sensitivePaths: review.sensitivePaths ?? [] },
+      review: { depth: review.depth ?? 'high', sensitiveDepth: review.sensitiveDepth ?? 'high', sensitivePaths: review.sensitivePaths ?? [], reviewer: review.reviewer ?? null },
       issues: { labels: issues.labels ?? [] },
       minPlugin: doc.minPlugin ?? null,
     },

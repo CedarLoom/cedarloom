@@ -238,7 +238,7 @@ export function supervised(options, exec = ghOutside(options)) {
   return publish(git, remote, exec, options, sha);
 }
 
-// A builder's branch in its clone before its push, or origin's branch in a new clone before the draft opens: the supervised rule, without a push.
+// A build chat's branch in its clone before its push, or origin's branch in a new clone before the draft opens: the supervised rule, without a push.
 function branchOwned(options) {
   const { clone, branch, origin } = options;
   const step = 'owned';

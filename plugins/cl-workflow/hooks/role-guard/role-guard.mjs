@@ -10,9 +10,9 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
 // no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
 import { answerFlag, windowFile } from '../ask/window-file.mjs';
@@ -34,11 +34,23 @@ const MAX_FOLDERS = 64;
 
 const ROLE = 'CEDARLOOM_ROLE';
 // The bots of a repository take the guarded rules and these on top: none merges but through merge.mjs, which runs gh as a child
-// process no hook reads. The project, planner, reviewer and maintain bots never push; the builder bot pushes only the branch checked out.
-const BOTS = new Set(['project-bot', 'planner-bot', 'builder-bot', 'reviewer-bot', 'maintain-bot']);
-const ROLE_BOTS = new Set(['builder-bot', 'reviewer-bot', 'maintain-bot']);
-const OWN_BRANCH = new Set(['builder-bot']);
-// Role bots post nothing on GitHub but their push: per gh command the verbs they may run, null for any; gh api only with GET.
+// process no hook reads. The planner, reviewer, maintain and cleanup bots never push; the project bot pushes only the branch checked out.
+const BOTS = new Set(['project-bot', 'planner-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
+const ROLE_BOTS = new Set(['reviewer-bot', 'maintain-bot', 'cleanup-bot']);
+const OWN_BRANCH = new Set(['project-bot']);
+// The variables that give gh its token or config folder (https://cli.github.com/manual/gh_help_environment), where a command sets or
+// exports one: an assignment (also behind env, export or declare, or a ${name:=value} expansion), a builtin that sets or exports the name
+// it takes, or PowerShell's env: drive and SetEnvironmentVariable. A search or a message that only names one passes.
+const GH_LOGIN_NAMES = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR|XDG_CONFIG_HOME)';
+const GH_LOGIN = new RegExp([
+  `\\b${GH_LOGIN_NAMES}(\\+|:)?=(?!=)`,
+  `\\b(export|declare|typeset|readonly|local|read|setenv|printf\\s+-v)\\b[^;&|\\n]*\\b${GH_LOGIN_NAMES}\\b`,
+  `\\benv:[\\\\/]?${GH_LOGIN_NAMES}\\b`,
+  `SetEnvironmentVariable\\W+${GH_LOGIN_NAMES}\\b`,
+].join('|'), 'i');
+// Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
+// review goes only through approve.mjs, which checks the reviewed range, pins the review to the head and runs gh as a child process
+// no hook reads; no other role runs it (everyRole). They read no comment text either (commentRead).
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
 // The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues with only the flags
 // listed per verb, so never with a label (approval.mjs apply --card puts every label of a card on), and comments only with a
@@ -49,7 +61,8 @@ const PLANNER_FLAGS = {
   edit: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
   comment: new Set(['-R', '--repo', '-b', '--body']),
 };
-// The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch.
+// The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch. The cleanup bot deletes one
+// only through delete-branch.mjs, which checks the policy, the merge and the head and runs gh as a child process no hook reads.
 const BOT_BRANCH_REF = /^\/?repos\/[\w.-]+\/[\w.-]+\/git\/refs\/heads\/[a-z0-9-]+\/\d+-[a-z0-9-]+$/;
 const FORCE_OPTIONS = ['force', 'force-with-lease', 'force-if-includes', 'delete', 'prune'];
 // Programs that run the program after them, each with its options whose value is the next word.
@@ -314,7 +327,7 @@ const plain = ({ words }, powershell) => {
 };
 // Some command of the line may run what a reader prints: one that is no plain reader or filter (an unknown program fails closed), or a redirect.
 const opaque = (parsed, powershell) => parsed.some((c) => !c.data && (c.targets.length || (c.words.length && !plain(c, powershell))));
-// The builder bot's git may be filled in or run by a program the guard does not read: git behind a program or in a quoted word
+// The project bot's git may be filled in or run by a program the guard does not read: git behind a program or in a quoted word
 // of one that is neither git nor a reader (caffeinate xargs git, fish -c 'git ...'), or a pipe into anything but a plain reader or filter.
 const hidesGit = (parsed, powershell) =>
   parsed.some((c) => {
@@ -449,7 +462,7 @@ function push(args, dir, known, role, { switched, created, tags }) {
   const remoteHead = /^[\w.-]+$/.test(remote) ? gitLine(dir, ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`]) : '';
   const defaults = new Set([...DEFAULT_BRANCHES, remoteHead && branchOf(remoteHead)].filter(Boolean));
   const targets = specs.length ? [] : ['HEAD', branchOf(pushTarget)];
-  // The local side of each refspec, which the builder bot may only take from the branch checked out.
+  // The local side of each refspec, which the project bot may only take from the branch checked out.
   const sources = [];
   for (const spec of specs) {
     // A brace (tru{n,}k, {a..b}) or a pattern (tr[u]nk, tru?k) expands to other branch names; HEAD@{0} and @{u} do not.
@@ -555,7 +568,7 @@ function git(args, cwd, known, gitDir, role, line) {
     if (GIT_VALUE_OPTS.has(args[i])) i++;
   }
   const [sub, ...rest] = args.slice(i);
-  // The builder bot's push is read from its refspec, so the shell may not fill in the subcommand (git $p, git pu?h).
+  // The project bot's push is read from its refspec, so the shell may not fill in the subcommand (git $p, git pu?h).
   if (OWN_BRANCH.has(role) && sub !== undefined && !/^[\w-]+$/.test(sub)) return 'a git command whose subcommand is no plain word';
   if (sub === 'stash') return 'git stash';
   // git then pushes from the repository GIT_DIR or --git-dir names, whose branches and remotes the guard does not read.
@@ -604,20 +617,36 @@ function apiCall(args) {
 // A path with each percent escape decoded, as the server may read it.
 const decoded = (path) => path.replace(/%[\da-f]{2}/gi, (escape) => String.fromCharCode(parseInt(escape.slice(1), 16)));
 
+// A REST call to /graphql or its full URL reaches the same endpoint, its fields sent as the JSON body. The request line
+// carries no fragment (#x), and a host may read the path in any case and with trailing slashes.
+const endpoint = (path) => decoded(path).split(/[?#]/)[0];
+const graphql = (call) => /(^|\/)graphql\/*$/i.test(endpoint(call.positionals[0] ?? ''));
+
 const writes = (call) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input);
+
+// A review post or submit whose event is APPROVE or unseen (a file, a value from a file), or a GraphQL text with the APPROVE event:
+// merge.mjs takes an approval by the reviewer login as the review, so the project bot posts none, whatever login gh holds.
+const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
+const approves = (call, source) =>
+  graphql(call) ? /\bAPPROVE\b/.test(source)
+  : writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p))) && (call.input || call.fields.some((f) => /^event=/i.test(f ?? '') && !/^event=(COMMENT|REQUEST_CHANGES)$/i.test(f)));
+// An edit of a review's body: approve.mjs carries the reviewer login's findings forward from its reviews, so the project bot edits none.
+// A person may edit their own reviews, so the mutation is not in MUTATIONS.
+const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
+const editsReview = (call, source) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
 function api(args, source, role) {
   const call = apiCall(args);
-  // A REST call to /graphql or its full URL reaches the same endpoint, its fields sent as the JSON body. The request line
-  // carries no fragment (#x), and a host may read the path in any case and with trailing slashes.
-  if (/(^|\/)graphql\/*$/i.test(decoded(call.positionals[0] ?? '').split(/[?#]/)[0] ?? '')) {
+  if (graphql(call)) {
     // A query read from a file stays unseen, so it is denied.
     if (call.input || call.fields.some((v) => /^query=@/.test(v ?? ''))) return 'a gh api graphql query from a file';
     if (MUTATIONS.test(source)) return 'a gh api graphql mutation';
     // A role bot posts nothing: any mutation, whatever the HTTP method.
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
+  if (role === 'project-bot' && approves(call, source)) return 'an approving review post, which only the reviewer bot makes';
+  if (role === 'project-bot' && editsReview(call, source)) return 'an edit of a pull request review, whose findings the reviewer bot carries forward';
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0])) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
@@ -643,12 +672,48 @@ function gh(args, source, role, command) {
   const { sub, verb, at } = ghCall(args);
   if (GH_READS.has(sub) && !GH_READS.get(sub).includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
-  const why = sub === 'api' ? api(args.slice(at + 1), source, role) : null;
+  const why = sub === 'api' ? api(args.slice(at + 1), source, role)
+    : role === 'project-bot' && sub === 'pr' && verb === 'review' && args.slice(at + 1).some((w) => /^--approve(=|$)/.test(w) || /^-[^-]*a/.test(w)) ? 'an approving review post, which only the reviewer bot makes'
+    : null;
   if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
+  const comments = ROLE_BOTS.has(role) ? commentRead(sub, verb, args.slice(at + 1)) : null;
+  if (comments) return comments;
   const reads = BOT_GH_READS.get(sub);
   if (sub === 'api') return writes(apiCall(args.slice(at + 1))) ? 'a gh api call other than GET' : null;
   if (role === 'planner-bot' && sub === 'issue') return plannerIssue(verb, args.slice(at + 1));
   return reads === null || reads?.includes(verb) ? null : `gh ${sub} ${verb ?? ''}`.trim();
+}
+
+// A role bot reads no comment, review or review thread of an issue or pull request: their text by trusted authors reaches it through
+// thread.mjs. The planner bot reads an issue's comments by its procedure.
+const COMMENTS = 'a read of issue or pull request comments, reviews or review threads, whose trusted text comes from thread.mjs';
+const COMMENT_FIELDS = new Set(['comments', 'reviews', 'latestreviews']);
+const COMMENT_PATH = /(^|\/)(comments|reviews|timeline)(\/|$)/i;
+// The refusal of a role bot's gh issue, gh pr or gh api command that reads comments (rest: the words after the gh command), or null.
+// Every gh api graphql query is refused: review threads are only there, and a query can name them under an alias.
+function commentRead(sub, verb, rest) {
+  if (sub === 'api') {
+    const call = apiCall(rest);
+    if (graphql(call)) return 'a gh api graphql query';
+    return call.positionals.some((path) => COMMENT_PATH.test(endpoint(path))) ? COMMENTS : null;
+  }
+  if (sub !== 'issue' && sub !== 'pr') return null;
+  for (let k = 0; k < rest.length && rest[k] !== '--'; k++) {
+    const word = rest[k];
+    const json = /^--json(=|$)/.test(word) ? (word.includes('=') ? word.slice(7) : rest[++k]) : null;
+    if (json?.split(',').some((field) => COMMENT_FIELDS.has(field.trim().toLowerCase()))) return COMMENTS;
+    // gh issue view and gh pr view print the comments with -c or --comments, also grouped (-wc) before a flag that takes a value.
+    if (verb !== 'view' || json !== null) continue;
+    if (/^--comments(=|$)/.test(word)) return COMMENTS;
+    if (GH_VALUE_FLAGS.has(word)) k++;
+    else if (/^-[^-]/.test(word)) {
+      for (const ch of word.slice(1)) {
+        if (ch === 'c') return COMMENTS;
+        if (GH_VALUE_FLAGS.has(`-${ch}`)) break;
+      }
+    }
+  }
+  return null;
 }
 
 // The planner bot's gh issue command: the refusal, or null.
@@ -714,10 +779,15 @@ function skipsHooks(args) {
 }
 
 // No role, the coordinator included, merges with --admin, which passes branch protection, or commits with --no-verify, which
-// skips the commit hooks: the refusal with its advice, or null.
-function everyRole({ tool_name: tool, tool_input: toolInput }) {
+// skips the commit hooks, and none but the reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the
+// refusal with its advice, or null.
+function everyRole({ tool_name: tool, tool_input: toolInput }, role) {
   if (typeof toolInput?.command !== 'string') return null;
-  for (const { words } of readings(toolInput.command, tool === 'PowerShell').flat()) {
+  const all = readings(toolInput.command, tool === 'PowerShell');
+  // As for the role's name in reason: the words decoded, and the text without quotes, backslashes and backticks.
+  const texts = [toolInput.command.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
+  if (role !== 'reviewer-bot' && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text))) return 'approve.mjs posts the reviewer bot\'s review and is no step of any other role. Leave the step out and name it in your report.';
+  for (const { words } of all.flat()) {
     for (let j = 0; j < words.length; j++) {
       const rest = words.slice(j + 1);
       if (program(words[j]) === 'gh' && ghCall(rest).admin) return 'a merge with --admin, which passes branch protection, is no role\'s step. Merge without --admin, or leave the pull request to the owner.';
@@ -738,10 +808,12 @@ function reason({ tool_name: tool, tool_input: toolInput }, cwd, role) {
   // decoded; the text without quotes, backslashes and backticks also holds it where a backtick splits it into two words.
   const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
   if (texts.some((text) => text.toUpperCase().includes(ROLE))) return `a command that names ${ROLE}`;
+  // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
+  if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, GH_CONFIG_DIR or XDG_CONFIG_HOME, which set the login gh runs under (a search for one goes through the Grep tool)';
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
   // Before the command, through env or export in bash, or $env:GIT_DIR in PowerShell.
   const gitDir = /\bGIT_DIR\s*=/i.test(source);
-  // Text run as commands may hide the builder bot's push or its refspec from the guard (sh -c 'git push origin `echo main`'),
+  // Text run as commands may hide the project bot's push or its refspec from the guard (sh -c 'git push origin `echo main`'),
   // also behind an apostrophe in a comment or a here-document, which the guard reads as a quote.
   if (OWN_BRANCH.has(role) && all.some((parsed) => parsed.some(({ words }) => words.some((w) => program(w) === 'git')) && (runsText(parsed, cmd, powershell) || hidesGit(parsed, powershell)))) {
     return 'git in a line that may run text as commands (a backtick or $( substitution, eval, a shell, source, xargs, git behind or quoted under another program, or a pipe into a program that is no reader or filter)';
@@ -822,21 +894,57 @@ const inside = (path, [parent, child]) => {
   return parts.some((part, i) => i + 1 < parts.length && !(wild(part) && wild(parts[i + 1])) && matches(part, parent) && matches(parts[i + 1], child));
 };
 
+// rm with a recursive option (-r, -R, also grouped as -rf, PowerShell's -Recurse or -Recurse:$true, or --recursive and any prefix of it down to --r,
+// which GNU rm takes) and mv remove or move their operands.
+const recursive = (word) => /^-[a-z]*r[a-z]*(:\$true)?$/i.test(word) || (word.length > 2 && '--recursive'.startsWith(word));
+function removed({ words }, powershell) {
+  const at = programIndex(words, powershell);
+  const name = at < 0 ? '' : program(words[at]);
+  const args = words.slice(at + 1);
+  return name === 'mv' || (name === 'rm' && args.some(recursive)) ? args.filter((w) => !w.startsWith('-')) : [];
+}
+
 // Every path a command may reach: the session folder, the folder each cd, pushd or Set-Location names (its first word that is
 // no option, read from the folder the cd before it reached), and each word and redirection target read from each of those
-// folders; null past MAX_FOLDERS.
-function reached(parsed, cwd) {
+// folders; null past MAX_FOLDERS. moved: the paths of the operands of rm -r and mv, read the same way.
+function reached(parsed, cwd, powershell) {
   const seen = [resolve(cwd)];
   const paths = [];
-  const local = (word) => word.replace(/\\/g, '/');
-  for (const { words, targets } of parsed) {
+  const moved = [];
+  // A leading ~ is the user's home, in bash, zsh and PowerShell alike.
+  const local = (word) => word.replace(/\\/g, '/').replace(/^~(?=\/|$)/, () => homedir());
+  for (const command of parsed) {
+    const { words, targets } = command;
     for (const word of [...words, ...targets]) for (const dir of seen) paths.push(resolve(dir, local(word)));
+    for (const word of removed(command, powershell)) for (const dir of seen) moved.push(resolve(dir, local(word)));
     const at = words.findIndex((word) => CHANGE_DIR.has(word.toLowerCase()));
     const to = at >= 0 && words.slice(at + 1).find((w) => !w.startsWith('-'));
     if (to) seen.push(resolve(seen.at(-1), local(to)));
     if (seen.length > MAX_FOLDERS) return null;
   }
-  return [...seen, ...paths];
+  return { paths: [...seen, ...paths], moved };
+}
+
+// The names in a folder; none where the shell could list none either.
+const listed = (dir) => {
+  try {
+    return readdirSync(dir);
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) return [];
+    throw error;
+  }
+};
+// Whether a path names the .cedarloom folder of an existing queue, with each pattern segment expanded against the folders that exist:
+// bash and zsh expand a segment that starts with no dot to no dot name, PowerShell (Remove-Item -Force) to any.
+function holdsQueue(path, powershell) {
+  const dots = (segment, name) => powershell || segment.startsWith('.') || !name.startsWith('.');
+  if (!dots(basename(path), QUEUE[0]) || !matches(basename(path), QUEUE[0])) return false;
+  const { root } = parse(path);
+  let found = [root];
+  for (const segment of path.slice(root.length).split(/[\\/]+/).filter(Boolean)) {
+    found = wild(segment) ? found.flatMap((dir) => listed(dir).filter((name) => dots(segment, name) && matches(segment, name)).map((name) => join(dir, name))) : found.map((dir) => join(dir, segment));
+  }
+  return found.some((dir) => basename(dir).toLowerCase() === QUEUE[0] && existsSync(join(dir, QUEUE[1])));
 }
 
 // The coordinator files a question through approval.mjs, which writes a new file; changing one, its answer included, is the owner's.
@@ -846,6 +954,7 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
   const window = data ? [basename(resolve(data)), 'ask'] : null;
   let texts = [];
   let paths;
+  let moved = [];
   if (EDITS.has(tool)) {
     const fields = EDIT_PATHS.filter((key) => toolInput?.[key] !== undefined).map((key) => toolInput[key]);
     if (!fields.length || fields.some((path) => typeof path !== 'string')) return 'an edit the guard cannot read';
@@ -856,9 +965,10 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
     const all = readings(cmd, tool === 'PowerShell');
     const parsed = all.flat();
     texts = [cmd, ...parsed.flatMap(({ words, targets }) => [...words, ...targets])];
-    const each = all.map((reading) => reached(reading, cwd));
+    const each = all.map((reading) => reached(reading, cwd, tool === 'PowerShell'));
     if (each.includes(null)) return `a command with more than ${MAX_FOLDERS} folders to follow, which may name the local question queue (.cedarloom/questions/),`;
-    paths = each.flat();
+    paths = each.flatMap((r) => r.paths);
+    moved = each.flatMap((r) => r.moved);
     if (QUESTIONS.test(texts.join('\n')) && parsed.some(({ words }) => words.some((word) => LAUNCHERS.has(launcher(word))))) {
       return 'a session started with /cl-workflow:away off, which could write into the local question queue (.cedarloom/questions/),';
     }
@@ -867,7 +977,9 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
   if (window && hits(window)) return 'a write into the window files of /cl-workflow:away, or a command that names them,';
   // The window is the Claude Code process's: a subagent of the session that answers writes nothing there.
   if (!agent && answerFlag(windowFile())) return null;
-  return hits(QUEUE) ? 'a write into the local question queue (.cedarloom/questions/), or a command that names it,' : null;
+  if (hits(QUEUE)) return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
+  // An rm -r or mv of the folder above the queue takes its questions and answers with it.
+  return moved.some((path) => holdsQueue(path, tool === 'PowerShell')) ? 'an rm -r or mv of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
 }
 
 const realPath = (path) => {
@@ -943,11 +1055,11 @@ else {
     const why =
       owners ? null
       : unknown ? `a ${EDITS.has(input.tool_name) ? 'file write' : 'command'} in the unknown role ${JSON.stringify(role)}`
-      : EDITS.has(input.tool_name) ? (role === 'maintain-bot' ? outsideResults(input, cwd) : null)
+      : EDITS.has(input.tool_name) ? (role === 'maintain-bot' ? outsideResults(input, cwd) : role === 'cleanup-bot' && outsideHome(input, cwd) ? 'a file write outside its home' : null)
       : coordinator ? null
       : reason(input, cwd, role);
     // A role's own rules refuse first; a command they pass meets the rules of every role.
-    const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input);
+    const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
     if (owners) line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
     else if (all) line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
     else if (why && unknown) line = `CedarLoom role guard: ${why} is refused: the roles are coordinator, ${[...BOTS].join(', ')}. Report the role to the user who starts this session.`;

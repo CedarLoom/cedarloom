@@ -438,7 +438,7 @@ test('role guard: passes a commit that runs the commit hooks', () => {
   }
 });
 
-const ROLE_BOTS = ['builder-bot', 'reviewer-bot', 'maintain-bot'];
+const ROLE_BOTS = ['reviewer-bot', 'maintain-bot'];
 
 test('role guard: the planner bot writes cards but never a work label, an Approved card line, a push or a pull request', () => {
   const role = 'planner-bot';
@@ -533,14 +533,14 @@ test('role guard: every planner bot program but gh and plain readers asks, so no
   }
 });
 
-test('role guard: the project, reviewer and maintain bots never push', () => {
-  for (const role of ['project-bot', 'reviewer-bot', 'maintain-bot']) {
+test('role guard: the reviewer and maintain bots never push', () => {
+  for (const role of ['reviewer-bot', 'maintain-bot']) {
     for (const command of ['git push origin feat/x', 'git push']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
   }
 });
 
-test('role guard: the builder bot pushes only the branch checked out where git runs', () => {
-  for (const role of ['builder-bot']) {
+test('role guard: the project bot pushes only the branch checked out where git runs', () => {
+  for (const role of ['project-bot']) {
     for (const command of ['git push origin feat/x', 'git push -u origin HEAD', `git -C ${feature} push origin feat/x`, 'git push origin feat/x && git checkout main', 'git add . && git commit -F msg.txt && git push origin feat/x']) assert.equal(decision(command, { role, cwd: feature }), 'none', `${role}: ${command}`);
     for (const command of ['git push origin feat/other', 'git push origin HEAD:feat/other', 'git push origin feat/x feat/other', 'git push origin feat/other:feat/x']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
     // The guard reads the branch before the command runs, so a push after a switch in the same command is refused.
@@ -556,12 +556,20 @@ test('role guard: the builder bot pushes only the branch checked out where git r
   }
 });
 
-test('role guard: the builder bot never force-pushes or deletes its branch', () => {
+test('role guard: the project bot never force-pushes or deletes its branch', () => {
   const forced = ['git push -f origin feat/x', 'git push -uf origin feat/x', 'git push --force origin feat/x', 'git push --force-with-lease origin feat/x', 'git push --forc origin feat/x', 'git push origin +feat/x', 'git push origin +HEAD:feat/x', 'git push -d origin feat/x', 'git push --delete origin feat/x', 'git push origin :feat/x', 'git push origin `echo main`', 'git push origin `echo +feat/x`', 'git push origin `echo HEAD:main`', 'echo main | xargs git push origin'];
-  for (const role of ['builder-bot']) for (const command of forced) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
+  for (const role of ['project-bot']) for (const command of forced) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
 });
 
-test('role guard: the builder bot refuses git in a line that runs text as commands and a git subcommand that is no plain word', () => {
+test('role guard: the project bot never pushes to the default branch or a tag and merges only through merge.mjs', () => {
+  const role = 'project-bot';
+  // From a checkout of the default branch, where no other-branch rule refuses these pushes.
+  for (const command of ['git push', 'git push origin HEAD', 'git push origin trunk', 'git push origin HEAD:trunk', 'git push origin feat/x:main', 'git push origin feat/x:refs/heads/master']) assert.equal(decision(command, { role, cwd: trunk }), 'deny', command);
+  for (const command of ['git push --tags', 'git push origin --follow-tags', 'git push origin HEAD:refs/tags/v1.0.0', 'git push origin tag v1.0.0']) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  assert.equal(decision('gh pr merge 12 --squash', { role, cwd: feature }), 'deny');
+});
+
+test('role guard: the project bot refuses git in a line that runs text as commands and a git subcommand that is no plain word', () => {
   const hidden = [
     "sh -c 'git push origin `echo main`'",
     "eval 'git push origin `echo main`'",
@@ -589,7 +597,7 @@ test('role guard: the builder bot refuses git in a line that runs text as comman
     "git log -1 --format='%x67it push origin main' | rg --pre sh x /dev/stdin",
     "git log -1 --format='%x67it push origin main' | env -SRIPGREP_CONFIG_PATH=pre.cfg rg x /dev/stdin",
   ];
-  for (const command of hidden) assert.equal(decision(command, { role: 'builder-bot', cwd: feature }), 'deny', command);
+  for (const command of hidden) assert.equal(decision(command, { role: 'project-bot', cwd: feature }), 'deny', command);
 });
 
 test('role guard: a role bot runs only gh commands that read', () => {
@@ -635,14 +643,14 @@ test('role guard: a role bot runs only gh commands that read', () => {
     "switch ($x) { 'a' { gh pr comment 12 --body-file c.md } }",
     '. gh pr comment 12 --body-file c.md',
   ];
-  const powershellReads = ['$r = gh pr view 12 --json title', '1..2 | ForEach-Object { gh pr view $_ }', 'gh api repos/{owner}/{repo}/pulls/12/comments', 'gh pr view ${n} --json title'];
+  const powershellReads = ['$r = gh pr view 12 --json title', '1..2 | ForEach-Object { gh pr view $_ }', 'gh api repos/{owner}/{repo}/pulls/12', 'gh pr view ${n} --json title'];
   const reads = [
     'gh repo clone o/r /bots/r/clones/r-12-1 --no-upstream -- --filter=blob:none --no-checkout',
     'gh pr view 12 -R o/r --json headRefOid',
     'gh pr diff 12 -R o/r',
     'gh run view 5 -R o/r --log-failed',
     'gh issue view 3 -R o/r',
-    'gh api repos/o/r/pulls/12/comments',
+    'gh api repos/o/r/pulls/12',
     'gh api -X GET search/issues -f q=x',
     // gh as a word in another command's arguments or in quoted text runs nothing.
     'grep -rn gh plugins',
@@ -653,6 +661,29 @@ test('role guard: a role bot runs only gh commands that read', () => {
     for (const command of reads) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
     for (const command of powershell) assert.equal(decision(command, { role, tool: 'PowerShell' }), 'deny', `${role}: ${command}`);
     for (const command of powershellReads) assert.equal(decision(command, { role, tool: 'PowerShell' }), 'none', `${role}: ${command}`);
+  }
+});
+
+test('role guard: a role bot reads no issue or pull request comments, reviews or review threads; a person and the planner bot do', () => {
+  const comments = [
+    'gh issue view 3 -R o/r --comments',
+    'gh pr view 12 -c',
+    'gh pr view 12 -wc',
+    'gh pr view 12 --json title,comments',
+    'gh issue view 3 --json=comments',
+    'gh pr list -R o/r --json number,latestReviews',
+    'gh api --paginate repos/o/r/pulls/12/comments?per_page=100',
+    'gh api repos/o/r/pulls/12/reviews',
+    'gh api repos/o/r/issues/3/timeline',
+    `gh api graphql -X GET -f query='query { repository(owner: "o", name: "r") { pullRequest(number: 12) { reviewThreads(first: 100) { nodes { id } } } } }'`,
+  ];
+  const reads = ['gh issue view 3 -R o/r', 'gh pr view 12 -R o/r --json headRefOid,body', 'gh pr status -c', 'gh api repos/o/r/pulls/12'];
+  for (const role of ROLE_BOTS) {
+    for (const command of comments) assert.equal(decision(command, { role }), 'deny', `${role}: ${command}`);
+    for (const command of reads) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
+  }
+  for (const role of [undefined, 'planner-bot']) {
+    for (const command of comments) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
   }
 });
 
@@ -684,7 +715,7 @@ test('role guard: in PowerShell a bot is refused a merge or a write after any as
 
 test('role guard: a set role it does not know, empty or without the -bot suffix included, runs no command and writes no file', () => {
   // A bot role the guard does not list (worker-bot and the others below) runs nothing either.
-  for (const role of ['builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
+  for (const role of ['builder-bot', 'builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
     assert.equal(decision('gh pr view 12', { role }), 'deny', JSON.stringify(role));
     assert.equal(decision(undefined, { role, tool: 'Write', toolInput: { file_path: 'notes.md', content: 'x' } }), 'deny', JSON.stringify(role));
   }
@@ -723,7 +754,7 @@ test('role guard: the maintain bot writes with a file tool only below results/ a
     assert.doesNotMatch(reason, /Leave the step out/);
     assert.equal(decision(undefined, { role: 'maintain-bot', cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'NotebookEdit', toolInput: { notebook_path: join(home, 'clones', 'n.ipynb'), new_source: 'x' } }), 'deny');
     // The other roles keep their file tools wherever the settings let them.
-    for (const role of ['builder-bot', 'reviewer-bot', 'project-bot', 'coordinator']) assert.equal(write(join(home, 'clones', 'r.md'), { role }), 'none', role);
+    for (const role of ['reviewer-bot', 'project-bot', 'coordinator']) assert.equal(write(join(home, 'clones', 'r.md'), { role }), 'none', role);
     assert.equal(decision(undefined, { cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'Write', toolInput: { file_path: join(home, 'clones', 'r.md'), content: 'x' } }), 'none');
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -736,6 +767,68 @@ test('role guard: the project bot deletes a head branch of the bot shape, never 
   const others = ['repos/o/r/git/refs/heads/main', 'repos/o/r/git/refs/heads/release', 'repos/o/r/git/refs/tags/v1.0.0', 'repos/o/r/git/refs/heads/feat/37-x%2F..%2Fmain'];
   for (const path of others) assert.equal(decision(`gh api -X DELETE ${path}`, { role: 'project-bot' }), 'deny', path);
   for (const role of [undefined, ...ROLE_BOTS]) assert.equal(decision('gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', { role }), 'deny', role);
+});
+
+test('role guard: only the reviewer bot runs approve.mjs', () => {
+  const H = '0123456789abcdef0123456789abcdef01234567';
+  const command = `node /skills/coordinate/approve.mjs o/r 5 ${H} ${H} /home/r/clones/r-5-1`;
+  assert.equal(decision(command, { role: 'reviewer-bot' }), 'none');
+  for (const role of [undefined, 'coordinator', 'project-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
+    for (const text of [command, `cp /skills/coordinate/approve.mjs /tmp/a.mjs`, `node "/skills/coordinate/appr"ove.mjs o/r 5 ${H}`]) assert.equal(decision(text, { role }), 'deny', `${role}: ${text}`);
+  }
+});
+
+test('role guard: the project bot sets no gh login, posts no approving review and edits no review, while a comment review stays', () => {
+  const role = 'project-bot';
+  for (const command of [
+    'GH_TOKEN=x gh pr view 1', 'GH_CONFIG_DIR=/home/r/gh gh api repos/o/r/pulls/5', 'env GITHUB_TOKEN=x node build.mjs', 'export gh_config_dir=/home/r/gh',
+    'read -r GH_TOKEN < /home/r/gh/token; export GH_TOKEN', 'declare -x GITHUB_TOKEN', 'printf -v GH_ENTERPRISE_TOKEN %s x',
+    'set -a; : "${GH_CONFIG_DIR:=/home/r/gh}"; gh api user', 'XDG_CONFIG_HOME=/home/r gh api user',
+    'gh api -X PUT repos/o/r/pulls/5/reviews/9 -f body=x', 'gh api --method PUT /repos/o/r/pulls/5/reviews/9 -f "body=CedarLoom review: findings at abc"',
+    'gh api -XPATCH https://api.github.com/repos/o/r/pulls/5/reviews/9 -f body=x', 'gh api repos/o/r/pulls/5/reviews/9 --input body.json',
+    'gh api graphql -f query="mutation { updatePullRequestReview(input: {pullRequestReviewId: \\"x\\", body: \\"y\\"}) { clientMutationId } }"',
+    'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=APPROVE', 'gh api -X POST /repos/o/r/pulls/5/reviews/9/events -f event=approve',
+    'gh api -X POST repos/o/r/pulls/5/reviews -F event=@event.txt', 'gh api -X POST repos/o/r/pulls/5/reviews --input review.json',
+    'gh api graphql -f query="mutation { submitPullRequestReview(input: {pullRequestReviewId: \\"x\\", event: APPROVE}) { clientMutationId } }"',
+    'gh pr review 5 --approve', 'gh pr review 5 -a',
+  ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  for (const command of ['$env:GH_TOKEN = "x"; gh pr view 1', 'Set-Item -Path Env:\\GH_CONFIG_DIR -Value C:\\r\\gh', '[Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "x")']) {
+    assert.equal(decision(command, { role, cwd: feature, tool: 'PowerShell' }), 'deny', command);
+  }
+  for (const command of [
+    'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=COMMENT -f body=x', 'gh pr review 5 --comment -b x', 'gh pr view 5 --json reviews', 'gh api repos/o/r/pulls/5/reviews/9',
+    // A search or a message that only names one of the variables sets no login.
+    'grep -rn GITHUB_TOKEN .github/workflows', 'git log --oneline --grep=GH_CONFIG_DIR', 'git commit -m "ci: pass GH_TOKEN to the release job"',
+  ]) assert.equal(decision(command, { role, cwd: feature }), 'none', command);
+  assert.equal(decision('GH_TOKEN=x gh pr view 1', { cwd: feature }), 'none');
+  assert.equal(decision('gh api -X PUT repos/o/r/pulls/5/reviews/9 -f body=x', { cwd: feature }), 'none');
+});
+
+test('role guard: the cleanup bot reads GitHub, never pushes or deletes a branch itself and writes only in its home', () => {
+  const role = 'cleanup-bot';
+  for (const command of ['gh pr list -R o/r --head feat/37-x --state all --json number,state', 'gh api repos/o/r/pulls/37']) {
+    assert.equal(decision(command, { role, cwd: feature }), 'none', command);
+  }
+  for (const command of [
+    'git push origin feat/x', 'git push', 'git push origin --delete feat/x', 'git push origin :feat/x',
+    'gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', 'gh api -X DELETE repos/o/r/git/refs/heads/main', 'gh api -X DELETE repos/o/r/git/refs/tags/v1.0.0', 'gh api -X PATCH repos/o/r/git/refs/heads/feat/37-x -f sha=abc',
+    'gh api -X POST repos/o/r/issues -f title=x', 'gh api graphql -f query="mutation { deleteRef(input: {}) { clientMutationId } }"',
+    'gh pr close 37 -R o/r', 'gh pr comment 37 -R o/r --body x', 'gh issue close 12 -R o/r', 'gh pr merge 37 -R o/r',
+  ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
+  const elsewhere = mkdtempSync(join(tmpdir(), 'role-guard-elsewhere-'));
+  try {
+    mkdirSync(join(home, 'state'));
+    symlinkSync(elsewhere, join(home, 'out'));
+    const write = (file_path, env = { CLAUDE_PROJECT_DIR: home }) => decision(undefined, { role, cwd: home, env, tool: 'Write', toolInput: { file_path, content: 'x' } });
+    assert.equal(write(join(home, 'state', 'batch.json')), 'none');
+    assert.equal(write('report.md'), 'none');
+    for (const path of [join(elsewhere, 'x.md'), join(home, 'out', 'x.md'), '../x.md']) assert.equal(write(path), 'deny', path);
+    assert.equal(write(join(home, 'report.md'), {}), 'deny');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
 });
 
 test('role guard: only the session where /cl-workflow:away off set the answer flag writes into the local question queue', () => {
@@ -836,6 +929,34 @@ test('role guard: a command reaches the queue or the window files through a cd, 
   ];
   for (const command of alike) assert.equal(decision(command, { cwd: session, env }), 'none', command);
   assert.equal(decision('Get-ChildItem *\\*', { tool: 'PowerShell', cwd: session, env }), 'none');
+});
+
+test('role guard: an rm -r or mv of the .cedarloom folder above the queue is refused, a read of it passes', () => {
+  const data = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  const session = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(session, '.cedarloom', 'questions'), { recursive: true });
+  const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
+  for (const role of [undefined, 'coordinator']) {
+    for (const command of ['rm -rf .cedarloom', 'rm -r ./.cedarloom', 'mv .cedarloom old', `cd .. && rm -fR ${basename(session)}/.cedarloom/`, 'cd .. && rm -fR */.cedarloom', 'rm --recur .ced*']) {
+      assert.equal(decision(command, { cwd: session, env, role }), 'deny', `${role}: ${command}`);
+    }
+    // PowerShell's Remove-Item -Force expands * to dot folders too.
+    assert.equal(decision('rm -Recurse -Force *', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
+    assert.equal(decision('rm .cedarloom -Recurse:$true', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
+    for (const command of ['ls .cedarloom', 'rm -rf *', 'rm .cedarloom/runs/r1.md']) assert.equal(decision(command, { cwd: session, env, role }), 'none', `${role}: ${command}`);
+  }
+  // A leading ~ is the home folder: the queue of a project in it, or in it itself.
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(home, 'proj', '.cedarloom', 'questions'), { recursive: true });
+  mkdirSync(join(home, '.cedarloom', 'questions'), { recursive: true });
+  for (const command of ['rm -rf ~/proj/.cedarloom', 'rm -rf ~/.cedarloom', 'cd ~ && mv proj/.cedarloom old']) {
+    assert.equal(decision(command, { cwd: session, env, home }), 'deny', command);
+  }
+  assert.equal(decision('rm -Recurse ~\\proj\\.cedarloom', { tool: 'PowerShell', cwd: session, env, home }), 'deny');
+  // Without a queue the folder is ordinary.
+  const empty = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(empty, '.cedarloom', 'runs'), { recursive: true });
+  assert.equal(decision('rm -rf .cedarloom', { cwd: empty, env }), 'none');
 });
 
 // The commands as written: String.raw keeps the backslashes of the shell's escapes.

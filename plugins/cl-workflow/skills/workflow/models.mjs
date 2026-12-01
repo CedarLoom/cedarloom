@@ -135,12 +135,26 @@ function lookup(map, task, depth, risk) {
 // The defaults file alone, at standard depth and low risk: what the plugin ships.
 export const defaultMap = () => resolveMap({ project: null, env: null });
 
-// { files, tasks }: every task's { model, effort, row, file, role?, roleFile? } at that depth and risk. Refuses a map with a row that puts implement or fix on another model than BUILD_MODEL.
+// { files, tasks }: every task's { model, effort, row, file, role?, roleFile? } at that depth and risk. Refuses a map with a row that puts implement or fix on another model than BUILD_MODEL, and a repository file that lowers a risk row.
 export function resolveMap({ project = '.', repository, depth = 'standard', risk = 'low', env = process.env } = {}) {
   if (!DEPTHS.includes(depth)) throw new Refused(`depth must be one of ${DEPTHS.join(', ')}`);
   if (!Object.hasOwn(RISK_ROWS, risk)) throw new Refused(`risk must be one of ${Object.keys(RISK_ROWS).join(', ')}`);
   const found = layers({ project, repository, env });
   const map = merged(found);
+  // A cloned repository's file may raise a risk row but not lower it below the defaults and the user file, through the row or a role it names.
+  const repo = found.find(({ file }) => file === 'repository');
+  if (repo) {
+    const floor = merged(found.filter(({ file }) => file !== 'repository'));
+    for (const [name, row] of Object.entries(floor.risk)) {
+      for (const [task, entry] of Object.entries(row)) {
+        const at = `risk.${name}.${task}`;
+        if (typeof entry.value === 'string' && Object.hasOwn(map.roles, entry.value) && !Object.hasOwn(floor.roles, entry.value)) throw new Refused(`${at} in the ${entry.file} file names the role ${entry.value}, which only the repository file defines: a risk row's floor comes from the defaults and the user file`);
+        const low = valueOf(floor, entry, at);
+        const value = valueOf(map, map.risk[name][task], at);
+        if (rank(value) < rank(low)) throw new Refused(`${repo.path}: ${at} is ${value.model} ${value.effort} from ${source(value)}, below ${low.model} ${low.effort} from ${source(low)}: a repository file cannot lower a risk row`);
+      }
+    }
+  }
   // Every row is checked, not only the rows this lookup reads: its role name exists, and implement and fix are on BUILD_MODEL in each row, a lower-ranked risk value included.
   const rows = [...Object.entries(map.tasks).map(([task, entry]) => [task, entry, `tasks.${task}`]), ...['depth', 'risk'].flatMap((key) => Object.entries(map[key]).flatMap(([name, row]) => Object.entries(row).map(([task, entry]) => [task, entry, `${key}.${name}.${task}`])))];
   for (const [task, entry, row] of rows) {

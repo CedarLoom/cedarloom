@@ -18,10 +18,11 @@ const DEFAULTS = {
   merge: { allowed: false, requiredChecks: [], mode: 'strict', autoMergeMax: 'medium', additivePaths: [], ownerOnlyPaths: BUILT_IN, ownerOnlyNames: ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'] },
   closeIssue: false,
   deleteMergedBranch: false,
+  cleanup: { daysKept: 7, diskFloorGB: 20 },
   issuesPerWorker: 1,
   mode: 'supervised',
   riskyPaths: [],
-  review: { depth: 'high', sensitiveDepth: 'high', sensitivePaths: [] },
+  review: { depth: 'high', sensitiveDepth: 'high', sensitivePaths: [], reviewer: null },
   issues: { labels: [] },
   minPlugin: null,
 };

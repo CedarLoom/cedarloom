@@ -1,11 +1,11 @@
-# Builder bot run
+# Build run
 
-The procedure of one builder bot run, one of three kinds as the prompt says. [SOUL.md](SOUL.md) holds first. After the prompt's text, it names the result file.
+The procedure of one build run in a chat of the project bot ([Start](bot-start.md)), one of three kinds as the prompt says. A fix may continue an earlier chat: work from this prompt and the pushed branch, not from what the chat remembers. [SOUL.md](SOUL.md) holds first. After the prompt's text, it names the result file.
 - **Build:** one issue, from the spec in the prompt ([spec-template.md](spec-template.md)), whose Depth, Risk, owned paths, Thread block and handoff block hold.
 - **Plan:** a build's spec after the line `Plan only.`: the plan and nothing else.
 - **Fix:** one round's findings, a red head or a conflict of one pull request. The prompt holds the follow-up: `<owner/repo>`, `<n>`, `<branch>`, `<default branch>`, `<head>`, the issue's Thread block and acceptance criteria, then the findings in the project bot's words (severity, file, line, thread id), the red checks or the conflict, and the threads file.
 
-1. **Clone.** `gh repo clone <owner/repo> <bot home>/clones/<repo>-<n>-<counter> --no-upstream` into a new folder of this bot's home, the next free counter; `git -C <clone> rev-parse --git-dir` prints `.git`. A plan stays on the default branch. Otherwise `git -C <clone> switch <branch>` where `origin/<branch>` exists (an earlier run's work, and always for a fix), else `git -C <clone> switch -c <branch> refs/remotes/origin/<default branch>`, the branch of the spec. A fix: `git -C <clone> rev-parse HEAD` must print `<head>`: another head means the branch moved, so report that and end. Work only in that clone.
+1. **Clone.** `gh repo clone <owner/repo> <bot home>/clones/<repo>-<n>-<counter> --no-upstream`, the next free counter; `git -C <clone> rev-parse --git-dir` prints `.git`. A plan stays on the default branch. Otherwise `git -C <clone> switch <branch>` where `origin/<branch>` exists (an earlier run's work, and always for a fix), else `git -C <clone> switch -c <branch> refs/remotes/origin/<default branch>`, the branch of the spec. A fix: `git -C <clone> rev-parse HEAD` must print `<head>`: another head means the branch moved, so report that and end. Work only in that clone.
 2. **Work.**
    - Build the issue as the spec says, with the workflow skill at the spec's depth, which plans inline: only the owned paths, the gates of `AGENTS.md`, a test only where its test rule asks for one.
    - Plan the issue at the spec's depth as the `plan` agent of the cl-workflow plugin says: read only, no edit, commit or push. A choice the spec, the code or the docs do not settle goes into its open questions with your recommendation.
@@ -16,6 +16,8 @@ The procedure of one builder bot run, one of three kinds as the prompt says. [SO
    - A build, as the spec's handoff block asks: the outcome, the branch and its head commit, a pull request title and body, the gate commands and their results, the defaults taken, and what was not checked.
    - A plan: the plan, the commit it read and what was not checked.
    - A fix: DONE or BLOCKED, the fix commit, per finding and per thread of the threads file the fix commit or the evidence, the gate commands and their results, and what was not checked. A question goes in the report as BLOCKED, with your recommendation: the next round starts a new run.
+   - Last, for the next fix's chat ([handoff.mjs](handoff.mjs)), one line each: `Chat: <id>` (`self` in `ORCA bot chats --json`), `Model: <id>`, `Account: <account>`, `Context: <tokens>`, `Compacted: yes` or `no`; `unknown` where you cannot read it (unverified for account and context).
+   - Then `ORCA orchestration send --to bot:cl-<project> --type status --subject '<owner/repo>#<n> builder <round>: <outcome>' --body-file <result file> --json` to the project bot's Home chat, the prompt's `Handoff:` bot.
 6. Delete the clone, a command of its own with the folder's literal absolute path, and end.
 
 This run posts nothing on GitHub but its push. Before it opens the draft, the project bot takes a new clone under `<bot home>/clones/` as [Scratch clone](scratch-clone.md) says and runs step 4's `owned` command there with `--origin`, `<branch>` from the spec: its exit 1 makes the item BLOCKED for the owner. The push has run by then, so this check stops the draft and nothing earlier.

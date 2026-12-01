@@ -35,7 +35,7 @@ With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and
 A repository's project bot files an owner question in the approval layout:
 
 - as an issue labeled `cl:needs-human` in the repository, when it has issues on;
-- else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git.
+- else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git: where a `.gitignore` pattern re-includes the queue folder, `approval.mjs file` files nothing and exits 2.
 
 Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
 
@@ -56,7 +56,8 @@ Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists th
 - No hook input tells a typed command from a piped one, so no flag is set outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value); there `off` changes nothing and the question tool and plan mode stay refused.
 - Each `off` logs a line in the plugin's data folder (`ask/log/`); a flagged run shows the runs since the last flagged one.
 - A command reaches the queue when its text names `.cedarloom/questions` or a word or redirection target, as the shell decodes it from the session folder and from each folder a prior `cd`, `pushd` or `Set-Location` names, lies in it (`*`, `?` and `[...]` match any name; `*/*` matches none). A session whose folder lies in the queue writes nothing there.
-- Not prevented: a process on your account typing into a session in a mode above or writing the queue, state or log files; a command written to get around the check (`.c*/q*`, braces, variables, bracket classes, look-alike letters, `git -C`) or one that acts on `.cedarloom` itself.
+- An `rm` with a recursive option (`-r`, `-R`, `--recursive` or a prefix of it, PowerShell's `-Recurse` or `-Recurse:$true`) or an `mv` whose operand, read the same way, is a `.cedarloom` folder holding `questions/`, also as a pattern the shell expands to one (`.ced*`, `*/.cedarloom`, and in PowerShell `*`), is refused too; reading it (`ls .cedarloom`) passes.
+- Not prevented: a process on your account typing into a session in a mode above or writing the queue, state or log files; a command written to get around the check (`.c*/q*`, braces, variables, bracket classes, look-alike letters, `~user`, a bare `cd`, `git -C`) or one that acts on `.cedarloom` itself in another way or on a folder above it (`rm -rf .`).
 - In every session the guard also refuses writes to the state files of `/cl-workflow:away`, commands that name them, and a `claude` launch with `/cl-workflow:away off` or `/away off` in its command line, since `claude -p` expands such a command ([headless mode](https://code.claude.com/docs/en/headless)); with cl-orchestration on, its hook refuses the same in an `orca` command, even one that only mentions both.
 
 ## Role guard
@@ -105,7 +106,7 @@ Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coo
 
 ### Bot roles
 
-A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder`, `worker-bot`) runs and writes nothing.
+A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) guards a session like any other and also refuses what its procedure does not need, for its subagents too. Any other set value (empty, misspelled, `builder-bot`, `worker-bot`) runs and writes nothing.
 
 No role, `coordinator` included, runs:
 
@@ -114,7 +115,18 @@ No role, `coordinator` included, runs:
 
 #### `project-bot`
 
-Also refused: every `git push`.
+Also refused:
+
+- a push whose refspec names any branch but the one checked out where git runs (on both sides),
+- a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
+- a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
+- git in a line that may run text as commands, which can fill in a push the hook does not read, so a commit message goes in a file (`git commit -F`):
+  - a backtick, `$(`, `eval`, `xargs`, `source`, `.` or a shell,
+  - the word `git` behind or in a quoted argument of a program other than git or a reader (`caffeinate xargs git`, `fish -c 'git ...'`, `echo git`),
+  - a pipe into a program other than a reader, `head`, `tail`, `wc`, `sort`, `uniq` or `cut` with only known-safe long options and no wrapper option or env assignment before it (`git log | tee log.txt` and `git log | sort --compress-program=sh` are refused too),
+- a git subcommand that is no plain word (`git $p`, `git pu?h`).
+
+It pushes from a local branch named like its remote branch.
 
 It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
 
@@ -135,7 +147,8 @@ Also refused:
 
 - every `git push`,
 - every `gh` command outside this table,
-- the maintain bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
+- every read of issue or pull request comments, reviews or review threads, whose text by trusted authors reaches the bot through `thread.mjs`: `gh issue view` or `gh pr view` with `--comments` (`-c`), a `--json` field `comments`, `reviews` or `latestReviews` on `gh issue` or `gh pr`, a `gh api` path with a `comments`, `reviews` or `timeline` segment, and every `gh api graphql` call; the planner bot and a session without a bot role keep these reads,
+- the maintainer bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
 
 | `gh` | Runs |
 |---|---|
@@ -144,23 +157,17 @@ Also refused:
 | `issue` | `view`, `list`, `status` |
 | `run` | `view`, `list`, `watch` |
 | `search` | every subcommand |
-| `api` | GET only, so no GraphQL (a GET to `graphql` runs no query) |
+| `api` | GET only, no `graphql` and no comment read (above) |
 
-#### `builder-bot`
+#### `cleanup-bot`
 
 Also refused:
 
-- the `gh` commands the reviewer bot is refused,
-- a push whose refspec names any branch but the one checked out where git runs (on both sides),
-- a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
-- a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
-- git in a line that may run text as commands, which can fill in a push the hook does not read, so a commit message goes in a file (`git commit -F`):
-  - a backtick, `$(`, `eval`, `xargs`, `source`, `.` or a shell,
-  - the word `git` behind or in a quoted argument of a program other than git or a reader (`caffeinate xargs git`, `fish -c 'git ...'`, `echo git`),
-  - a pipe into a program other than a reader, `head`, `tail`, `wc`, `sort`, `uniq` or `cut` with only known-safe long options and no wrapper option or env assignment before it (`git log | tee log.txt` and `git log | sort --compress-program=sh` are refused too),
-- a git subcommand that is no plain word (`git $p`, `git pu?h`).
+- every `git push`, a delete push included,
+- the `gh` commands the reviewer bot is refused, a branch delete with `gh api -X DELETE` included,
+- file tool writes outside its home (`CLAUDE_PROJECT_DIR`), links resolved.
 
-The builder bot pushes from a local branch named like its remote branch.
+It deletes a merged branch only through `delete-branch.mjs`, which checks the policy, the merge and the head and runs `gh` as a child process the hook does not read.
 
 #### Where the rules apply
 
@@ -187,6 +194,7 @@ node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --reposito
   1. the `tasks` row;
   2. the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository);
   3. the `risk` rows, which only raise it: `high`, and for `critical` the `high` row first, then the `critical` row.
+- The repository file may raise a `risk` row but not lower it: the resolver refuses it, naming the file and the row, when a `risk` value, directly or through a role the repository file redefines, ranks below the value the defaults and the user file give that row (the defaults alone without a user file).
 - Rank for raising: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - `implement` and `fix` run only on `opus`: the schema refuses an inline pair with another model there, and the resolver refuses any file whose rows or roles put them on another model at any depth and risk. It exits 1 and names the row and file for every refused file.
 - `--hook` prints one line for a session's context, the roles and the command; the plugin's SessionStart hook runs it.
@@ -304,7 +312,7 @@ The project bot passes workers and reviewers only issue and pull request text by
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | `thread.mjs` writes the trusted thread and counts the comments left out; the spec's `Thread:` block carries it |
+| Issue title, body and comments | `thread.mjs` writes the trusted thread and counts the comments left out; the spec's `Thread:` block carries it. A body or comment with the line `<!-- cedarloom: agent -->`, which every bot or worker post and every bot-written issue body but an approved goal card ends with since agents post under the owner's login, is headed `Agent text`, here and in review threads |
 | Unresolved review threads | `thread.mjs --pull` writes each thread a trusted author opened, with its trusted comments, and counts the rest; the reviewer's brief and the worker's follow-up carry it. Access counts in the project's repository |
 | Any other comment or review | not passed: the spec and `rules/worker.md` tell workers and reviewers to read none themselves |
 

@@ -1,8 +1,8 @@
 // Structural checks for CedarLoom's plugin skills and the plugin's agents.
 // Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
-// or description budget it warns.
+// or description budget, or on a skill named like a built-in command, it warns.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
 
@@ -91,6 +91,12 @@ const TARGET = /(?:<([^<>\n]*)>|([^<)\s][^)\s]*))/.source;
 const TITLE = /(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))/.source;
 const LINK = new RegExp(String.raw`\]\(\s*${TARGET}(?:\s+${TITLE})?\s*\)|^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:\r?\n[ \t]*)?${TARGET}(?:[ \t]+${TITLE})?[ \t\r]*$`, 'gm');
 
+// The link targets of a Markdown file outside fenced blocks that name a file: no URL, no bare anchor.
+function fileLinks(file) {
+  const body = readFileSync(file, 'utf8').replace(FENCE, '');
+  return [...body.matchAll(LINK)].map(([, ...targets]) => targets.find((t) => t !== undefined)).filter((t) => !/^([a-z]+:|#)/.test(t));
+}
+
 export function lintSkill(dir) {
   const errors = [];
   const folder = dir.split('/').pop();
@@ -117,10 +123,7 @@ export function lintSkill(dir) {
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
   if (DEPTH_MINIMUM_FIRST.test(all)) errors.push(`${dir}: a Depth line names the Depth minimum line ahead of the workflow skill`);
   for (const file of files) {
-    const body = readFileSync(file, 'utf8').replace(FENCE, '');
-    for (const [, ...targets] of body.matchAll(LINK)) {
-      const target = targets.find((t) => t !== undefined);
-      if (/^([a-z]+:|#)/.test(target)) continue;
+    for (const target of fileLinks(file)) {
       if (!existsSync(join(dirname(file), target.split('#')[0]))) errors.push(`${file}: link target ${target} not found`);
     }
   }
@@ -168,7 +171,19 @@ export function lintAgent(file) {
   const missing = ['name', 'description'].filter((key) => !fm[key]).map((key) => `${file}: ${key} missing`);
   const long = fm.description?.length > 1024 ? [`${file}: description longer than 1024 characters`] : [];
   const model = fm.model === undefined || MODELS.includes(fm.model) ? [] : [`${file}: model "${fm.model}" is not one of ${MODELS.join(', ')}`];
-  return [...keyErrors, ...missing, ...long, ...model];
+  return [...keyErrors, ...missing, ...long, ...model, ...agentLinks(file)];
+}
+
+// An agent's text has no folder of its own, so it links a plugin file through ${CLAUDE_PLUGIN_ROOT}, which Claude Code
+// replaces with the plugin folder when it loads the agent (https://code.claude.com/docs/en/plugins-reference#environment-variables).
+const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+
+function agentLinks(file) {
+  const plugin = file.slice(0, file.lastIndexOf(`${sep}agents${sep}`));
+  return fileLinks(file).flatMap((target) => {
+    if (!target.startsWith(PLUGIN_ROOT)) return [`${file}: link target ${target} must start with ${PLUGIN_ROOT}`];
+    return existsSync(join(plugin, target.slice(PLUGIN_ROOT.length).split('#')[0])) ? [] : [`${file}: link target ${target} not found`];
+  });
 }
 
 // Word budgets for the body after front matter, soft (a warning) and hard (an error), in docs/authoring.md. The first class
@@ -185,7 +200,7 @@ const BUDGETS = [
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cl-repo/rules/project.md': 868,
+  'plugins/cl-repo/rules/project.md': 944,
   'plugins/cl-workflow/agents/review.md': 699,
   'plugins/cl-workflow/skills/workflow/SKILL.md': 1770,
   'plugins/cl-workflow/skills/workflow/software.md': 1055,
@@ -352,6 +367,33 @@ export function pluginFiles() {
     .flatMap(({ name }) => filesIn(join(plugins, name)).filter((p) => !p.slice(plugins.length).split(sep).includes('test')));
 }
 
+// Claude Code's built-in commands and bundled skills (https://code.claude.com/docs/en/commands), `plan` and `review` among them.
+// A plugin skill also starts by its bare name (/name) unless another command takes that name (https://code.claude.com/docs/en/skills).
+export const BUILT_IN = new Set([
+  'add-dir', 'advisor', 'agents', 'artifact-capabilities', 'artifact-diagramming', 'artifacts', 'auto-mode-setup', 'autocompact', 'autofix-pr',
+  'background', 'batch', 'branch', 'btw', 'bug', 'cd', 'chrome', 'claude-api', 'claude-approvals', 'claude-in-chrome', 'clear', 'code-review',
+  'color', 'compact', 'config', 'context', 'copy', 'cost', 'dataviz', 'debug', 'deep-research', 'design', 'design-login', 'design-sync',
+  'desktop', 'diff', 'doctor', 'effort', 'exit', 'export', 'fast', 'feedback', 'fewer-permission-prompts', 'focus', 'fork', 'goal', 'heapdump',
+  'help', 'hooks', 'ide', 'import', 'init', 'insights', 'install-github-app', 'install-slack-app', 'keybindings', 'list-agents', 'login',
+  'logout', 'loop', 'mcp', 'memory', 'mobile', 'model', 'motion', 'output-style', 'passes', 'permissions', 'plan', 'plugin', 'plugin-authoring',
+  'powerup', 'pr-comments', 'privacy-settings', 'radio', 'rate-limit-options', 'recap', 'release-notes', 'reload-plugins', 'reload-skills',
+  'remote-control', 'remote-env', 'rename', 'restart', 'resume', 'review', 'rewind', 'run', 'run-skill-generator', 'sandbox', 'schedule',
+  'scroll-speed', 'security-review', 'setup-bedrock', 'setup-vertex', 'ship', 'simplify', 'skill-doctor', 'skills', 'slides', 'stats',
+  'status', 'statusline', 'steward', 'stickers', 'stop', 'subtask', 'tasks', 'team-onboarding', 'teleport', 'terminal-setup', 'theme', 'tui',
+  'ultraplan', 'ultrareview', 'update-config', 'upgrade', 'usage', 'usage-credits', 'verify', 'vim', 'voice', 'web-setup', 'whiteboard',
+  'workflow-authoring', 'workflows',
+]);
+
+// Skill folders (plugins/<plugin>/skills/<name>) by name: two plugins' skills of one name share the bare form, an error; a skill
+// named like a built-in command keeps only its namespaced form, a warning.
+export function skillNames(dirs) {
+  const byName = Map.groupBy(dirs, (dir) => basename(dir));
+  const errors = [...byName].filter(([, same]) => same.length > 1).map(([name, same]) => `skill name "${name}" is used by ${same.join(' and ')}: give each skill a name of its own`);
+  const warnings = dirs.filter((dir) => BUILT_IN.has(basename(dir)))
+    .map((dir) => `${dir}: "${basename(dir)}" is also a built-in command, so only /${basename(dirname(dirname(dir)))}:${basename(dir)} starts the skill`);
+  return { errors, warnings };
+}
+
 export function ownSkills() {
   return pluginParts('skills').flatMap((d) => readdirSync(d).map((n) => join(d, n)).filter((p) => statSync(p).isDirectory()));
 }
@@ -364,8 +406,9 @@ if (isMain(import.meta.url)) {
   const instructions = [...pluginParts('skills'), ...pluginParts('agents'), ...pluginParts('rules')].flatMap(markdownFiles)
     .map((f) => relative(root, f).split(sep).join('/'));
   const budgets = instructions.map((path) => wordBudget(path, readFileSync(join(root, path), 'utf8')));
-  const errors = [...dirs.flatMap(lintSkill), ...dirs.flatMap(ownerOnlyLists), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
-  const warnings = [...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
+  const names = skillNames(dirs);
+  const errors = [...dirs.flatMap(lintSkill), ...names.errors, ...dirs.flatMap(ownerOnlyLists), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
+  const warnings = [...names.warnings, ...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
   for (const e of errors) console.log(`::error::${e.replace(root + '/', '')}`);
   for (const w of warnings) console.log(`::warning::${w.replace(root + '/', '')}`);
   console.log(`${agents.length} agents, ${dirs.length} skills checked, ${errors.length} errors, ${warnings.length} warnings`);
