@@ -21,7 +21,8 @@ permissions: {}
 # it, and only the run of the release merge releases, so a later push must not cancel it.
 jobs:
   release-please:
-    if: github.repository == 'CedarLoom/cedarloom'
+    # It also runs after a failed release: while the merged release pull request is still pending it opens nothing.
+    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' }}
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -60,7 +61,6 @@ jobs:
       group: ${{ github.workflow }}-release-${{ github.sha }}
       cancel-in-progress: false
     permissions:
-      actions: write
       contents: write
       pull-requests: write
       issues: write
@@ -126,8 +126,3 @@ jobs:
         run: |
           gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
           gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
-      # A push during the release ran release-please while the pull request was still pending, and that run opened no
-      # release pull request. One more run of this workflow does that work now.
-      - if: ${{ steps.pr.outputs.number != '' }}
-        name: Run release-please again
-        run: gh workflow run release.yml --repo "$REPO" --ref main
