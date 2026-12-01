@@ -7,7 +7,7 @@
 // 3. An owner answer that answered.json does not list: on an open issue that carries cl:needs-human or that pending.json lists, or a trusted author's issue updated in the last ANSWER_DAYS days whose answer has the full form, as <owner>/<repo>#<n> <at>, or on a local question, as <file> <at>.
 // 4. A pull request is merge-ready: its state's handled names its head with the verdict merge or trial (merge-checks.mjs) and a reviewed head, its checks are green, or it has none and merge.requiredChecks is empty, the lock is free, no merge command is unconfirmed or held (merge.mjs pauses every merge then), and the tip's watch ended (10 minutes from tip-<key>.json's first sight, no run open) or red-main-<key>.json names the red tip and that pull request.
 // 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
-// 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
+// 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
 // A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
@@ -135,10 +135,10 @@ function inRepository({ clone, state, now, run, stored, states, spent, acted, lo
   }
   const stall = policy.stallMinutes * MINUTE;
   const claimed = (pr) => { try { return ageOf(new Date(lstatSync(join(state, claimFolder(repo, pr.number, pr.headRefOid))).mtimeMs)) < stall; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
-  // A fix leaves the head as it was where a check that ran again passed: its green event can be lost once the fix run ended. A conflict stays the fix's.
+  // A fix or an infrastructure report (red-runs.md) leaves the head as it was where a check that ran again passed: its green event can be lost once the fix run ended. A conflict stays the fix's.
   const fixed = (pr) => {
     const s = stateOf(pr.number);
-    return s.handled.action === 'fix' && pr.mergeable !== 'CONFLICTING' && ![...(s.dispatches ?? []), ...(s.runs ?? [])].some((e) => e.head === pr.headRefOid && !e.result);
+    return ['fix', 'report'].includes(s.handled.action) && pr.mergeable !== 'CONFLICTING' && ![...(s.dispatches ?? []), ...(s.runs ?? [])].some((e) => e.head === pr.headRefOid && !e.result);
   };
   for (const pr of open) {
     if ((!handled(pr) || fixed(pr)) && stateOf(pr.number)?.reviewedHead !== pr.headRefOid && passes(pr) && !claimed(pr) && bot(pr)) return { condition: 6, reason: `${repo}#${pr.number} has no review for ${pr.headRefOid}` };

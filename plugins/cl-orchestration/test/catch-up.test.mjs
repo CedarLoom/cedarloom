@@ -228,6 +228,8 @@ test('catch-up 6: a green bot pull request without a review, verdict or recent c
   const fix = { repo: 'acme/app', pr: 9, handled: { head: HEAD, action: 'fix' } };
   assert.ok(holds(6)(check(stateWith({ 'pr-acme+app+9.json': { ...fix, runs: [{ startedAt: ago(30), head: HEAD, role: 'builder', result: 'done' }] } }))));
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...fix, runs: [{ startedAt: ago(5), head: HEAD, role: 'builder', result: null }] } })), NOTHING);
+  // So does a head handled as report, the red run's infrastructure report.
+  assert.ok(holds(6)(check(stateWith({ 'pr-acme+app+9.json': { ...fix, handled: { head: HEAD, action: 'report' } } }))));
   // A conflict stays the fix's.
   github({ prs: [pr({ mergeable: 'CONFLICTING' })] });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': fix })), NOTHING);

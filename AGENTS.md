@@ -7,7 +7,7 @@ Every command runs in the dev container: start it with `devcontainer up --docker
 The plugins (in `plugins/*/`, Node.js alone, no install), in `sh -lc`: `for dir in plugins/*/test; do node --import ./.github/scripts/plugin-test-env.mjs --test "$dir"/*.test.mjs || exit 1; done`.
 
 The changed-files check, for each area the change touches:
-- `plugins/`: the plugin tests above.
+- `plugins/`: TypeScript build and drift check ([Checks](docs/development.md#checks)), then the plugin tests above.
 - `plugins/` and `.github/`: the scripts of the `checks-core` job in [checks.yml](.github/workflows/checks.yml) that cover the changed files.
 
 ## Before you push

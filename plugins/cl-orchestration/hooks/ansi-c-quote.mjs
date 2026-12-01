@@ -13,69 +13,84 @@ const decoder = new TextDecoder();
 const control = (x) => (x === '?' ? 127 : x.toUpperCase().charCodeAt(0) & 31);
 // A code point as UTF-8, an invalid one as the replacement character.
 const utf8 = (point) => [...encoder.encode(String.fromCodePoint(point <= 0x10ffff ? point : 0xfffd))];
-
 // start: the index after $'. end: the index of the closing quote, which a backslash escapes, or the text's length without one.
 // mode: 'bash' (current bash), 'bash3' (bash 3.2, macOS's /bin/bash) or 'zsh'.
 export function ansiC(text, start, mode = 'bash') {
-  const zsh = mode === 'zsh';
-  let end = start;
-  while (end < text.length && text[end] !== "'") end += text[end] === '\\' ? 2 : 1;
-  end = Math.min(end, text.length);
-  const body = text.slice(start, end);
-  const bytes = [];
-  // zsh's \C and \M wait for the next character.
-  let ctrl = false, meta = false;
-  const put = (...unit) => {
-    if (unit.length && (ctrl || meta)) {
-      if (ctrl) unit[0] = unit[0] === 63 ? 127 : unit[0] & 0x9f;
-      if (meta) unit[0] |= 0x80;
-      ctrl = meta = false;
+    const zsh = mode === 'zsh';
+    let end = start;
+    while (end < text.length && text[end] !== "'")
+        end += text[end] === '\\' ? 2 : 1;
+    end = Math.min(end, text.length);
+    const body = text.slice(start, end);
+    const bytes = [];
+    // zsh's \C and \M wait for the next character.
+    let ctrl = false, meta = false;
+    const put = (...unit) => {
+        if (unit.length && (ctrl || meta)) {
+            if (ctrl)
+                unit[0] = unit[0] === 63 ? 127 : unit[0] & 0x9f;
+            if (meta)
+                unit[0] |= 0x80;
+            ctrl = meta = false;
+        }
+        bytes.push(...unit);
+    };
+    // The digits of a numeric escape at i, or null where none follows.
+    const digits = (i, kind) => {
+        const pattern = DIGITS[kind];
+        pattern.lastIndex = i;
+        return pattern.exec(body)?.[0] ?? null;
+    };
+    for (let i = 0; i < body.length;) {
+        LITERAL.lastIndex = i;
+        let literal = LITERAL.exec(body)?.[0];
+        if (literal) {
+            // A pending \C or \M takes only the first character.
+            if (ctrl || meta)
+                literal = String.fromCodePoint(literal.codePointAt(0));
+            put(...encoder.encode(literal));
+            i += literal.length;
+            continue;
+        }
+        const c = body[i + 1];
+        i += 2;
+        if (c === undefined)
+            put(92);
+        else if (ESCAPES.has(c))
+            put(ESCAPES.get(c));
+        else if (/[0-7]/.test(c)) {
+            const run = digits(i - 1, 8);
+            put(parseInt(run, 8) & 0xff);
+            i += run.length - 1;
+        }
+        else if (c === 'x' || c === 'u' || c === 'U') {
+            const run = digits(i, c === 'x' ? 16 : c);
+            if (run === null)
+                put(...(zsh ? [0] : [92, c.charCodeAt(0)]));
+            else {
+                i += run.length;
+                put(...(c === 'x' ? [parseInt(run, 16)] : utf8(parseInt(run, 16))));
+            }
+        }
+        else if (c === 'c' && !zsh && i < body.length) {
+            // Current bash reads \c\\ as the control character of one backslash; bash 3.2 takes one character, so the second
+            // backslash starts an escape of its own.
+            const x = body[i++];
+            if (mode === 'bash' && x === '\\' && body[i] === '\\')
+                i++;
+            put(control(x));
+        }
+        else if ((c === 'C' || c === 'M') && zsh) {
+            if (body[i] === '-')
+                i++;
+            if (c === 'C')
+                ctrl = true;
+            else
+                meta = true;
+        }
+        else
+            put(...(zsh ? [] : [92]), ...encoder.encode(c));
     }
-    bytes.push(...unit);
-  };
-  // The digits of a numeric escape at i, or null where none follows.
-  const digits = (i, kind) => {
-    const pattern = DIGITS[kind];
-    pattern.lastIndex = i;
-    return pattern.exec(body)?.[0] ?? null;
-  };
-  for (let i = 0; i < body.length; ) {
-    LITERAL.lastIndex = i;
-    let literal = LITERAL.exec(body)?.[0];
-    if (literal) {
-      // A pending \C or \M takes only the first character.
-      if (ctrl || meta) literal = String.fromCodePoint(literal.codePointAt(0));
-      put(...encoder.encode(literal));
-      i += literal.length;
-      continue;
-    }
-    const c = body[i + 1];
-    i += 2;
-    if (c === undefined) put(92);
-    else if (ESCAPES.has(c)) put(ESCAPES.get(c));
-    else if (/[0-7]/.test(c)) {
-      const run = digits(i - 1, 8);
-      put(parseInt(run, 8) & 0xff);
-      i += run.length - 1;
-    } else if (c === 'x' || c === 'u' || c === 'U') {
-      const run = digits(i, c === 'x' ? 16 : c);
-      if (run === null) put(...(zsh ? [0] : [92, c.charCodeAt(0)]));
-      else {
-        i += run.length;
-        put(...(c === 'x' ? [parseInt(run, 16)] : utf8(parseInt(run, 16))));
-      }
-    } else if (c === 'c' && !zsh && i < body.length) {
-      // Current bash reads \c\\ as the control character of one backslash; bash 3.2 takes one character, so the second
-      // backslash starts an escape of its own.
-      const x = body[i++];
-      if (mode === 'bash' && x === '\\' && body[i] === '\\') i++;
-      put(control(x));
-    } else if ((c === 'C' || c === 'M') && zsh) {
-      if (body[i] === '-') i++;
-      if (c === 'C') ctrl = true;
-      else meta = true;
-    } else put(...(zsh ? [] : [92]), ...encoder.encode(c));
-  }
-  const nul = bytes.indexOf(0);
-  return { value: decoder.decode(new Uint8Array(zsh || nul < 0 ? bytes : bytes.slice(0, nul))), end };
+    const nul = bytes.indexOf(0);
+    return { value: decoder.decode(new Uint8Array(zsh || nul < 0 ? bytes : bytes.slice(0, nul))), end };
 }

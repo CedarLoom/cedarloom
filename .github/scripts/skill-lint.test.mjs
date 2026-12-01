@@ -226,6 +226,12 @@ test('own plugin files start no bare session', () => {
   assert.ok(pluginFiles().some((p) => p.endsWith(`${sep}SKILL.md`)));
   assert.deepEqual(bareLaunches(pluginFiles()), []);
 });
+test('plugin files hold a TypeScript source and not the .mjs built from it', () => {
+  const guard = join('plugins', 'cl-workflow', 'hooks', 'role-guard', 'role-guard');
+  const files = pluginFiles();
+  assert.ok(files.some((p) => p.endsWith(`${sep}${guard}.mts`)));
+  assert.ok(!files.some((p) => p.endsWith(`${sep}${guard}.mjs`)));
+});
 
 function lintLine(line) {
   const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'orca.md');
