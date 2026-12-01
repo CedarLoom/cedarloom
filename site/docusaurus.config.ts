@@ -2,18 +2,13 @@ import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import {relative, resolve} from 'node:path';
+import {cedarloomSitesColumn} from './cedarloom-sites';
 import {referencePages, repoLinks} from './repo-links';
 import {repoFacts} from './scripts/repo-facts.mts';
 
 const slug = 'CedarLoom/cedarloom';
 const repo = `https://github.com/${slug}`;
 const root = resolve(__dirname, '..');
-// The other CedarLoom sites, linked from the navbar and the footer.
-const moreProjects = [
-  {label: 'App', href: 'https://cedarloom.github.io/app/'},
-  {label: 'Directory', href: 'https://cedarloom.github.io/directory/'},
-];
-
 // An async config creator, so the build can read the repository facts first.
 export default async (): Promise<Config> => ({
   title: 'CedarLoom',
@@ -77,7 +72,6 @@ export default async (): Promise<Config> => ({
         {to: '/lifecycle', label: 'Lifecycle', position: 'left'},
         {to: '/bots', label: 'Bots', position: 'left'},
         {type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left'},
-        {type: 'dropdown', label: 'More', position: 'left', items: moreProjects},
         // read once per build, the browser makes no request to GitHub
         {type: 'custom-repo', repo: slug, facts: await repoFacts(slug), position: 'right'},
       ],
@@ -101,7 +95,7 @@ export default async (): Promise<Config> => ({
             {label: 'License', href: `${repo}/blob/main/LICENSE`},
           ],
         },
-        {title: 'More from CedarLoom', items: moreProjects},
+        cedarloomSitesColumn('CedarLoom'),
       ],
       copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
     },
