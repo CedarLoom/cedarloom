@@ -75,6 +75,7 @@ export default async (): Promise<Config> => ({
         {to: '/principles', label: 'Principles', position: 'left'},
         {to: '/skills', label: 'Skills', position: 'left'},
         {to: '/lifecycle', label: 'Lifecycle', position: 'left'},
+        {to: '/bots', label: 'Bots', position: 'left'},
         {type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left'},
         {type: 'dropdown', label: 'More', position: 'left', items: moreProjects},
         // read once per build, the browser makes no request to GitHub
