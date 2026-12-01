@@ -1,6 +1,6 @@
 # Stack
 
-CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-workflow), [repo](../plugins/cl-repo), [orchestration](../plugins/cl-orchestration) and [skills](../plugins/cl-skills); the [cedarloom](../plugins/cedarloom) bundle installs the first three together. Install steps: [README](../README.md#install).
+CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-workflow), [repo](../plugins/cl-repo), [orchestration](../plugins/cl-orchestration) and [skills](../plugins/cl-skills); the [cedarloom](../plugins/cedarloom) bundle installs the first three together, and workflow depends on skills. Install steps: [README](../README.md#install).
 
 ## Components
 
