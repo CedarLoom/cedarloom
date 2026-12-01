@@ -1,16 +1,16 @@
 ---
 name: audit
-description: "Audits agent instructions, docs or code and reports findings with file and line evidence. Changes nothing."
+description: "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence. Changes nothing."
 disable-model-invocation: true
 disallowed-tools: "Edit Write NotebookEdit"
 context: fork
-argument-hint: "<path | instructions | docs | code>"
+argument-hint: "<path | instructions | docs | drift [path] | code>"
 metadata:
   when: "On request, before a cleanup or a release, after instruction files or docs grew, or after you wrote or changed a rule file."
   writes: "Nothing: a numbered list of findings in the conversation. Each is a suggestion; you decide what to change."
 ---
 
-Target: $ARGUMENTS (Codex: the text after the skill name). A path audits that file or folder. `instructions`, `docs` or `code` audits that kind across the repository. No target: return that the audit needs one of these targets, and stop.
+Target: $ARGUMENTS (Codex: the text after the skill name). A path audits that file or folder. `instructions`, `docs` or `code` audits that kind across the repository. `drift`, with an optional docs path, checks the docs against the code. No target: return that the audit needs one of these targets, and stop.
 
 ## Rules
 
@@ -28,8 +28,9 @@ Target: $ARGUMENTS (Codex: the text after the skill name). A path audits that fi
 1. Scope. From the repository root (`git rev-parse --show-toplevel`), list the files of the target (`git ls-files --cached --others --exclude-standard -- <target>`; a file named as the target counts even when git ignores it; a tracked file deleted in the working tree is left out) and pick the lens. Read only the lens you use.
    - [instructions](instructions.md): CLAUDE.md, AGENTS.md, rule files, skills, agents, commands, prompts, hook configuration.
    - [docs](docs.md): READMEs, `docs/`, guides, templates.
+   - [drift](drift.md): the code claims in docs, against the code.
    - [code](code.md): source and tests.
-2. Measure (instructions and docs). From the repository root, run `node <skill folder>/../debloat/token-budget.mjs measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its token counts and dead references are inputs for step 4, not findings yet.
+2. Measure (instructions, docs and drift). From the repository root, run `node <skill folder>/../debloat/token-budget.mjs measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its token counts and dead references are inputs for step 4, not findings yet.
 3. Read every file in scope in full, with line numbers. Do not audit from a summary or from an earlier read.
 4. Collect candidates with the patterns of the lens.
 5. Verify each candidate before it becomes a finding. Drop what fails.
@@ -42,7 +43,7 @@ Target: $ARGUMENTS (Codex: the text after the skill name). A path audits that fi
 ## Report
 
 ```
-Audit of <target>: <n> files, <estimated tokens> (instructions and docs only)
+Audit of <target>: <n> files, <estimated tokens> (not for code)
 
 Must fix
 1. <file>:<line>[-<line>] <pattern>, <remove | rewrite | move | add | flag>, confidence <high | medium | low>
