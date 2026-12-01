@@ -5,6 +5,11 @@ import { repoFacts } from './scripts/repo-facts.mts';
 
 const slug = 'CedarLoom/app';
 const repo = `https://github.com/${slug}`;
+// The other CedarLoom sites, linked from the navbar and the footer.
+const moreProjects = [
+  { label: 'Plugins', href: 'https://cedarloom.github.io/cedarloom/' },
+  { label: 'Directory', href: 'https://cedarloom.github.io/directory/' },
+];
 
 const footer: Preset.ThemeConfig['footer'] = {
   links: [
@@ -16,10 +21,7 @@ const footer: Preset.ThemeConfig['footer'] = {
         { label: 'License', href: `${repo}/blob/main/LICENSE` },
       ],
     },
-    {
-      title: 'CedarLoom',
-      items: [{ label: 'The plugins', href: 'https://cedarloom.github.io/cedarloom/' }],
-    },
+    { title: 'More from CedarLoom', items: moreProjects },
   ],
   copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
 };
@@ -64,6 +66,7 @@ const config = async (): Promise<Config> => ({
       items: [
         { to: '/cli', label: 'Command line', position: 'left' },
         { to: '/web-ui', label: 'Web UI', position: 'left' },
+        { type: 'dropdown', label: 'More', position: 'left', items: moreProjects },
         // Read once per build: the browser makes no request to GitHub.
         { type: 'custom-repo', repo: slug, facts: await repoFacts(slug), position: 'right' },
       ],

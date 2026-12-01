@@ -27,17 +27,35 @@ html[data-theme] {
   --ifm-color-content: var(--cl-ink);
   --ifm-color-content-secondary: var(--cl-ink-2);
   --ifm-font-color-base-inverse: var(--cl-surface);
+  --ifm-toc-border-color: var(--cl-line);
+  --ifm-table-stripe-background: transparent;
   /* Links take the text color and keep their underline on hover. */
   --ifm-link-color: var(--cl-ink);
   --ifm-link-hover-color: var(--cl-ink);
   --ifm-link-hover-decoration: underline;
   --ifm-font-family-base: var(--cl-font-family);
+  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --ifm-font-weight-normal: var(--cl-font-weight-body);
   --ifm-font-weight-semibold: var(--cl-font-weight-strong);
   --ifm-font-weight-bold: var(--cl-font-weight-strong);
   --ifm-heading-font-weight: var(--cl-font-weight-strong);
-  --ifm-code-font-size: 95%;
+  --ifm-line-height-base: 1.7;
+  --ifm-code-font-size: 90%;
+  --ifm-global-radius: 0.6rem;
+  --ifm-navbar-height: 3.75rem;
+  --ifm-navbar-shadow: none;
   --docusaurus-highlighted-code-line-bg: color-mix(in srgb, var(--cl-ink) 10%, transparent);
+  /* Site tokens: lines, raised surfaces and the tinted bands of headers and inline code. */
+  --cl-line: oklch(0.88 0.004 250);
+  --cl-raised: oklch(0.94 0.003 95);
+  --cl-accent-soft: color-mix(in srgb, var(--cl-accent) 10%, var(--cl-surface));
+  --cl-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+html[data-theme="dark"] {
+  --cl-line: oklch(0.31 0.005 250);
+  --cl-raised: oklch(0.23 0.004 250);
+  --cl-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 h1 {
@@ -50,26 +68,30 @@ h1 {
   outline-offset: 2px;
 }
 
-/* Links in running text have the text color, so the underline marks them (WCAG 2.2 1.4.1). */
-.theme-doc-markdown :is(p, li, td) a:not(.button),
-main.container :is(p, li, td) a:not(.button) {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+body {
+  background: var(--ifm-background-color);
+  text-rendering: optimizeLegibility;
 }
 
-/* A column heading starts where its cells start. */
-.theme-doc-markdown th {
-  text-align: start;
+.navbar {
+  border-bottom: 1px solid var(--cl-line);
+  background: color-mix(in srgb, var(--ifm-background-color) 88%, transparent);
 }
 
-/* Where the table has the room, a command or option stays on one line. */
-@media (min-width: 1200px) {
-  .theme-doc-markdown td:first-child code {
-    white-space: nowrap;
-  }
+/* The blur sits on a layer of its own: on .navbar it would become the containing block of the fixed mobile menu. */
+.navbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  backdrop-filter: blur(8px);
 }
 
-/* The repository link (src/components/RepoWidget.tsx): an outlined button with icon, name, stars and forks. */
+.navbar__title {
+  font-weight: var(--cl-font-weight-strong);
+}
+
+/* The repository link (src/components/RepoWidget.tsx) is an outlined button: icon, name, stars and forks. */
 /* It is a navbar item: Infima hides those below 997 px, where the menu shows it. */
 @media (min-width: 997px) {
   .navbar__items .repo-widget {
@@ -84,16 +106,17 @@ main.container :is(p, li, td) a:not(.button) {
   min-width: 0;
   max-width: 15rem;
   padding: 4px 12px;
-  border: 1px solid var(--ifm-color-emphasis-300);
-  border-radius: 8px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--ifm-global-radius);
+  background: var(--cl-raised);
   color: var(--ifm-font-color-base);
   font-size: 0.8rem;
   line-height: 1.2;
 }
 
 .repo-widget:hover {
+  border-color: var(--ifm-color-primary);
   color: var(--ifm-font-color-base);
-  border-color: var(--ifm-font-color-base);
   text-decoration: none;
 }
 
@@ -131,8 +154,10 @@ main.container :is(p, li, td) a:not(.button) {
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--ifm-color-emphasis-700);
+  color: var(--cl-ink-2);
   font-size: 12px;
+  /* the menu link style of the mobile menu is bolder */
+  font-weight: var(--ifm-font-weight-normal);
   white-space: nowrap;
 }
 
@@ -155,4 +180,93 @@ main.container :is(p, li, td) a:not(.button) {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.footer {
+  border-top: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+}
+
+/* Docs: a readable measure, calm headings and tables with a header band. */
+.theme-doc-markdown {
+  max-width: 46rem;
+}
+
+/* Running text keeps a line of about 75 characters; tables and code blocks take the full column. */
+.theme-doc-markdown :is(p, ul, ol, blockquote) {
+  max-width: 38rem;
+}
+
+/* Text inside a table cell or a list follows its box, not the measure. */
+.theme-doc-markdown :is(td, th, li) :is(p, ul, ol, blockquote) {
+  max-width: none;
+}
+
+.theme-doc-markdown h1 {
+  font-size: 2.4rem;
+  letter-spacing: -0.02em;
+}
+
+.theme-doc-markdown h2 {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--cl-line);
+  letter-spacing: -0.01em;
+}
+
+.theme-doc-markdown h1 + p,
+.theme-doc-markdown header + p {
+  color: var(--cl-ink-2);
+  font-size: 1.125rem;
+}
+
+.theme-doc-markdown table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--ifm-global-radius);
+}
+
+.theme-doc-markdown :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--cl-line);
+}
+
+.theme-doc-markdown tr:last-child td {
+  border-bottom: 0;
+}
+
+.theme-doc-markdown th {
+  background: var(--cl-accent-soft);
+  text-align: start;
+}
+
+/* Where the table has the room, a command or option stays on one line. */
+@media (min-width: 1200px) {
+  .theme-doc-markdown td:first-child code {
+    white-space: nowrap;
+  }
+}
+
+/* Wide tables scroll inside themselves on phones instead of widening the page. */
+@media (max-width: 996px) {
+  .theme-doc-markdown table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+:not(pre) > code {
+  border: 1px solid var(--cl-line);
+  background: var(--cl-accent-soft);
+}
+
+/* Links in running text have the text color, so the underline marks them (WCAG 2.2 1.4.1). */
+.theme-doc-markdown :is(p, li, td) a:not(.button),
+main :is(p, li, td) a:not(.button) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }

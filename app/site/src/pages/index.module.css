@@ -2,11 +2,13 @@
   padding: 4rem 0 3rem;
   text-align: center;
   border-bottom: 1px solid var(--ifm-toc-border-color);
+  background: radial-gradient(60rem 22rem at 50% -6rem, var(--cl-accent-soft), transparent 70%), var(--cl-surface);
 }
 
 .lead {
   max-width: 42rem;
   margin: 0 auto 2rem;
+  color: var(--cl-ink-2);
   font-size: 1.2rem;
 }
 
