@@ -26,7 +26,7 @@ const head = (branch, files, from = 'main') => {
   git('commit', '-qm', branch);
   return git('rev-parse', 'HEAD').toString().trim();
 };
-head('policy', { 'cedarloom.json': '{ "merge": { "allowed": true, "requiredChecks": ["ci"], "mode": "disjoint" } }' });
+head('policy', { 'cedarloom.json': '{ "merge": { "allowed": true, "requiredChecks": ["ci"], "mode": "disjoint" }, "review": { "reviewer": "cl-reviewer" } }' });
 git('checkout', '-q', 'main');
 git('merge', '-q', '--ff-only', 'policy');
 const HEAD = head('feat/1-x', { 'src/x.txt': 'x\n' });
@@ -76,6 +76,11 @@ if (a === 'repo' && b === 'view') say({ defaultBranchRef: { name: w.defaultBranc
 else if (a === 'api' && b === 'graphql') say([{ data: { repository: { pullRequest: { reviewThreads: { nodes: w.threads } } } } }]);
 else if (a === 'api' && b.includes('/branches/')) say({ commit: { sha: b.startsWith('repos/${'owner/other'}/') ? w.otherTip : w.tip } });
 else if (a === 'api' && b.includes('/compare/')) say({ commits: w.compare.map((sha) => ({ sha })) });
+// The reviews as the --jq filter prints them, one JSON object per line; world.reviews 'unreadable' fails as GitHub can.
+else if (a === 'api' && b.includes('/reviews')) {
+  if (w.reviews === 'unreadable') { process.stderr.write('HTTP 502\\n'); process.exit(1); }
+  process.stdout.write(w.reviews.map((r) => JSON.stringify(r) + '\\n').join(''));
+}
 // Push runs answer a list by event; the list of one commit holds its runs of every event.
 else if (a === 'run' && b === 'list') say(args.includes('--event') ? w.runs : [...w.runs, ...w.otherRuns].filter((r) => r.headSha === args[args.indexOf('--commit') + 1]));
 else if (a === 'pr' && b === 'view' && args[args.indexOf('--json') + 1].includes('autoMergeRequest')) {
@@ -100,6 +105,8 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 // A run of the check ci, which the policy requires, or of another check by name; it started 30 minutes ago unless startedAt says otherwise.
 const ci = (status, conclusion, startedAt = minutesAgo(30), name = 'ci') => ({ __typename: 'CheckRun', name, workflowName: 'CI', status, conclusion, startedAt });
 const openPr = (n, oid, branch) => ({ state: 'OPEN', headRefOid: oid, baseRefName: 'main', isCrossRepository: false, title: 'feat: add x', body: `Closes #${n}.`, headRefName: branch, headRepositoryOwner: { login: 'acme' }, commits: [{ messageHeadline: 'feat: add x', messageBody: 'Adds x.' }], statusCheckRollup: [ci('COMPLETED', 'SUCCESS')] });
+// A review of the pull request, by default the reviewer bot's approval: the login the test policy names as review.reviewer.
+const approved = (commit, login = 'cl-reviewer', state = 'APPROVED') => ({ login, state, commit });
 const run = (sha, status, conclusion, workflow, createdAt) => ({ databaseId: Date.parse(createdAt) / 1000 + workflow, headSha: sha, status, conclusion, workflowDatabaseId: workflow, createdAt });
 const GREEN = [run(TIP, 'completed', 'success', 10, '2026-11-20T11:49:00Z'), run(BEFORE, 'completed', 'success', 10, '2026-11-20T11:00:00Z')];
 
@@ -115,7 +122,7 @@ function bot({ n = 1, oid = HEAD, branch = 'feat/1-x', action = 'merge', world =
   writeFileSync(join(state, `pr-owner+project+${n}-subject.txt`), subject);
   if (body !== null) writeFileSync(join(state, `pr-owner+project+${n}-body.md`), body);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(home, name), text);
-  writeFileSync(join(gh, 'world.json'), JSON.stringify({ tip: TIP, runs: GREEN, otherRuns: [], compare: [], threads: [], merge: 'merged', ...world, clobber: world.clobber ? file : null, hold: world.hold ? file : null, prs: { [n]: openPr(n, oid, branch), ...world.prs } }));
+  writeFileSync(join(gh, 'world.json'), JSON.stringify({ tip: TIP, runs: GREEN, otherRuns: [], compare: [], threads: [], merge: 'merged', reviews: [approved(fields.reviewedHead ?? oid)], ...world, clobber: world.clobber ? file : null, hold: world.hold ? file : null, prs: { [n]: openPr(n, oid, branch), ...world.prs } }));
   let t = NOW.getTime();
   // run, when given, answers in place of the real commands.
   const call = (method = 'squash', run) => {
@@ -371,6 +378,27 @@ test('merge: a fork, another base, a subject of more than one line, a missing bo
     assert.deepEqual(b.call(), { outcome: 'stop', reason });
     assert.deepEqual(merges(b.calls()), []);
   }
+});
+
+test('merge: only a reviewed head that the reviewer bot approved on GitHub merges: a state with no such review, a review of an older head, by another login or no approval stops, and reviews GitHub does not give stop with an error', () => {
+  const unreviewed = `no review by cl-reviewer names the reviewed head ${HEAD}`;
+  for (const [reviews, reason] of [
+    [[], unreviewed], [[approved(OTHER)], unreviewed], [[approved(HEAD, 'cl-project')], unreviewed],
+    [[approved(HEAD, 'cl-reviewer', 'CHANGES_REQUESTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is CHANGES_REQUESTED, not an approval`],
+    // A part of a split review comments after a clean part approved the same head: its comment voids that approval.
+    [[approved(HEAD), approved(HEAD, 'cl-reviewer', 'COMMENTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is COMMENTED, not an approval`],
+  ]) {
+    const b = bot({ world: { reviews } });
+    assert.deepEqual(b.call(), { outcome: 'stop', reason });
+    assert.deepEqual(merges(b.calls()), []);
+  }
+  // A comment by another login after the approval leaves it standing.
+  assert.equal(bot({ world: { reviews: [approved(HEAD), approved(HEAD, 'cl-project', 'COMMENTED')] } }).call().outcome, 'merged');
+  // GitHub prints logins in their own case and compares them without it.
+  assert.equal(bot({ world: { reviews: [approved(OTHER), approved(HEAD, 'CL-Reviewer')] } }).call().outcome, 'merged');
+  const unreadable = bot({ world: { reviews: 'unreadable' } });
+  assert.deepEqual(unreadable.call(), { outcome: 'stop', reason: 'HTTP 502', error: true });
+  assert.deepEqual(merges(unreadable.calls()), []);
 });
 
 test('merge: an owner-only file, a ready verdict, a state file of another pull request or a held state stops for the owner', () => {

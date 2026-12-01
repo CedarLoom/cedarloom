@@ -23,20 +23,29 @@ test('bot settings: a role bot denies each other home and the lock folder, and -
 });
 
 test('bot settings: cl-workflow, cl-orchestration and each kept plugin are on, each other named plugin off, in any argument order', () => {
-  const dir = folder(), home = join(dir, 'p');
-  assert.equal(run(['project', home, '--off', 'zeta@market', '--keep', 'kept@market', '--off', 'cedarloom@cedarloom']).status, 0);
+  const dir = folder(), home = join(dir, 'p'), other = ['--other', join(dir, 'r')];
+  assert.equal(run(['project', home, ...other, '--off', 'zeta@market', '--keep', 'kept@market', '--off', 'cedarloom@cedarloom']).status, 0);
   const file = join(home, '.claude', 'settings.json'), settings = JSON.parse(readFileSync(file, 'utf8'));
   assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
-  assert.equal(run(['--check', 'project', home, '--off', 'cedarloom@cedarloom', '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
-  assert.equal(run(['--check', 'project', home, '--keep', 'kept@market', '--off', 'zeta@market']).status, 1);
+  assert.equal(run(['--check', 'project', home, ...other, '--off', 'cedarloom@cedarloom', '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
+  assert.equal(run(['--check', 'project', home, ...other, '--keep', 'kept@market', '--off', 'zeta@market']).status, 1);
 });
 
 test('bot settings: an --off for cl-workflow or a kept plugin, or a plugin without a marketplace, writes nothing', () => {
   const dir = folder(), home = join(dir, 'p');
   for (const args of [['--off', 'cl-workflow@cedarloom'], ['--keep', 'kept@market', '--off', 'kept@market'], ['--off', 'zeta']]) {
-    assert.equal(run(['project', home, ...args]).status, 1);
+    assert.equal(run(['project', home, '--other', join(dir, 'r'), ...args]).status, 1);
   }
   assert.equal(existsSync(home), false);
+});
+
+test('bot settings: the reviewer bot\'s gh reads its own config folder, and the project bot\'s file tools read no other home\'s settings or gh config', () => {
+  const dir = folder(), reviewer = join(dir, 'reviewer'), project = join(dir, 'p');
+  assert.equal(run(['reviewer', reviewer, '--other', project, '--lock', join(dir, 'lock')]).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(reviewer, '.claude', 'settings.json'), 'utf8')).env, { CEDARLOOM_ROLE: 'reviewer-bot', GH_CONFIG_DIR: `${reviewer}/gh` });
+  assert.equal(run(['project', project, '--other', reviewer, '--other', join(dir, 'm')]).status, 0);
+  const deny = JSON.parse(readFileSync(join(project, '.claude', 'settings.json'), 'utf8')).permissions.deny;
+  assert.deepEqual(deny.slice(-4), [`Read(/${reviewer}/.claude/**)`, `Read(/${dir}/m/.claude/**)`, `Read(/${reviewer}/gh/**)`, `Read(/${dir}/m/gh/**)`]);
 });
 
 test('bot settings: a dollar sequence in a path goes into its rules as it is', () => {
@@ -47,9 +56,9 @@ test('bot settings: a dollar sequence in a path goes into its rules as it is', (
   assert.ok(deny.includes(`Edit(/${dir}/$&r/state/**)`));
 });
 
-test('bot settings: a path with a pattern character, a role bot without other homes and a project bot with a lock write nothing', () => {
+test('bot settings: a path with a pattern character, a role bot without other homes and a project bot with a lock or without other homes write nothing', () => {
   const dir = folder();
-  for (const args of [['reviewer', join(dir, 'b*'), '--other', join(dir, 'p'), '--lock', join(dir, 'l')], ['reviewer', join(dir, 'b'), '--lock', join(dir, 'l')], ['project', join(dir, 'p'), '--lock', join(dir, 'l')]]) {
+  for (const args of [['reviewer', join(dir, 'b*'), '--other', join(dir, 'p'), '--lock', join(dir, 'l')], ['reviewer', join(dir, 'b'), '--lock', join(dir, 'l')], ['project', join(dir, 'p'), '--other', join(dir, 'r'), '--lock', join(dir, 'l')], ['project', join(dir, 'p')]]) {
     assert.equal(run(args).status, 1);
   }
   assert.equal(existsSync(join(dir, 'b')) || existsSync(join(dir, 'p')) || existsSync(join(dir, 'b*')), false);
@@ -58,7 +67,7 @@ test('bot settings: a path with a pattern character, a role bot without other ho
 test('bot settings: the planner bot takes its home alone with the model and effort its settings set, and its settings ask before approval.mjs apply and deny a start label edit', () => {
   const dir = folder(), home = join(dir, 'planner');
   for (const args of [['--other', join(dir, 'p'), '--lock', join(dir, 'l'), '--model', 'opus', '--effort', 'high'], [], ['--model', 'opus'], ['--model', 'opus', '--effort', '']]) assert.equal(run(['planner', home, ...args]).status, 1, args.join(' '));
-  assert.equal(run(['project', join(dir, 'p'), '--model', 'opus', '--effort', 'high']).status, 1);
+  assert.equal(run(['project', join(dir, 'p'), '--other', join(dir, 'r'), '--model', 'opus', '--effort', 'high']).status, 1);
   assert.equal(run(['planner', home, '--model', 'opus', '--effort', 'high']).status, 0);
   const { permissions, model, effortLevel } = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
   assert.deepEqual([model, effortLevel], ['opus', 'high']);
