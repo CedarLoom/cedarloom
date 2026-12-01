@@ -18,8 +18,9 @@ CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review
 ## Requirements
 
 - [Claude Code](https://code.claude.com/docs/en/setup) 2.1.330 or later, the minimum for every CedarLoom feature.
-- [Node.js](https://nodejs.org/) on the PATH, 22.18.0 or later in the 22 line, 23.6.0 or later in the 23 line, or 24.0.0 or later; an LTS release (22 or 24) is recommended. The plugin scripts written in TypeScript (`.mts`) run in `node` as they are, through its [type stripping](https://nodejs.org/api/typescript.html#type-stripping). CI runs the plugin tests on Node.js 22.18.0 and 22.23.4.
+- [Node.js](https://nodejs.org/) on the PATH, 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. The plugin scripts written in TypeScript (`.mts`) run in `node` as they are, through its [type stripping](https://nodejs.org/api/typescript.html#type-stripping). CI runs the plugin tests on Node.js 22.18.0 and 22.23.4.
   - On an older Node.js such a script, and every script that imports one, exits with `ERR_UNKNOWN_FILE_EXTENSION`. In Claude Code every tool call the guard hooks check is then blocked and the terminal-questions hook adds no session-start context; in Codex the skill steps that run such a script fail. Check with `node --version` in the environment Claude Code or Codex starts from.
+  - Node.js 23.6.0 to 24.2.x runs these scripts but first prints a two-line `ExperimentalWarning` on stderr, so a script that reports an error in one line prints three.
   - Node.js strips no types under a `node_modules` folder: a plugin cache or `--plugin-dir` path that contains `node_modules` makes those hooks and scripts fail.
 - Git and the [GitHub CLI](https://cli.github.com/) (`gh`), for setting up repositories and coordinating issue work.
 - For `cl-orchestration`: [Orca](https://github.com/stablyai/orca) 1.4.259 or later ([release](https://github.com/stablyai/orca/releases/tag/v1.4.259)), which runs the project bots and their workers. The project bot starts workers only through Orca and reads its `orchestration` guide with `orca skills get orchestration`.
