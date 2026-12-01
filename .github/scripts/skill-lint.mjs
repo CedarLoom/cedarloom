@@ -91,6 +91,12 @@ const TARGET = /(?:<([^<>\n]*)>|([^<)\s][^)\s]*))/.source;
 const TITLE = /(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))/.source;
 const LINK = new RegExp(String.raw`\]\(\s*${TARGET}(?:\s+${TITLE})?\s*\)|^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:\r?\n[ \t]*)?${TARGET}(?:[ \t]+${TITLE})?[ \t\r]*$`, 'gm');
 
+// The link targets of a Markdown file outside fenced blocks that name a file: no URL, no bare anchor.
+function fileLinks(file) {
+  const body = readFileSync(file, 'utf8').replace(FENCE, '');
+  return [...body.matchAll(LINK)].map(([, ...targets]) => targets.find((t) => t !== undefined)).filter((t) => !/^([a-z]+:|#)/.test(t));
+}
+
 export function lintSkill(dir) {
   const errors = [];
   const folder = dir.split('/').pop();
@@ -117,10 +123,7 @@ export function lintSkill(dir) {
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
   if (DEPTH_MINIMUM_FIRST.test(all)) errors.push(`${dir}: a Depth line names the Depth minimum line ahead of the workflow skill`);
   for (const file of files) {
-    const body = readFileSync(file, 'utf8').replace(FENCE, '');
-    for (const [, ...targets] of body.matchAll(LINK)) {
-      const target = targets.find((t) => t !== undefined);
-      if (/^([a-z]+:|#)/.test(target)) continue;
+    for (const target of fileLinks(file)) {
       if (!existsSync(join(dirname(file), target.split('#')[0]))) errors.push(`${file}: link target ${target} not found`);
     }
   }
@@ -168,7 +171,19 @@ export function lintAgent(file) {
   const missing = ['name', 'description'].filter((key) => !fm[key]).map((key) => `${file}: ${key} missing`);
   const long = fm.description?.length > 1024 ? [`${file}: description longer than 1024 characters`] : [];
   const model = fm.model === undefined || MODELS.includes(fm.model) ? [] : [`${file}: model "${fm.model}" is not one of ${MODELS.join(', ')}`];
-  return [...keyErrors, ...missing, ...long, ...model];
+  return [...keyErrors, ...missing, ...long, ...model, ...agentLinks(file)];
+}
+
+// An agent's text has no folder of its own, so it links a plugin file through ${CLAUDE_PLUGIN_ROOT}, which Claude Code
+// replaces with the plugin folder when it loads the agent (https://code.claude.com/docs/en/plugins-reference#environment-variables).
+const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+
+function agentLinks(file) {
+  const plugin = file.slice(0, file.lastIndexOf(`${sep}agents${sep}`));
+  return fileLinks(file).flatMap((target) => {
+    if (!target.startsWith(PLUGIN_ROOT)) return [`${file}: link target ${target} must start with ${PLUGIN_ROOT}`];
+    return existsSync(join(plugin, target.slice(PLUGIN_ROOT.length).split('#')[0])) ? [] : [`${file}: link target ${target} not found`];
+  });
 }
 
 // Word budgets for the body after front matter, soft (a warning) and hard (an error), in docs/authoring.md. The first class
