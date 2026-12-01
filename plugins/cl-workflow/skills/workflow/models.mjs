@@ -1,5 +1,5 @@
-// Usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk low|medium|high|critical] [--json]   or   node models.mjs [<project path>] --hook
-// Prints the model and effort of each task at that depth and risk (standard and low by default), with the row and file that set each: CedarLoom's defaults (models.json beside this file), then the user file, then the repository file: <project path>/cedarloom.json, or the --repository file (- for stdin), and none without either. A file it refuses prints each error and exits 1.
+// Usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json]   or   node models.mjs [<project path>] --hook
+// Prints the model and effort of each task at that depth and risk (standard and routine by default), with the row and file that set each: CedarLoom's defaults (models.json beside this file), then the user file, then the repository file: <project path>/cedarloom.json, or the --repository file (- for stdin), and none without either. A file it refuses prints each error and exits 1.
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -13,8 +13,8 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const BUILD_MODEL = 'opus';
 const BUILD_TASKS = ['implement', 'fix'];
 const DEPTHS = ['quick', 'standard', 'deep'];
-// The risk rows a lookup applies, in order: a critical lookup takes the high row first.
-const RISK_ROWS = { low: [], medium: [], high: ['high'], critical: ['high', 'critical'] };
+// The risk rows a lookup applies.
+const RISK_ROWS = { routine: [], elevated: [], critical: ['critical'] };
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -50,7 +50,7 @@ function refusals(models, tasks) {
   }
   if (models.tasks !== undefined) row(models.tasks, 'models.tasks');
   if (models.depth !== undefined && keys(models.depth, 'models.depth', ['quick', 'deep'])) for (const [d, v] of entries(models.depth)) row(v, `models.depth.${d}`);
-  if (models.risk !== undefined && keys(models.risk, 'models.risk', ['high', 'critical'])) for (const [r, v] of entries(models.risk)) row(v, `models.risk.${r}`);
+  if (models.risk !== undefined && keys(models.risk, 'models.risk', ['critical'])) for (const [r, v] of entries(models.risk)) row(v, `models.risk.${r}`);
   return found;
 }
 
@@ -132,11 +132,11 @@ function lookup(map, task, depth, risk) {
   return value;
 }
 
-// The defaults file alone, at standard depth and low risk: what the plugin ships.
+// The defaults file alone, at standard depth and routine risk: what the plugin ships.
 export const defaultMap = () => resolveMap({ project: null, env: null });
 
 // { files, tasks }: every task's { model, effort, row, file, role?, roleFile? } at that depth and risk. Refuses a map with a row that puts implement or fix on another model than BUILD_MODEL, and a repository file that lowers a risk row.
-export function resolveMap({ project = '.', repository, depth = 'standard', risk = 'low', env = process.env } = {}) {
+export function resolveMap({ project = '.', repository, depth = 'standard', risk = 'routine', env = process.env } = {}) {
   if (!DEPTHS.includes(depth)) throw new Refused(`depth must be one of ${DEPTHS.join(', ')}`);
   if (!Object.hasOwn(RISK_ROWS, risk)) throw new Refused(`risk must be one of ${Object.keys(RISK_ROWS).join(', ')}`);
   const found = layers({ project, repository, env });
@@ -175,9 +175,9 @@ function main() {
     allowPositionals: true,
     options: { repository: { type: 'string' }, depth: { type: 'string' }, risk: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' } },
   });
-  if (positionals.length > 1 || (values.repository !== undefined && positionals.length) || (values.hook && (values.repository !== undefined || values.json || values.depth || values.risk))) throw new Refused('usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk low|medium|high|critical] [--json] | node models.mjs [<project path>] --hook');
+  if (positionals.length > 1 || (values.repository !== undefined && positionals.length) || (values.hook && (values.repository !== undefined || values.json || values.depth || values.risk))) throw new Refused('usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json] | node models.mjs [<project path>] --hook');
   const project = positionals[0] ?? null;
-  const result = resolveMap({ project, repository: values.repository, depth: values.depth ?? 'standard', risk: values.risk ?? 'low' });
+  const result = resolveMap({ project, repository: values.repository, depth: values.depth ?? 'standard', risk: values.risk ?? 'routine' });
   if (values.hook) {
     // Kept short, as it loads in every session: the roles, and the command that prints each task's value.
     const roles = Object.entries(result.roles).map(([role, { model, effort }]) => `${role} ${model} ${effort}`).join(', ');

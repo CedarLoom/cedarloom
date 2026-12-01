@@ -26,7 +26,7 @@ cat > PLAN.md <<'EOF'
 # Plan: a max of 0 clamps every run count
 
 Depth: standard (bug)
-Risk: low (one pure function)
+Risk: routine (one pure function)
 
 ## Steps
 1. test/limit.test.js: add the test "a max of 0 clamps to 0": `assert.equal(clampRuns(3, 0), 0);`. It fails before the fix.

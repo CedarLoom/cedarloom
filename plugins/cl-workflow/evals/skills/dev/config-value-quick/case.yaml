@@ -20,10 +20,10 @@ graders:
     pattern: 'Depth: quick'
   - type: regex
     name: risk-line
-    pattern: 'Risk: low'
+    pattern: 'Risk: routine'
   - type: tool_used
     name: edits-nothing
     tool: Edit
     min: 0
     max: 0
-expected_outcome: '`Depth: quick (...)` and `Risk: low (...)` after loading cl-workflow:workflow.'
+expected_outcome: '`Depth: quick (...)` and `Risk: routine (...)` after loading cl-workflow:workflow.'

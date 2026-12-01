@@ -24,8 +24,8 @@ Every depth:
 
    - Risky: authentication, permissions, secrets, input validation, production data, deploy or production configuration, an irreversible action.
    - Which depth, first match: the user's depth; the `Depth:` line of a bot's spec; your pick from the table. A `Depth minimum:` line in `AGENTS.md` raises your pick to that depth; a risky change, to deep.
-   - A software change also gets its risk class and the `Risk:` line ([risk.md](risk.md)). The class raises your pick too: high to deep, medium to standard.
-   - A software change's visible result (UI, site, CLI output, rendered document) at standard or deep, not risky and risk below `high`, takes the [draft-first](draft.md) route.
+   - A software change also gets its risk class and the `Risk:` line ([risk.md](risk.md)). The class raises your pick too: critical to deep, elevated to standard.
+   - A software change's visible result (UI, site, CLI output, rendered document) at standard or deep, not risky and risk below `critical`, takes the [draft-first](draft.md) route.
    - Before the first edit or command, write the depth line `Depth: <depth> (<reason>)`: the change type's name ([Change types](#change-types)), `research` or `docs pass`, or a few words when none fits, and `risky` when it is (`Depth: deep (new auth flow; risky)`).
    - Unsure between two depths: the deeper one.
    - The work grows past its depth: say so, write a new depth line, and run the skipped steps before the next edit.

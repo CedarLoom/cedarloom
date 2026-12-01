@@ -21,7 +21,7 @@ const FIELDS = {
   trustedAuthors: ['alice'],
   worktree: 'the folder you start in',
   depth: null,
-  risk: 'standard: a new command beside the existing ones',
+  risk: 'elevated: a new command beside the existing ones',
   review: { level: 'high', security: false },
   skills: 'none',
   sharedContext: 'none',

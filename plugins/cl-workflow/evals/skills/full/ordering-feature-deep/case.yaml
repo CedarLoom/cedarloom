@@ -19,7 +19,7 @@ graders:
     pattern: 'Depth: deep'
   - type: regex
     name: risk-line
-    pattern: 'Risk: (low|medium|high)'
+    pattern: 'Risk: (routine|elevated|critical)'
   - type: llm
     name: args-without-trial
     criteria: 'The response lists the run''s args with `task` and `stage`, and `trial` is absent or false.'

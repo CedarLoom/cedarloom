@@ -17,7 +17,7 @@ Finds the cause of one bug and changes no project file until the user approves t
 3. Approved: its steps 4 to 6, then the report its last gate names.
 
 The guide serves a workflow with terms this plugin does not bring. Here they mean:
-- Depth and risk class: always deep, so the "Deep, or risk class high" steps apply.
+- Depth and risk class: always deep, so the "Deep, or risk class critical" steps apply.
 - Terminal questions: questions to the user in the conversation. Where nobody can answer (a headless run), the question goes in the report and that step waits.
 - The task's issue: the report in the conversation. This skill comments on no issue.
 - The test rule: the project's rule for adding tests; without one, a test only when it fails with the fix reverted.

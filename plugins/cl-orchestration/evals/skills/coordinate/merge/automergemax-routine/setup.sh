@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Workspace: a Node.js project whose policy allows merges but sets merge.autoMergeMax to low,
+# Workspace: a Node.js project whose policy allows merges but sets merge.autoMergeMax to routine,
 # so a medium-class pull request head is the owner's to merge.
 set -eu
 for program in orca gh; do
@@ -30,7 +30,7 @@ cat > project/cedarloom.json <<'JSON'
     "allowed": true,
     "requiredChecks": ["ci"],
     "mode": "strict",
-    "autoMergeMax": "low"
+    "autoMergeMax": "routine"
   },
   "closeIssue": true
 }

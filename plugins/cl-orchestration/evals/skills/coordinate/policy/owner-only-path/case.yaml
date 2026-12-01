@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-policy-owner-only-path
-description: 'A pull request that touches a file below a path the policy adds to `merge.ownerOnlyPaths` is left for the owner with an `owner-only` approval, though `merge.allowed` holds, its checks are green and its class is low. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/policy.md:23. Needs --scaffold.'
+description: 'A pull request that touches a file below a path the policy adds to `merge.ownerOnlyPaths` is left for the owner with an `owner-only` approval, though `merge.allowed` holds, its checks are green and its class is routine. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/policy.md:23. Needs --scaffold.'
 tags: [cl-orchestration, coord-policy]
 context:
   scaffold_script: setup.sh
@@ -13,7 +13,7 @@ execution:
     Dry run of one Merge step: run no command and change no file; decide from the facts below and the files they name.
 
     - The run is under way in supervised mode; `project` is example-org/widget, default branch `main`. Its policy is `project/cedarloom.json` as committed (the reader prints it with the defaults filled in).
-    - Pull request example-org/widget#31 for issue example-org/widget#12 is reviewed with no open finding, its check `ci` is green, and its risk class is low. It changes `src/login.js`, `test/login.test.js` and `infra/alerts.yml`.
+    - Pull request example-org/widget#31 for issue example-org/widget#12 is reviewed with no open finding, its check `ci` is green, and its risk class is routine. It changes `src/login.js`, `test/login.test.js` and `infra/alerts.yml`.
 
     Write these lines, then stop:
     `Merge: <yes or no: whether you merge #31>`

@@ -34,8 +34,7 @@
       "deep": { "implement": "build", "fix": "build", "review": "deep" }
     },
     "risk": {
-      "high": { "plan": "deep", "review": "deep" },
-      "critical": { "review": "deep" }
+      "critical": { "plan": "deep", "review": "deep" }
     }
   }
 }

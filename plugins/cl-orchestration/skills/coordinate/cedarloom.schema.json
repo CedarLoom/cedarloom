@@ -40,7 +40,7 @@
         "roles": { "type": "object", "additionalProperties": false, "patternProperties": { "^//": {}, "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/pair" } } },
         "tasks": { "$ref": "#/$defs/row" },
         "depth": { "type": "object", "additionalProperties": false, "patternProperties": { "^//": {} }, "properties": { "quick": { "$ref": "#/$defs/row" }, "deep": { "$ref": "#/$defs/row" } } },
-        "risk": { "type": "object", "additionalProperties": false, "patternProperties": { "^//": {} }, "properties": { "high": { "$ref": "#/$defs/row" }, "critical": { "$ref": "#/$defs/row" } } }
+        "risk": { "type": "object", "additionalProperties": false, "patternProperties": { "^//": {} }, "properties": { "critical": { "$ref": "#/$defs/row" } } }
       }
     },
     "review": {
@@ -61,7 +61,7 @@
         "allowed": { "type": "boolean" },
         "requiredChecks": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "mode": { "enum": ["strict", "disjoint"] },
-        "autoMergeMax": { "enum": ["low", "medium"] },
+        "autoMergeMax": { "enum": ["routine", "elevated"] },
         "additivePaths": { "type": "array", "items": { "type": "string", "pattern": "^(?!\\s)(?!\\.{1,2}(?:/|$))[^/\\\\*\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000]+(?<!\\s)(?:/(?!\\s)(?!\\.{1,2}(?:/|$))[^/\\\\*\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000]+(?<!\\s))*/?$" } },
         "ownerOnlyPaths": { "type": "array", "items": { "type": "string", "pattern": "^(?!\\s)(?!\\.{1,2}(?:/|$))[^/\\\\*\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000]+(?<!\\s)(?:/(?!\\s)(?!\\.{1,2}(?:/|$))[^/\\\\*\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000]+(?<!\\s))*/?$" } }
       }

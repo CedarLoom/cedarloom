@@ -12,7 +12,7 @@ Trusted authors: the spec's line of that name lists the `trustedAuthors` field, 
 - `chatName`: `<role> #<number> <short title>`. The role is `worker`, `research` for a research issue, or `fixer` in a follow-up; the number is the issue's, in a batch its first issue's; write the short title yourself from that issue's title, at most five words of letters, digits and hyphens, since it goes onto command lines in single quotes. The `--task-title` of the worker's `worker-start` takes the same text ([orca.md](orca.md#start-the-run)).
 - `trustedAuthors`: the policy's `trustedAuthors` logins.
 - `worktree`: the path of the worker's worktree, or "the folder you start in" where Orca creates the worktree as the worker starts.
-- `depth`: the depth named in the issue, `deep` for a high risk class, else null: the workflow skill decides.
+- `depth`: the depth named in the issue, `deep` for a critical risk class, else null: the workflow skill decides.
 - `risk`: the class of [decisions.md](decisions.md#risk-class) and its reason, in a batch the highest.
 - `review`: `{ "level", "security" }`, the policy's `review.depth` and false, or `review.sensitiveDepth` and true for an issue that reads as sensitive ([review.md](review.md#sensitive-or-routine)), in a batch when one of its issues does.
 - `skills`: the skills to use for this task, by name, or "none".

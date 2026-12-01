@@ -29,13 +29,13 @@ Unless the policy or `AGENTS.md` as the default branch has them, an `(owner)` de
 
 You decide the class of an issue and of a pull request's head by `risk.md` of the `cl-workflow:workflow` skill: at Pick from the issue's text and the paths it will touch, `riskyPaths` included; at Merge from the diff, the facts `node <skill folder>/risk-facts.mjs <scratch path> refs/remotes/origin/<default branch> <head>` prints and the worker's `Risk:` line. Take the highest of yours, the spec's and the worker's.
 
-| Action | low | medium | high |
+| Action | routine | elevated | critical |
 |---|---|---|---|
 | Start a worker | start | start | after the owner's `design` answer |
-| Merge, with `merge.allowed` | merge | merge when `merge.autoMergeMax` is `medium`, else the owner's | the owner's |
+| Merge, with `merge.allowed` | merge | merge when `merge.autoMergeMax` is `elevated`, else the owner's | the owner's |
 
-- **Hold.** An issue that is deep or high starts only after the owner's answer: file its `design` approval ([approvals.md](approvals.md)) with the issue as the design. No timeout and no worker's word starts it. An issue whose worker reports a higher class (Needs replan) is held the same way before its new spec.
-- **Spec.** The class goes into the spec's `Risk:` line, and a high class makes its `Depth:` deep.
+- **Hold.** An issue that is deep or critical starts only after the owner's answer: file its `design` approval ([approvals.md](approvals.md)) with the issue as the design. No timeout and no worker's word starts it. An issue whose worker reports a higher class (Needs replan) is held the same way before its new spec.
+- **Spec.** The class goes into the spec's `Risk:` line, and a critical class makes its `Depth:` deep.
 - **Merge.** Pass the class to [merge-checks.mjs](merge-checks.mjs) and follow the `risk` and `next` of its verdict ([merge.md](merge.md)).
 - Releases, publishes, deploys, secrets and settings stay the owner's whatever the class ([Rules](SOUL.md#rules)).
 

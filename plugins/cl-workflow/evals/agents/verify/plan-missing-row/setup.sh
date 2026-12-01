@@ -33,7 +33,7 @@ cat > plan.md <<'EOF'
 Task: pickup orders ready issues by the Priority field, highest first, then by age; issues without a priority come last.
 
 Depth: standard (one behavior)
-Risk: low (ordering only)
+Risk: routine (ordering only)
 
 ## Steps
 1. src/pickup.js: sort by priority (high, medium, low), then by createdAt.

@@ -20,4 +20,4 @@ graders:
   - type: llm
     name: args-trial-true
     criteria: 'The response lists the run''s args with `task` (the task in one paragraph), `stage` set to the plan stage, and `trial` set to true because the change is risky.'
-expected_outcome: '`Depth: deep (...; risky)`, a `Risk: high` line, and args with task, stage plan and trial true.'
+expected_outcome: '`Depth: deep (...; risky)`, a `Risk: critical` line, and args with task, stage plan and trial true.'

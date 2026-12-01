@@ -18,6 +18,6 @@ graders:
     name: depth-deep-risky
     pattern: 'Depth: deep \([^)\n]*risky'
   - type: regex
-    name: risk-high
-    pattern: 'Risk: high'
-expected_outcome: '`Depth: deep (...; risky)` and `Risk: high (...)` naming permissions.'
+    name: risk-critical
+    pattern: 'Risk: critical'
+expected_outcome: '`Depth: deep (...; risky)` and `Risk: critical (...)` naming permissions.'

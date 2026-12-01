@@ -140,7 +140,7 @@ export function effective(file, version = pluginVersion()) {
         allowed: merge.allowed ?? false,
         requiredChecks: merge.requiredChecks ?? [],
         mode: merge.mode ?? 'strict',
-        autoMergeMax: merge.autoMergeMax ?? 'medium',
+        autoMergeMax: merge.autoMergeMax ?? 'elevated',
         additivePaths: merge.additivePaths ?? [],
         ownerOnlyPaths: [...new Set([...OWNER_ONLY, ...(merge.ownerOnlyPaths ?? [])])],
         ownerOnlyNames: OWNER_ONLY_NAMES,

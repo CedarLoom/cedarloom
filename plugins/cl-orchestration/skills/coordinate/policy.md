@@ -7,7 +7,7 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 - A project bot reads the policy the same way and acts on the same fields, with the coordinator's steps of its procedures ([SOUL.md](SOUL.md)). It never opens the `chore/agent-policy` pull request: a project without a policy file starts nothing there, and the report names it. Its merges go only through `merge.mjs`, which takes the verdict the bot recorded.
 - Format: [cedarloom.schema.json](cedarloom.schema.json), which the `$schema` URL serves to editors; example: [policy.example.json](policy.example.json).
 - A path entry names a file or folder from the repository root and covers it and everything below it; there are no globs.
-- `xhigh` runs only for the first review of a security or firmware-safety change (the model map's `review` task at risk `critical`) and on the owner's request (policy or session).
+- `xhigh` runs only for the first review of a change of risk class critical (the model map's `review` task at risk `critical`) and on the owner's request (policy or session).
 
 | Field | Meaning | Without the field |
 |---|---|---|
@@ -17,7 +17,7 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `hostWorkerLimit` | workers at once on this machine, all projects | 2 |
 | `stallMinutes` | time with no commit, PR or message before a worker counts as stalled | 20 |
 | `merge.allowed`, `merge.requiredChecks` | the project bot may merge a reviewed PR when every listed check is green | no merge: leave the PR for the owner |
-| `merge.autoMergeMax` | the highest risk class the project bot merges ([Risk class](decisions.md#risk-class)), `low` or `medium`; high is always the owner's | `medium` |
+| `merge.autoMergeMax` | the highest risk class the project bot merges ([Risk class](decisions.md#risk-class)), `routine` or `elevated`; critical is always the owner's | `elevated` |
 | `merge.mode` | `strict` or `disjoint`: whether the head that merges must contain the default branch's tip ([merge.md](merge.md#merge)); in `disjoint`, a `trial` verdict at Merge step 3 reads [trial-merge.md](trial-merge.md) | `strict` |
 | `merge.additivePaths` | paths the PR and the default branch may both have changed in `disjoint` mode | none |
 | `merge.ownerOnlyPaths`, `merge.ownerOnlyNames` | the paths and names the reader prints: a PR that touches one is left for the owner, and so does a file named like a container file or a lefthook config ([Owner-only](merge.md#owner-only)). A policy adds paths only: names are built-in | the built-in ones |
@@ -27,7 +27,7 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `issuesPerWorker` | pickable issues of the project that one worker takes as its batch | 1 |
 | `mode` | `supervised` or `automatic` ([modes](modes.md#modes)). Nothing raises it. | `supervised` |
 | `review.depth`, `review.sensitiveDepth` | the review level of a routine and of a sensitive change (`low`, `medium`, `high`, `xhigh`) | both `high` |
-| `riskyPaths` | paths whose change has high impact: the risk class is at least medium and the change sensitive ([Risk class](decisions.md#risk-class)). | none |
+| `riskyPaths` | paths whose change has high impact: the risk class is at least elevated and the change sensitive ([Risk class](decisions.md#risk-class)). | none |
 | `review.sensitivePaths` | paths that make a change sensitive, besides the built-in classes ([review.md](review.md#sensitive-or-routine)) | none |
 | `models` | the model map's `roles`, `tasks`, `depth` and `risk` rows for this project, read by the model map's resolver after CedarLoom's defaults and the user file, not by this reader ([Policy and model map](brief-reference.md#policy-and-model-map)); implement and fix run only on `opus` | CedarLoom's defaults and the user file |
 | `issues.labels` | labels an issue must carry besides `startLabel`; the issues live in the project's repository ([Names](brief-reference.md#names)), so the reader drops an `issues.repository` with a warning | no further label |

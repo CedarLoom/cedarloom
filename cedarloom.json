@@ -6,6 +6,6 @@
   "merge": {
     "allowed": true,
     "requiredChecks": ["checks", "conventional", "dependency-review"],
-    "autoMergeMax": "low"
+    "autoMergeMax": "routine"
   }
 }

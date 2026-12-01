@@ -18,8 +18,8 @@ Typed as `/cl-workflow:lite <task>`. No task: ask for it, or without terminal qu
    - any migration (a schema migration too), infrastructure as code, CI, a performance change, a refactor across modules or with a changed interface, any changed interface;
    - authentication, permissions, secrets, input validation, production data, deploy or production configuration, an irreversible action;
    - a file under `riskyPaths` in `cedarloom.json` as the default branch has it;
-   - a depth or `Depth minimum:` line above quick, or a risk above low.
-2. **Lines.** Before the first edit: `Depth: quick (lite: <change type>)`, `Risk: low (<reason>)` and the done check (typo: docs build; config value: tests, schema or lint; UI tweak: browser check, screenshot baselines updated only for intended changes).
+   - a depth or `Depth minimum:` line above quick, or a risk above routine.
+2. **Lines.** Before the first edit: `Depth: quick (lite: <change type>)`, `Risk: routine (<reason>)` and the done check (typo: docs build; config value: tests, schema or lint; UI tweak: browser check, screenshot baselines updated only for intended changes).
 3. **Edit**, with fast checks (types, lint, the touched code's tests) after each edit.
 4. **Verify**: build, types, lint and tests as `AGENTS.md` says, and the done check.
 5. **Commit** in the project's convention, else Conventional Commits; a pull request only where required.
