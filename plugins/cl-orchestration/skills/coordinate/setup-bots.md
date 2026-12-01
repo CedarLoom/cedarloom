@@ -5,6 +5,7 @@ The Orca bots that work a project's labeled issues, and the steps the setup skil
 - `<project>`: the project's name, its repository's name for a project of one repository; `<repo>`: a repository's name; `<owner/repo>`: what `git remote get-url origin` names.
 - `<home>`: a bot's home, the folder Orca made for it; `<project home>`: the project bot's; `<maintain home>`: the maintainer bot's; `<clone>`: `<project home>/<repo>`, the project bot's checkout of a repository; `<clones>`: every `<clone>` of the project, in the order of the list.
 - The list: `<project home>/repositories.json`, the project's repositories as a JSON array of `<owner/repo>`, which setup writes and the project bot's file tools do not; `merge.mjs` merges in no repository it leaves out. A shell command can still rewrite it, so the project bot's gh login reaches only the listed repositories.
+- The reviewer login: the reviewer bot's gh login is an account of its own, never the project bot's, with read access to the project's repositories and a token that may create pull request reviews (fine-grained: Pull requests read and write, only those repositories selected); the policy's `review.reviewer` names it, as `merge.mjs` merges only a head that this login approved ([bot-reviewer.md](bot-reviewer.md), step 6).
 - `<host lock folder>`: `$HOME/.cedarloom-host-limit`, outside every bot home; role bots' settings deny it.
 
 ## The bots

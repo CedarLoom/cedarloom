@@ -38,7 +38,8 @@ const ROLE = 'CEDARLOOM_ROLE';
 const BOTS = new Set(['project-bot', 'planner-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const ROLE_BOTS = new Set(['reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const OWN_BRANCH = new Set(['project-bot']);
-// Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET.
+// Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
+// approval goes only through approve.mjs, which pins it to the reviewed head and runs gh as a child process no hook reads.
 // They read no comment text either (commentRead).
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
 // The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues with only the flags

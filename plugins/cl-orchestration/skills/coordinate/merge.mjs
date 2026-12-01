@@ -1,5 +1,5 @@
 // Usage: node merge.mjs <state file> --run <run id> [--method squash|merge|rebase]. The only place a project bot runs gh pr merge. The bot first takes the judgment steps of Merge (merge.md, steps 1 to 5.2) and records the head and verdict it accepted in the state file's handled; this script then merges that pull request or says why not, in one JSON line { outcome, reason }:
-// merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, or a check of merge.requiredChecks still runs on the head: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed: the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head; exit 1 when an error stopped it, exit 2 for a bad argument).
+// merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, or a check of merge.requiredChecks still runs on the head: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed: the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, or for a reviewed head that the policy's review.reviewer login has not approved on GitHub; exit 1 when an error stopped it, exit 2 for a bad argument).
 // <state file> is <bot home>/state/pr-<key>.json (state.mjs), and its repository one that <bot home>/repositories.json lists. The squash or merge commit's subject and body come from pr-<key>-subject.txt and pr-<key>-body.md beside it (step 5.1). <bot home>/pre-merge.json, if present, names a command that gets the pull request's text on stdin and must exit 0: { "command": [<program>, <args>...] }.
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -163,6 +163,15 @@ function premerge(home, pr, subject, body) {
   return r.status === 0 ? null : `the pre-merge command refused the merge (exit ${r.status ?? r.signal})`;
 }
 
+// null when the reviewer bot's own login approved the reviewed head on GitHub, else the reason. The project bot and its build chats write the state, so its reviewed head is a claim until a review GitHub pins to that commit names it; the login comes from the default branch's policy, which they cannot push. A read that fails throws, and nothing merges.
+function approval(gh, repo, n, reviewer, reviewed) {
+  if (typeof reviewer !== 'string' || !reviewer) return 'the policy names no reviewer bot login (review.reviewer)';
+  const reviews = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', '.[] | {login: .user.login, state, commit: .commit_id}')
+    .split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const approved = reviews.some((r) => typeof r.login === 'string' && r.login.toLowerCase() === reviewer.toLowerCase() && r.state === 'APPROVED' && r.commit === reviewed);
+  return approved ? null : `no approving review by ${reviewer} names the reviewed head ${reviewed}`;
+}
+
 // The file's name carries the repository and number its state names, so a state copied or rewritten under another name merges nothing.
 const named = (file, s) => Number.isInteger(s?.pr) && typeof s.repo === 'string' && REPO.test(s.repo) && basename(file) === prFile(s.repo, s.pr);
 
@@ -215,6 +224,8 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   if (verdict.next === 'owner' || verdict.next === 'ready') return stop(`the verdict is ${verdict.next}`);
   if (verdict.next !== s.handled.action) return restart(`the verdict is ${verdict.next}, not ${s.handled.action}`);
   if (verdict.next === 'trial' && base !== s.trialBase) return restart('the default branch moved since the trial merge');
+  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead);
+  if (unapproved) return stop(unapproved);
   const threads = unresolvedThreads(home, repo, n, run).length;
   if (threads) return restart(`${threads} review thread(s) are unresolved`);
 
