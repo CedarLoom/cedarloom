@@ -27,8 +27,6 @@ Before you start, place the change in one class:
 
 ## 3. Decide or ask
 
-**Settle what you can. Ask only what is the user's to decide.**
-
 - Decide yourself when research, the code, the docs or a safe default settles it. Say in one line what you chose and why, and prefer the choice that is easy to undo.
 - Ask when the choice is the user's (taste, priorities, scope, money, risk), when the options lead to results the user would notice, or when an ambiguity changes the outcome. Unsure whether to ask: ask once.
 - Research the recommended option before asking (code, docs, an official source, a cheap trial).
@@ -51,10 +49,8 @@ The check: if a reviewer can delete a line of the diff and the task is still don
 
 **The diff holds the task and nothing else.**
 
-- Leave adjacent code, comments and hand formatting as they are; match the existing style and run the repository's formatter.
+- Leave adjacent code, comments and hand formatting as they are; run the repository's formatter.
 - Remove what your own change left unused. Mention unrelated dead code or structural problems in the report and leave them in place.
-
-The check: for each hunk of the diff you can name the part of the request it serves.
 
 ## 6. Verify in proportion
 

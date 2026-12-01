@@ -8,7 +8,7 @@ How to write a test the [test rule](SKILL.md#verify) calls for. Whether one is a
 2. Run it alone and read the failure. It counts when the assertion fails; a name that does not exist yet gets a stub with a wrong result first. A failure from a typo, a wrong import path or the setup is not that failure: fix the test until it is.
 3. Write the code, rerun the test, then the other tests of the touched code.
 4. A test for behavior that already exists: break the behavior for a moment (flip the condition, return early), see the test fail, and restore the code.
-5. A rewrite's differential test is the exception the test rule names: it passes against the old code first, then against the rewrite.
+5. A rewrite's differential test, where the project's test rules allow one, passes against the old code first, then against the rewrite.
 
 ## Structure
 
