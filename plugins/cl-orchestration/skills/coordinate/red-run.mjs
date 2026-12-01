@@ -1,0 +1,58 @@
+// Usage: USAGE below. Sorts one red job of a run as red-runs.md says, from its log (gh run view --log-failed) and the evidence the run gathered, and prints one JSON line { kind, firstError, test, reason }: kind real, flaky or infrastructure.
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { escaped, isMain, json } from './policy.mjs';
+import { readState } from './state.mjs';
+
+// shortcut: the markers of the common test runners (node:test, TAP, Go, cargo, Jest and Vitest, pytest); a project whose runner prints none of them reads as one whose tests never started, so add its marker here.
+const TESTS_STARTED = /^(?:TAP version \d+|(?:not )?ok \d+\b|[\u25B6\u2714] |\u2139 tests \d+|=== RUN\b|--- (?:PASS|FAIL):|running \d+ tests?\b|(?:PASS|FAIL) \S|Test Suites:|=+ test session starts =+)/;
+// A line that names a test without failing it.
+const PASSED = /^(?:ok \d+\b|# Subtest: |\u2714 |--- PASS:|PASS \S)/;
+const ERROR = /^##\[error\]|^not ok \d+\b|^\u2716 |^--- FAIL:|^FAILED\b|^● |\berror\b|\bERR!|\w*Error\b/i;
+// The runner, the network or the hosting service failed, not the project.
+const INFRASTRUCTURE = /runner has received a shutdown signal|lost communication with the server|exceeded the maximum execution time|No space left on device|\b(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\b|Could not resolve host|\b50[234] (?:Bad Gateway|Service Unavailable|Gateway Time-?out)\b|rate limit exceeded/i;
+// The failing test's name in the first error, by runner: TAP, node:test, Go, pytest, Jest.
+const TEST_NAME = [/^not ok \d+ - (.+)$/, /^\u2716 (.+?)(?: \([\d.]+m?s\))?$/, /^--- FAIL: (\S+)/, /^FAILED (\S+)/, /^● (.+)$/];
+
+// A log line without the job and step columns of --log-failed, its timestamp and color codes.
+const textOf = (line) => line.split('\t').at(-1).replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').replace(/\x1b\[[\d;]*m/g, '').trim();
+
+// attempt: the job's attempt on its head; retryPassed: an attempt of the job on the same head passed; failedElsewhere: the job failed with the same first error on a branch whose head does not hold the first failing commit; flaky: the repository's flaky list (state.mjs noteFlaky).
+export function sortRun(log, { attempt = 1, retryPassed = false, failedElsewhere = false, flaky = [] } = {}) {
+  const lines = log.split('\n').map(textOf).filter(Boolean);
+  const started = lines.some((line) => TESTS_STARTED.test(line));
+  const firstError = lines.find((line) => !PASSED.test(line) && ERROR.test(line)) ?? null;
+  const named = firstError && TEST_NAME.map((pattern) => pattern.exec(firstError)?.[1]).find(Boolean);
+  const test = named ?? firstError;
+  const sorted = (kind, reason) => ({ kind, firstError, test, reason });
+  if (!started) {
+    if (!firstError) return sorted('infrastructure', 'the log ends before the tests start, without an error');
+    if (INFRASTRUCTURE.test(firstError)) return sorted('infrastructure', 'the log ends before the tests start, on a runner or network error');
+    if (failedElsewhere) return sorted('infrastructure', 'the log ends before the tests start, and a branch without the change failed the same way');
+  }
+  if (retryPassed) return sorted('flaky', 'an attempt on the same head passed');
+  // One rerun per head: a later attempt that failed again is retry evidence of a real failure.
+  if (attempt === 1 && flaky.some((entry) => entry?.test === test)) return sorted('flaky', 'the flaky list names the test');
+  if (attempt === 1 && started && failedElsewhere) return sorted('flaky', 'a branch without the change failed the same way');
+  return sorted('real', started ? 'the tests ran and no evidence shows a flaky test' : 'the log ends before the tests start, on an error of the project');
+}
+
+const USAGE = 'usage: node red-run.mjs <log file> [--attempt <n>] [--retry-passed] [--failed-elsewhere] [--flaky <state>/flaky-<key>.json]';
+
+export function main(argv) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { attempt: { type: 'string' }, 'retry-passed': { type: 'boolean' }, 'failed-elsewhere': { type: 'boolean' }, flaky: { type: 'string' } } });
+  const attempt = Number(values.attempt ?? 1);
+  if (positionals.length !== 1 || !Number.isInteger(attempt) || attempt < 1) throw new Error(USAGE);
+  // A missing or unreadable list names no test: the failure then sorts as real, never skipped.
+  const flaky = values.flaky === undefined ? [] : readState(values.flaky)?.tests ?? [];
+  return sortRun(readFileSync(positionals[0], 'utf8'), { attempt, retryPassed: values['retry-passed'], failedElsewhere: values['failed-elsewhere'], flaky: Array.isArray(flaky) ? flaky : [] });
+}
+
+if (isMain(import.meta.url)) {
+  try {
+    console.log(json(main(process.argv.slice(2))));
+  } catch (e) {
+    console.error(escaped(e.message));
+    process.exitCode = 2;
+  }
+}

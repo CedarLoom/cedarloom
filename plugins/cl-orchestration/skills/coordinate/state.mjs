@@ -1,10 +1,10 @@
-// Usage: USAGE below. The command line the bot procedures run, so a run types no code: count (startRun, startWorker), read, write (update, append), decide, rebuild and unlock; each prints one JSON line.
+// Usage: USAGE below. The command line the bot procedures run, so a run types no code: count (startRun, startWorker), read, write (update, append), decide, rebuild, flaky (noteFlaky) and unlock; each prints one JSON line.
 // A project bot's state folder, <bot home>/state/, one for all the project's repositories: per pull request pr-<key>.json, per repository tip-<key>.json and red-main-<key>.json, then merge-log.md and the merge lock, which only merge.mjs takes; <file>.lock is a state file's write lock and <file>.lock-new-<token> a writer's folder before it takes it (change).
 // <ref> is <owner>/<repo>#<n>, so equal numbers in two repositories never meet; <key> is its file name form, <owner>+<repo>+<n> in lower case, without +<n> for a repository's own files (+ is in no owner or repository name, and GitHub matches names without case).
 // pr-<key>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next).
 // Each entry of dispatches and runs: { startedAt, head, role, resultFile, result }, head the head it started for, role builder for a build chat of the project bot or reviewer for a reviewer bot run in runs, worker, reviewer or fixer for an Orca worker in dispatches, resultFile naming its result file (a fresh worker's in its worktree), result set once the bot read the result.
 // tip-<key>.json: { sha, firstSeen, passed }, the repository's default branch's tip, when the bot first saw it, and the last tip whose watch passed. red-main-<key>.json: { sha, report, pr }, the red tip, its report and the pull request the answered report named.
-// answered.json: ["<file> <at>" or "<ref> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of the issue <ref> (approval.mjs answer). pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. security.json: ["<owner/repo> <kind>-<number>-<action>"...], each security alert key (security.mjs) the bot acted on. red-main-claims.json: ["<owner/repo> <sha>"...], each red default branch tip a catch-up run claimed before it reports that tip. claim-<key>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain-<key>.json: a repository's maintain decisions, decide() below.
+// answered.json: ["<file> <at>" or "<ref> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of the issue <ref> (approval.mjs answer). pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. security.json: ["<owner/repo> <kind>-<number>-<action>"...], each security alert key (security.mjs) the bot acted on. red-main-claims.json: ["<owner/repo> <sha>"...], each red default branch tip a catch-up run claimed before it reports that tip. flaky-<key>.json: { tests: [{ test, firstSeen, count }] }, a repository's flaky list (red-runs.md), noteFlaky() below. claim-<key>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain-<key>.json: a repository's maintain decisions, decide() below.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,6 +33,7 @@ export const tipFile = (repo) => `tip-${keyOf(repo)}.json`;
 export const redMainFile = (repo) => `red-main-${keyOf(repo)}.json`;
 export const claimFolder = (repo, n, head) => `claim-${keyOf(repo, n)}-${head}`;
 export const maintainFile = (repo) => `maintain-${keyOf(repo)}.json`;
+export const flakyFile = (repo) => `flaky-${keyOf(repo)}.json`;
 export const isPrFile = (name) => /^pr-[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+[1-9]\d*\.json$/.test(name);
 // Every pull request state file, pr-*.json: a reader takes one that isPrFile rejects as unreadable, so a state it cannot place never lets a merge through.
 export const prFiles = (state) => readdirSync(state).filter((name) => name.startsWith('pr-') && name.endsWith('.json'));
@@ -216,6 +217,22 @@ export function decide(state, repo, ids, approved, options) {
   return ids;
 }
 
+// One sighting of the flaky test in repo's flaky-<key>.json, through change: a new test gets firstSeen now and count 1, a listed one count one up. An unreadable list throws and stays, so no count is lost. Gives the test's entry.
+export function noteFlaky(state, repo, test, now, options) {
+  if (typeof repo !== 'string' || !REF.test(`${repo}#1`)) throw new Error('flaky: no owner/repo');
+  if (typeof test !== 'string' || !test.trim() || /\p{Cc}/u.test(test)) throw new Error('flaky: the test is no single line');
+  const path = join(state, flakyFile(repo));
+  let entry;
+  change(path, (current, unreadable) => {
+    const tests = current?.tests ?? [];
+    if (unreadable || !Array.isArray(tests) || !tests.every((t) => isRecord(t) && countable(t.count))) throw new Error(`${basename(path)} is unreadable: nothing counted`);
+    const listed = tests.find((t) => t.test === test);
+    entry = listed ? { ...listed, count: listed.count + 1 } : { test, firstSeen: now.toISOString(), count: 1 };
+    return { ...current, tests: [...tests.filter((t) => t !== listed), entry] };
+  }, options);
+  return entry;
+}
+
 export const appendLog = (state, line) => appendFileSync(join(state, LOG), `${line}\n`);
 // An unreadable log counts as one without the line, so a merge command time without it keeps pausing merges.
 export const logged = (state, repo, pr) => (text(join(state, LOG)) ?? '').split('\n').some((line) => line.includes(` ${repo} #${pr} `));
@@ -289,7 +306,7 @@ export function unlock(state, now = new Date()) {
   return { removed: removeLock(state, lock.raw), holder: lock.holder };
 }
 
-const USAGE = 'usage: node state.mjs count <state> [--pr <owner/repo#n>] [--catch-up] | count <state> --worker | read <file> | write <file> <fields file> | write <file> --add <entry> | decide <state> <owner/repo> --ids <id,...> (--approved <id,...> | --hold) | rebuild <state> <owner/repo#n> <fields file> | unlock <state>';
+const USAGE = 'usage: node state.mjs count <state> [--pr <owner/repo#n>] [--catch-up] | count <state> --worker | read <file> | write <file> <fields file> | write <file> --add <entry> | decide <state> <owner/repo> --ids <id,...> (--approved <id,...> | --hold) | rebuild <state> <owner/repo#n> <fields file> | flaky <state> <owner/repo> --test <name> | unlock <state>';
 const list = (value) => (value ? value.split(',') : []);
 // __proto__ would set no key of a maintain file, and version is its write count.
 const ID = /^(?!(?:__proto__|version)$)[\w.-]+$/;
@@ -302,7 +319,7 @@ const fieldsOf = (file) => {
 // Prints a JSON line; exit 1 for a start the limits refuse, a state file to rebuild or a write whose version another write passed, 2 for an error, which changes nothing.
 export function main(argv, now = new Date()) {
   const [command, ...args] = argv;
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { pr: { type: 'string' }, 'catch-up': { type: 'boolean' }, worker: { type: 'boolean' }, add: { type: 'string' }, ids: { type: 'string' }, approved: { type: 'string' }, hold: { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { pr: { type: 'string' }, 'catch-up': { type: 'boolean' }, worker: { type: 'boolean' }, add: { type: 'string' }, ids: { type: 'string' }, approved: { type: 'string' }, hold: { type: 'boolean' }, test: { type: 'string' } } });
   const [target, second, third] = positionals, given = Object.keys(values);
   const shape = (count, ...flags) => { if (positionals.length !== count || given.some((k) => !flags.includes(k))) throw new Error(USAGE); };
   if (command === 'count') {
@@ -340,6 +357,11 @@ export function main(argv, now = new Date()) {
   if (command === 'rebuild') {
     shape(3);
     return { out: rebuild(target, second, fieldsOf(third), now), code: 0 };
+  }
+  if (command === 'flaky') {
+    shape(2, 'test');
+    if (values.test === undefined) throw new Error(USAGE);
+    return { out: noteFlaky(target, second, values.test, now), code: 0 };
   }
   if (command === 'unlock') {
     shape(1);
