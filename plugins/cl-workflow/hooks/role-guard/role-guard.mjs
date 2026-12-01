@@ -38,9 +38,11 @@ const ROLE = 'CEDARLOOM_ROLE';
 const BOTS = new Set(['project-bot', 'planner-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const ROLE_BOTS = new Set(['reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const OWN_BRANCH = new Set(['project-bot']);
+// The variables that give gh its token or config folder (https://cli.github.com/manual/gh_help_environment).
+const GH_LOGIN = /\b(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR)\b/i;
 // Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
-// approval goes only through approve.mjs, which pins it to the reviewed head and runs gh as a child process no hook reads.
-// They read no comment text either (commentRead).
+// review goes only through approve.mjs, which checks the reviewed range, pins the review to the head and runs gh as a child process
+// no hook reads; no other role runs it (everyRole). They read no comment text either (commentRead).
 const BOT_GH_READS = new Map([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
 // The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues with only the flags
 // listed per verb, so never with a label (approval.mjs apply --card puts every label of a card on), and comments only with a
@@ -614,6 +616,13 @@ const graphql = (call) => /(^|\/)graphql\/*$/i.test(endpoint(call.positionals[0]
 
 const writes = (call) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input);
 
+// A review post or submit whose event is APPROVE or unseen (a file, a value from a file), or a GraphQL text with the APPROVE event:
+// merge.mjs takes an approval by the reviewer login as the review, so the project bot posts none, whatever login gh holds.
+const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
+const approves = (call, source) =>
+  graphql(call) ? /\bAPPROVE\b/.test(source)
+  : writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p))) && (call.input || call.fields.some((f) => /^event=/i.test(f ?? '') && !/^event=(COMMENT|REQUEST_CHANGES)$/i.test(f)));
+
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
 function api(args, source, role) {
   const call = apiCall(args);
@@ -624,6 +633,7 @@ function api(args, source, role) {
     // A role bot posts nothing: any mutation, whatever the HTTP method.
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
+  if (role === 'project-bot' && approves(call, source)) return 'an approving review post, which only the reviewer bot makes';
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0])) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
@@ -649,7 +659,9 @@ function gh(args, source, role, command) {
   const { sub, verb, at } = ghCall(args);
   if (GH_READS.has(sub) && !GH_READS.get(sub).includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
-  const why = sub === 'api' ? api(args.slice(at + 1), source, role) : null;
+  const why = sub === 'api' ? api(args.slice(at + 1), source, role)
+    : role === 'project-bot' && sub === 'pr' && verb === 'review' && args.slice(at + 1).some((w) => /^--approve(=|$)/.test(w) || /^-[^-]*a/.test(w)) ? 'an approving review post, which only the reviewer bot makes'
+    : null;
   if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
   const comments = ROLE_BOTS.has(role) ? commentRead(sub, verb, args.slice(at + 1)) : null;
   if (comments) return comments;
@@ -754,10 +766,15 @@ function skipsHooks(args) {
 }
 
 // No role, the coordinator included, merges with --admin, which passes branch protection, or commits with --no-verify, which
-// skips the commit hooks: the refusal with its advice, or null.
-function everyRole({ tool_name: tool, tool_input: toolInput }) {
+// skips the commit hooks, and none but the reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the
+// refusal with its advice, or null.
+function everyRole({ tool_name: tool, tool_input: toolInput }, role) {
   if (typeof toolInput?.command !== 'string') return null;
-  for (const { words } of readings(toolInput.command, tool === 'PowerShell').flat()) {
+  const all = readings(toolInput.command, tool === 'PowerShell');
+  // As for the role's name in reason: the words decoded, and the text without quotes, backslashes and backticks.
+  const texts = [toolInput.command.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
+  if (role !== 'reviewer-bot' && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text))) return 'approve.mjs posts the reviewer bot\'s review and is no step of any other role. Leave the step out and name it in your report.';
+  for (const { words } of all.flat()) {
     for (let j = 0; j < words.length; j++) {
       const rest = words.slice(j + 1);
       if (program(words[j]) === 'gh' && ghCall(rest).admin) return 'a merge with --admin, which passes branch protection, is no role\'s step. Merge without --admin, or leave the pull request to the owner.';
@@ -778,6 +795,8 @@ function reason({ tool_name: tool, tool_input: toolInput }, cwd, role) {
   // decoded; the text without quotes, backslashes and backticks also holds it where a backtick splits it into two words.
   const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
   if (texts.some((text) => text.toUpperCase().includes(ROLE))) return `a command that names ${ROLE}`;
+  // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
+  if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that names GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN or GH_CONFIG_DIR, which set the login gh runs under';
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
   // Before the command, through env or export in bash, or $env:GIT_DIR in PowerShell.
   const gitDir = /\bGIT_DIR\s*=/i.test(source);
@@ -1027,7 +1046,7 @@ else {
       : coordinator ? null
       : reason(input, cwd, role);
     // A role's own rules refuse first; a command they pass meets the rules of every role.
-    const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input);
+    const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
     if (owners) line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
     else if (all) line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
     else if (why && unknown) line = `CedarLoom role guard: ${why} is refused: the roles are coordinator, ${[...BOTS].join(', ')}. Report the role to the user who starts this session.`;
