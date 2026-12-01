@@ -9,9 +9,8 @@ metadata:
 # Workflow
 
 Every depth:
-- Before the first edit, state your assumptions and the check that proves each step done; loop until those checks pass, and stop and report on the stuck signals of step 6 of [the implement agent](../../agents/implement.md).
-- Keep validation at trust boundaries, error handling that prevents data loss, and security checks.
-- Without terminal questions, a step's questions go with your recommendations into one issue per task in the project's issue tracker, else the report; take each safe, reversible recommendation (an item without one waits) and go on.
+- Loop until the check of each step passes (Verify in proportion in the working rules), and stop and report on the stuck signals of step 6 of [the implement agent](../../agents/implement.md).
+- Without terminal questions, the questions of Decide or ask in the working rules go into one issue per task in the project's issue tracker, else the report.
 - An installed skill may run a step of this skill or its playbooks in more detail: these texts set its floor and gates and win where the two differ; one only the user starts is suggested, then wait; reviews, research notes and pull request text always follow these playbooks.
 
 1. **Classify.** Kind: software change, docs pass (several documents or product copy checked against the code; a one-file rewrite with no claim about code is a quick software change), research, or a mix or several requests (one item each). Each item gets one depth:
@@ -56,9 +55,8 @@ Every depth:
    - The full suite, end-to-end and browser tests and builds run once, after the last edit, in a subagent that writes each to a log file and returns only its failures and last lines.
    - Reviews start then, by the depth's playbook with its remediation rounds.
    - Read-only lookups and mechanical reading (file searches, log and CI output, inventories, pull request status) run in a subagent on [map](models.md) task `gather` that edits no file (Claude Code: `cl-workflow:gather`), on `lookup` only for a bounded lookup whose whole input stays under 100,000 tokens.
-   - Failed checks rerun after their fix.
    - Waiting for pull request checks: watch them in the background (GitHub: `gh pr checks --watch --interval 30`; a host without a watch command: one until-loop Monitor, 30 seconds or slower).
-6. **Report done** with each check's command and result, a "steps skipped" line naming the checklist steps not run (or "none") and what was not checked. After a merge or when the next task is unrelated, suggest a new session (`/clear` in Claude Code).
+6. **Report done** as Verify in proportion says, with each check's command and a "steps skipped" line naming the checklist steps not run (or "none"). After a merge or when the next task is unrelated, suggest a new session (`/clear` in Claude Code).
 
 A session itself on `fable` also follows [fable.md](fable.md).
 
@@ -94,16 +92,12 @@ A follow-up commit on an open pull request keeps its depth and needs no workflow
 ## Verify
 
 - Run the project's own build, types, lint and tests where `AGENTS.md` says, then run the change as a user meets it (app, CLI, browser with a browser-check skill where installed, local service) as a project skill or doc says where one does (Claude Code: `/verify`); the pull request body says how, or "not run" and why.
-- A failing test: diagnose first (code, test or environment) and fix the cause. A flaky one gets no rerun, sleep or skip to green; no cause found: delete it, the reason in the commit and an issue. Edit a test only when it is wrong or the requirement changed, and say so in the pull request.
-- Test rule: no tests by default. Add one only when it meets all three:
-  - it fails if the change is reverted;
-  - it hardcodes its expected values (never computed by production code, locale files or mocks);
-  - it runs at the single layer that owns the behavior.
+- A failing test gets its cause fixed (Verify in proportion). A flaky one gets no rerun, sleep or skip to green; no cause found: delete it, the reason in the commit and an issue. Edit a test only when it is wrong or the requirement changed, and say so in the pull request.
+- Test rule: a test is added only where Verify in proportion in the working rules allows one; the project's own test rules in `AGENTS.md` replace it.
 - Test type, when chosen, at the owning layer: property for a parser, round trip or invariant; differential (old code as oracle, same inputs) for a rewrite; else end-to-end. The property or oracle replaces hardcoded values; a rewrite's need not fail first or on revert.
 - A new test follows [tests.md](tests.md): written first and seen failing for the reason the change addresses; one that passes at once proves nothing.
 - One slice (a row of the plan's acceptance table, where there is one) at a time: one test, the code that makes it pass, then the next.
 - Leave untested: copy or translations, CSS classes, constants, third-party libraries, private state, timing and call counts. A test like that is deleted when touched, not updated. Coverage is no target.
-- The project's own test rules in `AGENTS.md` win.
 - Screenshots, browser and build output are git-ignored or deleted.
 
 After a compaction, reread this skill and the current depth's playbook before the next step.

@@ -23,8 +23,6 @@ Typed as `/cl-workflow:lite <task>`. No task: ask for it, or without terminal qu
 3. **Edit**, with fast checks (types, lint, the touched code's tests) after each edit.
 4. **Verify**: build, types, lint and tests as `AGENTS.md` says, and the done check.
 5. **Commit** in the project's convention, else Conventional Commits; a pull request only where required.
-6. **Report** each check's command and result, "steps skipped: plan, subagents, review" and what was not checked.
+6. **Report** as Verify in proportion in the working rules says, with each check's command and "steps skipped: plan, subagents, review".
 
 Stop and report when the same check fails twice with the same error, or a fix needs wider scope, a weakened test or a new dependency. Work that grows into the gate: stop and leave lite as step 1 says.
-
-Keep validation at trust boundaries, error handling that prevents data loss, and security checks.

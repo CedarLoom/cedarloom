@@ -6,7 +6,7 @@
 - Deep research ([SKILL.md](SKILL.md) step 1), or two or more independent items: one subagent per item in parallel (the plugin's `cl-workflow:research` agent where available, with the `research` task's model and effort ([models.md](models.md)) passed in the call; Codex: a general subagent briefed as below), each researching directly without further subagents, then one merged answer. A session that itself runs on `fable` works the items one after another instead ([fable.md](fable.md)).
 - Research not run as the `cl-workflow:research` agent: research on an item stops once the evidence that settles it is in; what is still open goes into the answer.
 - Standard and deep: before the answer is handed on or a task builds on it, a subagent that did not write it checks each claim against its cited source and its confidence (Claude Code: `cl-workflow:verify`, on the `verify` task). An answer that records such a check of its current text skips it.
-- Every external claim carries an official source URL or the mark "unverified". Debated or uncertain topics get a confidence level and name what is disputed.
+- Claims carry evidence as the working rules say; a debated topic also names what is disputed.
 - Benchmarks and evaluations: independent or vendor-run, version, harness, model and effort, task count, runs per arm, deltas next to the spread, advertised claims next to measured ones.
 - A question that needs running code: a throwaway spike.
   - It answers one question, written down before its first line, and stops once that question is answered.
