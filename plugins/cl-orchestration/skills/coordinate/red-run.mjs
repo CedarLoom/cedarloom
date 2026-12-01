@@ -8,7 +8,9 @@ import { readState } from './state.mjs';
 const TESTS_STARTED = /^(?:TAP version \d+|(?:not )?ok \d+\b|[\u25B6\u2714] |\u2139 tests \d+|=== RUN\b|--- (?:PASS|FAIL):|running \d+ tests?\b|(?:PASS|FAIL) \S|Test Suites:|=+ test session starts =+)/;
 // A line that names a test without failing it.
 const PASSED = /^(?:ok \d+\b|# Subtest: |\u2714 |--- PASS:|PASS \S)/;
-const ERROR = /^##\[error\]|^not ok \d+\b|^\u2716 |^--- FAIL:|^FAILED\b|^● |\berror\b|\bERR!|\w*Error\b/i;
+// A failed test, by runner: TAP, node:test, Go, pytest, Jest. It is the first error where one failed, as output of passing tests can name an error too.
+const FAILED_TEST = /^(?:not ok \d+\b|\u2716 |--- FAIL:|FAILED |● )/;
+const ERROR = /^##\[error\]|\berror\b|\bERR!|\w*Error\b/i;
 // The runner, the network or the hosting service failed, not the project.
 const INFRASTRUCTURE = /runner has received a shutdown signal|lost communication with the server|exceeded the maximum execution time|No space left on device|\b(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\b|Could not resolve host|\b50[234] (?:Bad Gateway|Service Unavailable|Gateway Time-?out)\b|rate limit exceeded/i;
 // The failing test's name in the first error, by runner: TAP, node:test, Go, pytest, Jest.
@@ -21,15 +23,13 @@ const textOf = (line) => line.split('\t').at(-1).replace(/^\uFEFF?\d{4}-\d\d-\d\
 export function sortRun(log, { attempt = 1, retryPassed = false, failedElsewhere = false, flaky = [] } = {}) {
   const lines = log.split('\n').map(textOf).filter(Boolean);
   const started = lines.some((line) => TESTS_STARTED.test(line));
-  const firstError = lines.find((line) => !PASSED.test(line) && ERROR.test(line)) ?? null;
+  const firstError = lines.find((line) => FAILED_TEST.test(line)) ?? lines.find((line) => !PASSED.test(line) && ERROR.test(line)) ?? null;
   const named = firstError && TEST_NAME.map((pattern) => pattern.exec(firstError)?.[1]).find(Boolean);
   const test = named ?? firstError;
   const sorted = (kind, reason) => ({ kind, firstError, test, reason });
-  if (!started) {
-    if (!firstError) return sorted('infrastructure', 'the log ends before the tests start, without an error');
-    if (INFRASTRUCTURE.test(firstError)) return sorted('infrastructure', 'the log ends before the tests start, on a runner or network error');
-    if (failedElsewhere) return sorted('infrastructure', 'the log ends before the tests start, and a branch without the change failed the same way');
-  }
+  if (!firstError) return sorted('infrastructure', 'the log ends without an error');
+  if (INFRASTRUCTURE.test(firstError)) return sorted('infrastructure', 'the first error is a runner or network error');
+  if (!started && failedElsewhere) return sorted('infrastructure', 'the log ends before the tests start, and a branch without the change failed the same way');
   if (retryPassed) return sorted('flaky', 'an attempt on the same head passed');
   // One rerun per head: a later attempt that failed again is retry evidence of a real failure.
   if (attempt === 1 && flaky.some((entry) => entry?.test === test)) return sorted('flaky', 'the flaky list names the test');

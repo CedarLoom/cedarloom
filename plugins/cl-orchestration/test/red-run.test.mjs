@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { main, sortRun } from '../skills/coordinate/red-run.mjs';
-import { noteFlaky } from '../skills/coordinate/state.mjs';
+import { main as stateMain, noteFlaky } from '../skills/coordinate/state.mjs';
 
 const FIXTURES = new URL('./fixtures/red-run/', import.meta.url);
 const log = (name) => readFileSync(new URL(name, FIXTURES), 'utf8');
@@ -19,6 +19,8 @@ test('red-run: a failed test is real, named by the first error and not by the la
     test: 'a session past its timeout is expired',
     reason: 'the tests ran and no evidence shows a flaky test',
   });
+  // A failed test comes first, before an error that passing tests print.
+  assert.equal(sortRun('TAP version 13\n# Error: invalid token\nok 1 - rejects a bad token\nnot ok 2 - a session expires\n').firstError, 'not ok 2 - a session expires');
   // The spec reporter's failed test, its duration apart.
   assert.equal(sortRun('\u2139 tests 1\n\u2716 a session past its timeout is expired (1.204ms)\n').test, 'a session past its timeout is expired');
 });
@@ -31,12 +33,14 @@ test('red-run: a failed test is flaky when an attempt on the same head passed or
   assert.equal(sortRun(log('node-test-fail.log'), { attempt: 2, failedElsewhere: true }).kind, 'real');
 });
 
-test('red-run: a log that ends before the tests start is infrastructure when it has no error, a runner or network error, or the same error on another branch', () => {
-  assert.deepEqual(sortRun(log('cut-off.log')), { kind: 'infrastructure', firstError: null, test: null, reason: 'the log ends before the tests start, without an error' });
+test('red-run: a log without an error or whose first error is the runner\'s or the network\'s is infrastructure, and one that ends before the tests start also with the same error on another branch', () => {
+  assert.deepEqual(sortRun(log('cut-off.log')), { kind: 'infrastructure', firstError: null, test: null, reason: 'the log ends without an error' });
   const runner = sortRun(log('runner-lost.log'), { retryPassed: true });
   assert.equal(runner.kind, 'infrastructure');
   assert.match(runner.firstError, /^##\[error\]The runner has received a shutdown signal\./);
-  assert.deepEqual(sortRun(log('registry-timeout.log')), { kind: 'infrastructure', firstError: 'npm error code ETIMEDOUT', test: 'npm error code ETIMEDOUT', reason: 'the log ends before the tests start, on a runner or network error' });
+  assert.deepEqual(sortRun(log('registry-timeout.log')), { kind: 'infrastructure', firstError: 'npm error code ETIMEDOUT', test: 'npm error code ETIMEDOUT', reason: 'the first error is a runner or network error' });
+  // A runner that stops after the tests started is infrastructure too.
+  assert.equal(sortRun('TAP version 13\nok 1 - a\n##[error]The runner has received a shutdown signal.\n').kind, 'infrastructure');
   // A lint error before the tests is the change's, unless a branch without the change fails the same way.
   assert.deepEqual(sortRun(log('lint-error.log')), { kind: 'real', firstError: "3:10  error  'timeout' is not defined  no-undef", test: "3:10  error  'timeout' is not defined  no-undef", reason: 'the log ends before the tests start, on an error of the project' });
   assert.equal(sortRun(log('lint-error.log'), { failedElsewhere: true }).kind, 'infrastructure');
@@ -48,7 +52,9 @@ test('red-run: the command line reads the flaky list, so a listed test gets its 
   const logFile = fileURLToPath(new URL('node-test-fail.log', FIXTURES));
   assert.equal(main([logFile, '--flaky', file]).kind, 'real');
   assert.deepEqual(noteFlaky(state, 'Acme/App', 'a session past its timeout is expired', NOW), { test: 'a session past its timeout is expired', firstSeen: '2026-11-30T12:00:00.000Z', count: 1 });
-  assert.deepEqual(noteFlaky(state, 'acme/app', 'a session past its timeout is expired', new Date('2026-12-01T08:00:00Z')), { test: 'a session past its timeout is expired', firstSeen: '2026-11-30T12:00:00.000Z', count: 2 });
+  const sort = join(state, 'sort.json');
+  writeFileSync(sort, JSON.stringify(main([logFile])));
+  assert.deepEqual(stateMain(['flaky', state, 'acme/app', sort], new Date('2026-12-01T08:00:00Z')), { out: { test: 'a session past its timeout is expired', firstSeen: '2026-11-30T12:00:00.000Z', count: 2 }, code: 0 });
   assert.equal(main([logFile, '--flaky', file]).kind, 'flaky');
   assert.equal(main([logFile, '--flaky', file, '--attempt', '2']).kind, 'real');
   assert.throws(() => main([logFile, '--attempt', '0']), /usage/);
