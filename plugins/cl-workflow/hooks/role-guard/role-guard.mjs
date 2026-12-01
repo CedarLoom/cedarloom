@@ -38,8 +38,16 @@ const ROLE = 'CEDARLOOM_ROLE';
 const BOTS = new Set(['project-bot', 'planner-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const ROLE_BOTS = new Set(['reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const OWN_BRANCH = new Set(['project-bot']);
-// The variables that give gh its token or config folder (https://cli.github.com/manual/gh_help_environment).
-const GH_LOGIN = /\b(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR)\b/i;
+// The variables that give gh its token or config folder (https://cli.github.com/manual/gh_help_environment), where a command sets or
+// exports one: an assignment (also behind env, export or declare), a builtin that sets or exports the name it takes, or PowerShell's
+// env: drive and SetEnvironmentVariable. A search or a message that only names one passes.
+const GH_LOGIN_NAMES = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR)';
+const GH_LOGIN = new RegExp([
+  `\\b${GH_LOGIN_NAMES}\\+?=(?!=)`,
+  `\\b(export|declare|typeset|readonly|local|read|setenv|printf\\s+-v)\\b[^;&|\\n]*\\b${GH_LOGIN_NAMES}\\b`,
+  `\\benv:[\\\\/]?${GH_LOGIN_NAMES}\\b`,
+  `SetEnvironmentVariable\\W+${GH_LOGIN_NAMES}\\b`,
+].join('|'), 'i');
 // Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
 // review goes only through approve.mjs, which checks the reviewed range, pins the review to the head and runs gh as a child process
 // no hook reads; no other role runs it (everyRole). They read no comment text either (commentRead).
@@ -796,7 +804,7 @@ function reason({ tool_name: tool, tool_input: toolInput }, cwd, role) {
   const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
   if (texts.some((text) => text.toUpperCase().includes(ROLE))) return `a command that names ${ROLE}`;
   // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
-  if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that names GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN or GH_CONFIG_DIR, which set the login gh runs under';
+  if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN or GH_CONFIG_DIR, which set the login gh runs under (a search for one goes through the Grep tool)';
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
   // Before the command, through env or export in bash, or $env:GIT_DIR in PowerShell.
   const gitDir = /\bGIT_DIR\s*=/i.test(source);

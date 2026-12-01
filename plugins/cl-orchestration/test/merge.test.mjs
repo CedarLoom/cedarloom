@@ -381,12 +381,19 @@ test('merge: a fork, another base, a subject of more than one line, a missing bo
 });
 
 test('merge: only a reviewed head that the reviewer bot approved on GitHub merges: a state with no such review, a review of an older head, by another login or no approval stops, and reviews GitHub does not give stop with an error', () => {
-  const unapproved = `no approving review by cl-reviewer names the reviewed head ${HEAD}`;
-  for (const reviews of [[], [approved(OTHER)], [approved(HEAD, 'cl-project')], [approved(HEAD, 'cl-reviewer', 'CHANGES_REQUESTED')]]) {
+  const unreviewed = `no review by cl-reviewer names the reviewed head ${HEAD}`;
+  for (const [reviews, reason] of [
+    [[], unreviewed], [[approved(OTHER)], unreviewed], [[approved(HEAD, 'cl-project')], unreviewed],
+    [[approved(HEAD, 'cl-reviewer', 'CHANGES_REQUESTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is CHANGES_REQUESTED, not an approval`],
+    // A part of a split review comments after a clean part approved the same head: its comment voids that approval.
+    [[approved(HEAD), approved(HEAD, 'cl-reviewer', 'COMMENTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is COMMENTED, not an approval`],
+  ]) {
     const b = bot({ world: { reviews } });
-    assert.deepEqual(b.call(), { outcome: 'stop', reason: unapproved });
+    assert.deepEqual(b.call(), { outcome: 'stop', reason });
     assert.deepEqual(merges(b.calls()), []);
   }
+  // A comment by another login after the approval leaves it standing.
+  assert.equal(bot({ world: { reviews: [approved(HEAD), approved(HEAD, 'cl-project', 'COMMENTED')] } }).call().outcome, 'merged');
   // GitHub prints logins in their own case and compares them without it.
   assert.equal(bot({ world: { reviews: [approved(OTHER), approved(HEAD, 'CL-Reviewer')] } }).call().outcome, 'merged');
   const unreadable = bot({ world: { reviews: 'unreadable' } });

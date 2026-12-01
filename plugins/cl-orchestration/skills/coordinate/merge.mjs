@@ -163,13 +163,15 @@ function premerge(home, pr, subject, body) {
   return r.status === 0 ? null : `the pre-merge command refused the merge (exit ${r.status ?? r.signal})`;
 }
 
-// null when the reviewer bot's own login approved the reviewed head on GitHub, else the reason. The project bot and its build chats write the state, so its reviewed head is a claim until a review GitHub pins to that commit names it; the login comes from the default branch's policy, which they cannot push. A read that fails throws, and nothing merges.
+// null when the reviewer bot's own login approved the reviewed head on GitHub in its latest review of that head, else the reason. The project bot and its build chats write the state, so its reviewed head is a claim until a review GitHub pins to that commit names it; the login comes from the default branch's policy, which they cannot push. A later review of the same head (a part of a split review, which never approves) voids an earlier approval. A read that fails throws, and nothing merges.
 function approval(gh, repo, n, reviewer, reviewed) {
   if (typeof reviewer !== 'string' || !reviewer) return 'the policy names no reviewer bot login (review.reviewer)';
-  const reviews = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', '.[] | {login: .user.login, state, commit: .commit_id}')
-    .split('\n').filter(Boolean).map((line) => JSON.parse(line));
-  const approved = reviews.some((r) => typeof r.login === 'string' && r.login.toLowerCase() === reviewer.toLowerCase() && r.state === 'APPROVED' && r.commit === reviewed);
-  return approved ? null : `no approving review by ${reviewer} names the reviewed head ${reviewed}`;
+  // GitHub lists the reviews in chronological order (https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request).
+  const latest = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', '.[] | {login: .user.login, state, commit: .commit_id}')
+    .split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    .filter((r) => typeof r.login === 'string' && r.login.toLowerCase() === reviewer.toLowerCase() && r.commit === reviewed).at(-1);
+  if (!latest) return `no review by ${reviewer} names the reviewed head ${reviewed}`;
+  return latest.state === 'APPROVED' ? null : `the latest review by ${reviewer} of the reviewed head ${reviewed} is ${latest.state}, not an approval`;
 }
 
 // The file's name carries the repository and number its state names, so a state copied or rewritten under another name merges nothing.

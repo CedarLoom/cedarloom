@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { post } from '../skills/coordinate/approve.mjs';
+import { earlier, post } from '../skills/coordinate/approve.mjs';
 
 const REPO = 'owner/project';
-const [MERGE_BASE, OWN, OTHERS, UNREVIEWED, HEAD] = ['a', 'b', 'c', 'd', 'e'].map((c) => c.repeat(40));
+const [MERGE_BASE, OWN, OTHERS, UNREVIEWED, PARTED, HEAD] = ['a', 'b', 'c', 'd', 'f', 'e'].map((c) => c.repeat(40));
+const BLOCKING = 'Blocking src/x.mjs:12 the token reaches the log';
+const REVIEWS = [
+  { login: 'cl-reviewer', commit: OWN, body: `CedarLoom review: approved at ${OWN}` },
+  { login: 'cl-project', commit: OTHERS, body: `CedarLoom review: approved at ${OTHERS}` },
+  { login: 'cl-reviewer', commit: PARTED, body: `CedarLoom review: part at ${PARTED}` },
+];
 
 // A reviewer bot's world: its gh login, the reviews on pull request 5, the merge base of HEAD with main in its clone, and the commits that are ancestors of HEAD.
-function world({ reviews = [{ login: 'cl-reviewer', commit: OWN }, { login: 'cl-project', commit: OTHERS }], ancestors = [MERGE_BASE, OWN, OTHERS, UNREVIEWED] } = {}) {
+function world({ reviews = REVIEWS, ancestors = [MERGE_BASE, OWN, OTHERS, UNREVIEWED, PARTED] } = {}) {
   const posts = [];
   const gh = (...args) => {
     if (args[0] === 'repo' && args[1] === 'view') return JSON.stringify({ defaultBranchRef: { name: 'main' } });
@@ -29,18 +35,17 @@ function world({ reviews = [{ login: 'cl-reviewer', commit: OWN }, { login: 'cl-
   return { gh, git, posts };
 }
 
-const approve = (w, base, findings = false) => post({ gh: w.gh, git: w.git, repo: REPO, n: '5', base, head: HEAD, findings });
+const approve = (w, base, { findings = [], fixed = [], part = false } = {}) => post({ gh: w.gh, git: w.git, repo: REPO, n: '5', base, head: HEAD, findings, fixed, part });
+const URL = { url: 'https://github.com/owner/project/pull/5#pullrequestreview-9' };
+const posted = (event, body) => [['api', '--method', 'POST', `repos/${REPO}/pulls/5/reviews`, '-f', `commit_id=${HEAD}`, '-f', `event=${event}`, '-f', `body=${body}`, '--jq', '.html_url']];
+const unvouched = (base) => ({ refused: `the base ${base} is neither the merge base with main nor a head that a review of the whole range by cl-reviewer names` });
 
-test('approve: a base that no review names and that is not the merge base posts nothing', () => {
-  const w = world();
-  assert.deepEqual(approve(w, UNREVIEWED), { refused: `the base ${UNREVIEWED} is neither the merge base with main nor a head that a review by cl-reviewer names` });
-  assert.deepEqual(w.posts, []);
-});
-
-test('approve: a base that only another login\'s review names posts nothing', () => {
-  const w = world();
-  assert.deepEqual(approve(w, OTHERS), { refused: `the base ${OTHERS} is neither the merge base with main nor a head that a review by cl-reviewer names` });
-  assert.deepEqual(w.posts, []);
+test('approve: a base that no review of the whole range by this login names posts nothing: unreviewed, another login\'s or only a part\'s', () => {
+  for (const base of [UNREVIEWED, OTHERS, PARTED]) {
+    const w = world();
+    assert.deepEqual(approve(w, base), unvouched(base), base);
+    assert.deepEqual(w.posts, []);
+  }
 });
 
 test('approve: a base that is not an ancestor of the head posts nothing, even one this login reviewed', () => {
@@ -49,14 +54,31 @@ test('approve: a base that is not an ancestor of the head posts nothing, even on
   assert.deepEqual(w.posts, []);
 });
 
-test('approve: a re-review from a head this login reviewed approves the head, pinned by commit_id', () => {
+test('approve: a re-review from a head this login reviewed with nothing open approves the head, pinned by commit_id', () => {
   const w = world();
-  assert.deepEqual(approve(w, OWN), { url: 'https://github.com/owner/project/pull/5#pullrequestreview-9' });
-  assert.deepEqual(w.posts, [['api', '--method', 'POST', `repos/${REPO}/pulls/5/reviews`, '-f', `commit_id=${HEAD}`, '-f', 'event=APPROVE', '-f', `body=CedarLoom review: approved at ${HEAD}`, '--jq', '.html_url']]);
+  assert.deepEqual(approve(w, OWN), URL);
+  assert.deepEqual(w.posts, posted('APPROVE', `CedarLoom review: approved at ${HEAD}`));
 });
 
-test('approve: a first review from the merge base with the default branch posts, a COMMENT with findings', () => {
+test('approve: a first review from the merge base with a finding posts a COMMENT that lists it', () => {
   const w = world({ reviews: [] });
-  assert.deepEqual(approve(w, MERGE_BASE, true), { url: 'https://github.com/owner/project/pull/5#pullrequestreview-9' });
-  assert.deepEqual(w.posts, [['api', '--method', 'POST', `repos/${REPO}/pulls/5/reviews`, '-f', `commit_id=${HEAD}`, '-f', 'event=COMMENT', '-f', `body=CedarLoom review: findings at ${HEAD}`, '--jq', '.html_url']]);
+  assert.deepEqual(approve(w, MERGE_BASE, { findings: [BLOCKING] }), URL);
+  assert.deepEqual(w.posts, posted('COMMENT', `CedarLoom review: findings at ${HEAD}\n\n- ${BLOCKING}`));
+});
+
+test('approve: a re-review approves only when it marks each finding of this login\'s reviews of the base fixed, whatever the prompt said', () => {
+  const reviews = [{ login: 'cl-reviewer', commit: OWN, body: `CedarLoom review: findings at ${OWN}\n\n- ${BLOCKING}` }];
+  assert.deepEqual(earlier({ ...world({ reviews }), repo: REPO, n: '5', base: OWN, head: HEAD }), { earlier: [BLOCKING] });
+  const open = world({ reviews });
+  assert.deepEqual(approve(open, OWN), URL);
+  assert.deepEqual(open.posts, posted('COMMENT', `CedarLoom review: findings at ${HEAD}\n\n- ${BLOCKING}`));
+  const fixed = world({ reviews });
+  assert.deepEqual(approve(fixed, OWN, { fixed: [BLOCKING] }), URL);
+  assert.deepEqual(fixed.posts, posted('APPROVE', `CedarLoom review: approved at ${HEAD}`));
+});
+
+test('approve: a part of a split review posts a COMMENT, never an approval', () => {
+  const w = world({ reviews: [] });
+  assert.deepEqual(approve(w, MERGE_BASE, { part: true }), URL);
+  assert.deepEqual(w.posts, posted('COMMENT', `CedarLoom review: part at ${HEAD}`));
 });
