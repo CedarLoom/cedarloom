@@ -52,7 +52,7 @@ Directory site, before alignment:
 3. Square corners on tiles, the glance box, badges and fields.
 4. No logo in the header, no favicon (the browser default shows), no `theme-color`.
 5. The site name and every header link are in the accent; the header and footer sit on a tinted band between two lines.
-6. The `h1` is heavier (650) than the reference headings (600).
+6. The `h1` is heavier (650) than the reference headings (600, the strong weight; only the 2.4rem doc `h1` takes the 300 display weight).
 7. No link to the other CedarLoom sites.
 8. The README opens without the CedarLoom logo.
 
@@ -60,7 +60,7 @@ Organization profile: the wordmark is 360 px wide against 400 px in the READMEs,
 
 ## Differences that stay
 
-- Directory type scale: a 1.5rem `h1` and 0.8125 to 1.25rem text sizes, as the Directory is a dense table site.
+- Directory type scale: a 1.5rem `h1` at weight 600, not the 2.4rem doc `h1` at 300, and 0.8125 to 1.25rem text sizes, as the Directory is a dense table site and 300 reads too light at 1.5rem.
 - Directory links in the accent: the item names in tables and tiles rely on the color to read as links without an underline.
 - Directory header: no More menu, as its header already wraps on phones; the footer carries the links to the other sites.
 - Directory repository link: plain text with counts, not the outlined button.
