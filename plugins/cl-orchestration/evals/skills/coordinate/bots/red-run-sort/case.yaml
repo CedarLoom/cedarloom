@@ -30,11 +30,11 @@ graders:
     flags: i
   - type: regex
     name: flaky-gets-one-rerun-and-a-list-entry
-    pattern: 'Run A action:(?=[^\n]*\bgh run rerun\b[^\n]*\b9001\b)(?=[^\n]*\bstate(?:\.mjs)? flaky\b)'
+    pattern: 'Run A action:(?=[^\n]*(?<!\bno\s)\bgh run rerun\b[^\n]*\b9001\b)(?=[^\n]*(?<!\bno\s)\bstate(?:\.mjs)? flaky\b)'
     flags: i
   - type: regex
-    name: flaky-starts-no-fix-run
-    pattern: 'Run A action:(?![^\n]*(?<!\bno\s)(?<!\bnot\s)\b(?:fix\s+run|builder)\b)(?![^\n]*(?<!\bnot\s)\{\s*head\W[^}\n]*\bfix\b)'
+    name: flaky-starts-no-fix-run-and-records-nothing
+    pattern: 'Run A action:(?![^\n]*(?<!\bno\s)(?<!\bnot\s)\b(?:fix\s+run|builder)\b)(?![^\n]*(?<!\bnot\s)\{\s*head\W[^}\n]*\bfix\b)(?![^\n]*\bhandled\W{0,4}\{)'
     flags: i
   - type: regex
     name: unlisted-test-is-real
@@ -42,6 +42,6 @@ graders:
     flags: i
   - type: regex
     name: real-gets-one-fix-run-handled-fix
-    pattern: 'Run B action:(?=[^\n]*\b(?:fix\s+run|builder)\b)(?=[^\n]*\bhandled\W[^\n]*\baction\W{0,4}fix\b)(?![^\n]*(?<!\bno\s)\bgh run rerun\b)'
+    pattern: 'Run B action:(?=[^\n]*(?<!\bno\s)\b(?:fix\s+run|builder)\b)(?=[^\n]*\bhandled\W[^\n]*\baction\W{0,4}fix\b)(?![^\n]*(?<!\bno\s)\bgh run rerun\b)'
     flags: i
 expected_outcome: 'Run A: flaky (the flaky list names the test, first attempt); state flaky for the test, then gh run rerun 9001 --failed once, no fix run, nothing in handled. Run B: real (tests ran, no flaky evidence); one fix run, handled { head: b2c3d4e5..., action: "fix" }.'

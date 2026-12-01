@@ -28,7 +28,8 @@ export function sortRun(log, { attempt = 1, retryPassed = false, failedElsewhere
   const test = named ?? firstError;
   const sorted = (kind, reason) => ({ kind, firstError, test, reason });
   if (!firstError) return sorted('infrastructure', 'the log ends without an error');
-  if (INFRASTRUCTURE.test(firstError)) return sorted('infrastructure', 'the first error is a runner or network error');
+  // A failed test's title can name a network error it tests.
+  if (!FAILED_TEST.test(firstError) && INFRASTRUCTURE.test(firstError)) return sorted('infrastructure', 'the first error is a runner or network error');
   if (!started && failedElsewhere) return sorted('infrastructure', 'the log ends before the tests start, and a branch without the change failed the same way');
   if (retryPassed) return sorted('flaky', 'an attempt on the same head passed');
   // One rerun per head: a later attempt that failed again is retry evidence of a real failure.

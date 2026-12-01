@@ -41,6 +41,8 @@ test('red-run: a log without an error or whose first error is the runner\'s or t
   assert.deepEqual(sortRun(log('registry-timeout.log')), { kind: 'infrastructure', firstError: 'npm error code ETIMEDOUT', test: 'npm error code ETIMEDOUT', reason: 'the first error is a runner or network error' });
   // A runner that stops after the tests started is infrastructure too.
   assert.equal(sortRun('TAP version 13\nok 1 - a\n##[error]The runner has received a shutdown signal.\n').kind, 'infrastructure');
+  // A failed test whose title names a network error is the project's.
+  assert.equal(sortRun('TAP version 13\nnot ok 1 - reports ETIMEDOUT\n').kind, 'real');
   // A lint error before the tests is the change's, unless a branch without the change fails the same way.
   assert.deepEqual(sortRun(log('lint-error.log')), { kind: 'real', firstError: "3:10  error  'timeout' is not defined  no-undef", test: "3:10  error  'timeout' is not defined  no-undef", reason: 'the log ends before the tests start, on an error of the project' });
   assert.equal(sortRun(log('lint-error.log'), { failedElsewhere: true }).kind, 'infrastructure');
