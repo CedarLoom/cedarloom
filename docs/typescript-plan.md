@@ -1,6 +1,6 @@
 # TypeScript plan for the plugin scripts
 
-The plugin scripts move from hand-written `.mjs` files to TypeScript sources that `tsc` compiles to committed `.mjs` files. Users still run plain JavaScript with `node` and install nothing. The conversion pull requests follow this plan; the last one replaces this file with a section in [Development](development.md).
+The plugin scripts become TypeScript sources that Node.js runs directly: each script is one `.mts` file, Node removes the types when it loads the file ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)), and no emitted JavaScript is built or committed. Users still run `node` and install nothing. `tsc` type-checks and Oxlint lints every source in CI. The conversion pull requests follow this plan; the last one replaces this file with a section in [Development](development.md).
 
 ## Scope
 
@@ -15,18 +15,50 @@ Measured on `main` at 51f03cb:
 | cedarloom | 0 | 0 | 0 | 0 |
 | Total | 39 | 8,238 | 41 | 9,461 |
 
-- Converted: the 39 `.mjs` files under `plugins/*/` outside `test/`.
-- Run by `node` from a user's install, as hooks: `cl-workflow/hooks/role-guard/role-guard.mjs`, `cl-workflow/hooks/ask/ask.mjs`, `cl-workflow/skills/workflow/models.mjs` (`--hook`), `cl-orchestration/hooks/dispatch-guard/dispatch-guard.mjs`, `cl-skills/hooks/working-rules.mjs` (Claude Code and Codex). The skill scripts (`coordinate/*.mjs`, `debloat/token-budget.mjs`, `maintain/knowledge.mjs`, `setup/labels.mjs`) run as `node <path>` from skill text. Every path stays: hook files, skill links and commands keep naming the `.mjs` file.
-- Not converted:
-  - The tests in `plugins/*/test/` stay `.mjs` and unchanged, so they check the files users run.
-  - `cl-workflow/workflows/full.js` (written by `generator/generate.mjs`) and `cl-workflow/generator/runner.js` (inlined into that workflow script) run in Claude Code's workflow runtime, not in Node.
-  - `.github/scripts/` is repository tooling that no plugin ships.
+- Converted: the 39 `.mjs` files under `plugins/*/` outside `test/`, then the test files (see [Tests](#tests)).
+- Run by `node` from a user's install, as hooks: `cl-workflow/hooks/role-guard/role-guard`, `cl-workflow/hooks/ask/ask`, `cl-workflow/skills/workflow/models` (`--hook`), `cl-orchestration/hooks/dispatch-guard/dispatch-guard`, `cl-skills/hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `debloat/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
+- Not converted: `cl-workflow/workflows/full.js` (written by `generator/generate`) and `cl-workflow/generator/runner.js` (inlined into that workflow script) run in Claude Code's workflow runtime, not in Node. `.github/scripts/` is repository tooling that no plugin ships.
 
 ## Layout
 
-- One `tsconfig.json` at the repository root. A per-plugin config cannot extend a shared base: a plugin installs as its folder alone and the plugin boundary check refuses a `../` path in any plugin file, so four configs would each repeat the flag set. One program is safe because the boundary check already refuses imports across plugin folders.
-- Each source is a `.mts` file beside its emitted `.mjs` file. `tsc` emits `.mjs` only from `.mts`; a `.ts` source would emit `.js`. Imports name the emitted file (`./policy.mjs`), as `nodenext` resolution expects.
-- The toolchain is a private root `package.json` with exact `devDependencies` `typescript` (7.0.x) and `@types/node` (22.x), plus its `package-lock.json`. Only development and CI run `npm ci`; the plugins still install nothing.
+- Each script is a `.mts` file and nothing else: no `.mjs` beside it, no build step, no generated file in review. What a user runs is the file that was reviewed, so source and runtime cannot drift.
+- Imports name the source file (`./policy.mts`), since Node requires the real file extension ([Node.js TypeScript](https://nodejs.org/api/typescript.html)); `allowImportingTsExtensions` with `noEmit` lets `tsc` check them.
+- Node ignores `tsconfig.json` and only strips types, so every source must be JavaScript plus erasable types: `erasableSyntaxOnly` refuses enums, namespaces and parameter properties, and `verbatimModuleSyntax` requires `import type` for a type-only import, which stripping removes whole.
+- Stripping replaces types with whitespace, so line and column numbers in a stack trace match the source; no source maps.
+- The toolchain stays a private root `package.json` with exact `devDependencies` and its `package-lock.json`, for development and CI only. It sits outside every plugin folder, so Claude Code's dependency install, which runs only for a `package.json` with a lockfile at a plugin's root ([Plugin loading](https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies)), stays off.
+- One `tsconfig.json` and one `.oxlintrc.json` at the repository root: a plugin installs as its folder alone and the plugin boundary check refuses a `../` path in any plugin file, so a per-plugin config could not extend a shared base. One program is safe because the boundary check already refuses imports across plugin folders.
+
+## Runtime floor
+
+- Node.js 22.18.0, stated in the [README](../README.md#requirements). Type stripping is on by default and prints no warning from Node.js 22.18.0 and 24.3.0 on, and is marked stable from 24.12.0 and 25.2.0 ([history](https://nodejs.org/api/typescript.html)). Node.js 22.6.0 to 22.17.x strips only with `--experimental-strip-types`; earlier versions not at all.
+- On an older Node.js a hook exits non-zero (`ERR_UNKNOWN_FILE_EXTENSION`). The role guard, the ask hook and the dispatch guard keep `"onFailure": "block"`, so they block the tool call instead of allowing it: the guards stay fail-closed, and the plugin does not work until Node.js is updated.
+- Node refuses to strip a file under a `node_modules` path (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`). Claude Code runs a marketplace plugin from `cache/<marketplace>/<plugin>/<version>/` under its plugins root, `~/.claude/plugins` unless `CLAUDE_CODE_PLUGIN_CACHE_DIR` moves it ([Find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)), which is not such a path. The install test runs the hooks from the installed copy.
+- CI runs the plugin tests on Node.js 22.23.4, above the floor. `@types/node` stays on major 22, so a Node API newer than 22 fails the type check.
+
+## Hook latency
+
+Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,083 lines with types) on one `Write` hook input, as `node role-guard.mjs` (the emitted file) and as `node role-guard.mts` (the source with `.mts` imports):
+
+| Node.js | `.mjs` median | `.mts` median | Added |
+|---|---|---|---|
+| 24.22.2 | 35.8 ms | 66.9 ms | 31 ms |
+| 26.13.0 | 82.9 ms | 110.6 ms | 28 ms |
+
+- An empty file on Node.js 26.13.0 took 75.0 ms as `.mjs` and 96.2 ms as `.mts`: about 21 ms is the fixed cost of loading the stripper, the rest grows with the code loaded.
+- Neither run printed anything on stderr. Node.js 22 was not measured.
+- The role guard runs before each `Bash`, `Write` and `Edit` call, so each such call waits about 30 ms longer; the SessionStart hooks pay it once per session.
+
+## Rejected layouts
+
+| Layout | Why not |
+|---|---|
+| `.mts` beside a committed, `tsc`-emitted `.mjs` | Every conversion doubles the diff with a reprinted file, needs a drift check, an orphan check, `.gitattributes` lines and a reprint diff to show the reprint changes no behavior, and the file users run is collapsed in review. It runs on any Node.js 22 and adds no latency. |
+| Sources on `main`, a CI build on release that publishes the built plugins to `stable` | The code users run is built by the release job and never reviewed. `main` and the release tags would not run as checked out, and `stable` would carry build commits that are not on `main`, so the release flow, the validator and the install test would need a second path for the built tree. |
+| Bundling (for example esbuild) | The scripts import only Node built-ins and each other, so there is nothing to bundle; it adds a dependency and leaves the same choice between a committed and a built output. |
+
+## Strictness
+
+`tsconfig.json`:
 
 ```json
 {
@@ -36,7 +68,17 @@ Measured on `main` at 51f03cb:
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "strictBuiltinIteratorReturn": true,
+    "noImplicitThis": true,
+    "useUnknownInCatchVariables": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
@@ -47,99 +89,88 @@ Measured on `main` at 51f03cb:
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "noEmitOnError": true,
-    "newLine": "lf",
-    "sourceMap": false,
-    "declaration": false
+    "skipLibCheck": false
   },
   "include": ["plugins/*/**/*.mts"]
 }
 ```
 
-- `target` and `lib` `es2024`: Node.js 22 runs ES2024, so `tsc` only removes types and rewrites no syntax. No script on `main` uses a newer library API (census below).
-- `@types/node` stays on major 22, the runtime floor: a Node API newer than 22 fails the type check.
+- `strict` and each flag it sets are spelled out, so a reader sees the full set; the pull request that writes this file confirms with `tsc --showConfig` that TypeScript 7 accepts each one.
+- One layer: every plugin script and test runs in Node.js alone, so `lib` is `es2024` with no `dom`, and `types` is `node` only. A script that needs another runtime gets its own config with its own `lib` and `types`.
+- `target` and `lib` `es2024`: Node.js 22 runs ES2024, and no script on `main` uses a newer library API (census below).
 - `noPropertyAccessFromIndexSignature` turns `process.env.NAME` into `process.env['NAME']` (17 lines on `main`).
-- `noUnusedLocals` and `noUnusedParameters` report nothing on `main` (census) and catch code a change leaves unused.
-- `erasableSyntaxOnly` refuses enums, namespaces and parameter properties, so every source is JavaScript plus types.
 
-## Build and drift check
+`.oxlintrc.json`, with `oxlint` 1.95.0 and `oxlint-tsgolint` 7.0.2008 as exact `devDependencies`:
 
-- Build: `npx --no -- tsc -p .` in the dev container after `npm ci` (without `--`, npx reads `-p` as its own `--package`). It type-checks and emits each `.mjs` beside its `.mts`. With `noEmitOnError`, a type error writes nothing and exits non-zero, so this one run is both the type check and the build; no separate `tsc --noEmit` step.
-- Drift check: CI runs the build, then fails when `git status --porcelain --untracked-files=all -- plugins` prints anything. That catches a source edited without a rebuild, a hand-edited `.mjs`, and a new source whose `.mjs` was never committed (the pattern of `skills-doc.mjs --check`).
-- Orphans: `tsc` does not see a `.mjs` whose source was deleted. A script `.github/scripts/typescript-sources.mjs`, run after the drift check from the first conversion pull request on, fails on a tracked `.mjs` under `plugins/*/` outside `test/` that has no sibling `.mts` and is not on its list of unconverted scripts, and on a listed path that has a sibling `.mts` or no longer exists. The first conversion pull request writes the list with the 32 scripts it leaves unconverted; each later one removes the scripts it converts; the last one removes the list, so from then on every such `.mjs` needs its `.mts`. A deleted source with a hand-edited `.mjs` therefore fails in every pull request.
-- The output is deterministic: two builds of the spike gave byte-identical files.
-- `tsc` reprints the code rather than copying it: 4-space indentation, blank lines dropped, a one-line `if (x) return y;` split over two lines, comments kept. The first conversion of a file therefore rewrites every line of its `.mjs`; review reads the `.mts`, and the reprint diff below shows what changed in the code. Each conversion pull request adds one `.gitattributes` line per file it converts (`plugins/cl-workflow/hooks/git-program.mjs linguist-generated`), so GitHub collapses that emitted file and keeps every unconverted script, among them the guards and the merge checks, open in review. The last conversion pull request, together with the end of the unconverted list, replaces those lines with `plugins/**/*.mjs linguist-generated` and `plugins/*/test/** -linguist-generated`.
-
-## Reprint diff
-
-Every conversion pull request shows that it changes no behavior: it compiles the old `.mjs` files with the same printer and options, with no type check, and diffs the result against the new emitted files. In the dev container, from the repository root, after `git fetch origin main` on the host, with the `.mjs` paths the pull request converts as arguments:
-
-```sh
-set -- plugins/cl-workflow/hooks/git-program.mjs plugins/cl-workflow/hooks/ansi-c-quote.mjs  # the files this pull request converts
-old=$(mktemp -d)
-git archive "$(git merge-base origin/main HEAD)" plugins | tar -x -C "$old"
-(cd "$old" && "$OLDPWD/node_modules/.bin/tsc" --ignoreConfig --allowJs --noCheck --target es2024 --module nodenext --moduleResolution nodenext --newLine lf --verbatimModuleSyntax --rootDir . --outDir out "$@")
-for f in "$@"; do diff -u --label "reprint/$f" --label "$f" "$old/out/$f" "$f"; done
+```json
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
+  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "ignorePatterns": ["**/*.mjs", "**/*.js"],
+  "rules": {
+    "complexity": ["error", { "max": 10 }],
+    "max-depth": ["error", { "max": 3 }],
+    "max-lines-per-function": ["error", { "max": 50, "skipBlankLines": true, "skipComments": true }],
+    "max-params": ["error", { "max": 4 }],
+    "no-nested-ternary": "error",
+    "no-else-return": "error",
+    "no-lonely-if": "error",
+    "no-unneeded-ternary": "error",
+    "no-useless-return": "error",
+    "no-useless-catch": "error",
+    "prefer-const": "error",
+    "import/no-cycle": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unnecessary-boolean-literal-compare": "error",
+    "typescript/no-unnecessary-type-parameters": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/triple-slash-reference": ["error", { "types": "never", "lib": "never", "path": "never" }]
+  }
+}
 ```
 
-- The pull request body shows the full output. Each hunk is a type-only change (bracket access for `noPropertyAccessFromIndexSignature`, `{ error: error }` from a cast in a shorthand property) or the body explains it: a typing fix that adds a guard, a default such as `?? ''` or a `String(v)` changes what a hook does with an unexpected input, and a guard that threw on that input and blocked through `"onFailure": "block"` would then allow it.
-- Checked with TypeScript 7.0.2 on `cl-workflow/hooks/git-program`, typed as a `.mts` and built with the `tsconfig.json` above: the diff is one line, `process.env.PATH` to `process.env['PATH']`.
+- No suppression file and no per-file override: a finding is fixed in the code. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
+- `import/no-cycle` refuses the import cycle of `approval`, `precheck`, `thread`, `catch-up` and `merge` in `cl-orchestration/skills/coordinate`, so the pull request that converts them breaks the cycle.
 
-## Source maps
+## Checks
 
-None. Hooks and skill commands run plain `node <file>`, and Node applies source maps only with `--enable-source-maps` ([Node.js CLI](https://nodejs.org/api/cli.html#--enable-source-maps)), so a map would ship and never be read. The emitted file is readable JavaScript with the source's comments.
+- CI, job `checks-core`, step "TypeScript check": `npm ci --ignore-scripts --no-audit --no-fund`, `npx --no -- tsc -p .`, `npx --no -- oxlint plugins`, `node .github/scripts/typescript-sources.mjs`. Locally the same in the dev container (without `--`, npx reads `-p` as its own `--package`).
+- `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed path that no longer exists. Each conversion removes the scripts it converts from the list; the last one empties it, so from then on a new `.mjs` script fails.
+- `plugin-tests` stays as it is: no install, no build, `node --test` on the sources users run, on Linux and macOS.
+- `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folders as they are; both passed on `main` at 1cf4111 with `.mts` files in `cl-workflow` and `cl-orchestration`.
+- Plugin boundary: its code pattern `[cm]?[jt]s` reads `.mts`, and `import type` counts as an import. Skill lint reads every plugin file once, since no file has an emitted twin. Token budget, skills page, version pins, REUSE (`**` covers `.mts`), forbidden characters: no change. CodeQL already analyzes `javascript-typescript`.
+- `.github/dependabot.yml`: the existing `npm` entry for `/` covers the lint packages.
 
 ## Tests
 
-The tests stay as they are and run as today, with `node --test` on the emitted files: they import `../skills/.../*.mjs`, and 28 of the 41 test files start child processes, among them the scripts as a user runs them. They are outside `include` and are not type-checked. The `plugin-tests` job needs no install and no build: it runs the committed files, which the drift check holds equal to the sources.
-
-## Repository checks
-
-- Plugin boundary: no change. Its code pattern `[cm]?[jt]s` reads `.mts`, `import type` counts as an import, and a source and its emitted file name the same specifiers. The root `tsconfig.json` and `package.json` lie outside `plugins/`.
-- Skill lint: `pluginFiles()` reads every non-test plugin file, so each converted script would be read twice (literal models, launcher names). It skips a `.mjs` that has a sibling `.mts`, so a finding names the file to edit; `MAP_FILES` names `models.mts`, and the owner-only list reads `spec.mts`. The skip lands with the first conversion, each file name with the pull request that converts that file.
-- Token budget: no change. It measures Markdown only (`include` in `.github/token-budget.json`), and links from skill text to `.mjs` files stay valid.
-- Skills page, version pins, REUSE (`**` covers `.mts`), forbidden characters and the Claude Code version check: no change. CodeQL already analyzes `javascript-typescript`.
-- `claude plugin validate --strict` and the install test see the `.mts` files as more plugin files; whether validation accepts them is part of the first conversion pull request's done-when.
-
-## Runtime floor
-
-Unchanged: Node.js 22 ([README](../README.md#requirements)), CI on 22.23.4. The emitted files hold no TypeScript and need no type stripping in Node. TypeScript 7 is a development tool only; its npm package carries the native compiler as a per-platform optional dependency, which `npm ci --ignore-scripts` installs.
-
-## CI changes
-
-- `.github/workflows/checks.yml`, job `checks-core`, after `setup-node`: a step "TypeScript build" that runs `npm ci --ignore-scripts --no-audit --no-fund`, `npx --no -- tsc -p .`, the drift check and `node .github/scripts/typescript-sources.mjs`. The first conversion pull request adds it.
-- `.github/dependabot.yml`: an `npm` entry for `/`, weekly with the 3-day cooldown of the actions entry, ignoring major updates of `@types/node`.
-- No change to `plugin-checks`, `plugin-tests`, `token-budget.yml`, `codeql.yml` or `release.yml`; the required check names stay.
-- AGENTS.md (Commands) and [Development](development.md) (Checks) name the build and the drift check, in the first conversion pull request.
+- In each conversion pull request the tests stay `.mjs` and change only the paths they import and start (`../hooks/role-guard/role-guard.mts`), so they keep checking the files users run, as a user runs them: 28 of the 41 test files start child processes.
+- After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked.
 
 ## Conversion order
 
-Each pull request renames `.mjs` to `.mts`, adds types, builds and commits both files, changes no behavior (shown by the reprint diff) and leaves the tests untouched. A source can import only converted modules: under `strict` an import of an unconverted `.mjs` has no types, `allowJs` would make `tsc` overwrite that input (TS5055), and a hand-written `.d.mts` would be a stopgap. So a pull request converts a module together with, or after, every module it imports. In `cl-orchestration/skills/coordinate`, `approval`, `precheck`, `thread`, `catch-up` and `merge` import each other in a cycle and convert together.
+Each conversion pull request renames `.mjs` to `.mts`, adds types, makes the files pass the lint, renames every reference and leaves the tests' assertions untouched. The rename and the typing go in one commit and the lint refactor in a second, so review can read the typing apart from the restructuring; a hunk in the typing commit that changes behavior (a guard, a default such as `?? ''`, a `String(v)`) is named in the pull request body, since a guard that threw on an unexpected input and blocked through `"onFailure": "block"` would then allow it. A source imports only converted modules, so a module converts together with, or after, every module it imports.
 
-Census: every script renamed to `.mts` with no types added gives 2,376 errors with the flag set above, a measure of the typing work: 1,337 untyped parameters (TS7006), 213 `unknown` values, mostly caught errors (TS18046), 196 untyped destructured parameters (TS7031), the rest spread over 30 codes. A pull request's diff is about twice its lines: the renamed source with types and the reprinted `.mjs`.
+Census: every script renamed to `.mts` with no types added gives 2,376 errors with the type flags above: 1,337 untyped parameters (TS7006), 213 `unknown` values, mostly caught errors (TS18046), 196 untyped destructured parameters (TS7031), the rest over 30 codes. The lint findings are counted in each pull request.
 
-| PR | Converts | Scripts | Lines | Errors |
+| PR | Converts | Scripts | Lines | Type errors |
 |---|---|---|---|---|
-| 1 | Toolchain, CI step, orphan check with its unconverted list, docs, skill-lint skip; both copies of `hooks/ansi-c-quote` and `hooks/git-program` (cl-workflow and cl-orchestration); cl-workflow role guard: `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
-| 2 | cl-orchestration guard and merge checks: `dispatch-guard/shell-commands`, `dispatch-guard`, `policy`, `merge-checks`, `state` | 5 | 1,492 | 407 |
-| 3 | cl-orchestration merge path, the cycle: `approval`, `precheck`, `thread`, `catch-up`, `merge` | 5 | 1,546 | 568 |
-| 4 | cl-orchestration remaining coordinate scripts: `worker-settings`, `bot-settings`, `start-checks`, `handoff`, `commit-push`, `delete-branch`, `cleanup`, `approve`, `backlog`, `reconcile`, `red-run`, `risk-facts`, `security`, `spec` | 14 | 2,037 | 594 |
-| 5 | cl-workflow remaining: `ask/questions-log`, `ask/ask`, `skills/workflow/models`, `generator/generate` | 4 | 750 | 208 |
-| 6 | cl-repo: `debloat/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
-| 7 | cl-skills: `working-rules`; the unconverted list removed and the `.gitattributes` lines replaced by the glob; this file replaced by a section in Development | 1 | 27 | 4 |
+| 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and `hooks/git-program`; cl-workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
+| 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; README floor Node.js 22.18.0 | 0 | 0 | 0 |
+| 3 | Oxlint: config, packages and CI step; the seven PR 1 sources refactored to the lint | 0 | 1,353 | 0 |
+| 4 | cl-orchestration guard and merge checks: `dispatch-guard/shell-commands`, `dispatch-guard`, `policy`, `merge-checks`, `state` | 5 | 1,492 | 407 |
+| 5 | cl-orchestration merge path, the cycle: `approval`, `precheck`, `thread`, `catch-up`, `merge` | 5 | 1,546 | 568 |
+| 6 | cl-orchestration remaining coordinate scripts: `worker-settings`, `bot-settings`, `start-checks`, `handoff`, `commit-push`, `delete-branch`, `cleanup`, `approve`, `backlog`, `reconcile`, `red-run`, `risk-facts`, `security`, `spec` | 14 | 2,037 | 594 |
+| 7 | cl-workflow remaining: `ask/questions-log`, `ask/ask`, `skills/workflow/models`, `generator/generate` | 4 | 750 | 208 |
+| 8 | cl-repo: `debloat/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
+| 9 | cl-skills: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
+| 10 onward | The tests, one pull request per plugin; the last one replaces this file with a section in Development | 0 | 9,461 | not counted |
 
-- Every pull request leaves `plugin-tests` green. `plugins/cl-orchestration/test/ansi-c-quote.test.mjs` requires the two `hooks/ansi-c-quote.mjs` copies to be the same file, so both copies of `ansi-c-quote` and of `git-program` (identical in both plugins on `main`) convert in PR 1 from byte-equal `.mts` copies, and the same printer emits both `.mjs` copies in the same pull request.
-- Every pull request attaches the reprint diff of the files it converts and adds their `.gitattributes` lines; PRs 2 to 6 remove those files from the unconverted list.
-- PR 1 is done when, besides its gates and the reprint diff:
-  - `claude plugin validate --strict` (job `plugin-checks`) and the install test pass with the `.mts` files in the plugin folders.
-  - `tsc` keeps the `#!/usr/bin/env node` line of the three cl-repo scripts: a `.mts` copy of `cl-repo/skills/setup/labels.mjs` built with `--noCheck` emits it as its first line (PR 6 converts those scripts).
-
-## Spike
-
-`cl-workflow/hooks/ask/window.mjs` and `window-file.mjs` (83 lines, imported by the role guard and the ask hook) were converted on a branch that was not pushed, with TypeScript 7.0.2 and `@types/node` 22.20.7.
-
-- The build passed after two fixes; the cl-workflow tests passed on the emitted files (109 of 109, Node.js 26; Node.js 22 not run), as did the plugin boundary check and skill lint.
-- `process.env.CLAUDE_PLUGIN_DATA` and its siblings failed `noPropertyAccessFromIndexSignature` (TS4111) and became bracket access.
-- `JSON.parse` returns `any`; the window file needed its own type (`{ awayUntil?: unknown; answers?: unknown } | null`) so that the checks on parsed fields stay checked.
-- A caught error is `unknown`; `return { error }` needed `error as NodeJS.ErrnoException`, which `tsc` emits as `{ error: error }`.
-- The emitted files were reprinted as described under Build and drift check.
+- PR 2 is done when, besides its gates: the plugin tests pass on the `.mts` files, `plugin-checks` passes with the hook files naming `.mts`, and `tsc --showConfig` lists every flag above.
+- `plugins/cl-orchestration/test/ansi-c-quote.test.mjs` requires the two `hooks/ansi-c-quote` copies to be the same file, so both copies change together in PR 2 and PR 3.
+- PR 4 picks up the guard conversion started before this layout: its emitted files go, its imports name `.mts`, and its sources meet the lint.
