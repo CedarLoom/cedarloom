@@ -224,8 +224,6 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   if (verdict.next === 'owner' || verdict.next === 'ready') return stop(`the verdict is ${verdict.next}`);
   if (verdict.next !== s.handled.action) return restart(`the verdict is ${verdict.next}, not ${s.handled.action}`);
   if (verdict.next === 'trial' && base !== s.trialBase) return restart('the default branch moved since the trial merge');
-  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead);
-  if (unapproved) return stop(unapproved);
   const threads = unresolvedThreads(home, repo, n, run).length;
   if (threads) return restart(`${threads} review thread(s) are unresolved`);
 
@@ -248,6 +246,9 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   if (checked.headRefOid !== accepted) return restart(`the head is ${checked.headRefOid}, not the accepted ${accepted}`);
   const unchecked = required(verdict.requiredChecks, checked.statusCheckRollup);
   if (unchecked) return unchecked;
+  // Last before the command, as a dismissal can follow the review.
+  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead);
+  if (unapproved) return stop(unapproved);
 
   // The bot or the owner may have written the state during the checks: a hold or another accepted head written since wins.
   let changed;
