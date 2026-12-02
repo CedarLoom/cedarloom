@@ -61,6 +61,8 @@ const MAX_FOLDERS = 64;
 const SHA = /^[0-9a-f]{40}$/;
 // A word the shell fills in when it runs: a variable, a command substitution or a backtick.
 const expands = (word) => /[$`]/.test(word);
+// A word of gh pr merge the shell may also turn into another one: a brace ({--auto,--squash}) or a pattern (--[a]uto) as well.
+const fills = (word) => /[$`{}[\]*?]/.test(word);
 // Flags and values that bypass or skip permission prompts: Claude Code's --dangerously-skip-permissions,
 // --allow-dangerously-skip-permissions and bypassPermissions mode (https://code.claude.com/docs/en/cli-reference), Codex's
 // --dangerously-bypass-approvals-and-sandbox with its --yolo alias, the danger-full-access sandbox and the never approval policy
@@ -233,7 +235,7 @@ function ghRules(words, at, refuse) {
   }
   const [cmd, verb] = positional;
   if (cmd === undefined) return;
-  if (expands(cmd) || (cmd === 'pr' && verb !== undefined && expands(verb))) return refuse('direct-merge', 'a gh command whose command or verb the guard cannot read: write them out');
+  if (expands(cmd) || (cmd === 'pr' && verb !== undefined && fills(verb))) return refuse('direct-merge', 'a gh command whose command or verb the guard cannot read: write them out');
   if (cmd === 'api') {
     if (words.slice(at + 1).some((w) => MERGE_API.test(w))) refuse('direct-merge', 'gh api with the merge endpoint or a merge mutation merges without the reviewed head pinned: merge the reviewed head as merge.md step 5 writes it, and read the merge state with gh pr view --json mergedAt');
     return;
@@ -261,7 +263,7 @@ function ghRules(words, at, refuse) {
       else if (name === 'delete-branch') refuse('no-delete-branch', 'gh pr merge --delete-branch deletes the branch and its local copy; Clean up deletes a merged branch by the policy (delete-branch.mjs)');
       // A boolean flag holds only without a value or with true (--disable-auto=false merges).
       else if (name === 'disable-auto' || name === 'help') disable ||= !w.includes('=') || /=true$/i.test(w);
-      else if (expands(name)) refuse('direct-merge', 'a gh pr merge option the guard cannot read: write it out');
+      else if (fills(name)) refuse('direct-merge', 'a gh pr merge option the guard cannot read: write it out');
     } else if (w === '-h') disable = true;
     else if (/^-[A-Za-z]/.test(w)) {
       // A cluster of short flags (-sd): a flag that takes a value takes the rest of the word, or the next word when it ends the cluster.
@@ -272,7 +274,7 @@ function ghRules(words, at, refuse) {
           break;
         }
       }
-    } else if (expands(w)) refuse('direct-merge', 'a gh pr merge argument the guard cannot read: write the number and the options out');
+    } else if (fills(w)) refuse('direct-merge', 'a gh pr merge argument the guard cannot read: write the number and the options out');
   }
   if (disable) return;
   if (pin === undefined) refuse('direct-merge', 'a gh pr merge without --match-head-commit <head> merges whatever the branch holds then: merge the reviewed head as merge.md step 5 writes it');

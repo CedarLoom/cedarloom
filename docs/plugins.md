@@ -77,7 +77,8 @@ The role guard leaves merges, releases and shared repository state to a person's
   - `gh pr merge`
   - `gh repo sync` (also without a repository)
   - the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET
-  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL
+  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL. A query from a file (`-F query=@<file>`, `--input <file>`) is denied, since `gh` reads the file after the hook does and it may change in between: write the query inline (`-f query='...'`). A query the shell fills in (`query="$Q"`, `query="$(cat q.graphql)"`) is denied. Queries pass. A text with the word `mutation` anywhere (in a query or another word of the line) is denied unless every query is one `resolveReviewThread` or `unresolveReviewThread` written plainly: `mutation [<name>][($id: ID!)] { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }`, with `$id` or a quoted id and a selection of `clientMutationId` or `thread { id isResolved }`; a comma, comment, alias, directive or second field is denied, since GraphQL ignores commas and comments between tokens.
+  - the review dismissal endpoint of `gh api` (`pulls/<n>/reviews/<id>/dismissals`)
 - Releases:
   - `gh release` except `list`, `view`, `download` and `verify`
   - `gh workflow run`
@@ -93,13 +94,25 @@ The role guard leaves merges, releases and shared repository state to a person's
   - `gh workflow enable` and `disable`
   - `gh api` calls other than GET to settings, rulesets, branch protection, secrets and security alerts
 - `gh auth`, gh's own config, aliases and keys.
-- `git config` except its `--get` and `--list` forms, `git -c`, and `git stash`.
+- `git config` except its reads: `--get`, `--list`, and `git config <name>` with a dotted name and only options that pick the file, the type or the output (`--global`, `-f <file>`, `--show-origin`). Also `git -c` and `git stash`.
+- A command that names `CEDARLOOM_ROLE` other than to read it. Only the reads pass: `printenv CEDARLOOM_ROLE` as a whole command, `$CEDARLOOM_ROLE`, `${CEDARLOOM_ROLE}` and PowerShell's `$env:CEDARLOOM_ROLE` with no assignment after it. So an assignment, `export`, `declare`, `read`, `${CEDARLOOM_ROLE:=...}` and every unset (`unset`, `env -u`) are denied.
+- A command that may write a variable whose name the shell fills in, which may be the role's:
+  - `export`, `declare`, `typeset`, `local`, `readonly`, `unset`, `read`, `mapfile`, `readarray`, `getopts` and `printf -v` with a name that is not written out (`export "$n=x"`, `unset ${n}`), `declare -n` and its kin, and an assignment built from an expansion (`$n=x`),
+  - `eval` with a `$` or backtick, a shell's `-c` text the shell fills in (`bash -c "$c"`), and zsh's `${(P)...}`,
+  - `env` with a program, `-u` name or `-S` text the shell fills in, and in a bot's session `env -i` (or `-`, `--ignore-environment`), which starts a session without the bot's role,
+  - the commands that set a variable for later sessions: `tmux set-environment`, `screen setenv`, `launchctl setenv`, `unsetenv` and `config`, `systemctl set-environment`, `unset-environment` and `import-environment`, `dbus-update-activation-environment`, and `tmux` or `screen` with a word the shell fills in,
+  - in PowerShell, `SetEnvironmentVariable` and the `env:` drive other than `$env:NAME` written out.
 - `claude --bare`: hooks do not run in bare mode, this one included, even for a plugin loaded with a flag ([headless mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)).
 
 Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coordinator`, set on its launch line (`CEDARLOOM_ROLE=coordinator claude`), never on Orca's or a bot's launch: a variable in your shell profile or the `env` of user settings reaches every session, workers included. `/cl-orchestration:coordinate` runs without it. A session started from a guarded one is guarded while it runs hooks.
 
-- Subagents inherit that session's environment, so the hook guards every call that names one (`agent_id`, [hooks reference](https://code.claude.com/docs/en/hooks)). Start a session from that session's shell without the variable: `env -u CEDARLOOM_ROLE claude -p "<prompt>"`.
-- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is a commit message or comment text that names such a command: put it in a file (`-F`, `--body-file`).
+- Subagents inherit that session's environment, so the hook guards every call that names one (`agent_id`, [hooks reference](https://code.claude.com/docs/en/hooks)). Start a session from that session's own shell without the variable: `env -u CEDARLOOM_ROLE claude -p "<prompt>"`; its subagents and every other guarded session cannot unset it.
+- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is `echo "gh pr merge 1"`.
+- The value of a text option of `gh` or `git` is text, not read again: `--body`, `--subject`, `--title`, `--message`, `--spec`, `--prompt`, `--question`, `--note` and `--task-title`, `-b` and `-t` of `gh`, `-m` of `git`; text for any other program that names a refused command goes in a file (an Orca message's `--body-file`). `gh pr comment 12 --body 'merge after gh pr merge 11'` passes. Such a value is still read:
+  - when it holds a substitution in double quotes, which the shell runs (`--body "$(gh pr merge 12)"`),
+  - when any other command of the line is not `gh`, `git`, a folder change (`cd`) or a plain reader or filter: an interpreter (`python3 -c`, `node -e`, `fish`, `pwsh`), `find -exec`, a script (`./x.sh`), a runner (`sh`, `eval`, `xargs`, `source`) or a pipe into one could run what it prints,
+  - when the line expands a value again (`${x@P}`, zsh's `${(e)x}`, `${!x}`, `$((x))`, `$[x]`),
+  - and in a multi-line command with a `#`, `<<` or PowerShell here-string, which could end its quote on another line.
 - The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are search text, not read again, in a one-line command that:
   - runs no text as commands (no backtick, `$(`, `eval`, `xargs`, `source`, `.`, `sh`, `bash`, `zsh`, `dash` or `ksh`),
   - has no redirect,
@@ -110,7 +123,7 @@ Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coo
   - A push from the repository `GIT_DIR` (set anywhere in the command) or `git --git-dir` names is denied: push from its folder with `git -C <dir>`.
   - After any other folder change (a variable, substitution, missing folder or `~` target, `cd -`, `popd`, `Pop-Location`, a `cd` after the start of the command) git's folder is unknown: the push must name its branch (`git push origin <branch>`; none or `HEAD` is denied), checked in the session's folder and each folder the command names, each needing a readable `refs/remotes/<remote>/HEAD`.
   - A push without a refspec is denied where no current branch can be read (`git -C` to a missing folder, a detached HEAD), as is every push without git on the hook's PATH.
-- It stops a model that forgets its role, not one that works around it (a variable as the command, a git or gh alias, a script, `node -e`, an MCP tool, or a switch to the default branch before a push of the current branch in the same line: `git checkout main && git merge feat/x && git push`). The binding layer is a GitHub token without those rights and rulesets on the default branch (pull requests required) and release tags, which you set up.
+- It stops a model that forgets its role, not one that works around it (a git or gh alias, a script, `node -e` or another interpreter's own code, an MCP tool, text typed into another terminal, or a switch to the default branch before a push of the current branch in the same line: `git checkout main && git merge feat/x && git push`). The binding layer is a GitHub token without those rights and rulesets on the default branch (pull requests required) and release tags, which you set up.
 - Input the hook cannot read exits 2, which refuses the call, as does a hook that cannot start. The hook is not tested in `bypassPermissions` mode.
 
 ### Bot roles
@@ -120,12 +133,17 @@ A bot role in `CEDARLOOM_ROLE` (`env` in its home's `.claude/settings.json`) gua
 No role, `coordinator` included, runs:
 
 - `gh pr merge --admin` (the merge endpoints are not read for it),
+- `gh pr merge` with a word the shell fills in, which may become `--admin` or `--auto`: an expansion, substitution, brace or pattern in any argument but the quoted value of `--subject` or `--body` (`--subject "$(cat subject.txt)"` passes),
+- a `gh` command or `pr` verb the shell fills in (`gh $c merge`, `gh p{r,} merge`),
 - `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
 
 #### `project-bot`
 
+The project bot lands pull requests only through `merge.mjs`, which runs the whole gate in code: the approval of the reviewed head, required checks, review threads, the default branch, the pre-merge command and the merge itself. A pull request no state file holds gets one first ([Without a state file](../plugins/cl-orchestration/skills/coordinate/merge.md#without-a-state-file)). Its own `gh pr merge` is refused, here and in its settings.
+
 Also refused:
 
+- a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the reviewer login's review as the approval, and under `review.soloOwner` both bots share one login,
 - a push whose refspec names any branch but the one checked out where git runs (on both sides),
 - a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
 - a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
@@ -182,6 +200,29 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 
 - The `gh` rules of the bot roles apply where `gh` runs as the command: first, or after env assignments, shell keywords (`do`, `then`) and wrappers such as `env`, `sudo`, `xargs`, `timeout` and `eval`; in PowerShell also after an assignment, `&` or `.`, and first in a script block. Elsewhere, as in `grep gh`, a guarded session's rules apply.
 - Merges go through `merge.mjs`, whose `gh` child process no hook sees, so no bot needs a merge exception.
+
+#### What each role may do
+
+| Step | `coordinator` | `project-bot` | no role (workers) | `planner-bot` | `reviewer-bot`, `maintain-bot`, `cleanup-bot` |
+|---|---|---|---|---|---|
+| Land a pull request | yes, never `--admin` | through `merge.mjs` only | no | no | no |
+| Resolve review threads, `gh api graphql` queries | yes | yes | yes | no | no |
+| Push a branch | yes | the branch checked out | any but the default | no | no |
+| Push the default branch or tags, release | yes | no | no | no | no |
+| Repository or organization settings, rename, archive, transfer, delete | yes | no | no | no | no |
+| `gh auth`, gh config, aliases, keys; `git config` writes, `git -c`, `git stash` | yes | no | no | no | no |
+| `git config` reads, read `CEDARLOOM_ROLE` | yes | yes | yes | after the owner's OK, as every program but `gh` and plain readers | yes |
+| Unset `CEDARLOOM_ROLE` for a session it starts | yes | no | no | no | no |
+| Set or export `CEDARLOOM_ROLE` | yes | no | no | no | no |
+
+The steps that stay the coordinator's are the destructive ones and those no review can take back:
+
+- A push to the default branch, a new repository's first included: it skips the pull request, its review and its required checks, and a rewrite of shared history is hard to undo. Open a pull request; an empty repository gets its first commit from a person.
+- Tags and releases: they publish to users and installers, and a published version cannot be taken back.
+- Repository and organization settings, rulesets, secrets, rename, archive, transfer and delete: they change who may do what, or remove the repository and its history for everyone; a transfer or delete may not be reversible.
+- `gh auth`, gh config and keys, and setting the role: they change the login or the rules every later command runs under.
+
+A merge is the project bot's through `merge.mjs` because the script runs the gate in code and pins the merge to the reviewed head, and a merge is undone with a revert. The hook reads command text only: a script, an interpreter's own code or text typed into another terminal is out of its reach, so the binding layer is the token's scope and the repository's rulesets (required review and checks).
 
 ## Model map
 
