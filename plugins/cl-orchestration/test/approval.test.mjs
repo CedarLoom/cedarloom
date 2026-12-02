@@ -108,9 +108,7 @@ const CASES = [
   ['an HTML line break in a cell', swap('| Undo | revert each PR |', '| Undo | revert each PR<br>then the plan |'), []],
   ['an HTML line break in an option cell', swap('| Both PRs start |', '| Both PRs start<br/>at once |'), []],
   ['front matter left in', `---\nlabels: cl:needs-human\n---\n\n${FILLED}`, ['Front matter']],
-  // Every part of the template holds a placeholder: the Answer line depends on where the issue lands.
-  ['the unfilled template', readFileSync(new URL(`${SKILL}approval-template.md`, import.meta.url), 'utf8'),
-    ['What', 'Context', 'Recommended', 'Source', 'Confidence', 'Work if approved', 'Runs on', 'Review', 'Merges', 'Owner steps', 'Cost', 'Undo', 'Options', 'Why now', 'Answer']],
+  ['a Head line that is no commit id', swap(WHAT, `${WHAT}\n\nHead: abc123`), ['Head']],
 ];
 
 // A comment as `gh issue view --json comments` prints it.
@@ -509,20 +507,6 @@ const HEAD_B = 'b'.repeat(40);
 const ON = [['repo', 'view', 'acme/app', '--json', 'hasIssuesEnabled'], '{"hasIssuesEnabled":true}'];
 const USER = [['api', 'user', '--jq', '.login'], 'coordinator\n'];
 const LIST = ['api', '--paginate', '--slurp', 'repos/acme/app/issues?state=all&creator=coordinator&per_page=100'];
-
-test('approval: new writes the template on its gate and subject, with the head of a pull request, into a new run folder file only', () => {
-  const { dir, run } = workspace();
-  const made = run('new', '.cedarloom/runs/r1/merge-31.md', 'merge', 'acme/app#31', HEAD_A);
-  assert.equal(made.status, 0, made.stderr);
-  const text = readFileSync(join(dir, '.cedarloom/runs/r1/merge-31.md'), 'utf8');
-  assert.equal(text.split('\n').slice(0, 3).join('\n'), `What: merge acme/app#31: <the decision in one sentence>\n\nHead: ${HEAD_A}`);
-  // Unfilled until the coordinator writes each part.
-  assert.equal(run('.cedarloom/runs/r1/merge-31.md').status, 1);
-  for (const args of [['.cedarloom/runs/r1/merge-31.md', 'merge', 'acme/app#31'], ['merge-31.md', 'merge', 'acme/app#31'], ['.cedarloom/runs/r1/x.md', 'Merge', 'acme/app#31'], ['.cedarloom/runs/r1/x.md', 'merge', 'acme/app#x'], ['.cedarloom/runs/r1/x.md', 'merge', 'acme/app#31', 'abc']]) {
-    assert.equal(run('new', ...args).status, 2, args.join(' '));
-  }
-  assert.equal(existsSync(join(dir, '.cedarloom/runs/r1/x.md')), false);
-});
 
 test('approval: find lists the own issues and local questions on that gate and subject, a local question only for the same head', () => {
   const { dir, gh, run } = workspace();

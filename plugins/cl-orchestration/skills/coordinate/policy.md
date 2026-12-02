@@ -19,7 +19,7 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `merge.mode` | `strict` or `disjoint`: whether the head that merges must contain the default branch's tip ([merge.md](merge.md#merge)); in `disjoint`, a `trial` verdict at Merge step 3 reads [trial-merge.md](trial-merge.md) | `strict` |
 | `merge.additivePaths` | paths the PR and the default branch may both have changed in `disjoint` mode | none |
 | `merge.ownerOnlyPaths`, `merge.ownerOnlyNames` | the paths and names the reader prints: a PR that touches one is left for the owner, and so does a file named like a container file or a lefthook config ([Owner-only](merge.md#owner-only)). A policy adds paths only: names are built-in | the built-in ones |
-| `closeIssue` | a worker's PR carries `Closes #<number>`, so GitHub closes its issue at any merge of it, the owner's too; the project bot closes one left open after its PR merged or after a verified no-change finding | no close |
+| `closeIssue` | a worker's PR carries `Closes <owner/repo>#<number>`, so GitHub closes its issue at any merge of it, the owner's too; the project bot closes one left open after its PR merged or after a verified no-change finding | no close |
 | `deleteMergedBranch` | the owner allows deleting a branch whose PR is merged | no deletion |
 | `cleanup.daysKept`, `cleanup.diskFloorGB` | the cleanup bot ([bot-cleanup.md](bot-cleanup.md)): days a done folder stays on disk after its last pull request closed, and the free disk space in GiB below which its report leads with a low-disk warning; the host precheck ([orca.md](orca.md#host-limit)) holds every start on the machine at or below it | 7 days, 20 GiB |
 | `issuesPerWorker` | pickable issues of the project that one worker takes as its batch | 1 |

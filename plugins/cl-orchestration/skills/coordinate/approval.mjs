@@ -1,5 +1,4 @@
-// Usage: node approval.mjs new <file> <gate> <subject> [<head>]: writes approval-template.md to <file>, a new file in .cedarloom/runs/ of the working directory (the run folder), its What line starting with the gate and subject (owner/name or owner/name#<n>), and with a head, a Head line naming it; prints { file }, exit 2 on an error.
-// Usage: node approval.mjs <file>, the file in .cedarloom/runs/ of the working directory (the run folder, approvals.md); any other path exits 2. Checks an approval or owner question against approval-template.md: exit 0 when every part is filled and no front matter is left, else one line per part on stderr and exit 1.
+// Usage: node approval.mjs <file>, the file in .cedarloom/runs/ of the working directory (the run folder, approvals.md); any other path exits 2. Checks an approval or owner question (`text.mts approval` of the cl-workflow:workflow skill writes it): exit 0 when every part is filled and no front matter is left, else one line per part on stderr and exit 1.
 // Usage: node approval.mjs find <owner/name> <gate> <subject> [<head>]: the approvals already filed on that gate and subject, as a JSON list of { issue, state, what } (issues of the own account in the repository) and { file, status, what } (local questions, with a head only those naming it); exit 0 with one or more, 1 with none, 2 on an error.
 // Usage: node approval.mjs file <file> <owner/name> (--title <title> | --queue), the file in the run folder: checks it as above, then files it as an issue of the repository with cl:needs-human while its issues are on, its body ending with the agent line (thread.mjs), printing { issue, url, visibility }; with --queue, issues off or a failed gh repo view, as the next question of the local queue, .cedarloom/questions/<name>-<n>.md, printing { file } (and the reason).
 // Usage: node approval.mjs head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]]: { head, named, posted }, exit 0 while the pull request's head is the one the approval issue last named (its newest head comment, else its Head line), else 1. With a note file in the run folder holding what changed since the named head, and --head the head it describes (anything else exits 2), a moved head adds cl:needs-human, replaces the body with the checked --body file and the agent line, and posts the comment "Head: <head>" with the note, which voids the answer.
@@ -10,7 +9,7 @@
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
 import { createHash } from 'node:crypto';
 import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json, sh, validate } from './policy.mjs';
 import { writers } from './precheck.mjs';
@@ -19,9 +18,9 @@ import { agentPost } from './thread.mjs';
 // owner/name on GitHub; . and .. are no repository name.
 export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const FRONT = 'Front matter';
-// A placeholder starts with a letter, as the template's do: a URL autolink (<https://example.com/plan>) and a comparison (<5 sessions) are an answer.
+// A placeholder (<owner/repo>) starts with a letter: a URL autolink (<https://example.com/plan>) and a comparison (<5 sessions) are an answer.
 const PLACEHOLDER = /<(?![a-z][a-z0-9+.-]*:\S)[a-z][^<>]*>/i;
-// These leave the answer open, with or without punctuation or invisible characters around them; "none" is an answer, which the template offers for Owner steps.
+// These leave the answer open, with or without punctuation or invisible characters around them; "none" is an answer, as for Owner steps.
 const OPEN = /^[^\p{L}\p{N}]*(tbd|todo|n\/a)[^\p{L}\p{N}]*$/iu;
 // Up to the last ")" every "](" finds its ")", so no attempt fails after a long scan: linear, where the pattern alone is quadratic on many "](".
 const untargeted = (text) => { const end = text.lastIndexOf(')') + 1; return text.slice(0, end).replace(/\]\([^)]*\)/g, ']') + text.slice(end); };
@@ -60,11 +59,8 @@ function tables(text, head) {
   return found;
 }
 
-// The text new writes, and the one list of the Approval rows: a row added there is checked here.
-const TEMPLATE = readFileSync(new URL('./approval-template.md', import.meta.url), 'utf8');
-const ROWS = tables(TEMPLATE, 'Approval').flat().map(([name]) => name);
-// With no row to look for, every approval would pass.
-if (!ROWS.length) throw new Error('approval-template.md holds no Approval table');
+// The Approval rows that the approval kind of text.mts (cl-workflow:workflow skill) writes: a row added there is added here.
+const ROWS = ['Work if approved', 'Runs on', 'Review', 'Merges', 'Owner steps', 'Cost', 'Undo'];
 
 // The names of the parts that keep the text from being posted: a part that is absent, empty or still holds a <...> placeholder, a Recommended line that names another option than the first, and front matter left in.
 export function missing(text) {
@@ -88,8 +84,10 @@ export function missing(text) {
   return [
     // Posted with the body, the front matter would show as text: its labels go on the command line.
     ...(/^\s*---[ \t]*(\r?\n|$)/.test(text) ? [FRONT] : []),
-    // find reads the gate and subject that new wrote at the start of the What line.
+    // find reads the gate and subject at the start of the What line.
     ...(line('What') && filedAs(text) ? [] : ['What']),
+    // find and head read a Head line as a 40-character commit id.
+    ...(/^Head:/m.test(text) && !headOf(text) ? ['Head'] : []),
     ...(line('Context') ? [] : ['Context']),
     ...(line('Recommended') && agrees ? [] : ['Recommended']),
     ...['Source', 'Confidence'].filter((label) => !line(label)),
@@ -364,20 +362,11 @@ const TITLE = /^[A-Za-z0-9][A-Za-z0-9 .,:#()/-]{0,255}$/;
 const whatOf = (text) => /^What:(.*)$/m.exec(text.replace(COMMENT, ''))?.[1].trim() ?? '';
 // The head an approval for a pull request names in its body, on its Head line.
 const headOf = (text) => /^Head: ([0-9a-f]{40})\r?$/m.exec(text.replace(COMMENT, ''))?.[1];
-// { gate, subject } at the start of an approval's What line, as new writes them, or null.
+// { gate, subject } at the start of an approval's What line, as text.mts approval of cl-workflow writes them, or null.
 // The decision after the subject must be filled too: the gate and subject alone decide nothing.
 const filedAs = (text) => { const found = /^([a-z][a-z-]*) ([^\s:]+):\s(.*)$/.exec(whatOf(text)); return found && SUBJECT(found[2]) && filled(found[3]) ? { gate: found[1], subject: found[2] } : null; };
-// Whether an approval's What line names that gate and subject, as new wrote it: GitHub reads owner/name in any case.
+// Whether an approval's What line names that gate and subject: GitHub reads owner/name in any case.
 const names = (text, gate, subject) => whatOf(text).toLowerCase().startsWith(`${gate} ${subject}:`.toLowerCase());
-
-// The template with its What line on that gate and subject and, for a pull request, a Head line after it.
-export function newApproval(gate, subject, head) {
-  if (!GATE.test(gate)) throw new Error(`no gate of one lower-case word: ${gate}`);
-  if (!SUBJECT(subject)) throw new Error(`no subject as owner/name or owner/name#<n>: ${subject}`);
-  if (head !== undefined && !SHA.test(head)) throw new Error(`no head as a 40-character commit id: ${head}`);
-  const text = TEMPLATE.replace('{{gate}} {{subject}}', `${gate} ${subject}`);
-  return head ? text.replace(/^(What:.*\n)/m, `$1\nHead: ${head}\n`) : text;
-}
 
 // { file, status, what } of each local question and { issue, state, what } of each issue of the own account in repo whose What line names that gate and subject;
 // a local question only when it names that head, as a later head files a new question there. Bodies are data: only their What and Head lines are read.
@@ -446,14 +435,14 @@ if (isMain(import.meta.url)) {
   process.exitCode = 1;
   // "answer" is the mode even without a file, so that the usage error exits 2 and never reads as "no answer yet".
   const argv = process.argv.slice(2);
-  const mode = ['answer', 'apply', 'card', 'file', 'find', 'head', 'new', 'queue'].includes(argv[0]) ? argv.shift() : 'check';
+  const mode = ['answer', 'apply', 'card', 'file', 'find', 'head', 'queue'].includes(argv[0]) ? argv.shift() : 'check';
   const exec = (cmd, cmdArgs) => sh('.', cmd, cmdArgs);
   try {
     // Only these modes take options: the others read each argument as a path or a name.
     const options = { apply: { 'start-label': { type: 'string' }, card: { type: 'string' }, title: { type: 'string' }, label: { type: 'string', multiple: true } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' }, head: { type: 'string' } } }[mode];
     const { values, positionals: args } = options ? parseArgs({ args: argv, options, allowPositionals: true }) : { values: {}, positionals: argv };
-    const counts = { check: [1], answer: [1], apply: [2], card: [2], file: [2], find: [3, 4], head: [3, 4], new: [3, 4], queue: [0] }[mode];
-    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, new <file> <gate> <subject> [<head>], find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--card <hash> --title <title> [--label <label>]...] [--start-label <label>], card <owner/name> <number>, or queue');
+    const counts = { check: [1], answer: [1], apply: [2], card: [2], file: [2], find: [3, 4], head: [3, 4], queue: [0] }[mode];
+    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--card <hash> --title <title> [--label <label>]...] [--start-label <label>], card <owner/name> <number>, or queue');
     const start = startLabel(values['start-label']);
     const [first, second, third, fourth] = args;
     const number = (value) => /^[1-9]\d*$/.test(value ?? '');
@@ -462,7 +451,7 @@ if (isMain(import.meta.url)) {
     if ((['apply', 'card'].includes(mode) && !number(second)) || (mode === 'head' && !(number(second) && number(third)))) throw new Error(`no issue or pull request number: ${args.join(' ')}`);
     if (mode === 'file' && !values.queue && !TITLE.test(values.title ?? '')) throw new Error('--title takes one line of letters, digits, spaces and .,:#()/-, starting with a letter or a digit; or pass --queue');
     const refuse = (path) => { process.exitCode = 2; throw new Error(`refused: ${path} is no file in .cedarloom/runs/ of the working directory`); };
-    if (fourth !== undefined && ['find', 'new'].includes(mode) && !SHA.test(fourth)) throw new Error(`no head as a 40-character commit id: ${fourth}`);
+    if (fourth !== undefined && mode === 'find' && !SHA.test(fourth)) throw new Error(`no head as a 40-character commit id: ${fourth}`);
     const paths = { check: [first], answer: [first], file: [first], head: [fourth, values.body] }[mode] ?? [];
     const real = paths.map((path) => (path === undefined ? undefined : inRuns(path) ?? refuse(path)));
     const text = mode === 'head' ? (real[1] && readFileSync(real[1], 'utf8')) : real[0] && readFileSync(real[0], 'utf8');
@@ -500,15 +489,6 @@ if (isMain(import.meta.url)) {
       } else if (mode === 'queue') {
         console.log(json(readQueue()));
         process.exitCode = 0;
-      } else if (mode === 'new') {
-        // The folder must resolve below .cedarloom/runs/, and the file must not exist, a link included.
-        const runs = join(realpathSync('.'), '.cedarloom', 'runs');
-        let folder;
-        try { folder = realpathSync(dirname(first)); } catch { refuse(first); }
-        if (folder !== runs && !folder.startsWith(runs + sep)) refuse(first);
-        writeFileSync(join(folder, basename(first)), newApproval(second, third, fourth), { flag: 'wx' });
-        console.log(json({ file: first }));
-        process.exitCode = 0;
       } else if (mode === 'find') {
         if (!GATE.test(second) || !SUBJECT(third)) throw new Error(`no gate and subject: ${second} ${third}`);
         const found = find(first, second, third, fourth, exec);
@@ -528,7 +508,7 @@ if (isMain(import.meta.url)) {
     for (const name of lacks) {
       if (name === FRONT) say('remove the front matter: its labels go on the command line');
       else if (name === 'Recommended') say('missing, unfilled or not starting with the label of the first option row, such as (a): Recommended');
-      else if (name === 'What') say('missing, unfilled or not starting with <gate> <subject>: as approval.mjs new writes it: What');
+      else if (name === 'What') say('missing, unfilled or not starting with <gate> <subject>: as text.mts approval of cl-workflow writes it: What');
       else say(`missing, unfilled or still holding a <...> placeholder: ${name}`);
     }
     // In head, exit 1 is a moved head: a body that fails the check is an error.

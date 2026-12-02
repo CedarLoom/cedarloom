@@ -272,6 +272,31 @@ Method:
 - Rule: a higher arm becomes the default when it passes at least 2 more runs than the baseline, a lower arm when it passes at least as many; a task without headroom keeps its baseline.
 - Size: 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
 
+## GitHub texts
+
+Agents write GitHub texts as field values; one script fills the template of the text's kind, lints it and writes the file for `--body-file`.
+
+```sh
+node plugins/cl-workflow/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
+node plugins/cl-workflow/skills/workflow/text.mts <kind> <fields file> <out file> # fill, lint, write
+node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
+```
+
+- Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `approval` (owner approvals), `question` (the question tool and an item ask, as JSON with both forms), `release`.
+- Each kind opens with its summary: the result, decision or request. Then come what changed and why, the evidence, open points and reference detail.
+- The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login, which then ends with the agent line.
+- `check` skips each line that the template file also holds: that text is the project's.
+- Exit 0 writes the file and prints its path; it never writes through a link. Exit 1 prints one line per problem and writes nothing. Exit 2 is a usage error or a file it cannot read.
+- The lint refuses:
+  - a missing or unknown field, a list outside its item range, a value over its word limit;
+  - a sentence over 25 words (20 in a step), a value over 6 sentences (a summary over 3);
+  - AI attribution, an em dash, an emoji or emoticon;
+  - a `#number` without `owner/repo` before it;
+  - a sentence of at least 6 content words said again word for word (case, spacing and closing punctuation aside).
+- The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
+- Word counts skip code blocks; a code span or a URL counts as one word.
+- The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
+
 ## Workflows
 
 A typed entry such as `/cl-workflow:dev` is generated from one JSON definition in `plugins/cl-workflow/definitions/<name>.json`: edit the definition, then run the generator. The generator is the only validator of the format and imports Node.js built-ins and the model map's resolver only.
