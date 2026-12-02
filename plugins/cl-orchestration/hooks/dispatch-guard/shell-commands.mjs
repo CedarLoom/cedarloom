@@ -70,11 +70,14 @@ const TEXT_LONG = ['--body', '--subject', '--title', '--message', '--spec', '--p
 const TEXT_SHORT = new Map([['gh', ['-b', '-t']], ['git', ['-m']]]);
 // Programs that join their words into a command text a shell reads again.
 const JOINERS = new Set(['eval', 'ssh', 'watch']);
-// The last word of words, the program at index at, is the value of such an option (--body x or --body=x) of a text owner, and no
-// joiner up to the program reads it again as a command text.
+// The options of gh api that send a field, whose query field of gh api graphql holds GraphQL ($owner: is a variable of the query).
+const GH_FIELDS = ['-f', '-F', '--field', '--raw-field'];
+// The last word of words, the program at index at, is the value of such an option (--body x or --body=x) of a text owner, or the query
+// field of gh api graphql, and no joiner up to the program reads it again as a command text. The direct-merge rule still reads each word.
 function textValue(words, at, owner) {
   const value = words.at(-1);
   if (!TEXT_OWNERS.has(owner) || words.slice(0, at + 1).some((w) => JOINERS.has(program(w)))) return false;
+  if (owner === 'gh' && words[at + 1] === 'api' && words.includes('graphql') && (/^(-[fF]|--(raw-)?field=)query=/.test(value) || (GH_FIELDS.includes(words.at(-2)) && value.startsWith('query=')))) return true;
   const option = /^--[\w-]+=/.test(value) ? value.slice(0, value.indexOf('=')) : words.length - 2 > at ? words.at(-2) : '';
   return TEXT_LONG.includes(option) || (TEXT_SHORT.get(owner) ?? []).includes(option);
 }

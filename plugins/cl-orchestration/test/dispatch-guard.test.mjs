@@ -361,6 +361,18 @@ test('dispatch guard: the value of a body, title, message, spec or prompt option
   ]);
 });
 
+test('dispatch guard: the query field of gh api graphql is GraphQL, not commands, while a merge mutation in it stays refused', () => {
+  // The thread list and resolve of review.md.
+  passed([
+    "gh api graphql -f query='query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 1) { nodes { author { login } } } } } } } }' -f owner=o -f name=r -F n=5 --paginate",
+    "gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=PRRT_1",
+  ]);
+  refused('direct-merge', [
+    "gh api graphql -f query='mutation($id: ID!) { mergePullRequest(input: {pullRequestId: $id}) { clientMutationId } }' -f id=PR_1",
+    'gh api graphql -f query="$(gh pr merge 12)"',
+  ]);
+});
+
 test('direct-merge: a gh pr merge word or verb that a brace or a pattern turns into another one is refused', () => {
   const H = '0123456789abcdef0123456789abcdef01234567';
   refused('direct-merge', [`gh pr merge 12 --match-head-commit ${H} {--auto,--squash}`, `gh pr merge 12 --match-head-commit ${H} {--admin,--squash}`, `gh pr merge 12 --match-head-commit ${H} --[a]uto`, `gh pr merge 12 --match-head-commit ${H} --aut?`, `gh pr {merge,} 12 --match-head-commit ${H} --auto`]);

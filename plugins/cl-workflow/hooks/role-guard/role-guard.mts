@@ -142,9 +142,10 @@ const GH_WRITES = new Map<string | undefined, (string | undefined)[]>([['pr', ['
 const API_VALUE_FLAGS = new Set(['cache', 'field', 'header', 'hostname', 'input', 'jq', 'method', 'preview', 'raw-field', 'template']);
 // REST paths that merge, commit files, release, dispatch a workflow, write refs or change settings and security, when called with a method other than GET.
 const API_PATHS = /(^|\/)(repos\/[^/]+\/[^/?]+\/?($|\?)|repos\/[^/]+\/[^/?]+\/(contents|merge-upstream)\b|orgs\/|user(\/|$))|\/(pulls\/[^/]+\/merge|merges|releases|dispatches|git\/(refs|tags)|branches\/[^/]+\/protection|rulesets|hooks|collaborators|invitations|keys|actions\/(permissions|secrets|variables)|environments|pages|dependabot|codespaces|code-scanning|secret-scanning|security-advisories|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|transfer|topics|pulls\/[^/]+\/reviews\/[^/]+\/dismissals)\b/;
-// The GraphQL mutations a guarded session may run: resolving a review thread (review.md). Any other is refused, so one that merges,
-// writes refs, changes settings or access, dismisses a review or deletes an issue needs no entry of its own.
-const MUTATIONS = new Set(['resolveReviewThread']);
+// The only GraphQL mutation a guarded session may run: one review thread resolved or reopened (review.md), written in this form alone,
+// so no comma, comment, alias, directive or second field (all of which GraphQL takes between tokens) can hide another mutation.
+// A GraphQL text that holds the word mutation anywhere and is no such operation is refused: a mutation needs that keyword.
+const THREAD_MUTATION = /^\s*mutation(\s+[_A-Za-z]\w*)?\s*(\(\s*\$[_A-Za-z]\w*\s*:\s*ID!\s*\))?\s*\{\s*(un)?resolveReviewThread\s*\(\s*input\s*:\s*\{\s*threadId\s*:\s*(\$[_A-Za-z]\w*|"[\w=-]+")\s*\}\s*\)\s*\{\s*(clientMutationId|thread\s*\{\s*(id|isResolved)(\s+(id|isResolved))?\s*\})\s*\}\s*\}\s*$/;
 const GIT_VALUE_OPTS = new Set(['-C', '--git-dir', '--work-tree', '--namespace', '--super-prefix']);
 const CONFIG_READ = /^(--get(-all|-regexp|-urlmatch|-color|colorbool)?|-l|--list|get|list)$/;
 const CONFIG_WRITE = /^(--(unset|unset-all|add|replace-all|rename-section|remove-section|edit)|-e|set|unset|rename-section|remove-section|edit)$/;
@@ -711,12 +712,11 @@ const graphql = (call: ApiCall) => /(^|\/)graphql\/*$/i.test(endpoint(call.posit
 const writes = (call: ApiCall) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input !== null);
 
 // A review post or submit, whatever its event: merge.mjs takes the reviewer login's approval, or under review.soloOwner its comment
-// review with the approval verdict, as the review, so the project bot posts none, whatever login gh holds. The review mutations are
-// not in MUTATIONS.
+// review with the approval verdict, as the review, so the project bot posts none, whatever login gh holds. A review mutation is no
+// THREAD_MUTATION.
 const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
 const postsReview = (call: ApiCall) => writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p)));
 // An edit of a review's body: approve.mjs carries the reviewer login's findings forward from its reviews, so the project bot edits none.
-// A person may edit their own reviews, so the mutation is not in MUTATIONS.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 
@@ -777,15 +777,6 @@ function inputBody(text: string | null) {
   }
 }
 
-// Whether a GraphQL text runs a mutation that MUTATIONS does not list. A mutation takes its input as an argument, so each one it runs
-// is a field called with arguments; strings, comments, operation names and directives are left out first. A field of the selection
-// that takes arguments counts too, which refuses more and never less.
-function unlisted(query: string) {
-  const bare = query.replace(/"{3}[\s\S]*?"{3}|"(?:\\.|[^"\\])*"|#[^\n]*/g, '""').replace(/\b(query|mutation|subscription)\s+[_A-Za-z]\w*/g, '$1');
-  if (!/\bmutation\b/.test(bare)) return false;
-  return [...bare.matchAll(/(?<![@$\w])([_A-Za-z]\w*)\s*\(/g)].some(([, field]) => !['query', 'mutation', 'subscription'].includes(field!) && !MUTATIONS.has(field!));
-}
-
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole. dir and known: the folder
 // gh runs in, as for git (checks). alone: gh is the line's only command, so no command before it changes a file it reads.
 function api(args: string[], source: string, role: string | undefined, dir: string, known: boolean, alone: boolean) {
@@ -801,7 +792,7 @@ function api(args: string[], source: string, role: string | undefined, dir: stri
     if (files.includes(null) || (call.input !== null && !body)) return 'a gh api graphql query from a file the guard cannot read (not in a command of its own, stdin or no regular file, a folder it does not follow, a missing file, or an --input file that is no JSON object with a query or names a key twice)';
     const queries = [...fields.filter((v) => !v.startsWith('@')), ...(files as string[]), ...(body ? [body.query] : [])];
     source = [source, ...(files as string[]), ...(body ? [body.text] : [])].join('\n');
-    if (queries.some(unlisted)) return `a gh api graphql mutation other than ${[...MUTATIONS].join(', ')}`;
+    if (/mutation/i.test(source) && !(queries.length && queries.every((q) => THREAD_MUTATION.test(q)))) return 'a gh api graphql text with the word mutation that is not one plainly written resolveReviewThread or unresolveReviewThread (no comma, comment, alias or second field)';
     // A role bot posts nothing: any mutation, whatever the HTTP method.
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
