@@ -63,7 +63,7 @@ The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
 | Plugin | Gives you |
 |---|---|
 | `cedarloom` | The bundle: installs `cl-workflow` and `cl-repo` (both with `cl-skills`) and `cl-orchestration` together. It has no commands of its own. |
-| `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks keep terminal questions and plan mode off while you are away, and a role guard refuses merges, releases and pushes to the default branch outside a person's session that may merge and release. |
+| `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks keep terminal questions and plan mode off while you are away, and a role guard refuses merges, releases and pushes to the default branch in every session; the project bot lands pull requests through `merge.mjs`. |
 | `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. |
 | `cl-orchestration` | Per project of one or more repositories a project bot that works their labeled issues in one queue with build chats of its own or fresh workers, has a fresh reviewer check each pull request and merges only where the repository's written policy allows. |
 | `cl-skills` | Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. It also adds the [working rules](docs/plugins.md#working-rules) to each session and subagent; `cl-workflow` and `cl-repo` depend on it. Commands: `/cl-skills:diagnose`, `/cl-skills:e2e`, `/cl-skills:grill`, `/cl-skills:slice` and `/cl-skills:zoom-out`. |
@@ -120,7 +120,7 @@ For other agents, follow its own README.
    - Label the issues with the `startLabel` (`cl:ready-for-agent` by default). The project bot picks them on its sweep, starts a build chat or a fresh worker per issue and a fresh reviewer per pull request.
    - `/cl-orchestration:coordinate .` shows where things stand; `/cl-orchestration:coordinate . pick` runs the pick sweep now.
    - Its questions go to the project's repository as issues when it has issues on, else to a local queue; `/cl-workflow:away off` asks them. Where they go, the labels and why a private repository is recommended: [owner questions](docs/plugins.md#owner-questions).
-   - Releases, tags and merges the policy does not allow stay yours. Run them in a session started with `CEDARLOOM_ROLE=coordinator claude`, the role of a person's session that may merge and release; the [role guard](docs/plugins.md#role-guard) refuses them in every other session and subagent.
+   - Releases, tags and merges the policy does not allow stay yours: take them on GitHub or in a shell outside Claude Code. The [role guard](docs/plugins.md#role-guard) refuses them in every Claude Code session and subagent.
 
 ## Update
 

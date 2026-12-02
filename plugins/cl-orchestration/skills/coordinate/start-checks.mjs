@@ -40,7 +40,7 @@ const ENTRY_KEYS = ['name', 'source', 'displayName', 'defaultEnabled', 'descript
 const SOURCE_TYPES = ['github', 'url', 'git-subdir'];
 const SOURCE_KEYS = ['source', 'repo', 'url', 'path', 'ref', 'sha'];
 const fetched = (s) => typeof s === 'string' || (plain(s) && SOURCE_TYPES.includes(s.source) && Object.keys(s).every((k) => SOURCE_KEYS.includes(k)));
-// The variable the role guard of cl-workflow reads; an automatic worker runs without it.
+// The variable the role guard of cl-workflow reads; a worker runs without it, and a settings env that sets it wins over the launch's env -u.
 const ROLE = 'CEDARLOOM_ROLE';
 const MANAGED = { darwin: '/Library/Application Support/ClaudeCode', linux: '/etc/claude-code' };
 
@@ -325,7 +325,7 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
   };
   for (const { file, scope, settings } of files) {
     const permissions = object(settings.permissions);
-    // Each turns off a bound the worker relies on: auto mode, the role guard's hook, or the guard's reading of the role.
+    // Each turns off a bound the worker relies on: auto mode, the role guard's hook, or the worker's run without a role.
     for (const key of ['disableAutoMode', 'permissions.disableAutoMode']) { const v = at(settings, key); if (v !== undefined && v !== false) fail(4, file, `${key} keeps the worker out of auto mode: ${JSON.stringify(v)}`); }
     if (settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) fail(4, file, 'disableAllHooks turns off the role guard');
     if (settings.allowManagedHooksOnly !== undefined && settings.allowManagedHooksOnly !== false) fail(4, file, 'allowManagedHooksOnly can turn off the role guard');

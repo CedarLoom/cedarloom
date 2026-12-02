@@ -311,7 +311,6 @@ function runsQuoted(command, powershell) {
   }));
 }
 
-const ROLE = 'CEDARLOOM_ROLE';
 // The folders the guard follows in one command, as the role guard does.
 const MAX_FOLDERS = 64;
 const SHA = /^[0-9a-f]{40}$/;
@@ -559,26 +558,11 @@ function orcaRules(words, at, refuse) {
         const p = programIndex(launch, false);
         if (p < 0) continue;
         if (expands(launch[p])) refuse('launch-env', 'an Orca launch line whose program the guard cannot read: write it out');
-        // An agent behind another program (npx @anthropic-ai/claude-code, caffeinate claude, zsh -lc claude) inherits the role too.
-        else if (launch.slice(p).some((w) => LAUNCHERS.has(launcher(w))) && !unsetsRole(launch.slice(0, p))) refuse('launch-env', `a launch line starts an agent without env -u ${ROLE} in front, so the session would inherit the coordinator's role: start it as orca.md writes it`);
         // The new terminal runs the launch line (caffeinate gh pr merge 12); Orca's other quoted arguments are text.
         if (runsKnown(launch, p)) unlistedRules(launch, p, refuse);
       }
     }
   });
-}
-
-// env unsets the role before the program and nothing after sets it again.
-function unsetsRole(before) {
-  let inEnv = false, unset = false;
-  for (let i = 0; i < before.length; i++) {
-    const w = before[i];
-    if (!w.startsWith('-') && !w.includes('=')) inEnv = program(w) === 'env';
-    else if (inEnv && (w === '-u' || w === '--unset')) unset ||= before[++i] === ROLE;
-    else if (inEnv && (w === `-u${ROLE}` || w === `--unset=${ROLE}`)) unset = true;
-    else if (w.startsWith(`${ROLE}=`)) unset = false;
-  }
-  return unset;
 }
 
 function bypassRules(words, at, refuse) {

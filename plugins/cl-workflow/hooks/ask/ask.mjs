@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } f
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mts';
-import { answerFlag, awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mts';
+import { answerFlag, awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, roleFile, startsAway, windowDir, windowFile } from './window-file.mts';
 import { logFile, logRun } from './questions-log.mjs';
 
 const dir = windowDir();
@@ -87,13 +87,15 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
   if (input.source === 'startup' || input.source === 'resume') {
     if (dir) {
       rmSync(file, { force: true });
+      // The role guard reads the role again in this process, so a process id another process used before keeps none of its role.
+      rmSync(roleFile(), { force: true });
       let entries = [];
       try { entries = readdirSync(dir, { withFileTypes: true }); } catch { /* no window was ever written */ }
-      // Window files only: rmSync without recursive throws on a folder.
+      // Window and role files only: rmSync without recursive throws on a folder. A quit process's role file goes at once.
       for (const entry of entries) {
-        const pid = /^(\d+)\.json$/.exec(entry.name)?.[1];
+        const [, kept, pid] = /^(role-)?(\d+)\.json$/.exec(entry.name) ?? [];
         const path = join(dir, entry.name);
-        if (entry.isFile() && pid && quit(Number(pid)) && (awayEnd(path, now) === null || stale(path, now))) rmSync(path, { force: true });
+        if (entry.isFile() && pid && quit(Number(pid)) && (kept || awayEnd(path, now) === null || stale(path, now))) rmSync(path, { force: true });
       }
     }
     // A start that cannot write the state still ends away: with no file, awayEnd reads a mode other than here as away.

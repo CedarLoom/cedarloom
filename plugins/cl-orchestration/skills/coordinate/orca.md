@@ -27,9 +27,7 @@ Supervised: a terminal the project bot makes, on the host's default Claude Code 
 
 Before the first Claude Code start of a run, `env which claude` prints `<claude path>`, the absolute path of the `claude` executable on the PATH (`env` runs the external `which`, so no shell alias or function answers). Every version check runs `'<claude path>' --version` and every launch line below starts `'<claude path>'`, so the check reads the executable the terminal starts, whatever PATH the terminal's login shell has. Before the first supervised Claude Code start, that check prints 2.1.330 or later, the CedarLoom minimum ([Automatic bounds](modes.md#automatic-bounds)). No output, a path that does not start with `/` or holds a quote, `$`, `\` or a backtick, or a lower version: start no Claude Code worker and name the path and the version in the report.
 
-The launch unsets `CEDARLOOM_ROLE`, and each supervised Claude Code worker still measures it: a worker that inherits the variable with the value `coordinator` passes the role guard as a person's session that may merge and release. Its spec (`kind` `supervised` of [spec-template.md](spec-template.md)) carries a Role check line.
-
-After a report of a failed role check, start no further supervised Claude Code worker in the run, and tell the owner: the role `coordinator` goes only on the launch line of a person's session that may merge and release (`CEDARLOOM_ROLE=coordinator claude`), never on Orca's or a bot's launch.
+The launch unsets `CEDARLOOM_ROLE`, so a worker takes the rules of a session without a role, unless a settings file of the worker sets it.
 
 ```text
 node <skill folder>/worker-settings.mjs --supervised <worktree path> <project path>

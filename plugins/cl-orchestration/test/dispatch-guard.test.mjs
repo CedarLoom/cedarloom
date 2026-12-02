@@ -292,21 +292,14 @@ test('bypass-flag: a flag that bypasses or skips permission prompts is refused i
   passed(['claude --permission-mode auto --model opus', 'codex -a on-request', 'rg -n bypassPermissions docs', 'grep -rn "skip permissions" docs', 'jq .permissions.disableBypassPermissionsMode settings.json']);
 });
 
-test('launch-env: an Orca launch line that starts an agent without env -u of the role is refused', () => {
+test('launch-env: an Orca launch line the guard cannot read is refused', () => {
   refused('launch-env', [
-    "orca terminal create --worktree path:/w --command \"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '/usr/local/bin/claude' --permission-mode auto\" --json",
-    'orca terminal create --command="claude --permission-mode auto"',
-    'orca terminal create --command "env -u OTHER claude --permission-mode auto"',
-    'orca terminal create --command "env -u CEDARLOOM_ROLE CEDARLOOM_ROLE=coordinator claude"',
-    'orca terminal create --command "sudo -u CEDARLOOM_ROLE claude"',
-    `orca terminal create --command "bash -c 'claude --permission-mode auto'"`,
     'orca terminal create --command "$LAUNCH"',
     'orca terminal create --command "$CLAUDE --permission-mode auto"',
-    'orca terminal create --command "npx @anthropic-ai/claude-code --model opus"',
-    'orca terminal create --command "caffeinate -i claude"',
-    'orca terminal create --command "zsh -lc claude"',
   ]);
   passed([
+    "orca terminal create --worktree path:/w --command \"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '/usr/local/bin/claude' --permission-mode auto\" --json",
+    'orca terminal create --command "caffeinate -i claude"',
     "orca terminal create --worktree path:/w --title 12-x --command \"env -u CEDARLOOM_ROLE CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '/usr/local/bin/claude' --autocompact 200k --model 'opus' --effort high --permission-mode auto\" --json",
     'orca terminal create --command "env -u OTHER -uCEDARLOOM_ROLE claude"',
     'orca terminal create --command "env --unset CEDARLOOM_ROLE claude"',

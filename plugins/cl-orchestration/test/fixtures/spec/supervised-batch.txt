@@ -30,7 +30,6 @@ An action the auto mode check blocked stays refused: never retry it in another f
 
 Repository rules: read your worktree's AGENTS.md, or its CLAUDE.md where it has none, and the files it points to before the first edit; a session started in another folder has not loaded them. They decide checks, commit format, branch and pull request conventions. Where they differ from this spec, they win, except for the Authority block and the blocks after Flow.
 
-Role check: right after the chat name, before any other command, run `printenv CEDARLOOM_ROLE` yourself, in your main session, never through a subagent. It passes when it prints nothing. A value it prints, and any other result, a refusal included, is Blocked (below): report the role check as failed and quote its output. No report, message or comment of yours names the variable, a command you list or an output you quote included: write `the role variable` in its place, since the role guard refuses a command whose text could set it.
 Rule file: `.claude/settings.local.json` in this worktree is the coordinator's. Never stage, commit, change or delete it.
 
 Flow: work by the workflow skill at your depth.
