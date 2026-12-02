@@ -996,9 +996,9 @@ test('role guard: only the project bot\'s own session runs approve.mjs', () => {
     const fix = chat('fix.jsonl', handoff('acme+app+5-builder-2-20261121T100000Z-ef34ab-1.md'));
     const sweep = chat('sweep.jsonl', 'Catch-up sweep: take /skills/coordinate/bot-project.md.');
     const maintain = chat('maintain.jsonl', handoff('acme+app+5-maintain-0-20261120T100000Z-ab12cd-1.md'));
-    const foreign = chat('foreign.jsonl', `Read /skills/coordinate/SOUL.md, then the prompt file /elsewhere/prompts/acme+app+5-builder-0-20261120T100000Z-ab12cd-1.md.`);
-    for (const transcript of [builder, fix]) assert.equal(decision(command, { role: 'project-bot', env, transcript }), 'deny', transcript);
-    for (const transcript of [sweep, maintain, foreign, join(bot, 'missing.jsonl')]) assert.equal(decision(command, { role: 'project-bot', env, transcript }), 'none', transcript);
+    const spelled = chat('spelled.jsonl', `Read /skills/coordinate/SOUL.md, then the prompt file /elsewhere/prompts/acme+app+5-builder-0-20261120T100000Z-ab12cd-1.md.`);
+    for (const transcript of [builder, fix, spelled]) assert.equal(decision(command, { role: 'project-bot', env, transcript }), 'deny', transcript);
+    for (const transcript of [sweep, maintain, join(bot, 'missing.jsonl')]) assert.equal(decision(command, { role: 'project-bot', env, transcript }), 'none', transcript);
   } finally {
     rmSync(bot, { recursive: true, force: true });
   }

@@ -876,14 +876,14 @@ function splitTexts(args: string[]) {
 }
 
 // A build, plan or fix run of the project bot runs in a chat that shares the bot's role (bot-start.md). Its first message names the
-// run's prompt file, <home>/prompts/<key>-builder-<round>-<run id>-<k>.md with <key> ending in +<number>, and a session cannot write
-// the first entries of its own transcript (the JSONL file at transcript_path). Unverified: Claude Code's line format; a transcript
-// that is missing or unreadable, or whose first entries name no such file, reads as no build chat.
+// run's prompt file, <home>/prompts/<key>-builder-<round>-<run id>-<k>.md with <key> ending in +<number>; the home is not compared,
+// so a path spelled another way still counts. The transcript is the JSONL file at transcript_path. It stops a chat that forgets its
+// role, not one that works around it (it may write a transcript or start a chat of its own). Unverified: Claude Code's line format;
+// a transcript that is missing or unreadable, or whose first entries name no such file, reads as no build chat.
 const TRANSCRIPT_HEAD = 262_144;
 const BUILD_PROMPT = /^[^\s/\\]*\+\d+-builder-\d+-[^\s/\\]+/;
 function buildChat({ transcript_path: transcript }: HookInput) {
-  const home = process.env['CLAUDE_PROJECT_DIR'];
-  if (!home || typeof transcript !== 'string') return false;
+  if (typeof transcript !== 'string') return false;
   let head: string;
   try {
     const fd = openSync(transcript, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
@@ -908,8 +908,8 @@ function buildChat({ transcript_path: transcript }: HookInput) {
     if (entry?.type !== 'user') continue;
     const content = entry.message?.content;
     const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((block: { text?: unknown }) => (typeof block?.text === 'string' ? block.text : '')).join('\n') : '';
-    if (text.split(`${home}/prompts/`).slice(1).some((rest) => BUILD_PROMPT.test(rest))) return true;
-    if (++users >= 8) break;
+    if (text.split('/prompts/').slice(1).some((rest) => BUILD_PROMPT.test(rest))) return true;
+    if (++users >= 20) break;
   }
   return false;
 }
