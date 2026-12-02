@@ -219,8 +219,8 @@ test('ask hook: where the input shows an unattended session, off sets no answer 
     assert.notEqual(awayEnd(machine(data), Date.now()), null);
     assert.equal(decision(scratch(), fields, env), 'deny', JSON.stringify([fields, env]));
   }
-  // The terminal and the hosts Claude Code counts as attended.
-  for (const env of ['cli', 'claude-vscode', 'local-agent', 'claude-desktop-3p', 'remote'].map((entrypoint) => ({ CLAUDE_CODE_ENTRYPOINT: entrypoint }))) {
+  // A host's own name is attended, as Claude Code keeps it.
+  for (const env of ['cli', 'claude-vscode', 'local-agent', 'claude-desktop-3p', 'remote', 'something'].map((entrypoint) => ({ CLAUDE_CODE_ENTRYPOINT: entrypoint }))) {
     const data = scratch();
     run(data, { ...off, permission_mode: 'default' }, env);
     assert.equal(flagged(data), true, JSON.stringify(env));
@@ -228,14 +228,13 @@ test('ask hook: where the input shows an unattended session, off sets no answer 
   }
 });
 
-test('ask hook: under another host, as one that types prompts into the sessions it starts, questions stay open but off changes nothing', () => {
+test('ask hook: off typed under a host that starts its own sessions, as a chat app, ends the away of every session', () => {
   const data = scratch();
   const host = { CLAUDE_CODE_ENTRYPOINT: 'something' };
-  assert.equal(decision(data, { permission_mode: 'bypassPermissions' }, host), 'none');
   run(data, typed('2h'), { CLAUDE_PID: '4343' });
-  assert.match(run(data, { ...off, permission_mode: 'bypassPermissions' }, host).additionalContext, /no terminal or host a person types in/);
-  assert.equal(flagged(data), false);
-  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
+  run(data, { ...off, permission_mode: 'bypassPermissions' }, host);
+  assert.equal(flagged(data), true);
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
 });
 
 test('ask hook: each /cl-workflow:away off run logs one line, and the next run shows the runs since the last one that set the flag', () => {

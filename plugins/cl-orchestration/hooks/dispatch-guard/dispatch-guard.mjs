@@ -4,8 +4,8 @@
 // reading (shell-commands.mjs): a script, a file a command names or a program that runs git or gh as a child is not seen.
 // Rule away-off: no session hands /cl-workflow:away off to another session through Orca's CLI (worker-start and send give a session
 // its prompt, typed into its terminal). Such a session could set the answer flag of the local question queue and end the away of
-// every session, since its hook input looks like a typed command (cl-workflow's ask hook, which also refuses off under the orca
-// entrypoint). This rule reads the text as written: a command that only mentions both words is refused.
+// every session, since its hook input looks like a typed command (cl-workflow's ask hook). This rule reads the text as written: a
+// command that only mentions both words is refused.
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';

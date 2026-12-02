@@ -7,9 +7,8 @@
 // the boundary is a gh token without those rights.
 // For Write, Edit, MultiEdit and NotebookEdit too: an answer in the local question queue counts as the owner's, so every session, the
 // coordinator's included, may only write there or reach it in a command (a word, a redirection or a cd, read from the session folder)
-// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session, under
-// an entrypoint a person types in; going away drops every session's flag); no session writes the window files that record that or
-// starts a session with that command.
+// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
+// going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -1191,7 +1190,7 @@ else {
         // A role's own rules refuse first; a command they pass meets the rules of every role.
         const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
         if (owners)
-            line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended or under an entrypoint no person types in, writes answers there; going away drops every flag. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
+            line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there; going away drops every flag. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
         else if (all)
             line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
         else if (why && unknown)
