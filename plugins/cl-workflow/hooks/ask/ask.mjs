@@ -1,6 +1,6 @@
 // The question tool's switch for three hooks: SessionStart starts the session in the plugin option mode and says the state,
 // UserPromptExpansion sets it for /cl-workflow:away, PreToolUse refuses while away or where nobody answers.
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mjs';
@@ -62,7 +62,10 @@ const refusal = (input, now) => {
 };
 const save = (window, path = file) => {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path, `${JSON.stringify(window)}\n`);
+  // A rename replaces the file whole, so another process never reads a half-written window, which would read as away until off.
+  const temp = `${path}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(window)}\n`);
+  renameSync(temp, path);
 };
 const say = (event, fields) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...fields } }));
 
