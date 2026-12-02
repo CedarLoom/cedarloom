@@ -5,6 +5,7 @@ The project bot's steps for a worker's pull request once its review is done, aft
 - [Ready](#ready)
 - [Owner-only](#owner-only)
 - [Merge](#merge); in `merge.mode` `disjoint` also [trial-merge.md](trial-merge.md)
+- [Without a state file](#without-a-state-file)
 - [Merge log](#merge-log)
 
 ## Ready
@@ -56,6 +57,10 @@ The verdict's `next` is never `merge` or `trial` without `merge.allowed` (its `a
    Then record `<head>` as the accepted head in the state file (`handled`) and run `merge.mjs` ([Merge](bot-project.md#merge)), which takes the verdict again on a fresh fetch and merges only that head, pinned with `--match-head-commit`: a head that moved after the record, or a read that fails, merges nothing. It merges only when the latest GitHub review of the state's reviewed head by the policy's `review.reviewer` login approves it (the reviewer bot's [Pin](bot-reviewer.md) step), or, with `review.soloOwner` on and that login as the pull request's author, is an unedited comment with the approval verdict ([policy.md](policy.md)): the state is the project bot's own record, so its reviewed head alone proves no review. It answers with one of five outcomes: `merged`, `wait`, `redMain`, `restart` or `stop`. About the method it takes:
    - Squash, unless `AGENTS.md` names another: `--method merge`, or `--method rebase`, which takes no subject or body, since a rebase makes no commit of its own. Both keep the worker's commit messages, so read them first (`gh pr view <n> -R <owner/repo> --json commits`): one with a closing keyword leaves the pull request ready for the owner, because changing it would take a force-push.
    - `merge.mjs` reads no merge queue: a pull request that a queue holds after the command ends as `the merge is not confirmed` and is held for the owner.
+
+## Without a state file
+
+A pull request that no state file holds, such as an Orca worker's in a run you coordinate, gets one before it merges, so that `merge.mjs` runs its whole gate on it, its approval rule included. Write a fields file `{ "repo": "<owner/repo>", "pr": <n>, "project": "<project path>", "reviewedHead": "<head of the review of record>", "reviewUrl": "<its URL>" }` and run `node <skill folder>/state.mjs rebuild <state folder> <owner/repo>#<n> <fields file>`. Then handle it as a green accepted head under [Pull request events](bot-project.md#pull-request-events), as for any other pull request: Ready, then Merge, and on an `update` verdict the branch update with `updatedAt` recorded; the role guard and the project bot's settings refuse `gh pr merge` run directly.
 
 ## Merge log
 

@@ -52,9 +52,9 @@ The review and maintenance roles run as role bots (`cl-reviewer`, `cl-maintainer
 
 ## Questions and away mode
 
-The agent may ask you while you are here. Run `/cl-workflow:away` when you leave (`/cl-workflow:away 2h` for a span). A hook then refuses the question tool and plan mode: the agent takes each safe, reversible recommendation, files the other questions with its recommendations, and keeps working.
+The agent may ask you while you are here. Run `/cl-workflow:away` when you leave (`/cl-workflow:away 2h` for a span): it holds every session and bot of your user account on this machine. A hook then refuses the question tool and plan mode: the agent takes each safe, reversible recommendation, files the other questions with its recommendations, and keeps working.
 
-`/cl-workflow:away off` brings you back and asks up to 5 queued owner questions. The project bot files its questions as `cl:needs-human` issues, or in a local queue when the repository has issues off.
+`/cl-workflow:away off`, typed in any interactive session, brings every session back and asks up to 5 queued owner questions. The project bot files its questions as `cl:needs-human` issues, or in a local queue when the repository has issues off.
 
 ## The review loop
 
