@@ -1,4 +1,8 @@
 export { type Applied, type ApplyRequest, apply, type Boundary, StepFailed } from './apply.ts';
+export type { HomeOutcome, HomeRequest } from './bot-home-run.ts';
+export { installBot, restoreBot } from './bot-install.ts';
+export { snapshotBot } from './bot-snapshot.ts';
+export { undoBot } from './bot-undo.ts';
 export { type BotsPlanRequest, botsPlan } from './bots-plan.ts';
 export { jsonWithin } from './definition-files.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';

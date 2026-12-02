@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { printableStack, type Refusal } from '@cedarloom/core';
+import { botsRun } from './bots.ts';
 import { doctorRun } from './doctor.ts';
 import { type EditVerb, workflowsEdit } from './edit-workflow.ts';
 import { workflowsGenerate } from './generate.ts';
@@ -20,7 +21,11 @@ import { workflowsList, workflowsShow, workflowsValidate } from './workflows.ts'
 export type { Io } from './io.ts';
 
 const HELP = {
+  'bots install': 'help.bots-install',
   'bots plan': 'help.bots-plan',
+  'bots restore': 'help.bots-restore',
+  'bots snapshot': 'help.bots-snapshot',
+  'bots undo': 'help.bots-undo',
   doctor: 'help.doctor',
   inbox: 'help.inbox',
   'runs list': 'help.runs-list',
@@ -49,7 +54,11 @@ const edit = (io: Io, verb: EditVerb, { args, unset, yes, pluginRoot }: Command)
   workflowsEdit(io, { verb, args, unset, pluginRoot }, yes);
 
 const OUTCOMES: Record<Command['name'], (io: Io, command: Command, argument: string) => Outcome> = {
+  'bots install': (io, command) => botsRun(io, 'install', command),
   'bots plan': (io, { pluginRoot }) => botsPlanRun(io, pluginRoot),
+  'bots restore': (io, command) => botsRun(io, 'restore', command),
+  'bots snapshot': (io, command) => botsRun(io, 'snapshot', command),
+  'bots undo': (io, command) => botsRun(io, 'undo', command),
   doctor: (io, { pluginRoot }) => doctorRun(io, pluginRoot),
   inbox: (io, { args }) => inboxRun(io, args),
   'runs list': (io) => runsList(io),
@@ -126,6 +135,8 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
       return process.cwd();
     },
     home: homedir(),
+    // Read only by a bots command; the user database's entry, which no variable changes.
+    accountHome: () => userInfo().homedir,
     platform: process.platform,
     realpath: realpathSync.native,
     node: process.versions.node,

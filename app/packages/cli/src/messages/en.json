@@ -1,10 +1,22 @@
 {
   "messages": {
     "help.bots": [
-      "Usage: cedarloom bots <verb> [options]\n\nVerbs:\n  plan  List the Orca bots this project plans and whether Orca has them."
+      "Usage: cedarloom bots <verb> [options]\n\nVerbs:\n  plan      List the Orca bots this project plans and whether Orca has them.\n  install   Write a folder's files into an agent home in ~/.orca/bots/.\n  snapshot  Copy an agent home's text files into a snapshot in the home.\n  restore   Write a snapshot's files back into its agent home.\n  undo      Undo a run of an agent home."
+    ],
+    "help.bots-install": [
+      "Usage: cedarloom bots install <name> <dir> [--yes] [--loosen] [--json]\n\nWrites each text file below <dir> into the agent home <name> at the same relative path, as one run with a backup\nof each file it replaces. Files Claude Code rewrites itself, such as .claude.json, are written only where the home\nhas none.\n\n<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\nthe plan and changes nothing. A plan that loosens the home's permissions applies only with --yes and --loosen."
     ],
     "help.bots-plan": [
       "Usage: cedarloom bots plan [--plugin-root <dir>] [--json]\n\nLists the bots that cedarloom.json on the fetched default branch (origin/HEAD) plans, each with the model and effort\nof its task in the model map of the cl-workflow plugin, and whether Orca has the bot. Without cedarloom.json there,\nit lists none. It reads git and Orca's bot folders and changes nothing."
+    ],
+    "help.bots-restore": [
+      "Usage: cedarloom bots restore <name> <snapshot> [--yes] [--loosen] [--json]\n\nWrites the files of a snapshot back into the agent home <name>, as one run with a backup of each file it replaces.\nFiles Claude Code rewrites itself are written only where the home has none.\n\n<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\nthe plan and changes nothing. A plan that loosens the home's permissions applies only with --yes and --loosen."
+    ],
+    "help.bots-snapshot": [
+      "Usage: cedarloom bots snapshot <name> [--yes] [--json]\n\nCopies every UTF-8 text file of the agent home <name> into .cedarloom/snapshots/<snapshot>/ in the home, as one run.\nLinks and other files are skipped and listed.\n\n<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\nthe plan and changes nothing. A plan that loosens the home's permissions applies only with --yes and --loosen."
+    ],
+    "help.bots-undo": [
+      "Usage: cedarloom bots undo <name> <run> [--yes] [--loosen] [--json]\n\nUndoes the run <run> of the agent home <name> as a run of its own. It refuses when a file the run wrote changed\nsince. If an undo stops part way, run it again to restore the rest.\n\n<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\nthe plan and changes nothing but a step a crashed run left half done, which it first settles as the run's journal\nrecords. A plan that loosens the home's permissions applies only with --yes and --loosen."
     ],
     "help.cedarloom": [
       "Usage: cedarloom <command> [options]\ncloom is a short name for cedarloom.\n\nCommands:\n  bots plan        List the Orca bots this project plans and whether Orca has them.\n  doctor           Check that this computer and project can run CedarLoom.\n  inbox [<owner/repo>...]\n                   List the open owner questions of the repositories.\n  runs list        List the runs recorded for this project.\n  runs show <run>  Show a run and its steps.\n  runs state [<owner/repo>...]\n                   Show the ready issues, open pull requests and default branch of each repository.\n  undo <run>       Undo a run, as a run of its own.\n  workflows list   List the shipped and project workflow definitions.\n  workflows show <name>\n                   Show a workflow definition.\n  workflows validate [<name>...]\n                   Check workflow definitions with the plugin's generator.\n  workflows generate [<name>...]\n                   Write the files of workflow definitions into .claude.\n  workflows new <name> [--from <shipped>]\n                   Create a project workflow from a shipped definition.\n  workflows add|move|remove|set <name> ...\n                   Edit a project workflow and its files in .claude.\n  workflows off <id> | --plugin\n                   Switch a workflow or the plugin off for this project.\n  workflows on <id> | --plugin\n                   Switch back on what workflows off switched off.\n\nOptions:\n  --json           Print one JSON document instead of text.\n  --help, -h       Show the usage of a command.\n  --version, -V    Print the version of CedarLoom."
@@ -64,6 +76,9 @@
     "help.workflows-validate": [
       "Usage: cedarloom workflows validate [<name>...] [--shipped] [--plugin-root <dir>] [--json]\n\nChecks the project's workflow definitions <name>, or all of them, with the\nplugin's generator, run in a temporary folder, and prints each problem's file,\nfield and rule. Exits 1 when a definition has a problem.\n\nOptions:\n  --shipped            Check the definitions shipped with the plugin.\n  --plugin-root <dir>  Use this cl-workflow folder instead of the installed\n                       plugin, and run its generator. Its origin is not\n                       checked."
     ],
+    "output.bots-applied": ["Applied as run ", ["run"], "."],
+    "output.bots-loosening": ["loosens"],
+    "output.bots-no-steps": ["Every file of the agent home is already as planned."],
     "output.generate-applied": ["Applied as run ", ["run"], "."],
     "output.generate-none": ["Nothing to write or delete in .claude."],
     "output.runs-none": ["No runs are recorded for this project."],

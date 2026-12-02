@@ -25,7 +25,7 @@ msgstr "The plan changed since it was shown. Review the new plan before you appl
 
 #. js-lingui-explicit-id
 msgid "plan.path-outside-roots"
-msgstr "{path} is outside the folders CedarLoom writes to (.claude/ and .cedarloom/workflows/)."
+msgstr "{path} is outside the folders CedarLoom writes to: .claude/ and .cedarloom/workflows/ in a project, and the agent homes in ~/.orca/bots/."
 
 #. js-lingui-explicit-id
 msgid "plan.symlink"
@@ -342,3 +342,51 @@ msgstr "The newest owner answer on {repository}#{number} starts with \"Owner ans
 #. js-lingui-explicit-id
 msgid "repository.invalid"
 msgstr "{repository} is not a repository name in the form owner/repo."
+
+#. js-lingui-explicit-id
+msgid "bots.name-invalid"
+msgstr "{name} is not an agent home name. A name starts with cl- and holds only lowercase letters, digits and hyphens."
+
+#. js-lingui-explicit-id
+msgid "bots.root-missing"
+msgstr "{path} does not exist, so there is no agent home to write to. Nothing was changed."
+
+#. js-lingui-explicit-id
+msgid "bots.home-missing"
+msgstr "The agent home {path} does not exist. Nothing was changed."
+
+#. js-lingui-explicit-id
+msgid "bots.home-not-folder"
+msgstr "{path} is not a folder, so it cannot hold an agent home. Nothing was changed."
+
+#. js-lingui-explicit-id
+msgid "bots.loosening-unconfirmed"
+msgstr "The plan loosens the permissions of the agent home. Review each loosening, then confirm it a second time with --loosen."
+
+#. js-lingui-explicit-id
+msgid "bots.source-missing"
+msgstr "{path} is not a folder CedarLoom can read. Nothing was changed."
+
+#. js-lingui-explicit-id
+msgid "bots.snapshot-missing"
+msgstr "The agent home has no snapshot {path}. Nothing was changed."
+
+#. js-lingui-explicit-id
+msgid "bots.snapshot-incomplete"
+msgstr "The snapshot {path} stopped before all its files were copied, so it cannot be restored. Nothing was changed."
+
+#. js-lingui-explicit-id
+msgid "bots.live-file-kept"
+msgstr "{path} is a file Claude Code rewrites while it runs, so CedarLoom kept the existing file."
+
+#. js-lingui-explicit-id
+msgid "bots.credentials-skipped"
+msgstr "{path} holds the login of Claude Code, so CedarLoom does not show, copy or write it."
+
+#. js-lingui-explicit-id
+msgid "bots.snapshot-skipped"
+msgstr "{path} is a link or not a UTF-8 text file of at most 16 MiB, so the snapshot does not hold it."
+
+#. js-lingui-explicit-id
+msgid "bots.store-in-home"
+msgstr "The CedarLoom state store {path} would lie inside the agent home, so nothing was changed. Set CEDARLOOM_STATE_DIR to a folder outside ~/.orca/bots/, or run the command from another folder."

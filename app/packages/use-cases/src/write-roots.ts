@@ -4,14 +4,33 @@ import { entryAt, errorCode } from './project-files.ts';
 
 // Windows ignores trailing dots and spaces in a name and compares names without case, so ".GIT." is ".git" there, and
 // "GIT~1" can be its 8.3 short name, which git's own path check refuses too.
-const isGit = (part: string): boolean => /^(?:\.git|git~\d+)$/i.test(part.replace(/[. ]+$/, ''));
+// The trailing dots and spaces are cut in one pass: the pattern /[. ]+$/ backtracks quadratically on inner runs.
+const withoutTrail = (part: string): string => {
+  let end = part.length;
+  while (end > 0 && (part[end - 1] === '.' || part[end - 1] === ' ')) end -= 1;
+  return part.slice(0, end);
+};
+const isGit = (part: string): boolean => /^(?:\.git|git~\d+)$/i.test(withoutTrail(part));
 // "\\" and ":" separate paths and name alternate data streams on Windows.
 const isName = (part: string): boolean => part !== '' && part !== '.' && part !== '..' && !/[\\:\0]/.test(part);
 
-/** Whether a project-relative path is a file below `.claude/` or `.cedarloom/workflows/` and outside every `.git` folder. */
-export const inWriteRoots = (path: string): boolean => {
+/**
+ * What a run's root is: a project, or with `agentHome` the account's home folder, where only the agent home
+ * `.orca/bots/<agentHome>/` of the run takes writes.
+ */
+export type RootKind = 'project' | { agentHome: string };
+
+const inAgentHome = ([first, second, name, ...rest]: string[], agentHome: string): boolean =>
+  first === '.orca' && second === 'bots' && name === agentHome && rest.length > 0;
+
+/**
+ * Whether a root-relative path is a file outside every `.git` folder and, in a project, below `.claude/` or
+ * `.cedarloom/workflows/`, or with `agentHome` below `.orca/bots/<agentHome>/`.
+ */
+export const inWriteRoots = (path: string, kind: RootKind = 'project'): boolean => {
   const parts = path.split('/');
   if (!parts.every(isName) || parts.some(isGit)) return false;
+  if (kind !== 'project') return inAgentHome(parts, kind.agentHome);
   const [first, second] = parts;
   return (
     (first === '.claude' && parts.length > 1) || (first === '.cedarloom' && second === 'workflows' && parts.length > 2)

@@ -6,6 +6,8 @@ export interface Io {
   env: Readonly<Record<string, string | undefined>>;
   cwd: string;
   home: string;
+  /** The account's home folder from the user database, which holds the agent homes in `.orca/bots/`. */
+  accountHome: () => string;
   platform: NodeJS.Platform;
   realpath: (path: string) => string;
   /** The running Node.js version. */

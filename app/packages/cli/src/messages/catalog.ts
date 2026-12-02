@@ -6,7 +6,11 @@
  */
 export const MESSAGE_IDS = [
   'help.bots',
+  'help.bots-install',
   'help.bots-plan',
+  'help.bots-restore',
+  'help.bots-snapshot',
+  'help.bots-undo',
   'help.cedarloom',
   'help.doctor',
   'help.inbox',
@@ -27,6 +31,9 @@ export const MESSAGE_IDS = [
   'help.workflows-set',
   'help.workflows-show',
   'help.workflows-validate',
+  'output.bots-applied',
+  'output.bots-loosening',
+  'output.bots-no-steps',
   'output.generate-applied',
   'output.generate-none',
   'output.runs-none',
@@ -40,7 +47,11 @@ export const MESSAGE_IDS = [
 /** The ICU arguments of each message, by id: the parameter names of its code. */
 export interface MessagePlaceholders {
   'help.bots': never;
+  'help.bots-install': never;
   'help.bots-plan': never;
+  'help.bots-restore': never;
+  'help.bots-snapshot': never;
+  'help.bots-undo': never;
   'help.cedarloom': never;
   'help.doctor': never;
   'help.inbox': never;
@@ -61,6 +72,9 @@ export interface MessagePlaceholders {
   'help.workflows-set': never;
   'help.workflows-show': never;
   'help.workflows-validate': never;
+  'output.bots-applied': 'run';
+  'output.bots-loosening': never;
+  'output.bots-no-steps': never;
   'output.generate-applied': 'run';
   'output.generate-none': never;
   'output.runs-none': never;

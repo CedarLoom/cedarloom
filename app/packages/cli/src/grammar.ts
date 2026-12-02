@@ -3,7 +3,8 @@ import type { Refusal } from '@cedarloom/core';
 
 /**
  * A command's arguments in order, the last `optional` of them optional, or with `variadic` its one argument any number
- * of times; and the flags it takes beside --json and --help. The first argument names a run, a workflow or a plugin.
+ * of times; and the flags it takes beside --json and --help. The first argument names a run, a workflow, a plugin or an
+ * agent home.
  */
 interface Command {
   args: readonly string[];
@@ -15,7 +16,11 @@ const EDIT = ['yes', 'plugin-root'];
 
 /** The commands by their words. */
 const COMMANDS = {
+  'bots install': { args: ['<name>', '<dir>'], flags: ['yes', 'loosen'] },
   'bots plan': { args: [], flags: ['plugin-root'] },
+  'bots restore': { args: ['<name>', '<snapshot>'], flags: ['yes', 'loosen'] },
+  'bots snapshot': { args: ['<name>'], flags: ['yes'] },
+  'bots undo': { args: ['<name>', '<run>'], flags: ['yes', 'loosen'] },
   doctor: { args: [], flags: ['plugin-root'] },
   inbox: { args: ['<owner/repo>'], variadic: true, flags: [] },
   'runs list': { args: [], flags: [] },
@@ -47,6 +52,7 @@ export type Request =
       name: CommandName;
       args: string[];
       yes: boolean;
+      loosen: boolean;
       shipped: boolean;
       json: boolean;
       pluginRoot: string | null;
@@ -226,6 +232,7 @@ export const parse = (argv: readonly string[]): Parsed => {
       name: command.name,
       args: taken.args,
       yes: has('yes'),
+      loosen: has('loosen'),
       shipped: has('shipped'),
       json: line.json,
       pluginRoot: valueOf('plugin-root'),

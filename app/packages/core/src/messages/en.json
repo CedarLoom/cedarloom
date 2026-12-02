@@ -31,6 +31,40 @@
       ["run"],
       " to see which steps were written."
     ],
+    "bots.credentials-skipped": [
+      ["path"],
+      " holds the login of Claude Code, so CedarLoom does not show, copy or write it."
+    ],
+    "bots.home-missing": ["The agent home ", ["path"], " does not exist. Nothing was changed."],
+    "bots.home-not-folder": [["path"], " is not a folder, so it cannot hold an agent home. Nothing was changed."],
+    "bots.live-file-kept": [
+      ["path"],
+      " is a file Claude Code rewrites while it runs, so CedarLoom kept the existing file."
+    ],
+    "bots.loosening-unconfirmed": [
+      "The plan loosens the permissions of the agent home. Review each loosening, then confirm it a second time with --loosen."
+    ],
+    "bots.name-invalid": [
+      ["name"],
+      " is not an agent home name. A name starts with cl- and holds only lowercase letters, digits and hyphens."
+    ],
+    "bots.root-missing": [["path"], " does not exist, so there is no agent home to write to. Nothing was changed."],
+    "bots.snapshot-incomplete": [
+      "The snapshot ",
+      ["path"],
+      " stopped before all its files were copied, so it cannot be restored. Nothing was changed."
+    ],
+    "bots.snapshot-missing": ["The agent home has no snapshot ", ["path"], ". Nothing was changed."],
+    "bots.snapshot-skipped": [
+      ["path"],
+      " is a link or not a UTF-8 text file of at most 16 MiB, so the snapshot does not hold it."
+    ],
+    "bots.source-missing": [["path"], " is not a folder CedarLoom can read. Nothing was changed."],
+    "bots.store-in-home": [
+      "The CedarLoom state store ",
+      ["path"],
+      " would lie inside the agent home, so nothing was changed. Set CEDARLOOM_STATE_DIR to a folder outside ~/.orca/bots/, or run the command from another folder."
+    ],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.confirm-required": ["This plan was not applied. Run the command again with --yes to apply it."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
@@ -163,7 +197,7 @@
     ],
     "plan.path-outside-roots": [
       ["path"],
-      " is outside the folders CedarLoom writes to (.claude/ and .cedarloom/workflows/)."
+      " is outside the folders CedarLoom writes to: .claude/ and .cedarloom/workflows/ in a project, and the agent homes in ~/.orca/bots/."
     ],
     "plan.path-through-file": [
       "A folder on the way to ",

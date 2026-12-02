@@ -348,7 +348,11 @@ msgstr ""
 "Usage: cedarloom bots <verb> [options]\n"
 "\n"
 "Verbs:\n"
-"  plan  List the Orca bots this project plans and whether Orca has them."
+"  plan      List the Orca bots this project plans and whether Orca has them.\n"
+"  install   Write a folder's files into an agent home in ~/.orca/bots/.\n"
+"  snapshot  Copy an agent home's text files into a snapshot in the home.\n"
+"  restore   Write a snapshot's files back into its agent home.\n"
+"  undo      Undo a run of an agent home."
 
 #. js-lingui-explicit-id
 msgid "help.bots-plan"
@@ -375,3 +379,61 @@ msgstr ""
 "Shows, for each repository (by default the one of the working folder), the open cl:ready-for-agent issues that no\n"
 "cl:needs-human, cl:in-progress or cl:deferred label holds, by Priority and then oldest first, the open pull requests\n"
 "with their checks and review, and whether the default branch's checks fail. It reads with gh and changes nothing."
+
+#. js-lingui-explicit-id
+msgid "help.bots-install"
+msgstr ""
+"Usage: cedarloom bots install <name> <dir> [--yes] [--loosen] [--json]\n"
+"\n"
+"Writes each text file below <dir> into the agent home <name> at the same relative path, as one run with a backup\n"
+"of each file it replaces. Files Claude Code rewrites itself, such as .claude.json, are written only where the home\n"
+"has none.\n"
+"\n"
+"<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\n"
+"the plan and changes nothing. A plan that loosens the home's permissions applies only with --yes and --loosen."
+
+#. js-lingui-explicit-id
+msgid "help.bots-snapshot"
+msgstr ""
+"Usage: cedarloom bots snapshot <name> [--yes] [--json]\n"
+"\n"
+"Copies every UTF-8 text file of the agent home <name> into .cedarloom/snapshots/<snapshot>/ in the home, as one run.\n"
+"Links and other files are skipped and listed.\n"
+"\n"
+"<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\n"
+"the plan and changes nothing. A plan that loosens the home's permissions applies only with --yes and --loosen."
+
+#. js-lingui-explicit-id
+msgid "help.bots-restore"
+msgstr ""
+"Usage: cedarloom bots restore <name> <snapshot> [--yes] [--loosen] [--json]\n"
+"\n"
+"Writes the files of a snapshot back into the agent home <name>, as one run with a backup of each file it replaces.\n"
+"Files Claude Code rewrites itself are written only where the home has none.\n"
+"\n"
+"<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\n"
+"the plan and changes nothing. A plan that loosens the home's permissions applies only with --yes and --loosen."
+
+#. js-lingui-explicit-id
+msgid "help.bots-undo"
+msgstr ""
+"Usage: cedarloom bots undo <name> <run> [--yes] [--loosen] [--json]\n"
+"\n"
+"Undoes the run <run> of the agent home <name> as a run of its own. It refuses when a file the run wrote changed\n"
+"since. If an undo stops part way, run it again to restore the rest.\n"
+"\n"
+"<name> is an agent home in ~/.orca/bots/: cl- and then lowercase letters, digits and hyphens. Without --yes it shows\n"
+"the plan and changes nothing but a step a crashed run left half done, which it first settles as the run's journal\n"
+"records. A plan that loosens the home's permissions applies only with --yes and --loosen."
+
+#. js-lingui-explicit-id
+msgid "output.bots-applied"
+msgstr "Applied as run {run}."
+
+#. js-lingui-explicit-id
+msgid "output.bots-no-steps"
+msgstr "Every file of the agent home is already as planned."
+
+#. js-lingui-explicit-id
+msgid "output.bots-loosening"
+msgstr "loosens"

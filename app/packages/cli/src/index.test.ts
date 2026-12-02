@@ -76,6 +76,9 @@ const ran = (argv: string[], cwd: string, change: Partial<Io> = {}) => {
     ...machine,
     // A home of its own, so no doctor run reads the plugins or settings of the checkout it runs in.
     home: fresh(),
+    accountHome: () => {
+      throw new Error('only a bots test reads the account home');
+    },
     node: '26.13.0',
     version: '0.0.0',
     required: '>=26',
@@ -826,4 +829,53 @@ it('plans with workflows set the edited definition without --yes, exit 4, and ap
     code: 0,
     document: { result: { plan, applied: true, run: 'u1' }, refusals: [] },
   });
+});
+
+describe('bots install', () => {
+  it('shows the plan for an agent home and waits for --yes', () => {
+    const accountHome = fresh();
+    const source = fresh();
+    mkdirSync(join(accountHome, '.orca/bots/cl-a'), { recursive: true });
+    writeFileSync(join(source, 'CLAUDE.md'), 'a');
+    const shown = ran(['bots', 'install', 'cl-a', source, '--json'], source, { accountHome: () => accountHome });
+    expect(shown).toMatchObject({
+      code: 4,
+      document: {
+        result: {
+          name: 'cl-a',
+          action: 'install',
+          snapshot: null,
+          plan: { operations: [{ kind: 'create', path: '.orca/bots/cl-a/CLAUDE.md', after: 'a' }], skipped: [] },
+          loosening: [],
+          applied: false,
+          run: null,
+        },
+        refusals: [{ code: 'cli.confirm-required', params: {} }],
+      },
+    });
+    expect(readdirSync(join(accountHome, '.orca/bots/cl-a'))).toEqual([]);
+  });
+
+  it('refuses without ~/.orca/bots', () => {
+    const accountHome = fresh();
+    expect(
+      ran(['bots', 'install', 'cl-a', '.', '--yes', '--json'], accountHome, { accountHome: () => accountHome }),
+    ).toMatchObject({
+      code: 3,
+      document: { result: null, refusals: [{ code: 'bots.root-missing', params: { path: '~/.orca/bots' } }] },
+    });
+    expect(readdirSync(accountHome)).toEqual([]);
+  });
+});
+
+it('keeps the store of an agent home out of the home with a relative state folder', () => {
+  const accountHome = fresh();
+  const cwd = fresh();
+  mkdirSync(join(accountHome, '.orca/bots/cl-a'), { recursive: true });
+  const shown = ran(['bots', 'snapshot', 'cl-a', '--json'], cwd, {
+    accountHome: () => accountHome,
+    env: { CEDARLOOM_STATE_DIR: 'state' },
+  });
+  expect(shown.code).toBe(4);
+  expect([readdirSync(join(accountHome, '.orca/bots/cl-a')), readdirSync(cwd)]).toEqual([[], ['state']]);
 });

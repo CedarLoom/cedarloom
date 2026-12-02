@@ -15,6 +15,9 @@ export const Action = z.enum([
   'workflow.generate',
   'workflow.off',
   'workflow.on',
+  'bot.install',
+  'bot.snapshot',
+  'bot.restore',
   'undo',
 ]);
 export type Action = z.infer<typeof Action>;

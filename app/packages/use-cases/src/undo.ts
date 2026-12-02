@@ -13,11 +13,13 @@ import { type Applied, type ApplyRequest, type At, apply, fileKey, refusal, same
 import { entryAt, errorCode, type FileFound, fileAt, hashAt, removeEmptyFolder, sha256 } from './project-files.ts';
 import { type Operation, recover, unsettledBy } from './recover.ts';
 import type { NewRun, RunStore } from './store.ts';
-import { blockOnWay, inWriteRoots, isDenied, linkOnWay } from './write-roots.ts';
+import { blockOnWay, inWriteRoots, isDenied, linkOnWay, type RootKind } from './write-roots.ts';
 
 export interface UndoRequest {
   /** The project root, absolute; the run's paths are relative to it. */
   root: string;
+  /** What the root is; a project by default. */
+  kind?: RootKind | undefined;
   /** The id of the run to undo, as the caller gave it. */
   run: string;
   /** The hash of the undo plan the caller showed; undo refuses with plan.stale when the plan it makes now differs. */
@@ -67,8 +69,8 @@ const kindOf = (before: string | null, after: string | null): PlanOperation['kin
   return after === null ? 'delete' : 'replace';
 };
 
-// The operation that takes a path from one text to another, null being no file.
-const operation = (path: string, before: string | null, after: string | null): PlanOperation =>
+/** The operation that takes a path from one text to another, null being no file. */
+export const operation = (path: string, before: string | null, after: string | null): PlanOperation =>
   PlanOperation.parse({
     kind: kindOf(before, after),
     path,
@@ -80,6 +82,7 @@ const operation = (path: string, before: string | null, after: string | null): P
 
 interface Walk {
   root: string;
+  kind: RootKind | undefined;
   store: RunStore;
   run: string;
   /** The run's started steps by position, oldest first. */
@@ -119,7 +122,7 @@ const fileState = (walk: Walk, path: string): FileState | Refusal => {
   const spellings = new Set<string>();
   const states: (string | null)[] = [];
   for (const [, op] of walk.started) {
-    const same = sameFile(walk.root, op.path, path);
+    const same = sameFile(walk.root, op.path, path, walk.kind);
     if (typeof same === 'object') return same;
     if (!same) continue;
     spellings.add(op.path);
@@ -226,7 +229,7 @@ const walked = (walk: Walk, run: Run): Refusal | undefined => {
 };
 
 /** Plans the undo of a run without applying it. Recovery runs first, so an interrupted run is undone from its settled journal. */
-export const planUndo = (store: RunStore, { root, run: id }: UndoRequest): UndoPlan => {
+export const planUndo = (store: RunStore, { root, kind, run: id }: UndoRequest): UndoPlan => {
   const findings = recover(store, root);
   const refused = (stop: Refusal): UndoPlan => ({ plan: null, refusal: stop, findings });
   const run = store.run(id);
@@ -235,7 +238,7 @@ export const planUndo = (store: RunStore, { root, run: id }: UndoRequest): UndoP
   const blocked = replaced(store, run) ?? unsettledBy(findings);
   if (blocked !== undefined) return refused(blocked);
   const started = startedOf(run);
-  const walk: Walk = { root, store, run: run.id, started, now: new Map(), operations: [], modes: new Map() };
+  const walk: Walk = { root, kind, store, run: run.id, started, now: new Map(), operations: [], modes: new Map() };
   const stop = walked(walk, run);
   if (stop !== undefined) return refused(stop);
   const { operations, modes } = walk;
@@ -243,10 +246,10 @@ export const planUndo = (store: RunStore, { root, run: id }: UndoRequest): UndoP
 };
 
 // Deepest first, while each is a plain folder that holds nothing; a folder that stays keeps the ones above it.
-const removeMadeFolders = (root: string, run: Run): void => {
+const removeMadeFolders = (root: string, run: Run, kind: RootKind | undefined): void => {
   for (const { path, madeFolders } of run.operations.toReversed()) {
     // A journal path outside the write roots, as from an edited store, may climb out of the project.
-    if (!inWriteRoots(path)) continue;
+    if (!inWriteRoots(path, kind)) continue;
     let folder = dirname(path);
     // No more than the folders of the path, so a wrong count never reaches the project root.
     for (let left = Math.min(madeFolders, path.split('/').length - 1); left > 0; left -= 1, folder = dirname(folder)) {
@@ -258,9 +261,9 @@ const removeMadeFolders = (root: string, run: Run): void => {
 };
 
 // The undo is done once its files are; a folder the filesystem keeps from it stays.
-const tidy = (root: string, run: Run): void => {
+const tidy = (root: string, run: Run, kind: RootKind | undefined): void => {
   try {
-    removeMadeFolders(root, run);
+    removeMadeFolders(root, run, kind);
   } catch (error) {
     if (errorCode(error) === undefined) throw error;
   }
@@ -292,8 +295,8 @@ export const undo = (store: RunStore, request: UndoRequest, at?: At): Undone => 
   const done =
     plan.operations.length === 0
       ? { ...recordDone(store, { ...run, planHash: plan.planHash }), findings }
-      : apply(store, { root: request.root, plan, run, earlier: findings, modes }, at);
+      : apply(store, { root: request.root, kind: request.kind, plan, run, earlier: findings, modes }, at);
   const undid = store.run(request.run);
-  if (done.refusal === null && undid !== undefined) tidy(request.root, undid);
+  if (done.refusal === null && undid !== undefined) tidy(request.root, undid, request.kind);
   return { ...done, plan };
 };
