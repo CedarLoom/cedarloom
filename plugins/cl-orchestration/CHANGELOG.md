@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.4.0...cedarloom-orchestration-v0.5.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* project bots review, approve and land their own work ([#426](https://github.com/CedarLoom/cedarloom/issues/426))
+
+### Features
+
+* project bots review, approve and land their own work ([#426](https://github.com/CedarLoom/cedarloom/issues/426)) ([9c7c8b9](https://github.com/CedarLoom/cedarloom/commit/9c7c8b93bf185629928ac3432140f44aa7025e8a))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** count void re-checks per head and cite eval rules by section ([#432](https://github.com/CedarLoom/cedarloom/issues/432)) ([45c2c77](https://github.com/CedarLoom/cedarloom/commit/45c2c77a0cb004c6c5cd07704675455f6789d222))
+* ignore review.soloOwner with a warning ([#433](https://github.com/CedarLoom/cedarloom/issues/433)) ([3450607](https://github.com/CedarLoom/cedarloom/commit/3450607a11c6e772e6915441f9a78c5b6cb62716))
+
 ## [0.4.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.3.0...cedarloom-orchestration-v0.4.0) (2026-12-02)
 
 
