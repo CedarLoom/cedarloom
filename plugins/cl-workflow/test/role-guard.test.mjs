@@ -645,7 +645,7 @@ test('role guard: a gh api graphql query from a file is read: a query or a threa
     writeFileSync(join(dir, 'comma.json'), '{"query": "mutation { addPullRequestReview,(input:{pullRequestId: \\"PR_x\\", event: COMMENT, body: \\"CedarLoom review: approved at abc\\"}) { clientMutationId } }"}');
     for (const role of [undefined, 'project-bot']) {
       for (const command of [
-        'gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1', 'gh api graphql --input threads.json',
+        'gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1', 'gh api graphql --input threads.json', 'GH_HOST=github.com gh api graphql -F query=@threads.graphql',
         `gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "T_1"}) { thread { isResolved } } }'`,
         `gh api graphql -f query='mutation($id: ID!) { unresolveReviewThread(input: {threadId: $id}) { thread { id isResolved } } }' -f id=T_1`,
       ]) {
@@ -668,7 +668,9 @@ test('role guard: a gh api graphql query from a file is read: a query or a threa
         `gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "T_1"}), { clientMutationId } }'`,
         `gh api graphql -f query='query { search(query: "mutation deleteIssue(", type: ISSUE, first: 1) { issueCount } }'`,
         'gh api graphql -F query=@merge.graphql', 'gh api graphql --input merge.json', 'gh api graphql --input escaped.json', 'gh api graphql --input broken.json', 'gh api graphql -F query=@missing.graphql', 'gh api graphql -F query=@-',
-        'gh api graphql -F query=@/dev/stdin', 'cd .. && gh api graphql -F query=@threads.graphql', 'cp merge.graphql threads.graphql && gh api graphql -F query=@threads.graphql',
+        'gh api graphql -F query=@/dev/stdin', 'cd .. && gh api graphql -F query=@threads.graphql',
+        // A wrapper may run gh in another folder, where the same name holds another query.
+        'env -C .. gh api graphql -F query=@threads.graphql', 'env --chdir=.. gh api graphql --input threads.json', 'sudo -D .. gh api graphql -F query=@threads.graphql', 'timeout 60 gh api graphql -F query=@threads.graphql', 'cp merge.graphql threads.graphql && gh api graphql -F query=@threads.graphql',
       ]) {
         assert.equal(decision(command, { role, cwd: dir }), 'deny', `${role}: ${command}`);
       }

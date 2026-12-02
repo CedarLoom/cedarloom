@@ -60,7 +60,7 @@ The verdict's `next` is never `merge` or `trial` without `merge.allowed` (its `a
 
 ## Without a state file
 
-A pull request that no state file holds, such as an Orca worker's in a run you coordinate, gets one before it merges, so that `merge.mjs` runs its whole gate on it, its approval rule included. Write a fields file `{ "repo": "<owner/repo>", "pr": <n>, "project": "<project path>", "reviewedHead": "<head of the review of record>", "reviewUrl": "<its URL>" }` and run `node <skill folder>/state.mjs rebuild <state folder> <owner/repo>#<n> <fields file>`. Then take [Merge](bot-project.md#merge) as for any other pull request; the role guard and the project bot's settings refuse `gh pr merge` run directly.
+A pull request that no state file holds, such as an Orca worker's in a run you coordinate, gets one before it merges, so that `merge.mjs` runs its whole gate on it, its approval rule included. Write a fields file `{ "repo": "<owner/repo>", "pr": <n>, "project": "<project path>", "reviewedHead": "<head of the review of record>", "reviewUrl": "<its URL>" }` and run `node <skill folder>/state.mjs rebuild <state folder> <owner/repo>#<n> <fields file>`. Then handle it as a green accepted head under [Pull request events](bot-project.md#pull-request-events), as for any other pull request: Ready, then Merge, and on an `update` verdict the branch update with `updatedAt` recorded; the role guard and the project bot's settings refuse `gh pr merge` run directly.
 
 ## Merge log
 

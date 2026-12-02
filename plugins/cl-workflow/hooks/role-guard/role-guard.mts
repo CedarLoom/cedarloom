@@ -778,7 +778,8 @@ function inputBody(text: string | null) {
 }
 
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole. dir and known: the folder
-// gh runs in, as for git (checks). alone: gh is the line's only command, so no command before it changes a file it reads.
+// gh runs in, as for git (checks). alone: gh is the line's only command and only env assignments stand before it, so no command
+// changes a file it reads and no wrapper (env -C, sudo -D) runs it in another folder.
 function api(args: string[], source: string, role: string | undefined, dir: string, known: boolean, alone: boolean) {
   const call = apiCall(args);
   if (graphql(call)) {
@@ -1079,7 +1080,7 @@ function checks(parsed: Command[], cmd: string, cwd: string, role: string | unde
       }
       const why =
         name === 'git' ? (known ? [dir] : seen).reduce<string | null>((found, d) => found ?? git(rest, d, known, gitDir, role, line), null)
-        : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell), dir, known, parsed.filter((c) => c.words.length || c.targets.length).length === 1)
+        : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell), dir, known, parsed.filter((c) => c.words.length || c.targets.length).length === 1 && words.slice(0, j).every((w) => /^[A-Za-z_]\w*=/.test(w)))
         : LAUNCHERS.has(launcher(words[j]!)) && rest.includes(BARE) ? 'a launch in bare mode, which runs no hooks'
         : null;
       if (why) return why;
