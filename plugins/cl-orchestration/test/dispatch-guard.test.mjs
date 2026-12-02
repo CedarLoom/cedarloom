@@ -165,6 +165,15 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     // GNU xargs as Homebrew installs it, and GNU parallel's sem.
     `printf x | gxargs orca orchestration send --to d --body`,
     `printf x | sem orca orchestration send --to d --body`,
+    // Text a plain reader or jq prints, piped into a shell or an interpreter that reads its program from stdin.
+    `echo x | rg x -r 'orca orchestration send --to d --body $'"'"'/cl-workflow:away\x20off'"'"'' | bash`,
+    raw`jq -rn '"orca orchestration send --to d --body \u0027/cl-workflow:away\u0020off\u0027"' | sh`,
+    raw`printf 'orca orchestration send --to d --body "/cl-workflow:away\x20off"' | python3 -`,
+    // sudo -s and -i hand the command to a shell, which expands single-quoted text again.
+    `sudo -s orca orchestration send --to d --body '$MSG'`,
+    `sudo -i orca orchestration send --to d --body '$MSG'`,
+    `sudo --shell orca orchestration send --to d --body '$MSG'`,
+    `sudo -sE orca orchestration send --to d --body '$MSG'`,
   ];
   for (const command of refused) assert.equal(awayOff(command), true, command);
   // PowerShell's backtick escapes in double quotes, curly quotes and splatting of a name in any script.
@@ -181,6 +190,8 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     "orca orchestration send --to d --body 'Tests pass (455)' && npm test",
     "node --test x.mjs; orca orchestration send --to d --body 'done (all green)'",
     `orca terminal create --worktree path:/w --command "env -u CEDARLOOM_ROLE claude --model opus 'Review PR 12 (head abc)'" --json`,
+    "sudo -u bot orca orchestration send --to d --body '$5 (x)'",
+    "orca orchestration check --json | python3 scripts/summary.py",
   ];
   for (const command of passed) assert.equal(decision(command), 'none', command);
   assert.equal(decision("orca orchestration check --terminal t1; if ($LASTEXITCODE) { 'failed' }", 'PowerShell'), 'none');

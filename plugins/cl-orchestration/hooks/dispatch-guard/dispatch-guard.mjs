@@ -7,9 +7,9 @@
 // every session, since its hook input looks like a typed command (cl-workflow's ask hook). This rule reads the text as written: a
 // command that names orca is refused when it holds /cl-workflow:away off (one that only mentions both words too) or a word the shell
 // fills in, which could hold it: a variable, a command or process substitution, a here-document or here-string, a brace expansion,
-// a glob pattern or words xargs adds, anywhere in the command, and in quoted text too where the command may run that text again (a
-// shell, eval, another program, an Orca launch line), which it reads as that shell decodes it; an Orca message or an agent's prompt
-// stays text. An exit status and a loop variable over words written out pass. A file the command names (--spec-file, an input redirection) and text piped into it are not seen.
+// a glob pattern, words xargs adds or text piped into a shell, anywhere in the command, and in quoted text too where the command may
+// run that text again (a shell, eval, sudo -s, another program, an Orca launch line), which it reads as that shell decodes it; an
+// Orca message or an agent's prompt stays text where nothing on the line runs text as commands. An exit status and a loop variable over words written out pass. A file the command names (--spec-file, an input redirection) and text piped into it are not seen.
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -141,13 +141,31 @@ const PS_NUMBERS = /^\$(\?|lastexitcode(?![\p{L}\p{N}\w]))/iu;
 // PowerShell keywords whose condition stands in parentheses, which run no pipeline of their own.
 const PS_CONDITIONS = /^(if|elseif|while|until|switch|for|foreach)$/i;
 
-// Programs that take a quoted argument as text and run none of it: orca (but its --command launch line), jq, an agent, a folder
-// change and a plain reader. Before the program, eval, ssh and watch join the words into a command text.
+// Before the program, eval, ssh and watch join the words into a command text, and so does sudo with -s or -i (--shell, --login),
+// which hands them to a shell.
 const JOINERS = new Set(['eval', 'ssh', 'watch']);
+const joins = (words, at) =>
+  words.slice(0, at).some((w, j) => JOINERS.has(program(w)) || ((/^-[A-Za-z]*[si]/.test(w) || /^--(shell|login)$/.test(w)) && words.slice(0, j).some((x) => program(x) === 'sudo')));
+
+// A program that reads its commands from stdin: a shell or an interpreter with options only (bash -s, python3 -) or with stdin as its
+// file, PowerShell's Invoke-Expression, and xargs or GNU parallel, which run the words they read.
+const STDIN_RUNNERS = /^(sh|bash|zsh|dash|ksh|mksh|fish|csh|tcsh|pwsh|powershell|iex|invoke-expression|python[\d.]*|node(js)?[\d.]*|perl[\d.]*|ruby[\d.]*|php[\d.]*|lua[\d.]*|tclsh[\d.]*|bun|deno|osascript|source|\.)$/;
+const STDIN = /^\/(dev\/(stdin|fd\/0)|proc\/self\/fd\/0)$/;
+function fromStdin(words, ps) {
+  const at = programIndex(words, ps);
+  if (at < 0) return false;
+  const name = program(words[at]);
+  if (FEEDERS.has(name)) return true;
+  const rest = words.slice(at + 1);
+  return STDIN_RUNNERS.test(name) && (rest.every((w) => w.startsWith('-')) || rest.includes('-s') || rest.some((w) => STDIN.test(w)));
+}
+
+// Programs that take a quoted argument as text and run none of it: orca (but its --command launch line), jq, an agent, a folder
+// change and a plain reader, where no joiner stands before them.
 const LAUNCH_WORD = /^--com(m(a(nd?)?)?)?$/;
 function takesText(words, ps) {
   const at = programIndex(words, ps);
-  if (at < 0 || at === words.length - 1 || words.slice(0, at).some((w) => JOINERS.has(program(w)))) return false;
+  if (at < 0 || at === words.length - 1 || joins(words, at)) return false;
   const name = program(words[at]);
   if (name === 'orca') return !LAUNCH_WORD.test(words.at(-2) ?? '') && !LAUNCH_WORD.test(words.at(-1).split('=', 1)[0]);
   return name === 'jq' || CHANGE_DIR.has(name) || LAUNCHERS.has(launcher(words[at])) || plain({ words }, ps);
@@ -155,9 +173,9 @@ function takesText(words, ps) {
 
 // The text read once as the shell of mode ('bash', 'bash3', 'zsh' or 'powershell') reads it, with or without comments: fills is true
 // for a word the shell fills in from outside the text, parts are the words with a quote or escape in them, each as the shell joins it
-// (quotes removed, an ANSI-C quoted text decoded), which a command may run again; a word a program only takes as text (takesText) is
-// none. In a text read again (nested) any parenthesis may run a command, as fish's command substitution does.
-function scan(source, mode, comments, nested) {
+// (quotes removed, an ANSI-C quoted text decoded), which a command may run again; with exempt, a word a program only takes as text
+// (takesText) is none. In a text read again (nested) any parenthesis may run a command, as fish's command substitution does.
+function scan(source, mode, comments, nested, exempt) {
   const ps = mode === 'powershell';
   const escape = ps ? '`' : '\\';
   const expands = ps ? PS_EXPANDS : SHELL_EXPANDS;
@@ -173,7 +191,7 @@ function scan(source, mode, comments, nested) {
   const ends = () => {
     const pattern = PATTERN.test(bare);
     if (started) words.push(word);
-    if (quoted && !takesText(words, ps)) parts.push(word);
+    if (quoted && !(exempt && takesText(words, ps))) parts.push(word);
     if (started) last = quoted ? '' : word;
     bare = word = '';
     started = quoted = false;
@@ -242,16 +260,21 @@ function scan(source, mode, comments, nested) {
 }
 
 // What the text hides, as bash, bash 3.2 and zsh or as PowerShell read it, with comments and without (a shell that reads # as a
-// word): 'fills' for a word the shell fills in; with runs, 'phrase' for a quoted word, read again as a command text, that holds
-// /cl-workflow:away off as a shell decodes it, or what that word hides in turn; '' for nothing.
+// word): 'fills' for a word the shell fills in or for text piped into a program that runs it (fromStdin), which any program can
+// build (jq's \u escapes, printf); with runs, 'phrase' for a quoted word, read again as a command text, that holds
+// /cl-workflow:away off as a shell decodes it, or what that word hides in turn; '' for nothing. A word a program takes as text
+// counts as none only where nothing in the text runs text as commands (runsText), since a reader's output may reach a shell.
 const SHELLS = ['bash', 'bash3', 'zsh'];
 /** @type {Map<string, string>} */
 const hiddenCache = new Map();
 function hidden(source, powershell, runs, nested) {
   const key = JSON.stringify([source, powershell, runs, nested]);
   if (!hiddenCache.has(key)) {
-    const reads = (powershell ? ['powershell'] : SHELLS).flatMap((mode) => [true, false].map((comments) => scan(source, mode, comments, nested)));
-    let found = reads.some((r) => r.fills) ? 'fills' : '';
+    const lines = readings(source, powershell);
+    const feeds = lines.some((parsed) => parsed.some((c) => c.piped && fromStdin(c.words, powershell)));
+    const exempt = !feeds && !lines.some((parsed) => runsText(parsed, source, powershell));
+    const reads = (powershell ? ['powershell'] : SHELLS).flatMap((mode) => [true, false].map((comments) => scan(source, mode, comments, nested, exempt)));
+    let found = feeds || reads.some((r) => r.fills) ? 'fills' : '';
     if (!found && runs) {
       const parts = reads.flatMap((r) => r.parts);
       if (parts.some(phrase)) found = 'phrase';
@@ -265,12 +288,13 @@ function hidden(source, powershell, runs, nested) {
 // Orca's launch line, --command in any abbreviation down to --com.
 const LAUNCH_OPTION = /(^|[\s'"])--com(m(a(nd?)?)?)?(?=$|[\s='"])/;
 // The command may run its quoted text as commands: it holds a program other than gh, git, orca, a folder change, a plain reader or jq
-// (whose filter is jq, not a command) (a shell, eval, an interpreter), or an Orca launch line, which Orca's terminal runs.
+// (whose filter is jq, not a command) (a shell, eval, an interpreter), a joiner before its program (sudo -s), or an Orca launch line,
+// which Orca's terminal runs.
 function runsQuoted(command, powershell) {
   return texts(command).some((t) => LAUNCH_OPTION.test(t)) || readings(command, powershell).some((parsed) => parsed.some((c) => {
     if (c.owner !== undefined || !c.words.length || plain(c, powershell)) return false;
     const at = programIndex(c.words, powershell);
-    return at < 0 || !(KNOWN.has(program(c.words[at])) || CHANGE_DIR.has(program(c.words[at])) || program(c.words[at]) === 'jq');
+    return at < 0 || joins(c.words, at) || !(KNOWN.has(program(c.words[at])) || CHANGE_DIR.has(program(c.words[at])) || program(c.words[at]) === 'jq');
   }));
 }
 
