@@ -12,7 +12,7 @@ const RULE = 'the question tool (AskUserQuestion) and plan mode (EnterPlanMode) 
 // The line a session reads while away, and the reason the hook gives when it refuses the question tool or plan mode.
 export const away = (until, now) => `Away ${until === Infinity ? 'until /cl-workflow:away off' : `until ${clock(until, now)}`}: ${RULE} Only the user comes back, with /cl-workflow:away off.`;
 export const alone = (why) => `Nobody answers in this session (${why}): ${RULE}`;
-export const everyone = (by) => `/cl-workflow:away all holds every session on this machine away${by ? ` (set in ${JSON.stringify(by)})` : ''}; /cl-workflow:away off in any session ends it.`;
+export const everyone = (by) => `/cl-workflow:away all holds every session on this machine away${by ? ` (set in ${JSON.stringify(by)})` : ''}; /cl-workflow:away off typed in any interactive session ends it.`;
 export const HERE = 'Here: the user answers terminal questions (the question tool and plan mode). /cl-workflow:away [span] works alone.';
 export const FORMS = '/cl-workflow:away alone (until off), 30 or 30m (minutes), 2h, until 07:30 (local time), or off; all first (alone or with a span) for every session on this machine';
 // The end of an away span in epoch ms: none Infinity, `<n>[m|h]` (minutes without a unit, a span of 0 unread), `until HH:MM` (next such local time); null off, undefined unread.

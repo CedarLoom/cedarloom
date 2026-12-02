@@ -1192,7 +1192,7 @@ else {
         // A role's own rules refuse first; a command they pass meets the rules of every role.
         const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
         if (owners)
-            line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
+            line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there, and none while a /cl-workflow:away all set since the last off stands. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
         else if (all)
             line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
         else if (why && unknown)
