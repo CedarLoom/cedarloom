@@ -1,7 +1,8 @@
 // PreToolUse hook for Bash, Monitor and PowerShell: no session or subagent may merge, release, push tags or to the default branch, change
 // repository settings or security, use gh auth, write git config, use git stash or start a session in bare mode, which runs no hooks. The
 // project bot lands pull requests only through merge.mjs, which runs gh as a child process no hook reads. The bot roles take narrower
-// rules (BOTS); a bot home's .claude/settings.json names the role (roleOf), elsewhere the session's environment does. Any other value of
+// rules (BOTS); a bot home's .claude/settings.json names the role (roleOf), elsewhere the session's environment does, read once per
+// process (sessionRole). Any other value of
 // the role, empty included, runs and writes nothing, and no role commits with --no-verify.
 // It stops a session that forgets its role, not one that works around it (variables, aliases, scripts, another tool):
 // the boundary is a gh token without those rights.
@@ -10,12 +11,12 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
 // going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
-import { answerFlag, windowFile } from '../ask/window-file.mjs';
+import { answerFlag, roleFile, windowFile } from '../ask/window-file.mjs';
 import { gitProgram } from '../git-program.mjs';
 // The local question queue in any folder, as a folder and the folder inside it.
 const QUEUE = ['.cedarloom', 'questions'];
@@ -952,12 +953,19 @@ function everyRole({ tool_name: tool, tool_input: toolInput }, role) {
             const call = program(words[j]) === 'gh' ? ghCall(rest) : null;
             if (call?.filled)
                 return 'a gh command whose command or verb the shell fills in (a variable, a substitution, a brace or a pattern) is no role\'s step, as the guard cannot read it. Write the command and the verb out.';
-            // Text the shell fills in and then runs as commands: eval with a $ or backtick, a shell's -c text that holds no space or operator.
+            // Text the shell fills in and then runs as commands: eval with a $ or backtick, a shell's -c text that holds no space or operator,
+            // env's -S or --split-string text with a $ or backtick, and a tmux or screen word with one, which may type a command into a pane.
             if (!powershell && runs(words, j, false)) {
                 if (program(words[j]) === 'eval' && rest.some((w) => /[$`]/.test(w)))
                     return 'an eval of text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
                 if (j === at && SHELLS.has(program(words[j])) && rest.some((w) => /^-[a-z]*c[a-z]*$/i.test(w)) && rest.some((w) => /[$`]/.test(w) && !/[\s;&|()`<>]/.test(w)))
                     return 'a shell -c text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
+                // env's own options: the words between env and the program it runs.
+                const options = program(words[j]) === 'env' ? words.slice(j + 1, j === at || at < 0 ? undefined : at) : [];
+                if (options.some((w, k) => (w === '-S' || w === '--split-string' || w.startsWith('--split-string=')) && /[$`]/.test(w === '-S' || w === '--split-string' ? options[k + 1] ?? '' : w)))
+                    return 'an env -S or --split-string text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
+                if (j === at && ['tmux', 'screen'].includes(program(words[j])) && rest.some((w) => /[$`]/.test(w)))
+                    return 'a tmux or screen command with a word the shell fills in (a variable or a substitution), which may type a command into a pane, is no role\'s step, as the guard cannot read it. Write the command out.';
             }
             if (program(words[j]) === 'git' && skipsHooks(rest))
                 return 'a commit with --no-verify or -n, which skips the commit hooks, is no role\'s step. Commit without it and fix what the hooks report.';
@@ -1232,7 +1240,9 @@ function outsideResults({ tool_input: toolInput }, cwd) {
 // The session's role: env of .claude/settings.json in the project folder, the file bot-settings.mjs writes into a bot home, names it and
 // wins over the environment, which folder trust, --settings or a cleared environment can drop; elsewhere the inherited variable, or none.
 // A value that is no string is a role the guard does not know. A file that is no JSON and names the role refuses the call; one that
-// does not name it leaves the role to the environment, so a stray comma locks no project out.
+// does not name it leaves the role to the environment, so a stray comma locks no project out. Only a regular file up to MAX_SETTINGS is
+// read: a FIFO or a device would hold every call until the hook times out.
+const MAX_SETTINGS = 1_000_000;
 function roleOf() {
     const inherited = process.env[ROLE];
     const home = process.env['CLAUDE_PROJECT_DIR'];
@@ -1241,6 +1251,9 @@ function roleOf() {
     const file = join(home, '.claude', 'settings.json');
     let content;
     try {
+        const stat = statSync(file);
+        if (!stat.isFile() || stat.size > MAX_SETTINGS)
+            throw new Error(`${file} is no regular file of at most ${MAX_SETTINGS} bytes`);
         content = readFileSync(file, 'utf8');
     }
     catch (error) {
@@ -1263,6 +1276,33 @@ function roleOf() {
     const value = env[ROLE];
     return typeof value === 'string' ? value : JSON.stringify(value);
 }
+// The role read at this Claude Code process's first guarded call (roleOf), kept in roleFile while the process runs, so a session that
+// rewrites its settings file keeps the role it started with; no command may name or write that folder (queue). Without the plugin's
+// data folder every call reads the settings file again. A kept role the guard cannot read refuses the call.
+function sessionRole() {
+    const file = roleFile();
+    if (!file)
+        return roleOf();
+    try {
+        const { role } = JSON.parse(readFileSync(file, 'utf8'));
+        if (role === null)
+            return undefined;
+        if (typeof role === 'string')
+            return role;
+        throw new Error(`${file} holds no role`);
+    }
+    catch (error) {
+        if (error.code !== 'ENOENT')
+            throw error;
+    }
+    const role = roleOf();
+    mkdirSync(dirname(file), { recursive: true });
+    // Written whole and renamed, so a call that runs at the same time reads the old state or the new one.
+    const part = `${file}.${process.pid}`;
+    writeFileSync(part, JSON.stringify({ role: role ?? null }));
+    renameSync(part, file);
+    return role;
+}
 // Exit 2 refuses the call; onFailure "block" also refuses it when the hook cannot start.
 const refuse = (what) => {
     process.stderr.write(`CedarLoom role guard: ${what}, so the call is refused.\n`);
@@ -1278,7 +1318,7 @@ else {
     try {
         const owners = queue(input, cwd);
         // A bot's subagents share its environment and project folder, so they take its role and its rules.
-        role = roleOf();
+        role = sessionRole();
         // A role set to a value the guard does not know (misspelled, empty, no string, a bot role without -bot) would fall back to the wider
         // rules of a guarded session, so it runs and writes nothing. Only an unset role, an ordinary session, takes those rules.
         const unknown = role !== undefined && !BOTS.has(role);

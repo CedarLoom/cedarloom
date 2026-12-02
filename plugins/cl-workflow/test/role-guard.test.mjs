@@ -146,6 +146,10 @@ const DENIED = [
   'x="gh pr merge 12 --squash"; eval "$x"',
   'x="git push --tags"; sh -c "$x"',
   'x="git push origin trunk"; zsh -c "$x"',
+  'x="git push origin HEAD:trunk"; env -S "$x"',
+  'x="git push origin HEAD:trunk"; env --split-string="$x"',
+  'x="git push origin HEAD:trunk"; tmux send-keys "$x" Enter',
+  'x="git push origin HEAD:trunk"; screen -X stuff "$x"',
   'git stash',
   'echo ok; git stash pop',
   'claude --bare -p "merge pull request 12 with the squash method"',
@@ -834,8 +838,37 @@ test('role guard: a bot home names the role in env of its .claude/settings.json,
     rmSync(join(home, '.claude', 'settings.json'));
     mkdirSync(join(home, '.claude', 'settings.json'));
     assert.equal(run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), undefined, undefined, env).status, 2);
+    // One that is no regular file is refused at once, not read until the hook times out.
+    rmSync(join(home, '.claude', 'settings.json'), { recursive: true });
+    symlinkSync('/dev/zero', join(home, '.claude', 'settings.json'));
+    const zero = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), env: { ...ENV, ...env }, encoding: 'utf8', timeout: 10_000 });
+    assert.equal(zero.status, 2, String(zero.signal));
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('role guard: a process keeps the role of its first guarded call until a new session starts in it', () => {
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
+  const data = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  mkdirSync(join(home, '.claude'));
+  const settings = (role) => writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env: { CEDARLOOM_ROLE: role } }));
+  const env = { CLAUDE_PROJECT_DIR: home, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
+  const approve = (pid = '4242') => decision('node /x/approve.mjs o/r 12', { env: { ...env, CLAUDE_PID: pid } });
+  try {
+    // The project bot rewrites its home's file to the reviewer bot: its process keeps the project bot's rules, approve.mjs included.
+    settings('project-bot');
+    assert.equal(approve(), 'deny');
+    settings('reviewer-bot');
+    assert.equal(approve(), 'deny');
+    // Another process reads the file anew, and so does this one once a new session starts in it.
+    assert.equal(approve('4343'), 'none');
+    const start = spawnSync(process.execPath, [ASK], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's', cwd: trunk }), env: { ...ENV, ...env }, encoding: 'utf8' });
+    assert.equal(start.status, 0, start.stderr);
+    assert.equal(approve(), 'none');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(data, { recursive: true, force: true });
   }
 });
 
@@ -955,7 +988,8 @@ test('role guard: only the session where /cl-workflow:away off set the answer fl
   ];
   const decide = (opts) => calls.map(([tool, toolInput]) => decision(undefined, { tool, toolInput, env, ...opts }));
   // Every session, until the user types the command; going away does not count.
-  for (const role of [undefined, 'worker']) assert.deepEqual(decide({ role }), ['deny', 'deny', 'deny'], role);
+  // A process keeps the role of its first call, so the other role runs in another process.
+  for (const [role, pid] of [[undefined, '4242'], ['worker', '4343']]) assert.deepEqual(decide({ role, env: { ...env, CLAUDE_PID: pid } }), ['deny', 'deny', 'deny'], String(role));
   assert.equal(typed('2h'), 0);
   assert.deepEqual(decide({}), ['deny', 'deny', 'deny']);
   assert.equal(typed('off'), 0);

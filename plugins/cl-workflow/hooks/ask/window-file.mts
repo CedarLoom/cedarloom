@@ -10,6 +10,9 @@ import { SESSION } from './window.mjs';
 export const windowDir = () => (process.env['CLAUDE_PLUGIN_DATA'] ? join(process.env['CLAUDE_PLUGIN_DATA'], 'ask') : null);
 export const processId = () => process.env['CLAUDE_PID'] ?? String(process.ppid);
 export const windowFile = () => { const dir = windowDir(); return dir && join(dir, `${processId()}.json`); };
+// The role the role guard read at this process's first guarded call, {"role": <string or null>}: it keeps it while the process runs,
+// and ask.mjs removes it when a new process or a resumed conversation starts.
+export const roleFile = () => { const dir = windowDir(); return dir && join(dir, `role-${processId()}.json`); };
 
 // The plugin option mode, which Claude Code exports only once the option is saved (it does not fill the manifest default for hooks).
 export const optionMode = () => process.env['CLAUDE_PLUGIN_OPTION_MODE'];
