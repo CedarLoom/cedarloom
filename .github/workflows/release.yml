@@ -1,6 +1,7 @@
 name: Release
 
-# Nothing releases until a maintainer merges the release pull request (docs/releasing.md). release-please keeps one release
+# Nothing releases until the release pull request is merged, by the owner or by the project bot at the owner's Orca yes
+# (docs/releasing.md). release-please keeps one release
 # pull request open from the Conventional Commits on main (release-please-config.json: the plugins under plugins/, one
 # version for all, set in each .claude-plugin/plugin.json). It creates no tag or Release: after the merge the job
 # `release` tags each plugin, creates a Release per plugin, the bundle's cedarloom-v<x.y.z> last, moves the branch

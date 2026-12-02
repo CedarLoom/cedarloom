@@ -33,7 +33,7 @@ Some choices never go to an agent:
 - a merge outside the repository's policy, above its risk limit, or of a pull request with an owner-only file
 - the design of deep or critical work, before its worker starts
 
-The project bot files these as approvals and holds the issue until you answer. A gate never continues after a timeout: the issue stays blocked and is listed in the report. A policy that is silent on an action means no.
+The project bot files these as approvals and holds the issue until you answer. A merge above the risk limit or with an owner-only file, a release pull request included, goes to you as an ask on an Orca item instead: your "Land it" lets the project bot land that head once. A gate never continues after a timeout: the issue stays blocked and is listed in the report. A policy that is silent on an action means no.
 
 ## Untrusted input
 

@@ -27,14 +27,16 @@ Each start as [bot-start.md](bot-start.md) says.
 - **Green head, not reviewed.** `mkdir <state>/claim-<key>-<head>`; an existing folder younger than `stallMinutes` ends the run. An older one: catch-up condition 7 where a reviewer entry for that head has no `result`, else `rmdir` it and claim again. Then the claim comment and: a critical head gets a [Re-check](review.md#re-check) unless `runs` already has one for that head that was not `void` ([bot-reports.md](bot-reports.md)); a report whose record names `<head>`, as a commit or as the tree of a staged pass, goes to [Approval](review.md#approval); with no record, a review-only fix run; a record that does not clear the head, `held`.
 - **Red head or conflict** that `handled` does not answer (step 3): on `ci_failed`, `gh pr checks <n> -R <owner/repo> --json state` without `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ERROR` starts nothing. A conflict gets one fix run. A red head is first sorted as [red-runs.md](red-runs.md) says: a real one gets one fix run, a flaky one its rerun and nothing in `handled`, an infrastructure one its report. Record `handled` `{ head, action }`: `fix` for a fix run; `report` for a report, with `reported` listing `<run id>/<attempt>` of each red run.
 - **Green accepted head** ([Ready](merge.md#ready), the review read only at `reviewUrl`): Ready, then Merge. Verdict `update`: `gh pr update-branch <n> -R <owner/repo>`, record `updatedAt` and `handled` `{ head, action: "update" }`, end.
+- **Owner word on a Land item** (Orca's mail, catch-up condition 4): a `held` starting `owner answer:` is written `null` with `ownerAsk` before step 3; then Ready and Merge.
 
 ## Merge
 
-Steps 1 to 5.2 of [Merge](merge.md#merge) in the newest clone, subject and body in `<state>/pr-<key>-subject.txt` and `pr-<key>-body.md`, a trial's base as `trialBase`. Record `handled` (head, the verdict's `next`), the clone last in `clones` and the review's `riskClass`, then `node <skill folder>/merge.mjs <state>/pr-<key>.json --run <run id>` once (`--method` only as `AGENTS.md` names):
+Steps 1 to 5.2 of [Merge](merge.md#merge), and [The owner's yes](merge.md#the-owners-yes), in the newest clone, subject and body in `<state>/pr-<key>-subject.txt` and `pr-<key>-body.md`, a trial's base as `trialBase`. Record `handled` (head, the verdict's `next`), the clone last in `clones` and the review's `riskClass`, then `node <skill folder>/merge.mjs <state>/pr-<key>.json --run <run id> --orca <orca>` once (`--method` only as `AGENTS.md` names; `<orca>`: [Land items](orca.md#land-items)):
 
 - `merged`: delete the event rules, clones and branch ([Clean up](run-files.md#clean-up)), take `cl:in-progress` off the issue ([Start](bot-pick.md#start)); with `closeIssue`, check the issue closed ([Outcomes](outcomes.md)).
 - `wait`, `redMain`: end.
 - `restart`: steps 1 to 5.2 once more; a second ends the run.
+- `owner answer:` or `owner ask:`: [The owner's yes](merge.md#the-owners-yes).
 - `stop`: [file](approvals.md) the reason once, as `held` unless the script set it; with `mergedAt`, also `merged`'s cleanup. Report exit 1.
 
 A held merge command, or one without a merge log line, pauses all merges until the owner's answer; another hold blocks only its pull request.

@@ -136,7 +136,7 @@ No role runs:
 
 #### `project-bot`
 
-The project bot lands pull requests only through `merge.mjs`, which runs the whole gate in code: the approval of the reviewed head, required checks, review threads, the default branch, the pre-merge command and the merge itself. A pull request no state file holds gets one first ([Without a state file](../plugins/cl-orchestration/skills/coordinate/merge.md#without-a-state-file)). Its own `gh pr merge` is refused, here and in its settings.
+The project bot lands pull requests only through `merge.mjs`, which runs the whole gate in code: the approval of the reviewed head, or the owner's yes on an Orca item for an owner-only, release or critical one, required checks, review threads, the default branch, the pre-merge command and the merge itself. A pull request no state file holds gets one first ([Without a state file](../plugins/cl-orchestration/skills/coordinate/merge.md#without-a-state-file)). Its own `gh pr merge` is refused, here and in its settings.
 
 Also refused:
 
@@ -197,7 +197,7 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 No Claude Code session takes the steps of the rows that say no in every column. The coordinate procedure gives landing a pull request to the project bot, through `merge.mjs`; the hook refuses a direct merge command in every session. Each step has its place outside a session:
 
 - A merge: the project bot's `merge.mjs`, which runs the gate in code and pins the merge to the reviewed head; a merge is undone with a revert. Its catch-up sweep takes a pull request without a state file once its checks pass, when it comes from no fork and its branch is `<type>/<number>-<slug>`, the type in lower-case letters, of an issue a trusted author opened, in a repository the bot serves, within its daily limits ([Without a state file](../plugins/cl-orchestration/skills/coordinate/merge.md#without-a-state-file)). Without a project bot, and for a pull request the policy leaves to you, merge it on GitHub.
-- A release: release-please opens the release pull request in CI, a maintainer merges it on GitHub, and the release job tags and publishes ([Releasing](releasing.md)). A published version cannot be taken back.
+- A release: release-please opens the release pull request in CI, the owner merges it on GitHub or lets the project bot land it at the owner's Orca yes, and the release job tags and publishes ([Releasing](releasing.md)). A published version cannot be taken back.
 - A push to the default branch skips the pull request, its review and its required checks: open a pull request. An empty repository gets its first commit from a person, outside Claude Code.
 - Repository and organization settings, rulesets, secrets, rename, archive, transfer and delete, `gh auth`, gh config and keys: yours, on GitHub or in a shell outside Claude Code. They change who may do what, or remove the repository for everyone.
 
