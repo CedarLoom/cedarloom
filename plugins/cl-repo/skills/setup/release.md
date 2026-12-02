@@ -30,15 +30,15 @@ A job `publish` in `release.yml` calls the reusable workflow `publish-npm.yml` o
     permissions:
       contents: read
       id-token: write
-    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@<release-sha> # <version>
+    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@dc5f67442d1fa092d218a07a79ddfe6df852c94c # v0.2.0
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
       # build-command: <command> # Include when packages need a build
 ```
 
-For a monorepo, expose each `<path>--tag_name` output and pass the tag of any path released in that run, using fallbacks across the paths so `tag` is never empty when `releases_created` is `true`. The inputs are `tag` and, where packages need a build, `build-command`.
+For a monorepo, expose each `<path>--tag_name` output and pass the tag of any path released in that run, using fallbacks across the paths so `tag` is never empty when `releases_created` is `true`. Pass `tag`, `build-command` where packages need a build, and `node-version` where they need another Node.js than the default 24.
 
-The setup replaces `<release-sha> # <version>` with the commit and version of the latest release of LandinHaus/workflows that holds `publish-npm.yml` (`gh api repos/LandinHaus/workflows/commits/vX.Y.Z --jq .sha`; the release must list it, or the call fails the whole run). Check that release's `workflow_call` inputs before writing the call. Without such a release the setup writes no call and the report names the missing release; the owner merges no release pull request before the call is in place, because a release created without it is not published and the `releases_created` gate does not see it again. The workflow publishes with provenance through npm trusted publishing and skips versions already on npm, so a re-run continues.
+The setup pins the latest release of LandinHaus/workflows that holds `publish-npm.yml`, which may be newer than the pin above: its commit (`gh api repos/LandinHaus/workflows/commits/vX.Y.Z --jq .sha`) with its version as the comment. Check that release's `workflow_call` inputs before writing the call. The owner merges no release pull request before the call is in place, because a release created without it is not published and the `releases_created` gate does not see it again. The workflow publishes with provenance through npm trusted publishing and skips versions already on npm, so a re-run continues.
 
 `repository.url` of each published `package.json` names the repository exactly; provenance needs a public repository ([npm: provenance](https://docs.npmjs.com/generating-provenance-statements)).
 
