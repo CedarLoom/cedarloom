@@ -36,6 +36,8 @@ const run = (data, input, env = {}) => {
 const mode = (value) => ({ CLAUDE_PLUGIN_OPTION_MODE: value });
 const decision = (data, fields = {}, env = {}) => run(data, { ...QUESTION, ...fields }, env)?.permissionDecision ?? 'none';
 const file = (data) => join(data, 'ask', '4242.json');
+// The machine-wide window that /cl-workflow:away writes.
+const machine = (data) => join(data, 'ask', 'all.json');
 // The answer flag as the role guard reads it.
 const flagged = (data) => answerFlag(file(data));
 const scratch = () => mkdtempSync(join(tmpdir(), 'ask-'));
@@ -51,13 +53,24 @@ test('ask hook: questions are open by default; /cl-workflow:away refuses them un
   assert.equal(flagged(data), true);
 });
 
+test('ask hook: /cl-workflow:away refuses the question tool in every process, also one that starts meanwhile, until off in any of them', () => {
+  const data = scratch();
+  run(data, typed(''));
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
+  const line = run(data, start('startup'), { CLAUDE_PID: '4444' }).additionalContext;
+  assert.match(line, /^Away until \/cl-workflow:away off:/);
+  assert.ok(line.includes('/home/user/proj') && line.includes('4242'), line);
+  run(data, off, { CLAUDE_PID: '4343' });
+  for (const pid of ['4242', '4343', '4444']) assert.equal(decision(data, {}, { CLAUDE_PID: pid }), 'none', pid);
+});
+
 test('ask hook: each span form goes away until its end', () => {
   for (const [args, minutes] of [['30', 30], ['30m', 30], ['2h', 120]]) {
     const data = scratch();
     const before = Date.now();
     run(data, typed(args));
     assert.equal(decision(data), 'deny', args);
-    const end = awayEnd(file(data), before);
+    const end = awayEnd(machine(data), before);
     assert.ok(end >= before + minutes * 60_000 && end <= Date.now() + minutes * 60_000, args);
   }
   const data = scratch();
@@ -65,22 +78,20 @@ test('ask hook: each span form goes away until its end', () => {
   assert.equal(decision(data), 'deny');
 });
 
-test('ask hook: an ended span is here again, and going away drops the answer flag', () => {
+test('ask hook: an ended span is here again in every process', () => {
   const data = scratch();
-  mkdirSync(join(data, 'ask'));
-  writeFileSync(file(data), '{"awayUntil":"2000-01-01T00:00:00.000Z"}');
-  assert.equal(decision(data), 'none');
-  run(data, off);
   run(data, typed('2h'));
-  assert.equal(flagged(data), false);
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
+  writeFileSync(machine(data), '{"awayUntil":"2000-01-01T00:00:00.000Z","by":"/home/user/proj, process 4242"}');
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
 });
 
 test('ask hook: an unreadable span changes nothing', () => {
   const data = scratch();
   run(data, typed('2h'));
-  const before = readFileSync(file(data), 'utf8');
+  const before = readFileSync(machine(data), 'utf8');
   run(data, typed('soon'));
-  assert.equal(readFileSync(file(data), 'utf8'), before);
+  assert.equal(readFileSync(machine(data), 'utf8'), before);
 });
 
 test('ask hook: the mode option away starts a new process or a resumed conversation away; here starts it here', () => {
@@ -127,6 +138,9 @@ test('ask hook: state it cannot read is away until off', () => {
     mkdirSync(join(data, 'ask'));
     writeFileSync(file(data), content);
     assert.equal(decision(data), 'deny', content);
+    // The machine-wide window too, in every process, though a missing one is here.
+    writeFileSync(machine(data), content);
+    assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny', content);
   }
 });
 
@@ -141,19 +155,15 @@ test('ask hook: a mode away start that cannot write its state still refuses; wit
 });
 
 test('ask hook: a span that ends before the current away changes nothing; a later one extends it', () => {
-  const data = scratch();
-  run(data, start('startup'), mode('away'));
-  run(data, typed('1'), mode('away'));
-  assert.equal(readFileSync(file(data), 'utf8'), '{"awayUntil":"session"}\n');
   const later = scratch();
   run(later, typed('2h'));
-  const twoHours = readFileSync(file(later), 'utf8');
-  run(later, typed('30'));
-  assert.equal(readFileSync(file(later), 'utf8'), twoHours);
+  const twoHours = readFileSync(machine(later), 'utf8');
+  run(later, typed('30'), { CLAUDE_PID: '4343' });
+  assert.equal(readFileSync(machine(later), 'utf8'), twoHours);
   const sooner = scratch();
   run(sooner, typed('30'));
   run(sooner, typed('2h'));
-  assert.ok(awayEnd(file(sooner), Date.now()) > Date.now() + 90 * 60_000);
+  assert.ok(awayEnd(machine(sooner), Date.now()) > Date.now() + 90 * 60_000);
 });
 
 test('ask hook: a folder in the ask folder does not stop the start, which exits 0', () => {
@@ -168,14 +178,14 @@ test('ask hook: a start removes the files of quit processes that hold no away or
   const live = String(process.pid);
   const [flag, away, old] = [0, 1, 2].map(() => String(spawnSync(process.execPath, ['-e', '']).pid));
   mkdirSync(join(data, 'ask'));
-  writeFileSync(join(data, 'ask', `${live}.json`), '{"awayUntil":"2000-01-01T00:00:00.000Z"}');
+  writeFileSync(join(data, 'ask', `${live}.json`), '{"answers":true}');
   writeFileSync(join(data, 'ask', `${flag}.json`), '{"answers":true}');
   writeFileSync(join(data, 'ask', `${away}.json`), '{"awayUntil":"session"}');
   writeFileSync(join(data, 'ask', `${old}.json`), '{"awayUntil":"session"}');
   const days31 = new Date(Date.now() - 31 * 86_400_000);
   utimesSync(join(data, 'ask', `${old}.json`), days31, days31);
   run(data, start('startup'));
-  // A mode away session whose span ended stays here; a missing file would read as away until off.
+  // A running mode away session that came back stays here; a missing file would read as away until off.
   assert.equal(decision(data, {}, { ...mode('away'), CLAUDE_PID: live }), 'none');
   assert.equal(existsSync(join(data, 'ask', `${flag}.json`)), false);
   assert.equal(existsSync(join(data, 'ask', `${away}.json`)), true);
@@ -206,7 +216,7 @@ test('ask hook: where the input shows an unattended session, off sets no answer 
     run(data, typed('2h'));
     assert.match(run(data, { ...off, ...fields }, env).additionalContext, why);
     assert.equal(flagged(data), false);
-    assert.notEqual(awayEnd(file(data), Date.now()), null);
+    assert.notEqual(awayEnd(machine(data), Date.now()), null);
     assert.equal(decision(scratch(), fields, env), 'deny', JSON.stringify([fields, env]));
   }
   // A host's own name is attended, as Claude Code keeps it.
@@ -216,6 +226,15 @@ test('ask hook: where the input shows an unattended session, off sets no answer 
     assert.equal(flagged(data), true, JSON.stringify(env));
     assert.equal(decision(data, { permission_mode: 'default' }, env), 'none', JSON.stringify(env));
   }
+});
+
+test('ask hook: off typed under a host that starts its own sessions, as a chat app, ends the away of every session', () => {
+  const data = scratch();
+  const host = { CLAUDE_CODE_ENTRYPOINT: 'something' };
+  run(data, typed('2h'), { CLAUDE_PID: '4343' });
+  run(data, { ...off, permission_mode: 'bypassPermissions' }, host);
+  assert.equal(flagged(data), true);
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
 });
 
 test('ask hook: each /cl-workflow:away off run logs one line, and the next run shows the runs since the last one that set the flag', () => {
