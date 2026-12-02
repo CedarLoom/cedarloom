@@ -19,7 +19,7 @@ With `cl-orchestration` and Orca, a few bots work a project's labeled issues: on
 
 The project bot starts each build with a handoff to itself in a new chat. A fix continues the chat of the pull request's last build or fix while that chat is warm: the same model and account, idle under an hour, under 100k tokens of context and never compacted. Otherwise the fix gets a new chat. Each build chat writes its report to a file the project bot reads and sends a status to the project bot's Home chat, which starts no work there.
 
-A build chat runs under the project bot's settings and role: the role guard lets it push only the branch checked out, and a merge goes only through `merge.mjs`, which merges only a head the project bot approved. Its procedure, not its settings, keeps it from merging or approving at all.
+A build chat runs under the project bot's settings and role: the role guard lets it push only the branch checked out, and a merge goes only through `merge.mjs`, which merges only a head the project bot approved. Its procedure, not its settings, keeps it from merging at all; the role guard refuses it `approve.mjs`.
 
 ## A red default branch
 

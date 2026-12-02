@@ -139,7 +139,7 @@ The project bot lands pull requests only through `merge.mjs`, which runs the who
 
 Also refused:
 
-- a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: its review goes only through `approve.mjs`, whose approval `merge.mjs` takes: the bot's own session runs it, its subagents and every other role do not,
+- a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: its review goes only through `approve.mjs`, whose approval `merge.mjs` takes: the bot's own session runs it, its subagents, its build chats (read from the first message of their transcript) and every other role do not,
 - a push whose refspec names any branch but the one checked out where git runs (on both sides),
 - a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
 - a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
@@ -202,7 +202,7 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 | Step | `project-bot` | no role (workers, your own sessions) | `planner-bot` | `reviewer-bot`, `maintain-bot`, `cleanup-bot` |
 |---|---|---|---|---|
 | Land a pull request | through `merge.mjs` only | no | no | no |
-| Post the approval of a reviewed head | through `approve.mjs`, in its own session, never in a subagent | no | no | no |
+| Post the approval of a reviewed head | through `approve.mjs`, in its own session, never in a subagent or a build chat | no | no | no |
 | Resolve review threads, `gh api graphql` queries | yes | yes | no | no |
 | Push a branch | the branch checked out | any but the default | no | no |
 | Push the default branch or tags, release | no | no | no | no |

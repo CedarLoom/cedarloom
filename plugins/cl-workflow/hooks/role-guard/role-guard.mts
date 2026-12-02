@@ -11,7 +11,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
 // going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -25,7 +25,7 @@ const EDITS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 // The path fields of the edit tools: Write, Edit and MultiEdit carry file_path, NotebookEdit notebook_path.
 const EDIT_PATHS = ['file_path', 'notebook_path'] as const;
 // The hook input fields the guard reads; it checks the type of each value it takes from tool_input and of cwd.
-interface HookInput { tool_name: string; tool_input?: { command?: unknown; ws?: unknown; file_path?: unknown; notebook_path?: unknown } | null; agent_id?: unknown; cwd?: unknown }
+interface HookInput { tool_name: string; tool_input?: { command?: unknown; ws?: unknown; file_path?: unknown; notebook_path?: unknown } | null; agent_id?: unknown; cwd?: unknown; transcript_path?: unknown }
 // A session started with /cl-workflow:away off as its prompt (claude -p expands it, https://code.claude.com/docs/en/headless) or
 // handed it by an orchestrator could hold the flag and end every session's away where its hook input shows no unattended session.
 const QUESTIONS = /(^|[^\w-])\/(cl-workflow:)?away\s+off(?![\w.-])/i;
@@ -875,15 +875,55 @@ function splitTexts(args: string[]) {
   return texts;
 }
 
+// A build, plan or fix run of the project bot runs in a chat that shares the bot's role (bot-start.md). Its first message names the
+// run's prompt file, <home>/prompts/<key>-builder-<round>-<run id>-<k>.md with <key> ending in +<number>, and a session cannot write
+// the first entries of its own transcript (the JSONL file at transcript_path). Unverified: Claude Code's line format; a transcript
+// that is missing or unreadable, or whose first entries name no such file, reads as no build chat.
+const TRANSCRIPT_HEAD = 262_144;
+const BUILD_PROMPT = /^[^\s/\\]*\+\d+-builder-\d+-[^\s/\\]+/;
+function buildChat({ transcript_path: transcript }: HookInput) {
+  const home = process.env['CLAUDE_PROJECT_DIR'];
+  if (!home || typeof transcript !== 'string') return false;
+  let head: string;
+  try {
+    const fd = openSync(transcript, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      if (!fstatSync(fd).isFile()) return false;
+      const buffer = Buffer.alloc(TRANSCRIPT_HEAD);
+      head = buffer.toString('utf8', 0, readSync(fd, buffer, 0, buffer.length, 0));
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+  let users = 0;
+  for (const line of head.split('\n')) {
+    let entry: { type?: unknown; message?: { content?: unknown } } | null;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry?.type !== 'user') continue;
+    const content = entry.message?.content;
+    const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((block: { text?: unknown }) => (typeof block?.text === 'string' ? block.text : '')).join('\n') : '';
+    if (text.split(`${home}/prompts/`).slice(1).some((rest) => BUILD_PROMPT.test(rest))) return true;
+    if (++users >= 8) break;
+  }
+  return false;
+}
+
 // No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb, an eval or a shell -c text the shell
 // fills in, and none but the project bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
-function everyRole({ tool_name: tool, tool_input: toolInput, agent_id: agent }: HookInput, role: string | undefined) {
+function everyRole(input: HookInput, role: string | undefined) {
+  const { tool_name: tool, tool_input: toolInput, agent_id: agent } = input;
   if (typeof toolInput?.command !== 'string') return null;
   const all = readings(toolInput.command, tool === 'PowerShell');
   // The words decoded, and the text without quotes, backslashes and backticks, where a backtick may split a name into two words.
   const texts = [toolInput.command.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
-  // A subagent of the project bot (the review subagent) never approves: the bot's own session acts on its verdict.
-  if ((role !== 'project-bot' || agent !== undefined) && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text))) return 'approve.mjs posts the project bot\'s review and is no step of any other role or of a subagent. Leave the step out and name it in your report.';
+  // A subagent of the project bot (the review subagent) and its build chats never approve: the bot's own session acts on a review's verdict.
+  if (texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text)) && (role !== 'project-bot' || agent !== undefined || buildChat(input))) return 'approve.mjs posts the project bot\'s review and is no step of any other role, of a subagent or of a build chat. Leave the step out and name it in your report.';
   const powershell = tool === 'PowerShell';
   for (const { words } of all.flat()) {
     const at = programIndex(words, powershell);
@@ -913,7 +953,7 @@ function reason({ tool_name: tool, tool_input: toolInput }: HookInput, cwd: stri
   const powershell = tool === 'PowerShell';
   const all = readings(cmd, powershell);
   const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
-  // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
+  // gh takes its login from these variables first, so the project bot could post under another account's login.
   if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, GH_CONFIG_DIR or XDG_CONFIG_HOME, which set the login gh runs under (a search for one goes through the Grep tool)';
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
   // Before the command, through env or export in bash, or $env:GIT_DIR in PowerShell.

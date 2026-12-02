@@ -55,8 +55,8 @@ after(() => {
 
 const run = (input, role, home, env) =>
   spawnSync(process.execPath, [HOOK], { input, env: { ...ENV, ...(role !== undefined && { CEDARLOOM_ROLE: role }), ...(home && { HOME: home, USERPROFILE: home }), ...env }, encoding: 'utf8' });
-const decision = (command, { role, cwd = trunk, tool = 'Bash', agent, home, env, toolInput = { command } } = {}) => {
-  const input = { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, tool_use_id: 'toolu_01', cwd, ...(agent && { agent_id: agent }) };
+const decision = (command, { role, cwd = trunk, tool = 'Bash', agent, transcript, home, env, toolInput = { command } } = {}) => {
+  const input = { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, tool_use_id: 'toolu_01', cwd, ...(agent && { agent_id: agent }), ...(transcript && { transcript_path: transcript }) };
   const r = run(JSON.stringify(input), role, home, env);
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? 'none' : JSON.parse(r.stdout).hookSpecificOutput.permissionDecision;
@@ -981,6 +981,27 @@ test('role guard: only the project bot\'s own session runs approve.mjs', () => {
   assert.equal(decision(command, { role: 'project-bot' }), 'none');
   // The review subagent reads and reports; the bot's own session approves on its verdict. No other session or role approves.
   assert.equal(decision(command, { role: 'project-bot', agent: 'a1' }), 'deny');
+  // A build, plan or fix run shares the project bot's role: its transcript opens with the handoff that names its builder prompt file.
+  const bot = mkdtempSync(join(tmpdir(), 'role-guard-bot-'));
+  try {
+    const env = { CLAUDE_PROJECT_DIR: bot };
+    const entry = (text) => JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
+    const chat = (name, ...texts) => {
+      const file = join(bot, name);
+      writeFileSync(file, `${texts.map(entry).join('\n')}\n`);
+      return file;
+    };
+    const handoff = (prompt) => `Read /skills/coordinate/SOUL.md, then the prompt file ${bot}/prompts/${prompt}.`;
+    const builder = chat('build.jsonl', 'context', handoff('acme+app+5-builder-0-20261120T100000Z-ab12cd-1.md'));
+    const fix = chat('fix.jsonl', handoff('acme+app+5-builder-2-20261121T100000Z-ef34ab-1.md'));
+    const sweep = chat('sweep.jsonl', 'Catch-up sweep: take /skills/coordinate/bot-project.md.');
+    const maintain = chat('maintain.jsonl', handoff('acme+app+5-maintain-0-20261120T100000Z-ab12cd-1.md'));
+    const foreign = chat('foreign.jsonl', `Read /skills/coordinate/SOUL.md, then the prompt file /elsewhere/prompts/acme+app+5-builder-0-20261120T100000Z-ab12cd-1.md.`);
+    for (const transcript of [builder, fix]) assert.equal(decision(command, { role: 'project-bot', env, transcript }), 'deny', transcript);
+    for (const transcript of [sweep, maintain, foreign, join(bot, 'missing.jsonl')]) assert.equal(decision(command, { role: 'project-bot', env, transcript }), 'none', transcript);
+  } finally {
+    rmSync(bot, { recursive: true, force: true });
+  }
   for (const role of [undefined, 'reviewer-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
     for (const text of [command, `cp /skills/coordinate/approve.mjs /tmp/a.mjs`, `node "/skills/coordinate/appr"ove.mjs o/r 5 ${H}`]) assert.equal(decision(text, { role }), 'deny', `${role}: ${text}`);
   }
