@@ -132,8 +132,16 @@ export function answer(issue, writes = () => false) {
   if (!full(comments[newest])) return { option: picked(labels, body), text: '', at };
   // Read as "no answer yet", a malformed newest answer would hide the answer before it, which it may replace: an error the coordinator reports.
   const found = fullAnswer(body, at);
-  if (!found) throw new Error(`${issue.number ? `#${issue.number}: ` : ''}the owner's comment of ${at} starts with "Owner answer (" but is no "Owner answer (<date>): <option>." line`);
+  if (!found) throw new UnparsedAnswer(`${issue.number ? `#${issue.number}: ` : ''}the owner's comment of ${at} starts with "Owner answer (" but is no "Owner answer (<date>): <option>." line`, at);
   return found;
+}
+
+// The owner's comment that is no answer line: `approval.mjs answer` reports it, the catch-up sweep skips it and names it.
+export class UnparsedAnswer extends Error {
+  constructor(message, at) {
+    super(message);
+    this.at = at;
+  }
 }
 
 // An answer without a full stop has its whole first line as the option: the coordinator compares it with the option labels and needs no more of it.
