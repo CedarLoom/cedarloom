@@ -10,6 +10,8 @@
 // a glob pattern, words xargs adds or text piped into a shell, anywhere in the command, and in quoted text too where the command may
 // run that text again (a shell, eval, sudo -s, another program, an Orca launch line), which it reads as that shell decodes it; an
 // Orca message or an agent's prompt stays text where nothing on the line runs text as commands. An exit status and a loop variable over words written out pass. A file the command names (--spec-file, an input redirection) and text piped into it are not seen.
+// Rules orca-app and item-store: merge.mjs lands an owner-only pull request at the owner's answer on an Orca item, so no session drives Orca's
+// own window with orca computer (its --app Orca, com.stablyai.orca, or an app the guard cannot name) or names Orca's item store, bot-items.sqlite, in any command.
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -87,6 +89,11 @@ function texts(text) {
   return [text, joined(text, 'bash'), joined(text, 'bash3'), zsh.replace(/\0\S*/g, ''), zsh.replaceAll('\0', ''), psJoined(text), text.replace(/\$?["'\\]/g, '')];
 }
 const phrase = (text) => texts(text).some((t) => QUESTIONS.test(t));
+
+// The owner's answers on items live in this store: a command that names it, however quoted, is refused.
+const itemStore = (command) => (texts(command).some((t) => /bot-items\.sqlite/i.test(t))
+  ? ['item-store: Orca\'s item store, bot-items.sqlite, holds the owner\'s answers that merge.mjs lands a pull request on; no session reads or writes it, so a command that names it, also in a message or a search, is refused (take such text from a file).']
+  : []);
 
 // A command that names orca and holds the phrase, or a word the shell fills in, or orca run with words xargs adds, is refused. Each
 // loop over words written out is read once per value of its variable.
@@ -547,6 +554,14 @@ function orcaRules(words, at, refuse) {
     if (rest.some(forces)) refuse('worktree-force', 'orca worktree rm --force deletes a worktree with its changes and untracked files: remove it without --force (orca-clean-up.md)');
     else if (rest.some((_, k) => unreadOption(rest, k)) || expands(subs[1])) refuse('worktree-force', 'an orca worktree rm the guard cannot read: write its options out');
   }
+  // Orca's app matches a name or bundle ID without case and outer blanks; pid:N names no app the guard can tell.
+  if (subs[0] === 'computer') rest.forEach((w, k) => {
+    const value = w === '--app' ? rest[k + 1] : w.startsWith('--app=') ? w.slice('--app='.length) : undefined;
+    if (value === undefined) return;
+    const app = value.trim().toLowerCase();
+    if (expands(value) || app.startsWith('pid:')) refuse('orca-app', 'an orca computer command whose app the guard cannot name (a variable, a substitution or pid:N) could aim at Orca, whose window takes the owner\'s answers: name the app by its name or bundle ID');
+    else if (app === 'orca' || app === 'com.stablyai.orca') refuse('orca-app', 'orca computer aimed at Orca drives the window where the owner answers items, which merge.mjs lands pull requests on: no session clicks, types or reads there');
+  });
   rest.forEach((w, k) => {
     const name = w.split('=')[0];
     if (name.length < 5 || !'--command'.startsWith(name)) return;
@@ -669,7 +684,7 @@ else {
     let reasons = [];
     // A Monitor call on a WebSocket runs no command.
     if (command !== undefined && typeof command !== 'string') fail('the command is no string');
-    else if (command) reasons = [...awayOff(command, tool === 'PowerShell'), ...commandRules(command, input.cwd, tool === 'PowerShell')];
+    else if (command) reasons = [...awayOff(command, tool === 'PowerShell'), ...itemStore(command), ...commandRules(command, input.cwd, tool === 'PowerShell')];
     if (reasons.length) {
       const reason = `CedarLoom dispatch guard refused the call. ${reasons.join(' ')} See docs/worker-bounds.md of the CedarLoom repository.`;
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));

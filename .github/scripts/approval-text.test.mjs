@@ -1,7 +1,7 @@
-// The approval body comes from text.mts of cl-workflow and is read by approval.mjs of cl-orchestration: one plugin may not import the other, so the contract between them is tested here.
+// The approval body and the owner's item ask come from text.mts of cl-workflow and are read by approval.mjs of cl-orchestration: one plugin may not import the other, so the contract between them is tested here.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { missing } from '../../plugins/cl-orchestration/skills/coordinate/approval.mjs';
+import { askMatches, missing, ownerAsk } from '../../plugins/cl-orchestration/skills/coordinate/approval.mjs';
 import { fill } from '../../plugins/cl-workflow/skills/workflow/text.mts';
 
 const FIELDS = {
@@ -18,4 +18,19 @@ test('an approval that text.mts writes passes approval.mjs, for both answer form
     assert.deepEqual(missing(text), []);
     assert.match(text, /^Issue: acme\/app#12$/m);
   }
+});
+
+test('an owner ask that text.mts writes from the fields of ownerAsk, as Orca stores it, passes askMatches', () => {
+  const head = 'b'.repeat(40);
+  const state = { repo: 'acme/app', pr: 31, reviewedHead: head, reviewUrl: 'https://github.com/acme/app/pull/31#pullrequestreview-7', handled: { head, action: 'owner' } };
+  const verdict = { next: 'owner', ownerReasons: ['owner-only'], afterOwner: 'merge', ownerOnly: ['.github/workflows/ci.yml', '.release-please-manifest.json'], risk: 'elevated' };
+  const fields = ownerAsk(state, verdict);
+
+  const { text, problems } = fill('question', fields);
+  // The item form as Orca stores it from --comment-file, --ask and each --option '<label> | <hint>'.
+  const { item } = JSON.parse(text ?? '{}');
+  const stored = { context: item.comment, questions: [{ prompt: item.ask, options: item.options.map((option) => ({ label: option.split(' | ')[0] })), recommended: item.recommended - 1 }] };
+
+  assert.deepEqual(problems, []);
+  assert.equal(askMatches(stored, fields), true);
 });

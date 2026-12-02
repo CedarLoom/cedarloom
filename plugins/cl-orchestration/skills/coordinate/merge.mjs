@@ -1,15 +1,17 @@
-// Usage: node merge.mjs <state file> --run <run id> [--method squash|merge|rebase]. The only place a project bot runs gh pr merge. The bot first takes the judgment steps of Merge (merge.md, steps 1 to 5.2) and records the head and verdict it accepted in the state file's handled; this script then merges that pull request or says why not, in one JSON line { outcome, reason }:
-// merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, or a check of merge.requiredChecks still runs on the head: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed: the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, or for a reviewed head that the policy's review.reviewer login has not approved on GitHub; exit 1 when an error stopped it, exit 2 for a bad argument).
+// Usage: node merge.mjs <state file> --run <run id> --orca <orca> [--method squash|merge|rebase], <orca> the absolute path of the Orca executable. The only place a project bot runs gh pr merge. The bot first takes the judgment steps of Merge (merge.md, steps 1 to 5.2) and records the head and verdict it accepted in the state file's handled, the action owner for an owner verdict it asked the owner to land (ownerAsk); this script then merges that pull request or says why not, in one JSON line { outcome, reason }:
+// merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, a check of merge.requiredChecks still runs on the head, or the owner has not answered the ask: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed, or the owner's item holds no ask of these facts, reason "owner ask: ...": the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, for a reviewed head that the policy's review.reviewer login has not approved on GitHub, or for an owner answer that is no yes, reason "owner answer: ..."; exit 1 when an error stopped it, exit 2 for a bad argument).
+// An owner verdict merges only at the owner's yes: the answer "Land it" in Orca, by the owner, to the newest ask of the project bot on the item ownerAsk names, whose facts are those ownerAsk() of approval.mjs builds now from the state and verdict, with no owner event after it but Orca's status event of that answer. Each yes lands once: answered.json lists it as <owner/repo>#<n> item-<item> <event id> before the merge command.
 // <state file> is <bot home>/state/pr-<key>.json (state.mjs), and its repository one that <bot home>/repositories.json lists. The squash or merge commit's subject and body come from pr-<key>-subject.txt and pr-<key>-body.md beside it (step 5.1). <bot home>/pre-merge.json, if present, names a command that gets the pull request's text on stdin and must exit 0: { "command": [<program>, <args>...] }.
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { REPO } from './approval.mjs';
+import { askMatches, LAND, ownerAsk, REPO, unaskable } from './approval.mjs';
 import { APPROVED } from './approve.mjs';
+import { itemEvents, newestAsk } from './orca-item.mts';
 import { escaped, isMain, json, sh } from './policy.mjs';
-import { appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, prFiles, readState, redMainFile, removeLock, takeLock, tipFile, writeState } from './state.mjs';
+import { append, appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, prFiles, readState, redMainFile, removeLock, takeLock, tipFile, writeState } from './state.mjs';
 import { unresolvedThreads } from './thread.mjs';
 
 const MINUTE = 60_000;
@@ -20,7 +22,7 @@ const WAIT_MAX = 30 * MINUTE;
 const CONFIRM_MAX = 2 * MINUTE;
 const POLL = 5_000;
 const METHODS = ['squash', 'merge', 'rebase'];
-const ACTIONS = ['merge', 'trial'];
+const ACTIONS = ['merge', 'trial', 'owner'];
 const GREEN = ['success', 'skipped', 'neutral'];
 const COMMIT = /^[0-9a-f]{40}$/;
 const BRANCH = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+$/;
@@ -182,10 +184,31 @@ function approval(gh, repo, n, reviewer, reviewed, authored) {
   return node.lastEditedAt === null ? null : `the approval comment by ${reviewer} of the reviewed head ${reviewed} was edited at ${node.lastEditedAt}`;
 }
 
+// null when the owner answered the ask of fields on the Orca item with the yes, else the answer; yes() gives the yes's event id. read(args) runs Orca.
+// The ask is the newest a bot posted on the item: none, or one with other facts (another head, file list, class or review), restarts, so the bot asks again at this head.
+function ownerAnswer(read, item, fields, yes) {
+  const events = itemEvents(read, item);
+  const at = newestAsk(events);
+  if (at < 0) return restart('owner ask: the item holds no ask of the project bot');
+  const ask = events[at];
+  if (!askMatches(ask.data.ask, fields)) return restart('owner ask: the newest ask on the item names other facts than this head and verdict');
+  const later = events.slice(at + 1);
+  const replied = later.findIndex((e) => e.kind === 'commented' && e.actor.kind === 'owner' && e.data.answers === ask.id);
+  if (replied < 0) return wait('the owner has not answered');
+  const { text } = later[replied].data;
+  if (text !== LAND) return stop(`owner answer: ${text === 'Hold' ? 'Hold' : 'no "Land it"'}`);
+  // Orca follows each answer with one owner status event of cause answer; any other owner event since is a later word.
+  const since = later.slice(replied + 1).filter((e) => e.actor.kind === 'owner');
+  if (since.slice(since[0]?.kind === 'status' && since[0].data.cause === 'answer' ? 1 : 0).length) return stop('owner answer: a later word of the owner on the item voids the yes');
+  if (!/^e\d+$/.test(later[replied].id)) throw new Error('the owner\'s yes has no event id e<digits>');
+  yes(later[replied].id);
+  return null;
+}
+
 // The file's name carries the repository and number its state names, so a state copied or rewritten under another name merges nothing.
 const named = (file, s) => Number.isInteger(s?.pr) && typeof s.repo === 'string' && REPO.test(s.repo) && basename(file) === prFile(s.repo, s.pr);
 
-function locked({ stateFile, method, runId, run, now, sleep }) {
+function locked({ stateFile, method, runId, orca, run, now, sleep }) {
   const state = dirname(stateFile), home = dirname(state);
   const s = readState(stateFile);
   const n = s?.pr, repo = s?.repo;
@@ -197,7 +220,9 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   if (!listed.some((r) => r.toLowerCase() === repo.toLowerCase())) return stop(`${repo} is no repository of the project`);
   if (s.held) return stop(`held: ${s.held}`);
   const accepted = s.handled?.head;
-  if (!COMMIT.test(accepted ?? '') || !ACTIONS.includes(s.handled?.action) || !COMMIT.test(s.reviewedHead ?? '')) return stop('the state holds no accepted head with a merge or trial verdict');
+  if (!COMMIT.test(accepted ?? '') || !ACTIONS.includes(s.handled?.action) || !COMMIT.test(s.reviewedHead ?? '')) return stop('the state holds no accepted head with a merge, trial or owner verdict');
+  const owned = s.handled.action === 'owner';
+  if (owned && !(Number.isInteger(s.ownerAsk?.item) && s.ownerAsk.item > 0 && s.ownerAsk.head === accepted)) return stop('the state holds no owner ask at the accepted head');
   const scratch = s.clones?.at(-1);
   if (typeof scratch !== 'string' || typeof s.project !== 'string') return stop('the state names no project or scratch clone');
   // The merge log keeps one line per merge.
@@ -231,9 +256,14 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   } catch (e) {
     return stop(`no verdict: ${firstLine(e.stderr || e.message)}`);
   }
-  if (verdict.next === 'owner' || verdict.next === 'ready') return stop(`the verdict is ${verdict.next}`);
-  if (verdict.next !== s.handled.action) return restart(`the verdict is ${verdict.next}, not ${s.handled.action}`);
-  if (verdict.next === 'trial' && base !== s.trialBase) return restart('the default branch moved since the trial merge');
+  if (verdict.next === 'ready' || (verdict.next === 'owner' && !owned)) return stop(`the verdict is ${verdict.next}`);
+  if (owned && verdict.next !== 'owner') return restart(`the verdict is ${verdict.next}, not owner`);
+  // The owner's yes lifts only owner-only and class: what the head does then is afterOwner.
+  if (owned && verdict.ownerReasons?.includes('unsafe-path')) return stop('the verdict is owner for an unsafe path');
+  if (owned && verdict.afterOwner === 'ready') return stop('the verdict after the owner\'s yes is ready');
+  const next = owned ? verdict.afterOwner : verdict.next, action = owned ? 'merge' : s.handled.action;
+  if (next !== action) return restart(`the verdict is ${next}, not ${action}`);
+  if (next === 'trial' && base !== s.trialBase) return restart('the default branch moved since the trial merge');
   const threads = unresolvedThreads(home, repo, n, run).length;
   if (threads) return restart(`${threads} review thread(s) are unresolved`);
 
@@ -256,9 +286,21 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   if (checked.headRefOid !== accepted) return restart(`the head is ${checked.headRefOid}, not the accepted ${accepted}`);
   const unchecked = required(verdict.requiredChecks, checked.statusCheckRollup);
   if (unchecked) return unchecked;
-  // Last before the command, as a dismissal can follow the review.
-  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead, pr.author?.login?.toLowerCase() === verdict.reviewer?.toLowerCase());
-  if (unapproved) return stop(unapproved);
+  // Last before the command, as a dismissal can follow the review. approve.mjs approves no critical head: there the owner's yes is the approval.
+  if (!(owned && verdict.risk === 'critical')) {
+    const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead, pr.author?.login?.toLowerCase() === verdict.reviewer?.toLowerCase());
+    if (unapproved) return stop(unapproved);
+  }
+  let yes = null;
+  if (owned) {
+    const unasked = unaskable(s, verdict);
+    if (unasked.length) return stop(`no owner ask: ${unasked.join('; ')}`);
+    const unanswered = ownerAnswer((args) => run(home, orca, args), s.ownerAsk.item, ownerAsk(s, verdict), (id) => { yes = id; });
+    if (unanswered?.reason.startsWith('owner ask:')) change(stateFile, (fresh) => { if (!fresh) return null; const { ownerAsk: _asked, ...rest } = fresh; return rest; });
+    if (unanswered) return unanswered;
+    // Spent before the command, so a command that fails or is held never lands a second time on the same yes.
+    if (!append(join(state, 'answered.json'), `${repo}#${n} item-${s.ownerAsk.item} ${yes}`)) return stop('owner answer: the yes was used');
+  }
 
   // The bot or the owner may have written the state during the checks: a hold or another accepted head written since wins.
   let changed;
@@ -300,14 +342,14 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
     return held(`the merge is not confirmed: ${firstLine(e.stderr || e.message)}`);
   }
   const unreviewed = merged.headRefOid !== accepted;
-  appendLog(state, `- ${merged.mergedAt} ${repo} #${n} reviewed ${s.reviewedHead} merged ${merged.headRefOid} commit ${merged.mergeCommit?.oid} review ${s.reviewUrl ?? 'none'} run ${runId}${unreviewed ? ' unreviewed head' : ''}`);
+  appendLog(state, `- ${merged.mergedAt} ${repo} #${n} reviewed ${s.reviewedHead} merged ${merged.headRefOid} commit ${merged.mergeCommit?.oid} review ${s.reviewUrl ?? 'none'} run ${runId}${unreviewed ? ' unreviewed head' : ''}${yes ? ` owner yes item-${s.ownerAsk.item} ${yes}` : ''}`);
   amend((current) => ({ ...current, mergedAt: merged.mergedAt, ...(unreviewed ? { held: 'unreviewed head' } : {}) }));
   if (COMMIT.test(merged.mergeCommit?.oid ?? '')) writeState(join(state, tipFile(repo)), { sha: merged.mergeCommit.oid, firstSeen: merged.mergedAt, passed: watched.passed });
   return unreviewed ? stop(`a head nobody reviewed merged: ${merged.headRefOid}`) : { outcome: 'merged', reason: `merged ${accepted} as ${merged.mergeCommit?.oid}` };
 }
 
-// The answer for the pull request of stateFile; runId names the bot's run in the merge log. run(cwd, cmd, args) gives stdout or throws; now() and sleep(ms) are the clock.
-export function merge(stateFile, { method = 'squash', runId }, { run = sh, now = () => new Date(), sleep = pause } = {}) {
+// The answer for the pull request of stateFile; runId names the bot's run in the merge log, orca is the Orca executable. run(cwd, cmd, args) gives stdout or throws; now() and sleep(ms) are the clock.
+export function merge(stateFile, { method = 'squash', runId, orca }, { run = sh, now = () => new Date(), sleep = pause } = {}) {
   const file = resolve(stateFile), state = dirname(file);
   const s = readState(file);
   if (!named(file, s)) return stop(`${basename(file)} is no readable pull request state`);
@@ -323,7 +365,7 @@ export function merge(stateFile, { method = 'squash', runId }, { run = sh, now =
   }
   let result;
   try {
-    result = locked({ stateFile: file, method, runId, run, now, sleep });
+    result = locked({ stateFile: file, method, runId, orca, run, now, sleep });
   } catch (e) {
     result = { ...stop(firstLine(e.stderr || e.message)), error: true };
   }
@@ -337,19 +379,20 @@ export function merge(stateFile, { method = 'squash', runId }, { run = sh, now =
 }
 
 if (isMain(import.meta.url)) {
-  const usage = 'usage: node merge.mjs <state file> --run <run id> [--method squash|merge|rebase]';
-  let file, method, runId;
+  const usage = 'usage: node merge.mjs <state file> --run <run id> --orca <absolute path of the Orca executable> [--method squash|merge|rebase]';
+  let file, method, runId, orca;
   try {
-    const { values, positionals } = parseArgs({ args: process.argv.slice(2), options: { method: { type: 'string', default: 'squash' }, run: { type: 'string' } }, allowPositionals: true });
-    if (positionals.length !== 1 || !METHODS.includes(values.method) || !RUN_ID.test(values.run ?? '')) throw new Error(usage);
+    const { values, positionals } = parseArgs({ args: process.argv.slice(2), options: { method: { type: 'string', default: 'squash' }, run: { type: 'string' }, orca: { type: 'string' } }, allowPositionals: true });
+    // By its file, never a bare name (docs/agents/git-and-processes.md).
+    if (positionals.length !== 1 || !METHODS.includes(values.method) || !RUN_ID.test(values.run ?? '') || !isAbsolute(values.orca ?? '')) throw new Error(usage);
     [file] = positionals;
-    ({ method, run: runId } = values);
+    ({ method, run: runId, orca } = values);
   } catch (e) {
     console.log(json(stop(firstLine(e.message))));
     process.exit(2);
   }
   try {
-    const { error, ...result } = merge(file, { method, runId });
+    const { error, ...result } = merge(file, { method, runId, orca });
     console.log(json(result));
     if (error) process.exitCode = 1;
   } catch (e) {

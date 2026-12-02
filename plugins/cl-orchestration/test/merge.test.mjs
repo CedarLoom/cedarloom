@@ -104,6 +104,17 @@ else if (a === 'pr' && b === 'merge' && !args.includes('--disable-auto')) {
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
+// A stand-in for Orca at an absolute path, as merge.mjs takes it: it logs each argument list to orca-calls.jsonl and prints world.orca[<its arguments joined by spaces>], failing any other call.
+const ORCA = join(bin, 'orca');
+writeFileSync(ORCA, `#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path');
+const dir = process.env.FAKE_GH, args = process.argv.slice(2);
+fs.appendFileSync(path.join(dir, 'orca-calls.jsonl'), JSON.stringify(args) + '\\n');
+const shown = (JSON.parse(fs.readFileSync(path.join(dir, 'world.json'), 'utf8')).orca ?? {})[args.join(' ')];
+if (shown === undefined) { process.stderr.write('not faked: orca ' + args.join(' ') + '\\n'); process.exit(1); }
+process.stdout.write(typeof shown === 'string' ? shown : JSON.stringify(shown));
+`, { mode: 0o755 });
+
 // A run of the check ci, which the policy requires, or of another check by name; it started 30 minutes ago unless startedAt says otherwise.
 const ci = (status, conclusion, startedAt = minutesAgo(30), name = 'ci') => ({ __typename: 'CheckRun', name, workflowName: 'CI', status, conclusion, startedAt });
 const openPr = (n, oid, branch) => ({ state: 'OPEN', headRefOid: oid, baseRefName: 'main', isCrossRepository: false, title: 'feat: add x', body: `Closes #${n}.`, headRefName: branch, headRepositoryOwner: { login: 'acme' }, author: { login: 'acme' }, commits: [{ messageHeadline: 'feat: add x', messageBody: 'Adds x.' }], statusCheckRollup: [ci('COMPLETED', 'SUCCESS')] });
@@ -131,7 +142,7 @@ function bot({ n = 1, oid = HEAD, branch = 'feat/1-x', action = 'merge', world =
   // run, when given, answers in place of the real commands.
   const call = (method = 'squash', run) => {
     process.env.FAKE_GH = gh;
-    const result = merge(file, { method, runId: 'run-1' }, { run, now: () => new Date(t), sleep: (ms) => { t += ms; } });
+    const result = merge(file, { method, runId: 'run-1', orca: ORCA }, { run, now: () => new Date(t), sleep: (ms) => { t += ms; } });
     // Released on every path: no lock and no renamed one is left.
     assert.deepEqual(readdirSync(state).filter((name) => name.startsWith('lock')), []);
     return result;
@@ -165,7 +176,7 @@ test('merge: a lock another run holds answers wait and stays, and nothing is rea
   const holder = JSON.stringify({ pid: process.pid, start: null, pr: 2, head: OTHER, takenAt: new Date().toISOString() });
   writeFileSync(join(b.state, 'lock', 'holder.json'), holder);
   process.env.FAKE_GH = join(b.home, 'gh');
-  const r = spawnSync(process.execPath, [SCRIPT, b.file, '--run', 'run-1'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, b.file, '--run', 'run-1', '--orca', ORCA], { encoding: 'utf8' });
   assert.deepEqual([r.status, JSON.parse(r.stdout)], [0, { outcome: 'wait', reason: 'the merge lock is held' }]);
   assert.equal(readFileSync(join(b.state, 'lock', 'holder.json'), 'utf8'), holder);
   assert.deepEqual(b.calls(), []);
@@ -525,7 +536,8 @@ test('merge: a state file unreadable after the command keeps its merge command t
 test('merge: an error stops with exit 1 after releasing the lock, and a bad argument or no run id exits 2', () => {
   const b = bot({ world: { tip: 'not a commit' } });
   assert.deepEqual(b.call(), { outcome: 'stop', reason: 'GitHub gave no commit for the default branch', error: true });
-  for (const args of [['--run', 'run-1', '--method', 'fast'], [], ['--run', 'run 1']]) {
+  // The Orca executable is named by its absolute path.
+  for (const args of [['--run', 'run-1', '--orca', ORCA, '--method', 'fast'], [], ['--run', 'run 1', '--orca', ORCA], ['--run', 'run-1'], ['--run', 'run-1', '--orca', 'orca']]) {
     const r = spawnSync(process.execPath, [SCRIPT, b.file, ...args], { encoding: 'utf8' });
     assert.deepEqual([r.status, JSON.parse(r.stdout).outcome], [2, 'stop']);
   }
@@ -540,7 +552,7 @@ test('merge: one state folder serves several repositories, each pull request mer
   writeFileSync(join(b.state, 'pr-owner+other+1-body.md'), 'Adds y.\n');
   process.env.FAKE_GH = join(b.home, 'gh');
   // owner/other's policy allows no merge: its pull request 1 stops, whatever owner/project's policy allows.
-  assert.deepEqual(merge(otherFile, { method: 'squash', runId: 'run-1' }, { now: () => NOW, sleep: () => {} }), { outcome: 'stop', reason: 'the verdict is ready' });
+  assert.deepEqual(merge(otherFile, { method: 'squash', runId: 'run-1', orca: ORCA }, { now: () => NOW, sleep: () => {} }), { outcome: 'stop', reason: 'the verdict is ready' });
   assert.deepEqual(merges(b.calls()), []);
   // owner/project's pull request 1 merges by its own policy, beside the other repository's state of the same number.
   assert.equal(b.call().outcome, 'merged');
@@ -550,7 +562,7 @@ test('merge: one state folder serves several repositories, each pull request mer
   const stray = join(unlisted.state, 'pr-owner+other+1.json');
   writeFileSync(stray, readFileSync(otherFile, 'utf8'));
   process.env.FAKE_GH = join(unlisted.home, 'gh');
-  assert.deepEqual(merge(stray, { method: 'squash', runId: 'run-1' }, { now: () => NOW, sleep: () => {} }), { outcome: 'stop', reason: 'owner/other is no repository of the project' });
+  assert.deepEqual(merge(stray, { method: 'squash', runId: 'run-1', orca: ORCA }, { now: () => NOW, sleep: () => {} }), { outcome: 'stop', reason: 'owner/other is no repository of the project' });
   assert.deepEqual(unlisted.calls(), []);
   // A state of owner/other under owner/project's file name merges nothing either.
   const renamed = bot();
@@ -560,4 +572,141 @@ test('merge: one state folder serves several repositories, each pull request mer
   // A repository that is no string stops too, rather than throw.
   const listed = bot({ fields: { repo: [REPO] } });
   assert.deepEqual(listed.call(), { outcome: 'stop', reason: 'pr-owner+project+1.json is no readable pull request state' });
+});
+
+// The owner's Orca item for pull request 2 as `orca bot item show 7 --json` prints it: the project bot's ask, the owner's answer and the status event Orca adds after it. Every id and text is made up.
+const ITEM = 7;
+const BOT_ACTOR = { kind: 'bot', botId: 'bot-0a1', chatId: 'chat-0b2' };
+const OWNER_ACTOR = { kind: 'owner', device: 'device-0c3' };
+const event = (id, kind, actor, data) => ({ id, kind, actor, data, at: '2026-11-20T11:30:00Z' });
+// The ask's context: the facts as the question kind of text.mts renders them, then lines merge.mjs does not compare.
+const facts = ({ n = 2, head: named = OWNER_HEAD, files = 'AGENTS.md', risk = 'routine', review = `https://github.com/${REPO}/pull/2#pullrequestreview-1 at ${OWNER_HEAD}` } = {}) =>
+  `Its required checks are green, and it waits only for this answer.\n- Pull request: ${REPO}#${n}\n- Head: ${named}\n- Owner-only files: ${files}\n- Release: no\n- Risk class: ${risk}\n- Review (the project bot's report): ${review}\nWhy now: the pull request waits only for this answer.\nIf nobody answers: nothing lands.`;
+const PROMPT = 'This pull request: Land it at the head named above?';
+const asked = (id, context = facts()) => event(id, 'commented', BOT_ACTOR, { text: PROMPT, ask: { context, questions: [{ prompt: PROMPT, options: [{ label: 'Land it' }, { label: 'Hold' }], recommended: 0 }] } });
+const answered = (id, ask, text = 'Land it', actor = OWNER_ACTOR) => event(id, 'commented', actor, { text, requestId: 'request-0d4', answers: ask });
+const resumed = (id) => event(id, 'status', OWNER_ACTOR, { from: 'needs_you', to: 'in_progress', cause: 'answer' });
+const made = event('e1', 'made', BOT_ACTOR, { title: 'Land owner/project#2' });
+const YES = [made, asked('e10'), answered('e11', 'e10'), resumed('e12')];
+// One page of the item; the last page has no nextCursor, and every page names the item's last event.
+const page = (events, { nextCursor, lastEventId = events.at(-1).id } = {}) => ({ id: 'call-0e5', ok: true, result: { item: { id: 'item-0f6', lastEventId }, events, ...(nextCursor && { nextCursor }) }, _meta: { runtimeId: 'runtime-0a7' } });
+const shown = (events) => ({ [`bot item show ${ITEM} --json`]: page(events) });
+// Pull request 2, whose head changes AGENTS.md: the verdict is owner, the yes lifts it, and the head then merges. The bot asked on item 7 at that head.
+const owner = ({ events = YES, orca = shown(events), fields = {}, world = {} } = {}) => bot({ n: 2, oid: OWNER_HEAD, branch: 'feat/2-owner', action: 'owner', fields: { ownerAsk: { item: ITEM, head: OWNER_HEAD }, ...fields }, world: { orca, ...world } });
+// A verdict of merge-checks.mjs in place of the real one.
+const judged = (verdict) => (cwd, cmd, args) => (args[0]?.endsWith('merge-checks.mjs') ? JSON.stringify({ next: 'owner', ownerReasons: ['owner-only'], afterOwner: 'merge', requiredChecks: ['ci'], reviewer: 'acme-bot', ownerOnly: ['AGENTS.md'], risk: 'routine', ...verdict }) : sh(cwd, cmd, args));
+
+test('merge: an owner verdict lands at the owner\'s Land it to the ask of its head, pinned to that head, and the yes is spent before the command and logged', () => {
+  const b = owner();
+
+  const result = b.call();
+
+  assert.deepEqual(result, { outcome: 'merged', reason: `merged ${OWNER_HEAD} as ${MERGE_COMMIT}` });
+  assert.deepEqual(merges(b.calls()).map((args) => args.slice(0, 8)), [['pr', 'merge', '2', '-R', REPO, '--squash', '--match-head-commit', OWNER_HEAD]]);
+  assert.deepEqual(b.read('answered.json'), ['owner/project#2 item-7 e11']);
+  assert.match(readFileSync(join(b.state, 'merge-log.md'), 'utf8'), / run run-1 owner yes item-7 e11\n$/);
+});
+
+test('merge: an owner verdict whose ask has no answer waits, and one whose state names no owner ask stops', () => {
+  const unanswered = owner({ events: [made, asked('e10')] });
+  const unasked = owner({ fields: { ownerAsk: null } });
+
+  const results = [unanswered.call(), unasked.call()];
+
+  assert.deepEqual(results, [{ outcome: 'wait', reason: 'the owner has not answered' }, { outcome: 'stop', reason: 'the state holds no owner ask at the accepted head' }]);
+  assert.deepEqual([...merges(unanswered.calls()), ...merges(unasked.calls())], []);
+});
+
+test('merge: Land it from a bot, an answer to another event, or an answered ask that a newer ask replaced is no answer, and the owner\'s is waited for', () => {
+  const cases = [
+    ['Land it from a bot', [made, asked('e10'), answered('e11', 'e10', 'Land it', BOT_ACTOR)]],
+    ['an answer to another event', [made, asked('e10'), answered('e11', 'e9'), resumed('e12')]],
+    ['an older ask answered, the newest open', [made, asked('e10'), answered('e11', 'e10'), resumed('e12'), asked('e13')]],
+  ];
+
+  const results = cases.map(([name, events]) => { const b = owner({ events }); return [name, b.call(), merges(b.calls())]; });
+
+  assert.deepEqual(results, cases.map(([name]) => [name, { outcome: 'wait', reason: 'the owner has not answered' }, []]));
+});
+
+test('merge: only the exact quick reply Land it is a yes, any owner word after it but Orca\'s status event voids it, and a spent yes lands no more', () => {
+  const reply = (text) => [made, asked('e10'), answered('e11', 'e10', text), resumed('e12')];
+  const cases = [
+    ['Hold', reply('Hold'), 'owner answer: Hold'],
+    ['typed text', reply('yes, land it'), 'owner answer: no "Land it"'],
+    ['the arrow form', reply(`${PROMPT} → Land it`), 'owner answer: no "Land it"'],
+    ['a longer text', reply('Land it now'), 'owner answer: no "Land it"'],
+    ['a later comment', [...YES, event('e13', 'commented', OWNER_ACTOR, { text: 'One more fix first.' })], 'owner answer: a later word of the owner on the item voids the yes'],
+    ['a later status change', [...YES, event('e13', 'status', OWNER_ACTOR, { from: 'in_progress', to: 'needs_you' })], 'owner answer: a later word of the owner on the item voids the yes'],
+    ['a second status event of an answer', [...YES, resumed('e13')], 'owner answer: a later word of the owner on the item voids the yes'],
+  ];
+  const spent = owner();
+  writeFileSync(join(spent.state, 'answered.json'), JSON.stringify(['owner/project#2 item-7 e11']));
+
+  const results = cases.map(([name, events]) => { const b = owner({ events }); return [name, b.call(), merges(b.calls())]; });
+  const again = spent.call();
+
+  assert.deepEqual(results, cases.map(([name, , reason]) => [name, { outcome: 'stop', reason }, []]));
+  assert.deepEqual([again, merges(spent.calls()), spent.read('pr-owner+project+2.json').mergeCommandAt], [{ outcome: 'stop', reason: 'owner answer: the yes was used' }, [], undefined]);
+});
+
+test('merge: an ask whose facts name another head, pull request, file list, class or review, or an item with no ask of the bot, restarts with ownerAsk dropped, so the bot asks again', () => {
+  const stale = (named) => [made, asked('e10', facts(named)), answered('e11', 'e10'), resumed('e12')];
+  const cases = [
+    ['another head', stale({ head: OTHER }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
+    ['another pull request', stale({ n: 3 }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
+    ['another file list', stale({ files: 'AGENTS.md, .github/workflows/ci.yml' }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
+    ['another class', stale({ risk: 'elevated' }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
+    ['another review', stale({ review: `https://github.com/${REPO}/pull/2#pullrequestreview-9 at ${OWNER_HEAD}` }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
+    ['no ask', [made, event('e2', 'commented', BOT_ACTOR, { text: 'Checks are green.' })], 'owner ask: the item holds no ask of the project bot'],
+  ];
+
+  const results = cases.map(([name, events]) => { const b = owner({ events }); return [name, b.call(), merges(b.calls()), b.read('pr-owner+project+2.json').ownerAsk]; });
+
+  assert.deepEqual(results, cases.map(([name, , reason]) => [name, { outcome: 'restart', reason }, [], undefined]));
+});
+
+test('merge: the yes lifts owner-only and class only: an unsafe path or a head left ready stops, a head that takes an update or a re-review restarts', () => {
+  const cases = [
+    ['an unsafe path', { ownerReasons: ['owner-only', 'unsafe-path'], afterOwner: 'owner' }, { outcome: 'stop', reason: 'the verdict is owner for an unsafe path' }],
+    ['no merge.allowed', { afterOwner: 'ready' }, { outcome: 'stop', reason: 'the verdict after the owner\'s yes is ready' }],
+    ['a head behind the default branch', { afterOwner: 'update' }, { outcome: 'restart', reason: 'the verdict is update, not merge' }],
+    ['a head nobody reviewed', { afterOwner: 're-review' }, { outcome: 'restart', reason: 'the verdict is re-review, not merge' }],
+  ];
+
+  const results = cases.map(([name, verdict]) => { const b = owner(); return [name, b.call('squash', judged(verdict)), merges(b.calls())]; });
+
+  assert.deepEqual(results, cases.map(([name, , answer]) => [name, answer, []]));
+});
+
+test('merge: an Orca read that fails, an event without an actor, an item read short of its last event or a cursor read twice stops with an error and merges nothing', () => {
+  const cases = [
+    ['a failed read', {}, `not faked: orca bot item show ${ITEM} --json`],
+    ['an event without an actor', shown([made, { id: 'e10', kind: 'commented', data: {} }]), `item ${ITEM} holds an event that is no { id, kind, actor, data }`],
+    ['a last event other than the item\'s', { [`bot item show ${ITEM} --json`]: page(YES, { lastEventId: 'e13' }) }, `the events read of item ${ITEM} end before its last event`],
+    ['a cursor read twice', { [`bot item show ${ITEM} --json`]: page([made], { nextCursor: 'e1', lastEventId: 'e12' }), [`bot item show ${ITEM} --after e1 --json`]: page([asked('e10')], { nextCursor: 'e1', lastEventId: 'e12' }) }, `orca printed no next cursor of item ${ITEM} that was not read before`],
+  ];
+
+  const results = cases.map(([name, orca]) => { const b = owner({ orca }); return [name, b.call(), merges(b.calls())]; });
+
+  assert.deepEqual(results, cases.map(([name, , reason]) => [name, { outcome: 'stop', reason, error: true }, []]));
+});
+
+test('merge: every page of the item is read, the yes on the second', () => {
+  const b = owner({ orca: {
+    [`bot item show ${ITEM} --json`]: page([made, asked('e10')], { nextCursor: 'e10', lastEventId: 'e12' }),
+    [`bot item show ${ITEM} --after e10 --json`]: page([answered('e11', 'e10'), resumed('e12')]),
+  } });
+
+  assert.equal(b.call().outcome, 'merged');
+});
+
+test('merge: at the owner\'s yes a critical head lands without the reviewer login\'s approval, which a head below critical still needs', () => {
+  const critical = owner({ events: [made, asked('e10', facts({ risk: 'critical' })), answered('e11', 'e10'), resumed('e12')], fields: { riskClass: 'critical' }, world: { reviews: [] } });
+  const routine = owner({ world: { reviews: [] } });
+
+  const results = [critical.call().outcome, routine.call()];
+
+  assert.deepEqual(results, ['merged', { outcome: 'stop', reason: `no review by acme-bot names the reviewed head ${OWNER_HEAD}` }]);
+  assert.deepEqual(merges(routine.calls()), []);
 });

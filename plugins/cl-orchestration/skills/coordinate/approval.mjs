@@ -7,6 +7,7 @@
 // Usage: node approval.mjs card <owner/name> <number>: { hash, title, body } of the goal card that issue holds, exit 2 with one line on an error.
 // Usage: node approval.mjs apply <owner/name> <number> --card <hash> --title <title> [--label <label>]... [--start-label <label>]: approves the goal card that issue holds (bot-planner.md) when its title is <title> and its title and body still give <hash>, the one the card mode printed. Posts the comment "Approved card: sha256 <hash>", then takes cl:needs-human and cl:deferred off and puts the start label and each --label (the repository's issues.labels, no cl: label) on in one edit; prints { hash, labels } and exits 0, exit 2 with one line on an error, another title or hash, an approval, a question with an Issue line or a closed issue among them. The owner's OK is the permission prompt on this command, which names the title, the hash of the text the owner saw and the labels.
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
+// Usage: node approval.mjs owner-ask <state file> <verdict file> <fields file>, the fields file in the run folder: writes the fields of the question kind of text.mts (cl-workflow:workflow skill) for the owner's Orca ask to land the pull request of the state at its accepted head (ownerAsk), from the state file pr-<key>.json and the merge-checks.mjs verdict of that head, and prints the path. Exit 1 prints one line per problem (unaskable) and writes nothing; exit 2 on a usage error or a file it cannot read.
 import { createHash } from 'node:crypto';
 import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -17,6 +18,69 @@ import { agentPost } from './thread.mjs';
 
 // owner/name on GitHub; . and .. are no repository name.
 export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+
+// The owner's ask on an Orca item to land a pull request at one head (merge.md, Owner-only): the fields of the question kind of text.mts, all constants but the facts in detail.
+// merge.mjs builds them again from the state and verdict at the merge and lands only on the owner's yes to an ask whose facts are these (askMatches).
+const RELEASE_MANIFEST = '.release-please-manifest.json';
+const FILES_SHOWN = 20;
+// The reasons of an owner verdict (merge-checks.mjs) that the owner's yes lifts.
+const LIFTED = ['owner-only', 'class'];
+export const LAND = 'Land it';
+
+// The problems that keep a state and its verdict from an owner ask: the ask is for an owner verdict whose every reason the yes lifts and that then merges, and names the accepted head and the review.
+export function unaskable(state, verdict) {
+  const reasons = Array.isArray(verdict?.ownerReasons) ? verdict.ownerReasons : [];
+  return [
+    ...(verdict?.next === 'owner' ? [] : [`the verdict's next is ${verdict?.next}, not owner`]),
+    ...reasons.filter((reason) => !LIFTED.includes(reason)).map((reason) => `the verdict's reason ${reason} stays the owner's whatever the answer`),
+    ...(verdict?.afterOwner === 'merge' ? [] : [`the verdict's afterOwner is ${verdict?.afterOwner}, not merge`]),
+    ...(Array.isArray(verdict?.ownerOnly) && verdict.ownerOnly.every((file) => typeof file === 'string') && typeof verdict.risk === 'string' ? [] : ['the verdict lists no owner-only files or risk class']),
+    ...(typeof state?.repo === 'string' && REPO.test(state.repo) && Number.isInteger(state.pr) ? [] : ['the state names no repository and pull request']),
+    ...(SHA.test(state?.handled?.head ?? '') ? [] : ['the state names no accepted head (handled.head)']),
+    ...(SHA.test(state?.reviewedHead ?? '') ? [] : ['the state names no reviewed head (reviewedHead)']),
+    ...(/^https:\/\/\S+$/.test(state?.reviewUrl ?? '') ? [] : ['the state names no review URL (reviewUrl)']),
+  ];
+}
+
+// The fields of the owner's ask for the accepted head of state, from its verdict; unaskable names what keeps them from being asked.
+export function ownerAsk(state, verdict) {
+  const files = verdict.ownerOnly.slice(0, FILES_SHOWN).join(', ');
+  const more = verdict.ownerOnly.length - FILES_SHOWN;
+  return {
+    where: 'This pull request',
+    decision: 'Land it at the head named above?',
+    header: 'Land PR',
+    state: 'Its required checks are green, and it waits only for this answer.',
+    detail: [
+      `Pull request: ${state.repo}#${state.pr}`,
+      `Head: ${state.handled.head}`,
+      `Owner-only files: ${files || 'none'}${more > 0 ? ` and ${more} more` : ''}`,
+      verdict.ownerOnly.some((file) => file.toLowerCase() === RELEASE_MANIFEST) ? `Release: yes (${RELEASE_MANIFEST})` : 'Release: no',
+      `Risk class: ${verdict.risk}`,
+      `Review (the project bot's report): ${state.reviewUrl} at ${state.reviewedHead}`,
+    ],
+    options: [
+      { label: LAND, effect: 'The project bot lands this head once, if its checks still pass.', tradeoff: 'A new push or a word from you cancels it.' },
+      { label: 'Hold', effect: 'Nothing lands, and the pull request stays open.', tradeoff: 'You land it by hand or answer a later ask.' },
+    ],
+    reason: 'the review of record passed',
+    confidence: 'high',
+    source: 'the review link in the facts above',
+    whyNow: 'the pull request waits only for this answer.',
+    ifNoAnswer: 'it stays open and ready, and nothing lands. A new push or a word from you on this item cancels the yes.',
+  };
+}
+
+// Whether ask, the data.ask of an Orca item event, is the ask of these fields: one question with their prompt and option labels in order, and a context that starts with their state and facts, as text.mts renders them. The text after the facts is not compared.
+export function askMatches(ask, fields) {
+  const questions = Array.isArray(ask?.questions) ? ask.questions : [];
+  const [question] = questions;
+  const labels = Array.isArray(question?.options) ? question.options.map((option) => option?.label) : [];
+  const facts = `${fields.state}\n${fields.detail.map((line) => `- ${line}\n`).join('')}`;
+  return questions.length === 1 && question.prompt === `${fields.where}: ${fields.decision}`
+    && JSON.stringify(labels) === JSON.stringify(fields.options.map((option) => option.label))
+    && typeof ask.context === 'string' && ask.context.startsWith(facts);
+}
 const FRONT = 'Front matter';
 // A placeholder (<owner/repo>) starts with a letter: a URL autolink (<https://example.com/plan>) and a comparison (<5 sessions) are an answer.
 const PLACEHOLDER = /<(?![a-z][a-z0-9+.-]*:\S)[a-z][^<>]*>/i;
@@ -430,8 +494,28 @@ export function head(repo, number, pr, { note, expected, body, bodyText, dir }, 
 // and neither is a run folder that is itself a link.
 const inRuns = (file) => { try { const real = realpathSync(file); return real.startsWith(join(realpathSync('.'), '.cedarloom', 'runs') + sep) ? real : null; } catch { return null; } };
 
-if (isMain(import.meta.url)) {
-  const say = (message) => console.error(escaped(message.split('\n')[0]));
+const say = (message) => console.error(escaped(message.split('\n')[0]));
+
+if (isMain(import.meta.url) && process.argv[2] === 'owner-ask') {
+  try {
+    const args = process.argv.slice(3);
+    if (args.length !== 3) throw new Error('usage: node approval.mjs owner-ask <state file> <verdict file> <fields file>');
+    const [stateFile, verdictFile, out] = args;
+    if (!inRuns(dirname(resolve(out)))) throw new Error(`refused: ${out} is no file in .cedarloom/runs/ of the working directory`);
+    const [state, verdict] = [stateFile, verdictFile].map((path) => JSON.parse(readFileSync(path, 'utf8')));
+    const problems = unaskable(state, verdict);
+    for (const problem of problems) say(problem);
+    if (problems.length) process.exitCode = 1;
+    else {
+      // A link planted at the out path is not followed.
+      writeFileSync(out, `${json(ownerAsk(state, verdict))}\n`, { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
+      console.log(out);
+    }
+  } catch (e) {
+    say(e.message);
+    process.exitCode = 2;
+  }
+} else if (isMain(import.meta.url)) {
   process.exitCode = 1;
   // "answer" is the mode even without a file, so that the usage error exits 2 and never reads as "no answer yet".
   const argv = process.argv.slice(2);
@@ -442,7 +526,7 @@ if (isMain(import.meta.url)) {
     const options = { apply: { 'start-label': { type: 'string' }, card: { type: 'string' }, title: { type: 'string' }, label: { type: 'string', multiple: true } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' }, head: { type: 'string' } } }[mode];
     const { values, positionals: args } = options ? parseArgs({ args: argv, options, allowPositionals: true }) : { values: {}, positionals: argv };
     const counts = { check: [1], answer: [1], apply: [2], card: [2], file: [2], find: [3, 4], head: [3, 4], queue: [0] }[mode];
-    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--card <hash> --title <title> [--label <label>]...] [--start-label <label>], card <owner/name> <number>, or queue');
+    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--card <hash> --title <title> [--label <label>]...] [--start-label <label>], card <owner/name> <number>, owner-ask <state file> <verdict file> <fields file>, or queue');
     const start = startLabel(values['start-label']);
     const [first, second, third, fourth] = args;
     const number = (value) => /^[1-9]\d*$/.test(value ?? '');

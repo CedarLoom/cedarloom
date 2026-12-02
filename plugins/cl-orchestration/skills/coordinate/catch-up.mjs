@@ -1,20 +1,22 @@
-// The catch-up precheck, `node precheck.mjs --catch-up <clones...> [--state <folder>]`: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
+// The catch-up precheck, `node precheck.mjs --catch-up <clones...> --orca <orca> [--state <folder>]`, <orca> the absolute path of the Orca executable: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
 // Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped? }: condition is the first condition below that holds (1 to 7), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition.
-// Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder. It writes nothing but the policy reader's ref in each clone. Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
-// The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts, and from 1 on none that had LIMITS.prRuns runs today:
+// Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4. It writes nothing but the policy reader's ref in each clone. Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
+// The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts (condition 4 also counts one held with a reason that starts "owner answer:"), and from 1 on none that had LIMITS.prRuns runs today:
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
 // 2. The default branch's tip has a red run, or red-main-<key>.json names the tip, and it names no report for that tip.
 // 3. An owner answer that answered.json does not list: on an open issue that carries cl:needs-human or that pending.json lists, or a trusted author's issue updated in the last ANSWER_DAYS days whose answer has the full form, as <owner>/<repo>#<n> <at>, or on a local question, as <file> <at>.
 // 4. A pull request is merge-ready: its state's handled names its head with the verdict merge or trial (merge-checks.mjs) and a reviewed head, its checks are green, or it has none and merge.requiredChecks is empty, the lock is free, no merge command is unconfirmed or held (merge.mjs pauses every merge then), and the tip's watch ended (10 minutes from tip-<key>.json's first sight, no run open) or red-main-<key>.json names the red tip and that pull request.
+//    Or, on the same terms, handled names its head with the action owner and ownerAsk names that head, and the newest comment on the Orca item ownerAsk names is the owner's: a yes the bot has not acted on, or an owner word after an owner-path stop.
 // 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
 // A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
 import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
+import { itemEvents, ownerSpokeLast } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { asks, trusts, writers } from './precheck.mjs';
 import { claimFolder, count, inspectLock, isPrFile, LIMITS, logged, prFile, prFiles, redMainFile, refOf, tipFile } from './state.mjs';
@@ -37,7 +39,7 @@ function checks(rollup) {
 }
 
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
-function pending({ clones, state, now, run, queue, counts, skipped }) {
+function pending({ clones, state, orca, now, run, queue, counts, skipped }) {
   const lock = inspectLock(state, now);
   if (lock?.stale) return { condition: 1, reason: 'the merge lock is stale' };
 
@@ -65,14 +67,14 @@ function pending({ clones, state, now, run, queue, counts, skipped }) {
   }
   const paused = [...states.values()].some((s) => unconfirmed(state, s));
   for (const clone of clones) {
-    const found = inRepository({ clone, state, now, run, stored, states, spent, acted, lock, paused, skipped });
+    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped });
     if (found) return found;
   }
   return null;
 }
 
 // Conditions 2 to 7 in the repository of clone.
-function inRepository({ clone, state, now, run, stored, states, spent, acted, lock, paused, skipped }) {
+function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped }) {
   const ageOf = (at) => now.getTime() - Date.parse(at);
   const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
@@ -122,10 +124,15 @@ function inRepository({ clone, state, now, run, stored, states, spent, acted, lo
   const open = prs.filter((pr) => !spent(refOf(repo, pr.number)) && !stateOf(pr.number)?.held && !stateOf(pr.number)?.mergedAt);
   const seen = stored(tipFile(repo));
   const watched = red ? null : !(seen?.sha === tip && ageOf(seen.firstSeen) < WATCH_MIN) && onTip.every((r) => r.status === 'completed');
-  for (const pr of open) {
+  // An owner-path stop holds the pull request until the owner writes on its Land item again (bot-project.md, Merge).
+  const ownerHeld = (s) => typeof s?.held === 'string' && s.held.startsWith('owner answer:');
+  for (const pr of prs.filter((p) => !spent(refOf(repo, p.number)) && !stateOf(p.number)?.mergedAt && (!stateOf(p.number)?.held || ownerHeld(stateOf(p.number))))) {
     const s = stateOf(pr.number);
-    const ready = ['merge', 'trial'].includes(s?.handled?.action) && s.handled.head === pr.headRefOid && s.reviewedHead && passes(pr);
-    if (ready && !lock && !paused && (red ? redMain?.sha === tip && redMain.pr === pr.number : watched)) return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
+    if (lock || paused || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched) || !(s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr))) continue;
+    if (!s.held && ['merge', 'trial'].includes(s.handled.action)) return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
+    // The item is read last, as its read is the slowest.
+    const asked = s.handled.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
+    if (asked && ownerSpokeLast(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item))) return { condition: 4, reason: `${repo}#${pr.number} has an owner word on its Land item` };
   }
 
   const trusted = trusts(policy, writes);
@@ -160,8 +167,8 @@ function inRepository({ clone, state, now, run, stored, states, spent, acted, lo
   return null;
 }
 
-// { start, condition, reason, probe } for state and clones at now; run(cwd, cmd, args, timeout) gives stdout or throws, clock() gives milliseconds.
-export function catchUp({ clones, state, now = new Date(), run = sh, queue = readQueue, clock = Date.now }) {
+// { start, condition, reason, probe } for state and clones at now; orca is the Orca executable, run(cwd, cmd, args, timeout) gives stdout or throws, clock() gives milliseconds.
+export function catchUp({ clones, state, orca, now = new Date(), run = sh, queue = readQueue, clock = Date.now }) {
   const deadline = clock() + LIMIT - MARGIN;
   const timed = (cwd, cmd, args) => {
     const left = deadline - clock();
@@ -176,7 +183,7 @@ export function catchUp({ clones, state, now = new Date(), run = sh, queue = rea
     if (counts.runs >= LIMITS.runs) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.runs} runs is reached`, probe };
     if (counts.workerStarts >= LIMITS.workerStarts) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.workerStarts} worker starts is reached`, probe };
     probe = counts.catchUp === 0;
-    const found = pending({ clones, state, now, run: timed, queue, counts, skipped });
+    const found = pending({ clones, state, orca, now, run: timed, queue, counts, skipped });
     if (found) return named({ start: true, ...found, probe });
     if (probe) return named({ start: true, condition: 'probe', reason: 'no catch-up run started today', probe });
     // A pull request at its limit is named, so its skip does not read as an idle project.
@@ -191,9 +198,10 @@ export function catchUp({ clones, state, now = new Date(), run = sh, queue = rea
 export function catchUpLine(argv, options = {}) {
   let result;
   try {
-    const { values, positionals } = parseArgs({ args: argv, options: { state: { type: 'string', default: 'state' } }, allowPositionals: true });
-    if (!positionals.length) throw new Error('usage: node precheck.mjs --catch-up <clones...> [--state <folder>]');
-    result = catchUp({ clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), ...options });
+    const { values, positionals } = parseArgs({ args: argv, options: { state: { type: 'string', default: 'state' }, orca: { type: 'string' } }, allowPositionals: true });
+    // By its file, never a bare name (docs/agents/git-and-processes.md).
+    if (!positionals.length || !isAbsolute(values.orca ?? '')) throw new Error('usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> [--state <folder>]');
+    result = catchUp({ clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), orca: values.orca, ...options });
   } catch (e) {
     result = { start: true, condition: 'failed', reason: e.message.split('\n')[0], probe: false };
   }
