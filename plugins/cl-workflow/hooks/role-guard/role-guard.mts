@@ -11,7 +11,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
 // going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -1115,21 +1115,28 @@ function outsideResults({ tool_input: toolInput }: HookInput, cwd: string) {
 // wins over the environment, which folder trust, --settings or a cleared environment can drop; elsewhere the inherited variable, or none.
 // A value that is no string is a role the guard does not know. A file that is no JSON and names the role refuses the call; one that
 // does not name it leaves the role to the environment, so a stray comma locks no project out. Only a regular file up to MAX_SETTINGS is
-// read: a FIFO or a device would hold every call until the hook times out.
+// read: a FIFO or a device would hold every call until the hook times out. The file is opened once, without waiting for a FIFO's
+// writer, and checked and read through that descriptor, so it cannot change between the check and the read.
 const MAX_SETTINGS = 1_000_000;
 function roleOf() {
   const inherited = process.env[ROLE];
   const home = process.env['CLAUDE_PROJECT_DIR'];
   if (!home) return inherited;
   const file = join(home, '.claude', 'settings.json');
-  let content: string;
+  let fd: number;
   try {
-    const stat = statSync(file);
-    if (!stat.isFile() || stat.size > MAX_SETTINGS) throw new Error(`${file} is no regular file of at most ${MAX_SETTINGS} bytes`);
-    content = readFileSync(file, 'utf8');
+    fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   } catch (error) {
     if ((['ENOENT', 'ENOTDIR'] as (string | undefined)[]).includes((error as NodeJS.ErrnoException).code)) return inherited;
     throw error;
+  }
+  let content: string;
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_SETTINGS) throw new Error(`${file} is no regular file of at most ${MAX_SETTINGS} bytes`);
+    content = readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
   }
   let settings: unknown;
   try {

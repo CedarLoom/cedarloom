@@ -841,8 +841,13 @@ test('role guard: a bot home names the role in env of its .claude/settings.json,
     // One that is no regular file is refused at once, not read until the hook times out.
     rmSync(join(home, '.claude', 'settings.json'), { recursive: true });
     symlinkSync('/dev/zero', join(home, '.claude', 'settings.json'));
-    const zero = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), env: { ...ENV, ...env }, encoding: 'utf8', timeout: 10_000 });
+    const bounded = () => spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), env: { ...ENV, ...env }, encoding: 'utf8', timeout: 10_000 });
+    const zero = bounded();
     assert.equal(zero.status, 2, String(zero.signal));
+    rmSync(join(home, '.claude', 'settings.json'));
+    execFileSync('mkfifo', [join(home, '.claude', 'settings.json')]);
+    const fifo = bounded();
+    assert.equal(fifo.status, 2, String(fifo.signal));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
