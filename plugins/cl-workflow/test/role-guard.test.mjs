@@ -855,31 +855,50 @@ test('role guard: a bot home names the role in env of its .claude/settings.json,
   }
 });
 
-test('role guard: a process keeps the role of its first guarded call until a new session starts in it', () => {
+test('role guard: a process keeps the role of its first guarded call until a new session starts in it, and its record never widens it', () => {
   const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
   const data = mkdtempSync(join(tmpdir(), 'role-guard-'));
   mkdirSync(join(home, '.claude'));
-  const settings = (role) => writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env: { CEDARLOOM_ROLE: role } }));
+  const settings = (role) => writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify(role === undefined ? {} : { env: { CEDARLOOM_ROLE: role } }));
+  const record = join(data, 'ask', 'role-4242.json');
   const env = { CLAUDE_PROJECT_DIR: home, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
-  const approve = (pid = '4242') => decision('node /x/approve.mjs o/r 12', { env: { ...env, CLAUDE_PID: pid } });
+  // Only the reviewer bot runs approve.mjs, and only a session without a role posts a review with gh; the project bot runs neither.
+  const call = (command, pid) => run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: 'toolu_01', cwd: trunk }), undefined, undefined, { ...env, CLAUDE_PID: pid });
+  const role = (pid = '4242') => {
+    const results = [call('node /x/approve.mjs o/r 12', pid), call('gh pr review 12 --approve', pid)];
+    if (results.every((r) => r.status === 2)) return 'refused';
+    return results.map((r) => (r.status === 0 && r.stdout === '' ? 'runs' : 'denied')).join(' ');
+  };
+  const PROJECT = 'denied denied';
+  const REVIEWER = 'runs denied';
   try {
-    // The project bot rewrites its home's file to the reviewer bot: its process keeps the project bot's rules, approve.mjs included.
     settings('project-bot');
-    assert.equal(approve(), 'deny');
+    assert.equal(role(), PROJECT);
+    // A settings file that drops the role keeps the project bot's rules; one that names another role runs nothing.
+    settings(undefined);
+    assert.equal(role(), PROJECT);
     settings('reviewer-bot');
-    assert.equal(approve(), 'deny');
+    assert.equal(role(), 'refused');
+    // A missing, null or broken record, or one naming another role, never widens the role the settings file names.
+    settings('project-bot');
+    for (const text of [null, '{"role":null}', 'not json', '{"role":"reviewer-bot"}']) {
+      if (text === null) rmSync(record);
+      else writeFileSync(record, text);
+      assert.equal(role(), text === '{"role":"reviewer-bot"}' ? 'refused' : PROJECT, String(text));
+    }
     // Another process reads the file anew, and so does this one once a new session starts in it.
-    assert.equal(approve('4343'), 'none');
+    settings('reviewer-bot');
+    assert.equal(role('4343'), REVIEWER);
     const start = spawnSync(process.execPath, [ASK], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's', cwd: trunk }), env: { ...ENV, ...env }, encoding: 'utf8' });
     assert.equal(start.status, 0, start.stderr);
-    assert.equal(approve(), 'none');
+    assert.equal(role(), REVIEWER);
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(data, { recursive: true, force: true });
   }
 });
 
-test('role guard: no command removes, moves or copies over a folder that holds the role record, or runs the ask hook', () => {
+test('role guard: no command removes or moves a folder that holds the role record, or runs the ask hook', () => {
   const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
   const parent = mkdtempSync(join(tmpdir(), 'role-guard-'));
   const data = join(parent, 'plugins', 'data', 'cl-workflow-x');
@@ -894,7 +913,6 @@ test('role guard: no command removes, moves or copies over a folder that holds t
       `cd ${parent} && rm -r p*`,
       `mv ${data} ${data}.old`,
       `cd ${join(parent, 'plugins')} && mv data x`,
-      `cp -R /tmp/fake/ ${join(parent, 'plugins', 'data')}`,
       `find ${parent} -name 'role-*' -delete`,
       `cd ${parent} && find -name 'role-*' -delete`,
       `find -L ${join(parent, 'plug*')} -name 'role-*' -exec rm {} +`,
@@ -907,6 +925,10 @@ test('role guard: no command removes, moves or copies over a folder that holds t
     }
     for (const command of [`rm -r ${join(parent, 'other')}`, `find ${home} -name x -delete`, `mv ${join(parent, 'other')} ${join(parent, 'moved')}`, `cat ${ASK}`, `git log -- ${ASK}`]) {
       assert.equal(decision(command, { env }), 'none', command);
+    }
+    // A copy, or a find that runs another program, in a folder above the record's touches no record.
+    for (const command of ['cp notes.txt .', `cp -r proj ${parent}/`, "find . -name '*.log' -exec grep -l error {} +", 'find / -name x -exec ls {} \\;']) {
+      assert.equal(decision(command, { env, cwd: parent }), 'none', command);
     }
   } finally {
     rmSync(home, { recursive: true, force: true });

@@ -1,8 +1,8 @@
 // PreToolUse hook for Bash, Monitor and PowerShell: no session or subagent may merge, release, push tags or to the default branch, change
 // repository settings or security, use gh auth, write git config, use git stash or start a session in bare mode, which runs no hooks. The
 // project bot lands pull requests only through merge.mjs, which runs gh as a child process no hook reads. The bot roles take narrower
-// rules (BOTS); a bot home's .claude/settings.json names the role (roleOf), elsewhere the session's environment does, read once per
-// process (sessionRole). Any other value of
+// rules (BOTS); a bot home's .claude/settings.json names the role (roleOf), elsewhere the session's environment does, and the role a
+// process started with stays (sessionRole). Any other value of
 // the role, empty included, runs and writes nothing, and no role commits with --no-verify.
 // It stops a session that forgets its role, not one that works around it (variables, aliases, scripts, another tool):
 // the boundary is a gh token without those rights.
@@ -998,15 +998,15 @@ const inside = (path: string, [parent, child]: [string, string]) => {
   return parts.some((part, i) => i + 1 < parts.length && !(wild(part) && wild(parts[i + 1]!)) && matches(part, parent) && matches(parts[i + 1]!, child));
 };
 
-// rm (with any option), rmdir, unlink, trash, mv and cp remove, move or write over their operands; find its starting points (. by
-// default) when it deletes what it finds (-delete) or runs a program on it (-exec, -execdir, -ok, -okdir).
-const REMOVERS = new Set(['rm', 'rmdir', 'unlink', 'trash', 'mv', 'cp']);
+// rm (with any option), rmdir, unlink, trash and mv remove or move their operands; find its starting points (. by default) when it
+// deletes what it finds (-delete) or runs one of them on it (-exec, -execdir, -ok, -okdir).
+const REMOVERS = new Set(['rm', 'rmdir', 'unlink', 'trash', 'mv']);
 function removed({ words }: Command, powershell: boolean) {
   const at = programIndex(words, powershell);
   const name = at < 0 ? '' : program(words[at]!);
   const args = words.slice(at + 1);
   if (REMOVERS.has(name)) return args.filter((w) => !w.startsWith('-'));
-  if (name !== 'find' || !args.some((w) => /^-(delete|exec|execdir|ok|okdir)$/.test(w))) return [];
+  if (name !== 'find' || !args.some((w, k) => w === '-delete' || (/^-(exec|execdir|ok|okdir)$/.test(w) && REMOVERS.has(program(args[k + 1] ?? ''))))) return [];
   const starts = args.slice(args.findIndex((w) => !/^-[HLP]$/.test(w)));
   const end = starts.findIndex((w) => /^[-(!]/.test(w));
   return end === 0 ? ['.'] : end < 0 ? starts : starts.slice(0, end);
@@ -1105,12 +1105,12 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }: Hook
   }
   const hits = (folder: [string, string]) => texts.some((text) => names(text, folder)) || paths.some((path) => inside(path, folder));
   if (window && hits(window)) return 'a write into the window files of /cl-workflow:away, or a command that names them,';
-  if (data && moved.some((path) => holdsWindow(path, tool === 'PowerShell', join(resolve(data), 'ask')))) return 'an rm, rmdir, unlink, trash, mv, cp or find -delete or -exec of a folder that holds the window files of /cl-workflow:away and the role record,';
+  if (data && moved.some((path) => holdsWindow(path, tool === 'PowerShell', join(resolve(data), 'ask')))) return 'an rm, rmdir, unlink, trash, mv or find -delete or -exec rm of a folder that holds the window files of /cl-workflow:away and the role record,';
   // The window is the Claude Code process's: a subagent of the session that answers writes nothing there.
   if (!agent && answerFlag(windowFile())) return null;
   if (hits(QUEUE)) return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
   // Removing or moving the folder above the queue takes its questions and answers with it.
-  return moved.some((path) => holdsQueue(path, tool === 'PowerShell')) ? 'an rm, rmdir, unlink, trash, mv, cp or find -delete or -exec of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
+  return moved.some((path) => holdsQueue(path, tool === 'PowerShell')) ? 'an rm, rmdir, unlink, trash, mv or find -delete or -exec rm of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
 }
 
 const realPath = (path: string) => {
@@ -1205,20 +1205,28 @@ function roleOf() {
 }
 
 // The role read at this Claude Code process's first guarded call (roleOf), kept in roleFile while the process runs, so a session that
-// rewrites its settings file keeps the role it started with; queue refuses the shell routes to that folder it knows. Without the plugin's
-// data folder every call reads the settings file again. A kept role the guard cannot read refuses the call.
+// rewrites its settings file to drop its role keeps it, and one that names another role runs nothing. Without the plugin's data folder
+// every call takes the role named now.
 function sessionRole(): string | undefined {
+  const named = roleOf();
   const file = roleFile();
-  if (!file) return roleOf();
+  if (!file) return named;
+  // The record only narrows: a missing, unreadable or null record gives way to the role named now, so writing or deleting it widens
+  // nothing, and a record naming another role than the one named now refuses every call until a new session starts.
+  let kept: unknown;
   try {
-    const { role } = JSON.parse(readFileSync(file, 'utf8')) as { role?: unknown };
-    if (role === null) return undefined;
-    if (typeof role === 'string') return role;
-    throw new Error(`${file} holds no role`);
+    kept = (JSON.parse(readFileSync(file, 'utf8')) as { role?: unknown } | null)?.role;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return keep(file, named);
+    if (named === undefined) throw error;
   }
-  const role = roleOf();
+  if (typeof kept === 'string' && named !== undefined && kept !== named) throw new Error(`this process keeps the role ${JSON.stringify(kept)}, and its settings file or environment now names ${JSON.stringify(named)}: a new session takes the new role`);
+  if (typeof kept === 'string') return kept;
+  if (kept === null || named !== undefined) return named;
+  throw new Error(`${file} holds no role`);
+}
+
+function keep(file: string, role: string | undefined): string | undefined {
   mkdirSync(dirname(file), { recursive: true });
   // Written whole and linked into place, so a call that runs at the same time reads no half-written file, and the first kept role wins.
   const part = `${file}.${process.pid}`;
