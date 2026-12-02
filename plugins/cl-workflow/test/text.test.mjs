@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { check, fill } from '../skills/workflow/text.mts';
+import { check as lint, fill } from '../skills/workflow/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
+const check = (text, template) => lint(text, template).problems;
 
 test('fill writes a comment with only the parts given, and the agent line when asked', () => {
   assert.deepEqual(fill('comment', { summary: 'The fix landed.', points: ['The retry now covers empty bodies.'], next: 'The owner reruns the refresh.' }), {
     text: 'The fix landed.\n\n- The retry now covers empty bodies.\n\n**Next:** The owner reruns the refresh.\n',
     problems: [],
+    warnings: [],
   });
   assert.equal(fill('comment', { summary: 'Blocked: a hook refused the push.', agent: 'yes' }).text, 'Blocked: a hook refused the push.\n\n<!-- cedarloom: agent -->\n');
 });
@@ -58,13 +60,25 @@ test('lint refuses a #number without its repository, outside code', () => {
   assert.deepEqual(check('Fixed in CedarLoom/cedarloom#406, see `#1` and https://github.com/a/b/pull/2#issuecomment-3.'), []);
 });
 
-test('lint refuses the same fact said twice, not two facts that differ', () => {
-  assert.deepEqual(check('The worker clones the repository into the checkouts folder of the bot home.\n\nThe worker clones the repository into the checkouts folder of its bot home.'), [
-    'paragraph 2: says again what paragraph 1 says: "The worker clones the repository into the checkouts..."',
-  ]);
-  assert.deepEqual(check('Before, build chats cloned into the clones folder, where the guard refused switches.\n\nNow build chats clone into the checkouts folder, which the guard allows.'), []);
-  assert.deepEqual(check('`npm test` passed on Linux and macOS with Node.js 22.\n\n`npm run lint` passed on Linux and macOS with Node.js 22.'), []);
-  assert.deepEqual(check('Workers do not retry failed requests after a timeout.\n\nWorkers retry failed requests after a timeout.'), []);
+test('lint refuses a sentence said twice word for word, and only warns on two that share most words', () => {
+  assert.deepEqual(lint('The worker clones the repository into the checkouts folder of the bot home.\n\nthe worker  clones the repository into the checkouts folder of the bot home'), {
+    problems: ['paragraph 2: says again what paragraph 1 says: "the worker clones the repository into the checkouts..."'],
+    warnings: [],
+  });
+  assert.deepEqual(lint('The worker clones the repository into the checkouts folder of the bot home.\n\nThe worker clones the repository into the checkouts folder of its bot home.'), {
+    problems: [],
+    warnings: ['paragraph 2: may say again what paragraph 1 says (check the two): "The worker clones the repository into the checkouts..."'],
+  });
+  const opposite = fill('comment', {
+    summary: 'The server grants remote access to encrypted patient records from trusted devices.',
+    points: ['The server denies remote access to encrypted patient records from trusted devices.'],
+  });
+  assert.equal(opposite.text, 'The server grants remote access to encrypted patient records from trusted devices.\n\n- The server denies remote access to encrypted patient records from trusted devices.\n');
+  assert.deepEqual(opposite.warnings, ['points[0]: may say again what summary says (check the two): "The server denies remote access to encrypted patient..."']);
+  const none = { problems: [], warnings: [] };
+  assert.deepEqual(lint('Before, build chats cloned into the clones folder, where the guard refused switches.\n\nNow build chats clone into the checkouts folder, which the guard allows.'), none);
+  assert.deepEqual(lint('`npm test` passed on Linux and macOS with Node.js 22.\n\n`npm run lint` passed on Linux and macOS with Node.js 22.'), none);
+  assert.deepEqual(lint('Workers do not retry failed requests after a timeout.\n\nWorkers retry failed requests after a timeout.'), none);
 });
 
 test('the question kind keeps the question short, named and free of IDs', () => {

@@ -2,6 +2,7 @@
 // Usage: node text.mts <kind> <fields file> <out file>: fills the kind's template from the fields (JSON), lints it and writes <out file>
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
+// A "warning:" line (two sentences that may say one fact twice) changes no exit code.
 // Exit 2 on a usage error or a file it cannot read.
 import { closeSync, constants, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 const SENTENCE_WORDS = 25;
 const INSTRUCTION_WORDS = 20;
 const PARAGRAPH_SENTENCES = 6;
-// Two sentences of at least this many content words that share this part of them say the same fact.
+// Two sentences of at least this many content words that share this part of them may say the same fact.
 const SAME_WORDS = 6;
 const SAME_SHARE = 0.8;
 
@@ -52,10 +53,15 @@ const bareNumbers = (value: string) => [...prose(value).matchAll(/([\w./-]*)(?<!
 
 type Piece = { where: string; value: string; instruction: boolean };
 
-// The problems of a set of prose pieces: sentence length, attribution, characters, bare numbers and facts said twice.
-function lint(pieces: Piece[]): string[] {
+// A sentence as it compares to another: case, spacing and the closing punctuation left out.
+const normal = (sentence: string) => sentence.toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '');
+
+// The problems of a set of prose pieces (sentence length, attribution, characters, bare numbers, a sentence said twice word for word)
+// and its warnings: two sentences that share most content words may say one fact twice, or two opposite facts ("grants", "denies").
+function lint(pieces: Piece[]): { problems: string[]; warnings: string[] } {
   const problems: string[] = [];
-  const seen: { where: string; content: Set<string>; negated: boolean }[] = [];
+  const warnings: string[] = [];
+  const seen: { where: string; normal: string; content: Set<string>; negated: boolean }[] = [];
   for (const { where, value, instruction } of pieces) {
     if (ATTRIBUTION.some((pattern) => pattern.test(value))) problems.push(`${where}: AI attribution`);
     const plain = prose(value);
@@ -68,17 +74,20 @@ function lint(pieces: Piece[]): string[] {
       if (count > limit) problems.push(`${where}: a sentence of ${count} words, over ${limit}: ${brief(sentence)}`);
       const content = contentWords(sentence);
       if (content.size < SAME_WORDS) continue;
+      const same = normal(sentence);
       const negated = NEGATION.test(sentence);
-      const twin = seen.find((other) => {
+      const copy = seen.find((other) => other.normal === same);
+      const twin = copy ?? seen.find((other) => {
         if (other.negated !== negated) return false;
         const shared = [...content].filter((w) => other.content.has(w)).length;
         return shared / (content.size + other.content.size - shared) >= SAME_SHARE;
       });
-      if (twin) problems.push(`${where}: says again what ${twin.where} says: ${brief(sentence)}`);
-      seen.push({ where, content, negated });
+      if (copy) problems.push(`${where}: says again what ${copy.where} says: ${brief(sentence)}`);
+      else if (twin) warnings.push(`${where}: may say again what ${twin.where} says (check the two): ${brief(sentence)}`);
+      seen.push({ where, normal: same, content, negated });
     }
   }
-  return problems;
+  return { problems, warnings };
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
@@ -107,8 +116,8 @@ function checkValue(where: string, field: Field, value: unknown, pieces: Piece[]
   return problems;
 }
 
-// The filled text of kind from values, or the problems that keep it from being written.
-export function fill(kind: string, values: Values): { text: string; problems: [] } | { text: null; problems: string[] } {
+// The filled text of kind from values, or the problems that keep it from being written; warnings never do.
+export function fill(kind: string, values: Values): { text: string; problems: []; warnings: string[] } | { text: null; problems: string[]; warnings: string[] } {
   const spec = KINDS[kind];
   if (!spec) throw new Error(`unknown kind ${kind}: ${Object.keys(KINDS).join(', ')}`);
   const pieces: Piece[] = [];
@@ -129,8 +138,9 @@ export function fill(kind: string, values: Values): { text: string; problems: []
   }
   // The kind's own checks read the fields' types, so they run only on fields of the right type and number.
   if (!problems.length) problems.push(...(KIND_CHECKS[kind]?.(values) ?? []));
-  problems.push(...lint(pieces));
-  return problems.length ? { text: null, problems } : { text: spec.render(values), problems: [] };
+  const { problems: found, warnings } = lint(pieces);
+  problems.push(...found);
+  return problems.length ? { text: null, problems, warnings } : { text: spec.render(values), problems: [], warnings };
 }
 
 // A text written without a template script: prose lines only, so tables, headings and HTML comments pass.
@@ -147,8 +157,8 @@ if (isMain()) {
   const [kind, from, to, extra] = process.argv.slice(2);
   try {
     if (kind === 'check' && from !== undefined && extra === undefined) {
-      const problems = check(readFileSync(from, 'utf8'), to === undefined ? '' : readFileSync(to, 'utf8'));
-      for (const problem of problems) console.error(problem);
+      const { problems, warnings } = check(readFileSync(from, 'utf8'), to === undefined ? '' : readFileSync(to, 'utf8'));
+      for (const line of [...problems, ...warnings.map((w) => `warning: ${w}`)]) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from === undefined) {
       console.log(JSON.stringify(KINDS[kind]?.fields, null, 2));
@@ -156,7 +166,7 @@ if (isMain()) {
       const values: unknown = JSON.parse(readFileSync(from, 'utf8'));
       if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new Error(`${from}: no JSON object`);
       const result = fill(kind, values as Values);
-      for (const problem of result.problems) console.error(problem);
+      for (const line of [...result.problems, ...result.warnings.map((w) => `warning: ${w}`)]) console.error(line);
       if (result.text === null) process.exitCode = 1;
       else {
         // O_NOFOLLOW: a link planted at the out path never redirects the write to another file.

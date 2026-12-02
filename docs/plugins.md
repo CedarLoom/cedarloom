@@ -292,7 +292,8 @@ node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]
   - a sentence over 25 words (20 in a step), a value over 6 sentences (a summary over 3);
   - AI attribution, an em dash, an emoji or emoticon;
   - a `#number` without `owner/repo` before it;
-  - two sentences of at least 6 content words that share 80% of them (the same fact twice).
+  - a sentence of at least 6 content words said again word for word (case, spacing and closing punctuation aside).
+- The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
 - Word counts skip code blocks; a code span or a URL counts as one word.
 - The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
 
