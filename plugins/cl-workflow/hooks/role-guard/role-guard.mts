@@ -7,8 +7,8 @@
 // the boundary is a gh token without those rights.
 // For Write, Edit, MultiEdit and NotebookEdit too: an answer in the local question queue counts as the owner's, so every session, the
 // coordinator's included, may only write there or reach it in a command (a word, a redirection or a cd, read from the session folder)
-// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
-// no session writes the window files that record that or starts a session with that command.
+// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
+// going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -26,7 +26,7 @@ const EDIT_PATHS = ['file_path', 'notebook_path'] as const;
 // The hook input fields the guard reads; it checks the type of each value it takes from tool_input and of cwd.
 interface HookInput { tool_name: string; tool_input?: { command?: unknown; ws?: unknown; file_path?: unknown; notebook_path?: unknown } | null; agent_id?: unknown; cwd?: unknown }
 // A session started with /cl-workflow:away off as its prompt (claude -p expands it, https://code.claude.com/docs/en/headless) or
-// handed it by an orchestrator could hold the flag where its hook input shows no unattended session.
+// handed it by an orchestrator could hold the flag and end every session's away where its hook input shows no unattended session.
 const QUESTIONS = /(^|[^\w-])\/(cl-workflow:)?away\s+off(?![\w.-])/i;
 // The program names that start a session, for this and for bare mode: claude, and claude-code as npx runs the package. The
 // orchestrator plugin's own hook refuses its dispatch command.
@@ -1219,7 +1219,7 @@ else {
       : reason(input, cwd, role);
     // A role's own rules refuse first; a command they pass meets the rules of every role.
     const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
-    if (owners) line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
+    if (owners) line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there; going away drops every flag. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
     else if (all) line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
     else if (why && unknown) line = `CedarLoom role guard: ${why} is refused: the roles are coordinator, ${[...BOTS].join(', ')}. Report the role to the user who starts this session.`;
     // The maintain bot's knowledge base is a step of its procedure: the refusal names the shell, so the run keeps that step.

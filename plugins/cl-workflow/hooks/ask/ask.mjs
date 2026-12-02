@@ -1,14 +1,15 @@
 // The question tool's switch for three hooks: SessionStart starts the session in the plugin option mode and says the state,
 // UserPromptExpansion sets it for /cl-workflow:away, PreToolUse refuses while away or where nobody answers.
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil } from './window.mts';
-import { awayEnd, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mts';
+import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mts';
+import { answerFlag, awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 import { logFile, logRun } from './questions-log.mjs';
 
 const dir = windowDir();
 const file = windowFile();
+const machine = machineFile();
 
 // The permission modes a person can answer in. Any other value, a mode added later too, refuses until it is judged.
 const ATTENDED = new Set(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']);
@@ -44,16 +45,27 @@ function unattended(input) {
   return unattendedEntrypoint();
 }
 
+// This session's away line, ending with the later of the machine-wide window, which it names with who set it, and the away the
+// mode started this session in; null while here.
+const awayLine = (now) => {
+  const own = awayEnd(file, now);
+  const all = machineEnd(now);
+  if (all !== null) return `${away(Math.max(all, own ?? all), now)} ${everyone(machineBy())}`;
+  return own === null ? null : away(own, now);
+};
 // The rule while away or where nobody answers, else null.
 const refusal = (input, now) => {
-  const end = awayEnd(file, now);
-  if (end !== null) return away(end, now);
+  const line = awayLine(now);
+  if (line) return line;
   const why = unattended(input);
   return why && alone(why);
 };
-const save = (window) => {
+const save = (window, path = file) => {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(file, `${JSON.stringify(window)}\n`);
+  // A rename replaces the file whole, so another process never reads a half-written window, which would read as away until off.
+  const temp = `${path}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(window)}\n`);
+  renameSync(temp, path);
 };
 const say = (event, fields) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...fields } }));
 
@@ -91,36 +103,45 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
       save({ awayUntil: SESSION });
     }
   }
-  const end = awayEnd(file, now);
   const why = unattendedEntrypoint();
-  say(event, { additionalContext: `${end !== null ? away(end, now) : why ? alone(why) : HERE}${note}` });
+  say(event, { additionalContext: `${awayLine(now) ?? (why ? alone(why) : HERE)}${note}` });
 } else if (event === 'UserPromptExpansion' && input.command_name === 'cl-workflow:away') {
   const args = String(input.command_args ?? '');
   const end = awayUntil(args, now);
   if (end === undefined) {
     say(event, { additionalContext: `/cl-workflow:away read no span in "${args}", so nothing changed: use ${FORMS}.` });
-  } else if (!file) {
+  } else if (!machine) {
     throw new Error('the plugin has no data folder (CLAUDE_PLUGIN_DATA), so /cl-workflow:away cannot keep its state');
   } else if (end !== null) {
     // Only off ends an away sooner, so another session that types a short span cannot open the question tool.
-    const current = awayEnd(file, now);
+    // shortcut: two commands within the same milliseconds both read the old end, and the later rename wins, a shorter span too;
+    // a lock file would close it, once that is seen.
+    const current = machineEnd(now);
     if (current !== null && end < current) {
-      say(event, { additionalContext: `/cl-workflow:away ${args.trim()} would end before the current away, so nothing changed. ${away(current, now)}` });
+      say(event, { additionalContext: `/cl-workflow:away ${args.trim()} would end before the current away, so nothing changed. ${awayLine(now)}` });
     } else {
-      save({ awayUntil: end === Infinity ? SESSION : new Date(end).toISOString() });
-      say(event, { additionalContext: away(end, now) });
+      // Going away first drops every session's answer flag, so only an off typed after it grants one, in the session it is typed in.
+      mkdirSync(dir, { recursive: true });
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isFile() && /^\d+\.json$/.test(entry.name) && answerFlag(path)) rmSync(path, { force: true });
+      }
+      save({ awayUntil: end === Infinity ? SESSION : new Date(end).toISOString(), by: `${input.cwd ?? '?'}, process ${processId()}` }, machine);
+      say(event, { additionalContext: awayLine(now) });
     }
   } else {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
-    // them apart. So off sets no answer flag where the input shows an unattended session, role-guard.mts refuses a launch that
-    // names it, and the log shows each run to the next one.
+    // them apart. So off changes nothing where the input shows an unattended session, role-guard.mts refuses a launch that names it,
+    // and the log shows each run to the next one. A session a host types prompts into, a bot's or a worker's, reads as attended.
     const refused = unattended(input);
     const log = (flag) => logRun(logFile(dir), { time: new Date(now).toISOString(), session: input.session_id ?? null, folder: input.cwd ?? null, mode: input.permission_mode ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null, pid: processId(), flag });
     if (refused) {
       log(false);
       say(event, { additionalContext: `/cl-workflow:away off set no answer flag and changed nothing: ${refused}. Typed into an interactive terminal session, it can set the flag. ${refusal(input, now)}` });
     } else {
-      // The flag lets this session, and no other, write answers into the local question queue (role-guard.mts).
+      // An attended off ends the away of every session. The flag lets this session, and no other, write answers into the local
+      // question queue (role-guard.mts).
+      rmSync(machine, { force: true });
       save({ answers: true });
       // A run logs as one that set the flag only once the flag is written; where the log cannot be written, the flag goes again.
       let earlier;

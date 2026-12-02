@@ -79,7 +79,7 @@ The role guard is a hook, not a boundary: a command written to get around it can
 | `/cl-workflow:lite <task>` | Runs a one-sentence change with its checks but no plan, subagents or review. |
 | `/cl-workflow:full <task>` | Runs a deep software change with its review rounds held by a workflow script. |
 | `/cl-workflow:plan <task>` | Settles one task and writes the plan. |
-| `/cl-workflow:away` | Works alone until `off` or for a span. |
+| `/cl-workflow:away` | Every session on this machine works alone until `off` or for a span. |
 | `/cl-workflow:away off` | Comes back, asks you up to 5 open questions and records each answer. |
 | `/cl-repo:setup` | Sets up or updates a repository's agent setup. |
 | `/cl-repo:maintain` | Runs a repository-wide maintenance pass. |

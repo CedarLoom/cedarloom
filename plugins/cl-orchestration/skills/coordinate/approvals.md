@@ -21,7 +21,7 @@ One approval per pull request and gate (a design: per issue; a question: per dec
 
 ## Where it goes
 
-- The project's repository, `<owner/repo>` and nothing else, as an issue labeled `cl:needs-human` while `gh repo view` shows its issues on; with issues off, or when that command fails, the local queue, a new `.cedarloom/questions/<repo>-<n>.md` kept out of git. `--queue` in place of `--title` files into the local queue whatever the repository has. The role guard refuses other edit-tool writes to that folder, and commands that reach it, except in the session where the user typed `/cl-workflow:away off`.
+- The project's repository, `<owner/repo>` and nothing else, as an issue labeled `cl:needs-human` while `gh repo view` shows its issues on; with issues off, or when that command fails, the local queue, a new `.cedarloom/questions/<repo>-<n>.md` kept out of git. `--queue` in place of `--title` files into the local queue whatever the repository has. The role guard refuses other edit-tool writes to that folder, and commands that reach it, except in the session where the user typed `/cl-workflow:away off`; a `/cl-workflow:away` in any session that shares the plugin's data folder drops that exception in every such session, until the user types `off` again in one of them.
 - A private repository is recommended: an approval names the plan, the models, the cost and the owner-only paths, which anyone can read on a public repository. Run `gh repo view <owner/repo> --json visibility,hasIssuesEnabled` when the run starts: when it shows `PUBLIC` with issues on, say in the session, before the first approval is filed, that approvals for that repository will be public issues. The run report repeats the warning as the record.
 
 ## Labels and title
