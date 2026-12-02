@@ -132,7 +132,7 @@ One project bot per project (a project is one or more repositories). You label a
 
 ### Weekly maintenance
 
-Once a week per repository, the bot runs a maintenance pass over the default branch: dead code, duplicates, unused options and dependencies, dependency updates with their changelogs, docs that no longer match the code, and the instruction files. It changes nothing on its own. Its findings reach you as one question. In a private repository each one you approve is filed as an issue without the start label: add the label to the ones the bot should build. Elsewhere the approved ones are listed for you. You choose the weekday and time in setup. The same pass runs on request as `/cl-repo:maintain`.
+Once a week per repository, the bot runs a maintenance pass over the default branch: dead code, duplicates, unused options and dependencies, dependency updates with their changelogs, docs that no longer match the code, and the instruction files. It changes nothing on its own. Its findings reach you as one question. In a private repository each one you approve is filed as an issue without the start label: add the label to the ones the bot should build. Elsewhere the approved ones are listed for you. A finding that names a security weakness appears only in the run's report, not in the question, so follow it up yourself. You choose the weekday and time in setup. The same pass runs on request as `/cl-repo:maintain`.
 
 Each week the bot also proposes a batch of open issues to close (duplicates, issues a newer decision overruled, work that is done but still open, follow-ups untouched for 4 weeks). It closes them, with a link, only after you answer.
 
