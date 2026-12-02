@@ -7,11 +7,11 @@ The project bot starts and merges nothing in a project without `cedarloom.json` 
 - `trustedAuthors`: none, or the review bots the user names whose comments workers may follow.
 - `merge.ownerOnlyPaths`: the trigger paths of each deploy-on-merge workflow the user keeps owner-only ([AGENTS.md and CLAUDE.md](SKILL.md#4-agentsmd-and-claudemd)), left out when there is none. An existing file gets them only through a [Re-run](#re-run) pull request; without one, name them in the report for the owner to add.
 
-Write `{"$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json", "schemaVersion": 3}` with these fields and the preset's, two-space indented and with a final newline, and leave every other field to its default: `<coordinate skill folder>/policy.md` lists each field and its default. `<project>` is the project's name as `<coordinate skill folder>/setup-bots.md` defines it, the one step 6 settles, else the repository's name.
+Write `{"$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json", "schemaVersion": 3}` with these fields and the preset's or Custom's, two-space indented and with a final newline, and leave every other field to its default: `<coordinate skill folder>/policy.md` lists each field and its default. `<project>` is the project's name as `<coordinate skill folder>/setup-bots.md` defines it, the one step 6 settles, else the repository's name.
 
 ## Presets
 
-Ask which preset the project takes, recommending Careful, and show this table. An empty cell writes no field, which keeps its default.
+Ask which preset the project takes, one of this table's or [Custom](#custom), recommending Careful, and show the table. An empty cell writes no field, which keeps its default.
 
 | | Careful | Balanced | Hands-off |
 |---|---|---|---|
@@ -25,12 +25,26 @@ Ask which preset the project takes, recommending Careful, and show this table. A
 
 Show with it, as fixed lines: releases and tags are always the owner's, and so are critical changes and pull requests that touch an owner-only path, in every preset; questions for the owner reach them as `<coordinate skill folder>/approvals.md` says, with no setting.
 
-- A preset that merges needs both asked fields; without either, the user names it or takes Careful, as a file that allows merging but has no login or no check merges nothing.
+Every file setup writes, from a preset or Custom, takes these rules and questions:
+- A file that sets `merge.allowed` needs both asked fields and `merge.autoMergeMax`; without a login or a check, the user names it or the merge fields stay as Careful's column has them, as a file that allows merging but has no login or no check merges nothing.
   - `review.reviewer`: the gh login the project bot runs under (`<coordinate skill folder>/policy.md`), with no default.
   - `merge.requiredChecks`: check names that run on pull requests, taken from a recent one (`gh pr checks <n> --json name --jq '.[].name'`), never a job that runs only on pushes to the default branch, and only those the user keeps.
-- Hands-off: automatic mode is safe only where the bots run in an isolated environment, a dedicated machine or VM you can restore, or a dev container, with tokens scoped to the work (`<coordinate skill folder>/modes.md`). Ask whether they do; on no, recommend Balanced.
-- `minPlugin`: `"0.5.0"` where the file sets `review.reviewer`, `mode`, `merge.autoMergeMax` or `models`, the first plugin version whose `review.reviewer` is the login the project bot approves its own pull requests under.
+- A file with `mode: "automatic"`: automatic mode is safe only where the bots run in an isolated environment, a dedicated machine or VM you can restore, or a dev container, with tokens scoped to the work (`<coordinate skill folder>/modes.md`). Ask whether they do; on no, recommend `supervised` (Balanced).
+- `minPlugin`: `"0.5.0"` where the file sets a field the `minPlugin` row of `<coordinate skill folder>/policy.md` names, the first plugin version whose `review.reviewer` is the login the project bot approves its own pull requests under; never lowered or removed.
 - Model roles: ask whether to change them, recommending CedarLoom's defaults. A change goes into the report as a `models` block for the user file `${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json`, merged into one that exists (it holds only `$schema` and `models`), for the user to write: it applies to every project on that machine. Into this `cedarloom.json`, as one value for every contributor, only when the user asks; a project's `models` wins over the user file. `implement` and `fix` take only `opus`.
+
+## Custom
+
+Custom asks the policy fields one by one from start values: a preset's column (recommended Careful) or, on a [Re-run](#re-run), the existing file. Take the fields from the properties of `<coordinate skill folder>/cedarloom.schema.json`, each nested object's fields one by one and `models` as one field, in five groups by key:
+- start: `startLabel`, `trustedAuthors`, `mode`;
+- review: `review.*`, `riskyPaths`;
+- merge: `merge.*`, `deleteMergedBranch`;
+- issues: `issues.*`, `issuesPerWorker`, `closeIssue`;
+- others: every other field.
+
+Each group first offers to accept its defaults, which are its start values, whole; else it asks each field in one short question: what it does and its default, from its row in `<coordinate skill folder>/policy.md`, and the options its schema allows with their effect, recommending the start value (`"routine"` for `merge.autoMergeMax` where merging is turned on). A field that has its own question above (`startLabel`, `closeIssue`, `trustedAuthors`, `merge.ownerOnlyPaths`, and `models` by Model roles) is asked there, once, and its answer is its start value. Not asked: `$schema`, `schemaVersion`, `minPlugin` and `//` keys, which stay, and keys the schema marks `deprecated`, which are removed.
+
+The file holds the start values and each answer that differs from its field's default, under the rules above. Show with it its "Lands without the owner" line, worked out from `merge.allowed` and `merge.autoMergeMax` as the table's, and the start preset's `host.json` text. On a re-run, `review.reviewer` is confirmed or replaced as Re-run says even when its group is kept, and the plan shows the whole resulting file and its diff against the existing one.
 
 ## Worker limits
 
@@ -38,14 +52,14 @@ The machine sets them in `$HOME/.cedarloom-host-limit/host.json` (the coordinate
 
 ## Re-run
 
-Where `cedarloom.json` exists, ask whether to move it to a preset as [Presets](#presets) asks, recommending to keep it as it is. A chosen preset's change is one plan item, against the file on the default branch:
+Where `cedarloom.json` exists, ask whether to move it to a preset as [Presets](#presets) asks, recommending to keep it as it is. A chosen preset's change is one plan item, against the file on the default branch; with Custom, its answers take the place of the first two items:
 - the preset's values set; `merge.allowed`, `merge.autoMergeMax` and `mode` removed where its column is empty; `review.sensitiveDepth` set for Careful, else kept;
 - for a merging preset, the asked fields keep the file's values, which the user confirms or replaces (`review.reviewer` must be the project bot's login), and are asked when missing or empty; `minPlugin` raised as [Presets](#presets) says, never lowered or removed;
 - `review.soloOwner`, `workersPerProject` and `hostWorkerLimit`, which the reader ignores, removed; the `merge.ownerOnlyPaths` answer above added, never one removed; every other field kept.
 
 Read only: `gh pr list -R <owner/repo> --head chore/agent-policy --state open --json number,url,isCrossRepository` and `git ls-remote --heads origin chore/agent-policy`. A row with `isCrossRepository` true is not setup's: anyone can open a fork pull request under that branch name, so name it in the report as not the owner's policy change. With a row of this repository, or no change, propose nothing and name it in the report. The branch without such a row: the change's plan item deletes it first (`git push origin --delete chore/agent-policy`), marked destructive; declined, the change is dropped, never pushed with force.
 
-Apply, never on the default branch: in a new temporary folder `<policy clone>`, `gh repo clone <owner/repo> <policy clone> --no-upstream`, `git -C <policy clone> switch -c chore/agent-policy`, make the planned change to the file there, `git -C <policy clone> add cedarloom.json`, `git -C <policy clone> commit -m "chore: move cedarloom.json to the <preset> preset"`, `git -C <policy clone> push origin chore/agent-policy` and `gh pr create -R <owner/repo> --head chore/agent-policy` with a title like the commit's and a body listing each changed field; the owner merges it. Remove `<policy clone>` after [Review](SKILL.md#8-review).
+Apply, never on the default branch: in a new temporary folder `<policy clone>`, `gh repo clone <owner/repo> <policy clone> --no-upstream`, `git -C <policy clone> switch -c chore/agent-policy`, make the planned change to the file there, `git -C <policy clone> add cedarloom.json`, `git -C <policy clone> commit -m "chore: move cedarloom.json to the <preset> preset"` (Custom: `"chore: change cedarloom.json to custom settings"`), `git -C <policy clone> push origin chore/agent-policy` and `gh pr create -R <owner/repo> --head chore/agent-policy` with a title like the commit's and a body listing each changed field; the owner merges it. Remove `<policy clone>` after [Review](SKILL.md#8-review).
 
 A session that cannot run these where the bots run, or push (inside a container without the host's credentials), gives the user the commands of Worker limits and Apply instead.
 
@@ -62,5 +76,5 @@ Where the repository has no `.github/ISSUE_TEMPLATE` folder and its owner has no
 
 ## Review and report
 
-- Review also checks a new `cedarloom.json`, or a re-run's (`gh pr diff <n>`, fixes pushed to its branch): valid JSON that `<coordinate skill folder>/cedarloom.schema.json` accepts, with `$schema` and `schemaVersion` 3; the preset table's fields exactly the chosen column in a new file, and in a re-run's the changes [Re-run](#re-run) lists and no other; `merge.allowed` only with `review.reviewer` and a required check; `minPlugin` as [Presets](#presets) says; no `review.soloOwner`, `workersPerProject`, `hostWorkerLimit`, and `models` only where the user asked for it there; the other fields the user's approved answers. No `host.json` or user file written, and the re-run's change only on its pull request's branch.
-- Report: the preset; the `host:` line, where measured, and the `host.json` text; the user file's `models` text, if any; a re-run's pull request. Where the installed cl-orchestration is older than a written `minPlugin`, its project bot refuses the policy until updated. With a new policy file: once it is on the default branch, `node <coordinate skill folder>/policy.mjs . <owner/repo>` prints the policy the project bot will use.
+- Review also checks a new `cedarloom.json`, or a re-run's (`gh pr diff <n>`, fixes pushed to its branch): valid JSON that `<coordinate skill folder>/cedarloom.schema.json` accepts, with `$schema` and `schemaVersion` 3; the preset table's fields exactly the chosen column in a new file (Custom: its approved answers), and in a re-run's the changes [Re-run](#re-run) lists and no other; `merge.allowed` only with `review.reviewer`, a required check and `merge.autoMergeMax`; `minPlugin` as [Presets](#presets) says; no `review.soloOwner`, `workersPerProject`, `hostWorkerLimit`, and `models` only where the user asked for it there; the other fields the user's approved answers. No `host.json` or user file written, and the re-run's change only on its pull request's branch.
+- Report: the preset, or Custom with its start values; the `host:` line, where measured, and the `host.json` text; the user file's `models` text, if any; a re-run's pull request. Where the installed cl-orchestration is older than a written `minPlugin`, its project bot refuses the policy until updated. With a new policy file: once it is on the default branch, `node <coordinate skill folder>/policy.mjs . <owner/repo>` prints the policy the project bot will use.
