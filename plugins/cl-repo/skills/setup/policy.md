@@ -23,10 +23,18 @@ Where the repository has no `.github/ISSUE_TEMPLATE` folder and its owner has no
 
 ## Code owners
 
-Where the repository has no CODEOWNERS file (`.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`), propose `.github/CODEOWNERS` from `<coordinate skill folder>/codeowners.txt` as a plan item, committed. Replace `@OWNER` with the owner's GitHub login, and add `/<path> @<login>` for each `merge.ownerOnlyPaths` entry of the policy. Say in the plan:
+Where the repository has no `.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`, propose `.github/CODEOWNERS` as a plan item, committed:
+
+1. Copy `<coordinate skill folder>/codeowners.txt` without its `#` lines.
+2. Replace `@OWNER` with the owner's user login, never an organization name.
+3. Add `/<path> @<login>` for each `merge.ownerOnlyPaths` entry of the policy.
+4. Name in the report each entry with a space, `[`, `]` or `?`: CODEOWNERS cannot take it.
+
+Say in the plan:
 
 - It enforces nothing while the bots and the owner share one GitHub login. That login is author and code owner at once, and GitHub lets no author approve their own pull request. So leave "Require review from Code Owners" off: with it on, every owner-only pull request waits for a bypass.
-- It gates the owner-only files once three things hold. The bots run under their own GitHub identity (a GitHub App or a machine user), and the owner's login is out of their reach. A ruleset on the default branch requires a pull request with these rules on:
+- GitHub matches its paths with case, so `Agents.md` or `.Claude/` escape it. The project bot's merge gate catches them.
+- It gates the owner-only files once three things hold. The bots run under their own GitHub identity (a GitHub App or a machine user). The owner's login is out of their reach, and their identity can neither bypass nor edit the ruleset. A ruleset on the default branch requires a pull request with these rules on:
   - "Require review from Code Owners";
   - "Dismiss stale pull request approvals when new commits are pushed";
   - "Require approval of the most recent reviewable push".

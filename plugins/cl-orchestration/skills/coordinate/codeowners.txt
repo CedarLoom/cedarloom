@@ -1,26 +1,26 @@
-# The owner-only files of the project bot's merge gate, as GitHub code owners: OWNER_ONLY and OWNER_ONLY_NAMES in policy.mjs, CONTAINER and LEFTHOOK in merge-checks.mjs.
-# GitHub matches these patterns with case, the gate without case: the gate stays merge-checks.mjs.
-/.github/ @OWNER
+# The owner-only files of the project bot's merge gate as GitHub code owners: OWNER_ONLY and OWNER_ONLY_NAMES in policy.mjs, CONTAINER and LEFTHOOK in merge-checks.mjs.
+# No pattern ends in /, so a file or link named like a folder matches too. GitHub matches with case; the gate in merge-checks.mjs also catches other cases.
+/.github @OWNER
 /CODEOWNERS @OWNER
 /docs/CODEOWNERS @OWNER
 /cedarloom.json @OWNER
 /docs/agents/worker-rules.md @OWNER
-/docs/agents/ @OWNER
+/docs/agents @OWNER
 /orca.yaml @OWNER
 /.release-please-manifest.json @OWNER
-.cedarloom/ @OWNER
-.claude/ @OWNER
+.cedarloom @OWNER
+.claude @OWNER
 .mcp.json @OWNER
 AGENTS.md @OWNER
 CLAUDE.md @OWNER
-.claude-plugin/ @OWNER
-.codex/ @OWNER
-.cursor/ @OWNER
-.vscode/ @OWNER
-.husky/ @OWNER
-.githooks/ @OWNER
+.claude-plugin @OWNER
+.codex @OWNER
+.cursor @OWNER
+.vscode @OWNER
+.husky @OWNER
+.githooks @OWNER
 .pre-commit-config.yaml @OWNER
-.devcontainer/ @OWNER
+.devcontainer @OWNER
 .devcontainer.json @OWNER
 .env* @OWNER
 *Dockerfile* @OWNER
