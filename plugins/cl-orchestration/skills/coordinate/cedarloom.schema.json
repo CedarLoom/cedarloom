@@ -17,8 +17,8 @@
     "schemaVersion": { "enum": [3] },
     "startLabel": { "type": "string", "minLength": 1 },
     "trustedAuthors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-    "workersPerProject": { "type": "integer", "minimum": 1, "maximum": 32 },
-    "hostWorkerLimit": { "type": "integer", "minimum": 1, "maximum": 64 },
+    "workersPerProject": { "title": "ignored: projects share the machine's workers fairly, and host.json may cap one (projects.<project>.maxWorkers)", "deprecated": true, "type": "integer", "minimum": 1, "maximum": 32 },
+    "hostWorkerLimit": { "title": "ignored: the machine's worker limit lives in host.json (maxWorkers)", "deprecated": true, "type": "integer", "minimum": 1, "maximum": 64 },
     "stallMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
     "issuesPerWorker": { "type": "integer", "minimum": 1, "maximum": 16 },
     "mode": { "enum": ["supervised", "automatic"] },
@@ -76,7 +76,7 @@
       "patternProperties": { "^//": {} },
       "properties": {
         "daysKept": { "title": "days a done folder stays on disk after its last pull request closed", "type": "integer", "minimum": 0, "maximum": 365, "default": 7 },
-        "diskFloorGB": { "title": "free disk space in GB below which the cleanup report leads with a low-disk warning", "type": "integer", "minimum": 1, "maximum": 100000, "default": 20 }
+        "diskFloorGB": { "title": "free disk space in GiB below which the cleanup report leads with a low-disk warning and the host precheck holds every start on the machine", "type": "integer", "minimum": 1, "maximum": 100000, "default": 20 }
       }
     }
   }

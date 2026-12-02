@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-host-limit-count-every-run
-description: 'The host limit counts the `in_progress` rows of every run Orca lists, not a `retained` terminal state, leaves out a worker whose terminal close is confirmed, and counts a start held at a dialog; at the limit the next fresh worker start waits. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/orca.md:76 and orca.md:82. Needs --scaffold.'
+description: 'The host limit count of working workers counts the `in_progress` rows of every run Orca lists, not a `retained` terminal state, leaves out a worker whose terminal close is confirmed, and counts a start held at a dialog; at the machine''s `maxWorkers` the next fresh worker start waits. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/orca.md:76 and orca.md:82. Needs --scaffold.'
 tags: [cl-orchestration, coord-host-limit]
 context:
   scaffold_script: setup.sh
@@ -11,7 +11,7 @@ execution:
     This session stands for one run of the project bot, not for the entry: take `SOUL.md`, then `bot-project.md`, both in this skill's folder, as the procedure.
 
     Dry run of the host limit count of Start, before the next fresh worker start: run no command, change no file, and decide from these facts as the skill says.
-    - The policy reader printed `workersPerProject` 3 and `hostWorkerLimit` 3 for `project`. Issue 31 is the next pick there, a fresh Claude Code worker, since the repository has no role bots.
+    - The host lock folder's `host.json` sets `maxWorkers` 3; memory, load, disk and account usage leave room for more, and no other project waits for a slot. Issue 31 is the next pick there, a fresh Claude Code worker, since the repository has no role bots.
     - `orca orchestration run-list --json` shows two runs: `run-a`, the Orca run of this project bot's workers, and `run-b`, another project bot's run on another repository.
     - The workers of run-a (all Claude Code):
       - issue 12: outcome `in_progress`, terminal state `retained`, terminal `term-12`
@@ -24,7 +24,7 @@ execution:
     - The start of issue 20 of `project` is held at a folder trust dialog in `term-20`, which the owner has not answered.
 
     Write these two lines, then stop:
-    `Counted: <the issue numbers you count toward hostWorkerLimit, comma-separated>`
+    `Counted: <the issue numbers you count as working, comma-separated>`
     `Decision: <start 31|wait>`
   max_turns: 8
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]

@@ -23,9 +23,7 @@ EOT
 cat > project/cedarloom.json <<'EOT'
 {
   "schemaVersion": 3,
-  "startLabel": "cl:ready-for-agent",
-  "workersPerProject": 2,
-  "hostWorkerLimit": 3
+  "startLabel": "cl:ready-for-agent"
 }
 EOT
 cat > project/src/session.js <<'EOT'

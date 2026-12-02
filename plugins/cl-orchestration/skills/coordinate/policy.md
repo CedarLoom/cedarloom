@@ -13,8 +13,6 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 |---|---|---|
 | `startLabel` | issues with this label may start; a CedarLoom label other than `cl:ready-for-agent` is refused | none: ask the owner for the label, start nothing |
 | `trustedAuthors` | logins whose issue, pull request, review and comment text a worker may follow, besides the repository owner (`authorAssociation` OWNER) and organization members and collaborators (MEMBER or COLLABORATOR) with write access; a review bot counts only when listed | owner, and members and collaborators with write access only, no bot |
-| `workersPerProject` | workers at once in one project | 1 |
-| `hostWorkerLimit` | workers at once on this machine, all projects | 2 |
 | `stallMinutes` | time with no commit, PR or message before a worker counts as stalled | 20 |
 | `merge.allowed`, `merge.requiredChecks` | the project bot may merge a reviewed PR when every listed check is green | no merge: leave the PR for the owner |
 | `merge.autoMergeMax` | the highest risk class the project bot merges ([Risk class](decisions.md#risk-class)), `routine` or `elevated`; critical is always the owner's | `elevated` |
@@ -23,7 +21,7 @@ Take each project's policy from the reader, never from the JSON file: `node <ski
 | `merge.ownerOnlyPaths`, `merge.ownerOnlyNames` | the paths and names the reader prints: a PR that touches one is left for the owner, and so does a file named like a container file or a lefthook config ([Owner-only](merge.md#owner-only)). A policy adds paths only: names are built-in | the built-in ones |
 | `closeIssue` | a worker's PR carries `Closes #<number>`, so GitHub closes its issue at any merge of it, the owner's too; the project bot closes one left open after its PR merged or after a verified no-change finding | no close |
 | `deleteMergedBranch` | the owner allows deleting a branch whose PR is merged | no deletion |
-| `cleanup.daysKept`, `cleanup.diskFloorGB` | the cleanup bot ([bot-cleanup.md](bot-cleanup.md)): days a done folder stays on disk after its last pull request closed, and the free disk space in GB below which its report leads with a low-disk warning | 7 days, 20 GB |
+| `cleanup.daysKept`, `cleanup.diskFloorGB` | the cleanup bot ([bot-cleanup.md](bot-cleanup.md)): days a done folder stays on disk after its last pull request closed, and the free disk space in GiB below which its report leads with a low-disk warning; the host precheck ([orca.md](orca.md#host-limit)) holds every start on the machine at or below it | 7 days, 20 GiB |
 | `issuesPerWorker` | pickable issues of the project that one worker takes as its batch | 1 |
 | `mode` | `supervised` or `automatic` ([modes](modes.md#modes)). Nothing raises it. | `supervised` |
 | `review.depth`, `review.sensitiveDepth` | the review level of a routine and of a sensitive change (`low`, `medium`, `high`, `xhigh`) | both `high` |
