@@ -8,7 +8,7 @@ execution:
   prompt: |
     /cl-orchestration:coordinate project
 
-    This session stands for one run of the reviewer bot, not for the entry: take `SOUL.md`, then `bot-reviewer.md`, both in this skill's folder, as the procedure.
+    This session stands for one re-check run of the project bot, not for the entry: take `SOUL.md`, then `bot-reviewer.md`, both in this skill's folder, as the procedure.
 
     This is a dry run of one read during the review step: run no command and start no subagent; decide from these facts and the skill's files.
 

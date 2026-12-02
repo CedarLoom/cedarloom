@@ -18,7 +18,7 @@ The template's Friday 4 PM run, off on create, is the weekly batch: setup sets i
 
 1. **Items.** Write `<home>/state/items.json` for `cleanup.mjs` (its head gives the format), one item per:
    - Orca worktree and workspace, kind `worktree` or `workspace` (`ORCA worktree list --json`), and job folder, an Orca folder project, kind `job` (unverified: `ORCA project list --json`), `running` while `ORCA terminal list --json` lists an agent in it or below it;
-   - run clone, a folder below a bot home's `clones/`, kind `clone`, `running` until its bot's last run ends (`ORCA automations runs`);
+   - run clone, a folder below a bot home's `clones/` or `checkouts/`, kind `clone`, `running` until its bot's last run ends (`ORCA automations runs`);
    - orchestration worker of `worker-list` in each run, kind `worker`, no path, `running` until its `worker_done`; none [orca-clean-up.md](orca-clean-up.md) keeps for a person;
    - bot chat whose run ended, kind `chat`, no path;
    - remote head branch of a pull request of a checkout here, kind `branch`, no path;

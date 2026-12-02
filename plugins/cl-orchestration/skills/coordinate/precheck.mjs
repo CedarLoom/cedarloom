@@ -1,7 +1,7 @@
 // Usage: node precheck.mjs [--prompts <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), each path a clone of one of the project's repositories: exit 0 when a project has an issue to pick or a builder's build result in <folder> is unread, else 1. It starts and merges nothing.
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
 // node precheck.mjs --catch-up <clones...> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs).
-// node precheck.mjs --host-limit <host lock folder> --working <m> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished role bot run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside <m> working Orca workers and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the part of <m> that is <project>'s, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
+// node precheck.mjs --host-limit <host lock folder> --working <m> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside <m> working Orca workers and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the part of <m> that is <project>'s, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
 // Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
@@ -147,7 +147,7 @@ export function distinct(lists) {
   return { lists: lists.map((list) => ({ ...list, numbers: list.numbers.filter((number) => !gone.has(key(list.tracker, number))) })), shared };
 }
 
-// A role bot run's prompt file name, <owner>+<repo>+<n>-<role>-<round>-<run id>-<k>.md in lower case, maintain for <n> of a maintain run (bot-project.md, Start), and the line that names its result file: the last one, since the spec before it may hold such a line.
+// A run prompt file name, <owner>+<repo>+<n>-<role>-<round>-<run id>-<k>.md in lower case, maintain for <n> of a maintain run (bot-project.md, Start), and the line that names its result file: the last one, since the spec before it may hold such a line.
 const PROMPT = /^[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+(?:[1-9]\d*|maintain)-(builder|reviewer|maintain)-(\d+)-\d{8}T\d{6}Z-[0-9a-f]{6}-[1-9]\d*\.md$/;
 const RESULT_LINE = /^Result file: (.+)$/gm;
 
@@ -167,7 +167,7 @@ export function unread(folder, now = Date.now()) {
   for (const name of names.filter((n) => !n.startsWith('.')).sort()) {
     const cannot = (reason, ...files) => { if ([join(folder, name), ...files].some((f) => age(f, now) < CANNOT_CHECK_MS)) found.push(reason); };
     const [, role, round] = PROMPT.exec(name) ?? [];
-    if (!role) { cannot(`${name} is no role bot prompt file`); continue; }
+    if (!role) { cannot(`${name} is no run prompt file`); continue; }
     if (role !== 'builder' || round !== '0') continue;
     let file;
     try { file = [...readFileSync(join(folder, name), 'utf8').matchAll(RESULT_LINE)].at(-1)?.[1]; } catch (e) { cannot(`${name} is unreadable (${e.code})`); continue; }
@@ -180,7 +180,7 @@ export function unread(folder, now = Date.now()) {
   return found;
 }
 
-// The unfinished role bot runs of the project bots whose prompts folders are given, as "<folder>/<name>": each prompt file whose result file holds no text. A prompt file whose result line is missing counts too, so a start waits until the pick sweep reports it; a file or folder that cannot be read throws.
+// The unfinished runs of the project bots whose prompts folders are given, as "<folder>/<name>": each prompt file whose result file holds no text. A prompt file whose result line is missing counts too, so a start waits until the pick sweep reports it; a file or folder that cannot be read throws.
 export function unfinished(folders) {
   const found = [];
   for (const folder of folders) for (const name of readdirSync(folder).filter((n) => PROMPT.test(n)).sort()) {
@@ -201,7 +201,7 @@ export function hostArgs(argv) {
   const { 'host-limit': host, project, issue, model, 'counted-at': counted, reserve, result } = values;
   const given = [counted, reserve, result].filter((v) => v !== undefined).length;
   if (!isAbsolute(host ?? '') || Number.isNaN(working) || Number.isNaN(running) || running > working || !PROJECT.test(project ?? '') || !ISSUE.test(issue ?? '') || Number.isNaN(diskFloor) || !(model === undefined || /^[a-z][a-z0-9.-]*$/.test(model)) || (given && given < 3)) throw new Error('usage: node precheck.mjs --host-limit <absolute host lock folder> --working <m> --running <r, at most m> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>');
-  if (given && (!PROMPT.test(basename(reserve)) || !positionals.some((f) => resolve(f) === resolve(dirname(reserve))) || !isAbsolute(result))) throw new Error('--reserve names no role bot prompt file in a given folder, or --result no absolute path');
+  if (given && (!PROMPT.test(basename(reserve)) || !positionals.some((f) => resolve(f) === resolve(dirname(reserve))) || !isAbsolute(result))) throw new Error('--reserve names no run prompt file in a given folder, or --result no absolute path');
   if (given && !(UTC_TIME.test(counted) && !Number.isNaN(Date.parse(counted)))) throw new Error('--counted-at names no UTC time YYYY-MM-DDTHH:MM:SSZ');
   return { host, working, running, project, issue, diskFloor: diskFloor * 2 ** 30, model: model ?? null, folders: positionals, countedAt: given ? Date.parse(counted) : undefined, reserve, result, lock: join(host, 'host-limit.lock') };
 }

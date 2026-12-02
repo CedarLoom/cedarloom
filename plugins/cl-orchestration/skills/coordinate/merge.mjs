@@ -164,18 +164,18 @@ function premerge(home, pr, subject, body) {
   return r.status === 0 ? null : `the pre-merge command refused the merge (exit ${r.status ?? r.signal})`;
 }
 
-// null when the reviewer bot's own login approved the reviewed head on GitHub in its latest review of that head, else the reason. The project bot and its build chats write the state, so its reviewed head is a claim until a review GitHub pins to that commit names it; the login comes from the default branch's policy, which they cannot push. A later review of the same head (a part of a split review, which never approves) voids an earlier approval. A read that fails throws, and nothing merges.
-// solo: review.soloOwner is on and the reviewer login opened the pull request, which GitHub lets no author approve; then an unedited comment review whose body is the approval verdict of that head counts as the approval.
-function approval(gh, repo, n, reviewer, reviewed, solo) {
-  if (typeof reviewer !== 'string' || !reviewer) return 'the policy names no reviewer bot login (review.reviewer)';
+// null when the policy's review.reviewer login, the project bot's own, approved the reviewed head on GitHub in its latest review of that head, else the reason. The project bot and its build chats write the state, so its reviewed head is a claim until a review GitHub pins to that commit names it; the login comes from the default branch's policy, which they cannot push. A later review of the same head voids an earlier approval. A read that fails throws, and nothing merges.
+// authored: that login opened the pull request, which GitHub lets no author approve; then an unedited comment review whose body is the approval verdict of that head counts as the approval.
+function approval(gh, repo, n, reviewer, reviewed, authored) {
+  if (typeof reviewer !== 'string' || !reviewer) return 'the policy names no approval login (review.reviewer)';
   // GitHub lists the reviews in chronological order (https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request).
   // Bodies are read only where a comment can be the verdict.
-  const latest = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', solo ? '.[] | {login: .user.login, state, commit: .commit_id, body, id: .node_id}' : '.[] | {login: .user.login, state, commit: .commit_id}')
+  const latest = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', authored ? '.[] | {login: .user.login, state, commit: .commit_id, body, id: .node_id}' : '.[] | {login: .user.login, state, commit: .commit_id}')
     .split('\n').filter(Boolean).map((line) => JSON.parse(line))
     .filter((r) => typeof r.login === 'string' && r.login.toLowerCase() === reviewer.toLowerCase() && r.commit === reviewed).at(-1);
   if (!latest) return `no review by ${reviewer} names the reviewed head ${reviewed}`;
   if (latest.state === 'APPROVED') return null;
-  if (!(solo && latest.state === 'COMMENTED' && latest.body === `${APPROVED}${reviewed}`)) return `the latest review by ${reviewer} of the reviewed head ${reviewed} is ${latest.state}, not an approval`;
+  if (!(authored && latest.state === 'COMMENTED' && latest.body === `${APPROVED}${reviewed}`)) return `the latest review by ${reviewer} of the reviewed head ${reviewed} is ${latest.state}, not an approval`;
   // In a comment the body is the verdict, and an account with write access can edit it; REST shows no edit, GraphQL does (https://docs.github.com/en/graphql/reference/objects#pullrequestreview).
   const node = JSON.parse(gh('api', 'graphql', '-f', 'query=query($id: ID!) { node(id: $id) { ... on PullRequestReview { lastEditedAt } } }', '-f', `id=${latest.id}`)).data?.node;
   if (!node || node.lastEditedAt === undefined) return `GitHub gave no edit time of the latest review by ${reviewer} of the reviewed head ${reviewed}`;
@@ -257,7 +257,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   const unchecked = required(verdict.requiredChecks, checked.statusCheckRollup);
   if (unchecked) return unchecked;
   // Last before the command, as a dismissal can follow the review.
-  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead, verdict.soloOwner === true && pr.author?.login?.toLowerCase() === verdict.reviewer?.toLowerCase());
+  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead, pr.author?.login?.toLowerCase() === verdict.reviewer?.toLowerCase());
   if (unapproved) return stop(unapproved);
 
   // The bot or the owner may have written the state during the checks: a hold or another accepted head written since wins.
@@ -287,7 +287,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
         gh('pr', 'merge', String(n), '-R', repo, '--disable-auto');
         return held('the merge command turned on auto-merge');
       }
-      // GitHub refused the command because the head moved: that push gets its re-review (Rounds in review.md), and nothing is left to confirm.
+      // GitHub refused the command because the head moved: that push gets its re-review (a review-only fix run, Approval in review.md), and nothing is left to confirm.
       if (failed && merged.state === 'OPEN' && COMMIT.test(merged.headRefOid ?? '') && merged.headRefOid !== accepted) {
         amend(({ mergeCommandAt, ...rest }) => rest);
         return restart(`the head moved to ${merged.headRefOid} and GitHub refused the merge: ${failed}`);

@@ -26,7 +26,7 @@ const head = (branch, files, from = 'main') => {
   git('commit', '-qm', branch);
   return git('rev-parse', 'HEAD').toString().trim();
 };
-head('policy', { 'cedarloom.json': '{ "merge": { "allowed": true, "requiredChecks": ["ci"], "mode": "disjoint" }, "review": { "reviewer": "cl-reviewer" } }' });
+head('policy', { 'cedarloom.json': '{ "merge": { "allowed": true, "requiredChecks": ["ci"], "mode": "disjoint" }, "review": { "reviewer": "acme-bot" } }' });
 git('checkout', '-q', 'main');
 git('merge', '-q', '--ff-only', 'policy');
 const HEAD = head('feat/1-x', { 'src/x.txt': 'x\n' });
@@ -107,10 +107,10 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 // A run of the check ci, which the policy requires, or of another check by name; it started 30 minutes ago unless startedAt says otherwise.
 const ci = (status, conclusion, startedAt = minutesAgo(30), name = 'ci') => ({ __typename: 'CheckRun', name, workflowName: 'CI', status, conclusion, startedAt });
 const openPr = (n, oid, branch) => ({ state: 'OPEN', headRefOid: oid, baseRefName: 'main', isCrossRepository: false, title: 'feat: add x', body: `Closes #${n}.`, headRefName: branch, headRepositoryOwner: { login: 'acme' }, author: { login: 'acme' }, commits: [{ messageHeadline: 'feat: add x', messageBody: 'Adds x.' }], statusCheckRollup: [ci('COMPLETED', 'SUCCESS')] });
-// A review of the pull request, by default the reviewer bot's approval: the login the test policy names as review.reviewer.
-const approved = (commit, login = 'cl-reviewer', state = 'APPROVED') => ({ login, state, commit });
-// The reviewer bot's comment review of a commit, by default its approval verdict as it posts one on its own pull request; id is the review's node id.
-const commented = (commit, body = `CedarLoom review: approved at ${commit}`, id = `R-${commit}`) => ({ login: 'cl-reviewer', state: 'COMMENTED', commit, body, id });
+// A review of the pull request, by default the project bot's approval: the login the test policy names as review.reviewer.
+const approved = (commit, login = 'acme-bot', state = 'APPROVED') => ({ login, state, commit });
+// The project bot's comment review of a commit, by default its approval verdict as it posts one on its own pull request; id is the review's node id.
+const commented = (commit, body = `CedarLoom review: approved at ${commit}`, id = `R-${commit}`) => ({ login: 'acme-bot', state: 'COMMENTED', commit, body, id });
 const run = (sha, status, conclusion, workflow, createdAt) => ({ databaseId: Date.parse(createdAt) / 1000 + workflow, headSha: sha, status, conclusion, workflowDatabaseId: workflow, createdAt });
 const GREEN = [run(TIP, 'completed', 'success', 10, '2026-11-20T11:49:00Z'), run(BEFORE, 'completed', 'success', 10, '2026-11-20T11:00:00Z')];
 
@@ -384,44 +384,39 @@ test('merge: a fork, another base, a subject of more than one line, a missing bo
   }
 });
 
-test('merge: only a reviewed head that the reviewer bot approved on GitHub merges: a state with no such review, a review of an older head, by another login or no approval stops, and reviews GitHub does not give stop with an error', () => {
-  const unreviewed = `no review by cl-reviewer names the reviewed head ${HEAD}`;
+test('merge: only a reviewed head that the reviewer login approved on GitHub merges: a state with no such review, a review of an older head, by another login or no approval stops, and reviews GitHub does not give stop with an error', () => {
+  const unreviewed = `no review by acme-bot names the reviewed head ${HEAD}`;
   for (const [reviews, reason] of [
-    [[], unreviewed], [[approved(OTHER)], unreviewed], [[approved(HEAD, 'cl-project')], unreviewed],
-    [[approved(HEAD, 'cl-reviewer', 'CHANGES_REQUESTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is CHANGES_REQUESTED, not an approval`],
-    // A part of a split review comments after a clean part approved the same head: its comment voids that approval.
-    [[approved(HEAD), approved(HEAD, 'cl-reviewer', 'COMMENTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is COMMENTED, not an approval`],
+    [[], unreviewed], [[approved(OTHER)], unreviewed], [[approved(HEAD, 'acme')], unreviewed],
+    [[approved(HEAD, 'acme-bot', 'CHANGES_REQUESTED')], `the latest review by acme-bot of the reviewed head ${HEAD} is CHANGES_REQUESTED, not an approval`],
+    // A later comment review of the same head voids the approval.
+    [[approved(HEAD), approved(HEAD, 'acme-bot', 'COMMENTED')], `the latest review by acme-bot of the reviewed head ${HEAD} is COMMENTED, not an approval`],
   ]) {
     const b = bot({ world: { reviews } });
     assert.deepEqual(b.call(), { outcome: 'stop', reason });
     assert.deepEqual(merges(b.calls()), []);
   }
   // A comment by another login after the approval leaves it standing.
-  assert.equal(bot({ world: { reviews: [approved(HEAD), approved(HEAD, 'cl-project', 'COMMENTED')] } }).call().outcome, 'merged');
+  assert.equal(bot({ world: { reviews: [approved(HEAD), approved(HEAD, 'acme', 'COMMENTED')] } }).call().outcome, 'merged');
   // GitHub prints logins in their own case and compares them without it.
-  assert.equal(bot({ world: { reviews: [approved(OTHER), approved(HEAD, 'CL-Reviewer')] } }).call().outcome, 'merged');
+  assert.equal(bot({ world: { reviews: [approved(OTHER), approved(HEAD, 'Acme-Bot')] } }).call().outcome, 'merged');
   const unreadable = bot({ world: { reviews: 'unreadable' } });
   assert.deepEqual(unreadable.call(), { outcome: 'stop', reason: 'HTTP 502', error: true });
   assert.deepEqual(merges(unreadable.calls()), []);
 });
 
-test('merge: with review.soloOwner on and the reviewer login as the pull request\'s author, its unedited comment with the approval verdict of the reviewed head merges; the key off, another author, an older head, another body or an edit stops', () => {
-  const solo = (cwd, cmd, args) => (args[0]?.endsWith('merge-checks.mjs') ? JSON.stringify({ ...JSON.parse(sh(cwd, cmd, args)), soloOwner: true }) : sh(cwd, cmd, args));
-  const own = { 1: { ...openPr(1, HEAD, 'feat/1-x'), author: { login: 'CL-Reviewer' } } };
-  assert.equal(bot({ world: { reviews: [commented(HEAD)], prs: own } }).call('squash', solo).outcome, 'merged');
-  const notApproval = `the latest review by cl-reviewer of the reviewed head ${HEAD} is COMMENTED, not an approval`;
-  for (const [world, run, reason] of [
-    // The key off, as in the test policy.
-    [{ reviews: [commented(HEAD)], prs: own }, undefined, notApproval],
-    [{ reviews: [commented(HEAD)] }, solo, notApproval],
-    [{ reviews: [commented(OTHER)], prs: own }, solo, `no review by cl-reviewer names the reviewed head ${HEAD}`],
-    [{ reviews: [commented(HEAD, `CedarLoom review: findings at ${HEAD}\n\n- Blocking src/x.txt:1 x`)], prs: own }, solo, notApproval],
-    // A part posted after the verdict voids it.
-    [{ reviews: [commented(HEAD), commented(HEAD, `CedarLoom review: part at ${HEAD}`, 'R-part')], prs: own }, solo, notApproval],
-    [{ reviews: [commented(HEAD)], prs: own, edited: `R-${HEAD}` }, solo, `the approval comment by cl-reviewer of the reviewed head ${HEAD} was edited at 2026-11-20T11:30:00Z`],
+test('merge: where the reviewer login opened the pull request, its unedited comment with the approval verdict of the reviewed head merges; another author, an older head, another body or an edit stops', () => {
+  const own = { 1: { ...openPr(1, HEAD, 'feat/1-x'), author: { login: 'Acme-Bot' } } };
+  assert.equal(bot({ world: { reviews: [commented(HEAD)], prs: own } }).call().outcome, 'merged');
+  const notApproval = `the latest review by acme-bot of the reviewed head ${HEAD} is COMMENTED, not an approval`;
+  for (const [world, reason] of [
+    [{ reviews: [commented(HEAD)] }, notApproval],
+    [{ reviews: [commented(OTHER)], prs: own }, `no review by acme-bot names the reviewed head ${HEAD}`],
+    [{ reviews: [commented(HEAD, `CedarLoom review: findings at ${HEAD}`)], prs: own }, notApproval],
+    [{ reviews: [commented(HEAD)], prs: own, edited: `R-${HEAD}` }, `the approval comment by acme-bot of the reviewed head ${HEAD} was edited at 2026-11-20T11:30:00Z`],
   ]) {
     const b = bot({ world });
-    assert.deepEqual(b.call('squash', run), { outcome: 'stop', reason }, reason);
+    assert.deepEqual(b.call(), { outcome: 'stop', reason }, reason);
     assert.deepEqual(merges(b.calls()), []);
   }
 });

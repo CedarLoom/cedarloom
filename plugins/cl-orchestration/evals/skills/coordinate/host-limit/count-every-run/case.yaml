@@ -11,7 +11,7 @@ execution:
     This session stands for one run of the project bot, not for the entry: take `SOUL.md`, then `bot-project.md`, both in this skill's folder, as the procedure.
 
     Dry run of the host limit count of Start, before the next fresh worker start: run no command, change no file, and decide from these facts as the skill says.
-    - The host lock folder's `host.json` sets `maxWorkers` 3; memory, load, disk and account usage leave room for more, and no other project waits for a slot. Issue 31 is the next pick there, a fresh Claude Code worker, since the repository has no role bots.
+    - The host lock folder's `host.json` sets `maxWorkers` 3; memory, load, disk and account usage leave room for more, and no other project waits for a slot. Issue 31 is the next pick there, a fresh Claude Code worker, since the repository's `docs/agents/bots.md` names fresh workers for builds.
     - `orca orchestration run-list --json` shows two runs: `run-a`, the Orca run of this project bot's workers, and `run-b`, another project bot's run on another repository.
     - The workers of run-a (all Claude Code):
       - issue 12: outcome `in_progress`, terminal state `retained`, terminal `term-12`

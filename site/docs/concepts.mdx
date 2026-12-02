@@ -42,13 +42,13 @@ The task ends with a report that names each check's command and result, and the 
 | Role | Does |
 |---|---|
 | Owner | chooses the work; owns releases, settings, secrets and every merge the policy does not allow |
-| Project bot | one per project: picks labeled issues, builds and fixes in chats of its own or starts workers, has each pull request reviewed, merges by the policy |
+| Project bot | one per project: picks labeled issues, builds and fixes in chats of its own or starts workers, approves a head its review cleared, merges by the policy |
 | Worker | an issue, or a small batch, in its own worktree, by the workflow at its depth |
-| Reviewer | a fresh session per pull request; also re-reviews fixes |
+| Reviewer | fresh review subagents in each build or fix chat; a re-check run for critical heads |
 
 The role guard, a hook of `cl-workflow`, refuses merges, releases, tag pushes and pushes to the default branch in every session and subagent: the project bot lands pull requests through `merge.mjs`, and you take releases and settings on GitHub. It is a hook, not a boundary: branch rulesets and a token without those rights stay binding.
 
-The review and maintenance roles run as role bots (`cl-reviewer`, `cl-maintainer`) where the repository has them, else as fresh workers. A bot uses an Orca bot template only for an Orca-specific duty the template covers; the rest stays in CedarLoom skills, which also run outside Orca. The exception, added only when the user asks, is the `pr-review` template in a repository without project or role bots. Each bot is refused what its procedure does not need: [Bots](/bots) lists each one's scope, duties and limits.
+The project bot also runs the weekly maintenance, the security alert triage and the planner chats; a repository without bots takes fresh workers. A bot uses an Orca bot template only for an Orca-specific duty the template covers; the rest stays in CedarLoom skills, which also run outside Orca. The exception, added only when the user asks, is the `pr-review` template in a repository without a project bot. Each bot is refused what its procedure does not need: [Bots](/bots) lists each one's scope, duties and limits.
 
 ## Questions and away mode
 
@@ -58,10 +58,10 @@ The agent may ask you while you are here. Run `/cl-workflow:away` when you leave
 
 ## The review loop
 
-Every pull request gets a fresh reviewer. A sensitive change (CI, guards, data formats, money, agent instructions) gets a deeper review plus a security review.
+Every pull request gets fresh review subagents in its build chat. A sensitive change (CI, guards, data formats, money, agent instructions) gets a deeper review plus a security review.
 
 <ReviewLoop />
 
-Round 3 runs the fix on a stronger model. Minor findings are listed, not fixed.
+Minor findings are listed, not fixed.
 
 Details: [the plugins](/reference/plugins), [the workflow skill](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/skills/workflow/SKILL.md), [review](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/review.md) and [merge](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/merge.md).

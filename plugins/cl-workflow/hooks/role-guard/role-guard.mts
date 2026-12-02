@@ -37,9 +37,9 @@ const MAX_FOLDERS = 64;
 
 const ROLE = 'CEDARLOOM_ROLE';
 // The bots of a repository take the guarded rules and these on top: none merges but through merge.mjs, which runs gh as a child
-// process no hook reads. The planner, reviewer, maintain and cleanup bots never push; the project bot pushes only the branch checked out.
-const BOTS = new Set<string | undefined>(['project-bot', 'planner-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
-const ROLE_BOTS = new Set<string | undefined>(['reviewer-bot', 'maintain-bot', 'cleanup-bot']);
+// process no hook reads. The cleanup bot never pushes; the project bot pushes only the branch checked out.
+const BOTS = new Set<string | undefined>(['project-bot', 'cleanup-bot']);
+const ROLE_BOTS = new Set<string | undefined>(['cleanup-bot']);
 const OWN_BRANCH = new Set<string | undefined>(['project-bot']);
 // The variables that give gh its token or config folder (https://cli.github.com/manual/gh_help_environment), where a command sets or
 // exports one: an assignment (also behind env, export or declare, or a ${name:=value} expansion), a builtin that sets or exports the name
@@ -51,19 +51,10 @@ const GH_LOGIN = new RegExp([
   `\\benv:[\\\\/]?${GH_LOGIN_NAMES}\\b`,
   `SetEnvironmentVariable\\W+${GH_LOGIN_NAMES}\\b`,
 ].join('|'), 'i');
-// Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
-// review goes only through approve.mjs, which checks the reviewed range, pins the review to the head and runs gh as a child process
-// no hook reads; no other role runs it (everyRole). They read no comment text either (commentRead).
+// The cleanup bot posts nothing on GitHub: per gh command the verbs it may run, null for any; gh api only with GET. It reads no
+// comment text either (commentRead). The project bot's approval goes only through approve.mjs, which checks the review record, pins
+// the review to the head and runs gh as a child process no hook reads; no other role runs it (everyRole).
 const BOT_GH_READS = new Map<string | undefined, (string | undefined)[] | null>([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
-// The planner bot writes goal cards: beside the role bots' reads it creates, edits and comments on issues with only the flags
-// listed per verb, so never with a label (approval.mjs apply --card puts every label of a card on), and comments only with a
-// plain --body that is no "Approved card" line, the pin approval.mjs apply --card posts. Any other program, and a file write outside its home, asks (plannerAsks).
-const PLANNER_ISSUE: (string | undefined)[] = ['view', 'list', 'status', 'create', 'edit', 'comment'];
-const PLANNER_FLAGS: Record<string, Set<string>> = {
-  create: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
-  edit: new Set(['-R', '--repo', '-t', '--title', '-b', '--body', '-F', '--body-file']),
-  comment: new Set(['-R', '--repo', '-b', '--body']),
-};
 // The project bot deletes a merged head branch, named <type>/<number>-<slug>, so never a default branch. The cleanup bot deletes one
 // only through delete-branch.mjs, which checks the policy, the merge and the head and runs gh as a child process no hook reads.
 const BOT_BRANCH_REF = /^\/?repos\/[\w.-]+\/[\w.-]+\/git\/refs\/heads\/[a-z0-9-]+\/\d+-[a-z0-9-]+$/;
@@ -695,14 +686,18 @@ const graphql = (call: ApiCall) => /(^|\/)graphql\/*$/i.test(endpoint(call.posit
 
 const writes = (call: ApiCall) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input !== null);
 
-// A review post or submit, whatever its event: merge.mjs takes the reviewer login's approval, or under review.soloOwner its comment
-// review with the approval verdict, as the review, so the project bot posts none, whatever login gh holds. A review mutation is no
-// THREAD_MUTATION.
+// A review post or submit, whatever its event: merge.mjs takes the reviewer login's approval, or on a pull request that login opened
+// its comment review with the approval verdict, as the review, and every session may hold that login, so no bot role posts one but
+// through approve.mjs, whatever login gh holds, and a session without one is asked (reviewWrite). A review mutation is no THREAD_MUTATION.
 const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
 const postsReview = (call: ApiCall) => writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p)));
-// An edit of a review's body: approve.mjs carries the reviewer login's findings forward from its reviews, so the project bot edits none.
+// An edit of a review's body: merge.mjs reads the body of an approval comment as the approval, so no bot role edits one.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
+// A session without a bot role may review other pull requests, so its review post or edit is no refusal but a prompt, asked only when no
+// other rule refuses the command; a bot role posts none. The first such write of the command, or null.
+let reviewAsk: string | null = null;
+const reviewWrite = (why: string, role: string | undefined) => (role === undefined ? ((reviewAsk ??= why), null) : why);
 
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
 function api(args: string[], source: string, role: string | undefined) {
@@ -714,11 +709,11 @@ function api(args: string[], source: string, role: string | undefined) {
     // GraphQL holds no $( or backtick and starts with no $: such a query is one the shell fills in.
     if (queries.some((v) => /\$\(|`|^\$/.test(v))) return 'a gh api graphql query the shell fills in (a variable or a command substitution)';
     if (/mutation/i.test(source) && !(queries.length && queries.every((q) => THREAD_MUTATION.test(q)))) return 'a gh api graphql text with the word mutation that is not one plainly written resolveReviewThread or unresolveReviewThread (no comma, comment, alias or second field)';
-    // A role bot posts nothing: any mutation, whatever the HTTP method.
-    if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
+    // The cleanup bot posts nothing: any mutation, whatever the HTTP method.
+    if (ROLE_BOTS.has(role) && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
-  if (role === 'project-bot' && postsReview(call)) return 'a review post, which only the reviewer bot makes';
-  if (role === 'project-bot' && editsReview(call, source)) return 'an edit of a pull request review, whose findings the reviewer bot carries forward';
+  if (postsReview(call)) return reviewWrite('a review post, which only approve.mjs makes', role);
+  if (editsReview(call, source)) return reviewWrite('an edit of a pull request review, which merge.mjs reads as the approval', role);
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0]!)) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
@@ -744,23 +739,22 @@ function gh(args: string[], source: string, role: string | undefined, command: b
   if (GH_READS.has(sub) && !GH_READS.get(sub)!.includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
   const why = sub === 'api' ? api(args.slice(at! + 1), source, role)
-    : role === 'project-bot' && sub === 'pr' && verb === 'review' ? 'a review post, which only the reviewer bot makes'
+    : sub === 'pr' && verb === 'review' ? reviewWrite('a review post, which only approve.mjs makes', role)
     : null;
-  if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
-  const comments = ROLE_BOTS.has(role) ? commentRead(sub, verb, args.slice(at! + 1)) : null;
+  if (why || !ROLE_BOTS.has(role) || !command || sub === undefined) return why;
+  const comments = commentRead(sub, verb, args.slice(at! + 1));
   if (comments) return comments;
   const reads = BOT_GH_READS.get(sub);
   if (sub === 'api') return writes(apiCall(args.slice(at! + 1))) ? 'a gh api call other than GET' : null;
-  if (role === 'planner-bot' && sub === 'issue') return plannerIssue(verb, args.slice(at! + 1));
   return reads === null || reads?.includes(verb) ? null : `gh ${sub} ${verb ?? ''}`.trim();
 }
 
-// A role bot reads no comment, review or review thread of an issue or pull request: their text by trusted authors reaches it through
-// thread.mjs. The planner bot reads an issue's comments by its procedure.
+// The cleanup bot reads no comment, review or review thread of an issue or pull request: their text by trusted authors reaches it
+// through thread.mjs.
 const COMMENTS = 'a read of issue or pull request comments, reviews or review threads, whose trusted text comes from thread.mjs';
 const COMMENT_FIELDS = new Set(['comments', 'reviews', 'latestreviews']);
 const COMMENT_PATH = /(^|\/)(comments|reviews|timeline)(\/|$)/i;
-// The refusal of a role bot's gh issue, gh pr or gh api command that reads comments (rest: the words after the gh command), or null.
+// The refusal of the cleanup bot's gh issue, gh pr or gh api command that reads comments (rest: the words after the gh command), or null.
 // Every gh api graphql query is refused: review threads are only there, and a query can name them under an alias.
 function commentRead(sub: string, verb: string | undefined, rest: string[]) {
   if (sub === 'api') {
@@ -785,38 +779,6 @@ function commentRead(sub: string, verb: string | undefined, rest: string[]) {
     }
   }
   return null;
-}
-
-// The planner bot's gh issue command: the refusal, or null.
-function plannerIssue(verb: string | undefined, rest: string[]) {
-  if (!PLANNER_ISSUE.includes(verb)) return `gh issue ${verb ?? ''}`.trim();
-  const flags = PLANNER_FLAGS[verb!];
-  if (!flags) return null;
-  // Only the listed flags pass: a label, --recover or --template (both can carry labels), an editor, a later edit or a delete of
-  // the last comment could start or unpark a card, or post or remove an Approved card line.
-  for (let k = 0; k < rest.length; k++) {
-    const flag = rest[k]!.split('=', 1)[0]!;
-    if (rest[k]!.startsWith('-') && !flags.has(flag)) return `gh issue ${verb} with ${flag}`;
-    if (flags.has(rest[k]!)) k++;
-  }
-  if (verb !== 'comment') return null;
-  // Only an inline comment body is read: a file could hold an Approved card line.
-  return rest.some((w) => /[$`]/.test(w) || /approved\s+card/i.test(w)) ? 'a gh issue comment with an Approved card line or a body the guard cannot read' : null;
-}
-
-// Whether a planner bot command needs the owner's OK: it runs gh, read by the rules above, and plain readers and filters without
-// a redirect on its own; any other program asks, so no copy, eval or interpreter run of approval.mjs or another script writes to
-// GitHub without the prompt. Quoted words the parser hands back with owner gh are gh's data, which gh runs as no command.
-// A substitution runs before gh starts, even in a quoted argument, so any one asks. gh passes only as the first word: an env
-// assignment or a wrapper could set GH_BROWSER, BROWSER, GH_PAGER, GH_EDITOR or NODE_OPTIONS, which make gh run a program.
-function plannerAsks(input: HookInput, cwd: string) {
-  const { tool_name: tool, tool_input: toolInput } = input;
-  if (EDITS.has(tool)) return outsideHome(input, cwd);
-  if (typeof toolInput?.command !== 'string') return !(tool === 'Monitor' && toolInput?.ws);
-  if (/\$[({]|`|[<>]\(/.test(toolInput.command)) return true;
-  const powershell = tool === 'PowerShell';
-  const runsGh = (c: Command) => programOf(c, powershell) === 'gh' && programIndex(c.words, powershell) === 0;
-  return readings(toolInput.command, powershell).flat().some((c) => !c.data && c.owner !== 'gh' && (c.targets.length > 0 || (c.words.length > 0 && !runsGh(c) && !plain(c, powershell))));
 }
 
 // The short options of git commit that take a value: no option letter follows them in their word. -S and -u take theirs only
@@ -875,14 +837,25 @@ function splitTexts(args: string[]) {
   return texts;
 }
 
+// approval.mjs apply --card in a command: the unquoted text, or a word read from it, holds --card as a flag of its own (--card <hash>,
+// --card=<hash>), so quotes cannot hide it; and an approval.mjs apply whose text the shell fills in (--$c, $(...)) may hold it too.
+const CARD = /(^|[^\w-])--card(=|(?![\w-]))/;
+function cardApply({ tool_name: tool, tool_input: toolInput }: HookInput) {
+  if (typeof toolInput?.command !== 'string') return false;
+  const command = toolInput.command;
+  const words = readings(command, tool === 'PowerShell').flat().flatMap(({ words }) => words);
+  const texts = [command.replace(/["'\\`]/g, ''), ...words];
+  return texts.some((text) => CARD.test(text)) || (/[$`]/.test(command) && texts.some((text) => /approval\.mjs/i.test(text)) && texts.some((text) => /(^|\s)apply(\s|$)/.test(text)));
+}
+
 // No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb, an eval or a shell -c text the shell
-// fills in, and none but the reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
+// fills in, and none but the project bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
 function everyRole({ tool_name: tool, tool_input: toolInput }: HookInput, role: string | undefined) {
   if (typeof toolInput?.command !== 'string') return null;
   const all = readings(toolInput.command, tool === 'PowerShell');
   // The words decoded, and the text without quotes, backslashes and backticks, where a backtick may split a name into two words.
   const texts = [toolInput.command.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
-  if (role !== 'reviewer-bot' && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text))) return 'approve.mjs posts the reviewer bot\'s review and is no step of any other role. Leave the step out and name it in your report.';
+  if (role !== 'project-bot' && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text))) return 'approve.mjs posts the project bot\'s approval from a review record and is no step of any other role. Leave the step out and name it in your report.';
   const powershell = tool === 'PowerShell';
   for (const { words } of all.flat()) {
     const at = programIndex(words, powershell);
@@ -912,7 +885,7 @@ function reason({ tool_name: tool, tool_input: toolInput }: HookInput, cwd: stri
   const powershell = tool === 'PowerShell';
   const all = readings(cmd, powershell);
   const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
-  // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
+  // gh takes its login from these variables first, so the project bot could post under another login than review.reviewer.
   if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, GH_CONFIG_DIR or XDG_CONFIG_HOME, which set the login gh runs under (a search for one goes through the Grep tool)';
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
   // Before the command, through env or export in bash, or $env:GIT_DIR in PowerShell.
@@ -1123,9 +1096,10 @@ const realPath = (path: string) => {
   }
 };
 
-// Whether a planner bot file write leaves its home (the project folder): gh's config.yml can set the browser gh --web runs, and a
-// shell profile runs in the next shell, so such a write asks. A path resolves as in outsideResults; ~ is the user's home, as the
-// file tool may read it so. A missing or non-string path, no project folder or a path that does not resolve asks too.
+// Whether a cleanup bot file write leaves its home (the project folder): gh's config.yml can set the browser gh --web runs, and a
+// shell profile runs in the next shell. Each path resolves through links, from the folder that holds it where the file is new, so a
+// link cannot lead out; ~ is the user's home, as the file tool may read it so. A missing or non-string path, no project folder or a
+// path that does not resolve (a dangling link included) counts as outside.
 function outsideHome({ tool_input: toolInput }: HookInput, cwd: string) {
   const home = process.env['CLAUDE_PROJECT_DIR'];
   const fields = EDIT_PATHS.filter((key) => toolInput?.[key] !== undefined).map((key) => toolInput![key]);
@@ -1139,29 +1113,6 @@ function outsideHome({ tool_input: toolInput }: HookInput, cwd: string) {
   } catch {
     return true;
   }
-}
-
-// The maintain bot writes with a file tool only its result file, below results/ of its home (the project folder of its run), and
-// its memory, MEMORY.md of its home; its clones and knowledge base it writes from its shell. Each path resolves through links, from
-// the folder that holds it where the file is new, so a link cannot lead out; a path that does not resolve (a dangling link
-// included), or no project folder, refuses the write.
-function outsideResults({ tool_input: toolInput }: HookInput, cwd: string) {
-  const what = 'a file write outside results/ and MEMORY.md of its home';
-  const home = process.env['CLAUDE_PROJECT_DIR'];
-  const fields = EDIT_PATHS.filter((key) => toolInput?.[key] !== undefined).map((key) => toolInput![key]);
-  if (!home || !fields.length || fields.some((path) => typeof path !== 'string')) return what;
-  try {
-    const results = realpathSync(join(resolve(home), 'results'));
-    const memory = join(realpathSync(resolve(home)), 'MEMORY.md');
-    for (const field of fields as string[]) {
-      const path = realPath(resolve(cwd, field));
-      const rel = relative(results, path);
-      if (path !== memory && (!rel || rel.startsWith('..') || isAbsolute(rel))) return what;
-    }
-  } catch {
-    return what;
-  }
-  return null;
 }
 
 // The session's role: env of .claude/settings.json in the project folder, the file bot-settings.mjs writes into a bot home, names it and
@@ -1263,15 +1214,13 @@ else {
     const why =
       owners ? null
       : unknown ? `a ${EDITS.has(input.tool_name) ? 'file write' : 'command'} in the unknown role ${JSON.stringify(role)}`
-      : EDITS.has(input.tool_name) ? (role === 'maintain-bot' ? outsideResults(input, cwd) : role === 'cleanup-bot' && outsideHome(input, cwd) ? 'a file write outside its home' : null)
+      : EDITS.has(input.tool_name) ? (role === 'cleanup-bot' && outsideHome(input, cwd) ? 'a file write outside its home' : null)
       : reason(input, cwd, role);
     // A role's own rules refuse first; a command they pass meets the rules of every role.
     const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
     if (owners) line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there; going away drops every flag. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
     else if (all) line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
     else if (why && unknown) line = `CedarLoom role guard: ${why} is refused: the roles are ${[...BOTS].join(', ')}, or none. Report the role and where it is set to the owner: env in .claude/settings.json of the session's project folder, or the environment the session started with.`;
-    // The maintain bot's knowledge base is a step of its procedure: the refusal names the shell, so the run keeps that step.
-    else if (why && role === 'maintain-bot' && EDITS.has(input.tool_name)) line = `CedarLoom role guard: ${why} is no step of the ${role} (${ROLE}=${role}). The file tool writes only the result file below results/ and MEMORY.md of the home; write the knowledge base and the clone from the shell.`;
     else if (why && BOTS.has(role)) line = `CedarLoom role guard: ${why} is no step of the ${role} (${ROLE}=${role}).${!why.startsWith('a push') && /merge/i.test(why) ?' Merges go only through merge.mjs.' : ''} Leave the step out and name it in your report. Text that only mentions such a command goes in a file (-F, --body-file).`;
     // A direct pull request merge goes to the project bot's catch-up sweep, whose conditions the hand-off names.
     else if (why) line = `CedarLoom role guard: ${why} is no step of a session without a bot role.${why === 'gh pr merge' || /\/pulls\/[^/]+\/merge\b/.test(why)
@@ -1281,6 +1230,8 @@ else {
     refuse(`the guard failed (${error})`);
   }
   if (line) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: line } }));
-  // A run nobody answers cannot approve: ask is refused where no prompt can be shown.
-  else if (role === 'planner-bot' && plannerAsks(input, cwd)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: the planner bot runs gh and plain readers on its own and writes files only in its home; any other program or file write runs only after the owner allows it at this prompt. approval.mjs card only reads the card; approval.mjs apply --card is the owner\'s OK on the card whose title, hash and labels it names.' } }));
+  // A run nobody answers posts no review: ask is refused where no prompt can be shown.
+  else if (reviewAsk) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `CedarLoom role guard: ${reviewAsk}. merge.mjs takes the review.reviewer login's approval, or its comment "CedarLoom review: approved at <head>" on a pull request that login opened, as the review, and this session's gh login may be that login. Allow it only for a review of your own, never for a bot's approval.` } }));
+  // A run nobody answers cannot approve a card.
+  else if (role === 'project-bot' && cardApply(input)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: approval.mjs apply --card is the owner\'s OK on the goal card whose title, hash and labels it names, and its labels start the work, so it runs only after the owner allows it at this prompt. A run nobody answers cannot approve a card: leave the step out and name the card in your report.' } }));
 }

@@ -5,7 +5,7 @@ import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { answer, holds, missing } from '../skills/coordinate/approval.mjs';
+import { answer, holds, missing, waiting } from '../skills/coordinate/approval.mjs';
 import { fakeGh } from './fake-gh.mjs';
 
 const SKILL = '../skills/coordinate/';
@@ -626,4 +626,11 @@ test('approval: head posts one Head comment with the note and asks the owner aga
   gh.answer(answers([posted, { ...posted, author: { login: 'other' }, authorAssociation: 'MEMBER', body: `Head: ${HEAD_A}`, createdAt: '2026-11-21T10:00:00Z' }], HEAD_B));
   assert.deepEqual(head('.cedarloom/runs/r1/note.md', '--head', HEAD_B), [0, { head: HEAD_B, named: HEAD_B, posted: false }]);
   assert.equal(run('head', 'acme/app', '40', '31', '.cedarloom/runs/r1/note.md', '--head', HEAD_A).status, 2);
+});
+
+test('waiting: an issue whose newest owner comment is no answer line keeps the question it names open', () => {
+  const comment = (body) => ({ author: { login: 'owner' }, authorAssociation: 'OWNER', body, createdAt: '2026-11-22T10:00:00Z' });
+  const asked = (body) => ({ number: 3, author: { login: 'owner' }, body: 'Issue: acme/app#12\n\n| Option | Impact |\n|---|---|\n| (a) Go | x |\n| (b) Hold | y |\n', comments: [comment(body)] });
+  assert.deepEqual([...waiting('acme/app', [asked('Owner answer (2026-11-22), addition: use the second option.')], [])], [12]);
+  assert.deepEqual([...waiting('acme/app', [asked('Owner answer (2026-11-22): (a).')], [])], []);
 });

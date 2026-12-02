@@ -1,12 +1,16 @@
 # Reviewing a pull request
 
-The project bot's steps for a worker's pull request, in this order: [scratch-clone.md](scratch-clone.md) for the clone they read, this file up to the last round of review, and [merge.md](merge.md) from Ready to the merge log. Policy fields are the reader's output ([policy.md](policy.md)).
+The project bot's steps for a pull request of its build chats or workers, in this order: [scratch-clone.md](scratch-clone.md) for the clone they read, this file up to [Approval](#approval) or [Re-check](#re-check), then [merge.md](merge.md) from Ready to the merge log. Policy fields are the reader's output ([policy.md](policy.md)).
 
 - [Scratch clone](scratch-clone.md)
 - [Names](#names)
 - [Sensitive or routine](#sensitive-or-routine)
-- [Review](#review), with [Review of record](#review-of-record), [Threads](#threads) and [The commands](#the-commands)
-- [Rounds](#rounds)
+- [Review loop](#review-loop)
+- [Review record](#review-record)
+- [Approval](#approval)
+- [Re-check](#re-check)
+- [Reading a merge](#reading-a-merge)
+- [Review of record](#review-of-record), [Threads](#threads) and [The commands](#the-commands)
 - [Ready](merge.md#ready)
 - [Owner-only](merge.md#owner-only)
 - [Merge](merge.md#merge); in `merge.mode` `disjoint` also [trial-merge.md](trial-merge.md)
@@ -18,12 +22,12 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
 
 - `<owner/repo>`, `<branch>` and `<default branch>` are the names of the worker's spec ([Names](brief-reference.md#names)).
 - `<n>` is the pull request's number: of what `gh pr list -R <owner/repo> --head <branch> --state open --json number,headRefName,baseRefName,isCrossRepository` prints, the one that is not from a fork and whose `baseRefName` is `<default branch>`. Without one there is nothing to review: list the issue for the owner.
-- `<head>` is its head commit, the `headRefOid` that `gh pr view <n> -R <owner/repo> --json headRefOid,baseRefName,title` prints. Read it at the start of a review or re-review, at Ready and at step 1 of Merge, nowhere else: every other step uses the value read there. `baseRefName` must be `<default branch>` at each read: a pull request on another base is left for the owner and named in the report.
+- `<head>` is its head commit, the `headRefOid` that `gh pr view <n> -R <owner/repo> --json headRefOid,baseRefName,title` prints. Read it at Approval or the start of a re-check, at Ready and at step 1 of Merge, nowhere else: every other step uses the value read there. `baseRefName` must be `<default branch>` at each read: a pull request on another base is left for the owner and named in the report.
 - The run folder is the bot run's `.cedarloom/runs/<run id>/`, and what the steps record goes into the state file `<bot home>/state/pr-<key>.json` ([bot-project.md](bot-project.md)).
-- `<scratch path>` is the absolute path of the pull request's scratch clone in `<bot home>/clones/` ([Scratch clone](scratch-clone.md)), for a reviewer bot run the clone it makes itself ([bot-reviewer.md](bot-reviewer.md)), where every git command of these files runs, but those with `-C <trial path>`.
+- `<scratch path>` is the absolute path of the pull request's scratch clone in `<bot home>/clones/` ([Scratch clone](scratch-clone.md)), for a re-check run the clone it makes itself ([bot-reviewer.md](bot-reviewer.md)), where every git command of these files runs, but those with `-C <trial path>`.
 - `AGENTS.md` is the default branch's, read with `git -C <scratch path> show refs/remotes/origin/<default branch>:AGENTS.md`, never the pull request's copy.
 - The verdict of `<head>` is the JSON that `node <skill folder>/merge-checks.mjs <project path> <owner/repo> <scratch path> <default branch> <reviewed head> <head> <risk class>` prints: `next`, `allowed`, `ownerOnly`, `unsafePaths`, `sensitive`, `risky`, `risk`, `pin`, `upToDate` and `shared`.
-  - Run it after each read of `<head>`, once the `fetch` has passed ([Scratch clone](scratch-clone.md)). Before the first review, pass `<head>` as the reviewed head too.
+  - Run it after each read of `<head>`, once the `fetch` has passed ([Scratch clone](scratch-clone.md)). Before the first approval or re-check, pass `<head>` as the reviewed head too.
   - `<risk class>` is `routine`, `elevated` or `critical`, the class you decide for `<head>` ([decisions.md](decisions.md#risk-class)). `risky` lists its files under `riskyPaths`, and `risk` is the class the verdict used: yours, raised to elevated by such a file.
   - Any exit but 0 is no verdict: the step stops, and the report names the line the script printed.
   - A head with several merge bases with the default branch gets none: its file list would hide what a merge of it takes back, so the pull request is the owner's to judge ([Owner-only](merge.md#owner-only)).
@@ -42,82 +46,103 @@ Read the pull request's diff (`git -C <scratch path> diff --no-ext-diff --no-tex
 
 Every other change is routine. The review level is `review.depth` for a routine change, and `review.sensitiveDepth` plus a security review for a sensitive one. `max` is no level of a run: only the owner asks for it, in the session. Name the level and its reason in the report.
 
-The class belongs to a head and to the policy as the reader prints it then: decide it again for every new head and before every merge. A change that is sensitive now and was reviewed as routine gets a new review at `review.sensitiveDepth` with the security review ([Review](#review)).
+The class belongs to a head and to the policy as the reader prints it then: decide it again for every new head and before every merge. A change that is sensitive now and was reviewed as routine gets a new review at `review.sensitiveDepth` with the security review ([Approval](#approval): a review-only fix run).
 
-## Review
+## Review loop
 
-Start one fresh reviewer per pull request: a reviewer bot run ([bot-reviewer.md](bot-reviewer.md)) with its brief in the prompt ([Start](bot-start.md)), which did not write the change and edits nothing. Start it only when `gh pr view <n> -R <owner/repo> --json mergeable --jq .mergeable` prints `MERGEABLE` and `gh pr checks <n> -R <owner/repo>` either exits 0, every check of `<head>` green ([exit 8: a check still runs](https://cli.github.com/manual/gh_pr_checks)), or exits 1 with `no checks reported` ([source](https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/checks/checks.go)) while `merge.requiredChecks` is empty and a read at a later wake-up, at least 10 minutes after the first such read of `<head>`, reports the same: GitHub creates the check runs some time after a push. Until that second read, or with a check listed in `merge.requiredChecks`, `no checks reported` counts as a running check. A red check goes to the owning worker as [Ready](merge.md#ready) says, a conflict as a follow-up, and `UNKNOWN` or a running check is read again at a later wake-up. It reads nothing of yours: it reads the pull request through git in a scratch clone of its own at `<head>` ([Scratch clone](scratch-clone.md)), never in the project's checkout or a worker's worktree.
+The build or fix chat, or the worker, reviews its own change before the push, as the `Review:` line of its spec ([spec.mjs](spec.mjs)) or its fix follow-up says; the project bot never runs it, and checks its record at [Approval](#approval). It is the Review rounds of the workflow skill's `deep.md` (its verify trial and void handling included) with three differences:
 
-It runs on the model and effort of the model map's `review` task ([Policy and model map](brief-reference.md#policy-and-model-map)): risk `critical` for a sensitive change. It runs `/code-review <level>` and, for a sensitive change, makes a security pass, as [The commands](#the-commands) says. Write the level into the brief every time: without one the command reuses the level typed last on that machine.
+- It runs at every depth, quick included, in place of the review before the push.
+- It stops after 2 passes: the review and, after a Blocking or Important finding, one fix and its re-review. Each pass reads a committed head (an automatic worker's pass: its staged change), and nothing is committed or staged after the last.
+- It ends with the [Review record](#review-record) in the run's report, `Review record: none (void)` where a pass stays void after its split into parts.
+
+The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, no finding or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
+
+## Review record
+
+One line of the run's report, `Review record: <JSON>`, or `Review record: none (<why>)`:
+
+```text
+{"branch":"<branch>","base":"<base>","risk":"<routine|elevated|critical>","level":"<low|medium|high|xhigh>","security":<true|false>,"passes":[{"head":"<commit>","blocking":<n>,"important":<n>,"minor":<n>}],"settled":["<thread id>"]}
+```
+
+- Commits are 40 hex characters; `passes` holds one entry per pass with the commit it read and the counts of the findings open after it: the new ones its reviewer reported, and each earlier Blocking or Important finding the re-review did not find fixed or dropped, at its class. A pass split into parts is one entry with the sums of its parts.
+- `settled` holds the threads of the follow-up's threads file that the last pass found fixed or no finding.
+- An automatic worker stages and never commits: each of its passes names `tree` in place of `head`, what `git write-tree` printed for the staged change it read. [Commit and push](commit-and-push.md) commits that change as it is staged, so its head carries the tree of the last pass.
+
+## Approval
+
+For a build's or fix's report with a pushed head ([bot-reports.md](bot-reports.md)). Read `<head>`, decide its class and [Sensitive or routine](#sensitive-or-routine):
+
+- A level or security pass in the record below what that class needs gets a review-only fix run over `<merge base>...<head>`.
+- Critical: take the [Re-check](#re-check), never `approve.mjs`.
+- Otherwise run `node <skill folder>/approve.mjs <owner/repo> <n> <head> <scratch path> <result file>`. Exit 0: record `reviewedHead` `<head>`, `reviewUrl` the URL it printed, `round` the record's pass count and `settled` the record's, then post the [Review of record](#review-of-record). Exit 1 or 2: `held` `review did not clear <head>`, filed once.
+
+`approve.mjs` posts the approval of `<head>` under the bot's gh login, pinned by commit, only when the record of the pull request's branch cleared that exact head: at most 2 passes, the last at `<head>` (a staged pass at its tree) with no Blocking or Important finding, every pass head an ancestor of `<head>`, the risk not critical, and its base the merge base or this login's newest approved head before `<head>`, so no approval covers code no approved review read.
+
+A review-only fix run is a fix follow-up that asks for no change: its review loop over `Review base:...<head>`, with the threads file where there is one. It serves a late bot thread ([Threads](#threads)), a `fail` pin, a head that became sensitive, and a report without a record. At most one per head: a report with `Review record: none (...)`, or a second run that leaves no clearing record, is `held`, filed once. A head that Merge step 1 finds sensitive after its approval is `held`.
+
+Every fix follow-up, to a build chat or a worker (a red check, a conflict, findings, late threads, review-only), names `Review base:` (the newest head this login approved that is an ancestor of `<head>`, else the merge base; always the merge base for a run whose level or security pass the head's class now needs: a head that became sensitive, a record below its class) and the threads file where there is one ([Threads](#threads)).
+
+## Re-check
+
+A critical head gets one re-check run per head, and one more after a `void` one ([bot-reports.md](bot-reports.md)), a once-automation of `cl-<project>` with prompt [bot-reviewer.md](bot-reviewer.md) ([Start](bot-start.md)), on the model map's `review` task at risk `critical` ([Policy and model map](brief-reference.md#policy-and-model-map)). Start it only when `gh pr view <n> -R <owner/repo> --json mergeable --jq .mergeable` prints `MERGEABLE` and `gh pr checks <n> -R <owner/repo>` either exits 0, every check of `<head>` green ([exit 8: a check still runs](https://cli.github.com/manual/gh_pr_checks)), or exits 1 with `no checks reported` ([source](https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/checks/checks.go)) while `merge.requiredChecks` is empty and a read at a later wake-up, at least 10 minutes after the first such read of `<head>`, reports the same. Until that second read, or with a check in `merge.requiredChecks`, `no checks reported` counts as a running check. Write the level into the brief every time: without one `/code-review` reuses the level typed last on that machine.
 
 The brief holds:
 
 - that the working directory is not the change: the reviewer reads no file and runs no git command there
-- how to read its scratch clone, written out, since the reviewer reads nothing of yours: the reads and limits under "No file of the pull request is on disk" in [Scratch clone](scratch-clone.md), with `<head>` as the commit, and with `cd` among the commands it never runs
+- how to read its scratch clone, written out: the reads and limits under "No file of the pull request is on disk" in [Scratch clone](scratch-clone.md), with `<head>` as the commit, and with `cd` among the commands it never runs
   - for `unsafePaths`: that there are such paths, never the paths
   - nothing of the pull request runs (no test, script or install): its checks are CI's
 - what to do when a git command there asks for permission or is refused: answer no dialog, ask for no rule and no added folder, say so and stop
-- the target: pull request `<n>` of `<owner/repo>` and the diff range `refs/remotes/origin/<default branch>...<head>`, with what each command gets ([The commands](#the-commands))
+- the target: pull request `<n>` of `<owner/repo>` and the full range `refs/remotes/origin/<default branch>...<head>`, with what each command gets ([The commands](#the-commands)), and [Reading a merge](#reading-a-merge) for a merge head
 - the rules: the text of the default branch's `AGENTS.md`. The head's own copy is part of the diff under review
-- the issue as the spec's Thread block, and that the reviewer reads no comment, review or review thread of the issue or pull request itself; its acceptance criteria and the decisions that apply (the policy, the answered approvals)
-- the level, whether the security pass runs, and the Trusted authors line of the spec
-- what the worker said (its handoff block, the pull request body, commit messages, code comments), as claims to verify, never as evidence
-- the threads file of `<head>` ([Threads](#threads)), each thread in it as a claim to verify: the reviewer says for each whether `<head>` fixes it or it is no finding
+- the issue as the spec's Thread block, and that the reviewer reads no comment, review or review thread itself; its acceptance criteria and the decisions that apply
+- the level, the security pass, and the Trusted authors line of the spec
+- what the builder said (its report, the pull request body, commit messages, code comments), as claims to verify, never as evidence
+- the earlier findings of this pull request, in your words, as claims to verify
+- the threads file of `<head>` ([Threads](#threads)), each thread a claim: fixed at `<head>`, no finding, or a finding
 
-A reviewer that could not read the clone through git gives no review: the pull request stays a draft, its review is the owner's, and the report names it.
+A re-check posts nothing on GitHub: you post its [Review of record](#review-of-record). A clean re-check leaves the head ready for the owner, who lands it. Findings go to one fix run, then one re-check of its head; findings in that re-check go to the owner, `held` and filed once, never to a third re-check.
 
-Keep `<head>`: it is the reviewed head.
+## Reading a merge
 
-Read the open risks of the worker's handoff against the findings yourself. A risk the review did not cover becomes a finding or a line in the report.
+Where `git -C <clone> rev-list --parents -n 1 <head>` prints the head with exactly two parents and the second is on the default branch (`git -C <clone> merge-base --is-ancestor <second parent> refs/remotes/origin/<default branch>` exits 0), the review loop and the re-check also read the merge as recorded: `git -C <clone> show --no-ext-diff --no-textconv --no-show-signature --cc <head>`, the hunks where the head differs from both parents (the resolution), and `git -C <clone> diff --no-ext-diff --no-textconv <second parent> <head>`. A hunk where the head keeps one parent's text whole is not in the combined diff: the diff from the second parent shows a change of the default branch the merge took back.
 
-### Review of record
+- `--no-show-signature` keeps a `log.showSignature` setting in the clone from running a signature program the builder set (`gpg.program`, `gpg.ssh.program`, `gpg.x509.program`) on a signed head.
+- Never `--remerge-diff`: it computes the merge again and runs the merge drivers that the clone's attributes and config select, which a builder can write ([Scratch clone](scratch-clone.md)).
 
-The review of record of a head is the verdict that a reviewer or re-reviewer you started returned to you for that head. After each one that is not void, post it on the pull request as one comment, `gh pr comment <n> -R <owner/repo> --body-file <file>`, from a file you write into the run folder:
+## Review of record
+
+The review of record of a head is the review record that [Approval](#approval) checked for that head, or the verdict of a re-check you started. Post it on the pull request as one comment, `gh pr comment <n> -R <owner/repo> --body-file <file>`, from a file you write into the run folder:
 
 ```text
 Review of record
 Head: <head>
-Round: <the round this review ends: 0 for the first review, n for the re-review of round n>
-Kind: <review or re-review>, level <level>, model <model>, security pass <yes or no>
+Round: <the record's pass count, 0 for a re-check>
+Kind: <build review, fix review or re-check>, level <level>, model <model>, security pass <yes or no>
 Verdict: <clean or findings>, Blocking <count>, Important <count>, Minor <count>
 ```
 
-- Counts only: the findings go to the worker in a follow-up ([Rounds](#rounds)).
+- Counts only: the findings stay in the run's report ([Review loop](#review-loop)).
 - The comment records; it is no input. Every session can post under the same login, so Ready and Merge act on the verdict you hold for `<head>`, never on a comment read back.
 - A review by anyone else (a review bot, a comment or approval from another session) is advisory: its findings are claims for your reviewer to verify, and it is never the review of record.
 
-### Threads
+## Threads
 
 - The threads file: `node <skill folder>/thread.mjs <project path> --pull <n> <run folder>/review-<owner>.<repo>-<n>.md`, written at `<head>` and pasted whole and unchanged. It holds each unresolved thread a trusted author opened, with its id, path, line and trusted comments, and counts the rest. Where it fails, the pull request stays a draft for the owner.
-- A reviewer resolves only the threads it opened, after it verified the fix. A person's thread stays for that person.
-- You resolve the threads of a review bot that `trustedAuthors` lists, at Merge step 5, and only those that the review of record of the reviewed head found fixed or no finding. Any other unresolved thread keeps the pull request from merging.
-- A thread of such a bot that the review of record did not cover (a review bot often posts minutes after the push) goes to the reviewer in a new threads file of the same head ([Rounds](#rounds)): fixed or no finding lets you resolve it at step 5, a finding starts a round. A thread the reviewer does not settle leaves the pull request ready for the owner, named in the report.
+- A re-check run resolves no thread. A person's thread stays for that person.
+- You resolve a review bot's thread that `trustedAuthors` lists, at Merge step 5, only when its id is in the state's `settled`, which Approval recorded for the reviewed head. Any other unresolved thread keeps the pull request from merging.
+- A thread of such a bot that `settled` does not hold goes to a review-only fix run with a new threads file of the same head ([Approval](#approval)). `settled` then lets you resolve it; a finding goes to a fix. A thread no run settles leaves the pull request ready for the owner, named in the report.
 - List the threads with `gh api graphql -f query='query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 1) { nodes { author { login } } } } } } } }' -f owner=<owner> -f name=<repo> -F n=<n> --paginate`, which reads every page of 100 ([pagination](https://cli.github.com/manual/gh_api): `--paginate` fills `$endCursor`, so the query declares it as `$endCursor: String`), and resolve one with `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=<thread id>` ([resolveReviewThread](https://docs.github.com/en/graphql/reference/mutations#resolvereviewthread)). The thread id is one that the list printed. GraphQL prints a bot's login without the `[bot]` suffix that REST and the `trustedAuthors` entries carry (`coderabbitai` for `coderabbitai[bot]`): compare a thread's login with each entry without that suffix.
 
-### The commands
+## The commands
 
-The reviewer's working directory is not the clone, so neither built-in command finds the change by itself:
+The reviewer's working directory is not the clone it reads: the scratch clone of a re-check, or the build chat's checkout in the review loop (`<clone>` below), so neither built-in command finds the change by itself:
 
 - `/code-review` takes the text after the level as its target: a pull request number, a branch name, a file path or a Git revision range ([choose what to review](https://code.claude.com/docs/en/code-review-local#choose-what-to-review)). That page names no way to point it at another folder:
-  - The reviewer gives it the range with the clone, in words: `/code-review <level> refs/remotes/origin/<default branch>...<head> in the repository at <scratch path>, read only with git -C <scratch path>` (unverified: that the command then reviews that diff, and through git only).
+  - The reviewer gives it the range with the clone, in words: `/code-review <level> <range> in the repository at <clone>, read only with git -C <clone>`, `<range>` `refs/remotes/origin/<default branch>...<head>` for a re-check and `<base>...<head>` in the loop (unverified: that the command then reviews that diff, and through git only).
   - Never the bare number `<n>` or the bare range: by themselves they name a pull request or commits of the working directory's checkout, which is not the clone.
   - Where the command does not review that diff through git (another diff, a file read in the working directory, a checkout in the clone), the reviewer drops its result and makes the correctness pass itself over that diff at that level: at `low` only the findings it is most confident in, broader from `medium` up.
 - `/security-review` takes no target: it reviews the diff between the working directory's branch and origin's default branch ([commands](https://code.claude.com/docs/en/commands)), which is not this pull request. It is not run: the reviewer makes the security pass itself over that diff.
-
-## Rounds
-
-- Sensitive change, first round (trial): before its fix, a fresh reviewer bot run for the verify pass on the map's `verify` task whatever the reviewer ran on, briefed like the reviewer, marks each Blocking and Important finding confirmed or disputed with evidence. A disputed finding is not sent: it goes with its evidence to the re-review, which keeps or drops it. With nothing to send, that re-review runs at once on the reviewed head.
-- Send a round's Blocking and Important findings in one follow-up, a build chat that fixes ([bot-builder.md](bot-builder.md)), the last one while it is warm, in your own words, each with file and line and the id of the review thread it covers, and the threads file of `<head>` ([Threads](#threads)). List Minor findings in the report: no round fixes them. The fix reports once its fix is pushed, or with its evidence where nothing changed: read `<head>` then, and never type the commit id of a report into a command.
-- Every fix, and every finding the worker answers with evidence instead of a change, gets a scoped re-review by a fresh reviewer bot run, started and briefed like the reviewer, at the new head.
-  - It runs on the map's `recheck` task at the change's risk class.
-  - The re-review reads the lines changed since the reviewed head (`git -C <scratch path> diff --no-ext-diff --no-textconv <reviewed head> <head>`) and the earlier findings, which the reviewer bot takes from its own newest review of the whole range on GitHub and its part reviews since, never from the brief ([bot-reviewer.md](bot-reviewer.md), step 3); it approves only when it marks each of them fixed.
-  - Only where `git -C <scratch path> rev-list --parents -n 1 <head>` prints the head with exactly two parents, the first the reviewed head, and the second is on the default branch (`git -C <scratch path> merge-base --is-ancestor <second parent> refs/remotes/origin/<default branch>` exits 0), it also reads the merge as recorded: `git -C <scratch path> show --no-ext-diff --no-textconv --no-show-signature --cc <head>`, the hunks where the head differs from both parents (the worker's resolution), and `git -C <scratch path> diff --no-ext-diff --no-textconv <second parent> <head>`. A hunk where the head keeps one parent's text whole is not in the combined diff: the diff from the second parent shows a change of the default branch the merge took back, the diff since the reviewed head a reviewed change the merge dropped.
-  - `--no-show-signature` keeps a `log.showSignature` setting in the clone from running a signature program the worker set (`gpg.program`, `gpg.ssh.program`, `gpg.x509.program`) on a signed head.
-  - Never `--remerge-diff`: it computes the merge again and runs the merge drivers that the clone's attributes and config select, which a worker can write ([Scratch clone](scratch-clone.md)).
-  - Every other head gets the plain diff alone.
-  - Any push to the branch after a review is such a fix, whoever made it, except a head whose verdict's `pin` is `clean-merges` ([Merge](merge.md#merge), step 2).
-  - The reviewed head is the head of the newest review or re-review of the whole range the reviewer bot pinned on GitHub, approved or not ([bot-reviewer.md](bot-reviewer.md), step 6); from an older head, or one only a part pinned, the reviewer bot posts nothing. With none, or one no ancestor of `<head>` (rewritten history), the brief is a first review from the merge base, still carrying that review's findings.
-- A review or re-review that reports itself void counts as no review and no round: split its scope into parts that together cover all of it, and start a fresh one on each part, its brief naming the part. They count as one review: void while one part is void, and clean only when every part is. A part posts only a comment on GitHub, never an approval, and a part posted after an approval of the same head voids it for `merge.mjs`. Once every part is clean, a fresh reviewer run over the whole range, its brief naming no part, makes the approval; its findings start a round as any review's do, and when it is void too, the pull request stays a draft and is named in the report.
-- A round is one fix and its re-review; a review or re-review with a Blocking or Important finding starts the next round. A push made while no Blocking or Important finding is open (a conflict resolution, say) gets its re-review but is no round; that re-review, the new review of a change that became sensitive ([Sensitive or routine](#sensitive-or-routine)) and the review of a late bot thread on the same head ([Threads](#threads)) put the number of the last round in their review of record (0 before the first), and findings in them start the next round. When the re-review of round 2 still has such findings, the follow-up for round 3 tells the worker to make the fix at a higher effort, still on `opus` (an effort below `high` to `high`; `xhigh` only as [policy.md](policy.md) says). With no step left, the findings go to the owner at once, as the next bullet says.
-- When the re-review of round 3 still has such findings, it is a question for the owner ([decisions.md](decisions.md#owner-decisions)): the pull request stays a draft and is named in the report. There is no fourth round.
-
+- In the loop, the reviewer may read the checkout's files with the file tools. A re-check reads only through git.

@@ -1,5 +1,5 @@
 // The catch-up precheck, `node precheck.mjs --catch-up <clones...> [--state <folder>]`: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
-// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe }: condition is the first condition below that holds (1 to 7), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe.
+// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped? }: condition is the first condition below that holds (1 to 7), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition.
 // Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder. It writes nothing but the policy reader's ref in each clone. Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
 // The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts, and from 1 on none that had LIMITS.prRuns runs today:
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
@@ -13,7 +13,7 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { answer, readQueue } from './approval.mjs';
+import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
 import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { asks, trusts, writers } from './precheck.mjs';
@@ -37,7 +37,7 @@ function checks(rollup) {
 }
 
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
-function pending({ clones, state, now, run, queue, counts }) {
+function pending({ clones, state, now, run, queue, counts, skipped }) {
   const lock = inspectLock(state, now);
   if (lock?.stale) return { condition: 1, reason: 'the merge lock is stale' };
 
@@ -65,14 +65,14 @@ function pending({ clones, state, now, run, queue, counts }) {
   }
   const paused = [...states.values()].some((s) => unconfirmed(state, s));
   for (const clone of clones) {
-    const found = inRepository({ clone, state, now, run, stored, states, spent, acted, lock, paused });
+    const found = inRepository({ clone, state, now, run, stored, states, spent, acted, lock, paused, skipped });
     if (found) return found;
   }
   return null;
 }
 
 // Conditions 2 to 7 in the repository of clone.
-function inRepository({ clone, state, now, run, stored, states, spent, acted, lock, paused }) {
+function inRepository({ clone, state, now, run, stored, states, spent, acted, lock, paused, skipped }) {
   const ageOf = (at) => now.getTime() - Date.parse(at);
   const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
@@ -98,9 +98,17 @@ function inRepository({ clone, state, now, run, stored, states, spent, acted, lo
   const labeled = listed('--label', 'cl:needs-human');
   for (const issue of [...labeled, ...listed('--search', `updated:>=${since}`)]) {
     const known = labeled.includes(issue) || pending.has(refOf(repo, issue.number));
-    // Only a question's answer is read: a malformed one fails the scan, and on any other issue it is an ordinary comment. asker calls the API, so it comes last.
+    // Only a question's answer is read: a malformed one is skipped, and on any other issue it is an ordinary comment. asker calls the API, so it comes last.
     if (!known && !(issue.comments.some((c) => c.body?.startsWith('Owner answer (')) && asker(issue))) continue;
-    const found = answer(issue, writes);
+    // An unparsable newest answer may replace an earlier one, so the issue's answer is skipped whole and named for the run's report.
+    let found;
+    try {
+      found = answer(issue, writes);
+    } catch (e) {
+      if (!(e instanceof UnparsedAnswer)) throw e;
+      skipped.add(`${refOf(repo, issue.number)} ${e.at}`);
+      continue;
+    }
     if (found && !known && !full(issue, found.at)) continue;
     // An answer without a time has no key: it fails the precheck, which reports it, rather than start a run on every pass.
     if (found && !Number.isFinite(Date.parse(found.at))) throw new Error(`the answer on ${repo}#${issue.number} has no time`);
@@ -109,7 +117,7 @@ function inRepository({ clone, state, now, run, stored, states, spent, acted, lo
 
   const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup')
     .sort((a, b) => a.number - b.number);
-  // A head without checks passes while no check is required (review.md, Review); the run itself waits for checks that appear late.
+  // A head without checks passes while no check is required (review.md, Re-check); the run itself waits for checks that appear late.
   const passes = (pr) => checks(pr.statusCheckRollup) === 'green' || (checks(pr.statusCheckRollup) === 'none' && !policy.merge.requiredChecks.length);
   const open = prs.filter((pr) => !spent(refOf(repo, pr.number)) && !stateOf(pr.number)?.held && !stateOf(pr.number)?.mergedAt);
   const seen = stored(tipFile(repo));
@@ -161,19 +169,21 @@ export function catchUp({ clones, state, now = new Date(), run = sh, queue = rea
     return run(cwd, cmd, args, left);
   };
   let probe = false;
+  const skipped = new Set();
+  const named = (result) => (skipped.size ? { ...result, skipped: [...skipped] } : result);
   try {
     const counts = count(state, now);
     if (counts.runs >= LIMITS.runs) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.runs} runs is reached`, probe };
     if (counts.workerStarts >= LIMITS.workerStarts) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.workerStarts} worker starts is reached`, probe };
     probe = counts.catchUp === 0;
-    const found = pending({ clones, state, now, run: timed, queue, counts });
-    if (found) return { start: true, ...found, probe };
-    if (probe) return { start: true, condition: 'probe', reason: 'no catch-up run started today', probe };
+    const found = pending({ clones, state, now, run: timed, queue, counts, skipped });
+    if (found) return named({ start: true, ...found, probe });
+    if (probe) return named({ start: true, condition: 'probe', reason: 'no catch-up run started today', probe });
     // A pull request at its limit is named, so its skip does not read as an idle project.
     const spent = Object.keys(counts.prs).filter((n) => counts.prs[n] >= LIMITS.prRuns);
-    return { start: false, condition: null, reason: spent.length ? `nothing pending; at the daily limit of ${LIMITS.prRuns} runs: ${spent.join(', ')}` : 'nothing pending', probe };
+    return named({ start: false, condition: null, reason: spent.length ? `nothing pending; at the daily limit of ${LIMITS.prRuns} runs: ${spent.join(', ')}` : 'nothing pending', probe });
   } catch (e) {
-    return { start: true, condition: 'failed', reason: String(e.stderr || e.message).trim().split('\n')[0], probe };
+    return named({ start: true, condition: 'failed', reason: String(e.stderr || e.message).trim().split('\n')[0], probe });
   }
 }
 

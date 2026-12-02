@@ -132,8 +132,16 @@ export function answer(issue, writes = () => false) {
   if (!full(comments[newest])) return { option: picked(labels, body), text: '', at };
   // Read as "no answer yet", a malformed newest answer would hide the answer before it, which it may replace: an error the coordinator reports.
   const found = fullAnswer(body, at);
-  if (!found) throw new Error(`${issue.number ? `#${issue.number}: ` : ''}the owner's comment of ${at} starts with "Owner answer (" but is no "Owner answer (<date>): <option>." line`);
+  if (!found) throw new UnparsedAnswer(`${issue.number ? `#${issue.number}: ` : ''}the owner's comment of ${at} starts with "Owner answer (" but is no "Owner answer (<date>): <option>." line`, at);
   return found;
+}
+
+// The owner's comment that is no answer line: `approval.mjs answer` reports it, the catch-up sweep skips it and names it.
+export class UnparsedAnswer extends Error {
+  constructor(message, at) {
+    super(message);
+    this.at = at;
+  }
 }
 
 // An answer without a full stop has its whole first line as the option: the coordinator compares it with the option labels and needs no more of it.
@@ -328,11 +336,19 @@ export function holds(option, body = '') {
 }
 
 // The numbers of repo's issues that a question still waits on, which Pick leaves (precheck.mjs): each an open issue of asked or a local question names while its answer is missing or holds it.
-// A queue file that is no question throws, so nothing starts on a guess.
+// A queue file that is no question throws, so nothing starts on a guess; an owner comment that is no answer line leaves its question open (the catch-up sweep names it).
 export function waiting(repo, asked, queue, writes) {
   const open = (found, body) => !found || holds(found.option, body);
+  const read = (issue) => {
+    try {
+      return answer(issue, writes);
+    } catch (e) {
+      if (e instanceof UnparsedAnswer) return null;
+      throw e;
+    }
+  };
   const refs = [
-    ...asked.filter((issue) => namedIssues(issue.body).length && open(answer(issue, writes), issue.body)).flatMap((issue) => namedIssues(issue.body)),
+    ...asked.filter((issue) => namedIssues(issue.body).length && open(read(issue), issue.body)).flatMap((issue) => namedIssues(issue.body)),
     ...queue.flatMap((q) => { if (q.error) throw new Error(`the question ${q.file} ${q.error}`); return q.status !== 'answered' || q.held ? q.issues ?? [] : []; }),
   ];
   const prefix = `${repo.toLowerCase()}#`;

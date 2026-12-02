@@ -26,9 +26,9 @@ Refining settles the goal, scope, depth and risk, the steps and an acceptance ta
 
 **Build.** The project bot writes a spec per issue and hands it to a new chat of its own, or to a fresh worker through Orca, within the machine's worker limit, which projects share fairly. The `cl:in-progress` label keeps an issue from starting twice. The worker runs the workflow at the spec's depth, and its change becomes a draft pull request.
 
-**Review.** A fresh reviewer checks the head. The project bot posts the verdict as the review of record.
+**Review.** Before the push, fresh review subagents in the build chat check the change. For a routine or elevated head, the project bot checks the review record the chat writes and approves exactly that head, then posts the review of record. A critical head gets no bot approval.
 
-**Fix.** Blocking and Important findings go to a new fix run, one per round, and each fix gets a scoped re-review. Findings left after round 3 come to you.
+**Fix.** A Blocking or Important finding gets one fix and its re-review in the same run, at most 2 passes; findings left after that come to you. A critical head also gets a re-check by a fresh run and stays yours to land.
 
 **Merge.** The draft turns ready when the last review is clean, the required checks are green and no review thread is open. The project bot merges, through `merge.mjs`, only where the policy's `merge.allowed` is set and only up to `merge.autoMergeMax` (risk class elevated by default; critical is always yours). A pull request with an owner-only file stays open for you.
 
