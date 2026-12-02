@@ -11,7 +11,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
 // going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -1305,10 +1305,20 @@ function sessionRole() {
     }
     const role = roleOf();
     mkdirSync(dirname(file), { recursive: true });
-    // Written whole and renamed, so a call that runs at the same time reads the old state or the new one.
+    // Written whole and linked into place, so a call that runs at the same time reads no half-written file, and the first kept role wins.
     const part = `${file}.${process.pid}`;
     writeFileSync(part, JSON.stringify({ role: role ?? null }));
-    renameSync(part, file);
+    try {
+        linkSync(part, file);
+    }
+    catch (error) {
+        if (error.code !== 'EEXIST')
+            throw error;
+        return sessionRole();
+    }
+    finally {
+        unlinkSync(part);
+    }
     return role;
 }
 // Exit 2 refuses the call; onFailure "block" also refuses it when the hook cannot start.
