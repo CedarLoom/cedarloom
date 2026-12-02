@@ -766,11 +766,11 @@ const decoded = (path) => path.replace(/%[\da-f]{2}/gi, (escape) => String.fromC
 const endpoint = (path) => decoded(path).split(/[?#]/)[0];
 const graphql = (call) => /(^|\/)graphql\/*$/i.test(endpoint(call.positionals[0] ?? ''));
 const writes = (call) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input !== null);
-// A review post or submit whose event is APPROVE or unseen (a file, a value from a file), or a GraphQL text with the APPROVE event:
-// merge.mjs takes an approval by the reviewer login as the review, so the project bot posts none, whatever login gh holds.
+// A review post or submit, whatever its event: merge.mjs takes the reviewer login's approval, or under review.soloOwner its comment
+// review with the approval verdict, as the review, so the project bot posts none, whatever login gh holds. The review mutations are
+// not in MUTATIONS.
 const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
-const approves = (call, source) => graphql(call) ? /\bAPPROVE\b/.test(source)
-    : writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p))) && (call.input !== null || call.fields.some((f) => /^event=/i.test(f ?? '') && !/^event=(COMMENT|REQUEST_CHANGES)$/i.test(f)));
+const postsReview = (call) => writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p)));
 // An edit of a review's body: approve.mjs carries the reviewer login's findings forward from its reviews, so the project bot edits none.
 // A person may edit their own reviews, so the mutation is not in MUTATIONS.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
@@ -874,8 +874,8 @@ function api(args, source, role, dir, known, alone) {
         if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source))
             return 'a gh api graphql mutation';
     }
-    if (role === 'project-bot' && approves(call, source))
-        return 'an approving review post, which only the reviewer bot makes';
+    if (role === 'project-bot' && postsReview(call))
+        return 'a review post, which only the reviewer bot makes';
     if (role === 'project-bot' && editsReview(call, source))
         return 'an edit of a pull request review, whose findings the reviewer bot carries forward';
     if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0]))
@@ -910,7 +910,7 @@ function gh(args, source, role, command, dir, known, alone) {
     if (GH_WRITES.get(sub)?.includes(verb))
         return `gh ${sub} ${verb}`;
     const why = sub === 'api' ? api(args.slice(at + 1), source, role, dir, known, alone)
-        : role === 'project-bot' && sub === 'pr' && verb === 'review' && args.slice(at + 1).some((w) => /^--approve(=|$)/.test(w) || /^-[^-]*a/.test(w)) ? 'an approving review post, which only the reviewer bot makes'
+        : role === 'project-bot' && sub === 'pr' && verb === 'review' ? 'a review post, which only the reviewer bot makes'
             : null;
     if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined)
         return why;

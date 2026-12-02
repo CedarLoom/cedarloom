@@ -905,7 +905,7 @@ test('role guard: only the reviewer bot runs approve.mjs', () => {
   }
 });
 
-test('role guard: the project bot sets no gh login, posts no approving review and edits no review, while a comment review stays', () => {
+test('role guard: the project bot sets no gh login, posts no review and edits no review', () => {
   const role = 'project-bot';
   for (const command of [
     'GH_TOKEN=x gh pr view 1', 'GH_CONFIG_DIR=/home/r/gh gh api repos/o/r/pulls/5', 'env GITHUB_TOKEN=x node build.mjs', 'export gh_config_dir=/home/r/gh',
@@ -918,12 +918,15 @@ test('role guard: the project bot sets no gh login, posts no approving review an
     'gh api -X POST repos/o/r/pulls/5/reviews -F event=@event.txt', 'gh api -X POST repos/o/r/pulls/5/reviews --input review.json',
     'gh api graphql -f query="mutation { submitPullRequestReview(input: {pullRequestReviewId: \\"x\\", event: APPROVE}) { clientMutationId } }"',
     'gh pr review 5 --approve', 'gh pr review 5 -a',
+    // Under review.soloOwner a comment review with the approval verdict counts as the approval.
+    "gh pr review 5 --comment -b 'CedarLoom review: approved at abc'", 'gh pr review 5 --comment --body-file verdict.md',
+    'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=COMMENT -f body=x',
   ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
   for (const command of ['$env:GH_TOKEN = "x"; gh pr view 1', 'Set-Item -Path Env:\\GH_CONFIG_DIR -Value C:\\r\\gh', '[Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "x")']) {
     assert.equal(decision(command, { role, cwd: feature, tool: 'PowerShell' }), 'deny', command);
   }
   for (const command of [
-    'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=COMMENT -f body=x', 'gh pr review 5 --comment -b x', 'gh pr view 5 --json reviews', 'gh api repos/o/r/pulls/5/reviews/9',
+    'gh pr view 5 --json reviews', 'gh api repos/o/r/pulls/5/reviews/9',
     // A search or a message that only names one of the variables sets no login.
     'grep -rn GITHUB_TOKEN .github/workflows', 'git log --oneline --grep=GH_CONFIG_DIR', 'git commit -m "ci: pass GH_TOKEN to the release job"',
   ]) assert.equal(decision(command, { role, cwd: feature }), 'none', command);

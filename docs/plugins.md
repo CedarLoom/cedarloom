@@ -143,6 +143,7 @@ The project bot lands pull requests only through `merge.mjs`, which runs the who
 
 Also refused:
 
+- a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the reviewer login's review as the approval, and under `review.soloOwner` both bots share one login,
 - a push whose refspec names any branch but the one checked out where git runs (on both sides),
 - a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
 - a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
