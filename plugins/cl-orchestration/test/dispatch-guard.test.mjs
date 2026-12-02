@@ -115,10 +115,13 @@ test('dispatch guard: an Orca command with a word the shell fills in is refused,
     `bash -c 'orca orchestration send --to dispatch:d1 --body "$(cat f)"'`,
     `eval 'orca orchestration send --to dispatch:d1 --body "$MSG"'`,
     raw`bash -c $'\x6frca orchestration send --to dispatch:d1 --body "$(cat f)"'`,
+    // Adjacent quoted fragments join into one word before the shell reads it again; zsh takes a name in any script.
+    `bash -c 'orca orchestration send --to dispatch:d1 --body "$''MSG"'`,
+    'orca orchestration send --to dispatch:d1 --body "$消息"',
     raw`orca terminal create --command "env -u CEDARLOOM_ROLE claude {'/cl-workflow:away',}' off'"`,
   ];
   for (const command of filled) assert.equal(awayOff(command), true, command);
-  for (const command of ['orca orchestration send --to dispatch:d1 --body $msg', 'orca orchestration send --to dispatch:d1 --body "$(Get-Content f)"', 'orca orchestration send --to dispatch:d1 --body (Get-Content f)', '$a = @("--body", "x"); orca orchestration send @a', "orca orchestration send --to dispatch:d1 --body @\"\nx\n\"@"]) {
+  for (const command of ['orca orchestration send --to dispatch:d1 --body $msg', 'orca orchestration send --to dispatch:d1 --body "$消息"', 'orca orchestration send --to dispatch:d1 --body "$(Get-Content f)"', 'orca orchestration send --to dispatch:d1 --body (Get-Content f)', '$a = @("--body", "x"); orca orchestration send @a', "orca orchestration send --to dispatch:d1 --body @\"\nx\n\"@"]) {
     assert.equal(awayOff(command, 'PowerShell'), true, command);
   }
   const plain = [

@@ -61,14 +61,15 @@ function awayOff(command, powershell) {
 }
 
 // After $ the shell fills in a variable, a parameter, a command substitution or arithmetic (bash, zsh); in PowerShell a variable or a
-// subexpression.
-const SHELL_EXPANDS = /[\w{([@*#?$!+=~^-]/;
-const PS_EXPANDS = /[\w{(?^:$]/;
+// subexpression. zsh and PowerShell take letters and digits of any script in a name.
+const SHELL_EXPANDS = /[\p{L}\p{N}\w{([@*#?$!+=~^-]/u;
+const PS_EXPANDS = /[\p{L}\p{N}\w{(?^:$]/u;
 // The unquoted characters of a word that make it a glob or a brace expansion.
 const PATTERN = /[*?]|\[.*\]|\{.*\}/;
 
 // The text read once as the shell of mode ('bash', 'bash3', 'zsh' or 'powershell') reads it, with or without comments: fills is true
-// for a word the shell fills in from outside the text, parts are the quoted texts (an ANSI-C quoted one decoded) a command may run again.
+// for a word the shell fills in from outside the text, parts are the words with a quote or escape in them, each as the shell joins it
+// (quotes removed, an ANSI-C quoted text decoded), which a command may run again.
 function scan(source, mode, comments) {
   const ps = mode === 'powershell';
   const escape = ps ? '`' : '\\';
@@ -76,30 +77,33 @@ function scan(source, mode, comments) {
   /** @type {string[]} */
   const parts = [];
   const filled = { fills: true, parts };
-  let bare = '', started = false;
+  // bare: the word's unquoted characters; word: the whole word as the shell joins it; quoted: it holds a quote or an escape.
+  let bare = '', word = '', started = false, quoted = false;
   const ends = () => {
     const pattern = PATTERN.test(bare);
-    bare = '';
-    started = false;
+    if (quoted) parts.push(word);
+    bare = word = '';
+    started = quoted = false;
     return pattern;
   };
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
     const next = source[i + 1] ?? '';
     if (c === escape) {
+      if (next !== '\n') word += next;
       i++;
-      started = true;
+      started = quoted = true;
     } else if (c === "'") {
       const end = source.indexOf("'", i + 1);
       const stop = end < 0 ? source.length : end;
-      parts.push(source.slice(i + 1, stop));
+      word += source.slice(i + 1, stop);
       i = stop;
-      started = true;
+      started = quoted = true;
     } else if (!ps && c === '$' && next === "'") {
       const { value, end } = ansiC(source, i + 2, mode);
-      parts.push(value);
+      word += value;
       i = end;
-      started = true;
+      started = quoted = true;
     } else if (c === '"' || (!ps && c === '$' && next === '"')) {
       let j = c === '$' ? i + 2 : i + 1, part = '';
       for (; j < source.length && source[j] !== '"'; j++) {
@@ -108,9 +112,9 @@ function scan(source, mode, comments) {
         else if ((d === '`' && !ps) || (d === '$' && expands.test(source[j + 1] ?? ''))) return filled;
         else part += d;
       }
-      parts.push(part);
+      word += part;
       i = j;
-      started = true;
+      started = quoted = true;
     } else if ((c === '`' && !ps) || (c === '$' && expands.test(next))) return filled;
     // PowerShell's splatting (@args), array subexpression @( ) and here-strings (@' and @").
     else if (ps && c === '@' && !started && /[\w({'"]/.test(next)) return filled;
@@ -126,6 +130,7 @@ function scan(source, mode, comments) {
       if (ends()) return filled;
     } else {
       bare += c;
+      word += c;
       started = true;
     }
   }
@@ -133,7 +138,7 @@ function scan(source, mode, comments) {
 }
 
 // The text holds a word a shell fills in, as bash, bash 3.2 and zsh or as PowerShell read it, with comments and without (a shell
-// that reads # as a word); with runs, a quoted part of it, read again as a command text, holds one too.
+// that reads # as a word); with runs, a quoted word of it, read again as a command text, holds one too.
 const SHELLS = ['bash', 'bash3', 'zsh'];
 /** @type {Map<string, boolean>} */
 const unreadCache = new Map();
