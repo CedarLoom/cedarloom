@@ -88,6 +88,11 @@ test('policy: hostWorkerLimit and workersPerProject are ignored with a warning, 
   assert.deepEqual(rules(effective([], '0.1.0').errors), [['not-object', '']]);
 });
 
+test('policy: review.soloOwner is ignored with one warning, the rest of review is kept', () => {
+  const read = effective({ startLabel: 'go', review: { reviewer: 'x', soloOwner: true } }, '0.1.0');
+  assert.deepEqual([read.errors, rules(read.warnings), read.policy.review.reviewer, Object.hasOwn(read.policy.review, 'soloOwner')], [[], [['moved', 'review.soloOwner']], 'x', false]);
+});
+
 test('policy: a file that names another repository is refused and keeps the project repository', () => {
   const named = effective({ startLabel: 'go', issues: { repository: 'owner/tracker', labels: ['project-a'] } }, '0.1.0');
   assert.deepEqual(named.errors, []);
