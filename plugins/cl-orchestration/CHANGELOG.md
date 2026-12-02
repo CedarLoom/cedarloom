@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.3.0...cedarloom-orchestration-v0.4.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* read the bot role from the bot home and retire the coordinator role ([#410](https://github.com/CedarLoom/cedarloom/issues/410))
+* **cl-orchestration:** derive the host worker limit from measured memory, load, disk and account usage ([#408](https://github.com/CedarLoom/cedarloom/issues/408))
+* run the TypeScript hook sources directly on Node.js 22.18.0 or later ([#391](https://github.com/CedarLoom/cedarloom/issues/391))
+* **cl-workflow:** make /cl-workflow:away take every session on this machine away ([#399](https://github.com/CedarLoom/cedarloom/issues/399))
+
+### Features
+
+* **cl-orchestration:** derive the host worker limit from measured memory, load, disk and account usage ([#408](https://github.com/CedarLoom/cedarloom/issues/408)) ([4db82be](https://github.com/CedarLoom/cedarloom/commit/4db82beba463ba17ad71d7452e50def1b61627f5))
+* **cl-workflow:** make /cl-workflow:away take every session on this machine away ([#399](https://github.com/CedarLoom/cedarloom/issues/399)) ([a1c938e](https://github.com/CedarLoom/cedarloom/commit/a1c938e672e856b903ef3ad9c9cad732e61b166f))
+* let the project bot land pull requests without a state file through merge.mjs, and read option text as text ([#398](https://github.com/CedarLoom/cedarloom/issues/398)) ([f6781da](https://github.com/CedarLoom/cedarloom/commit/f6781da1c30979d053e435d88c05e75cf10265c9))
+* read the bot role from the bot home and retire the coordinator role ([#410](https://github.com/CedarLoom/cedarloom/issues/410)) ([ebb84eb](https://github.com/CedarLoom/cedarloom/commit/ebb84eb46a84e9e6f5b6d2e05b46bef831be36be))
+* run the TypeScript hook sources directly on Node.js 22.18.0 or later ([#391](https://github.com/CedarLoom/cedarloom/issues/391)) ([bcd0007](https://github.com/CedarLoom/cedarloom/commit/bcd0007262592ba20286e09341da24f2b5eafccb))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** refuse an Orca command with a word the shell fills in ([#404](https://github.com/CedarLoom/cedarloom/issues/404)) ([dd499ab](https://github.com/CedarLoom/cedarloom/commit/dd499ab93b4311aba790599b6be28a70eb2319d2))
+
 ## [0.3.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.2.0...cedarloom-orchestration-v0.3.0) (2026-12-02)
 
 

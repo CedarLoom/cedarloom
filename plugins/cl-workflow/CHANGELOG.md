@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.3.0...cedarloom-workflow-v0.4.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* read the bot role from the bot home and retire the coordinator role ([#410](https://github.com/CedarLoom/cedarloom/issues/410))
+* run the TypeScript hook sources directly on Node.js 22.18.0 or later ([#391](https://github.com/CedarLoom/cedarloom/issues/391))
+* **cl-workflow:** make /cl-workflow:away take every session on this machine away ([#399](https://github.com/CedarLoom/cedarloom/issues/399))
+
+### Features
+
+* **cl-workflow:** make /cl-workflow:away take every session on this machine away ([#399](https://github.com/CedarLoom/cedarloom/issues/399)) ([a1c938e](https://github.com/CedarLoom/cedarloom/commit/a1c938e672e856b903ef3ad9c9cad732e61b166f))
+* let the project bot land pull requests without a state file through merge.mjs, and read option text as text ([#398](https://github.com/CedarLoom/cedarloom/issues/398)) ([f6781da](https://github.com/CedarLoom/cedarloom/commit/f6781da1c30979d053e435d88c05e75cf10265c9))
+* read the bot role from the bot home and retire the coordinator role ([#410](https://github.com/CedarLoom/cedarloom/issues/410)) ([ebb84eb](https://github.com/CedarLoom/cedarloom/commit/ebb84eb46a84e9e6f5b6d2e05b46bef831be36be))
+* run the TypeScript hook sources directly on Node.js 22.18.0 or later ([#391](https://github.com/CedarLoom/cedarloom/issues/391)) ([bcd0007](https://github.com/CedarLoom/cedarloom/commit/bcd0007262592ba20286e09341da24f2b5eafccb))
+
 ## [0.3.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.2.0...cedarloom-workflow-v0.3.0) (2026-12-02)
 
 
