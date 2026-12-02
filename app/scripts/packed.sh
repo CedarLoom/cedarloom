@@ -2,13 +2,7 @@
 # Packs cli and app as they would be published, installs the two tarballs in an empty folder outside the workspace and
 # checks them there: the three bins run, the packed manifests name no workspace or catalog version and no workspace
 # package as a dependency, and the license files and the built UI are in place.
-# Usage: packed.sh [folder], which keeps the tarballs in that folder once every check passed.
 set -eu
-keep=
-if [ "$#" -gt 0 ]; then
-  mkdir -p "$1"
-  keep=$(cd "$1" && pwd)
-fi
 cd "$(dirname "$0")/.."
 
 expected=$(node -p "require('./packages/cli/package.json').version")
@@ -59,9 +53,4 @@ for file in dist/ui/index.html dist/ui/THIRD-PARTY-LICENSES.md dist/OFL.txt; do
     exit 1
   fi
 done
-
-# Kept only once every check passed, so the folder never holds tarballs that failed one.
-if [ -n "$keep" ]; then
-  cp "$work"/cedarloom-*.tgz "$keep"
-fi
 echo "packed: cedarloom, cloom and cedarloom-app run from the packed tarballs"

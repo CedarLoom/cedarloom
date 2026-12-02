@@ -27,6 +27,11 @@ forbidden_characters() {
   if [ "$rc" -ne 1 ]; then echo "check: git grep failed ($rc)" >&2; return 1; fi
 }
 
+# The publish workflow takes pnpm from packageManager, CI from .github/pnpm: one version.
+pnpm_version() {
+  node -e "const want = 'pnpm@' + require('./.github/pnpm/package.json').dependencies.pnpm; if (require('./package.json').packageManager !== want) { console.error('check: packageManager in package.json must be ' + want); process.exit(1); }"
+}
+
 # Each compiled catalog and its generated types match en.po; the compile refuses a message id without a text.
 messages_fresh() {
   for package in core cli app ui; do
@@ -54,6 +59,7 @@ openapi_fresh() {
 }
 
 step characters forbidden_characters
+step pnpm-version pnpm_version
 step messages messages_fresh
 step openapi openapi_fresh
 step typecheck pnpm run typecheck
