@@ -628,50 +628,40 @@ test('role guard: a gh pr merge argument or a gh command or verb that the shell 
   assert.equal(decision(`gh pr merge 12 -R o/r --squash --match-head-commit ${H} --subject "$(cat subject.txt)" --body-file body.md`, { role: 'coordinator' }), 'none');
 });
 
-test('role guard: a gh api graphql query from a file is read: a query or a thread resolve passes, a merge or an unreadable file does not', () => {
+test('role guard: a gh api graphql query from a file is refused, inline queries and the plain thread resolve pass, and any other mutation is refused', () => {
   const dir = mkdtempSync(join(tmpdir(), 'role-guard-'));
   try {
-    writeFileSync(join(dir, 'threads.graphql'), 'query { repository(owner: "o", name: "r") { pullRequest(number: 5) { reviewThreads(first: 50) { nodes { id isResolved } } } } }');
+    // Readable files that hold only a query or the resolve: gh reads them again after the guard, so they are refused all the same.
+    writeFileSync(join(dir, 'threads.graphql'), 'query { viewer { login } }');
     writeFileSync(join(dir, 'resolve.graphql'), 'mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }');
-    writeFileSync(join(dir, 'merge.graphql'), 'mutation { mergePullRequest(input: {pullRequestId: "PR_1"}) { clientMutationId } }');
-    writeFileSync(join(dir, 'merge.json'), '{"query": "mutation { mergePullRequest(input: {pullRequestId: \\"PR_1\\"}) { clientMutationId } }"}');
     writeFileSync(join(dir, 'threads.json'), '{"query": "query { viewer { login } }"}');
-    writeFileSync(join(dir, 'escaped.json'), '{"query": "mutation { m\\u0065rgePullRequest(input: {pullRequestId: \\"PR_1\\"}) { clientMutationId } }"}');
-    writeFileSync(join(dir, 'broken.json'), 'query { viewer { login } }');
-    writeFileSync(join(dir, 'twice.json'), '{"query": "mutation { mergePullRequest(input: {pullRequestId: \\"PR_1\\"}) { clientMutationId } }", "query": "query { viewer { login } }"}');
-    writeFileSync(join(dir, 'dismiss.graphql'), 'mutation Dismiss { dismissPullRequestReview(input: {pullRequestReviewId: "R_1", message: "x"}) { clientMutationId } }');
-    // GraphQL ignores commas and comments between tokens, so these run the mutation.
-    writeFileSync(join(dir, 'comma.graphql'), 'mutation { mergePullRequest,(input:{pullRequestId:"PR_x"}) { clientMutationId } }');
-    writeFileSync(join(dir, 'comment.graphql'), 'mutation { mergePullRequest #c\n(input:{pullRequestId:"PR_x"}) { clientMutationId } }');
-    writeFileSync(join(dir, 'comma.json'), '{"query": "mutation { addPullRequestReview,(input:{pullRequestId: \\"PR_x\\", event: COMMENT, body: \\"CedarLoom review: approved at abc\\"}) { clientMutationId } }"}');
     for (const role of [undefined, 'project-bot']) {
       for (const command of [
-        'gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1', 'gh api graphql --input threads.json', 'GH_HOST=github.com gh api graphql -F query=@threads.graphql',
+        `gh api graphql -f query='query { repository(owner: "o", name: "r") { pullRequest(number: 5) { reviewThreads(first: 50) { nodes { id isResolved } } } } }'`,
         `gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "T_1"}) { thread { isResolved } } }'`,
         `gh api graphql -f query='mutation($id: ID!) { unresolveReviewThread(input: {threadId: $id}) { thread { id isResolved } } }' -f id=T_1`,
       ]) {
         assert.equal(decision(command, { role, cwd: dir }), 'none', `${role}: ${command}`);
       }
       for (const command of [
+        // Every file form of a query field and of the --input body.
+        'gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1', 'gh api graphql -Fquery=@threads.graphql',
+        'gh api graphql --field query=@threads.graphql', 'gh api graphql --field=query=@threads.graphql', 'gh api graphql -F query=@-',
+        'gh api graphql --input threads.json', 'gh api graphql --input=threads.json', 'gh api graphql --input -', 'GH_HOST=github.com gh api graphql -F query=@threads.graphql',
         // Any mutation but the thread resolve, also under an alias, and a review dismissal over REST.
         `gh api graphql -f query='mutation { dismissPullRequestReview(input: {pullRequestReviewId: "R_1", message: "x"}) { clientMutationId } }'`,
         `gh api graphql -f query='mutation { a: deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`,
         `gh api graphql -f query='mutation { updateTeamsRepository(input: {repositoryId: "R_1", teamIds: [], permission: ADMIN}) { clientMutationId } }'`,
         `gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "T_1"}) { clientMutationId } deleteEnvironment(input: {id: "E_1"}) { clientMutationId } }'`,
-        'gh api graphql -F query=@dismiss.graphql', 'gh api -X PUT repos/o/r/pulls/5/reviews/9/dismissals -f message=x', 'gh api graphql -f query="$(cat merge.graphql)"', 'gh api graphql -f query="$Q"',
-        'gh api graphql --input twice.json',
+        'gh api -X PUT repos/o/r/pulls/5/reviews/9/dismissals -f message=x', 'gh api graphql -f query="$(cat merge.graphql)"', 'gh api graphql -f query="$Q"',
         // A comma, a comment, an alias or a second field beside the thread resolve, and any text with the word mutation.
-        'gh api graphql -F query=@comma.graphql', 'gh api graphql -F query=@comment.graphql', 'gh api graphql --input comma.json',
         `gh api graphql -f query='mutation { updateRef,(input:{refId:"R_1", oid:"abc"}) { clientMutationId } }'`,
+        `gh api graphql -f query='mutation { mergePullRequest #c\n(input:{pullRequestId:"PR_x"}) { clientMutationId } }'`,
         `gh api graphql -f query='mutation { enablePullRequestAutoMerge , (input:{pullRequestId:"PR_x"}) { clientMutationId } }'`,
         `gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "T_1"}) { clientMutationId } mergePullRequest,(input:{pullRequestId:"PR_x"}) { clientMutationId } }'`,
         `gh api graphql -f query='mutation { r: resolveReviewThread(input: {threadId: "T_1"}) { clientMutationId } }'`,
         `gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "T_1"}), { clientMutationId } }'`,
         `gh api graphql -f query='query { search(query: "mutation deleteIssue(", type: ISSUE, first: 1) { issueCount } }'`,
-        'gh api graphql -F query=@merge.graphql', 'gh api graphql --input merge.json', 'gh api graphql --input escaped.json', 'gh api graphql --input broken.json', 'gh api graphql -F query=@missing.graphql', 'gh api graphql -F query=@-',
-        'gh api graphql -F query=@/dev/stdin', 'cd .. && gh api graphql -F query=@threads.graphql',
-        // A wrapper may run gh in another folder, where the same name holds another query.
-        'env -C .. gh api graphql -F query=@threads.graphql', 'env --chdir=.. gh api graphql --input threads.json', 'sudo -D .. gh api graphql -F query=@threads.graphql', 'timeout 60 gh api graphql -F query=@threads.graphql', 'cp merge.graphql threads.graphql && gh api graphql -F query=@threads.graphql',
       ]) {
         assert.equal(decision(command, { role, cwd: dir }), 'deny', `${role}: ${command}`);
       }

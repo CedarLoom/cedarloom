@@ -10,7 +10,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
 // no session writes the window files that record that or starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -721,79 +721,15 @@ const postsReview = (call: ApiCall) => writes(call) && call.positionals.some((p)
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 
-// The text of a regular file a command reads, from the folder gh runs in where the guard knows it; null for stdin, a pipe or device
-// (/dev/stdin, a FIFO, which gh reads differently or a read would wait on), an unknown folder or a file it cannot read.
-// It opens the file once, without waiting, and checks the open descriptor, so a file swapped for a FIFO after a check cannot hang it.
-function fileText(path: string, dir: string, known: boolean) {
-  if (!known || !path || path === '-') return null;
-  let fd: number | null = null;
-  try {
-    fd = openSync(resolve(dir, path), constants.O_RDONLY | constants.O_NONBLOCK);
-    return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null;
-  } catch {
-    return null;
-  } finally {
-    if (fd !== null) closeSync(fd);
-  }
-}
-
-// Whether a JSON text names a key twice in one object, which parsers read differently (JSON.parse keeps the last). It looks only for
-// keys: invalid JSON fails in JSON.parse.
-function duplicateKey(text: string) {
-  const objects: (Set<string> | null)[] = [];
-  const colon = /\s*:/y;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '{' || c === '[') objects.push(c === '{' ? new Set() : null);
-    else if (c === '}' || c === ']') objects.pop();
-    else if (c === '"') {
-      let j = i + 1;
-      for (; j < text.length && text[j] !== '"'; j++) if (text[j] === '\\') j++;
-      const token = text.slice(i, j + 1), keys = objects.at(-1);
-      i = j;
-      colon.lastIndex = j + 1;
-      if (!keys || !colon.test(text)) continue;
-      let key: string;
-      try {
-        key = JSON.parse(token);
-      } catch {
-        return true;
-      }
-      if (keys.has(key)) return true;
-      keys.add(key);
-    }
-  }
-  return false;
-}
-
-// The --input body as the server reads it: its query and the body parsed and written back, so a JSON escape (m\u0065rgePullRequest)
-// shows its letter; null for a text that is no JSON object with a string query, or that names a key twice in one object.
-function inputBody(text: string | null) {
-  if (text === null || duplicateKey(text)) return null;
-  try {
-    const body = JSON.parse(text);
-    return typeof body?.query === 'string' ? { query: body.query as string, text: JSON.stringify(body) } : null;
-  } catch {
-    return null;
-  }
-}
-
-// source: the command text and its words with quotes resolved, where a mutation split by quotes is whole. dir and known: the folder
-// gh runs in, as for git (checks). alone: gh is the line's only command and only env assignments stand before it, so no command
-// changes a file it reads and no wrapper (env -C, sudo -D) runs it in another folder.
-function api(args: string[], source: string, role: string | undefined, dir: string, known: boolean, alone: boolean) {
+// source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
+function api(args: string[], source: string, role: string | undefined) {
   const call = apiCall(args);
   if (graphql(call)) {
-    // A query from a file (--input, or a query field from @file) is read with the command: one the guard cannot read is denied.
-    // gh sends a query field's file as the query text and the --input file as the JSON body.
-    const fields = call.fields.filter((v) => /^query=/.test(v ?? '')).map((v) => v.slice('query='.length));
+    // gh reads a query file (-F query=@<file>, --input <file>) when it sends it, after the guard: the file may change in between.
+    if (call.input !== null || call.fields.some((v) => /^query=@/.test(v ?? ''))) return 'a gh api graphql query from a file, which gh reads after the guard does: write the query inline (-f query=\'...\')';
+    const queries = call.fields.filter((v) => /^query=/.test(v ?? '')).map((v) => v.slice('query='.length));
     // GraphQL holds no $( or backtick and starts with no $: such a query is one the shell fills in.
-    if (fields.some((v) => /\$\(|`|^\$/.test(v))) return 'a gh api graphql query the shell fills in (a variable or a command substitution)';
-    const files = fields.filter((v) => v.startsWith('@')).map((v) => (alone ? fileText(v.slice(1), dir, known) : null));
-    const body = call.input === null ? null : inputBody(alone ? fileText(call.input, dir, known) : null);
-    if (files.includes(null) || (call.input !== null && !body)) return 'a gh api graphql query from a file the guard cannot read (not in a command of its own, stdin or no regular file, a folder it does not follow, a missing file, or an --input file that is no JSON object with a query or names a key twice)';
-    const queries = [...fields.filter((v) => !v.startsWith('@')), ...(files as string[]), ...(body ? [body.query] : [])];
-    source = [source, ...(files as string[]), ...(body ? [body.text] : [])].join('\n');
+    if (queries.some((v) => /\$\(|`|^\$/.test(v))) return 'a gh api graphql query the shell fills in (a variable or a command substitution)';
     if (/mutation/i.test(source) && !(queries.length && queries.every((q) => THREAD_MUTATION.test(q)))) return 'a gh api graphql text with the word mutation that is not one plainly written resolveReviewThread or unresolveReviewThread (no comma, comment, alias or second field)';
     // A role bot posts nothing: any mutation, whatever the HTTP method.
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
@@ -821,13 +757,12 @@ function ghCall(args: string[]) {
   return { sub, verb, at, admin: admin && sub === 'pr' && verb === 'merge', filled: [sub, verb].some((w) => /[$`{}[\]*?]/.test(w ?? '')) };
 }
 
-// command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply. dir, known
-// and alone: as for api (checks).
-function gh(args: string[], source: string, role: string | undefined, command: boolean, dir: string, known: boolean, alone: boolean) {
+// command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply.
+function gh(args: string[], source: string, role: string | undefined, command: boolean) {
   const { sub, verb, at } = ghCall(args);
   if (GH_READS.has(sub) && !GH_READS.get(sub)!.includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
-  const why = sub === 'api' ? api(args.slice(at! + 1), source, role, dir, known, alone)
+  const why = sub === 'api' ? api(args.slice(at! + 1), source, role)
     : role === 'project-bot' && sub === 'pr' && verb === 'review' ? 'a review post, which only the reviewer bot makes'
     : null;
   if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
@@ -1081,7 +1016,7 @@ function checks(parsed: Command[], cmd: string, cwd: string, role: string | unde
       }
       const why =
         name === 'git' ? (known ? [dir] : seen).reduce<string | null>((found, d) => found ?? git(rest, d, known, gitDir, role, line), null)
-        : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell), dir, known, parsed.filter((c) => c.words.length || c.targets.length).length === 1 && words.slice(0, j).every((w) => /^[A-Za-z_]\w*=/.test(w)))
+        : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell))
         : LAUNCHERS.has(launcher(words[j]!)) && rest.includes(BARE) ? 'a launch in bare mode, which runs no hooks'
         : null;
       if (why) return why;
