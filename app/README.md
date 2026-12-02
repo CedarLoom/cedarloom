@@ -13,6 +13,15 @@
 
 The CedarLoom app designs, checks and writes the workflow definitions of a project for the CedarLoom Claude Code plugins, through a command line and a local web UI. Every change is shown as a plan before it is applied and can be undone.
 
+Start in the folder of your project, with Node.js 26 and the cl-workflow plugin installed:
+
+```bash
+npx @cedarloom/cli doctor   # checks the project
+npx @cedarloom/app          # starts the web UI
+```
+
+For the short names `cedarloom`, `cloom` and `cedarloom-app`, install them once with `npm i -g @cedarloom/cli @cedarloom/app`.
+
 - Install and commands: [cedarloom.github.io/app](https://cedarloom.github.io/app/)
 - Development: [AGENTS.md](AGENTS.md) lists the commands and rules
 - Licenses: [REUSE.toml](REUSE.toml)

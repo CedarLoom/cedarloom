@@ -1,6 +1,6 @@
 # Web UI
 
-`cedarloom-app` serves the web UI for the project in the current folder. It runs from a clone of the app: the [install steps](getting-started.md#install) make it available by name, else run `node <clone>/packages/app/bin/cedarloom-app.js`.
+`cedarloom-app` serves the web UI for the project in the current folder. Start it with `npx @cedarloom/app`, or install it for the short name with `npm i -g @cedarloom/app` (see the [install steps](getting-started.md#install)).
 
 ```bash
 cd my-project

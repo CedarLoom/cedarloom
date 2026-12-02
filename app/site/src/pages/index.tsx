@@ -5,20 +5,12 @@ import Heading from '@theme/Heading';
 import Layout from '@theme/Layout';
 import styles from './index.module.css';
 
-const build = `git clone https://github.com/CedarLoom/app.git
-cd app
-pnpm install --frozen-lockfile --ignore-scripts
-pnpm run build`;
+const check = `cd my-project
+npx @cedarloom/cli doctor`;
 
-const names = `CEDARLOOM_APP="$PWD"
-alias cedarloom='node "$CEDARLOOM_APP/packages/cli/bin/cedarloom.js"'
-alias cloom='node "$CEDARLOOM_APP/packages/cli/bin/cedarloom.js"'
-alias cedarloom-app='node "$CEDARLOOM_APP/packages/app/bin/cedarloom-app.js"'`;
+const open = `npx @cedarloom/app`;
 
-const check = `cd ../my-project
-cedarloom doctor`;
-
-const open = `cedarloom-app`;
+const global = `npm i -g @cedarloom/cli @cedarloom/app`;
 
 function Install(): ReactNode {
   return (
@@ -26,9 +18,9 @@ function Install(): ReactNode {
       <Heading as="h2" id="install">
         Install
       </Heading>
-      <p>The app runs from a clone of its repository. You need:</p>
+      <p>You need:</p>
       <ul>
-        <li>Node.js 26, pnpm 12 and Git</li>
+        <li>Node.js 26</li>
         <li>
           the <Link href="https://cedarloom.github.io/cedarloom/">cl-workflow plugin</Link>, installed for the project
           you configure
@@ -36,18 +28,7 @@ function Install(): ReactNode {
       </ul>
       <ol className={styles.steps}>
         <li>
-          Clone and build the app.
-          <CodeBlock language="bash">{build}</CodeBlock>
-        </li>
-        <li>
-          Make the commands available by name: in bash or zsh, still in the <code>app</code> folder, run the lines
-          below. To keep them, add them to <code>~/.zshrc</code>, or to <code>~/.bashrc</code> for bash (a bash login
-          shell reads it only when its login file, such as <code>~/.bash_profile</code> or <code>~/.profile</code>,
-          sources it), with the first line replaced by what <code>printf 'CEDARLOOM_APP=%q\n' "$PWD"</code> prints
-          there.<CodeBlock language="bash">{names}</CodeBlock>
-        </li>
-        <li>
-          In the folder of your project, check that everything is in place. The path fits a clone next to the project.
+          In the folder of your project, check that everything is in place.
           <CodeBlock language="bash">{check}</CodeBlock>
         </li>
         <li>
@@ -55,6 +36,11 @@ function Install(): ReactNode {
           <CodeBlock language="bash">{open}</CodeBlock>
         </li>
       </ol>
+      <p>
+        To run the commands by their short names, <code>cedarloom</code>, <code>cloom</code> and{' '}
+        <code>cedarloom-app</code>, install them once:
+      </p>
+      <CodeBlock language="bash">{global}</CodeBlock>
       <p>
         <Link to="/getting-started">Getting started</Link> walks through the main tasks with the commands and what they
         show.

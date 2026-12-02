@@ -8,38 +8,26 @@ You make changes with the command line, `cedarloom` (or `cloom`), and see the pr
 
 You need:
 
-- Node.js 26, pnpm 12 and Git
+- Node.js 26
 - the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/) from the CedarLoom marketplace, installed and enabled for the project, in version 0.2.0 or later, which has the workflow generator (`generator/generate.mjs` and `definitions/` in the plugin folder); `cedarloom doctor` says when the installed plugin is too old
 
-1. Clone and build the app.
+Run the commands with `npx`, which fetches them from npm; nothing else is installed:
 
-   ```bash
-   git clone https://github.com/CedarLoom/app.git
-   cd app
-   pnpm install --frozen-lockfile --ignore-scripts
-   pnpm run build
-   ```
+```bash
+npx @cedarloom/cli --version
+```
 
-2. Make the commands available by name. The app runs from its clone, so in bash or zsh, still in the `app` folder:
+```text
+0.1.0
+```
 
-   ```bash
-   CEDARLOOM_APP="$PWD"
-   alias cedarloom='node "$CEDARLOOM_APP/packages/cli/bin/cedarloom.js"'
-   alias cloom='node "$CEDARLOOM_APP/packages/cli/bin/cedarloom.js"'
-   alias cedarloom-app='node "$CEDARLOOM_APP/packages/app/bin/cedarloom-app.js"'
-   ```
+To run them by their short names, `cedarloom`, `cloom` and `cedarloom-app`, install them once:
 
-   The aliases hold for this shell. To keep them, add the four lines to `~/.zshrc`, or to `~/.bashrc` for bash (a bash login shell reads it only when its login file, such as `~/.bash_profile` or `~/.profile`, sources it), with the first line replaced by what `printf 'CEDARLOOM_APP=%q\n' "$PWD"` prints there: the assignment with the clone's path escaped for the shell.
+```bash
+npm i -g @cedarloom/cli @cedarloom/app
+```
 
-3. Check that the commands run.
-
-   ```bash
-   cedarloom --version
-   ```
-
-   ```text
-   0.0.0
-   ```
+The commands below use the short names. Without the global install, write `npx @cedarloom/cli` for `cedarloom` and `cloom`, and `npx @cedarloom/app` for `cedarloom-app`.
 
 ## Open a project
 
@@ -47,7 +35,7 @@ Both commands work on the Git working tree of the current folder. Check it first
 
 ```bash
 cd my-project
-cedarloom doctor
+npx @cedarloom/cli doctor
 ```
 
 ```text
@@ -73,7 +61,7 @@ The cl-workflow plugin at /home/you/.claude/plugins/cache/cedarloom/cl-workflow/
 To see the project in your browser, start the web UI:
 
 ```bash
-cedarloom-app
+npx @cedarloom/app
 ```
 
 ```text
