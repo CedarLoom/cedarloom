@@ -4,15 +4,17 @@ import { post, recordsOf } from '../skills/coordinate/approve.mjs';
 
 const REPO = 'owner/project';
 const BRANCH = 'feat/5-tokens';
-const [MERGE_BASE, APPROVED_HEAD, UNAPPROVED, FIRST, HEAD, MOVED] = ['a', 'b', 'c', 'd', 'e', 'f'].map((c) => c.repeat(40));
+const [MERGE_BASE, APPROVED_HEAD, UNAPPROVED, FIRST, HEAD, MOVED, TREE, STAGED] = ['a', 'b', 'c', 'd', 'e', 'f', '1', '2'].map((c) => c.repeat(40));
 const URL = { url: 'https://github.com/owner/project/pull/5#pullrequestreview-9' };
 // A review as the GraphQL query gives it, submitted at minute `at`.
 const review = (login, state, commit, body, at, lastEditedAt = null) => ({ author: { __typename: 'User', login }, state, commit: { oid: commit }, body, submittedAt: `2026-11-30T10:${String(at).padStart(2, '0')}:00Z`, lastEditedAt, url: `https://github.com/owner/project/pull/5#pullrequestreview-${at}` });
 const pass = (head, blocking = 0, important = 0) => ({ head, blocking, important, minor: 1 });
+// A pass of an automatic worker, which stages and never commits: the tree of the staged change it read.
+const staged = (tree, blocking = 0, important = 0) => ({ tree, blocking, important, minor: 1 });
 const record = (fields = {}) => ({ branch: BRANCH, base: MERGE_BASE, risk: 'elevated', level: 'high', security: false, passes: [pass(FIRST, 0, 1), pass(HEAD)], settled: [], ...fields });
 const line = (r) => `Review record: ${JSON.stringify(r)}`;
 
-// The project bot's world: its gh login cl-project, pull request 5 on BRANCH at `head`, its reviews, the merge base of HEAD with main in the scratch clone, and the commits that are ancestors of HEAD.
+// The project bot's world: its gh login cl-project, pull request 5 on BRANCH at `head`, its reviews, the merge base of HEAD with main in the scratch clone, HEAD's tree TREE, and the commits that are ancestors of HEAD.
 function world({ reviews = [], ancestors = [MERGE_BASE, APPROVED_HEAD, UNAPPROVED, FIRST], author = 'acme', head = HEAD } = {}) {
   const posts = [];
   const gh = (...args) => {
@@ -30,6 +32,7 @@ function world({ reviews = [], ancestors = [MERGE_BASE, APPROVED_HEAD, UNAPPROVE
   const exit1 = () => Object.assign(new Error('exit 1'), { status: 1 });
   const git = (...args) => {
     if (args[0] === 'rev-parse' && args[1] === '--verify' && args[2] === '--quiet') return `${args[3]}\n`;
+    if (args[0] === 'rev-parse' && args[1] === '--verify' && args[2] === `${HEAD}^{tree}`) return `${TREE}\n`;
     if (args[0] === 'merge-base' && args[1] === '--is-ancestor') {
       if (args[3] === HEAD && (args[2] === HEAD || ancestors.includes(args[2]))) return '';
       throw exit1();
@@ -68,6 +71,22 @@ test('approve: a record that did not clear the head at that exact head posts not
     const w = world();
     assert.deepEqual(approve(w, r), { refused }, refused);
     assert.deepEqual(w.posts, []);
+  }
+});
+
+test('approve: a record of staged passes clears the head whose tree its last pass read, and no other', () => {
+  const w = world();
+  assert.deepEqual(approve(w, record({ passes: [staged(STAGED, 1), staged(TREE)] })), URL);
+  assert.deepEqual(w.posts, posted('APPROVE'));
+  // A review-only run reads the committed head, then stages its fix.
+  assert.deepEqual(approve(world(), record({ passes: [pass(FIRST, 0, 1), staged(TREE)] })), URL);
+  for (const [r, refused] of [
+    [record({ passes: [staged(TREE), staged(STAGED)] }), `the last pass read the tree ${STAGED}, not the head's tree ${TREE}`],
+    [record({ passes: [staged(TREE, 0, 1)] }), 'the last pass left 0 Blocking and 1 Important finding(s)'],
+  ]) {
+    const refusedWorld = world();
+    assert.deepEqual(approve(refusedWorld, r), { refused }, refused);
+    assert.deepEqual(refusedWorld.posts, []);
   }
 });
 
@@ -125,6 +144,8 @@ test('approve: a review record line that is no record is refused before any read
     line(record({ security: 'no' })),
     line(record({ passes: [{ head: HEAD, blocking: -1, important: 0, minor: 0 }] })),
     line(record({ passes: [{ head: HEAD, blocking: 0, important: 0 }] })),
+    line(record({ passes: [{ head: HEAD, tree: TREE, blocking: 0, important: 0, minor: 0 }] })),
+    line(record({ passes: [{ blocking: 0, important: 0, minor: 0 }] })),
     line({ ...record(), branch: undefined }),
   ]) assert.throws(() => recordsOf(text), text);
 });

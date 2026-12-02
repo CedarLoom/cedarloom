@@ -687,11 +687,11 @@ const graphql = (call: ApiCall) => /(^|\/)graphql\/*$/i.test(endpoint(call.posit
 const writes = (call: ApiCall) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input !== null);
 
 // A review post or submit, whatever its event: merge.mjs takes the reviewer login's approval, or on a pull request that login opened
-// its comment review with the approval verdict, as the review, so the project bot posts none but through approve.mjs, whatever login
-// gh holds. A review mutation is no THREAD_MUTATION.
+// its comment review with the approval verdict, as the review, and every session may hold that login, so no role posts one but
+// through approve.mjs, whatever login gh holds. A review mutation is no THREAD_MUTATION.
 const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
 const postsReview = (call: ApiCall) => writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p)));
-// An edit of a review's body: merge.mjs reads the body of an approval comment as the approval, so the project bot edits none.
+// An edit of a review's body: merge.mjs reads the body of an approval comment as the approval, so no role edits one.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 
@@ -708,8 +708,8 @@ function api(args: string[], source: string, role: string | undefined) {
     // The cleanup bot posts nothing: any mutation, whatever the HTTP method.
     if (ROLE_BOTS.has(role) && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
-  if (role === 'project-bot' && postsReview(call)) return 'a review post, which only approve.mjs makes';
-  if (role === 'project-bot' && editsReview(call, source)) return 'an edit of a pull request review, which merge.mjs reads as the approval';
+  if (postsReview(call)) return 'a review post, which only approve.mjs makes';
+  if (editsReview(call, source)) return 'an edit of a pull request review, which merge.mjs reads as the approval';
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0]!)) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
@@ -735,7 +735,7 @@ function gh(args: string[], source: string, role: string | undefined, command: b
   if (GH_READS.has(sub) && !GH_READS.get(sub)!.includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
   const why = sub === 'api' ? api(args.slice(at! + 1), source, role)
-    : role === 'project-bot' && sub === 'pr' && verb === 'review' ? 'a review post, which only approve.mjs makes'
+    : sub === 'pr' && verb === 'review' ? 'a review post, which only approve.mjs makes'
     : null;
   if (why || !ROLE_BOTS.has(role) || !command || sub === undefined) return why;
   const comments = commentRead(sub, verb, args.slice(at! + 1));

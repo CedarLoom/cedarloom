@@ -1,5 +1,5 @@
 // Usage: node approve.mjs <owner/repo> <number> <head> <clone> <result file>. The project bot's approval on GitHub of <head>, from the review record that the review loop of a build or fix chat wrote into its report, <result file> (Approval in review.md): one review pinned to <head> by commit_id, under the bot's own gh login, with git read in <clone>, its scratch clone. merge.mjs merges only a reviewed head whose latest review by the policy's review.reviewer login is this approval.
-// The record is the last line `Review record: <JSON>` of the file whose branch is the pull request's: { branch, base, risk, level, security, passes: [{ head, blocking, important, minor }], settled: [<thread id>] }. It posts only when the pull request's head is <head>; the record holds 1 to MAX_PASSES passes, each at an ancestor of <head>, the last at <head> with no Blocking and no Important finding; the risk is not critical, as a critical head gets a re-check and is the owner's to land; and the base is an ancestor of <head> that is either the merge base with the default branch or the commit of this login's newest approval that is an ancestor of <head>, so no approval covers code no approved review read. It posts nothing when another account edited an approval of this login.
+// The record is the last line `Review record: <JSON>` of the file whose branch is the pull request's: { branch, base, risk, level, security, passes: [{ head or tree, blocking, important, minor }], settled: [<thread id>] }. It posts only when the pull request's head is <head>; the record holds 1 to MAX_PASSES passes, each head an ancestor of <head>, the last at <head> (or at its tree) with no Blocking and no Important finding; the risk is not critical, as a critical head gets a re-check and is the owner's to land; and the base is an ancestor of <head> that is either the merge base with the default branch or the commit of this login's newest approval that is an ancestor of <head>, so no approval covers code no approved review read. It posts nothing when another account edited an approval of this login.
 // The record is the chat's own claim: the checks stop an honest mistake (a finding left, a push after the last pass, a base nobody approved, a moved head), not a forged record, which CI and the owner's critical heads bound.
 // Prints the review's URL and exits 0; exit 1 when it refused or gh or git failed, 2 for a bad argument or a review record line that is no record.
 import { readFileSync } from 'node:fs';
@@ -18,7 +18,8 @@ const LEVELS = ['low', 'medium', 'high', 'xhigh'];
 export const APPROVED = 'CedarLoom review: approved at ';
 const commit = (v) => typeof v === 'string' && COMMIT.test(v);
 const count = (v) => Number.isInteger(v) && v >= 0;
-const pass = (p) => typeof p === 'object' && p !== null && commit(p.head) && count(p.blocking) && count(p.important) && count(p.minor);
+// A pass names the commit it read (head), or, for an automatic worker that stages and never commits, the tree of the staged change (tree).
+const pass = (p) => typeof p === 'object' && p !== null && (commit(p.head) ? p.tree === undefined : p.head === undefined && commit(p.tree)) && count(p.blocking) && count(p.important) && count(p.minor);
 
 // Every review record of a report, in its order; throws on a `Review record: ` line that is no record, `none (<why>)` included.
 export function recordsOf(text) {
@@ -61,9 +62,14 @@ export function post({ gh, git, repo, n, head, records }) {
   const { base, passes, risk } = record;
   if (passes.length < 1 || passes.length > MAX_PASSES) return { refused: `the record holds ${passes.length} passes, not 1 to ${MAX_PASSES}` };
   const last = passes.at(-1);
-  if (last.head !== head) return { refused: `the last pass read ${last.head}, not the head ${head}` };
+  if (last.tree === undefined && last.head !== head) return { refused: `the last pass read ${last.head}, not the head ${head}` };
+  if (last.tree !== undefined) {
+    // The project bot commits the staged change as it is (commit-push.mjs), so the head carries the tree the pass read.
+    const tree = git('rev-parse', '--verify', `${head}^{tree}`).trim();
+    if (last.tree !== tree) return { refused: `the last pass read the tree ${last.tree}, not the head's tree ${tree}` };
+  }
   if (last.blocking || last.important) return { refused: `the last pass left ${last.blocking} Blocking and ${last.important} Important finding(s)` };
-  const off = passes.find((p) => !ancestor(git, p.head, head));
+  const off = passes.find((p) => p.head !== undefined && !ancestor(git, p.head, head));
   if (off) return { refused: `the pass head ${off.head} is not an ancestor of the head ${head}` };
   if (risk === 'critical') return { refused: 'a critical head gets a re-check and is the owner\'s to land' };
   if (!ancestor(git, base, head)) return { refused: `the base ${base} is not an ancestor of the head ${head}` };

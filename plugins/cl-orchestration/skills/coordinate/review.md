@@ -53,7 +53,7 @@ The class belongs to a head and to the policy as the reader prints it then: deci
 The build or fix chat, or the worker, reviews its own change before the push, as the `Review:` line of its spec ([spec.mjs](spec.mjs)) or its fix follow-up says; the project bot never runs it, and checks its record at [Approval](#approval). It is the Review rounds of the workflow skill's `deep.md` (its verify trial and void handling included) with three differences:
 
 - It runs at every depth, quick included, in place of the review before the push.
-- It stops after 2 passes: the review and, after a Blocking or Important finding, one fix and its re-review. Each pass reads a committed head, and nothing is committed after the last.
+- It stops after 2 passes: the review and, after a Blocking or Important finding, one fix and its re-review. Each pass reads a committed head (an automatic worker's pass: its staged change), and nothing is committed or staged after the last.
 - It ends with the [Review record](#review-record) in the run's report, `Review record: none (void)` where a pass stays void after its split into parts.
 
 The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, no finding or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
@@ -68,6 +68,7 @@ One line of the run's report, `Review record: <JSON>`, or `Review record: none (
 
 - Commits are 40 hex characters; `passes` holds one entry per pass with the commit it read and the counts its reviewer reported, a pass split into parts one entry with the sums of its parts.
 - `settled` holds the threads of the follow-up's threads file that the last pass found fixed or no finding.
+- An automatic worker stages and never commits: each of its passes names `tree` in place of `head`, what `git write-tree` printed for the staged change it read. [Commit and push](commit-and-push.md) commits that change as it is staged, so its head carries the tree of the last pass.
 
 ## Approval
 
@@ -77,7 +78,7 @@ For a build's or fix's report with a pushed head ([bot-reports.md](bot-reports.m
 - Critical: take the [Re-check](#re-check), never `approve.mjs`.
 - Otherwise run `node <skill folder>/approve.mjs <owner/repo> <n> <head> <scratch path> <result file>`. Exit 0: record `reviewedHead` `<head>`, `reviewUrl` the URL it printed, `round` the record's pass count and `settled` the record's, then post the [Review of record](#review-of-record). Exit 1 or 2: `held` `review did not clear <head>`, filed once.
 
-`approve.mjs` posts the approval of `<head>` under the bot's gh login, pinned by commit, only when the record of the pull request's branch cleared that exact head: at most 2 passes, the last at `<head>` with no Blocking or Important finding, every pass at an ancestor of `<head>`, the risk not critical, and its base the merge base or this login's newest approved head before `<head>`, so no approval covers code no approved review read.
+`approve.mjs` posts the approval of `<head>` under the bot's gh login, pinned by commit, only when the record of the pull request's branch cleared that exact head: at most 2 passes, the last at `<head>` (a staged pass at its tree) with no Blocking or Important finding, every pass head an ancestor of `<head>`, the risk not critical, and its base the merge base or this login's newest approved head before `<head>`, so no approval covers code no approved review read.
 
 A review-only fix run is a fix follow-up that asks for no change: its review loop over `Review base:...<head>`, with the threads file where there is one. It serves a late bot thread ([Threads](#threads)), a `fail` pin, a head that became sensitive, and a report without a record. At most one per head: a report with `Review record: none (...)`, or a second run that leaves no clearing record, is `held`, filed once. A head that Merge step 1 finds sensitive after its approval is `held`.
 

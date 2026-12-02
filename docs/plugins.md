@@ -79,6 +79,7 @@ The role guard keeps merges, releases and shared repository state out of every C
   - the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET
   - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL. A query from a file (`-F query=@<file>`, `--input <file>`) is denied, since `gh` reads the file after the hook does and it may change in between: write the query inline (`-f query='...'`). A query the shell fills in (`query="$Q"`, `query="$(cat q.graphql)"`) is denied. Queries pass. A text with the word `mutation` anywhere (in a query or another word of the line) is denied unless every query is one `resolveReviewThread` or `unresolveReviewThread` written plainly: `mutation [<name>][($id: ID!)] { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }`, with `$id` or a quoted id and a selection of `clientMutationId` or `thread { id isResolved }`; a comma, comment, alias, directive or second field is denied, since GraphQL ignores commas and comments between tokens.
   - the review dismissal endpoint of `gh api` (`pulls/<n>/reviews/<id>/dismissals`)
+  - a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the `review.reviewer` login's review as the approval, and every session may hold that login, so only the project bot's `approve.mjs` posts one
 - Releases:
   - `gh release` except `list`, `view`, `download` and `verify`
   - `gh workflow run`
@@ -139,7 +140,7 @@ The project bot lands pull requests only through `merge.mjs`, which runs the who
 
 Also refused:
 
-- a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the `review.reviewer` login's review as the approval, which only `approve.mjs` posts, from a review record of the head; no other role runs `approve.mjs`,
+- a review post or edit, as in every session: its approval goes only through `approve.mjs`, from a review record of the head, and no other role runs `approve.mjs`,
 - a push whose refspec names any branch but the one checked out where git runs (on both sides),
 - a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
 - a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
@@ -185,6 +186,7 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 | Step | `project-bot` | no role (workers, your own sessions) | `cleanup-bot` |
 |---|---|---|---|
 | Land a pull request | through `merge.mjs` only | no | no |
+| Post or edit a pull request review | the approval through `approve.mjs` only | no | no |
 | Resolve review threads, `gh api graphql` queries | yes | yes | no |
 | Push a branch | the branch checked out | any but the default | no |
 | Push the default branch or tags, release | no | no | no |
