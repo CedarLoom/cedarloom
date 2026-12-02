@@ -1,5 +1,7 @@
-// The window file of this Claude Code process, read alike by the plugin's hooks ask.mjs and role-guard.mjs: {"awayUntil": <ISO time or SESSION>}
-// while away, {"answers": true} once /cl-workflow:away off set the answer flag, none while here without it.
+// The window files, read alike by the plugin's hooks ask.mjs and role-guard.mjs. The machine-wide one that /cl-workflow:away writes,
+// read by every session of this plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}. This Claude Code
+// process's: {"awayUntil": SESSION} while the plugin option mode started it away, {"answers": true} once /cl-workflow:away off set
+// the answer flag, none while here without it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SESSION } from './window.mjs';
@@ -39,3 +41,8 @@ export function awayEnd(path, now, mode = optionMode()) {
 }
 // Whether /cl-workflow:away off set the answer flag that lets this session write answers into the local question queue.
 export const answerFlag = (path) => read(path).window?.answers === true;
+export const machineFile = () => { const dir = windowDir(); return dir && join(dir, 'all.json'); };
+// Its end while it lasts, else null: no file is no machine-wide away whatever the mode; one it cannot read is away until off.
+export const machineEnd = (now) => awayEnd(machineFile(), now, 'here');
+// Who set it, as the file names it, else null.
+export const machineBy = () => { const by = read(machineFile()).window?.by; return typeof by === 'string' ? by : null; };

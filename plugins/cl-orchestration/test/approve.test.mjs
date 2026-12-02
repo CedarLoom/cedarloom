@@ -14,11 +14,12 @@ const REVIEWS = [
 ];
 
 // A reviewer bot's world: its gh login, the reviews on pull request 5, the merge base of HEAD with main in its clone, the commits that are ancestors of HEAD and those the clone lacks.
-function world({ reviews = REVIEWS, ancestors = [MERGE_BASE, OWN, OTHERS, UNREVIEWED, PARTED], lacking = [] } = {}) {
+function world({ reviews = REVIEWS, ancestors = [MERGE_BASE, OWN, OTHERS, UNREVIEWED, PARTED], lacking = [], author = 'acme' } = {}) {
   const posts = [];
   const gh = (...args) => {
     if (args[0] === 'repo' && args[1] === 'view') return JSON.stringify({ defaultBranchRef: { name: 'main' } });
     if (args[0] === 'api' && args[1] === 'user') return 'cl-reviewer\n';
+    if (args[0] === 'api' && args[1] === `repos/${REPO}/pulls/5` && args[3] === '.user.login') return `${author}\n`;
     if (args[0] === 'api' && args[1] === 'graphql' && args.includes('owner=owner') && args.includes('name=project') && args.includes('n=5')) {
       return JSON.stringify([{ data: { repository: { pullRequest: { reviews: { nodes: reviews } } } } }]);
     }
@@ -69,6 +70,12 @@ test('approve: a re-review from a head this login reviewed with nothing open app
   assert.deepEqual(w.posts, posted('APPROVE', `CedarLoom review: approved at ${HEAD}`));
 });
 
+test('approve: on a pull request this login opened, which GitHub lets no author approve, the approval verdict goes out as a COMMENT', () => {
+  const w = world({ author: 'cl-reviewer' });
+  assert.deepEqual(approve(w, OWN), URL);
+  assert.deepEqual(w.posts, posted('COMMENT', `CedarLoom review: approved at ${HEAD}`));
+});
+
 test('approve: a first review from the merge base with a finding posts a COMMENT that lists it', () => {
   const w = world({ reviews: [] });
   assert.deepEqual(approve(w, MERGE_BASE, { findings: [BLOCKING] }), URL);
@@ -77,7 +84,7 @@ test('approve: a first review from the merge base with a finding posts a COMMENT
 
 test('approve: a re-review approves only when it marks each finding of this login\'s reviews of the base fixed, whatever the prompt said', () => {
   const reviews = [review('cl-reviewer', OWN, `CedarLoom review: findings at ${OWN}\n\n- ${BLOCKING}`, 1)];
-  assert.deepEqual(earlier({ ...world({ reviews }), repo: REPO, n: '5', base: OWN, head: HEAD }), { earlier: [BLOCKING] });
+  assert.deepEqual(earlier({ ...world({ reviews }), repo: REPO, n: '5', base: OWN, head: HEAD }), { login: 'cl-reviewer', earlier: [BLOCKING] });
   const open = world({ reviews });
   assert.deepEqual(approve(open, OWN), URL);
   assert.deepEqual(open.posts, posted('COMMENT', `CedarLoom review: findings at ${HEAD}\n\n- ${BLOCKING}`));
