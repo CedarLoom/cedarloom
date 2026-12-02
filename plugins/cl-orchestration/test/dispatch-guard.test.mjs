@@ -197,6 +197,8 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     "orca orchestration check --json | sed -n '1e date'",
     "orca orchestration check --json | sed -n 'w out'",
     "orca orchestration check --json | sed 's/a/b/'",
+    // less runs its input through LESSOPEN, which a lesskey file can set.
+    'orca orchestration check --json | less',
   ];
   for (const command of refused) assert.equal(awayOff(command), true, command);
   // PowerShell's backtick escapes in double quotes, curly quotes and splatting of a name in any script.
@@ -230,7 +232,6 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     "orca orchestration check --json | sed -n '1,5p'",
     "orca orchestration check --json | tr -d '\\r'",
     'orca orchestration check --json | column -t',
-    'orca orchestration check --json | less',
     'orca orchestration check --json | pbcopy',
   ];
   for (const command of passed) assert.equal(decision(command), 'none', command);

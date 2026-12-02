@@ -151,10 +151,11 @@ const SUDO_SHELL = (w) => /^-[A-Za-z]*[si]/.test(w) || (w.length >= 4 && ['--she
 const joins = (words, at) => words.slice(0, at).some((w, j) => JOINERS.has(program(w)) || (SUDO_SHELL(w) && words.slice(0, j).some((x) => program(x) === 'sudo')));
 
 // The programs a line may pipe text into, which print or store what they read and run none of it: a plain reader, jq, tee, tr,
-// column, less, pbcopy, orca, PowerShell's ConvertFrom-Json, Out-File, Out-Null, Set-Content, Select-String and Select-Object, and
+// column, pbcopy, orca, PowerShell's ConvertFrom-Json, Out-File, Out-Null, Set-Content, Select-String and Select-Object, and
 // sed -n with one script that only prints lines (1,5p, /x/p). Any other program may run what it reads: a shell, an interpreter (also
-// with a script file, which can open stdin under another name), awk, sed's e, ssh, make, a container, git and gh (a config alias).
-const PIPE_TAKERS = new Set(['jq', 'tee', 'tr', 'column', 'less', 'pbcopy', 'orca', 'convertfrom-json', 'out-file', 'out-null', 'set-content', 'select-string', 'select-object']);
+// with a script file, which can open stdin under another name), awk, sed's e, ssh, make, a container, git and gh (a config alias),
+// less (LESSOPEN, which a lesskey file can set).
+const PIPE_TAKERS = new Set(['jq', 'tee', 'tr', 'column', 'pbcopy', 'orca', 'convertfrom-json', 'out-file', 'out-null', 'set-content', 'select-string', 'select-object']);
 const SED_PRINT = /^(\d+|\$|\/[^/]*\/)(,(\d+|\$|\/[^/]*\/))?p$/;
 function takesPipe(c, ps) {
   if (plain(c, ps)) return true;
