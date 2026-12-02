@@ -108,7 +108,11 @@ export function validate(doc) {
 
 // The CedarLoom labels that may not start work: the issue form puts cl:triage on, a filed follow-up cl:follow-up. GitHub matches labels without case.
 const OTHER_LABELS = ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:in-progress', 'cl:follow-up', 'cl:triage'];
-const MOVED_HOST_LIMIT = { rule: 'moved', path: 'hostWorkerLimit', message: 'is ignored: the machine\'s worker limit lives in host.json in the host lock folder (maxWorkers)' };
+// The machine sets its worker limits (host.json in the host lock folder), so these keys are dropped with a warning.
+const MOVED = {
+  hostWorkerLimit: { rule: 'moved', path: 'hostWorkerLimit', message: 'is ignored: the machine\'s worker limit lives in host.json in the host lock folder (maxWorkers)' },
+  workersPerProject: { rule: 'moved', path: 'workersPerProject', message: 'is ignored: projects share the machine\'s workers fairly, and host.json in the host lock folder may cap one (projects.<project>.maxWorkers)' },
+};
 const REFUSED_REPOSITORY = { rule: 'refused', path: 'issues.repository', message: 'is refused: a policy file names no other repository; the tracker is the project repository' };
 // Policies written for earlier releases hold sandbox.allowedDomains, which mode: automatic required.
 const REFUSED_SANDBOX = { rule: 'refused', path: 'sandbox', message: 'is refused: CedarLoom does not support the Claude Code sandbox; remove the key' };
@@ -119,11 +123,11 @@ const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').m
 export function effective(file, version = pluginVersion()) {
   // A committed file never sends work, questions or answers to another repository: the reader drops issues.repository with a warning and keeps the project repository as the tracker.
   const named = kind(file?.issues) === 'object' && Object.hasOwn(file.issues, 'repository');
-  // The machine sets its own worker limit (host.json): the reader drops hostWorkerLimit with a warning, so even a bad value refuses nothing.
-  const capped = kind(file) === 'object' && Object.hasOwn(file, 'hostWorkerLimit');
+  // Before validation, so even a bad value refuses nothing.
+  const moved = kind(file) === 'object' ? Object.keys(MOVED).filter((k) => Object.hasOwn(file, k)) : [];
   const unnamed = named ? { ...file, issues: Object.fromEntries(Object.entries(file.issues).filter(([k]) => k !== 'repository')) } : file;
-  const doc = capped ? Object.fromEntries(Object.entries(unnamed).filter(([k]) => k !== 'hostWorkerLimit')) : unnamed;
-  const warnings = [...(named ? [REFUSED_REPOSITORY] : []), ...(capped ? [MOVED_HOST_LIMIT] : [])];
+  const doc = moved.length ? Object.fromEntries(Object.entries(unnamed).filter(([k]) => !moved.includes(k))) : unnamed;
+  const warnings = [...(named ? [REFUSED_REPOSITORY] : []), ...moved.map((k) => MOVED[k])];
   const errors = validate(doc);
   // The one check the schema cannot hold: it depends on the plugin that reads the file.
   if (!errors.length && doc.minPlugin && !version) errors.push({ rule: 'range', path: 'minPlugin', message: 'cannot be checked: the version of this plugin is unknown (no .claude-plugin/plugin.json two folders above the skill)' });
@@ -137,7 +141,6 @@ export function effective(file, version = pluginVersion()) {
     policy: {
       startLabel: doc.startLabel ?? null,
       trustedAuthors: doc.trustedAuthors ?? [],
-      workersPerProject: doc.workersPerProject ?? 1,
       stallMinutes: doc.stallMinutes ?? 20,
       merge: {
         allowed: merge.allowed ?? false,

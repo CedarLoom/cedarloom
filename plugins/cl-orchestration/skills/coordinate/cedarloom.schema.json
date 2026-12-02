@@ -17,7 +17,7 @@
     "schemaVersion": { "enum": [3] },
     "startLabel": { "type": "string", "minLength": 1 },
     "trustedAuthors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-    "workersPerProject": { "type": "integer", "minimum": 1, "maximum": 32 },
+    "workersPerProject": { "title": "ignored: projects share the machine's workers fairly, and host.json may cap one (projects.<project>.maxWorkers)", "deprecated": true, "type": "integer", "minimum": 1, "maximum": 32 },
     "hostWorkerLimit": { "title": "ignored: the machine's worker limit lives in host.json (maxWorkers)", "deprecated": true, "type": "integer", "minimum": 1, "maximum": 64 },
     "stallMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
     "issuesPerWorker": { "type": "integer", "minimum": 1, "maximum": 16 },

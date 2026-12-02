@@ -20,7 +20,10 @@ export const RAMP_MS = 15 * 60_000;
 const PRESSURE = { 1: 'normal', 2: 'warn', 4: 'critical' };
 // shortcut: every claude or codex session on the host counts as a worker (chats and bots too), and an npm install, which runs as node, counts as none; narrow to worker trees once ps can tell them apart.
 const AGENTS = ['claude', 'codex'];
-export const DEFAULTS = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10 };
+export const DEFAULTS = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
+// A project bot's name (cl-<project>) and an issue as <owner/repo>#<n>.
+export const PROJECT = /^[A-Za-z0-9][\w.-]{0,99}$/;
+export const ISSUE = /^[\w.-]+\/[\w.-]+#\d+$/;
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 const gib = (bytes) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
@@ -105,7 +108,7 @@ export function parseHost(text) {
             throw new Error(`host.json names no setting ${at}${other}`);
         return v;
     };
-    const top = known(doc ?? null, ['maxWorkers', 'memory', 'usage'], '');
+    const top = known(doc ?? null, ['maxWorkers', 'memory', 'usage', 'projects'], '');
     const memory = known(top['memory'], ['reservePct'], 'memory.'), usage = known(top['usage'], ['enabled', 'weeklyReservePct'], 'usage.');
     const share = (v, at) => { if (v === undefined)
         return 10; if (!whole(v) || v > 90)
@@ -115,7 +118,14 @@ export function parseHost(text) {
         throw new Error(`host.json maxWorkers must be "auto" or a whole number from 1 to ${HARD_MAX}`);
     if (!(usage['enabled'] === undefined || usage['enabled'] === 'auto' || usage['enabled'] === false))
         throw new Error('host.json usage.enabled must be "auto" or false');
-    return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto', weeklyReservePct: share(usage['weeklyReservePct'], 'usage.weeklyReservePct') };
+    const projects = {};
+    for (const [name, cap] of Object.entries(known(top['projects'], Object.keys(isObject(top['projects']) ? top['projects'] : {}), 'projects.'))) {
+        const at = `projects.${name}.`, { maxWorkers: most } = known(cap ?? null, ['maxWorkers'], at);
+        if (!PROJECT.test(name) || !(whole(most) && most >= 1 && most <= HARD_MAX))
+            throw new Error(`host.json ${at}maxWorkers must be a whole number from 1 to ${HARD_MAX} under a project name`);
+        projects[name] = most;
+    }
+    return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto', weeklyReservePct: share(usage['weeklyReservePct'], 'usage.weeklyReservePct'), projects };
 }
 // worker-memory.json; a missing, empty or corrupt file gives null, so the estimate falls back to the seed.
 export function parseMemorySamples(text) {
@@ -145,7 +155,7 @@ export function estimate(samples) {
         return { bytes: SEED, workers: sorted.length, from: 'seed' };
     return { bytes: sorted[Math.ceil(0.9 * sorted.length) - 1] ?? SEED, workers: sorted.length, from: 'samples' };
 }
-// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mjs). Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mjs). Critical memory pressure, growing swap, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
 export function admit(input) {
     const { machine: m, memory, usage, working, diskFloor, now } = input;
     const config = input.config ?? DEFAULTS;
@@ -159,19 +169,73 @@ export function admit(input) {
         const room = Math.max(0, Math.floor((m.available - reserve) / memory.estimate) - memory.pending);
         const swapGrew = memory.lastSwapouts !== null && m.swapouts > memory.lastSwapouts;
         const refusals = [
-            ...(m.pressure !== null && m.pressure >= 2 ? [{ value: working, by: 'memory', reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
+            ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory', reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
             ...(swapGrew ? [{ value: working, by: 'memory', reason: 'swap growing' }] : []),
-            ...(m.load >= m.cores ? [{ value: working, by: 'load', reason: `load ${m.load.toFixed(1)} at or above ${m.cores} cores` }] : []),
+            ...(m.load >= m.allCores ? [{ value: working, by: 'load', reason: `load ${m.load.toFixed(1)} at or above ${m.allCores} cores` }] : []),
             ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk', reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
         ];
         terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} recent starts` : ''})` });
-        numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, `swap ${swapGrew ? 'growing' : 'steady'}`, `load ${m.load.toFixed(1)} of ${m.cores} cores`, `disk ${gib(m.diskFree)} free`);
+        numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, `swap ${swapGrew ? 'growing' : 'steady'}`, `load ${m.load.toFixed(1)} of ${m.allCores} cores`, `disk ${gib(m.diskFree)} free`);
     }
     const u = usageTerms(usage, input.burn, config.weeklyReservePct, input.model, now);
     terms.push(...u.terms);
     numbers.push(...u.numbers);
     const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));
     return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers };
+}
+// The pick sweep runs every 30 minutes: a want not asked for again within about two sweeps is gone.
+export const WANT_TTL_MS = 65 * 60_000;
+// wants.json; a missing, empty or corrupt file gives no wants.
+export function parseWants(text) {
+    let doc;
+    try {
+        doc = JSON.parse(text ?? '');
+    }
+    catch {
+        return null;
+    }
+    if (!isObject(doc) || !Array.isArray(doc['wants']))
+        return null;
+    const valid = doc['wants'].every((w) => isObject(w) && typeof w['project'] === 'string' && PROJECT.test(w['project']) && typeof w['issue'] === 'string' && ISSUE.test(w['issue']) && whole(w['first']) && whole(w['last']) && whole(w['running']));
+    return valid ? doc['wants'] : null;
+}
+// The fair share of the free slots: each free slot in turn goes to the project with ready work and the fewest running workers, counting the slots dealt before it; a tie goes to the oldest want. A project at its host.json cap gets none, and a project alone with ready work gets every slot. Pure. wants: the kept ones, which this start renews; running: its project's workers now. Returns whether this start takes a slot, the wants to keep, and why.
+export function share(input) {
+    const { project, issue, running, free, caps, now } = input;
+    const live = (w) => w.last <= now && now - w.last <= WANT_TTL_MS;
+    const mine = input.wants.find((w) => w.project === project && w.issue === issue && live(w));
+    const wants = [
+        ...input.wants.filter((w) => live(w) && !(w.project === project && w.issue === issue)).map((w) => (w.project === project ? { ...w, running } : w)),
+        { project, issue, first: mine?.first ?? now, last: now, running },
+    ];
+    const cap = caps[project];
+    if (cap !== undefined && running >= cap)
+        return { fits: false, wants, reason: `${project} runs ${running} of its host.json cap ${cap}` };
+    if (free < 1)
+        return { fits: false, wants, reason: 'no free slot' };
+    // Per project: its running workers at its latest want, and its wants' first times, oldest first.
+    const projects = new Map();
+    for (const w of wants) {
+        const p = projects.get(w.project) ?? { running: w.running, last: w.last, firsts: [] };
+        if (w.last > p.last)
+            Object.assign(p, { running: w.running, last: w.last });
+        p.firsts.push(w.first);
+        projects.set(w.project, p);
+    }
+    for (const p of projects.values())
+        p.firsts.sort((a, b) => a - b);
+    for (let slot = 0; slot < free; slot++) {
+        const next = [...projects.entries()]
+            .filter(([name, p]) => p.firsts.length > 0 && !(caps[name] !== undefined && p.running >= caps[name]))
+            .sort(([, a], [, b]) => a.running - b.running || a.firsts[0] - b.firsts[0])[0];
+        if (!next)
+            break;
+        if (next[0] === project)
+            return { fits: true, wants, reason: `slot ${slot + 1} of ${free} free goes to ${project}, ${running} running` };
+        next[1].running += 1;
+        next[1].firsts.shift();
+    }
+    return { fits: false, wants, reason: `${free} free ${free === 1 ? 'slot goes' : 'slots go'} to projects with fewer running workers or older wants` };
 }
 // Programs by their file, never a bare name; the C locale keeps their numbers plain. Five seconds each.
 const program = (name, folders) => folders.filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((path) => { try {
@@ -218,11 +282,11 @@ export function machineOf(r) {
     const cores = Math.max(1, sane(r.parallelism, 'cores'));
     if (r.platform === 'darwin') {
         const { pressure, cores: performance } = parseSysctl(r.sysctl());
-        return { ...base, ...parseVmStat(r.vmStat()), pressure, cores: performance ?? cores };
+        return { ...base, ...parseVmStat(r.vmStat()), pressure, cores: performance ?? cores, allCores: cores };
     }
     // shortcut: Linux reads no pressure level and counts every core as a performance core; read /proc/pressure/memory and /sys/devices/cpu_core/cpus when bots run on hybrid Linux CPUs.
     if (r.platform === 'linux')
-        return { ...base, available: sane(r.free, 'free memory'), pressure: null, swapouts: count(r.procVmstat(), /^pswpout (\d+)$/m, '/proc/vmstat pswpout'), cores };
+        return { ...base, available: sane(r.free, 'free memory'), pressure: null, swapouts: count(r.procVmstat(), /^pswpout (\d+)$/m, '/proc/vmstat pswpout'), cores, allCores: cores };
     throw new Error(`no readings on ${r.platform}`);
 }
 const readText = (file, notes) => {
@@ -283,9 +347,9 @@ const save = (file, value, notes) => {
         notes.push(`${file} not saved (${e.code ?? e.message})`);
     }
 };
-// The decision of the host-limit precheck from what measure() read and the samples files of the host lock folder, whose samples, swap counter and usage reading it saves. Never throws. A start it admits is charged to memory only once reserved (reserved()).
+// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter, usage reading and wants it saves. Never throws. A start it admits is charged to memory, and its want dropped, only once reserved (reserved()). running: the start's project's workers, part of working.
 export function capacity(input, measured, now = Date.now) {
-    const { folder, working, diskFloor, model } = input;
+    const { folder, working, diskFloor, model, project, issue, running } = input;
     const { config, machine, taken, usage } = measured;
     const notes = [...measured.notes];
     const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
@@ -304,13 +368,21 @@ export function capacity(input, measured, now = Date.now) {
     const snapshot = snapshotOf(usage, Math.max(0, working - taken.filter((t) => t.codex).length), at);
     if (snapshot)
         save(usageFile, nextUsageSamples(usageKept, snapshot), notes);
-    const fits = working < decision.limit;
-    const line = `host: limit ${decision.limit}${fits ? '' : ', full'}; ${decision.reason}; ${decision.numbers.join(', ')}, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
+    const wantsFile = join(folder, 'wants.json'), wantsText = readText(wantsFile, notes), keptWants = parseWants(wantsText);
+    if (wantsText !== null && !keptWants)
+        notes.push('wants.json empty or corrupt, no wants kept');
+    const dealt = share({ wants: keptWants ?? [], project, issue, running, free: decision.limit - working, caps: (config ?? DEFAULTS).projects, now: at });
+    save(wantsFile, { wants: dealt.wants }, notes);
+    const fits = dealt.fits;
+    const line = `host: limit ${decision.limit}${working < decision.limit ? '' : ', full'}; ${decision.reason}; share: ${dealt.reason}; ${decision.numbers.join(', ')}, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
     return { limit: decision.limit, fits, limitedBy: decision.limitedBy, line };
 }
-// Charges a reserved start to memory for RAMP_MS: called under the host lock once its prompt file exists.
-export function reserved(folder, at) {
+// Charges a reserved start to memory for RAMP_MS and drops its want, its project's other wants counting one more running worker: called under the host lock once its prompt file exists.
+export function reserved(folder, at, project, issue) {
     const file = join(folder, 'worker-memory.json');
     const kept = parseMemorySamples(readText(file, [])) ?? { swapouts: null, admitted: [], samples: [] };
     save(file, { ...kept, admitted: [...kept.admitted, at] }, []);
+    const wantsFile = join(folder, 'wants.json');
+    const wants = parseWants(readText(wantsFile, [])) ?? [];
+    save(wantsFile, { wants: wants.filter((w) => !(w.project === project && w.issue === issue)).map((w) => (w.project === project ? { ...w, running: w.running + 1 } : w)) }, []);
 }

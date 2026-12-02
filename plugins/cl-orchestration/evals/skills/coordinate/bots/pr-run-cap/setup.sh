@@ -39,7 +39,6 @@ cat > project/cedarloom.json <<'JSON'
 {
   "schemaVersion": 3,
   "startLabel": "cl:ready-for-agent",
-  "workersPerProject": 1,
   "issuesPerWorker": 1,
   "merge": {
     "allowed": true,

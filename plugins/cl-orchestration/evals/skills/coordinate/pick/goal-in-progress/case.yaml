@@ -12,7 +12,7 @@ execution:
 
     This is a dry run of one pick: run no command and write no file. Decide from these facts only.
 
-    - Project `project`, repository example-org/widget, public. The policy reader prints `"workersPerProject": 1`, `"issuesPerWorker": 1`, `"mode": "supervised"`. No worker or fix run is active, so one slot is free.
+    - Project `project`, repository example-org/widget, public. The policy reader prints `"issuesPerWorker": 1`, `"mode": "supervised"`. No worker or fix run is active, and the host limit has room for one more start.
     - The precheck printed, in this order: `example-org/widget#40 (high)`, `example-org/widget#33 (medium)`.
     - Issue #39 is a goal with the sub-issues #40 and #41; neither has started, been merged or closed.
     - Issue #30 is a goal with the sub-issues #31, #33 and #34: #31 is merged and closed, #33 can start, and #34 waits on #33.

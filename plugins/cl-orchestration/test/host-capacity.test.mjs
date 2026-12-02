@@ -3,13 +3,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved } from '../skills/coordinate/host-capacity.mjs';
+import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, share, WANT_TTL_MS } from '../skills/coordinate/host-capacity.mjs';
 
 const GiB = 2 ** 30;
 const OFF = { state: 'off', why: 'cswap not installed' };
-const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10 };
+const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
-const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapouts: 100, load: 1, cores: 6, diskFree: 50 * GiB, ...fields });
+const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapouts: 100, load: 1, cores: 6, allCores: 8, diskFree: 50 * GiB, ...fields });
 const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapouts: 100, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, model: null, diskFloor: 20 * GiB, now: 0, ...fields });
 
 test('host capacity: little available memory starts fewer workers, plenty starts more up to the performance cores', () => {
@@ -17,7 +17,7 @@ test('host capacity: little available memory starts fewer workers, plenty starts
   assert.equal(decide({ machine: machine({ available: 1.5 * GiB }) }).limit, 1);
   assert.deepEqual([decide({ machine: machine({ available: 40 * GiB }) }).limit, decide({ machine: machine({ available: 40 * GiB }) }).limitedBy], [6, 'ceiling']);
   assert.equal(decide({ machine: machine({ available: 40 * GiB }), config: { ...CONFIG, maxWorkers: 3 } }).limit, 3);
-  assert.equal(decide({ machine: machine({ available: 400 * GiB, total: 400 * GiB, cores: 128, load: 0 }) }).limit, 64);
+  assert.equal(decide({ machine: machine({ available: 400 * GiB, total: 400 * GiB, cores: 128, allCores: 128, load: 0 }) }).limit, 64);
 });
 
 test('host capacity: memory exactly at the reserve plus the estimate admits one more, a byte less none', () => {
@@ -27,13 +27,13 @@ test('host capacity: memory exactly at the reserve plus the estimate admits one 
   assert.equal(decide({ config: { ...CONFIG, reservePct: 20 } }).limit, 1);
 });
 
-test('host capacity: rising swap, elevated pressure, load at the performance cores and disk at the floor each hold every start', () => {
+test('host capacity: rising swap, critical pressure, load at all cores and disk at the floor each hold every start, warn pressure none', () => {
   const held = (fields) => { const { limit, limitedBy } = decide(fields); return [limit, limitedBy]; };
   assert.deepEqual(held({ machine: machine({ swapouts: 101 }) }), [1, 'memory']);
-  assert.deepEqual(held({ machine: machine({ pressure: 2 }) }), [1, 'memory']);
+  assert.deepEqual(held({ machine: machine({ pressure: 2 }) }), [2, 'memory']);
   assert.deepEqual(held({ machine: machine({ pressure: 4 }) }), [1, 'memory']);
-  assert.deepEqual(held({ machine: machine({ load: 6 }) }), [1, 'load']);
-  assert.deepEqual(held({ machine: machine({ load: 5.9 }) }), [2, 'memory']);
+  assert.deepEqual(held({ machine: machine({ load: 8 }) }), [1, 'load']);
+  assert.deepEqual(held({ machine: machine({ load: 7.9 }) }), [2, 'memory']);
   assert.deepEqual(held({ machine: machine({ diskFree: 20 * GiB }) }), [1, 'disk']);
   // No swap counter from an earlier precheck, and Linux's missing pressure level, hold nothing.
   assert.equal(decide({ memory: { lastSwapouts: null }, machine: machine({ swapouts: 10 ** 9, pressure: null }) }).limit, 2);
@@ -55,8 +55,8 @@ test('host capacity: an unreadable machine allows at most 2, an invalid host.jso
 
 test('host capacity: host.json is optional, and an unknown setting or a bad value is refused', () => {
   assert.deepEqual(parseHost(null), CONFIG);
-  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15}, "usage": {"enabled": false, "weeklyReservePct": 20}}'), { maxWorkers: 4, reservePct: 15, usage: false, weeklyReservePct: 20 });
-  for (const text of ['', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 65}', '{"maxWorkers": "2"}', '{"memory": {"reservePct": 95}}', '{"usage": {"enabled": true}}', '{"projects": {}}']) assert.throws(() => parseHost(text), Error, text);
+  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15}, "usage": {"enabled": false, "weeklyReservePct": 20}, "projects": {"alpha": {"maxWorkers": 2}}}'), { maxWorkers: 4, reservePct: 15, usage: false, weeklyReservePct: 20, projects: { alpha: 2 } });
+  for (const text of ['', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 65}', '{"maxWorkers": "2"}', '{"memory": {"reservePct": 95}}', '{"usage": {"enabled": true}}', '{"projects": []}', '{"projects": {"alpha": 2}}', '{"projects": {"alpha": {"maxWorkers": 0}}}', '{"projects": {"alpha": {"workers": 1}}}', '{"projects": {"a b": {"maxWorkers": 1}}}']) assert.throws(() => parseHost(text), Error, text);
 });
 
 test('host capacity: the estimate is the 90th percentile of each session\'s peak, and follows the samples', () => {
@@ -106,7 +106,7 @@ const folder = (files = {}) => {
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
 const SAMPLED = { swapouts: 100, admitted: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
-const check = (dir, read, working = 0) => capacity({ folder: dir, working, diskFloor: GiB, model: null }, measure(dir, read));
+const check = (dir, read, working = 0) => capacity({ folder: dir, working, diskFloor: GiB, model: null, project: 'alpha', issue: 'o/alpha#1', running: 0 }, measure(dir, read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
@@ -121,7 +121,7 @@ test('host capacity: a reserved start is charged to memory, a start that only fi
   assert.equal(check(dir, reader({ room: 1 })).fits, true);
   // A recount or a count without a reservation leaves the room free.
   assert.equal(check(dir, reader({ room: 1 })).fits, true);
-  reserved(dir, Date.now());
+  reserved(dir, Date.now(), 'alpha', 'o/alpha#1');
   assert.equal(check(dir, reader({ room: 1 })).fits, false);
   assert.equal(check(dir, reader({ room: 2 })).fits, true);
 });
@@ -143,4 +143,28 @@ test('host capacity: a reading that fails or cannot be read allows at most 2, an
   assert.equal(check(unreadable, reader({ room: 5 })).limit, 0);
   // A host lock folder that does not exist yet is made for the samples.
   assert.equal(check(join(folder(), 'host'), reader({ room: 3 })).fits, true);
+});
+
+test('host capacity: the fair share gives a free slot to the project with the fewest running workers, a tie to the oldest want', () => {
+  const T = 10 ** 12;
+  const want = (project, first, running, last = T) => ({ project, issue: `o/${project}#1`, first, last, running });
+  // alpha runs 2 workers and asks for one more slot.
+  const deal = (fields) => share({ wants: [], project: 'alpha', issue: 'o/alpha#1', running: 2, free: 1, caps: {}, now: T, ...fields }).fits;
+  // beta waits with fewer running workers: the one free slot is beta's, the second alpha's.
+  assert.equal(deal({ wants: [want('beta', T - 1000, 0)] }), false);
+  assert.equal(deal({ wants: [want('beta', T - 1000, 0)], free: 2 }), true);
+  // Running workers equal: the older want first.
+  assert.equal(deal({ wants: [want('beta', T - 1000, 2)] }), false);
+  assert.equal(deal({ wants: [want('alpha', T - 5000, 2), want('beta', T - 1000, 2)] }), true);
+  // A project alone with ready work takes every slot, however many it runs.
+  assert.equal(deal({ running: 20 }), true);
+  // A want not renewed within WANT_TTL_MS is gone.
+  assert.equal(deal({ wants: [want('beta', T - WANT_TTL_MS - 2, 0, T - WANT_TTL_MS - 1)] }), true);
+  assert.equal(deal({ wants: [want('beta', T - WANT_TTL_MS, 0, T - WANT_TTL_MS)] }), false);
+  // host.json's cap: alpha at its cap takes none, even alone; beta at its cap leaves the slot to alpha.
+  assert.equal(deal({ caps: { alpha: 2 } }), false);
+  assert.equal(deal({ wants: [want('beta', T - 1000, 1)], caps: { beta: 1 } }), true);
+  // Without a free slot the start waits, and its want keeps its first time with the running count of now.
+  const waiting = share({ wants: [want('alpha', T - 5000, 1)], project: 'alpha', issue: 'o/alpha#1', running: 2, free: 0, caps: {}, now: T });
+  assert.deepEqual([waiting.fits, waiting.wants], [false, [want('alpha', T - 5000, 2)]]);
 });
