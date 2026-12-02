@@ -1,0 +1,74 @@
+# Changelog
+
+## 0.1.0 (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* license under MIT ([#87](https://github.com/CedarLoom/app/issues/87))
+
+### Features
+
+* **app:** add cedarloom-app with the local server and its session security ([#9](https://github.com/CedarLoom/app/issues/9)) ([2196e1d](https://github.com/CedarLoom/app/commit/2196e1d3defb6b0a05301360ea59aa516b7a5c0d))
+* **app:** add the runs, undo and doctor routes with an OpenAPI document and Schemathesis ([#11](https://github.com/CedarLoom/app/issues/11)) ([1d6e471](https://github.com/CedarLoom/app/commit/1d6e471eef020a172dbed39b6c1bc0f18cf67dd2))
+* **app:** serve the built UI from dist/ui ([#12](https://github.com/CedarLoom/app/issues/12)) ([0824259](https://github.com/CedarLoom/app/commit/0824259b104a1c5ff32703cddaf935b30b0ead6d))
+* **app:** serve the workflow definitions over the API ([#63](https://github.com/CedarLoom/app/issues/63)) ([569f852](https://github.com/CedarLoom/app/commit/569f85230b53757e8227b3bd7d68f09a5b1da0ff))
+* **cli:** add runs list, runs show, undo and doctor ([#8](https://github.com/CedarLoom/app/issues/8)) ([b267a24](https://github.com/CedarLoom/app/commit/b267a242afb8f520d3d0ce8a6cc8e5a999b2dda4))
+* **cli:** add workflows generate with plan, apply and undo ([#18](https://github.com/CedarLoom/app/issues/18)) ([d13ca0c](https://github.com/CedarLoom/app/commit/d13ca0c31e81001168d9afc0609f4812990df955))
+* **cli:** add workflows list, show and validate ([#17](https://github.com/CedarLoom/app/issues/17)) ([8d4be90](https://github.com/CedarLoom/app/commit/8d4be90a0739d122569bc560a66421eb38e1a578))
+* **cli:** add workflows new ([#27](https://github.com/CedarLoom/app/issues/27)) ([a825e46](https://github.com/CedarLoom/app/commit/a825e46f1211bac30c02647f9d8c7328fa3321af))
+* **cli:** add workflows off and on ([#37](https://github.com/CedarLoom/app/issues/37)) ([09e5a4e](https://github.com/CedarLoom/app/commit/09e5a4e2215ea4ee68c6931e45117ccc8211bdbe))
+* **cli:** bots plan, inbox and runs state as read-only JSON views ([#104](https://github.com/CedarLoom/app/issues/104)) ([08f10ff](https://github.com/CedarLoom/app/commit/08f10ff81530524fad431bb766c917a2a442fc42))
+* **cli:** edit project workflows with workflows add, move, remove and set ([#36](https://github.com/CedarLoom/app/issues/36)) ([2ab7038](https://github.com/CedarLoom/app/commit/2ab703812b32f1e6511804a0b8d3e56bb0183529))
+* **core:** add canonical JSON, plan and run schemas, and message codes ([#4](https://github.com/CedarLoom/app/issues/4)) ([0cae9f4](https://github.com/CedarLoom/app/commit/0cae9f4e78ddfbf363b670df54f333993a320718))
+* **doctor:** check workflow definitions and their generated files ([#15](https://github.com/CedarLoom/app/issues/15)) ([8816e2e](https://github.com/CedarLoom/app/commit/8816e2e93816d62565060f610e210a1fec1fc09a))
+* locate the cl-workflow plugin and check its trust in doctor ([#14](https://github.com/CedarLoom/app/issues/14)) ([9605ed1](https://github.com/CedarLoom/app/commit/9605ed1e1c075e17ed9abb478fe418799edaffa2))
+* **site:** take the CedarLoom site design and link the other sites ([#114](https://github.com/CedarLoom/app/issues/114)) ([6f9f02d](https://github.com/CedarLoom/app/commit/6f9f02db7939b41457b0133d2baa996c07ca1f27))
+* **ui:** add the web UI shell with the Doctor, Runs and Workflows views ([#65](https://github.com/CedarLoom/app/issues/65)) ([050c4da](https://github.com/CedarLoom/app/commit/050c4dabb77e7a09cecc3496e8eba9595a6c5512))
+* **ui:** brand tokens on the shared base palette with Albert Sans ([#97](https://github.com/CedarLoom/app/issues/97)) ([d926418](https://github.com/CedarLoom/app/commit/d9264180ea940c3ede8aa461e1d6bd7a26f53642))
+* **use-cases:** add the run store on node:sqlite ([#5](https://github.com/CedarLoom/app/issues/5)) ([575db4f](https://github.com/CedarLoom/app/commit/575db4f6201eefbf9912ced2c9e508c4d918b1b3))
+* **use-cases:** agent home writes as runs under a fixed root ([#110](https://github.com/CedarLoom/app/issues/110)) ([5108e30](https://github.com/CedarLoom/app/commit/5108e30894f152edc7f8bbc45fba155aa96c5793))
+* **use-cases:** crash-ordered apply and recovery ([#6](https://github.com/CedarLoom/app/issues/6)) ([5d0447e](https://github.com/CedarLoom/app/commit/5d0447e87f610831081c4104669b37d4ecdc8880))
+* **use-cases:** name the generator's stop reason and keep no temp folder on a signal ([#40](https://github.com/CedarLoom/app/issues/40)) ([ca54286](https://github.com/CedarLoom/app/commit/ca54286b728c12a7eb5296cc470490c4a2624feb))
+* **use-cases:** record step outcome, file mode and made folders for undo ([#31](https://github.com/CedarLoom/app/issues/31)) ([2507d1f](https://github.com/CedarLoom/app/commit/2507d1fc46a24bc937df7851f48f8f176cc2b749))
+* **use-cases:** undo a run as a run of its own ([#7](https://github.com/CedarLoom/app/issues/7)) ([355be42](https://github.com/CedarLoom/app/commit/355be4254a60ac19174d523d0558f6d9c94b9505))
+
+
+### Bug Fixes
+
+* **app:** answer a path id over the router limit with 400 ([#16](https://github.com/CedarLoom/app/issues/16)) ([65e9290](https://github.com/CedarLoom/app/commit/65e92901fc2ecabcf5fab6f2a4989aa0d45c80ec))
+* **app:** bind error code, --help and --version, --port value parsing ([#24](https://github.com/CedarLoom/app/issues/24)) ([6983a66](https://github.com/CedarLoom/app/commit/6983a66b98720281fa03f382866515eaa293194d))
+* **app:** close refused connections, answer socket errors in order, 404 for unreadable UI files ([#50](https://github.com/CedarLoom/app/issues/50)) ([4e24647](https://github.com/CedarLoom/app/commit/4e246473bdfbfc9c63009fa1b1ca73b4b7cc5eb0))
+* **app:** open a user-only redirect page instead of passing the session token to the opener ([#10](https://github.com/CedarLoom/app/issues/10)) ([dddbd3d](https://github.com/CedarLoom/app/commit/dddbd3d4880363f3a48d5eb8f59cd7284422a02f))
+* **app:** place the redirect page under the project root and harden the entry ([#56](https://github.com/CedarLoom/app/issues/56)) ([258b647](https://github.com/CedarLoom/app/commit/258b6477e9f41ed971f907fd92127fa025e269ac))
+* **app:** refusal bodies for socket-level errors and typed store faults ([#26](https://github.com/CedarLoom/app/issues/26)) ([e3f3d89](https://github.com/CedarLoom/app/commit/e3f3d899dd97836d1d0e279fc0a6740cc0f67193))
+* **app:** serve /assets only from the assets folder and sweep stale redirect folders ([#23](https://github.com/CedarLoom/app/issues/23)) ([eecc2ab](https://github.com/CedarLoom/app/commit/eecc2ab2a8d1d8366f13656609924d4d9289e12a))
+* **app:** sweep only pages this app wrote and keep the current one ([#45](https://github.com/CedarLoom/app/issues/45)) ([7a17728](https://github.com/CedarLoom/app/commit/7a177285b2638a7a7c5b1b7e44e97b53864ebc89))
+* **cli:** escape control characters in --json documents and crash stacks ([#30](https://github.com/CedarLoom/app/issues/30)) ([19047dd](https://github.com/CedarLoom/app/commit/19047dd2065f8b902a6a4895351ed2343d809f6f))
+* **cli:** escape crash stacks, refuse a removed working folder and tighten the argument rules ([#48](https://github.com/CedarLoom/app/issues/48)) ([e633902](https://github.com/CedarLoom/app/commit/e633902d2fb45770b2a3b5638fd9735c8317d4c6))
+* **cli:** reject surplus words and flag conflicts; correct "Nothing was changed" texts ([#41](https://github.com/CedarLoom/app/issues/41)) ([925a1a4](https://github.com/CedarLoom/app/commit/925a1a42b306bb244558aec3ef0864459c6de6d2))
+* **cli:** resolve the project root strictly and keep the process entry crash-safe ([#39](https://github.com/CedarLoom/app/issues/39)) ([40dadb7](https://github.com/CedarLoom/app/commit/40dadb71fb2943d40ebdcd3744929de8dc6246ea))
+* **cli:** review follow-ups for escapes, store lookup and packing ([#81](https://github.com/CedarLoom/app/issues/81)) ([9a356d2](https://github.com/CedarLoom/app/commit/9a356d29683e7c21d52c5e4af417a6c1dfd8963b))
+* **core:** refuse workflow names whose files would pass 255 bytes ([#53](https://github.com/CedarLoom/app/issues/53)) ([d45a633](https://github.com/CedarLoom/app/commit/d45a633b0b9561def364ad0b5490fbfee9b1e57f))
+* escape the app bin's fallback and hold the store folder refusal in one function ([#82](https://github.com/CedarLoom/app/issues/82)) ([8fe098c](https://github.com/CedarLoom/app/commit/8fe098cabcc7992a7cb2e3e437d5d6a3acd07b9f))
+* **packed:** install the lockfile's zod in the packed check ([#19](https://github.com/CedarLoom/app/issues/19)) ([41e132d](https://github.com/CedarLoom/app/commit/41e132d92820812bd547508305a6e1e0630865cb))
+* refuse Windows-altered names and tell apart file spellings that name one file ([#64](https://github.com/CedarLoom/app/issues/64)) ([e75bf28](https://github.com/CedarLoom/app/commit/e75bf285ad8841fa520c164e97494d8700dc1659))
+* reword messages and report the files a rename keeps ([#60](https://github.com/CedarLoom/app/issues/60)) ([ca59295](https://github.com/CedarLoom/app/commit/ca59295190ab7418982c889b759947e6d374e9d4))
+* **use-cases:** bound every project file read and refuse a path below a file as such ([#55](https://github.com/CedarLoom/app/issues/55)) ([31c57c3](https://github.com/CedarLoom/app/commit/31c57c3ef5df9c3fa03aa19af5fe65e6e8232432))
+* **use-cases:** bound the definition read and answer sockets and deep files alike ([#20](https://github.com/CedarLoom/app/issues/20)) ([9288a29](https://github.com/CedarLoom/app/commit/9288a2930d3adae13b131660681b785ef25be883))
+* **use-cases:** give switch ownership only to writes the journal shows ([#52](https://github.com/CedarLoom/app/issues/52)) ([43d9cc8](https://github.com/CedarLoom/app/commit/43d9cc84ad1a2d9eca2fbf47d8914c71dd32ccf4))
+* **use-cases:** keep the apply step inside the project root and map denied reads ([#51](https://github.com/CedarLoom/app/issues/51)) ([4166217](https://github.com/CedarLoom/app/commit/41662177c1277cae0e7d93c9ae4a7b1f574642f0))
+* **use-cases:** precheck spelling clashes, portable names and the denying folder ([#57](https://github.com/CedarLoom/app/issues/57)) ([6cbd5fd](https://github.com/CedarLoom/app/commit/6cbd5fdbb891fe483cf731d8fbbb71f4c38e005b))
+* **use-cases:** read definitions the same way in every verb ([#46](https://github.com/CedarLoom/app/issues/46)) ([2079912](https://github.com/CedarLoom/app/commit/2079912bea8671bfda6ec53d801d1db5f30f648a))
+* **use-cases:** recovery and undo integrity on links, folders and denied reads ([#47](https://github.com/CedarLoom/app/issues/47)) ([3c9cd96](https://github.com/CedarLoom/app/commit/3c9cd96a97056065060ea81b5e696e12be6cdd67))
+* **use-cases:** refuse a definition whose name differs from its file name ([#22](https://github.com/CedarLoom/app/issues/22)) ([027769d](https://github.com/CedarLoom/app/commit/027769d0fed29a35a69e3fe3667c8a91de83efd7))
+* **use-cases:** refuse a path below a folder the app may not enter ([#38](https://github.com/CedarLoom/app/issues/38)) ([b510f57](https://github.com/CedarLoom/app/commit/b510f57a45b1171a068b0a6ba7024bf775f65f38))
+* **use-cases:** refuse chains over two spellings and paths through a file before the first write ([#33](https://github.com/CedarLoom/app/issues/33)) ([104953d](https://github.com/CedarLoom/app/commit/104953ddf451817ef5caaf4fc9ff270af85781fc))
+* **use-cases:** refuse volumes without hard links and narrow the putBack race ([#25](https://github.com/CedarLoom/app/issues/25)) ([2181143](https://github.com/CedarLoom/app/commit/21811439af153259401d3e82359e29502d88a6b9))
+* **use-cases:** settle runs in one transaction and keep the run id on a step failure ([#21](https://github.com/CedarLoom/app/issues/21)) ([3c98c59](https://github.com/CedarLoom/app/commit/3c98c59de0e2f0655ba909638bb74cd2cd055cc0))
+* **use-cases:** tighten workflow name checks ([#49](https://github.com/CedarLoom/app/issues/49)) ([20e863c](https://github.com/CedarLoom/app/commit/20e863c99c86ac71f2d17df9ba58788e72843c6d))
+
+
+### Miscellaneous Chores
+
+* license under MIT ([#87](https://github.com/CedarLoom/app/issues/87)) ([e4dbc1b](https://github.com/CedarLoom/app/commit/e4dbc1b496f79b3eef4999217e8832557b3377f0))
