@@ -148,6 +148,8 @@ const DENIED = [
   'x="git push origin trunk"; zsh -c "$x"',
   'x="git push origin HEAD:trunk"; env -S "$x"',
   'x="git push origin HEAD:trunk"; env --split-string="$x"',
+  'x="git push origin HEAD:trunk"; env -vS "$x"',
+  'x="git push origin HEAD:trunk"; env -iS"$x"',
   'x="git push origin HEAD:trunk"; tmux send-keys "$x" Enter',
   'x="git push origin HEAD:trunk"; screen -X stuff "$x"',
   'git stash',
@@ -874,6 +876,41 @@ test('role guard: a process keeps the role of its first guarded call until a new
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(data, { recursive: true, force: true });
+  }
+});
+
+test('role guard: no command removes, moves or copies over a folder that holds the role record, or runs the ask hook', () => {
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
+  const parent = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  const data = join(parent, 'plugins', 'data', 'cl-workflow-x');
+  mkdirSync(join(data, 'ask'), { recursive: true });
+  mkdirSync(join(parent, 'other'));
+  writeFileSync(join(data, 'ask', 'role-4242.json'), '{"role":"project-bot"}');
+  const env = { CLAUDE_PROJECT_DIR: home, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
+  try {
+    for (const command of [
+      `rm -r ${data}`,
+      `rm -rf ${join(parent, 'plugins')}`,
+      `cd ${parent} && rm -r p*`,
+      `mv ${data} ${data}.old`,
+      `cd ${join(parent, 'plugins')} && mv data x`,
+      `cp -R /tmp/fake/ ${join(parent, 'plugins', 'data')}`,
+      `find ${parent} -name 'role-*' -delete`,
+      `cd ${parent} && find -name 'role-*' -delete`,
+      `find -L ${join(parent, 'plug*')} -name 'role-*' -exec rm {} +`,
+      `echo '{"hook_event_name":"SessionStart","source":"startup"}' | CLAUDE_PID=4242 node ${ASK}`,
+      `env CLAUDE_PID=4242 node --no-warnings ${ASK}`,
+      `cd ${dirname(ASK)} && ./ask.mjs`,
+      `bash -c "node ${ASK}"`,
+    ]) {
+      assert.equal(decision(command, { env }), 'deny', command);
+    }
+    for (const command of [`rm -r ${join(parent, 'other')}`, `find ${home} -name x -delete`, `mv ${join(parent, 'other')} ${join(parent, 'moved')}`, `cat ${ASK}`, `git log -- ${ASK}`]) {
+      assert.equal(decision(command, { env }), 'none', command);
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(parent, { recursive: true, force: true });
   }
 });
 

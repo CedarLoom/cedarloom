@@ -13,7 +13,7 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mts';
 import { answerFlag, roleFile, windowFile } from '../ask/window-file.mts';
@@ -342,6 +342,8 @@ const READERS = new Set<string | undefined>(['grep', 'egrep', 'fgrep', 'rg']);
 const RUNNERS = new Set(['eval', 'xargs', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
 // The shells that run the text of -c, which the guard reads as commands only where it is a quoted word with a space or an operator.
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'fish']);
+// Programs that run a script named after them (queue).
+const HOOK_RUNNERS = new Set(['node', 'bun', 'deno', 'env', ...SHELLS]);
 // The line runs text as commands that the guard may not read as such, what a reading program prints among it: a backtick or
 // $( substitution, or a runner.
 const runsText = (parsed: Command[], source: string, powershell: boolean) =>
@@ -847,6 +849,32 @@ function skipsHooks(args: string[]) {
   return false;
 }
 
+// The texts env splits into a command (-S), read from the words after env up to its first word that is no option: the rest of -S's
+// group of short options (-vS"$x", -S"$x") or else the next word, and the value of --split-string or a prefix of it down to --s.
+function splitTexts(args: string[]) {
+  const texts: string[] = [];
+  for (let k = 0; k < args.length && args[k]!.startsWith('-') && args[k] !== '--'; k++) {
+    const w = args[k]!;
+    const long = /^--([^=]+)(=[\s\S]*)?$/.exec(w);
+    if (long) {
+      const name = long[1]!;
+      const value = long[2];
+      if ('split-string'.startsWith(name)) texts.push(value === undefined ? (args[++k] ?? '') : value.slice(1));
+      else if (value === undefined && ['unset', 'chdir', 'argv0'].some((option) => option.startsWith(name))) k++;
+      continue;
+    }
+    // -i, -0 and -v take no value; -u, -C, -P and -a take the rest of the group, or the next word.
+    for (let c = 1; c < w.length; c++) {
+      if ('i0v'.includes(w[c]!)) continue;
+      const rest = w.slice(c + 1);
+      if (w[c] === 'S') texts.push(rest || (args[++k] ?? ''));
+      else if ('uCPa'.includes(w[c]!) && !rest) k++;
+      break;
+    }
+  }
+  return texts;
+}
+
 // No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb, an eval or a shell -c text the shell
 // fills in, and none but the reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
 function everyRole({ tool_name: tool, tool_input: toolInput }: HookInput, role: string | undefined) {
@@ -867,9 +895,7 @@ function everyRole({ tool_name: tool, tool_input: toolInput }: HookInput, role: 
       if (!powershell && runs(words, j, false)) {
         if (program(words[j]!) === 'eval' && rest.some((w) => /[$`]/.test(w))) return 'an eval of text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
         if (j === at && SHELLS.has(program(words[j]!)) && rest.some((w) => /^-[a-z]*c[a-z]*$/i.test(w)) && rest.some((w) => /[$`]/.test(w) && !/[\s;&|()`<>]/.test(w))) return 'a shell -c text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
-        // env's own options: the words between env and the program it runs.
-        const options = program(words[j]!) === 'env' ? words.slice(j + 1, j === at || at < 0 ? undefined : at) : [];
-        if (options.some((w, k) => (w === '-S' || w === '--split-string' || w.startsWith('--split-string=')) && /[$`]/.test(w === '-S' || w === '--split-string' ? options[k + 1] ?? '' : w))) return 'an env -S or --split-string text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
+        if (program(words[j]!) === 'env' && splitTexts(words.slice(j + 1)).some((w) => /[$`]/.test(w))) return 'an env -S or --split-string text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
         if (j === at && ['tmux', 'screen'].includes(program(words[j]!)) && rest.some((w) => /[$`]/.test(w))) return 'a tmux or screen command with a word the shell fills in (a variable or a substitution), which may type a command into a pane, is no role\'s step, as the guard cannot read it. Write the command out.';
       }
       if (program(words[j]!) === 'git' && skipsHooks(rest)) return 'a commit with --no-verify or -n, which skips the commit hooks, is no role\'s step. Commit without it and fix what the hooks report.';
@@ -972,19 +998,23 @@ const inside = (path: string, [parent, child]: [string, string]) => {
   return parts.some((part, i) => i + 1 < parts.length && !(wild(part) && wild(parts[i + 1]!)) && matches(part, parent) && matches(parts[i + 1]!, child));
 };
 
-// rm with a recursive option (-r, -R, also grouped as -rf, PowerShell's -Recurse or -Recurse:$true, or --recursive and any prefix of it down to --r,
-// which GNU rm takes) and mv remove or move their operands.
-const recursive = (word: string) => /^-[a-z]*r[a-z]*(:\$true)?$/i.test(word) || (word.length > 2 && '--recursive'.startsWith(word));
+// rm (with any option), rmdir, unlink, trash, mv and cp remove, move or write over their operands; find its starting points (. by
+// default) when it deletes what it finds (-delete) or runs a program on it (-exec, -execdir, -ok, -okdir).
+const REMOVERS = new Set(['rm', 'rmdir', 'unlink', 'trash', 'mv', 'cp']);
 function removed({ words }: Command, powershell: boolean) {
   const at = programIndex(words, powershell);
   const name = at < 0 ? '' : program(words[at]!);
   const args = words.slice(at + 1);
-  return name === 'mv' || (name === 'rm' && args.some(recursive)) ? args.filter((w) => !w.startsWith('-')) : [];
+  if (REMOVERS.has(name)) return args.filter((w) => !w.startsWith('-'));
+  if (name !== 'find' || !args.some((w) => /^-(delete|exec|execdir|ok|okdir)$/.test(w))) return [];
+  const starts = args.slice(args.findIndex((w) => !/^-[HLP]$/.test(w)));
+  const end = starts.findIndex((w) => /^[-(!]/.test(w));
+  return end === 0 ? ['.'] : end < 0 ? starts : starts.slice(0, end);
 }
 
 // Every path a command may reach: the session folder, the folder each cd, pushd or Set-Location names (its first word that is
 // no option, read from the folder the cd before it reached), and each word and redirection target read from each of those
-// folders; null past MAX_FOLDERS. moved: the paths of the operands of rm -r and mv, read the same way.
+// folders; null past MAX_FOLDERS. moved: the paths of the operands removed names, read the same way.
 function reached(parsed: Command[], cwd: string, powershell: boolean) {
   const seen = [resolve(cwd)];
   const paths: string[] = [];
@@ -1012,17 +1042,34 @@ const listed = (dir: string) => {
     throw error;
   }
 };
-// Whether a path names the .cedarloom folder of an existing queue, with each pattern segment expanded against the folders that exist:
-// bash and zsh expand a segment that starts with no dot to no dot name, PowerShell (Remove-Item -Force) to any.
-function holdsQueue(path: string, powershell: boolean) {
-  const dots = (segment: string, name: string) => powershell || segment.startsWith('.') || !name.startsWith('.');
-  if (!dots(basename(path), QUEUE[0]) || !matches(basename(path), QUEUE[0])) return false;
+// The paths a path names, each pattern segment expanded against the folders that exist: bash and zsh expand a segment that starts
+// with no dot to no dot name, PowerShell (Remove-Item -Force) to any.
+const dots = (segment: string, name: string, powershell: boolean) => powershell || segment.startsWith('.') || !name.startsWith('.');
+function expanded(path: string, powershell: boolean) {
   const { root } = parse(path);
   let found = [root];
   for (const segment of path.slice(root.length).split(/[\\/]+/).filter(Boolean)) {
-    found = wild(segment) ? found.flatMap((dir) => listed(dir).filter((name) => dots(segment, name) && matches(segment, name)).map((name) => join(dir, name))) : found.map((dir) => join(dir, segment));
+    found = wild(segment) ? found.flatMap((dir) => listed(dir).filter((name) => dots(segment, name, powershell) && matches(segment, name)).map((name) => join(dir, name))) : found.map((dir) => join(dir, segment));
   }
-  return found.some((dir) => basename(dir).toLowerCase() === QUEUE[0] && existsSync(join(dir, QUEUE[1])));
+  return found;
+}
+// Whether a path names the .cedarloom folder of an existing queue.
+function holdsQueue(path: string, powershell: boolean) {
+  if (!dots(basename(path), QUEUE[0], powershell) || !matches(basename(path), QUEUE[0])) return false;
+  return expanded(path, powershell).some((dir) => basename(dir).toLowerCase() === QUEUE[0] && existsSync(join(dir, QUEUE[1])));
+}
+// Whether a path names the folder of the window files or a folder above it: as typed and through links, in any case.
+function holdsWindow(path: string, powershell: boolean, window: string) {
+  const forms = (p: string) => {
+    try {
+      return [p, realpathSync(p)].map((f) => f.toLowerCase());
+    } catch (error) {
+      if ((['ENOENT', 'ENOTDIR', 'EACCES'] as (string | undefined)[]).includes((error as NodeJS.ErrnoException).code)) return [p.toLowerCase()];
+      throw error;
+    }
+  };
+  const targets = forms(window);
+  return expanded(path, powershell).some((found) => forms(found).some((f) => targets.some((t) => t === f || t.startsWith(f.endsWith(sep) ? f : f + sep))));
 }
 
 // A session files a question through approval.mjs, which writes a new file; changing one, its answer included, is the owner's.
@@ -1050,14 +1097,20 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }: Hook
     if (QUESTIONS.test(texts.join('\n')) && parsed.some(({ words }) => words.some((word) => LAUNCHERS.has(launcher(word))))) {
       return 'a session started with /cl-workflow:away off, which could write into the local question queue (.cedarloom/questions/),';
     }
+    // The ask hook writes the window files and removes the role record: as a program, or a word after node, a shell or env.
+    const ps = tool === 'PowerShell';
+    if (parsed.some(({ words }) => words.some((word, j) => matches(basename(word.replace(/\\/g, '/')), 'ask.mjs') && (j === programIndex(words, ps) || words.slice(0, j).some((w) => HOOK_RUNNERS.has(program(w))))))) {
+      return 'a run of the ask hook (ask.mjs), which writes the window files of /cl-workflow:away and the role record,';
+    }
   }
   const hits = (folder: [string, string]) => texts.some((text) => names(text, folder)) || paths.some((path) => inside(path, folder));
   if (window && hits(window)) return 'a write into the window files of /cl-workflow:away, or a command that names them,';
+  if (data && moved.some((path) => holdsWindow(path, tool === 'PowerShell', join(resolve(data), 'ask')))) return 'an rm, rmdir, unlink, trash, mv, cp or find -delete or -exec of a folder that holds the window files of /cl-workflow:away and the role record,';
   // The window is the Claude Code process's: a subagent of the session that answers writes nothing there.
   if (!agent && answerFlag(windowFile())) return null;
   if (hits(QUEUE)) return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
-  // An rm -r or mv of the folder above the queue takes its questions and answers with it.
-  return moved.some((path) => holdsQueue(path, tool === 'PowerShell')) ? 'an rm -r or mv of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
+  // Removing or moving the folder above the queue takes its questions and answers with it.
+  return moved.some((path) => holdsQueue(path, tool === 'PowerShell')) ? 'an rm, rmdir, unlink, trash, mv, cp or find -delete or -exec of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;
 }
 
 const realPath = (path: string) => {
@@ -1152,7 +1205,7 @@ function roleOf() {
 }
 
 // The role read at this Claude Code process's first guarded call (roleOf), kept in roleFile while the process runs, so a session that
-// rewrites its settings file keeps the role it started with; no command may name or write that folder (queue). Without the plugin's
+// rewrites its settings file keeps the role it started with; queue refuses the shell routes to that folder it knows. Without the plugin's
 // data folder every call reads the settings file again. A kept role the guard cannot read refuses the call.
 function sessionRole(): string | undefined {
   const file = roleFile();
