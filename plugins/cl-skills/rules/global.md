@@ -87,10 +87,12 @@ The check: the report names every check as passed, failed or not run. Only a pas
 
 **Say what the reader needs to use, build, change or decide.**
 
-- Leave out restated headings, code or labels (a tooltip that repeats its button), feature counts, recaps, offers and history unless asked. Uncertainty goes in a confidence level, not in hedging words.
-- A report stands on its own for a reader who has not seen the work: the result first, then the evidence, what is open, and each default you took.
-- Docs, code comments and UI text state what holds, in a neutral tone. Who decided and when, approvals, tracker references, local paths, account addresses and names of private repositories stay out; decisions live in the tracker.
-- READMEs and product pages open with one or two plain sentences on what the product does for the reader, then lists, tables or steps.
-- Commits, pull requests, comments and release notes carry no AI attribution: no Co-authored-by line for an agent, no "Generated with" note, no session link.
-- Reference pull requests and issues as owner/repo#number or a full URL; a bare #number links to the current repository. Public text names no private repository or its items.
+- Open with the result, decision or request, then what changed and why, evidence, open points and defaults taken, for a reader new to the work.
+- One topic per sentence: at most 25 words, 20 for an instruction. Active voice, full sentences. Instructions: imperative, one each, condition first.
+- One term per thing; verbs, not nouns made from them; no noun chain over three words. A risk states its consequence and the action.
+- Leave out restated headings, code or labels, feature counts, recaps, offers, hedges and history unless asked.
+- Docs, code comments and UI text state what holds, neutrally: no decision history, approvals, tracker references, local paths, account addresses or private repository names. READMEs open with what the product does for the reader.
+- With a template script, write only its fields and fix its lint findings.
+- No AI attribution (agent Co-authored-by, "Generated with", session links) in commits, pull requests, comments or release notes.
+- Reference issues and pull requests as owner/repo#number or a URL. Public text names no private repository or its items.
 - Use a comma, colon, parentheses or two sentences where an em dash would go. No emojis or emoticons.

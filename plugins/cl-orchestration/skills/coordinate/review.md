@@ -82,7 +82,7 @@ For a build's or fix's report with a pushed head ([bot-reports.md](bot-reports.m
 
 A review-only fix run is a fix follow-up that asks for no change: its review loop over `Review base:...<head>`, with the threads file where there is one. It serves a late bot thread ([Threads](#threads)), a `fail` pin, a head that became sensitive, and a report without a record. At most one per head: a report with `Review record: none (...)`, or a second run that leaves no clearing record, is `held`, filed once. A head that Merge step 1 finds sensitive after its approval is `held`.
 
-Every fix follow-up, to a build chat or a worker (a red check, a conflict, findings, late threads, review-only), names `Review base:` (the newest head this login approved that is an ancestor of `<head>`, else the merge base; always the merge base for a run whose level or security pass the head's class now needs: a head that became sensitive, a record below its class) and the threads file where there is one ([Threads](#threads)).
+Every fix follow-up, to a build chat or a worker (a red check, a conflict, findings, late threads, review-only), names `Review base:` (the newest head this login approved that is an ancestor of `<head>`, else the merge base; always the merge base for a run whose level or security pass the head's class now needs: a head that became sensitive, a record below its class) and the threads file where there is one ([Threads](#threads)). Its findings, in your own words, come from `text.mts review` of the cl-workflow:workflow skill, each with file and line.
 
 ## Re-check
 

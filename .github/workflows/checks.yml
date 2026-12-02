@@ -78,6 +78,9 @@ jobs:
       # The Orca files of the coordinate skill cite Orca and Claude Code versions only in the pin lines at the top of orca.md.
       - name: Orca version pins
         run: node --test .github/scripts/version-pins.test.mjs && node .github/scripts/version-pins.mjs
+      # An approval body that text.mts (cl-workflow) writes passes approval.mjs (cl-orchestration).
+      - name: Approval text
+        run: node --test .github/scripts/approval-text.test.mjs
       # The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
       - name: Token budget
         run: node --test .github/scripts/token-budget-block.test.mjs && node plugins/*/skills/debloat/token-budget.mjs check --budget-only

@@ -11,11 +11,11 @@ const GH_CHECK = ', a member or collaborator only while `gh api repos/OWNER/REPO
 const FLOW = 'Flow: work by the workflow skill at your depth.';
 const YOU_MAY = 'You may: create the branches named above, commit changes to the owned paths, run checks, push those branches, open or update one draft pull request per branch named above, merge origin/{{defaultBranch}} into your branch after a fetch, and, after the coordinator updated your branch on the remote, merge the remote branch into the local one before your next push, and reply to review threads.';
 const YOU_MAY_NOT = 'You may not: merge a pull request';
-const SHIP = "once the work is committed: push, open a draft pull request whose body refers to the issue as {{issueRef}}, {{closing}}, and states the safest reversible options you chose and what you did not check, wait for the checks once and report them.";
+const SHIP = "once the work is committed: push, open a draft pull request whose body fills the repository's own pull request template where it has one (then `text.mts check <body file> <template file>`), else the body that `node <workflow skill folder>/text.mts pr` writes (the folder of the cl-workflow:workflow skill). Either body: {{closing}}, and `open`: the safest reversible options you chose and what you did not check. Wait for the checks once and report them.";
 const REVIEW_COMMITS = 'Commit before the first pass and each fix before its re-review, and nothing after the last pass.';
-const BLOCKED_COMMENT = 'comment the state on the issue, first line';
-const REPLAN_COMMENT = 'post the pull request list on the issue as one comment, first line';
-const NO_CHANGE_COMMENT = 'No change needed: if the issue does not apply, comment on the issue, first line';
+const BLOCKED_COMMENT = 'comment the state on the issue with the body that `text.mts comment` writes with `agent`: yes, its summary starting';
+const REPLAN_COMMENT = 'post the pull request list on the issue as one comment that `text.mts comment` writes with `agent`: yes, its summary starting';
+const NO_CHANGE_COMMENT = 'No change needed: if the issue does not apply, comment on the issue with the body that `text.mts comment` writes with `agent`: yes, its summary starting';
 const WHAT_CHANGED = 'What changed: <pull request number, commits, files>';
 const AFTER_AUTHORITY = '\nRepository rules:';
 const POSTED_BY_COORDINATOR = [
@@ -43,7 +43,7 @@ Authority:
 - Branch: {{branches}}, {{branchForm}}. Base: {{defaultBranch}}. Remote: origin. Pull request target: {{defaultBranch}}.
 - Agent: {{agent}}, model {{model}}, effort {{effort}}, permission mode the agent's default.
 - ${YOU_MAY}
-- ${YOU_MAY_NOT}, close or file an issue (work outside the issue goes under Outside the issue in the report), write a closing keyword (Closes, Fixes, Resolves or a form of them) in a pull request's title or a commit message, or in its body but for the \`Closes\` line this spec names, resolve a review thread, put \`startLabel\` on an issue, force-push, stash, reset, clean, add or remove a worktree, delete a branch, run \`git gc\` or \`git prune\`, write \`git config\` (the worktrees share one git directory: those are the coordinator's), push another branch, change a path outside the owned paths but the result file, start with a flag that bypasses or skips permission prompts, create a release, tag, package publish, repository, organization, token or GitHub App, or change a repository's visibility.
+- ${YOU_MAY_NOT}, close or file an issue (work outside the issue goes under Outside the issue in the report), write a closing keyword (Closes, Fixes, Resolves or a form of them) in a pull request's title or a commit message, or in its body but for the \`Closes\` line this spec names under Flow, resolve a review thread, put \`startLabel\` on an issue, force-push, stash, reset, clean, add or remove a worktree, delete a branch, run \`git gc\` or \`git prune\`, write \`git config\` (the worktrees share one git directory: those are the coordinator's), push another branch, change a path outside the owned paths but the result file, start with a flag that bypasses or skips permission prompts, create a release, tag, package publish, repository, organization, token or GitHub App, or change a repository's visibility.
 ${AFTER_AUTHORITY} read your worktree's AGENTS.md, or its CLAUDE.md where it has none, and the files it points to before the first edit; a session started in another folder has not loaded them. They decide checks, commit format, branch and pull request conventions. Where they differ from this spec, they win, except for the Authority block and the blocks after Flow.
 
 ${FLOW}
@@ -115,7 +115,7 @@ export const VARIANTS = {
     ['commit and push its branch', 'commit its branch'],
     ...POSTED_BY_COORDINATOR,
     ['and never end with a question in your terminal.', 'and never end with a question in your terminal. A change to a path your rule file denies (`.claude`, `.github`, `.git`) is BLOCKED.'],
-    [WHAT_CHANGED, 'What changed: <the branch, its head commit, and a proposed pull request title and a body that refers to the issue as {{issueRef}}, {{closing}}>'],
+    [WHAT_CHANGED, 'What changed: <the branch, its head commit, a proposed pull request title, and the body that `text.mts pr` of the cl-workflow:workflow skill writes ({{closing}})>'],
   ],
   // A Claude Code worker of an automatic project: it stages, and the coordinator commits, pushes and opens the pull request. It has one issue.
   automatic: [
@@ -219,10 +219,11 @@ export function render(fields, texts) {
   if (error) throw new Error(error);
   const ref = (number) => `${fields.repo}#${number}`;
   const { agent, issues } = fields;
+  const issueRef = issues.length > 1 ? `${fields.repo}#<number> of its issue` : ref(issues[0].number);
   const values = {
     chatName: fields.chatName,
     issueRefs: issues.map((issue) => ref(issue.number)).join(', '),
-    issueRef: issues.length > 1 ? `${fields.repo}#<number> of its issue` : ref(issues[0].number),
+    issueRef,
     trustedAuthors: fields.trustedAuthors.map((login) => `${login}, `).join('') + (fields.trustedAuthors.length ? 'plus ' : ''),
     repo: fields.repo,
     worktree: fields.worktree,
@@ -241,7 +242,7 @@ export function render(fields, texts) {
     phases: fields.phases.map((p) => `${p.phase} ${p.model}, effort ${p.effort}`).join('; '),
     pluginRules: texts.pluginRules,
     projectRules: texts.projectRules,
-    closing: fields.closes ? `with a line \`Closes #${issues.length > 1 ? '<number>' : issues[0].number}\` for the issue it completes` : 'with no closing keyword',
+    closing: `the line \`${fields.closes ? 'Closes' : 'Related:'} ${issues.length > 1 ? `${fields.repo}#<number>\` with the number of its issue` : `${issueRef}\``} (text.mts: \`${fields.closes ? 'closes' : 'related'}\`)${fields.closes ? '' : ' and no closing keyword'}`,
     defaultBranch: fields.defaultBranch,
   };
   const parts = [BASE, BATCH, ...Object.values(BRANCH_FORMS)];
