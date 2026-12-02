@@ -8,15 +8,15 @@
 // For Write, Edit, MultiEdit and NotebookEdit too: an answer in the local question queue counts as the owner's, so every session, the
 // coordinator's included, may only write there or reach it in a command (a word, a redirection or a cd, read from the session folder)
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session),
-// while no /cl-workflow:away all holds every session away; no session writes the window files that record that or starts a session
-// with that command.
+// while no /cl-workflow:away all was set since an off, its span ended or not; no session writes the window files that record that or
+// starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
-import { answerFlag, machineEnd, windowFile } from '../ask/window-file.mjs';
+import { answerFlag, machineSet, windowFile } from '../ask/window-file.mjs';
 import { gitProgram } from '../git-program.mjs';
 
 // The local question queue in any folder, as a folder and the folder inside it.
@@ -984,8 +984,8 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }: Hook
   const hits = (folder: [string, string]) => texts.some((text) => names(text, folder)) || paths.some((path) => inside(path, folder));
   if (window && hits(window)) return 'a write into the window files of /cl-workflow:away, or a command that names them,';
   // The window is the Claude Code process's: a subagent of the session that answers writes nothing there.
-  // The flag stands only while no /cl-workflow:away all holds every session away: the owner who typed off has left.
-  if (!agent && answerFlag(windowFile()) && machineEnd(Date.now()) === null) return null;
+  // The flag stands only while no /cl-workflow:away all was set since an off, its span ended or not: the owner who typed off has left.
+  if (!agent && answerFlag(windowFile()) && !machineSet()) return null;
   if (hits(QUEUE)) return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
   // An rm -r or mv of the folder above the queue takes its questions and answers with it.
   return moved.some((path) => holdsQueue(path, tool === 'PowerShell')) ? 'an rm -r or mv of a .cedarloom folder that holds the local question queue (.cedarloom/questions/),' : null;

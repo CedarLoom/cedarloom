@@ -46,3 +46,5 @@ export const machineFile = () => { const dir = windowDir(); return dir && join(d
 export const machineEnd = (now: number) => awayEnd(machineFile(), now, 'here');
 // Who set it, as the file names it, else null.
 export const machineBy = () => { const by = read(machineFile()).window?.by; return typeof by === 'string' ? by : null; };
+// Whether a /cl-workflow:away all was set since the last attended off, also one whose span ended: only that off removes its file.
+export const machineSet = () => read(machineFile()).error?.code !== 'ENOENT';

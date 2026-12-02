@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -853,6 +853,11 @@ test('role guard: only the session where /cl-workflow:away off set the answer fl
   // A /cl-workflow:away all from another process suspends the flag: the owner who typed off has left.
   assert.equal(typed('all', '4343'), 0);
   assert.deepEqual(decide({}), ['deny', 'deny', 'deny']);
+  // An all span that ended keeps it suspended, as the owner may still be away, until an off comes back.
+  writeFileSync(join(data, 'ask', 'all.json'), '{"awayUntil":"2000-01-01T00:00:00.000Z","by":"/home/user/proj, process 4343"}');
+  assert.deepEqual(decide({}), ['deny', 'deny', 'deny']);
+  assert.equal(typed('off'), 0);
+  assert.deepEqual(decide({}), ['none', 'none', 'none']);
   // No session writes the window files, which would set the flag for itself.
   const forged = join(data, 'ask', '4242.json');
   for (const opts of [{}, { role: 'coordinator' }]) {
