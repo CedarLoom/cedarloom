@@ -831,13 +831,14 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const MERGE_VALUE_FLAGS = new Set(['-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '-R', '--repo', '--match-head-commit']);
 function unpinned(rest) {
     const pins = [];
+    let disables = false;
     for (let k = 0; k < rest.length; k++) {
         const w = rest[k];
         if (/^--auto(=|$)/.test(w))
             return 'gh pr merge --auto, which merges a head that passes its checks later';
         if (w === '--disable-auto')
-            return null;
-        if (w.startsWith('--match-head-commit='))
+            disables = true;
+        else if (w.startsWith('--match-head-commit='))
             pins.push(w.slice(w.indexOf('=') + 1));
         else if (MERGE_VALUE_FLAGS.has(w)) {
             if (w === '--match-head-commit')
@@ -845,6 +846,9 @@ function unpinned(rest) {
             k++;
         }
     }
+    // gh keeps the last value of a flag, so --disable-auto=false after it makes the command a merge again.
+    if (disables && !rest.some((w) => w.startsWith('--disable-auto=')))
+        return null;
     return pins.length && pins.every((pin) => COMMIT.test(pin)) ? null : 'a gh pr merge without --match-head-commit and the full 40-character head commit written out';
 }
 // command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply. dir, known

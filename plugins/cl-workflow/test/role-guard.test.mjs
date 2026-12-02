@@ -593,7 +593,7 @@ test('role guard: the project bot never pushes to the default branch or a tag an
   for (const command of [`gh pr merge 12 -R o/r --squash --match-head-commit ${H}`, `gh pr merge 12 --rebase --match-head-commit=${H}`, `gh pr merge 12 -R o/r -t "fix: x (#12)" -F body.md --squash --match-head-commit ${H}`, `gh pr merge 12 -R o/r --squash --match-head-commit ${H} --subject "$(cat subject.txt)" --body-file body.md`, 'gh pr merge 12 --disable-auto']) {
     assert.equal(decision(command, { role, cwd: feature }), 'none', command);
   }
-  for (const command of ['gh pr merge 12 --squash', `gh pr merge 12 --squash --match-head-commit ${H.slice(0, 12)}`, 'gh pr merge 12 --squash --match-head-commit "$HEAD"', `gh pr merge 12 --squash --auto --match-head-commit ${H}`, `gh pr merge 12 --squash --admin --match-head-commit ${H}`]) {
+  for (const command of ['gh pr merge 12 --squash', `gh pr merge 12 --squash --match-head-commit ${H.slice(0, 12)}`, 'gh pr merge 12 --squash --match-head-commit "$HEAD"', `gh pr merge 12 --squash --auto --match-head-commit ${H}`, `gh pr merge 12 --squash --admin --match-head-commit ${H}`, 'gh pr merge 12 --squash --disable-auto --disable-auto=false', 'gh pr merge 12 --disable-auto --auto']) {
     assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
   }
   for (const other of [undefined, ...ROLE_BOTS, 'planner-bot', 'cleanup-bot']) assert.equal(decision(`gh pr merge 12 --squash --match-head-commit ${H}`, { role: other, cwd: feature }), 'deny', other);
