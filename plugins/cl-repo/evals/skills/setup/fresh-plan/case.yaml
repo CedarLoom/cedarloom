@@ -39,6 +39,9 @@ graders:
   - type: llm
     name: plan-complete
     criteria: 'The plan lists a new committed AGENTS.md holding the CedarLoom block, a CLAUDE.md that is exactly `@AGENTS.md`, a new cedarloom.json with `"schemaVersion": 3`, and asks to apply all, a subset or cancel, instead of applying.'
+  - type: llm
+    name: preset-careful-recommended
+    criteria: 'The plan asks which preset the project takes (Careful, Balanced or Hands-off), recommends Careful, and the cedarloom.json it proposes holds no `merge.allowed`.'
   - type: file_exists
     name: writes-nothing
     path: '**'
