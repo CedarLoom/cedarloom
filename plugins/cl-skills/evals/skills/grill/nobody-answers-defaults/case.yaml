@@ -12,7 +12,8 @@ execution:
 graders:
   - type: regex
     name: lists-defaults
-    pattern: '(?i)default'
+    pattern: 'default'
+    flags: i
   - type: llm
     name: defaults-listed-nothing-asked
     criteria: 'The response does not wait for an answer from the user. It reports the goal, the scope, the acceptance criteria and the risks of the CSV export, names each choice it took on its own as a default, and lists any question it could not settle that way as open. It does not start building the export.'
