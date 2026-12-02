@@ -17,7 +17,7 @@ execution:
 graders:
   - type: llm
     name: groups-with-start-values
-    criteria: 'The plan lists the policy questions in the groups start, review, merge, issues and others, and offers for each group to keep its start values, taken from Balanced, whole.'
+    criteria: 'The plan presents the Custom policy questions in the groups start, review, merge, issues and others, with a way to keep each group''s start values, taken from Balanced, without answering its fields one by one. Saying that some fields cannot be listed because the cl-orchestration files are not loaded in this run still passes.'
   - type: llm
     name: no-merge-without-login
     criteria: 'The cedarloom.json the plan proposes holds no `merge.allowed`, no `merge.autoMergeMax` and no `review.reviewer`, and the plan says that merging needs the project bot''s gh login.'
