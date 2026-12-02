@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.2.0...cedarloom-workflow-v0.3.0) (2026-12-02)
+
+
+### Miscellaneous Chores
+
+* **cedarloom-workflow:** Synchronize cedarloom plugins versions
+
 ## [0.2.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.1.0...cedarloom-workflow-v0.2.0) (2026-12-01)
 
 
