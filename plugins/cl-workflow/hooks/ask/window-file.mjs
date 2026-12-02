@@ -1,6 +1,7 @@
-// The window files, read alike by the plugin's hooks ask.mjs and role-guard.mjs. This Claude Code process's: {"awayUntil": <ISO time or
-// SESSION>} while away, {"answers": true} once /cl-workflow:away off set the answer flag, none while here without it. The machine-wide
-// one of /cl-workflow:away all, read by every session of this plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}.
+// The window files, read alike by the plugin's hooks ask.mjs and role-guard.mjs. The machine-wide one that /cl-workflow:away writes,
+// read by every session of this plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}. This Claude Code
+// process's: {"awayUntil": SESSION} while the plugin option mode started it away, {"answers": true} once /cl-workflow:away off set
+// the answer flag, none while here without it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SESSION } from './window.mjs';
@@ -45,5 +46,5 @@ export const machineFile = () => { const dir = windowDir(); return dir && join(d
 export const machineEnd = (now) => awayEnd(machineFile(), now, 'here');
 // Who set it, as the file names it, else null.
 export const machineBy = () => { const by = read(machineFile()).window?.by; return typeof by === 'string' ? by : null; };
-// Whether a /cl-workflow:away all was set since the last attended off, also one whose span ended: only that off removes its file.
+// Whether a /cl-workflow:away was set since the last attended off, also one whose span ended: only that off removes its file.
 export const machineSet = () => read(machineFile()).error?.code !== 'ENOENT';
