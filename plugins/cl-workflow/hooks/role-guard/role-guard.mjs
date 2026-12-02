@@ -1,16 +1,16 @@
-// PreToolUse hook for Bash, Monitor and PowerShell: a session that does not run as the coordinator (CEDARLOOM_ROLE=coordinator),
-// and every subagent, may not merge, release, push tags or to the default branch, change repository settings or security,
-// use gh auth, write git config, use git stash or start a session in bare mode, which runs no hooks. The bot roles take narrower
-// rules (BOTS), any other value of the role, empty included, runs and writes nothing, and no role, the coordinator included, merges
-// with --admin or commits with --no-verify.
+// PreToolUse hook for Bash, Monitor and PowerShell: no session or subagent may merge, release, push tags or to the default branch, change
+// repository settings or security, use gh auth, write git config, use git stash or start a session in bare mode, which runs no hooks. The
+// project bot lands pull requests only through merge.mjs, which runs gh as a child process no hook reads. The bot roles take narrower
+// rules (BOTS); a bot home's .claude/settings.json names the role (roleOf), elsewhere the session's environment does. Any other value of
+// the role, empty included, runs and writes nothing, and no role commits with --no-verify.
 // It stops a session that forgets its role, not one that works around it (variables, aliases, scripts, another tool):
 // the boundary is a gh token without those rights.
-// For Write, Edit, MultiEdit and NotebookEdit too: an answer in the local question queue counts as the owner's, so every session, the
-// coordinator's included, may only write there or reach it in a command (a word, a redirection or a cd, read from the session folder)
+// For Write, Edit, MultiEdit and NotebookEdit too: an answer in the local question queue counts as the owner's, so every session
+// may only write there or reach it in a command (a word, a redirection or a cd, read from the session folder)
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
 // going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -46,23 +46,6 @@ const GH_LOGIN = new RegExp([
     `\\benv:[\\\\/]?${GH_LOGIN_NAMES}\\b`,
     `SetEnvironmentVariable\\W+${GH_LOGIN_NAMES}\\b`,
 ].join('|'), 'i');
-// The reads of the role a guarded session may run: printenv with the name alone as a whole command, $NAME, ${NAME} and PowerShell's
-// $env:NAME with no assignment after it. Any other text that names the role may set, export or unset it.
-const ROLE_READS = new RegExp(`(^|[;&|(]\\s*)printenv\\s+${ROLE}\\s*(?=$|[;&|)])|\\$\\{${ROLE}\\}|\\$(env:)?${ROLE}(?!\\w)(?!\\s*([-+*/%]|\\?\\?)?=(?!=))`, 'gi');
-// A plain name: what a builtin that sets, exports or unsets a variable may take. A name the shell fills in ($n, a brace, a pattern)
-// may be the role's.
-const NAME = /^[A-Za-z_]\w*$/;
-// The builtins that set, export or unset the variables their words name, each with its options whose value is the next word.
-const NAME_SETTERS = new Map([
-    ...['export', 'declare', 'typeset', 'local', 'readonly', 'unset', 'unsetenv'].map((name) => [name, []]),
-    ['read', ['-a', '-d', '-i', '-n', '-N', '-p', '-t', '-u']],
-    ['mapfile', ['-d', '-n', '-O', '-s', '-u', '-C', '-c']],
-    ['readarray', ['-d', '-n', '-O', '-s', '-u', '-C', '-c']],
-]);
-// The shells that run the text of -c, which the guard reads as commands only where it is a quoted word with a space or an operator.
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'fish']);
-// Commands that set a variable for every later session of a terminal multiplexer, the macOS launchd or the systemd user manager.
-const SESSION_SETTERS = [['tmux', /^(set-e|setenv)/], ['screen', /^setenv$/], ['launchctl', /^(setenv|unsetenv|config)$/], ['systemctl', /^(set|unset|import)-environment$/]];
 // Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
 // review goes only through approve.mjs, which checks the reviewed range, pins the review to the head and runs gh as a child process
 // no hook reads; no other role runs it (everyRole). They read no comment text either (commentRead).
@@ -224,8 +207,8 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
     const escape = powershell ? '`' : '\\';
     const s = source.replace(powershell ? /`\r?\n/g : /\\\r?\n/g, '');
     let words = [], targets = [], word = '', started = false, quoted = false, quote = null, redirect = false, depth = 0, backticks = false, piped = false;
-    // The word holds a substitution inside double quotes, which the shell runs; bare: the shell fills part of it in outside quotes.
-    let substituted = false, bare = false, expands = [];
+    // The word holds a substitution inside double quotes, which the shell runs.
+    let substituted = false;
     // Per open brace in PowerShell, whether it opened a script block.
     const blocks = [];
     const endWord = () => {
@@ -242,7 +225,6 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
             }
             else {
                 words.push(word);
-                expands.push(bare);
             }
             const text = !target && at >= 0 && !substituted && textValue(words, at, owner);
             if (quoted && /[\s;&|()`<>]/.test(word)) {
@@ -251,13 +233,13 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
             }
         }
         word = '';
-        started = quoted = substituted = bare = false;
+        started = quoted = substituted = false;
     };
     const endCommand = (subshell = false) => {
         endWord();
         const inner = nested || subshell || depth > 0 || backticks;
         if (words.length || targets.length) {
-            out.push({ words, expands, targets, nested: inner, piped });
+            out.push({ words, targets, nested: inner, piped });
             piped = false;
         }
         if (powershell) {
@@ -272,12 +254,11 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
                     const rest = i < last || acted(head);
                     const after = [...(head ? [head] : []), ...(rest ? words.slice(i + 1) : [])];
                     if (after.length)
-                        out.push({ words: after, expands: [...(head ? [expands[i]] : []), ...(rest ? expands.slice(i + 1) : [])], targets: [], nested: inner });
+                        out.push({ words: after, targets: [], nested: inner });
                 }
             });
         }
         words = [];
-        expands = [];
         targets = [];
         redirect = false;
     };
@@ -316,7 +297,6 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
         else if (fill !== null && !powershell && expansion(s, i)) {
             i = expansionEnd(s, i);
             word += fill;
-            bare = true;
             if (fill)
                 started = true;
         }
@@ -339,7 +319,7 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
             if (c === '`' && !backticks && (started || words.length)) {
                 endWord();
                 word = c;
-                started = bare = true;
+                started = true;
             }
             // A command before a single | or & runs in a subshell: a pipeline part or a background job.
             endCommand('|&'.includes(c) && s[i + 1] !== c);
@@ -373,7 +353,6 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
         else {
             word += c;
             started = true;
-            bare ||= (powershell ? '$@' : '${}[]*?').includes(c);
         }
     }
     endCommand();
@@ -803,22 +782,19 @@ function api(args, source, role) {
     const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
     return path ? `gh api ${path}` : null;
 }
-// A gh command line: its command, verb, the index of the command, whether it merges with --admin, and whether the shell fills in its
-// command or verb (gh pr {merge,}, gh pr $v), which the guard cannot read.
+// A gh command line: its command, verb, the index of the command, and whether the shell fills in its command or verb (gh pr {merge,},
+// gh pr $v), which the guard cannot read.
 function ghCall(args) {
     const words = [];
-    let admin = false;
     for (let j = 0; j < args.length; j++) {
         // Before the verb gh takes a flag it does not know there as one with a value (gh pr --subject x merge runs pr merge); --help takes none.
         if (GH_VALUE_FLAGS.has(args[j]) || (words.length < 2 && /^(--[^=]+|-[^-])$/.test(args[j]) && args[j] !== '--help'))
             j++;
-        else if (/^--admin(=|$)/.test(args[j]))
-            admin = true;
         else if (!args[j].startsWith('-'))
             words.push([args[j], j]);
     }
     const [[sub, at] = [], [verb] = []] = words;
-    return { sub, verb, at, admin: admin && sub === 'pr' && verb === 'merge', filled: [sub, verb].some((w) => /[$`{}[\]*?]/.test(w ?? '')) };
+    return { sub, verb, at, filled: [sub, verb].some((w) => /[$`{}[\]*?]/.test(w ?? '')) };
 }
 // command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply.
 function gh(args, source, role, command) {
@@ -956,105 +932,22 @@ function skipsHooks(args) {
     }
     return false;
 }
-// The quoted value of a text option of gh pr merge stays one word, whatever the shell fills in ("$(cat <subject file>)"); any other
-// word with an expansion, or one outside quotes, may become --admin or --auto.
-const MERGE_TEXT = ['-t', '--subject', '-b', '--body'];
-const filledMerge = (rest, expands) => rest.some((w, k) => expands[k] || (/[$`]/.test(w) && !MERGE_TEXT.includes(rest[k - 1] ?? '') && !/^--(subject|body)=/.test(w)));
-// A command that may set, export or unset a variable whose name the shell fills in, which may be the role's, or that sets one for
-// later sessions: the refusal, or null. bot: the session runs as a bot, so an env that clears the environment starts one without its role.
-function setsByName(all, cmd, powershell, bot) {
-    if (powershell) {
-        return /SetEnvironmentVariable|env:/i.test(cmd.replace(/\$env:[A-Za-z_]\w*/gi, '')) ? 'a write of the environment through SetEnvironmentVariable or the env: drive other than $env:NAME written out' : null;
-    }
-    const filled = 'a command that may set, export or unset a variable whose name the shell fills in (a variable, a substitution, a brace or a pattern), which may be the role\'s';
-    // zsh assigns through ${(P)name::=value} to the variable that name holds.
-    if (/\$\{\([^)]*P/.test(cmd))
-        return filled;
-    for (const { words } of all.flat()) {
-        const at = programIndex(words, false);
-        for (let j = 0; j < words.length; j++) {
-            const name = program(words[j]);
-            // An assignment built from an expansion runs as one where a shell reads the word again (eval "$n=x", sh -c "$n=x"), and env takes one ($n=x, $(...)).
-            if (j === at && /^[^=]*[$`{}[\]*?][^=]*=/.test(words[j]))
-                return filled;
-            if (!runs(words, j, false))
-                continue;
-            const rest = words.slice(j + 1, j === at || at < 0 ? undefined : at);
-            if (name === 'eval' && words.slice(j + 1).some((w) => /[$`]/.test(w)))
-                return filled;
-            if (name === 'env') {
-                if (at >= 0 && /[$`{}[\]*?]/.test(words[at]))
-                    return filled;
-                for (let k = 0; k < rest.length; k++) {
-                    const w = rest[k];
-                    const unset = w === '-u' || w === '--unset' ? rest[++k] : /^-[^-]*u./.test(w) ? w.slice(w.indexOf('u') + 1) : w.startsWith('--unset=') ? w.slice(8) : null;
-                    if (unset !== null && !NAME.test(unset ?? ''))
-                        return filled;
-                    if ((w === '-S' || w === '--split-string' || w.startsWith('--split-string=')) && /[$`]/.test(w === '-S' || w === '--split-string' ? rest[k + 1] ?? '' : w))
-                        return filled;
-                    if (bot && (w === '-' || w === '--ignore-environment' || /^-[^-]*i/.test(w)))
-                        return 'an env that clears the environment, which starts a session without the bot\'s role and its rules';
-                }
-            }
-            if (j !== at)
-                continue;
-            const args = words.slice(j + 1);
-            if (SHELLS.has(name) && args.some((w) => /^-[a-z]*c[a-z]*$/i.test(w)) && args.some((w) => /[$`]/.test(w) && !/[\s;&|()`<>]/.test(w)))
-                return 'a shell -c text the shell fills in, which the guard cannot read';
-            if (name === 'dbus-update-activation-environment' || SESSION_SETTERS.some(([setter, verb]) => setter === name && args.some((w) => verb.test(w))))
-                return 'a command that sets a variable for later sessions (tmux or screen setenv, launchctl setenv, systemctl set-environment, dbus-update-activation-environment), which may set the role';
-            if ((name === 'tmux' || name === 'screen') && args.some((w) => /[$`]/.test(w)))
-                return 'a tmux or screen command with a word the shell fills in, which may set the role for a later pane or type a command into one';
-            if (name === 'printf') {
-                const v = args.findIndex((w) => w.startsWith('-v'));
-                if (v >= 0 && !NAME.test(args[v] === '-v' ? args[v + 1] ?? '' : args[v].slice(2)))
-                    return filled;
-            }
-            const values = NAME_SETTERS.get(name);
-            const operands = [];
-            for (let k = 0; k < args.length; k++) {
-                const w = args[k];
-                if (w === '--')
-                    operands.push(...args.slice(k + 1)), (k = args.length);
-                else if (values?.includes(w))
-                    k++;
-                // declare -n, typeset -n and local -n make a name refer to the variable another one names.
-                else if (/^[-+]/.test(w)) {
-                    if (['declare', 'typeset', 'local'].includes(name) && /^-[^-]*n/.test(w))
-                        return filled;
-                }
-                else
-                    operands.push(w);
-            }
-            if (name === 'getopts' && operands.length > 1 && !NAME.test(operands[1]))
-                return filled;
-            if (values && operands.some((w) => !NAME.test(w.split('=')[0].replace(/\+$/, ''))))
-                return filled;
-        }
-    }
-    return null;
-}
-// No role, the coordinator included, merges with --admin, which passes branch protection, or commits with --no-verify, which
-// skips the commit hooks, and none but the reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the
-// refusal with its advice, or null.
+// No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb the shell fills in, and none but the
+// reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
 function everyRole({ tool_name: tool, tool_input: toolInput }, role) {
     if (typeof toolInput?.command !== 'string')
         return null;
     const all = readings(toolInput.command, tool === 'PowerShell');
-    // As for the role's name in reason: the words decoded, and the text without quotes, backslashes and backticks.
+    // The words decoded, and the text without quotes, backslashes and backticks, where a backtick may split a name into two words.
     const texts = [toolInput.command.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
     if (role !== 'reviewer-bot' && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text)))
         return 'approve.mjs posts the reviewer bot\'s review and is no step of any other role. Leave the step out and name it in your report.';
-    for (const { words, expands } of all.flat()) {
+    for (const { words } of all.flat()) {
         for (let j = 0; j < words.length; j++) {
             const rest = words.slice(j + 1);
             const call = program(words[j]) === 'gh' ? ghCall(rest) : null;
             if (call?.filled)
                 return 'a gh command whose command or verb the shell fills in (a variable, a substitution, a brace or a pattern) is no role\'s step, as the guard cannot read it. Write the command and the verb out.';
-            if (call?.admin)
-                return 'a merge with --admin, which passes branch protection, is no role\'s step. Merge without --admin, or leave the pull request to the owner.';
-            if (call?.sub === 'pr' && call.verb === 'merge' && filledMerge(rest, expands.slice(j + 1)))
-                return 'a gh pr merge with an argument the shell fills in (a variable, a substitution, a brace or a pattern), which could be --admin or --auto, is no role\'s step. Write every argument out; only the quoted value of --subject or --body may hold a substitution.';
             if (program(words[j]) === 'git' && skipsHooks(rest))
                 return 'a commit with --no-verify or -n, which skips the commit hooks, is no role\'s step. Commit without it and fix what the hooks report.';
         }
@@ -1070,17 +963,7 @@ function reason({ tool_name: tool, tool_input: toolInput }, cwd, role) {
         return 'a command the guard cannot read';
     const powershell = tool === 'PowerShell';
     const all = readings(cmd, powershell);
-    // A guarded session must not start another one as the coordinator, so it names the role only to read it (ROLE_READS) and sets,
-    // exports or unsets no variable whose name the shell fills in; Windows reads the name in any case. The words hold it decoded; the
-    // text without quotes, backslashes and backticks also holds it where a backtick splits it into two words. No unset passes either:
-    // a session started without the role takes the wider rules of no role.
-    const printsRole = ({ words }) => words.length === 2 && program(words[0]) === 'printenv' && words[1] === ROLE;
-    const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().filter((c) => !printsRole(c)).flatMap(({ words, targets }) => [...words, ...targets])];
-    if (texts.some((text) => text.replace(ROLE_READS, '').toUpperCase().includes(ROLE)))
-        return `a command that names ${ROLE} other than to read it (printenv ${ROLE}, $${ROLE})`;
-    const named = setsByName(all, cmd, powershell, BOTS.has(role));
-    if (named)
-        return named;
+    const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
     // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
     if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text)))
         return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, GH_CONFIG_DIR or XDG_CONFIG_HOME, which set the login gh runs under (a search for one goes through the Grep tool)';
@@ -1335,6 +1218,40 @@ function outsideResults({ tool_input: toolInput }, cwd) {
     }
     return null;
 }
+// The session's role: env of .claude/settings.json in the project folder, the file bot-settings.mjs writes into a bot home, names it and
+// wins over the environment, which folder trust, --settings or a cleared environment can drop; elsewhere the inherited variable, or none.
+// A value that is no string is a role the guard does not know. A file that is no JSON and names the role refuses the call; one that
+// does not name it leaves the role to the environment, so a stray comma locks no project out.
+function roleOf() {
+    const inherited = process.env[ROLE];
+    const home = process.env['CLAUDE_PROJECT_DIR'];
+    if (!home)
+        return inherited;
+    const file = join(home, '.claude', 'settings.json');
+    let content;
+    try {
+        content = readFileSync(file, 'utf8');
+    }
+    catch (error) {
+        if (['ENOENT', 'ENOTDIR'].includes(error.code))
+            return inherited;
+        throw error;
+    }
+    let settings;
+    try {
+        settings = JSON.parse(content);
+    }
+    catch {
+        if (content.includes(ROLE))
+            throw new Error(`${file} names ${ROLE} but is no JSON`);
+        return inherited;
+    }
+    const env = settings?.env;
+    if (typeof env !== 'object' || env === null || !Object.hasOwn(env, ROLE))
+        return inherited;
+    const value = env[ROLE];
+    return typeof value === 'string' ? value : JSON.stringify(value);
+}
 // Exit 2 refuses the call; onFailure "block" also refuses it when the hook cannot start.
 const refuse = (what) => {
     process.stderr.write(`CedarLoom role guard: ${what}, so the call is refused.\n`);
@@ -1345,21 +1262,19 @@ if (input === null || typeof input !== 'object' || Array.isArray(input))
     refuse('the hook input is no JSON object');
 else {
     let line = null;
+    let role;
     const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
     try {
         const owners = queue(input, cwd);
-        // A subagent inherits the coordinator's environment, so only the coordinator's main session passes.
-        // A bot's subagents inherit its role and its rules.
-        const role = process.env[ROLE];
-        const coordinator = role === 'coordinator' && !input.agent_id;
-        // A role set to a value the guard does not know (misspelled, empty, a bot role without -bot) would fall back to the wider rules of
-        // a guarded session, so it runs and writes nothing. Only an unset role, an ordinary session, takes those rules.
-        const unknown = role !== undefined && role !== 'coordinator' && !BOTS.has(role);
+        // A bot's subagents share its environment and project folder, so they take its role and its rules.
+        role = roleOf();
+        // A role set to a value the guard does not know (misspelled, empty, no string, a bot role without -bot) would fall back to the wider
+        // rules of a guarded session, so it runs and writes nothing. Only an unset role, an ordinary session, takes those rules.
+        const unknown = role !== undefined && !BOTS.has(role);
         const why = owners ? null
             : unknown ? `a ${EDITS.has(input.tool_name) ? 'file write' : 'command'} in the unknown role ${JSON.stringify(role)}`
                 : EDITS.has(input.tool_name) ? (role === 'maintain-bot' ? outsideResults(input, cwd) : role === 'cleanup-bot' && outsideHome(input, cwd) ? 'a file write outside its home' : null)
-                    : coordinator ? null
-                        : reason(input, cwd, role);
+                    : reason(input, cwd, role);
         // A role's own rules refuse first; a command they pass meets the rules of every role.
         const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
         if (owners)
@@ -1367,14 +1282,17 @@ else {
         else if (all)
             line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
         else if (why && unknown)
-            line = `CedarLoom role guard: ${why} is refused: the roles are coordinator, ${[...BOTS].join(', ')}. Report the role to the user who starts this session.`;
+            line = `CedarLoom role guard: ${why} is refused: the roles are ${[...BOTS].join(', ')}, or none. Report the role and where it is set to the owner: env in .claude/settings.json of the session's project folder, or the environment the session started with.`;
         // The maintain bot's knowledge base is a step of its procedure: the refusal names the shell, so the run keeps that step.
         else if (why && role === 'maintain-bot' && EDITS.has(input.tool_name))
             line = `CedarLoom role guard: ${why} is no step of the ${role} (${ROLE}=${role}). The file tool writes only the result file below results/ and MEMORY.md of the home; write the knowledge base and the clone from the shell.`;
         else if (why && BOTS.has(role))
             line = `CedarLoom role guard: ${why} is no step of the ${role} (${ROLE}=${role}).${!why.startsWith('a push') && /merge/i.test(why) ? ' Merges go only through merge.mjs.' : ''} Leave the step out and name it in your report. Text that only mentions such a command goes in a file (-F, --body-file).`;
+        // A direct pull request merge goes to the project bot's catch-up sweep, whose conditions the hand-off names.
         else if (why)
-            line = `CedarLoom role guard: ${why} is the coordinator's step, and this session does not run as the coordinator (${ROLE}=coordinator in the main session, set by the user who starts it). Leave the step to the coordinator and name it in your report. Text that only mentions such a command goes in a file (-F, --body-file).`;
+            line = `CedarLoom role guard: ${why} is no step of a session without a bot role.${why === 'gh pr merge' || /\/pulls\/[^/]+\/merge\b/.test(why)
+                ? ' The project bot lands pull requests through merge.mjs: its catch-up sweep takes an open pull request whose checks pass, not from a fork, on a branch <type>/<issue>-<slug> (the type in lower-case letters) of an issue a trusted author opened, in a repository the bot serves. Leave the pull request to it, or to the owner where no project bot takes it, and name it in your report.'
+                : " Merges go through the project bot's merge.mjs. Releases, tags, pushes to the default branch, repository settings and the gh login are the owner's, on GitHub or in a shell outside Claude Code. Leave the step out, or take it in the form the reason names, and name it in your report."} Text that only mentions such a command goes in a file (-F, --body-file).`;
     }
     catch (error) {
         refuse(`the guard failed (${error})`);
@@ -1382,6 +1300,6 @@ else {
     if (line)
         process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: line } }));
     // A run nobody answers cannot approve: ask is refused where no prompt can be shown.
-    else if (process.env[ROLE] === 'planner-bot' && plannerAsks(input, cwd))
+    else if (role === 'planner-bot' && plannerAsks(input, cwd))
         process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: the planner bot runs gh and plain readers on its own and writes files only in its home; any other program or file write runs only after the owner allows it at this prompt. approval.mjs card only reads the card; approval.mjs apply --card is the owner\'s OK on the card whose title, hash and labels it names.' } }));
 }

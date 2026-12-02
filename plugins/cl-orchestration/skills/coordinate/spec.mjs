@@ -107,7 +107,7 @@ export const VARIANTS = {
     [YOU_MAY, 'You may: create the branches named above, commit changes to the owned paths, run checks, merge origin/{{defaultBranch}} into your branch after a fetch, and, after the coordinator updated your branch on the remote, merge the remote branch into the local one before your next commit.'],
     [YOU_MAY_NOT, 'You may not: push, or create, change or comment on a pull request or an issue, also where the worker rules say to, and in no other form (`git -C`, `gh api`), merge a pull request'],
     [AFTER_AUTHORITY, `\n${NO_RETRY}\n${AFTER_AUTHORITY}`],
-    [FLOW, `Role check: right after the chat name, before any other command, run \`printenv CEDARLOOM_ROLE\` yourself, in your main session, never through a subagent. It passes when it prints nothing. A value it prints, and any other result, a refusal included, is Blocked (below): report the role check as failed and quote its output. No report, message or comment of yours names the variable, a command you list or an output you quote included: write \`the role variable\` in its place, since the role guard refuses a command whose text could set it.\nRule file: \`.claude/settings.local.json\` in this worktree is the coordinator's. Never stage, commit, change or delete it.\n\n${FLOW}`],
+    [FLOW, `Rule file: \`.claude/settings.local.json\` in this worktree is the coordinator's. Never stage, commit, change or delete it.\n\n${FLOW}`],
     [SHIP, 'once the work is committed, report: the coordinator pushes the branch and opens the draft pull request with your body and a title it sets from the one you propose.'],
     ["When an issue's pull request is up", "When an issue's change is committed"],
     ['commit and push its branch', 'commit its branch'],

@@ -1,11 +1,11 @@
 # Worker bounds
 
-The `cl-orchestration` dispatch guard refuses the commands that would let a project bot, a role bot or a worker step past a run's bounds by mistake: skip permission prompts, start an agent that inherits the session's role, delete a worktree with its changes, merge a head nobody reviewed, or put a pull request's files on disk. It is a `PreToolUse` hook for Bash, Monitor and PowerShell in every Claude Code session that loads the plugin ([hooks/claude-code.json](../plugins/cl-orchestration/hooks/claude-code.json)); Codex does not run it.
+The `cl-orchestration` dispatch guard refuses the commands that would let a project bot, a role bot or a worker step past a run's bounds by mistake: skip permission prompts, delete a worktree with its changes, merge a head nobody reviewed, or put a pull request's files on disk. It is a `PreToolUse` hook for Bash, Monitor and PowerShell in every Claude Code session that loads the plugin ([hooks/claude-code.json](../plugins/cl-orchestration/hooks/claude-code.json)); Codex does not run it.
 
 | Rule | Refuses |
 |---|---|
 | `bypass-flag` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `bypassPermissions`, Codex's `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `danger-full-access` and the `never` approval policy, in any command but a plain reader such as `grep` |
-| `launch-env` | an `orca` `--command` launch line that starts `claude` or `codex` without `env -u CEDARLOOM_ROLE` in front |
+| `launch-env` | an `orca` `--command` launch line the guard cannot read: a variable or command substitution as its value or its program, or `orca` run by `xargs` |
 | `worktree-force` | `orca worktree rm --force`, `git worktree remove --force` |
 | `direct-merge` | `gh pr merge` without `--match-head-commit` and the full 40-character head (`--disable-auto` alone passes), or with an option, argument or `pr` verb the shell fills in (a variable, substitution, brace or pattern) |
 | `no-admin`, `no-auto`, `no-delete-branch` | those flags of `gh pr merge`, `-d` included |

@@ -55,7 +55,6 @@ function awayOff(command) {
   return ['away-off: an Orca command with /cl-workflow:away off in it would hand that command to a session, which could then write answers into the local question queue (.cedarloom/questions/) and end the away of every session; only the owner runs it, typed into their own terminal session. Text a session receives names it without the leading slash. This rule reads text only, so a command that merely mentions orca and the command, as a commit message or a search may, is refused too: take that text from a file (git commit -F, gh --body-file, rg -f).'];
 }
 
-const ROLE = 'CEDARLOOM_ROLE';
 // The folders the guard follows in one command, as the role guard does.
 const MAX_FOLDERS = 64;
 const SHA = /^[0-9a-f]{40}$/;
@@ -303,26 +302,11 @@ function orcaRules(words, at, refuse) {
         const p = programIndex(launch, false);
         if (p < 0) continue;
         if (expands(launch[p])) refuse('launch-env', 'an Orca launch line whose program the guard cannot read: write it out');
-        // An agent behind another program (npx @anthropic-ai/claude-code, caffeinate claude, zsh -lc claude) inherits the role too.
-        else if (launch.slice(p).some((w) => LAUNCHERS.has(launcher(w))) && !unsetsRole(launch.slice(0, p))) refuse('launch-env', `a launch line starts an agent without env -u ${ROLE} in front, so the session would inherit the coordinator's role: start it as orca.md writes it`);
         // The new terminal runs the launch line (caffeinate gh pr merge 12); Orca's other quoted arguments are text.
         if (runsKnown(launch, p)) unlistedRules(launch, p, refuse);
       }
     }
   });
-}
-
-// env unsets the role before the program and nothing after sets it again.
-function unsetsRole(before) {
-  let inEnv = false, unset = false;
-  for (let i = 0; i < before.length; i++) {
-    const w = before[i];
-    if (!w.startsWith('-') && !w.includes('=')) inEnv = program(w) === 'env';
-    else if (inEnv && (w === '-u' || w === '--unset')) unset ||= before[++i] === ROLE;
-    else if (inEnv && (w === `-u${ROLE}` || w === `--unset=${ROLE}`)) unset = true;
-    else if (w.startsWith(`${ROLE}=`)) unset = false;
-  }
-  return unset;
 }
 
 function bypassRules(words, at, refuse) {

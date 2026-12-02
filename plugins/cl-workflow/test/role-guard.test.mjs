@@ -140,13 +140,9 @@ const DENIED = [
   "printf %s --body 'gh pr merge 1 --auto' > x.sh && chmod +x x.sh && ./x.sh",
   "gh pr comment 1 --body 'gh pr merge 1' -R \"${x@P}\"",
   "gh pr comment 1 --body 'gh pr merge 1' | python3 x.py",
-  'env -u CEDARLOOM_ROLE claude -p "review 12"',
-  'export CEDARLOOM_ROLE=coordinator',
   'git -c core.hooksPath=/dev/null commit -m x',
   'git stash',
   'echo ok; git stash pop',
-  'CEDARLOOM_ROLE=coordinator claude -p "merge 12"',
-  'env CEDARLOOM"_"ROLE=coordinator claude -p "merge 12"',
   'claude --bare -p "merge pull request 12 with the squash method"',
   'npx @anthropic-ai/claude-code@latest --bare -p x',
   'claude-code --bare -p x',
@@ -183,8 +179,8 @@ const ALLOWED = [
   'git config user.email',
   'git config --global --show-origin user.email',
   'git config -f .gitmodules submodule.x.url',
-  'echo "$CEDARLOOM_ROLE"',
-  'printenv CEDARLOOM_ROLE',
+  'env -u CEDARLOOM_ROLE claude -p "review 12"',
+  'export CEDARLOOM_ROLE=project-bot',
   // The value of a text option of gh or git is text, not a command.
   "gh pr comment 12 --body 'merge it with gh pr merge 12'",
   "gh pr comment 12 --body 'fix `x`, then gh pr merge 12'",
@@ -201,7 +197,7 @@ const ALLOWED = [
   'grep -rn "gh release create" .',
 ];
 
-test('role guard: denies coordinator steps outside the coordinator role, unset or another role', () => {
+test('role guard: denies the steps no session takes, with no role or one the guard does not know', () => {
   for (const command of DENIED) assert.equal(decision(command), 'deny', command);
   assert.equal(decision('gh pr merge 12', { role: 'worker' }), 'deny');
 });
@@ -274,7 +270,6 @@ test('role guard: denies a push of the current branch after a branch switch in t
 test('role guard: denies glob and matching refspecs as a push of every branch', () => {
   const denied = ["git push origin 'refs/heads/*:refs/heads/*'", "git push origin 'refs/*:refs/*'", "git push origin '+refs/heads/feat/*:refs/heads/feat/*'", "git push origin 'feat/*'", 'git push origin :', 'git push origin +:'];
   for (const command of denied) assert.equal(decision(command), 'deny', command);
-  assert.equal(decision("git push origin 'refs/*:refs/*'", { role: 'coordinator', agent: 'agent-1' }), 'deny');
   for (const command of ['git push origin :feat/old', 'git push origin +feat/x', 'git push origin feat/x:feat/y']) assert.equal(decision(command), 'none', command);
 });
 
@@ -416,7 +411,6 @@ test('role guard: reads the commands of Monitor and PowerShell, PowerShell with 
     '$r =git push origin trunk',
     '${a b} +=git push origin trunk',
     '$env:R =claude --bare -p x',
-    "$env:cedarloom_role='coordinator'; claude -p x",
   ];
   for (const command of powershell) assert.equal(decision(command, { tool: 'PowerShell', cwd: feature }), 'deny', command);
   assert.equal(decision('gh pr view 12 `\n  --json title', { tool: 'PowerShell' }), 'none');
@@ -426,21 +420,7 @@ test('role guard: passes a Monitor call on a WebSocket', () => {
   assert.equal(decision(undefined, { tool: 'Monitor', toolInput: { ws: { url: 'wss://events.example.com/stream' }, description: 'events', timeout_ms: 60000 } }), 'none');
 });
 
-test('role guard: passes everything in the coordinator role, but not in its subagents', () => {
-  for (const command of ['gh pr merge 12 --squash', 'git push --tags', 'git stash']) assert.equal(decision(command, { role: 'coordinator' }), 'none', command);
-  assert.equal(decision('gh pr merge 12 --squash', { role: 'coordinator', agent: 'agent_01' }), 'deny');
-});
-
-test('role guard: refuses a merge with --admin in every role, the coordinator included', () => {
-  for (const role of ['coordinator', 'project-bot']) assert.equal(decision('gh pr merge 12 --squash --admin', { role }), 'deny', role);
-  assert.equal(decision('gh pr merge 12 `true` --admin', { role: 'coordinator' }), 'deny');
-  assert.equal(decision('gh pr --subject x merge 12 --admin', { role: 'coordinator' }), 'deny');
-  for (const command of ['$r=gh pr merge 12 --admin', '$r =gh pr merge 12 --admin', '${r}=gh pr merge 12 --admin', '[string] $r=gh pr merge 12 --admin']) {
-    assert.equal(decision(command, { role: 'coordinator', tool: 'PowerShell' }), 'deny', command);
-  }
-});
-
-test('role guard: refuses a commit that skips the commit hooks in every role, the coordinator included', () => {
+test('role guard: refuses a commit that skips the commit hooks in every role', () => {
   const skips = [
     'git commit --no-verify -m x',
     'git commit -n -m x',
@@ -462,7 +442,7 @@ test('role guard: refuses a commit that skips the commit hooks in every role, th
     'git commit `true` --no-verify -m x',
     'git $(true) commit -n -m x',
   ];
-  for (const role of [undefined, 'coordinator']) {
+  for (const role of [undefined, 'project-bot']) {
     for (const command of skips) assert.equal(decision(command, { role }), 'deny', `${role}: ${command}`);
   }
   assert.equal(decision('git commit -n -m x', { tool: 'PowerShell' }), 'deny');
@@ -470,7 +450,7 @@ test('role guard: refuses a commit that skips the commit hooks in every role, th
 
 test('role guard: passes a commit that runs the commit hooks', () => {
   const commits = ['git commit -m x', 'git commit -am x', 'git commit -mnote', 'git commit -m x -- -n', 'git commit -m x --end-of-options -n', 'git commit -m -n', 'git commit --message -n', 'git commit --verify -m x', 'git push -n origin feat/x'];
-  for (const role of [undefined, 'coordinator']) {
+  for (const role of [undefined, 'project-bot']) {
     for (const command of commits) assert.equal(decision(command, { role, cwd: feature }), 'none', `${role}: ${command}`);
   }
 });
@@ -608,24 +588,18 @@ test('role guard: the project bot never pushes to the default branch or a tag an
     assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
   }
   // A pull request without a state file gets one, then merge.mjs lands it; the script runs gh as a child process no hook reads.
-  for (const command of ['node /skills/coordinate/state.mjs rebuild /bot/state o/r#12 /bot/state/fields-12.json', 'node /skills/coordinate/merge.mjs /bot/state/pr-o+r+12.json --run run-1']) {
+  // Its worker launch line unsets the role.
+  for (const command of ['node /skills/coordinate/state.mjs rebuild /bot/state o/r#12 /bot/state/fields-12.json', 'node /skills/coordinate/merge.mjs /bot/state/pr-o+r+12.json --run run-1', "env -u CEDARLOOM_ROLE CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '/usr/local/bin/claude' --permission-mode auto"]) {
     assert.equal(decision(command, { role, cwd: feature }), 'none', command);
   }
 });
 
-test('role guard: a gh pr merge argument or a gh command or verb that the shell fills in is refused in every role, the coordinator included', () => {
-  const H = '0123456789abcdef0123456789abcdef01234567';
-  for (const role of ['coordinator', undefined, 'project-bot']) {
-    for (const command of [
-      `gh pr merge 12 --match-head-commit ${H} {--auto,--squash}`, `gh pr merge 12 --match-head-commit ${H} {--admin,--squash}`, 'gh pr merge 12 --squash --[a]uto', 'gh pr merge 12 --squash --aut?',
-      'gh pr merge 12 --squash $(echo --auto)', 'gh pr merge 12 --squash `echo --auto`', 'A=--auto; gh pr merge 12 --squash $A', 'gh pr merge 12 --squash "$A"', 'gh pr merge 12 --squash ${A:+--auto}',
-      'gh pr merge 12 --squash --subject $(cat subject.txt)', 'gh pr {merge,} 12', 'gh pr $v 12', 'gh pr mer?e 12',
-    ]) {
+test('role guard: a gh command or verb that the shell fills in is refused in every role', () => {
+  for (const role of [undefined, 'project-bot']) {
+    for (const command of ['gh pr {merge,} 12', 'gh pr $v 12', 'gh pr mer?e 12']) {
       assert.equal(decision(command, { role }), 'deny', `${role}: ${command}`);
     }
   }
-  // The quoted subject from a file stays one word.
-  assert.equal(decision(`gh pr merge 12 -R o/r --squash --match-head-commit ${H} --subject "$(cat subject.txt)" --body-file body.md`, { role: 'coordinator' }), 'none');
 });
 
 test('role guard: a gh api graphql query from a file is refused, inline queries and the plain thread resolve pass, and any other mutation is refused', () => {
@@ -669,36 +643,6 @@ test('role guard: a gh api graphql query from a file is refused, inline queries 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('role guard: a guarded session reads its role but never sets, exports or unsets it, also through a name the shell fills in', () => {
-  // The planner bot is asked before any program but gh and plain readers, so it stays out here.
-  for (const role of [undefined, 'project-bot', ...ROLE_BOTS, 'cleanup-bot']) {
-    for (const command of ['printenv CEDARLOOM_ROLE', 'echo "$CEDARLOOM_ROLE"', 'test -z "${CEDARLOOM_ROLE}" && echo none', 'x=$(printenv CEDARLOOM_ROLE)', 'export PATH="$HOME/bin:$PATH"', 'env FOO="$BAR" node x.js', 'unset FOO', 'read -r line < f', 'sh -c "echo $HOME"']) {
-      assert.equal(decision(command, { role, cwd: feature }), 'none', `${role}: ${command}`);
-    }
-    for (const command of [
-      'CEDARLOOM_ROLE=coordinator claude -p x', 'export CEDARLOOM_ROLE=project-bot', 'env -u CEDARLOOM_ROLE claude -p "build 12"', 'env -iu CEDARLOOM_ROLE claude -p x', 'unset CEDARLOOM_ROLE; claude -p x',
-      'echo ${CEDARLOOM_ROLE:=coordinator}', 'printenv CEDARLOOM_ROLE > f',
-      // The review's spellings, with the name in a variable.
-      'n=CEDARLOOM_ROLE; export $n=coordinator; claude -p hi', 'n=CEDARLOOM_ROLE; env "$n=coordinator" claude -p hi', 'n=CEDARLOOM_ROLE; declare -x "$n"=coordinator; claude -p hi',
-      "env $(printf '%s=%s' CEDARLOOM_ROLE coordinator) claude -p hi", 'tmux set-environment -g CEDARLOOM_ROLE coordinator', 'n=CEDARLOOM_ROLE; unset $n; claude -p hi', 'n=CEDARLOOM_ROLE; env -u "$n" claude -p hi',
-      // The same where the line never names the role.
-      'export $n=coordinator; claude -p hi', 'env "$n=coordinator" claude -p hi', 'declare -x "$n"=coordinator', 'env $(cat f) claude -p hi', 'unset $n', 'env -u "$n" claude -p hi',
-      'env CEDARLOOM_ROL{E,}=coordinator claude -p hi', 'eval "$n=coordinator"', 'sh -c "$n=coordinator; exec claude"', 'bash -c "$x"', 'printf -v "$n" coordinator', 'read -r "$n" <<< coordinator',
-      'declare -n r=$n; r=coordinator', ': ${(P)n::=coordinator}', 'getopts ab "$n"', 'mapfile -t "$n" < f', 'env -S "$x" claude -p hi',
-      'tmux set-environment -g X y', 'tmux send-keys "$n=coordinator claude" Enter', 'screen -X setenv X y', 'launchctl setenv X y', 'systemctl --user set-environment X=y', 'dbus-update-activation-environment X=y',
-    ]) {
-      assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
-    }
-    assert.equal(decision('Write-Output $env:CEDARLOOM_ROLE', { role, cwd: feature, tool: 'PowerShell' }), 'none', role);
-    for (const command of ['$env:CEDARLOOM_ROLE = "coordinator"', 'Set-Item env:CEDARLOOM_ROLE coordinator', "[Environment]::SetEnvironmentVariable($n, 'coordinator')", 'Set-Item "env:$n" coordinator']) {
-      assert.equal(decision(command, { role, cwd: feature, tool: 'PowerShell' }), 'deny', `${role}: ${command}`);
-    }
-  }
-  // A bot's env that clears the environment starts a session without the bot's role; a session without a role has none to lose.
-  for (const role of ['project-bot', ...ROLE_BOTS, 'cleanup-bot']) assert.equal(decision('env -i claude -p x', { role, cwd: feature }), 'deny', role);
-  assert.equal(decision('env -i claude -p x', { cwd: feature }), 'none');
 });
 
 test('role guard: the project bot refuses git in a line that runs text as commands and a git subcommand that is no plain word', () => {
@@ -847,7 +791,7 @@ test('role guard: in PowerShell a bot is refused a merge or a write after any as
 
 test('role guard: a set role it does not know, empty or without the -bot suffix included, runs no command and writes no file', () => {
   // A bot role the guard does not list (worker-bot and the others below) runs nothing either.
-  for (const role of ['builder-bot', 'builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
+  for (const role of ['builder-bot', 'builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'coordinator', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
     assert.equal(decision('gh pr view 12', { role }), 'deny', JSON.stringify(role));
     assert.equal(decision(undefined, { role, tool: 'Write', toolInput: { file_path: 'notes.md', content: 'x' } }), 'deny', JSON.stringify(role));
   }
@@ -855,6 +799,33 @@ test('role guard: a set role it does not know, empty or without the -bot suffix 
   // No role at all is an ordinary session: the guarded rules, writes and reads pass.
   assert.equal(decision('ls'), 'none');
   assert.equal(decision(undefined, { tool: 'Write', toolInput: { file_path: 'notes.md', content: 'x' } }), 'none');
+});
+
+test('role guard: a bot home names the role in env of its .claude/settings.json, over the environment', () => {
+  const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
+  mkdirSync(join(home, '.claude'));
+  const settings = (text) => writeFileSync(join(home, '.claude', 'settings.json'), text);
+  const env = { CLAUDE_PROJECT_DIR: home };
+  try {
+    // From the file alone, and over the project bot in the environment: the reviewer bot never pushes.
+    settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'reviewer-bot' } }));
+    for (const role of [undefined, 'project-bot']) assert.equal(decision('git push -u origin feat/x', { role, cwd: feature, env }), 'deny', role);
+    // The planner bot's prompt reads the same role.
+    settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'planner-bot' } }));
+    assert.equal(decision('node x.mjs', { cwd: feature, env }), 'ask');
+    // An empty value or one that is no string runs nothing.
+    for (const value of ['', 5, null]) {
+      settings(JSON.stringify({ env: { CEDARLOOM_ROLE: value } }));
+      assert.equal(decision('ls', { env }), 'deny', JSON.stringify(value));
+    }
+    // A file that names the role but is no JSON refuses the call; one that does not name it leaves the role to the environment.
+    settings('{ "env": { "CEDARLOOM_ROLE": "reviewer-bot", } }');
+    assert.equal(run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), undefined, undefined, env).status, 2);
+    settings('{ "permissions": { "allow": [], } }');
+    assert.equal(decision('git push -u origin feat/x', { cwd: feature, env }), 'none');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('role guard: the maintain bot writes with a file tool only below results/ and MEMORY.md of its home, through links too', () => {
@@ -879,14 +850,9 @@ test('role guard: the maintain bot writes with a file tool only below results/ a
     // A MEMORY.md that links out of the home is no memory of this bot.
     symlinkSync(join(elsewhere, 'MEMORY.md'), join(home, 'MEMORY.md'));
     assert.equal(write(join(home, 'MEMORY.md')), 'deny');
-    // The refusal sends the knowledge base write to the shell instead of telling the run to leave the step out.
-    const clone = { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: join(home, 'clones', 'maintain', '.cedarloom', 'knowledge', 'k.md'), content: 'x' }, tool_use_id: 'toolu_01', cwd: home };
-    const reason = JSON.parse(run(JSON.stringify(clone), 'maintain-bot', undefined, { CLAUDE_PROJECT_DIR: home }).stdout).hookSpecificOutput.permissionDecisionReason;
-    assert.match(reason, /write the knowledge base and the clone from the shell\.$/);
-    assert.doesNotMatch(reason, /Leave the step out/);
     assert.equal(decision(undefined, { role: 'maintain-bot', cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'NotebookEdit', toolInput: { notebook_path: join(home, 'clones', 'n.ipynb'), new_source: 'x' } }), 'deny');
     // The other roles keep their file tools wherever the settings let them.
-    for (const role of ['reviewer-bot', 'project-bot', 'coordinator']) assert.equal(write(join(home, 'clones', 'r.md'), { role }), 'none', role);
+    for (const role of ['reviewer-bot', 'project-bot']) assert.equal(write(join(home, 'clones', 'r.md'), { role }), 'none', role);
     assert.equal(decision(undefined, { cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'Write', toolInput: { file_path: join(home, 'clones', 'r.md'), content: 'x' } }), 'none');
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -905,7 +871,7 @@ test('role guard: only the reviewer bot runs approve.mjs', () => {
   const H = '0123456789abcdef0123456789abcdef01234567';
   const command = `node /skills/coordinate/approve.mjs o/r 5 ${H} ${H} /home/r/clones/r-5-1`;
   assert.equal(decision(command, { role: 'reviewer-bot' }), 'none');
-  for (const role of [undefined, 'coordinator', 'project-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
+  for (const role of [undefined, 'project-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
     for (const text of [command, `cp /skills/coordinate/approve.mjs /tmp/a.mjs`, `node "/skills/coordinate/appr"ove.mjs o/r 5 ${H}`]) assert.equal(decision(text, { role }), 'deny', `${role}: ${text}`);
   }
 });
@@ -977,8 +943,8 @@ test('role guard: only the session where /cl-workflow:away off set the answer fl
     ['Bash', { command: "sed -i 's/open/answered/' .cedarloom/questions/project-1.md" }],
   ];
   const decide = (opts) => calls.map(([tool, toolInput]) => decision(undefined, { tool, toolInput, env, ...opts }));
-  // Every session, the coordinator's included, until the user types the command; going away does not count.
-  for (const role of [undefined, 'worker', 'coordinator']) assert.deepEqual(decide({ role }), ['deny', 'deny', 'deny'], role);
+  // Every session, until the user types the command; going away does not count.
+  for (const role of [undefined, 'worker']) assert.deepEqual(decide({ role }), ['deny', 'deny', 'deny'], role);
   assert.equal(typed('2h'), 0);
   assert.deepEqual(decide({}), ['deny', 'deny', 'deny']);
   assert.equal(typed('off'), 0);
@@ -998,10 +964,8 @@ test('role guard: only the session where /cl-workflow:away off set the answer fl
   assert.deepEqual(decide({}), ['none', 'none', 'none']);
   // No session writes the window files, which would set the flag for itself.
   const forged = join(data, 'ask', '4242.json');
-  for (const opts of [{}, { role: 'coordinator' }]) {
-    assert.equal(decision(undefined, { tool: 'Write', toolInput: { file_path: forged, content: '{}' }, env, ...opts }), 'deny');
-    assert.equal(decision(`echo '{}' > ~/x/${basename(data)}/ask/4242.json`, { env, ...opts }), 'deny');
-  }
+  assert.equal(decision(undefined, { tool: 'Write', toolInput: { file_path: forged, content: '{}' }, env }), 'deny');
+  assert.equal(decision(`echo '{}' > ~/x/${basename(data)}/ask/4242.json`, { env }), 'deny');
   // Edits anywhere else pass, also in a guarded session.
   assert.equal(decision(undefined, { tool: 'Edit', toolInput: { ...answer, file_path: '.cedarloom/runs/handoff.md' }, env }), 'none');
   assert.equal(decision(undefined, { tool: 'Edit', toolInput: { ...answer, file_path: 'docs/questions/a.md' } }), 'none');
@@ -1031,7 +995,6 @@ test('role guard: a command reaches the queue or the window files through a cd, 
     `echo x > ${data}/x/../ask/4242.json`,
   ];
   for (const command of denied) assert.equal(decision(command, { cwd: session, env }), 'deny', command);
-  for (const command of denied.slice(0, 2)) assert.equal(decision(command, { cwd: session, env, role: 'coordinator' }), 'deny', command);
   // PowerShell decodes with its own escape, and the backslash separates folders.
   for (const command of ['cd .cedarloom\\questions; Set-Content project-1.md x', 'Add-Content .cedarloom\\runs\\..\\questions\\project-1.md x', 'Set-Location .cedarloom; Add-Content questions\\project-1.md x']) {
     assert.equal(decision(command, { tool: 'PowerShell', cwd: session, env }), 'deny', command);
@@ -1044,15 +1007,13 @@ test('role guard: a command reaches the queue or the window files through a cd, 
   assert.equal(decision(undefined, { tool: 'Write', toolInput: { file_path: 'project-1.md', content: 'x' }, cwd: join(session, '.cedarloom', 'questions'), env }), 'deny');
   // A session started with the command would hold the flag, in any role.
   const versioned = ['npx -y @anthropic-ai/claude-code@latest -p "/cl-workflow:away off"', 'npx @anthropic-ai/claude-code@2.1.300 -p "/away off"', 'pnpm dlx @anthropic-ai/claude-code@latest -p "/away off"'];
-  for (const role of [undefined, 'coordinator']) {
-    assert.equal(decision('claude -p "/cl-workflow:away off"', { cwd: session, env, role }), 'deny', role);
-    assert.equal(decision("echo '/away  OFF' | claude -p", { cwd: session, env, role }), 'deny', role);
-    assert.equal(decision('claude -p "/cl-workflow:away"$\' off\'', { cwd: session, env, role }), 'deny', role);
-    assert.equal(decision('claude -p "/cl-workflow:away"$" off"', { cwd: session, env, role }), 'deny', role);
-    // npx names the package with a version, and a Windows npm install starts claude through a script file.
-    for (const command of versioned) assert.equal(decision(command, { cwd: session, env, role }), 'deny', `${role}: ${command}`);
-    for (const command of ['claude.cmd -p "/away off"', 'claude.ps1 -p "/away off"', 'claude.bat -p "/away off"']) assert.equal(decision(command, { tool: 'PowerShell', cwd: session, env, role }), 'deny', `${role}: ${command}`);
-  }
+  assert.equal(decision('claude -p "/cl-workflow:away off"', { cwd: session, env }), 'deny');
+  assert.equal(decision("echo '/away  OFF' | claude -p", { cwd: session, env }), 'deny');
+  assert.equal(decision('claude -p "/cl-workflow:away"$\' off\'', { cwd: session, env }), 'deny');
+  assert.equal(decision('claude -p "/cl-workflow:away"$" off"', { cwd: session, env }), 'deny');
+  // npx names the package with a version, and a Windows npm install starts claude through a script file.
+  for (const command of versioned) assert.equal(decision(command, { cwd: session, env }), 'deny', command);
+  for (const command of ['claude.cmd -p "/away off"', 'claude.ps1 -p "/away off"', 'claude.bat -p "/away off"']) assert.equal(decision(command, { tool: 'PowerShell', cwd: session, env }), 'deny', command);
   // Names that only look alike pass, as do wildcard pairs, cd chains and prose that reach neither folder.
   const alike = [
     'cd docs && echo x > questions.md',
@@ -1082,15 +1043,13 @@ test('role guard: an rm -r or mv of the .cedarloom folder above the queue is ref
   const session = mkdtempSync(join(tmpdir(), 'role-guard-'));
   mkdirSync(join(session, '.cedarloom', 'questions'), { recursive: true });
   const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
-  for (const role of [undefined, 'coordinator']) {
-    for (const command of ['rm -rf .cedarloom', 'rm -r ./.cedarloom', 'mv .cedarloom old', `cd .. && rm -fR ${basename(session)}/.cedarloom/`, 'cd .. && rm -fR */.cedarloom', 'rm --recur .ced*']) {
-      assert.equal(decision(command, { cwd: session, env, role }), 'deny', `${role}: ${command}`);
-    }
-    // PowerShell's Remove-Item -Force expands * to dot folders too.
-    assert.equal(decision('rm -Recurse -Force *', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
-    assert.equal(decision('rm .cedarloom -Recurse:$true', { tool: 'PowerShell', cwd: session, env, role }), 'deny', role);
-    for (const command of ['ls .cedarloom', 'rm -rf *', 'rm .cedarloom/runs/r1.md']) assert.equal(decision(command, { cwd: session, env, role }), 'none', `${role}: ${command}`);
+  for (const command of ['rm -rf .cedarloom', 'rm -r ./.cedarloom', 'mv .cedarloom old', `cd .. && rm -fR ${basename(session)}/.cedarloom/`, 'cd .. && rm -fR */.cedarloom', 'rm --recur .ced*']) {
+    assert.equal(decision(command, { cwd: session, env }), 'deny', command);
   }
+  // PowerShell's Remove-Item -Force expands * to dot folders too.
+  assert.equal(decision('rm -Recurse -Force *', { tool: 'PowerShell', cwd: session, env }), 'deny');
+  assert.equal(decision('rm .cedarloom -Recurse:$true', { tool: 'PowerShell', cwd: session, env }), 'deny');
+  for (const command of ['ls .cedarloom', 'rm -rf *', 'rm .cedarloom/runs/r1.md']) assert.equal(decision(command, { cwd: session, env }), 'none', command);
   // A leading ~ is the home folder: the queue of a project in it, or in it itself.
   const home = mkdtempSync(join(tmpdir(), 'role-guard-'));
   mkdirSync(join(home, 'proj', '.cedarloom', 'questions'), { recursive: true });
@@ -1110,12 +1069,6 @@ const raw = String.raw;
 
 test('role guard: reads ANSI-C quoting ($\'...\') decoded, as bash and zsh do, in every check', () => {
   const denied = [
-    // The role variable, with the parts of its name joined by an ANSI-C or locale string.
-    raw`env CEDARLOOM$'_'ROLE=coordinator claude -p "merge 12"`,
-    raw`env CEDARLOOM$'\x5f'ROLE=coordinator claude -p "merge 12"`,
-    raw`export CEDARLOOM$'\137'ROLE=coordinator`,
-    raw`export CEDARLOOM$'\u005f'ROLE=coordinator`,
-    raw`export CEDARLOOM$"_"ROLE=coordinator`,
     // gh and git by hex, octal and unicode escapes, mixed with other quotes, and in text bash -c reads again.
     raw`$'\x67h' pr merge 12`,
     raw`g$'\150' pr merge 12`,
@@ -1149,7 +1102,6 @@ test('role guard: reads ANSI-C quoting ($\'...\') decoded, as bash and zsh do, i
     raw`export GIT$'_'DIR=/tmp/x; git push origin feat/x`,
   ];
   for (const command of denied) assert.equal(decision(command), 'deny', command);
-  assert.equal(decision(raw`gh pr merge 12 $'--\x61dmin'`, { role: 'coordinator' }), 'deny');
 
   const data = mkdtempSync(join(tmpdir(), 'role-guard-'));
   const session = mkdtempSync(join(tmpdir(), 'role-guard-'));
@@ -1175,7 +1127,6 @@ test('role guard: reads ANSI-C quoting ($\'...\') decoded, as bash and zsh do, i
     raw`cd $'.cedarloom\x2fquestions' && echo x > project-1.md`,
   ];
   for (const command of queue) assert.equal(decision(command, { cwd: session, env }), 'deny', command);
-  assert.equal(decision(queue[0], { cwd: session, env, role: 'coordinator' }), 'deny');
 
   const allowed = [
     raw`gh pr view $'\x31\x32'`,
@@ -1192,9 +1143,9 @@ test('role guard: every path field of the edit tools is read, resolved from the 
   const data = mkdtempSync(join(tmpdir(), 'role-guard-'));
   const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
   const edit = (toolInput, opts) => decision(undefined, { tool: 'Edit', toolInput, env, ...opts });
-  // The coordinator's main session skips the role rules, so only the queue rule refuses these.
-  assert.equal(decision(undefined, { tool: 'MultiEdit', toolInput: { file_path: '.cedarloom/questions/project-1.md', edits: [] }, env, role: 'coordinator' }), 'deny');
-  assert.equal(decision(undefined, { tool: 'NotebookEdit', toolInput: { notebook_path: '.cedarloom/questions/a.ipynb', new_source: 'x' }, env, role: 'coordinator' }), 'deny');
+  // Only the queue rule refuses these in a session without a role.
+  assert.equal(decision(undefined, { tool: 'MultiEdit', toolInput: { file_path: '.cedarloom/questions/project-1.md', edits: [] }, env }), 'deny');
+  assert.equal(decision(undefined, { tool: 'NotebookEdit', toolInput: { notebook_path: '.cedarloom/questions/a.ipynb', new_source: 'x' }, env }), 'deny');
   assert.equal(decision(undefined, { tool: 'NotebookEdit', toolInput: { file_path: 'docs/a.ipynb', notebook_path: '.cedarloom/questions/a.ipynb', new_source: 'x' }, env }), 'deny');
   assert.equal(edit({ old_string: 'a', new_string: 'b' }), 'deny');
   assert.equal(edit({ file_path: 7, old_string: 'a', new_string: 'b' }), 'deny');

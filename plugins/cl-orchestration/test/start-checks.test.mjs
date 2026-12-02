@@ -283,7 +283,7 @@ test('start-checks: settings that keep the worker out of auto mode, turn off hoo
   const s = setup({
     'managed/managed-settings.json': { permissions: { disableAutoMode: 'disable' }, allowManagedHooksOnly: true },
     'home/.claude/settings.json': { disableAllHooks: true, sandbox: { enabled: true }, disableAutoMode: 'disable' },
-    'project/.claude/settings.local.json': { env: { CEDARLOOM_ROLE: 'coordinator' }, sandbox: {} },
+    'project/.claude/settings.local.json': { env: { CEDARLOOM_ROLE: 'project-bot' }, sandbox: {} },
     'wt/.claude/settings.json': { disableAllHooks: false, sandbox: { enabled: false }, permissions: { disableAutoMode: false }, disableAutoMode: false },
   });
   const r = s.run();
