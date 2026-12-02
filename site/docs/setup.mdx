@@ -41,12 +41,26 @@ The bot plans, builds, reviews and fixes. Each pull request waits for you to mer
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "schemaVersion": 3,
-  "startLabel": "cl:ready-for-agent"
+  "startLabel": "cl:ready-for-agent",
+  "review": {
+    "sensitiveDepth": "xhigh"
+  }
 }
 ```
 
 - No [`merge.allowed`](/settings#merge-allowed): the bot never merges. It marks a pull request ready when its review is clean and its checks are green. A review login is not needed.
 - No [`mode`](/settings#mode): workers run supervised, the default. Each worker runs in auto mode, and any question it has is yours.
+- [`review.sensitiveDepth`](/settings#review-sensitiveDepth) `xhigh`: a sensitive change gets the deepest review level.
+
+Careful also keeps the computer to one worker per project. That setting is the machine's, so it goes in the `host.json` you write ([`projects.<project>.maxWorkers`](/settings#hostjson)), not in `cedarloom.json`:
+
+```json
+{
+  "projects": {
+    "<project>": { "maxWorkers": 1 }
+  }
+}
+```
 
 ### Balanced: routine changes land, you keep the rest
 
