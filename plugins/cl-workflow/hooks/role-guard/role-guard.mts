@@ -687,11 +687,11 @@ const graphql = (call: ApiCall) => /(^|\/)graphql\/*$/i.test(endpoint(call.posit
 const writes = (call: ApiCall) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input !== null);
 
 // A review post or submit, whatever its event: merge.mjs takes the reviewer login's approval, or on a pull request that login opened
-// its comment review with the approval verdict, as the review, and every session may hold that login, so no role posts one but
-// through approve.mjs, whatever login gh holds. A review mutation is no THREAD_MUTATION.
+// its comment review with the approval verdict, as the review, and every session may hold that login, so no bot role posts one but
+// through approve.mjs, whatever login gh holds, and a session without one is asked (reviewWrite). A review mutation is no THREAD_MUTATION.
 const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
 const postsReview = (call: ApiCall) => writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p)));
-// An edit of a review's body: merge.mjs reads the body of an approval comment as the approval, so no role edits one.
+// An edit of a review's body: merge.mjs reads the body of an approval comment as the approval, so no bot role edits one.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 // A session without a bot role may review other pull requests, so its review post or edit is no refusal but a prompt, asked only when no
