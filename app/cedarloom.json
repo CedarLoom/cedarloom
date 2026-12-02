@@ -4,6 +4,7 @@
   "minPlugin": "0.3.0",
   "workersPerProject": 2,
   "hostWorkerLimit": 5,
+  "startLabel": "cl:ready-for-agent",
   "review": {
     "reviewer": "eikelandin",
     "soloOwner": true
