@@ -1,6 +1,6 @@
 ---
 name: away
-description: "Works alone in this Claude Code session, or with all in every session on this machine: refuses the question tool and plan mode until off or for a span. Off comes back and asks up to 5 queued owner questions."
+description: "Works alone in this Claude Code session, or with all in every session of your user account on this machine: refuses the question tool and plan mode until off or for a span. Off comes back and asks up to 5 queued owner questions."
 disable-model-invocation: true
 argument-hint: "[all] [30|30m|2h|until HH:MM] | off"
 metadata:
