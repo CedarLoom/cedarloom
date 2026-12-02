@@ -5,7 +5,10 @@
 // Rule away-off: no session hands /cl-workflow:away off to another session through Orca's CLI (worker-start and send give a session
 // its prompt, typed into its terminal). Such a session could set the answer flag of the local question queue and end the away of
 // every session, since its hook input looks like a typed command (cl-workflow's ask hook). This rule reads the text as written: a
-// command that only mentions both words is refused.
+// command that names orca is refused when it holds /cl-workflow:away off (one that only mentions both words too) or a word the shell
+// fills in, which could hold it: a variable, a command or process substitution, a here-document or here-string, a brace expansion or
+// a glob pattern, anywhere in the command, and in quoted text too where the command may run that text again (a shell, eval, another
+// program, an Orca launch line). A file the command names (--spec-file, an input redirection) is not seen.
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -47,12 +50,112 @@ function joined(command, mode) {
 
 // The text as written, as current bash and bash 3.2 join it, as zsh joins it for a program (each word up to its first NUL) and for a
 // builtin (here without the NUL), and without any quote, a $ before one or a backslash, which PowerShell joins alike
-// ("/cl-workflow:away"' off').
-function awayOff(command) {
+// ("/cl-workflow:away"' off'). A command that names orca and holds a word the shell fills in is refused as well (unreadable).
+function awayOff(command, powershell) {
   const zsh = joined(command, 'zsh');
   const texts = [command, joined(command, 'bash'), joined(command, 'bash3'), zsh.replace(/\0\S*/g, ''), zsh.replaceAll('\0', ''), command.replace(/\$?["'\\]/g, '')];
-  if (!texts.some((t) => QUESTIONS.test(t)) || !texts.some((t) => t.split(WORDS).some((word) => program(word) === 'orca'))) return [];
-  return ['away-off: an Orca command with /cl-workflow:away off in it would hand that command to a session, which could then write answers into the local question queue (.cedarloom/questions/) and end the away of every session; only the owner runs it, typed into their own terminal session. Text a session receives names it without the leading slash. This rule reads text only, so a command that merely mentions orca and the command, as a commit message or a search may, is refused too: take that text from a file (git commit -F, gh --body-file, rg -f).'];
+  if (!texts.some((t) => t.split(WORDS).some((word) => program(word) === 'orca'))) return [];
+  if (texts.some((t) => QUESTIONS.test(t))) return ['away-off: an Orca command with /cl-workflow:away off in it would hand that command to a session, which could then write answers into the local question queue (.cedarloom/questions/) and end the away of every session; only the owner runs it, typed into their own terminal session. Text a session receives names it without the leading slash. This rule reads text only, so a command that merely mentions orca and the command, as a commit message or a search may, is refused too: take that text from a file (git commit -F, gh --body-file, rg -f).'];
+  if (!unreadable(command, powershell, runsQuoted(command, powershell))) return [];
+  return ['away-off: an Orca command with a word the shell fills in (a variable, a command or process substitution, a here-document or here-string, a brace expansion or a glob pattern) could hand a session /cl-workflow:away off that the guard never sees: write every word out. This rule reads the whole command, so such a word anywhere in a command that names orca is refused, also in quoted text where the command may run that text (a shell, eval, another program, an Orca launch line).'];
+}
+
+// After $ the shell fills in a variable, a parameter, a command substitution or arithmetic (bash, zsh); in PowerShell a variable or a
+// subexpression.
+const SHELL_EXPANDS = /[\w{([@*#?$!+=~^-]/;
+const PS_EXPANDS = /[\w{(?^:$]/;
+// The unquoted characters of a word that make it a glob or a brace expansion.
+const PATTERN = /[*?]|\[.*\]|\{.*\}/;
+
+// The text read once as the shell of mode ('bash', 'bash3', 'zsh' or 'powershell') reads it, with or without comments: fills is true
+// for a word the shell fills in from outside the text, parts are the quoted texts (an ANSI-C quoted one decoded) a command may run again.
+function scan(source, mode, comments) {
+  const ps = mode === 'powershell';
+  const escape = ps ? '`' : '\\';
+  const expands = ps ? PS_EXPANDS : SHELL_EXPANDS;
+  /** @type {string[]} */
+  const parts = [];
+  const filled = { fills: true, parts };
+  let bare = '', started = false;
+  const ends = () => {
+    const pattern = PATTERN.test(bare);
+    bare = '';
+    started = false;
+    return pattern;
+  };
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    const next = source[i + 1] ?? '';
+    if (c === escape) {
+      i++;
+      started = true;
+    } else if (c === "'") {
+      const end = source.indexOf("'", i + 1);
+      const stop = end < 0 ? source.length : end;
+      parts.push(source.slice(i + 1, stop));
+      i = stop;
+      started = true;
+    } else if (!ps && c === '$' && next === "'") {
+      const { value, end } = ansiC(source, i + 2, mode);
+      parts.push(value);
+      i = end;
+      started = true;
+    } else if (c === '"' || (!ps && c === '$' && next === '"')) {
+      let j = c === '$' ? i + 2 : i + 1, part = '';
+      for (; j < source.length && source[j] !== '"'; j++) {
+        const d = source[j];
+        if (d === escape && (ps || QUOTED_ESCAPES.includes(source[j + 1] ?? ''))) part += source[++j] ?? '';
+        else if ((d === '`' && !ps) || (d === '$' && expands.test(source[j + 1] ?? ''))) return filled;
+        else part += d;
+      }
+      parts.push(part);
+      i = j;
+      started = true;
+    } else if ((c === '`' && !ps) || (c === '$' && expands.test(next))) return filled;
+    // PowerShell's splatting (@args), array subexpression @( ) and here-strings (@' and @").
+    else if (ps && c === '@' && !started && /[\w({'"]/.test(next)) return filled;
+    // A here-document or here-string, and a process substitution.
+    else if (!ps && ((c === '<' && (next === '<' || next === '(')) || (c === '>' && next === '('))) return filled;
+    // A parenthesis inside a word (zsh's glob qualifiers, which run code, and =( ), bash's extglob; any in PowerShell: a subexpression.
+    else if (c === '(' && (started || ps)) return filled;
+    else if (comments && !started && (c === '#' || (ps && c === '<' && next === '#'))) {
+      const block = ps && c === '<';
+      const end = source.indexOf(block ? '#>' : '\n', i + 1);
+      i = end < 0 ? source.length : end + (block ? 1 : 0);
+    } else if (/[\s;&|()<>]/.test(c)) {
+      if (ends()) return filled;
+    } else {
+      bare += c;
+      started = true;
+    }
+  }
+  return { fills: ends(), parts };
+}
+
+// The text holds a word a shell fills in, as bash, bash 3.2 and zsh or as PowerShell read it, with comments and without (a shell
+// that reads # as a word); with runs, a quoted part of it, read again as a command text, holds one too.
+const SHELLS = ['bash', 'bash3', 'zsh'];
+/** @type {Map<string, boolean>} */
+const unreadCache = new Map();
+function unreadable(source, powershell, runs) {
+  const key = JSON.stringify([source, powershell, runs]);
+  if (!unreadCache.has(key)) {
+    unreadCache.set(key, (powershell ? ['powershell'] : SHELLS).some((mode) => [true, false].some((comments) => {
+      const { fills, parts } = scan(source, mode, comments);
+      return fills || (runs && parts.some((p) => unreadable(p, false, true) || (powershell && unreadable(p, true, true))));
+    })));
+  }
+  return unreadCache.get(key);
+}
+
+// The command may run its quoted text as commands: it holds a program other than gh, git, orca, a folder change or a plain reader
+// (a shell, eval, an interpreter), or an Orca launch line (--command, which may stand abbreviated), which Orca's terminal runs.
+function runsQuoted(command, powershell) {
+  return /--com/.test(command) || readings(command, powershell).some((parsed) => parsed.some((c) => {
+    if (c.owner !== undefined || !c.words.length || plain(c, powershell)) return false;
+    const at = programIndex(c.words, powershell);
+    return at < 0 || !(KNOWN.has(program(c.words[at])) || CHANGE_DIR.has(program(c.words[at])));
+  }));
 }
 
 const ROLE = 'CEDARLOOM_ROLE';
@@ -429,7 +532,7 @@ else {
     let reasons = [];
     // A Monitor call on a WebSocket runs no command.
     if (command !== undefined && typeof command !== 'string') fail('the command is no string');
-    else if (command) reasons = [...awayOff(command), ...commandRules(command, input.cwd, tool === 'PowerShell')];
+    else if (command) reasons = [...awayOff(command, tool === 'PowerShell'), ...commandRules(command, input.cwd, tool === 'PowerShell')];
     if (reasons.length) {
       const reason = `CedarLoom dispatch guard refused the call. ${reasons.join(' ')} See docs/worker-bounds.md of the CedarLoom repository.`;
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));

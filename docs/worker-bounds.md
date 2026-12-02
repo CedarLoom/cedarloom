@@ -12,7 +12,7 @@ The `cl-orchestration` dispatch guard refuses the commands that would let a proj
 | `update-branch-rebase` | `gh pr update-branch --rebase` |
 | `clone-checkout` | `git checkout`, `switch`, `restore` and `worktree` in a scratch clone: a folder in `clones/` of a run folder or of a bot home. A clone that needs files (a trial merge, the policy pull request) lies in `checkouts/` |
 | `unreadable-program` | a command whose program is a variable or command substitution (`$RUN`, `"$(which gh)" pr view`, PowerShell's `& $gh`) |
-| `away-off` | an `orca` command that holds `/cl-workflow:away off` |
+| `away-off` | a command that names `orca` and holds `/cl-workflow:away off`, or a word the shell fills in: a variable, a command or process substitution, a here-document or here-string, a brace expansion or a glob pattern (`--body "$(cat f)"`, `--body "$MSG"`, `--spec-file <(cat f)`), anywhere in the command, and in quoted text the command may run again (`bash -c`, `eval`, another program, an Orca `--command` launch line). On a line of only `orca`, `gh`, `git`, folder changes and plain readers, single-quoted text stays text, so ``orca orchestration send --body 'fix `x`, $5'`` passes. A file the command names (`--spec-file`, an input redirection) is not read |
 
 ## How it reads a command
 

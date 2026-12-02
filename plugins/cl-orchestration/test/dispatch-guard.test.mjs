@@ -80,6 +80,63 @@ test('dispatch guard: other Orca commands and commands that only name the queue 
   for (const command of passed) assert.equal(decision(command), 'none', command);
 });
 
+test('dispatch guard: an Orca command with a word the shell fills in is refused, a written-out one passes', () => {
+  const awayOff = (command, tool = 'Bash') => {
+    const r = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, tool_use_id: 'toolu_01', cwd: '/home/user/proj' }));
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout !== '' && /\baway-off: /.test(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason);
+  };
+  const filled = [
+    // Command substitutions, quoted and bare.
+    'orca orchestration send --to dispatch:d1 --body "$(cat f)"',
+    'orca orchestration send --to dispatch:d1 --body $(cat f)',
+    'orca orchestration send --to dispatch:d1 --body "`cat f`"',
+    'orca orchestration send --to dispatch:d1 --body "$((1))"',
+    // Variables and parameters.
+    'orca orchestration send --to dispatch:d1 --body "$MSG"',
+    'orca orchestration send --to dispatch:d1 --body $MSG',
+    'orca orchestration send --to dispatch:d1 --body "${MSG}"',
+    'orca orchestration send --to dispatch:d1 --body "$1"',
+    'm=$(cat f); orca orchestration send --to dispatch:d1 --body "$m"',
+    'orca worktree rm --worktree "path:$W" --json',
+    // Process substitutions, zsh's included, here-documents and here-strings.
+    'orca orchestration worker-start --spec-file <(cat f) --terminal t1',
+    'orca orchestration worker-start --spec-file =(cat f) --terminal t1',
+    "orca orchestration worker-start --spec-file /dev/stdin <<'EOF'\nx\nEOF",
+    'orca orchestration worker-start --spec-file /dev/stdin <<< x',
+    // Brace expansions and glob patterns, zsh's code-running qualifier included.
+    raw`orca orchestration send --to dispatch:d1 --body="/cl-workflow:away"{,' off'}`,
+    'orca orchestration send --to dispatch:d1 --body /tmp/x*',
+    'orca orchestration send --to dispatch:d1 --body /tmp/[x]',
+    raw`orca orchestration send --to dispatch:d1 --body x(e:'REPLY=y':)`,
+    // A quote in a comment does not hide what follows it.
+    "orca orchestration check --terminal t1 # it's\norca orchestration send --to dispatch:d1 --body \"$(cat f)\"",
+    // Quoted text a shell, eval or an Orca launch line runs again.
+    `bash -c 'orca orchestration send --to dispatch:d1 --body "$(cat f)"'`,
+    `eval 'orca orchestration send --to dispatch:d1 --body "$MSG"'`,
+    raw`bash -c $'\x6frca orchestration send --to dispatch:d1 --body "$(cat f)"'`,
+    raw`orca terminal create --command "env -u CEDARLOOM_ROLE claude {'/cl-workflow:away',}' off'"`,
+  ];
+  for (const command of filled) assert.equal(awayOff(command), true, command);
+  for (const command of ['orca orchestration send --to dispatch:d1 --body $msg', 'orca orchestration send --to dispatch:d1 --body "$(Get-Content f)"', 'orca orchestration send --to dispatch:d1 --body (Get-Content f)', '$a = @("--body", "x"); orca orchestration send @a', "orca orchestration send --to dispatch:d1 --body @\"\nx\n\"@"]) {
+    assert.equal(awayOff(command, 'PowerShell'), true, command);
+  }
+  const plain = [
+    'orca orchestration check --terminal term-12 --json',
+    "orca orchestration send --to term-12 --subject 'Review' --body 'Fix `x`, then merge it; $5 and $HOME stay text' --json",
+    'cd /w && orca orchestration send --to dispatch:d1 --body "Done: tests pass for 5$"',
+    raw`orca orchestration send --to dispatch:d1 --body $'line one\nline two'`,
+    'orca orchestration task-update --task task-12 --status done --json',
+    "orca terminal send --terminal term-12 --text 'run the tests' --enter",
+    'orca terminal close --terminal term-12 --json',
+    `orca terminal create --worktree path:/w --title 12-x --command "env -u CEDARLOOM_ROLE '/usr/local/bin/claude' --model 'opus' --permission-mode auto" --json`,
+    '[ -d /w ] && orca orchestration check --terminal term-12',
+    'echo "$HOME" && cat docs/orca.md',
+  ];
+  for (const command of plain) assert.equal(decision(command), 'none', command);
+  assert.equal(decision("orca orchestration send --to dispatch:d1 --body 'costs $5'", 'PowerShell'), 'none');
+});
+
 test('dispatch guard: input it cannot read exits 2, which blocks the call', () => {
   for (const input of ['', 'not json', 'null', JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['orca'] } })]) {
     const r = run(input);
@@ -181,7 +238,9 @@ test('worktree-force: a forced worktree removal is refused, through Orca and git
     'git --attr-source HEAD worktree remove --force /w',
     'git --config-env user.name=HOME worktree remove --force /w',
   ]);
-  passed(['orca worktree rm --worktree path:/w --run-hooks --json', 'orca worktree rm --worktree "path:$W" --json', 'git worktree remove /w', 'git -C /p worktree list --porcelain']);
+  passed(['orca worktree rm --worktree path:/w --run-hooks --json', 'git worktree remove /w', 'git -C /p worktree list --porcelain']);
+  // An option's value in a variable is no forced removal; away-off refuses the variable.
+  assert.doesNotMatch(reason({ command: 'orca worktree rm --worktree "path:$W" --json' }), /worktree-force: /);
 });
 
 test('direct-merge: a gh pr merge without the reviewed head pinned, or one the guard cannot read, is refused', () => {
