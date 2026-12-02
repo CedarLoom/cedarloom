@@ -335,3 +335,20 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
   ]);
   passed(['git checkout main'], 'Bash', '/home/user/clones/app');
 });
+
+test('dispatch guard: the value of a body, title, message, spec or prompt option of orca, gh or git is text, on a line that runs text too', () => {
+  passed([
+    "orca orchestration send --to dispatch:d1 --body 'Fix `x`, then merge it and switch back' --json",
+    "orca orchestration worker-start --spec 'Restore the file with `git restore`, then merge' --terminal t1",
+    "gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
+    "git commit -m 'fix: switch to `git restore` before the merge'",
+  ]);
+  refused('direct-merge', [
+    'orca orchestration send --to dispatch:d1 --body "`gh pr merge 12`"',
+    'orca orchestration send --to dispatch:d1 --body "$(gh pr merge 12)"',
+    `eval orca orchestration send --body "'x'; gh pr merge 12"`,
+    `ssh host orca orchestration send --body "'x'; gh pr merge 12"`,
+    "printf '%s\\n' --body 'gh pr merge 12' | sh",
+    "x --body #'\ngh pr merge 12\n'",
+  ]);
+});

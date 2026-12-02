@@ -63,9 +63,25 @@ function runs(words, j, powershell) {
 // Inside double quotes bash drops a backslash only before these (https://www.gnu.org/software/bash/manual/html_node/Double-Quotes.html).
 const BASH_QUOTED_ESCAPES = '$`"\\';
 
+// The options whose value is text a program posts or stores (a body, a title, a commit message, an Orca message or spec), never a
+// command it runs: the long ones of any program, the short ones of gh and git. Orca's --command launch line is no such option.
+const TEXT_LONG = ['--body', '--subject', '--title', '--message', '--spec', '--prompt', '--question', '--note', '--task-title'];
+const TEXT_SHORT = new Map([['gh', ['-b', '-t']], ['git', ['-m']]]);
+// Programs that join their words into a command text a shell reads again.
+const JOINERS = new Set(['eval', 'ssh', 'watch']);
+// The last word of words, the program at index at, is the value of such an option (--body x or --body=x), and no joiner up to the
+// program reads it again as a command text.
+function textValue(words, at, owner) {
+  const value = words.at(-1);
+  if (words.slice(0, at + 1).some((w) => JOINERS.has(program(w)))) return false;
+  const option = /^--[\w-]+=/.test(value) ? value.slice(0, value.indexOf('=')) : words.length - 2 > at ? words.at(-2) : '';
+  return TEXT_LONG.includes(option) || (TEXT_SHORT.get(owner) ?? []).includes(option);
+}
+
 // The commands of a shell text, each a list of words with quotes and escapes resolved, as the shell splits them: a line
 // continuation joins its lines, a quoted word stays whole, and the targets of redirections are kept apart from the words. The text
 // of a quoted word is read again as commands, so `bash -c "gh pr merge 1"` shows its gh; text that only names such a command is denied as well.
+// A text option's value (textValue) that holds no substitution the shell runs ("$(...)", "`...`") is marked text: readings() drops it.
 // A command from quoted text, parentheses, backticks, a pipeline or a background job is marked nested: a folder change there
 // may not reach the commands after it.
 // PowerShell escapes and continues lines with the backtick and keeps the backslash as a plain character
@@ -78,11 +94,13 @@ const BASH_QUOTED_ESCAPES = '$`"\\';
 // @{ a = gh }): the words after each = of a command are read as a command of their own as well.
 // An ANSI-C quoted string ($'...') holds its decoded value, as the shell of mode reads it (ansi-c-quote.mjs).
 function commands(source, powershell, nested = false, mode = 'bash') {
-  /** @type {{ words: string[], targets: string[], nested: boolean, data?: boolean }[]} */
+  /** @type {{ words: string[], targets: string[], nested: boolean, data?: boolean, text?: boolean }[]} */
   const out = [];
   const escape = powershell ? '`' : '\\';
   const s = source.replace(powershell ? /`\r?\n/g : /\\\r?\n/g, '');
   let words = [], targets = [], word = '', started = false, quoted = false, quote = null, redirect = false, depth = 0, backticks = false, piped = false;
+  // The word holds a substitution inside double quotes, which the shell runs.
+  let substituted = false;
   // Per open brace in PowerShell, whether it opened a script block.
   const blocks = [];
   const endWord = () => {
@@ -92,17 +110,19 @@ function commands(source, powershell, nested = false, mode = 'bash') {
       const at = redirect ? -1 : programIndex(words, powershell);
       const owner = at >= 0 ? program(words[at]) : undefined;
       const data = !powershell && READERS.has(owner);
+      const target = redirect;
       if (redirect) {
         redirect = false;
         targets.push(word);
       } else words.push(word);
+      const text = !target && at >= 0 && !substituted && textValue(words, at, owner);
       if (quoted && /[\s;&|()`<>]/.test(word)) {
         const inner = powershell ? commands(word, true, true) : nestedCommands(word);
-        out.push(...inner.map((c) => ({ ...c, owner: c.owner ?? owner, ...(data && { data: true }) })));
+        out.push(...inner.map((c) => ({ ...c, owner: c.owner ?? owner, ...(data && { data: true }), ...(text && { text: true }) })));
       }
     }
     word = '';
-    started = quoted = false;
+    started = quoted = substituted = false;
   };
   const endCommand = (subshell = false) => {
     endWord();
@@ -133,7 +153,11 @@ function commands(source, powershell, nested = false, mode = 'bash') {
     if (quote) {
       if (c === quote) quote = null;
       else if (c === escape && quote === '"' && i + 1 < s.length && (powershell || BASH_QUOTED_ESCAPES.includes(s[i + 1]))) word += s[++i];
-      else word += c;
+      else {
+        // PowerShell runs a subexpression $(...) in double quotes as bash runs $(...) and a backtick there.
+        substituted ||= quote === '"' && ((c === '`' && !powershell) || (c === '$' && s[i + 1] === '('));
+        word += c;
+      }
     } else if (c === '"' || c === "'") {
       quote = c;
       started = quoted = true;
@@ -188,8 +212,8 @@ const READERS = new Set(['grep', 'egrep', 'fgrep', 'rg']);
 const RUNNERS = new Set(['eval', 'xargs', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
 // The line runs text as commands that the guard may not read as such, what a reading program prints among it: a backtick or
 // $( substitution, or a runner.
-export const runsText = (parsed, source, powershell) =>
-  source.includes('$(') || (!powershell && source.includes('`')) || parsed.some(({ words }) => words.some((w, j) => RUNNERS.has(program(w)) && runs(words, j, powershell)));
+const runner = (parsed, powershell) => parsed.some(({ words }) => words.some((w, j) => RUNNERS.has(program(w)) && runs(words, j, powershell)));
+export const runsText = (parsed, source, powershell) => source.includes('$(') || (!powershell && source.includes('`')) || runner(parsed, powershell);
 
 // The readers and the filters, programs that print what they read and run none of it, each with its long options that name
 // no program and read no config, written out in full: rg --pre,
@@ -224,9 +248,15 @@ const opaque = (parsed, powershell) => parsed.some((c) => !c.data && (c.targets.
 // The commands of a command text in each reading a shell may give it: PowerShell's, or those of current bash, bash 3.2 and zsh,
 // which differ only in ANSI-C quoting and a NUL; every check runs on each. A reading program's quoted arguments are left out
 // only in one line (a comment or a here-document on another line could end its quote) that runs no text as commands.
+// A text option's value is dropped where no runner of the line could run what a program prints of it (printf --body x | sh), and
+// where no comment or here-document (#, <<, PowerShell's @' and @") on another line could end its quote.
+const keepsText = (parsed, source, powershell) => runner(parsed.filter((c) => !c.text), powershell) || (source.includes('\n') && /#|<<|@['"]/.test(source));
 export function readings(source, powershell) {
   const all = powershell ? [commands(source, true)] : shellReadings(source, false);
-  return all.map((parsed) => (source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data)));
+  return all.map((every) => {
+    const parsed = keepsText(every, source, powershell) ? every : every.filter((c) => !c.text);
+    return source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data);
+  });
 }
 
 // The readings of a POSIX shell text. A quoted word read again as commands gets every reading too: the shell that runs it

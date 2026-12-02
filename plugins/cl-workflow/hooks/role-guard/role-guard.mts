@@ -1,6 +1,6 @@
 // PreToolUse hook for Bash, Monitor and PowerShell: a session that does not run as the coordinator (CEDARLOOM_ROLE=coordinator),
-// and every subagent, may not merge, release, push tags or to the default branch, change repository settings or security,
-// use gh auth, write git config, use git stash or start a session in bare mode, which runs no hooks. The bot roles take narrower
+// and every subagent, may not merge (the project bot a pinned head aside), release, push tags or to the default branch, change repository
+// settings or security, use gh auth, write git config, use git stash or start a session in bare mode, which runs no hooks. The bot roles take narrower
 // rules (BOTS), any other value of the role, empty included, runs and writes nothing, and no role, the coordinator included, merges
 // with --admin or commits with --no-verify.
 // It stops a session that forgets its role, not one that works around it (variables, aliases, scripts, another tool):
@@ -10,7 +10,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
 // no session writes the window files that record that or starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -35,8 +35,8 @@ const LAUNCHERS = new Set(['claude', 'claude-code']);
 const MAX_FOLDERS = 64;
 
 const ROLE = 'CEDARLOOM_ROLE';
-// The bots of a repository take the guarded rules and these on top: none merges but through merge.mjs, which runs gh as a child
-// process no hook reads. The planner, reviewer, maintain and cleanup bots never push; the project bot pushes only the branch checked out.
+// The bots of a repository take the guarded rules and these on top. The project bot, the coordinator of its projects, also merges a
+// pinned head (unpinned) and pushes only the branch checked out; the planner, reviewer, maintain and cleanup bots never merge or push.
 const BOTS = new Set<string | undefined>(['project-bot', 'planner-bot', 'reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const ROLE_BOTS = new Set<string | undefined>(['reviewer-bot', 'maintain-bot', 'cleanup-bot']);
 const OWN_BRANCH = new Set<string | undefined>(['project-bot']);
@@ -44,12 +44,16 @@ const OWN_BRANCH = new Set<string | undefined>(['project-bot']);
 // exports one: an assignment (also behind env, export or declare, or a ${name:=value} expansion), a builtin that sets or exports the name
 // it takes, or PowerShell's env: drive and SetEnvironmentVariable. A search or a message that only names one passes.
 const GH_LOGIN_NAMES = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR|XDG_CONFIG_HOME)';
-const GH_LOGIN = new RegExp([
-  `\\b${GH_LOGIN_NAMES}(\\+|:)?=(?!=)`,
-  `\\b(export|declare|typeset|readonly|local|read|setenv|printf\\s+-v)\\b[^;&|\\n]*\\b${GH_LOGIN_NAMES}\\b`,
-  `\\benv:[\\\\/]?${GH_LOGIN_NAMES}\\b`,
-  `SetEnvironmentVariable\\W+${GH_LOGIN_NAMES}\\b`,
+const sets = (names: string) => new RegExp([
+  `\\b${names}(\\+|:)?=(?!=)`,
+  `\\b(export|declare|typeset|readonly|local|read|setenv|printf\\s+-v)\\b[^;&|\\n]*\\b${names}\\b`,
+  `\\benv:[\\\\/]?${names}\\b`,
+  `SetEnvironmentVariable\\W+${names}\\b`,
 ].join('|'), 'i');
+const GH_LOGIN = sets(GH_LOGIN_NAMES);
+// The role variable is set or exported as above, or unset by unset, unsetenv or env -u (also grouped, as env -iu); a read passes.
+const ROLE_SET = sets(ROLE);
+const ROLE_UNSET = new RegExp(`\\b(unset|unsetenv)\\b[^;&|\\n]*\\b${ROLE}\\b|(^|\\s)(-[a-z]*u\\s*|--unset(=|\\s+))${ROLE}\\b`, 'i');
 // Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
 // review goes only through approve.mjs, which checks the reviewed range, pins the review to the head and runs gh as a child process
 // no hook reads; no other role runs it (everyRole). They read no comment text either (commentRead).
@@ -129,6 +133,21 @@ const MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|en
 const GIT_VALUE_OPTS = new Set(['-C', '--git-dir', '--work-tree', '--namespace', '--super-prefix']);
 const CONFIG_READ = /^(--get(-all|-regexp|-urlmatch|-color|colorbool)?|-l|--list|get|list)$/;
 const CONFIG_WRITE = /^(--(unset|unset-all|add|replace-all|rename-section|remove-section|edit)|-e|set|unset|rename-section|remove-section|edit)$/;
+// git config <name> reads one value: its options only pick the file, the type or the output, and the one word left is a dotted name.
+const CONFIG_READ_OPTIONS = /^(--(global|system|local|worktree|show-origin|show-scope|null|name-only|includes|no-includes|bool|int|bool-or-int|path|expiry-date|(file|blob|type|default)=.*)|-z)$/;
+const CONFIG_VALUE_OPTIONS = new Set(['-f', '--file', '--blob', '--type', '--default']);
+function configRead(rest: string[]) {
+  if (rest.some((w) => CONFIG_READ.test(w))) return !rest.some((w) => CONFIG_WRITE.test(w));
+  const names: string[] = [];
+  for (let k = 0; k < rest.length; k++) {
+    const w = rest[k]!;
+    if (CONFIG_VALUE_OPTIONS.has(w)) k++;
+    else if (w.startsWith('-')) {
+      if (!CONFIG_READ_OPTIONS.test(w)) return false;
+    } else names.push(w);
+  }
+  return names.length === 1 && names[0]!.includes('.');
+}
 // git takes any unique prefix of a long option (gitcli, "Abbreviating long options"), so a prefix of these is denied too.
 const PUSH_OPTIONS: [string, string][] = [['tags', 'a tag push'], ['follow-tags', 'a tag push'], ['mirror', 'a mirror push'], ['all', 'a push of every branch'], ['branches', 'a push of every branch']];
 // A release tag name such as v1.2.0, cedarloom-v0.1.0 or cedarloom-repo-v0.1.0; branch names with a folder (dependabot/npm/x-1.2.3) are not read as tags.
@@ -148,12 +167,29 @@ const UNREAD_DEFAULT = 'a push to a remote whose default branch the guard cannot
 // Inside double quotes bash drops a backslash only before these (https://www.gnu.org/software/bash/manual/html_node/Double-Quotes.html).
 const BASH_QUOTED_ESCAPES = '$`"\\';
 
-// A command of a shell text. owner: the program whose quoted word held it. data: an argument of a program that only reads.
-interface Command { words: string[]; targets: string[]; nested: boolean; piped?: boolean; data?: boolean; owner?: string | undefined }
+// A command of a shell text. owner: the program whose quoted word held it. data: an argument of a program that only reads. text: the
+// value of a text option (textValue).
+interface Command { words: string[]; targets: string[]; nested: boolean; piped?: boolean; data?: boolean; text?: boolean; owner?: string | undefined }
+
+// The options whose value is text a program posts or stores (a body, a title, a commit message), never a command it runs: the long
+// ones of any program, the short ones of gh and git.
+const TEXT_LONG = ['--body', '--subject', '--title', '--message', '--spec', '--prompt', '--question', '--note', '--task-title'];
+const TEXT_SHORT = new Map([['gh', ['-b', '-t']], ['git', ['-m']]]);
+// Programs that join their words into a command text a shell reads again.
+const JOINERS = new Set(['eval', 'ssh', 'watch']);
+// The last word of words, the program at index at, is the value of such an option (--body x or --body=x), and no joiner up to the
+// program reads it again as a command text.
+function textValue(words: string[], at: number, owner: string | undefined) {
+  const value = words.at(-1)!;
+  if (words.slice(0, at + 1).some((w) => JOINERS.has(program(w)))) return false;
+  const option = /^--[\w-]+=/.test(value) ? value.slice(0, value.indexOf('=')) : words.length - 2 > at ? words.at(-2)! : '';
+  return TEXT_LONG.includes(option) || (TEXT_SHORT.get(owner ?? '') ?? []).includes(option);
+}
 
 // The commands of a shell text, each a list of words with quotes and escapes resolved, as the shell splits them: a line
 // continuation joins its lines, a quoted word stays whole, and the targets of redirections are kept apart from the words. The text
 // of a quoted word is read again as commands, so `bash -c "gh pr merge 1"` shows its gh; text that only names such a command is denied as well.
+// A text option's value (textValue) that holds no substitution the shell runs ("$(...)", "`...`") is marked text: readings() drops it.
 // A command from quoted text, parentheses, backticks, a pipeline or a background job is marked nested: a folder change there
 // may not reach the commands after it.
 // PowerShell escapes and continues lines with the backtick and keeps the backslash as a plain character
@@ -172,6 +208,8 @@ function commands(source: string, powershell: boolean, nested = false, mode: Par
   const escape = powershell ? '`' : '\\';
   const s = source.replace(powershell ? /`\r?\n/g : /\\\r?\n/g, '');
   let words: string[] = [], targets: string[] = [], word = '', started = false, quoted = false, quote: string | null = null, redirect = false, depth = 0, backticks = false, piped = false;
+  // The word holds a substitution inside double quotes, which the shell runs.
+  let substituted = false;
   // Per open brace in PowerShell, whether it opened a script block.
   const blocks: boolean[] = [];
   const endWord = () => {
@@ -181,17 +219,19 @@ function commands(source: string, powershell: boolean, nested = false, mode: Par
       const at = redirect ? -1 : programIndex(words, powershell);
       const owner = at >= 0 ? program(words[at]!) : undefined;
       const data = !powershell && READERS.has(owner);
+      const target = redirect;
       if (redirect) {
         redirect = false;
         targets.push(word);
       } else words.push(word);
+      const text = !target && at >= 0 && !substituted && textValue(words, at, owner);
       if (quoted && /[\s;&|()`<>]/.test(word)) {
         const inner = powershell ? commands(word, true, true) : nestedCommands(word);
-        out.push(...inner.map((c) => ({ ...c, owner: c.owner ?? owner, ...(data && { data: true }) })));
+        out.push(...inner.map((c) => ({ ...c, owner: c.owner ?? owner, ...(data && { data: true }), ...(text && { text: true }) })));
       }
     }
     word = '';
-    started = quoted = false;
+    started = quoted = substituted = false;
   };
   const endCommand = (subshell = false) => {
     endWord();
@@ -222,11 +262,16 @@ function commands(source: string, powershell: boolean, nested = false, mode: Par
     if (quote) {
       if (c === quote) quote = null;
       else if (quote === '"' && fill !== null && expansion(s, i)) {
+        substituted ||= c === '`' || s[i + 1] === '(';
         i = expansionEnd(s, i);
         word += fill;
       }
       else if (c === escape && quote === '"' && i + 1 < s.length && (powershell || BASH_QUOTED_ESCAPES.includes(s[i + 1]!))) word += s[++i];
-      else word += c;
+      else {
+        // PowerShell runs a subexpression $(...) in double quotes as bash runs $(...) and a backtick there.
+        substituted ||= quote === '"' && ((c === '`' && !powershell) || (c === '$' && s[i + 1] === '('));
+        word += c;
+      }
     } else if (c === '"' || c === "'") {
       quote = c;
       started = quoted = true;
@@ -292,8 +337,8 @@ const READERS = new Set<string | undefined>(['grep', 'egrep', 'fgrep', 'rg']);
 const RUNNERS = new Set(['eval', 'xargs', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
 // The line runs text as commands that the guard may not read as such, what a reading program prints among it: a backtick or
 // $( substitution, or a runner.
-const runsText = (parsed: Command[], source: string, powershell: boolean) =>
-  source.includes('$(') || (!powershell && source.includes('`')) || parsed.some(({ words }) => words.some((w, j) => RUNNERS.has(program(w)) && runs(words, j, powershell)));
+const runner = (parsed: Command[], powershell: boolean) => parsed.some(({ words }) => words.some((w, j) => RUNNERS.has(program(w)) && runs(words, j, powershell)));
+const runsText = (parsed: Command[], source: string, powershell: boolean) => source.includes('$(') || (!powershell && source.includes('`')) || runner(parsed, powershell);
 
 // The commands of a command text in each reading a shell may give it: PowerShell's, or those of current bash, bash 3.2 and zsh,
 // which differ only in ANSI-C quoting and a NUL; every check runs on each. A reading program's quoted arguments are left out
@@ -339,9 +384,15 @@ const hidesGit = (parsed: Command[], powershell: boolean) =>
     if (c.words.some((w) => program(w) === 'git') && own !== 'git' && !READERS.has(own)) return true;
     return c.piped && c.owner === undefined && !plain(c, powershell);
   });
+// A text option's value is dropped where no runner of the line could run what a program prints of it (printf --body x | sh), and
+// where no comment or here-document (#, <<, PowerShell's @' and @") on another line could end its quote.
+const keepsText = (parsed: Command[], source: string, powershell: boolean) => runner(parsed.filter((c) => !c.text), powershell) || (source.includes('\n') && /#|<<|@['"]/.test(source));
 function readings(source: string, powershell: boolean) {
   const all = powershell ? [commands(source, true)] : shellReadings(source, false);
-  return all.map((parsed) => (source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data)));
+  return all.map((every) => {
+    const parsed = keepsText(every, source, powershell) ? every : every.filter((c) => !c.text);
+    return source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data);
+  });
 }
 
 // A command substitution or a parameter expansion starts at s[i] (outside single quotes).
@@ -579,8 +630,7 @@ function git(args: string[], cwd: string, known: boolean, gitDir: boolean, role:
   if (sub === 'stash') return 'git stash';
   // git then pushes from the repository GIT_DIR or --git-dir names, whose branches and remotes the guard does not read.
   if (sub === 'push' && gitDir) return GIT_DIR_PUSH;
-  // Only the explicit read forms pass: `git config <key>` alone reads too, but `--get` says so.
-  if (sub === 'config' && !(rest.some((w) => CONFIG_READ.test(w)) && !rest.some((w) => CONFIG_WRITE.test(w)))) return 'git config';
+  if (sub === 'config' && !configRead(rest)) return 'git config';
   // A rebase may switch to the branch it names, bisect checks out commits and its reset a branch, and symbolic-ref HEAD <ref>
   // moves HEAD; git takes --mo and --cop for --move and --copy.
   if (sub === 'checkout' || sub === 'switch' || sub === 'rebase' || sub === 'bisect' || (sub === 'symbolic-ref' && rest.filter((w) => !w.startsWith('-')).length > 1) || (sub === 'branch' && rest.some((w) => /^(-[^-]*[mMcC]|--(mov?e?|copy?)$)/.test(w)))) {
@@ -594,15 +644,16 @@ function git(args: string[], cwd: string, known: boolean, gitDir: boolean, role:
   return sub === 'push' ? push(rest, dir, known, role, line) : null;
 }
 
-interface ApiCall { method: string | null; fields: string[]; input: boolean; positionals: string[] }
+// input: the file --input names, null without one.
+interface ApiCall { method: string | null; fields: string[]; input: string | null; positionals: string[] }
 
 // gh api's flags as gh reads them: grouped short flags (-iX PUT), values joined (-XPUT, --method=PUT) or in the next word.
 function apiCall(args: string[]) {
-  const call: ApiCall = { method: null, fields: [], input: false, positionals: [] };
+  const call: ApiCall = { method: null, fields: [], input: null, positionals: [] };
   const take = (flag: string, value = '') => {
     if (flag === 'X' || flag === 'method') call.method = value.toUpperCase();
     if (['f', 'F', 'field', 'raw-field'].includes(flag)) call.fields.push(value);
-    if (flag === 'input') call.input = true;
+    if (flag === 'input') call.input = value;
   };
   for (let j = 0; j < args.length; j++) {
     const w = args[j]!;
@@ -629,25 +680,40 @@ const decoded = (path: string) => path.replace(/%[\da-f]{2}/gi, (escape: string)
 const endpoint = (path: string) => decoded(path).split(/[?#]/)[0]!;
 const graphql = (call: ApiCall) => /(^|\/)graphql\/*$/i.test(endpoint(call.positionals[0] ?? ''));
 
-const writes = (call: ApiCall) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input);
+const writes = (call: ApiCall) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input !== null);
 
 // A review post or submit whose event is APPROVE or unseen (a file, a value from a file), or a GraphQL text with the APPROVE event:
 // merge.mjs takes an approval by the reviewer login as the review, so the project bot posts none, whatever login gh holds.
 const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
 const approves = (call: ApiCall, source: string) =>
   graphql(call) ? /\bAPPROVE\b/.test(source)
-  : writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p))) && (call.input || call.fields.some((f) => /^event=/i.test(f ?? '') && !/^event=(COMMENT|REQUEST_CHANGES)$/i.test(f)));
+  : writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p))) && (call.input !== null || call.fields.some((f) => /^event=/i.test(f ?? '') && !/^event=(COMMENT|REQUEST_CHANGES)$/i.test(f)));
 // An edit of a review's body: approve.mjs carries the reviewer login's findings forward from its reviews, so the project bot edits none.
 // A person may edit their own reviews, so the mutation is not in MUTATIONS.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 
-// source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
-function api(args: string[], source: string, role: string | undefined) {
+// The text of a file a command reads, from the folder git and gh run in where the guard knows it; null for stdin, an unknown folder or a
+// file it cannot read.
+function fileText(path: string, dir: string, known: boolean) {
+  if (!known || !path || path === '-') return null;
+  try {
+    return readFileSync(resolve(dir, path), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+// source: the command text and its words with quotes resolved, where a mutation split by quotes is whole. dir and known: the folder
+// gh runs in, as for git (checks).
+function api(args: string[], source: string, role: string | undefined, dir: string, known: boolean) {
   const call = apiCall(args);
   if (graphql(call)) {
-    // A query read from a file stays unseen, so it is denied.
-    if (call.input || call.fields.some((v) => /^query=@/.test(v ?? ''))) return 'a gh api graphql query from a file';
+    // A query from a file (--input, or a query field from @file) is read with the command: one the guard cannot read is denied.
+    const files = [...(call.input === null ? [] : [call.input]), ...call.fields.filter((v) => /^query=@/.test(v ?? '')).map((v) => v.slice('query=@'.length))];
+    const queries = files.map((file) => fileText(file, dir, known));
+    if (queries.includes(null)) return 'a gh api graphql query from a file the guard cannot read (stdin, a folder it does not follow, or a missing file)';
+    source = [source, ...queries].join('\n');
     if (MUTATIONS.test(source)) return 'a gh api graphql mutation';
     // A role bot posts nothing: any mutation, whatever the HTTP method.
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
@@ -674,12 +740,33 @@ function ghCall(args: string[]) {
   return { sub, verb, at, admin: admin && sub === 'pr' && verb === 'merge' };
 }
 
-// command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply.
-function gh(args: string[], source: string, role: string | undefined, command: boolean) {
+// The project bot lands a head itself only pinned, so a push after its checks merges nothing: --match-head-commit with the full head
+// commit written out, never --auto, which merges once checks pass later. --disable-auto merges nothing; --admin is no role's (everyRole).
+const COMMIT = /^[0-9a-f]{40}$/;
+const MERGE_VALUE_FLAGS = new Set(['-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '-R', '--repo', '--match-head-commit']);
+function unpinned(rest: string[]) {
+  const pins: string[] = [];
+  for (let k = 0; k < rest.length; k++) {
+    const w = rest[k]!;
+    if (/^--auto(=|$)/.test(w)) return 'gh pr merge --auto, which merges a head that passes its checks later';
+    if (w === '--disable-auto') return null;
+    if (w.startsWith('--match-head-commit=')) pins.push(w.slice(w.indexOf('=') + 1));
+    else if (MERGE_VALUE_FLAGS.has(w)) {
+      if (w === '--match-head-commit') pins.push(rest[k + 1] ?? '');
+      k++;
+    }
+  }
+  return pins.length && pins.every((pin) => COMMIT.test(pin)) ? null : 'a gh pr merge without --match-head-commit and the full 40-character head commit written out';
+}
+
+// command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply. dir and known:
+// the folder gh runs in (checks).
+function gh(args: string[], source: string, role: string | undefined, command: boolean, dir: string, known: boolean) {
   const { sub, verb, at } = ghCall(args);
   if (GH_READS.has(sub) && !GH_READS.get(sub)!.includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
+  if (role === 'project-bot' && sub === 'pr' && verb === 'merge') return unpinned(args.slice(at! + 1));
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
-  const why = sub === 'api' ? api(args.slice(at! + 1), source, role)
+  const why = sub === 'api' ? api(args.slice(at! + 1), source, role, dir, known)
     : role === 'project-bot' && sub === 'pr' && verb === 'review' && args.slice(at! + 1).some((w) => /^--approve(=|$)/.test(w) || /^-[^-]*a/.test(w)) ? 'an approving review post, which only the reviewer bot makes'
     : null;
   if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
@@ -811,10 +898,11 @@ function reason({ tool_name: tool, tool_input: toolInput }: HookInput, cwd: stri
   if (typeof cmd !== 'string') return 'a command the guard cannot read';
   const powershell = tool === 'PowerShell';
   const all = readings(cmd, powershell);
-  // A guarded session must not start another one as the coordinator; Windows reads the name in any case. The words hold it
-  // decoded; the text without quotes, backslashes and backticks also holds it where a backtick splits it into two words.
+  // A guarded session must not start another one as the coordinator, so it sets and exports no role; Windows reads the name in any
+  // case. The words hold it decoded; the text without quotes, backslashes and backticks also holds it where a backtick splits it into
+  // two words. A bot but the project bot, whose worker launch lines unset it, unsets it neither: what it starts would drop its rules.
   const texts = [cmd.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
-  if (texts.some((text) => text.toUpperCase().includes(ROLE))) return `a command that names ${ROLE}`;
+  if (texts.some((text) => ROLE_SET.test(text) || (BOTS.has(role) && role !== 'project-bot' && ROLE_UNSET.test(text)))) return `a command that sets, exports or unsets ${ROLE}`;
   // gh takes its login from these variables first, so the project bot could post under the reviewer bot's login.
   if (role === 'project-bot' && texts.some((text) => GH_LOGIN.test(text))) return 'a command that sets or exports GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, GH_CONFIG_DIR or XDG_CONFIG_HOME, which set the login gh runs under (a search for one goes through the Grep tool)';
   const source = [cmd, ...all.flat().flatMap((c) => c.words)].join('\n');
@@ -864,7 +952,7 @@ function checks(parsed: Command[], cmd: string, cwd: string, role: string | unde
       }
       const why =
         name === 'git' ? (known ? [dir] : seen).reduce<string | null>((found, d) => found ?? git(rest, d, known, gitDir, role, line), null)
-        : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell))
+        : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell), dir, known)
         : LAUNCHERS.has(launcher(words[j]!)) && rest.includes(BARE) ? 'a launch in bare mode, which runs no hooks'
         : null;
       if (why) return why;
@@ -1072,7 +1160,7 @@ else {
     else if (why && unknown) line = `CedarLoom role guard: ${why} is refused: the roles are coordinator, ${[...BOTS].join(', ')}. Report the role to the user who starts this session.`;
     // The maintain bot's knowledge base is a step of its procedure: the refusal names the shell, so the run keeps that step.
     else if (why && role === 'maintain-bot' && EDITS.has(input.tool_name)) line = `CedarLoom role guard: ${why} is no step of the ${role} (${ROLE}=${role}). The file tool writes only the result file below results/ and MEMORY.md of the home; write the knowledge base and the clone from the shell.`;
-    else if (why && BOTS.has(role)) line = `CedarLoom role guard: ${why} is no step of the ${role} (${ROLE}=${role}).${!why.startsWith('a push') && /merge/i.test(why) ?' Merges go only through merge.mjs.' : ''} Leave the step out and name it in your report. Text that only mentions such a command goes in a file (-F, --body-file).`;
+    else if (why && BOTS.has(role)) line = `CedarLoom role guard: ${why} is no step of the ${role} (${ROLE}=${role}).${role !== 'project-bot' && !why.startsWith('a push') && /merge/i.test(why) ? ' Merges are the project bot\'s step.' : ''} Leave the step out and name it in your report. Text that only mentions such a command goes in a file (-F, --body-file).`;
     else if (why) line = `CedarLoom role guard: ${why} is the coordinator's step, and this session does not run as the coordinator (${ROLE}=coordinator in the main session, set by the user who starts it). Leave the step to the coordinator and name it in your report. Text that only mentions such a command goes in a file (-F, --body-file).`;
   } catch (error) {
     refuse(`the guard failed (${error})`);

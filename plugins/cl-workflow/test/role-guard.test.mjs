@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -117,7 +117,19 @@ const DENIED = [
   'git push origin "$BRANCH"',
   'git push origin HEAD:${BRANCH}',
   'git config user.email a@example.com',
+  'git config edit',
+  'git config --unse user.email',
+  'git config --add user.email a@example.com',
   'git -C ../other config --unset core.hooksPath',
+  // A text option's value that holds a substitution the shell runs, or that eval reads again.
+  'gh pr comment 12 --body "$(gh pr merge 12)"',
+  'gh pr comment 12 --body "`gh pr merge 12`"',
+  `eval gh pr comment 12 --body "'x'; gh pr merge 12"`,
+  `ssh host gh pr comment 12 --body "'x'; gh pr merge 12"`,
+  // A runner of the line could run what a program prints of the value; a comment line could end its quote early.
+  "printf '%s\\n' --body 'gh pr merge 12' | sh",
+  "x --body #'\ngh pr merge 12\n'",
+  'export CEDARLOOM_ROLE=coordinator',
   'git -c core.hooksPath=/dev/null commit -m x',
   'git stash',
   'echo ok; git stash pop',
@@ -156,6 +168,17 @@ const ALLOWED = [
   'git push origin deps-1.2.3',
   'git push origin HEAD:dependabot/npm_and_yarn/vite-7.1.2',
   'git config --get user.email',
+  'git config user.email',
+  'git config --global --show-origin user.email',
+  'git config -f .gitmodules submodule.x.url',
+  'echo "$CEDARLOOM_ROLE"',
+  'printenv CEDARLOOM_ROLE',
+  'env -u CEDARLOOM_ROLE claude -p "review 12"',
+  // The value of a text option is text, not a command.
+  "gh pr comment 12 --body 'merge it with gh pr merge 12'",
+  "gh pr comment 12 --body 'Fixed.\nMerge it with gh pr merge 12.'",
+  'gh pr create --title "Run gh release create in the job" --body-file b.md',
+  'git commit -m "docs: say when gh workflow run starts a release"',
   'git -C ../other log --oneline',
   'git commit -m "explain the merge"',
   'claude -p "review 12" 2>&1 | tee out.txt',
@@ -561,12 +584,50 @@ test('role guard: the project bot never force-pushes or deletes its branch', () 
   for (const role of ['project-bot']) for (const command of forced) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
 });
 
-test('role guard: the project bot never pushes to the default branch or a tag and merges only through merge.mjs', () => {
+test('role guard: the project bot never pushes to the default branch or a tag and merges only a pinned head', () => {
   const role = 'project-bot';
   // From a checkout of the default branch, where no other-branch rule refuses these pushes.
   for (const command of ['git push', 'git push origin HEAD', 'git push origin trunk', 'git push origin HEAD:trunk', 'git push origin feat/x:main', 'git push origin feat/x:refs/heads/master']) assert.equal(decision(command, { role, cwd: trunk }), 'deny', command);
   for (const command of ['git push --tags', 'git push origin --follow-tags', 'git push origin HEAD:refs/tags/v1.0.0', 'git push origin tag v1.0.0']) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
-  assert.equal(decision('gh pr merge 12 --squash', { role, cwd: feature }), 'deny');
+  const H = '0123456789abcdef0123456789abcdef01234567';
+  for (const command of [`gh pr merge 12 -R o/r --squash --match-head-commit ${H}`, `gh pr merge 12 --rebase --match-head-commit=${H}`, `gh pr merge 12 -R o/r -t "fix: x (#12)" -F body.md --squash --match-head-commit ${H}`, 'gh pr merge 12 --disable-auto']) {
+    assert.equal(decision(command, { role, cwd: feature }), 'none', command);
+  }
+  for (const command of ['gh pr merge 12 --squash', `gh pr merge 12 --squash --match-head-commit ${H.slice(0, 12)}`, 'gh pr merge 12 --squash --match-head-commit "$HEAD"', `gh pr merge 12 --squash --auto --match-head-commit ${H}`, `gh pr merge 12 --squash --admin --match-head-commit ${H}`]) {
+    assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
+  }
+  for (const other of [undefined, ...ROLE_BOTS, 'planner-bot', 'cleanup-bot']) assert.equal(decision(`gh pr merge 12 --squash --match-head-commit ${H}`, { role: other, cwd: feature }), 'deny', other);
+});
+
+test('role guard: a gh api graphql query from a file is read: a query or a thread resolve passes, a merge or an unreadable file does not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  try {
+    writeFileSync(join(dir, 'threads.graphql'), 'query { repository(owner: "o", name: "r") { pullRequest(number: 5) { reviewThreads(first: 50) { nodes { id isResolved } } } } }');
+    writeFileSync(join(dir, 'resolve.graphql'), 'mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }');
+    writeFileSync(join(dir, 'merge.graphql'), 'mutation { mergePullRequest(input: {pullRequestId: "PR_1"}) { clientMutationId } }');
+    writeFileSync(join(dir, 'merge.json'), '{"query": "mutation { mergePullRequest(input: {pullRequestId: \\"PR_1\\"}) { clientMutationId } }"}');
+    for (const role of [undefined, 'project-bot']) {
+      for (const command of ['gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1']) assert.equal(decision(command, { role, cwd: dir }), 'none', `${role}: ${command}`);
+      for (const command of ['gh api graphql -F query=@merge.graphql', 'gh api graphql --input merge.json', 'gh api graphql -F query=@missing.graphql', 'gh api graphql -F query=@-', 'cd .. && gh api graphql -F query=@threads.graphql']) {
+        assert.equal(decision(command, { role, cwd: dir }), 'deny', `${role}: ${command}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('role guard: every bot reads its role, and only the project bot unsets it for the sessions it starts', () => {
+  // The planner bot is asked before any program but gh and plain readers, so it stays out here.
+  for (const role of ['project-bot', ...ROLE_BOTS, 'cleanup-bot']) {
+    assert.equal(decision('printenv CEDARLOOM_ROLE', { role, cwd: feature }), 'none', role);
+    for (const command of ['CEDARLOOM_ROLE=coordinator claude -p x', 'export CEDARLOOM_ROLE=project-bot']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
+  }
+  const launch = 'env -u CEDARLOOM_ROLE claude -p "build 12"';
+  assert.equal(decision(launch, { role: 'project-bot', cwd: feature }), 'none');
+  for (const role of [...ROLE_BOTS, 'cleanup-bot']) {
+    for (const command of [launch, 'env -iu CEDARLOOM_ROLE claude -p x', 'unset CEDARLOOM_ROLE; claude -p x']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
+  }
 });
 
 test('role guard: the project bot refuses git in a line that runs text as commands and a git subcommand that is no plain word', () => {

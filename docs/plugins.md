@@ -71,13 +71,13 @@ Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists th
 
 ## Role guard
 
-The role guard leaves merges, releases and shared repository state to a person's session that may merge and release, the `coordinator` role, as far as a hook can; the project bot merges only through `merge.mjs`. In every other session with cl-workflow on, and in every subagent, its `PreToolUse` hook for Bash, Monitor and PowerShell (and the edit tools, for the [local queue](#owner-questions)) denies these commands; a Monitor call on a WebSocket runs no command and passes:
+The role guard leaves merges, releases and shared repository state to a person's session that may merge and release, the `coordinator` role, as far as a hook can; the project bot, the coordinator of its projects, also lands a pinned head ([`project-bot`](#project-bot)). In every other session with cl-workflow on, and in every subagent, its `PreToolUse` hook for Bash, Monitor and PowerShell (and the edit tools, for the [local queue](#owner-questions)) denies these commands; a Monitor call on a WebSocket runs no command and passes:
 
 - Merges and direct commits:
   - `gh pr merge`
   - `gh repo sync` (also without a repository)
   - the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET
-  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL
+  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL. A query from a file (`-F query=@<file>`, `--input <file>`) is read from the folder `gh` runs in; one the hook cannot read is denied: stdin, a missing file, or a folder after a `cd` it does not follow. Other mutations, such as `resolveReviewThread`, and queries pass.
 - Releases:
   - `gh release` except `list`, `view`, `download` and `verify`
   - `gh workflow run`
@@ -93,13 +93,15 @@ The role guard leaves merges, releases and shared repository state to a person's
   - `gh workflow enable` and `disable`
   - `gh api` calls other than GET to settings, rulesets, branch protection, secrets and security alerts
 - `gh auth`, gh's own config, aliases and keys.
-- `git config` except its `--get` and `--list` forms, `git -c`, and `git stash`.
+- `git config` except its reads: `--get`, `--list`, and `git config <name>` with a dotted name and only options that pick the file, the type or the output (`--global`, `-f <file>`, `--show-origin`). Also `git -c` and `git stash`.
+- A command that sets or exports `CEDARLOOM_ROLE`: an assignment, `export`, `declare`, `read`, `${CEDARLOOM_ROLE:=...}`, or PowerShell's `env:` drive. A read (`printenv CEDARLOOM_ROLE`) and an unset (`env -u CEDARLOOM_ROLE claude`) pass; a bot other than the project bot unsets it neither, since what it starts would drop the bot's rules.
 - `claude --bare`: hooks do not run in bare mode, this one included, even for a plugin loaded with a flag ([headless mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)).
 
 Only a person's session that may merge and release runs with `CEDARLOOM_ROLE=coordinator`, set on its launch line (`CEDARLOOM_ROLE=coordinator claude`), never on Orca's or a bot's launch: a variable in your shell profile or the `env` of user settings reaches every session, workers included. `/cl-orchestration:coordinate` runs without it. A session started from a guarded one is guarded while it runs hooks.
 
 - Subagents inherit that session's environment, so the hook guards every call that names one (`agent_id`, [hooks reference](https://code.claude.com/docs/en/hooks)). Start a session from that session's shell without the variable: `env -u CEDARLOOM_ROLE claude -p "<prompt>"`.
-- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is a commit message or comment text that names such a command: put it in a file (`-F`, `--body-file`).
+- The hook reads the command as the shell splits it, with the backslash as escape character for Bash and Monitor and the backtick for PowerShell: line continuations join, quoted words stay whole, and each quoted word's text is read again as commands. So `bash -c "gh pr merge 1"` is denied, and so is `echo "gh pr merge 1"`.
+- The value of a text option is text, not read again: `--body`, `--subject`, `--title`, `--message`, `--spec`, `--prompt`, `--question`, `--note` and `--task-title` of any program, `-b` and `-t` of `gh`, `-m` of `git`. `gh pr comment 12 --body 'merge after gh pr merge 11'` passes. Such a value is still read when it holds a substitution in double quotes, which the shell runs (`--body "$(gh pr merge 12)"`), when `eval`, `ssh` or `watch` joins it into a command text a shell reads again, when the line has a runner (`sh`, `bash`, `eval`, `xargs`, `source`) that could run what a program prints of it, and in a multi-line command with a `#`, `<<` or PowerShell here-string, which could end its quote on another line.
 - The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are search text, not read again, in a one-line command that:
   - runs no text as commands (no backtick, `$(`, `eval`, `xargs`, `source`, `.`, `sh`, `bash`, `zsh`, `dash` or `ksh`),
   - has no redirect,
@@ -123,6 +125,8 @@ No role, `coordinator` included, runs:
 - `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
 
 #### `project-bot`
+
+The project bot coordinates its projects, so it lands a head itself: `gh pr merge <n> -R <owner/repo> --squash --match-head-commit <head>`, or the repository's only allowed method (`--merge`, `--rebase`), with the full 40-character head written out. A head pushed after its checks then merges nothing. Refused: a merge without that pin, a pin in a variable, `--auto` (it merges once checks pass later) and `--admin` (no role's). The hook reads text only, so the gate is the coordinate skill's ([Pinned merge](../plugins/cl-orchestration/skills/coordinate/merge.md#pinned-merge)): the review of record of that head posted, the reviewer bot's approval of it, every required check green, no review thread unresolved and a verdict that is not the owner's. `merge.mjs` runs that gate itself; the binding layer is the repository's rulesets (required review and checks).
 
 Also refused:
 
@@ -181,7 +185,30 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 #### Where the rules apply
 
 - The `gh` rules of the bot roles apply where `gh` runs as the command: first, or after env assignments, shell keywords (`do`, `then`) and wrappers such as `env`, `sudo`, `xargs`, `timeout` and `eval`; in PowerShell also after an assignment, `&` or `.`, and first in a script block. Elsewhere, as in `grep gh`, a guarded session's rules apply.
-- Merges go through `merge.mjs`, whose `gh` child process no hook sees, so no bot needs a merge exception.
+- Only the project bot merges: pinned, or through `merge.mjs`, whose `gh` child process no hook sees. No other bot has a merge exception.
+
+#### What each role may do
+
+| Step | `coordinator` | `project-bot` | no role (workers) | `planner-bot` | `reviewer-bot`, `maintain-bot`, `cleanup-bot` |
+|---|---|---|---|---|---|
+| Land a pull request | yes, never `--admin` | pinned head only | no | no | no |
+| Resolve review threads, `gh api graphql` queries | yes | yes | yes | no | no |
+| Push a branch | yes | the branch checked out | any but the default | no | no |
+| Push the default branch or tags, release | yes | no | no | no | no |
+| Repository or organization settings, rename, archive, transfer, delete | yes | no | no | no | no |
+| `gh auth`, gh config, aliases, keys; `git config` writes, `git -c`, `git stash` | yes | no | no | no | no |
+| `git config` reads, read `CEDARLOOM_ROLE` | yes | yes | yes | after the owner's OK, as every program but `gh` and plain readers | yes |
+| Unset `CEDARLOOM_ROLE` for a session it starts | yes | yes | yes | no | no |
+| Set or export `CEDARLOOM_ROLE` | yes | no | no | no | no |
+
+The steps that stay the coordinator's are the destructive ones and those no review can take back:
+
+- A push to the default branch, a new repository's first included: it skips the pull request, its review and its required checks, and a rewrite of shared history is hard to undo. Open a pull request; an empty repository gets its first commit from a person.
+- Tags and releases: they publish to users and installers, and a published version cannot be taken back.
+- Repository and organization settings, rulesets, secrets, rename, archive, transfer and delete: they change who may do what, or remove the repository and its history for everyone; a transfer or delete may not be reversible.
+- `gh auth`, gh config and keys, and setting the role: they change the login or the rules every later command runs under.
+
+A merge is the project bot's because it is pinned to a reviewed head, checked by required checks and rulesets, and undone with a revert.
 
 ## Model map
 

@@ -30,7 +30,7 @@ Refining settles the goal, scope, depth and risk, the steps and an acceptance ta
 
 **Fix.** Blocking and Important findings go to a new fix run, one per round, and each fix gets a scoped re-review. Findings left after round 3 come to you.
 
-**Merge.** The draft turns ready when the last review is clean, the required checks are green and no review thread is open. The project bot merges, through `merge.mjs`, only where the policy's `merge.allowed` is set and only up to `merge.autoMergeMax` (risk class elevated by default; critical is always yours). A pull request with an owner-only file stays open for you.
+**Merge.** The draft turns ready when the last review is clean, the required checks are green and no review thread is open. The project bot merges, through `merge.mjs` or pinned to the reviewed head, only where the policy's `merge.allowed` is set and only up to `merge.autoMergeMax` (risk class elevated by default; critical is always yours). A pull request with an owner-only file stays open for you.
 
 ## Release
 

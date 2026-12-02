@@ -5,6 +5,7 @@ The project bot's steps for a worker's pull request once its review is done, aft
 - [Ready](#ready)
 - [Owner-only](#owner-only)
 - [Merge](#merge); in `merge.mode` `disjoint` also [trial-merge.md](trial-merge.md)
+- [Pinned merge](#pinned-merge)
 - [Merge log](#merge-log)
 
 ## Ready
@@ -56,6 +57,15 @@ The verdict's `next` is never `merge` or `trial` without `merge.allowed` (its `a
    Then record `<head>` as the accepted head in the state file (`handled`) and run `merge.mjs` ([Merge](bot-project.md#merge)), which takes the verdict again on a fresh fetch and merges only that head, pinned with `--match-head-commit`: a head that moved after the record, or a read that fails, merges nothing. It merges only when the latest GitHub review of the state's reviewed head by the policy's `review.reviewer` login approves it (the reviewer bot's [Pin](bot-reviewer.md) step): the state is the project bot's own record, so its reviewed head alone proves no review. It answers with one of five outcomes: `merged`, `wait`, `redMain`, `restart` or `stop`. About the method it takes:
    - Squash, unless `AGENTS.md` names another: `--method merge`, or `--method rebase`, which takes no subject or body, since a rebase makes no commit of its own. Both keep the worker's commit messages, so read them first (`gh pr view <n> -R <owner/repo> --json commits`): one with a closing keyword leaves the pull request ready for the owner, because changing it would take a force-push.
    - `merge.mjs` reads no merge queue: a pull request that a queue holds after the command ends as `the merge is not confirmed` and is held for the owner.
+
+## Pinned merge
+
+A pull request that no state file holds, such as an Orca worker's in a run you coordinate, merges without `merge.mjs`, through the same gate:
+
+1. Steps 1 to 5.2 of [Merge](#merge) for `<head>`.
+2. Right before the command, as `merge.mjs` checks: the latest review by `review.reviewer` of `<head>` approves it, and every check in `merge.requiredChecks` is still green on it.
+3. `gh pr merge <n> -R <owner/repo> --squash --match-head-commit <head> --subject '<subject>' --body-file <body file>`, or the repository's only allowed method in place of `--squash`. The role guard refuses it without the full head or with `--auto`.
+4. `gh pr view <n> -R <owner/repo> --json state,headRefOid,mergeCommit,mergedAt`: `MERGED` gets its [Merge log](#merge-log) line; a refusal because the head moved starts again at step 1.
 
 ## Merge log
 
