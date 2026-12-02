@@ -336,11 +336,19 @@ export function holds(option, body = '') {
 }
 
 // The numbers of repo's issues that a question still waits on, which Pick leaves (precheck.mjs): each an open issue of asked or a local question names while its answer is missing or holds it.
-// A queue file that is no question throws, so nothing starts on a guess.
+// A queue file that is no question throws, so nothing starts on a guess; an owner comment that is no answer line leaves its question open (the catch-up sweep names it).
 export function waiting(repo, asked, queue, writes) {
   const open = (found, body) => !found || holds(found.option, body);
+  const read = (issue) => {
+    try {
+      return answer(issue, writes);
+    } catch (e) {
+      if (e instanceof UnparsedAnswer) return null;
+      throw e;
+    }
+  };
   const refs = [
-    ...asked.filter((issue) => namedIssues(issue.body).length && open(answer(issue, writes), issue.body)).flatMap((issue) => namedIssues(issue.body)),
+    ...asked.filter((issue) => namedIssues(issue.body).length && open(read(issue), issue.body)).flatMap((issue) => namedIssues(issue.body)),
     ...queue.flatMap((q) => { if (q.error) throw new Error(`the question ${q.file} ${q.error}`); return q.status !== 'answered' || q.held ? q.issues ?? [] : []; }),
   ];
   const prefix = `${repo.toLowerCase()}#`;
