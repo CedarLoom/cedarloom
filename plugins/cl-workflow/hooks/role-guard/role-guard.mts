@@ -51,7 +51,7 @@ const GH_LOGIN = new RegExp([
   `\\benv:[\\\\/]?${GH_LOGIN_NAMES}\\b`,
   `SetEnvironmentVariable\\W+${GH_LOGIN_NAMES}\\b`,
 ].join('|'), 'i');
-// Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The reviewer bot's
+// Role bots post nothing on GitHub: per gh command the verbs they may run, null for any; gh api only with GET. The project bot's
 // review goes only through approve.mjs, which checks the reviewed range, pins the review to the head and runs gh as a child process
 // no hook reads; no other role runs it (everyRole). They read no comment text either (commentRead).
 const BOT_GH_READS = new Map<string | undefined, (string | undefined)[] | null>([['repo', ['clone', 'view', 'list']], ['pr', ['view', 'diff', 'list', 'checks', 'status']], ['issue', ['view', 'list', 'status']], ['run', ['view', 'list', 'watch']], ['search', null]]);
@@ -696,11 +696,11 @@ const graphql = (call: ApiCall) => /(^|\/)graphql\/*$/i.test(endpoint(call.posit
 const writes = (call: ApiCall) => (call.method ? call.method !== 'GET' : call.fields.length > 0 || call.input !== null);
 
 // A review post or submit, whatever its event: merge.mjs takes the reviewer login's approval, or under review.soloOwner its comment
-// review with the approval verdict, as the review, so the project bot posts none, whatever login gh holds. A review mutation is no
-// THREAD_MUTATION.
+// review with the approval verdict, as the review, so the project bot posts none itself: its reviews go through approve.mjs. A review
+// mutation is no THREAD_MUTATION.
 const REVIEWS = /(^|\/)pulls\/[^/]+\/reviews(\/[^/]+\/events)?\/*$/i;
 const postsReview = (call: ApiCall) => writes(call) && call.positionals.some((p) => REVIEWS.test(endpoint(p)));
-// An edit of a review's body: approve.mjs carries the reviewer login's findings forward from its reviews, so the project bot edits none.
+// An edit of a review's body: approve.mjs carries the project bot login's findings forward from its reviews, so the project bot edits none.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
 
@@ -717,8 +717,8 @@ function api(args: string[], source: string, role: string | undefined) {
     // A role bot posts nothing: any mutation, whatever the HTTP method.
     if ((ROLE_BOTS.has(role) || role === 'planner-bot') && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
-  if (role === 'project-bot' && postsReview(call)) return 'a review post, which only the reviewer bot makes';
-  if (role === 'project-bot' && editsReview(call, source)) return 'an edit of a pull request review, whose findings the reviewer bot carries forward';
+  if (role === 'project-bot' && postsReview(call)) return 'a review post, which goes only through approve.mjs';
+  if (role === 'project-bot' && editsReview(call, source)) return 'an edit of a pull request review, whose findings approve.mjs carries forward';
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0]!)) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
@@ -744,7 +744,7 @@ function gh(args: string[], source: string, role: string | undefined, command: b
   if (GH_READS.has(sub) && !GH_READS.get(sub)!.includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
   const why = sub === 'api' ? api(args.slice(at! + 1), source, role)
-    : role === 'project-bot' && sub === 'pr' && verb === 'review' ? 'a review post, which only the reviewer bot makes'
+    : role === 'project-bot' && sub === 'pr' && verb === 'review' ? 'a review post, which goes only through approve.mjs'
     : null;
   if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined) return why;
   const comments = ROLE_BOTS.has(role) ? commentRead(sub, verb, args.slice(at! + 1)) : null;
@@ -876,13 +876,14 @@ function splitTexts(args: string[]) {
 }
 
 // No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb, an eval or a shell -c text the shell
-// fills in, and none but the reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
-function everyRole({ tool_name: tool, tool_input: toolInput }: HookInput, role: string | undefined) {
+// fills in, and none but the project bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
+function everyRole({ tool_name: tool, tool_input: toolInput, agent_id: agent }: HookInput, role: string | undefined) {
   if (typeof toolInput?.command !== 'string') return null;
   const all = readings(toolInput.command, tool === 'PowerShell');
   // The words decoded, and the text without quotes, backslashes and backticks, where a backtick may split a name into two words.
   const texts = [toolInput.command.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
-  if (role !== 'reviewer-bot' && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text))) return 'approve.mjs posts the reviewer bot\'s review and is no step of any other role. Leave the step out and name it in your report.';
+  // A subagent of the project bot (the review subagent) never approves: the bot's own session acts on its verdict.
+  if ((role !== 'project-bot' || agent !== undefined) && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text))) return 'approve.mjs posts the project bot\'s review and is no step of any other role or of a subagent. Leave the step out and name it in your report.';
   const powershell = tool === 'PowerShell';
   for (const { words } of all.flat()) {
     const at = programIndex(words, powershell);

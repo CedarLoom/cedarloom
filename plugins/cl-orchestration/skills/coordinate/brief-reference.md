@@ -24,8 +24,8 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 | Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
 | Split an issue into several pull requests | a build chat posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a build chat implementing a list nobody approved |
 | Implement an issue | a build chat of the project bot | the project bot's other runs, reviewers |
-| Review a head | a new reviewer bot run per first review and round | a run reviewing its own change; a built-in review bot counting as one |
-| Post the review of record | the project bot, with the verdict its reviewer run returned | role bots |
+| Review a head | a fresh review subagent of the project bot per first review and round | a session or build chat reviewing its own change; a built-in review bot counting as one |
+| Post the review of record and the approval (`approve.mjs`) | the project bot's own session, on the verdict its review subagent returned | build chats, workers, fixers, role bots and the subagent |
 | Fix findings, a red head or a conflict | a build chat per round, the last one while it is warm | reviewers |
 | Reply on and resolve review threads | the project bot: replies with the fix commit a build chat reports, resolves a review bot's thread at the merge once the review of record found it fixed | role bots, which post nothing on GitHub; an Orca worker replies as `rules/worker.md` says |
 | Maintenance pass | a maintainer bot run, skipped in a private repository while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |

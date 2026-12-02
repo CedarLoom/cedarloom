@@ -862,36 +862,36 @@ test('role guard: a process keeps the role of its first guarded call until a new
   const settings = (role) => writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify(role === undefined ? {} : { env: { CEDARLOOM_ROLE: role } }));
   const record = join(data, 'ask', 'role-4242.json');
   const env = { CLAUDE_PROJECT_DIR: home, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
-  // Only the reviewer bot runs approve.mjs, and only a session without a role posts a review with gh; the project bot runs neither.
+  // Only the project bot runs approve.mjs, and only a session without a role posts a review with gh; the project bot runs the first, no bot the second.
   const call = (command, pid) => run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: 'toolu_01', cwd: trunk }), undefined, undefined, { ...env, CLAUDE_PID: pid });
   const role = (pid = '4242') => {
     const results = [call('node /x/approve.mjs o/r 12', pid), call('gh pr review 12 --approve', pid)];
     if (results.every((r) => r.status === 2)) return 'refused';
     return results.map((r) => (r.status === 0 && r.stdout === '' ? 'runs' : 'denied')).join(' ');
   };
-  const PROJECT = 'denied denied';
-  const REVIEWER = 'runs denied';
+  const PROJECT = 'runs denied';
+  const MAINTAIN = 'denied denied';
   try {
     settings('project-bot');
     assert.equal(role(), PROJECT);
     // A settings file that drops the role keeps the project bot's rules; one that names another role runs nothing.
     settings(undefined);
     assert.equal(role(), PROJECT);
-    settings('reviewer-bot');
+    settings('maintain-bot');
     assert.equal(role(), 'refused');
     // A missing, null or broken record, or one naming another role, never widens the role the settings file names.
     settings('project-bot');
-    for (const text of [null, '{"role":null}', 'not json', '{"role":"reviewer-bot"}']) {
+    for (const text of [null, '{"role":null}', 'not json', '{"role":"maintain-bot"}']) {
       if (text === null) rmSync(record);
       else writeFileSync(record, text);
-      assert.equal(role(), text === '{"role":"reviewer-bot"}' ? 'refused' : PROJECT, String(text));
+      assert.equal(role(), text === '{"role":"maintain-bot"}' ? 'refused' : PROJECT, String(text));
     }
     // Another process reads the file anew, and so does this one once a new session starts in it.
-    settings('reviewer-bot');
-    assert.equal(role('4343'), REVIEWER);
+    settings('maintain-bot');
+    assert.equal(role('4343'), MAINTAIN);
     const start = spawnSync(process.execPath, [ASK], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's', cwd: trunk }), env: { ...ENV, ...env }, encoding: 'utf8' });
     assert.equal(start.status, 0, start.stderr);
-    assert.equal(role(), REVIEWER);
+    assert.equal(role(), MAINTAIN);
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(data, { recursive: true, force: true });
@@ -975,13 +975,17 @@ test('role guard: the project bot deletes a head branch of the bot shape, never 
   for (const role of [undefined, ...ROLE_BOTS]) assert.equal(decision('gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', { role }), 'deny', role);
 });
 
-test('role guard: only the reviewer bot runs approve.mjs', () => {
+test('role guard: only the project bot\'s own session runs approve.mjs', () => {
   const H = '0123456789abcdef0123456789abcdef01234567';
   const command = `node /skills/coordinate/approve.mjs o/r 5 ${H} ${H} /home/r/clones/r-5-1`;
-  assert.equal(decision(command, { role: 'reviewer-bot' }), 'none');
-  for (const role of [undefined, 'project-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
+  assert.equal(decision(command, { role: 'project-bot' }), 'none');
+  // The review subagent reads and reports; the bot's own session approves on its verdict. No other session or role approves.
+  assert.equal(decision(command, { role: 'project-bot', agent: 'a1' }), 'deny');
+  for (const role of [undefined, 'reviewer-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
     for (const text of [command, `cp /skills/coordinate/approve.mjs /tmp/a.mjs`, `node "/skills/coordinate/appr"ove.mjs o/r 5 ${H}`]) assert.equal(decision(text, { role }), 'deny', `${role}: ${text}`);
   }
+  // The rest of the project bot's guard stays: no direct review post and no merge command.
+  for (const text of ['gh pr review 5 --approve', 'gh api -X POST repos/o/r/pulls/5/reviews -f event=APPROVE', 'gh pr merge 5 --squash', 'gh pr merge 5 --admin', 'gh pr merge 5 --auto']) assert.equal(decision(text, { role: 'project-bot' }), 'deny', text);
 });
 
 test('role guard: the project bot sets no gh login, posts no review and edits no review', () => {

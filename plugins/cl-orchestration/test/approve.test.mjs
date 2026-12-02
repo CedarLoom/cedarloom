@@ -8,17 +8,17 @@ const BLOCKING = 'Blocking src/x.mjs:12 the token reaches the log';
 // A review as the GraphQL query gives it, submitted at minute `at`.
 const review = (login, commit, body, at, lastEditedAt = null) => ({ author: { __typename: 'User', login }, commit: { oid: commit }, body, submittedAt: `2026-11-30T10:${String(at).padStart(2, '0')}:00Z`, lastEditedAt, url: `https://github.com/owner/project/pull/5#pullrequestreview-${at}` });
 const REVIEWS = [
-  review('cl-reviewer', OWN, `CedarLoom review: approved at ${OWN}`, 1),
+  review('cl-cedarloom', OWN, `CedarLoom review: approved at ${OWN}`, 1),
   review('cl-project', OTHERS, `CedarLoom review: approved at ${OTHERS}`, 2),
-  review('cl-reviewer', PARTED, `CedarLoom review: part at ${PARTED}`, 3),
+  review('cl-cedarloom', PARTED, `CedarLoom review: part at ${PARTED}`, 3),
 ];
 
-// A reviewer bot's world: its gh login, the reviews on pull request 5, the merge base of HEAD with main in its clone, the commits that are ancestors of HEAD and those the clone lacks.
+// The project bot's world: its gh login, the reviews on pull request 5, the merge base of HEAD with main in its clone, the commits that are ancestors of HEAD and those the clone lacks.
 function world({ reviews = REVIEWS, ancestors = [MERGE_BASE, OWN, OTHERS, UNREVIEWED, PARTED], lacking = [], author = 'acme' } = {}) {
   const posts = [];
   const gh = (...args) => {
     if (args[0] === 'repo' && args[1] === 'view') return JSON.stringify({ defaultBranchRef: { name: 'main' } });
-    if (args[0] === 'api' && args[1] === 'user') return 'cl-reviewer\n';
+    if (args[0] === 'api' && args[1] === 'user') return 'cl-cedarloom\n';
     if (args[0] === 'api' && args[1] === `repos/${REPO}/pulls/5` && args[3] === '.user.login') return `${author}\n`;
     if (args[0] === 'api' && args[1] === 'graphql' && args.includes('owner=owner') && args.includes('name=project') && args.includes('n=5')) {
       return JSON.stringify([{ data: { repository: { pullRequest: { reviews: { nodes: reviews } } } } }]);
@@ -48,7 +48,7 @@ function world({ reviews = REVIEWS, ancestors = [MERGE_BASE, OWN, OTHERS, UNREVI
 const approve = (w, base, { findings = [], fixed = [], part = false } = {}) => post({ gh: w.gh, git: w.git, repo: REPO, n: '5', base, head: HEAD, findings, fixed, part });
 const URL = { url: 'https://github.com/owner/project/pull/5#pullrequestreview-9' };
 const posted = (event, body) => [['api', '--method', 'POST', `repos/${REPO}/pulls/5/reviews`, '-f', `commit_id=${HEAD}`, '-f', `event=${event}`, '-f', `body=${body}`, '--jq', '.html_url']];
-const notNewest = (base, newest) => ({ refused: `the base ${base} is not ${newest}, the head of the newest review of the whole range by cl-reviewer` });
+const notNewest = (base, newest) => ({ refused: `the base ${base} is not ${newest}, the head of the newest review of the whole range by cl-cedarloom` });
 
 test('approve: a base other than the head of the newest review of the whole range by this login posts nothing: unreviewed, another login\'s or only a part\'s', () => {
   for (const base of [UNREVIEWED, OTHERS, PARTED]) {
@@ -71,7 +71,7 @@ test('approve: a re-review from a head this login reviewed with nothing open app
 });
 
 test('approve: on a pull request this login opened, which GitHub lets no author approve, the approval verdict goes out as a COMMENT', () => {
-  const w = world({ author: 'cl-reviewer' });
+  const w = world({ author: 'cl-cedarloom' });
   assert.deepEqual(approve(w, OWN), URL);
   assert.deepEqual(w.posts, posted('COMMENT', `CedarLoom review: approved at ${HEAD}`));
 });
@@ -83,8 +83,8 @@ test('approve: a first review from the merge base with a finding posts a COMMENT
 });
 
 test('approve: a re-review approves only when it marks each finding of this login\'s reviews of the base fixed, whatever the prompt said', () => {
-  const reviews = [review('cl-reviewer', OWN, `CedarLoom review: findings at ${OWN}\n\n- ${BLOCKING}`, 1)];
-  assert.deepEqual(earlier({ ...world({ reviews }), repo: REPO, n: '5', base: OWN, head: HEAD }), { login: 'cl-reviewer', earlier: [BLOCKING] });
+  const reviews = [review('cl-cedarloom', OWN, `CedarLoom review: findings at ${OWN}\n\n- ${BLOCKING}`, 1)];
+  assert.deepEqual(earlier({ ...world({ reviews }), repo: REPO, n: '5', base: OWN, head: HEAD }), { login: 'cl-cedarloom', earlier: [BLOCKING] });
   const open = world({ reviews });
   assert.deepEqual(approve(open, OWN), URL);
   assert.deepEqual(open.posts, posted('COMMENT', `CedarLoom review: findings at ${HEAD}\n\n- ${BLOCKING}`));
@@ -94,7 +94,7 @@ test('approve: a re-review approves only when it marks each finding of this logi
 });
 
 test('approve: after a newer review of the whole range listed a finding, neither an older base nor the merge base posts, and the newer base keeps it open', () => {
-  const reviews = [review('cl-reviewer', OWN, `CedarLoom review: approved at ${OWN}`, 1), review('cl-reviewer', NEWER, `CedarLoom review: findings at ${NEWER}\n\n- ${BLOCKING}`, 2)];
+  const reviews = [review('cl-cedarloom', OWN, `CedarLoom review: approved at ${OWN}`, 1), review('cl-cedarloom', NEWER, `CedarLoom review: findings at ${NEWER}\n\n- ${BLOCKING}`, 2)];
   const ancestors = [MERGE_BASE, OWN, NEWER];
   for (const base of [OWN, MERGE_BASE]) {
     const w = world({ reviews, ancestors });
@@ -107,24 +107,24 @@ test('approve: after a newer review of the whole range listed a finding, neither
 });
 
 test('approve: after history was rewritten, a review from the merge base still carries the findings of the newest review of the whole range', () => {
-  const reviews = [review('cl-reviewer', REWRITTEN, `CedarLoom review: findings at ${REWRITTEN}\n\n- ${BLOCKING}`, 1)];
+  const reviews = [review('cl-cedarloom', REWRITTEN, `CedarLoom review: findings at ${REWRITTEN}\n\n- ${BLOCKING}`, 1)];
   const w = world({ reviews, ancestors: [MERGE_BASE], lacking: [REWRITTEN] });
   assert.deepEqual(approve(w, MERGE_BASE), URL);
   assert.deepEqual(w.posts, posted('COMMENT', `CedarLoom review: findings at ${HEAD}\n\n- ${BLOCKING}`));
   const refused = world({ reviews, ancestors: [MERGE_BASE, UNREVIEWED], lacking: [REWRITTEN] });
-  assert.deepEqual(approve(refused, UNREVIEWED), { refused: `the base ${UNREVIEWED} is not the merge base ${MERGE_BASE} with main, as the newest review of the whole range by cl-reviewer is of no ancestor of the head` });
+  assert.deepEqual(approve(refused, UNREVIEWED), { refused: `the base ${UNREVIEWED} is not the merge base ${MERGE_BASE} with main, as the newest review of the whole range by cl-cedarloom is of no ancestor of the head` });
   assert.deepEqual(refused.posts, []);
 });
 
 test('approve: an edited review of this login that the carry-forward reads posts nothing, the newest review of the whole range or a part since', () => {
   const EDITED = '2026-11-30T11:00:00Z';
   for (const reviews of [
-    [review('cl-reviewer', OWN, `CedarLoom review: approved at ${OWN}`, 1, EDITED)],
-    [review('cl-reviewer', OWN, `CedarLoom review: approved at ${OWN}`, 1), review('cl-reviewer', PARTED, `CedarLoom review: part at ${PARTED}`, 3, EDITED)],
+    [review('cl-cedarloom', OWN, `CedarLoom review: approved at ${OWN}`, 1, EDITED)],
+    [review('cl-cedarloom', OWN, `CedarLoom review: approved at ${OWN}`, 1), review('cl-cedarloom', PARTED, `CedarLoom review: part at ${PARTED}`, 3, EDITED)],
   ]) {
     const w = world({ reviews });
     const edited = reviews.at(-1);
-    assert.deepEqual(approve(w, OWN), { refused: `the review ${edited.url} by cl-reviewer was edited at ${EDITED}` });
+    assert.deepEqual(approve(w, OWN), { refused: `the review ${edited.url} by cl-cedarloom was edited at ${EDITED}` });
     assert.deepEqual(w.posts, []);
   }
 });

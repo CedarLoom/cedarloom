@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: "Sets up, checks and nudges the project bots that work a repository's labeled issues: per repository one project bot picks issues, starts builder and reviewer runs and merges only where the repository's written policy allows. Start it with a repository path."
+description: "Sets up, checks and nudges the project bots that work a repository's labeled issues: per repository one project bot picks issues, starts builder runs, reviews and approves each head with a fresh subagent, and merges only where the repository's written policy allows. Start it with a repository path."
 disable-model-invocation: true
 argument-hint: "<repository path> [setup | status | pick | catch-up | reconcile | maintain]"
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Project bots
 
-The project bots do the work: each project's bot `cl-<project>` picks the labeled issues of its repositories, starts builder and reviewer runs, routes pull request events and merges through `merge.mjs` ([setup-bots.md](setup-bots.md)). This session is their entry. It never takes a bot procedure, starts a worker or merges.
+The project bots do the work: each project's bot `cl-<project>` picks the labeled issues of its repositories, starts builder runs, reviews with fresh subagents, routes pull request events and merges through `merge.mjs` ([setup-bots.md](setup-bots.md)). This session is their entry. It never takes a bot procedure, starts a worker or merges.
 
 Arguments: $ARGUMENTS, a repository path, then at most one verb. Any other argument starts nothing: name it to the user. `<skill folder>` is this folder, `ORCA` as [orca.md](orca.md) says, `<project home>` the home, as `ORCA bot list` shows it, of the project bot `cl-<project>` whose `repositories.json` lists `<owner/repo>`, `<state>` its `state/` folder, `<key>` the file name form of a pull request or issue n as `state.mjs` names it. Read nothing there when the `origin` of its `<repo>` clone is not `<owner/repo>` (as Read only in [Setup](setup-bots.md#setup) checks): stop, naming both repositories.
 

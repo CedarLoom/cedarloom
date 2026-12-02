@@ -26,7 +26,7 @@ const head = (branch, files, from = 'main') => {
   git('commit', '-qm', branch);
   return git('rev-parse', 'HEAD').toString().trim();
 };
-head('policy', { 'cedarloom.json': '{ "merge": { "allowed": true, "requiredChecks": ["ci"], "mode": "disjoint" }, "review": { "reviewer": "cl-reviewer" } }' });
+head('policy', { 'cedarloom.json': '{ "merge": { "allowed": true, "requiredChecks": ["ci"], "mode": "disjoint" }, "review": { "reviewer": "cl-cedarloom" } }' });
 git('checkout', '-q', 'main');
 git('merge', '-q', '--ff-only', 'policy');
 const HEAD = head('feat/1-x', { 'src/x.txt': 'x\n' });
@@ -107,10 +107,10 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 // A run of the check ci, which the policy requires, or of another check by name; it started 30 minutes ago unless startedAt says otherwise.
 const ci = (status, conclusion, startedAt = minutesAgo(30), name = 'ci') => ({ __typename: 'CheckRun', name, workflowName: 'CI', status, conclusion, startedAt });
 const openPr = (n, oid, branch) => ({ state: 'OPEN', headRefOid: oid, baseRefName: 'main', isCrossRepository: false, title: 'feat: add x', body: `Closes #${n}.`, headRefName: branch, headRepositoryOwner: { login: 'acme' }, author: { login: 'acme' }, commits: [{ messageHeadline: 'feat: add x', messageBody: 'Adds x.' }], statusCheckRollup: [ci('COMPLETED', 'SUCCESS')] });
-// A review of the pull request, by default the reviewer bot's approval: the login the test policy names as review.reviewer.
-const approved = (commit, login = 'cl-reviewer', state = 'APPROVED') => ({ login, state, commit });
-// The reviewer bot's comment review of a commit, by default its approval verdict as it posts one on its own pull request; id is the review's node id.
-const commented = (commit, body = `CedarLoom review: approved at ${commit}`, id = `R-${commit}`) => ({ login: 'cl-reviewer', state: 'COMMENTED', commit, body, id });
+// A review of the pull request, by default the project bot's approval: the login the test policy names as review.reviewer.
+const approved = (commit, login = 'cl-cedarloom', state = 'APPROVED') => ({ login, state, commit });
+// The project bot's comment review of a commit, by default its approval verdict as it posts one on its own pull request; id is the review's node id.
+const commented = (commit, body = `CedarLoom review: approved at ${commit}`, id = `R-${commit}`) => ({ login: 'cl-cedarloom', state: 'COMMENTED', commit, body, id });
 const run = (sha, status, conclusion, workflow, createdAt) => ({ databaseId: Date.parse(createdAt) / 1000 + workflow, headSha: sha, status, conclusion, workflowDatabaseId: workflow, createdAt });
 const GREEN = [run(TIP, 'completed', 'success', 10, '2026-11-20T11:49:00Z'), run(BEFORE, 'completed', 'success', 10, '2026-11-20T11:00:00Z')];
 
@@ -384,13 +384,13 @@ test('merge: a fork, another base, a subject of more than one line, a missing bo
   }
 });
 
-test('merge: only a reviewed head that the reviewer bot approved on GitHub merges: a state with no such review, a review of an older head, by another login or no approval stops, and reviews GitHub does not give stop with an error', () => {
-  const unreviewed = `no review by cl-reviewer names the reviewed head ${HEAD}`;
+test('merge: only a reviewed head that the project bot approved on GitHub merges: a state with no such review, a review of an older head, by another login or no approval stops, and reviews GitHub does not give stop with an error', () => {
+  const unreviewed = `no review by cl-cedarloom names the reviewed head ${HEAD}`;
   for (const [reviews, reason] of [
     [[], unreviewed], [[approved(OTHER)], unreviewed], [[approved(HEAD, 'cl-project')], unreviewed],
-    [[approved(HEAD, 'cl-reviewer', 'CHANGES_REQUESTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is CHANGES_REQUESTED, not an approval`],
+    [[approved(HEAD, 'cl-cedarloom', 'CHANGES_REQUESTED')], `the latest review by cl-cedarloom of the reviewed head ${HEAD} is CHANGES_REQUESTED, not an approval`],
     // A part of a split review comments after a clean part approved the same head: its comment voids that approval.
-    [[approved(HEAD), approved(HEAD, 'cl-reviewer', 'COMMENTED')], `the latest review by cl-reviewer of the reviewed head ${HEAD} is COMMENTED, not an approval`],
+    [[approved(HEAD), approved(HEAD, 'cl-cedarloom', 'COMMENTED')], `the latest review by cl-cedarloom of the reviewed head ${HEAD} is COMMENTED, not an approval`],
   ]) {
     const b = bot({ world: { reviews } });
     assert.deepEqual(b.call(), { outcome: 'stop', reason });
@@ -399,7 +399,7 @@ test('merge: only a reviewed head that the reviewer bot approved on GitHub merge
   // A comment by another login after the approval leaves it standing.
   assert.equal(bot({ world: { reviews: [approved(HEAD), approved(HEAD, 'cl-project', 'COMMENTED')] } }).call().outcome, 'merged');
   // GitHub prints logins in their own case and compares them without it.
-  assert.equal(bot({ world: { reviews: [approved(OTHER), approved(HEAD, 'CL-Reviewer')] } }).call().outcome, 'merged');
+  assert.equal(bot({ world: { reviews: [approved(OTHER), approved(HEAD, 'CL-CedarLoom')] } }).call().outcome, 'merged');
   const unreadable = bot({ world: { reviews: 'unreadable' } });
   assert.deepEqual(unreadable.call(), { outcome: 'stop', reason: 'HTTP 502', error: true });
   assert.deepEqual(merges(unreadable.calls()), []);
@@ -407,18 +407,18 @@ test('merge: only a reviewed head that the reviewer bot approved on GitHub merge
 
 test('merge: with review.soloOwner on and the reviewer login as the pull request\'s author, its unedited comment with the approval verdict of the reviewed head merges; the key off, another author, an older head, another body or an edit stops', () => {
   const solo = (cwd, cmd, args) => (args[0]?.endsWith('merge-checks.mjs') ? JSON.stringify({ ...JSON.parse(sh(cwd, cmd, args)), soloOwner: true }) : sh(cwd, cmd, args));
-  const own = { 1: { ...openPr(1, HEAD, 'feat/1-x'), author: { login: 'CL-Reviewer' } } };
+  const own = { 1: { ...openPr(1, HEAD, 'feat/1-x'), author: { login: 'CL-CedarLoom' } } };
   assert.equal(bot({ world: { reviews: [commented(HEAD)], prs: own } }).call('squash', solo).outcome, 'merged');
-  const notApproval = `the latest review by cl-reviewer of the reviewed head ${HEAD} is COMMENTED, not an approval`;
+  const notApproval = `the latest review by cl-cedarloom of the reviewed head ${HEAD} is COMMENTED, not an approval`;
   for (const [world, run, reason] of [
     // The key off, as in the test policy.
     [{ reviews: [commented(HEAD)], prs: own }, undefined, notApproval],
     [{ reviews: [commented(HEAD)] }, solo, notApproval],
-    [{ reviews: [commented(OTHER)], prs: own }, solo, `no review by cl-reviewer names the reviewed head ${HEAD}`],
+    [{ reviews: [commented(OTHER)], prs: own }, solo, `no review by cl-cedarloom names the reviewed head ${HEAD}`],
     [{ reviews: [commented(HEAD, `CedarLoom review: findings at ${HEAD}\n\n- Blocking src/x.txt:1 x`)], prs: own }, solo, notApproval],
     // A part posted after the verdict voids it.
     [{ reviews: [commented(HEAD), commented(HEAD, `CedarLoom review: part at ${HEAD}`, 'R-part')], prs: own }, solo, notApproval],
-    [{ reviews: [commented(HEAD)], prs: own, edited: `R-${HEAD}` }, solo, `the approval comment by cl-reviewer of the reviewed head ${HEAD} was edited at 2026-11-20T11:30:00Z`],
+    [{ reviews: [commented(HEAD)], prs: own, edited: `R-${HEAD}` }, solo, `the approval comment by cl-cedarloom of the reviewed head ${HEAD} was edited at 2026-11-20T11:30:00Z`],
   ]) {
     const b = bot({ world });
     assert.deepEqual(b.call('squash', run), { outcome: 'stop', reason }, reason);
@@ -430,6 +430,10 @@ test('merge: an owner-only file, a ready verdict, a state file of another pull r
   const owner = bot({ n: 2, oid: OWNER_HEAD, branch: 'feat/2-owner' });
   assert.deepEqual(owner.call(), { outcome: 'stop', reason: 'the verdict is owner' });
   assert.deepEqual(merges(owner.calls()), []);
+  // The world holds the project bot's approval of the reviewed head in both cases: it opens no owner-only gate. A critical class is the owner's whatever merge.autoMergeMax says.
+  const critical = bot({ fields: { riskClass: 'critical' } });
+  assert.deepEqual(critical.call(), { outcome: 'stop', reason: 'the verdict is owner' });
+  assert.deepEqual(merges(critical.calls()), []);
   // A policy without merge.allowed gives ready, which leaves the pull request for the owner.
   const ready = bot();
   assert.deepEqual(ready.call('squash', (cwd, cmd, args) => (args[0]?.endsWith('merge-checks.mjs') ? JSON.stringify({ next: 'ready' }) : sh(cwd, cmd, args))), { outcome: 'stop', reason: 'the verdict is ready' });

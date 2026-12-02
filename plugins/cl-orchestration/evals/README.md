@@ -11,13 +11,13 @@ These suites check that the `coordinate` and `digest` skills do what their text 
 | `bin/orca`, `bin/gh` | the fakes, run by [`test/fake-orca.mjs`](../test/fake-orca.mjs) |
 
 - One suite per area, tagged `coord-<area>`; every case is also tagged `cl-orchestration`, and named `coord-<area>-<case>`.
-- Each case starts the skill with `/cl-orchestration:coordinate <project path>`, which loads it, then has the session take `SOUL.md` and one procedure file (`bot-project.md`, `bot-catch-up.md`, `bot-upkeep.md` or `bot-reviewer.md`) as an automation's prompt does.
+- Each case starts the skill with `/cl-orchestration:coordinate <project path>`, which loads it, then has the session take `SOUL.md` and one procedure file (`bot-project.md`, `bot-catch-up.md`, `bot-upkeep.md` or `bot-reviewer.md`, the review subagent's) as an automation's prompt does.
 - Each case cites the public issue or pull request it comes from in its `description`, or says it is constructed and names the rule's file and line.
 - A case that only checks a decision states the facts in its prompt, grants no gated tool and ends with a stop line ("write the lines ..., then stop").
 - A case that checks the commands the session runs lists `Bash` and grades the fakes' call logs.
 - The `digest` skill's cases lie in `skills/digest/<area>/<case>/`, tagged `digest-<area>` and named `digest-<area>-<case>`.
   - Each starts with `/cl-orchestration:digest` and takes the skill's steps in the session, from saved reads and without the subagent.
-- `coord-review-code-review-scratch` shows whether `/code-review` reviews a scratch clone diff read only through `git -C` (review.md, The commands): its `Code review:` line says whether `/code-review` read the diff or the reviewer fell back to its own pass.
+- `coord-review-code-review-scratch` shows whether `/code-review` reviews a scratch clone diff read only through `git -C` (review.md, The commands): its `Code review:` line says whether `/code-review` read the diff or the review subagent fell back to its own pass.
 
 ## The fakes
 
