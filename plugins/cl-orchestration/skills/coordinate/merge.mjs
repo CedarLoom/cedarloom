@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { REPO } from './approval.mjs';
+import { APPROVED } from './approve.mjs';
 import { escaped, isMain, json, sh } from './policy.mjs';
 import { appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, prFiles, readState, redMainFile, removeLock, takeLock, tipFile, writeState } from './state.mjs';
 import { unresolvedThreads } from './thread.mjs';
@@ -164,14 +165,20 @@ function premerge(home, pr, subject, body) {
 }
 
 // null when the reviewer bot's own login approved the reviewed head on GitHub in its latest review of that head, else the reason. The project bot and its build chats write the state, so its reviewed head is a claim until a review GitHub pins to that commit names it; the login comes from the default branch's policy, which they cannot push. A later review of the same head (a part of a split review, which never approves) voids an earlier approval. A read that fails throws, and nothing merges.
-function approval(gh, repo, n, reviewer, reviewed) {
+// solo: review.soloOwner is on and the reviewer login opened the pull request, which GitHub lets no author approve; then an unedited comment review whose body is the approval verdict of that head counts as the approval.
+function approval(gh, repo, n, reviewer, reviewed, solo) {
   if (typeof reviewer !== 'string' || !reviewer) return 'the policy names no reviewer bot login (review.reviewer)';
   // GitHub lists the reviews in chronological order (https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request).
-  const latest = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', '.[] | {login: .user.login, state, commit: .commit_id}')
+  const latest = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', '.[] | {login: .user.login, state, commit: .commit_id, body, id: .node_id}')
     .split('\n').filter(Boolean).map((line) => JSON.parse(line))
     .filter((r) => typeof r.login === 'string' && r.login.toLowerCase() === reviewer.toLowerCase() && r.commit === reviewed).at(-1);
   if (!latest) return `no review by ${reviewer} names the reviewed head ${reviewed}`;
-  return latest.state === 'APPROVED' ? null : `the latest review by ${reviewer} of the reviewed head ${reviewed} is ${latest.state}, not an approval`;
+  if (latest.state === 'APPROVED') return null;
+  if (!(solo && latest.state === 'COMMENTED' && latest.body === `${APPROVED}${reviewed}`)) return `the latest review by ${reviewer} of the reviewed head ${reviewed} is ${latest.state}, not an approval`;
+  // In a comment the body is the verdict, and an account with write access can edit it; REST shows no edit, GraphQL does (https://docs.github.com/en/graphql/reference/objects#pullrequestreview).
+  const node = JSON.parse(gh('api', 'graphql', '-f', 'query=query($id: ID!) { node(id: $id) { ... on PullRequestReview { lastEditedAt } } }', '-f', `id=${latest.id}`)).data?.node;
+  if (!node || node.lastEditedAt === undefined) return `GitHub gave no edit time of the latest review by ${reviewer} of the reviewed head ${reviewed}`;
+  return node.lastEditedAt === null ? null : `the approval comment by ${reviewer} of the reviewed head ${reviewed} was edited at ${node.lastEditedAt}`;
 }
 
 // The file's name carries the repository and number its state names, so a state copied or rewritten under another name merges nothing.
@@ -197,7 +204,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   const gh = (...args) => run(home, 'gh', args);
   const git = (...args) => run(scratch, 'git', ['-c', 'core.fsmonitor=false', ...args]);
 
-  const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,headRefOid,baseRefName,isCrossRepository,title,body,headRefName,headRepositoryOwner,commits'));
+  const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,headRefOid,baseRefName,isCrossRepository,title,body,headRefName,headRepositoryOwner,commits,author'));
   const branch = JSON.parse(gh('repo', 'view', repo, '--json', 'defaultBranchRef')).defaultBranchRef.name;
   if (!BRANCH.test(branch)) return stop('the default branch has no plain name');
   if (pr.state !== 'OPEN') return stop(`the pull request is ${pr.state}`);
@@ -249,7 +256,7 @@ function locked({ stateFile, method, runId, run, now, sleep }) {
   const unchecked = required(verdict.requiredChecks, checked.statusCheckRollup);
   if (unchecked) return unchecked;
   // Last before the command, as a dismissal can follow the review.
-  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead);
+  const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead, verdict.soloOwner === true && pr.author?.login?.toLowerCase() === verdict.reviewer?.toLowerCase());
   if (unapproved) return stop(unapproved);
 
   // The bot or the owner may have written the state during the checks: a hold or another accepted head written since wins.
