@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.2.0...cedarloom-orchestration-v0.3.0) (2026-12-02)
+
+
+### Features
+
+* **cl-orchestration:** land solo-owner pull requests on the reviewer's approval comment ([#400](https://github.com/CedarLoom/cedarloom/issues/400)) ([4a58628](https://github.com/CedarLoom/cedarloom/commit/4a5862841ee23778e678e6c68bce0e83fd8656f0))
+* **cl-orchestration:** sort red runs as real, flaky or infrastructure ([#380](https://github.com/CedarLoom/cedarloom/issues/380)) ([51f03cb](https://github.com/CedarLoom/cedarloom/commit/51f03cbf9f82b300797ee61fe0451f657192e65c))
+
 ## [0.2.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.1.0...cedarloom-orchestration-v0.2.0) (2026-12-01)
 
 
