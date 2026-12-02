@@ -123,7 +123,8 @@ export function parseHost(text) {
         const at = `projects.${name}.`, { maxWorkers: most } = known(cap ?? null, ['maxWorkers'], at);
         if (!PROJECT.test(name) || !(whole(most) && most >= 1 && most <= HARD_MAX))
             throw new Error(`host.json ${at}maxWorkers must be a whole number from 1 to ${HARD_MAX} under a project name`);
-        projects[name] = most;
+        // An own property also for a name such as __proto__.
+        Object.defineProperty(projects, name, { value: most, enumerable: true, writable: true, configurable: true });
     }
     return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto', weeklyReservePct: share(usage['weeklyReservePct'], 'usage.weeklyReservePct'), projects };
 }
@@ -181,10 +182,8 @@ export function admit(input) {
     terms.push(...u.terms);
     numbers.push(...u.numbers);
     const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));
-    return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers };
+    return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers, ownUsage: u.terms.some((t) => t.value <= working) };
 }
-// The usage terms, which depend on the start's model and agent.
-const OWN_TERMS = ['usage-5h', 'usage-7d', 'model-window', 'account'];
 // The pick sweep runs every 30 minutes: a want not asked for again within about two sweeps is gone.
 export const WANT_TTL_MS = 65 * 60_000;
 // wants.json; a missing, empty or corrupt file gives no wants.
@@ -210,7 +209,8 @@ export function share(input) {
         ...input.wants.filter((w) => live(w) && !(w.project === project && w.issue === issue)).map((w) => (w.project === project ? { ...w, running } : w)),
         { project, issue, first: mine?.first ?? now, last: now, running },
     ];
-    const cap = caps[project];
+    const capOf = (name) => (Object.hasOwn(caps, name) ? caps[name] : undefined);
+    const cap = capOf(project);
     if (cap !== undefined && running >= cap)
         return { fits: false, wants, reason: `${project} runs ${running} of its host.json cap ${cap}` };
     if (free < 1)
@@ -228,7 +228,7 @@ export function share(input) {
         p.firsts.sort((a, b) => a - b);
     for (let slot = 0; slot < free; slot++) {
         const next = [...projects.entries()]
-            .filter(([name, p]) => p.firsts.length > 0 && !(caps[name] !== undefined && p.running >= caps[name]))
+            .filter(([name, p]) => p.firsts.length > 0 && !(capOf(name) !== undefined && p.running >= capOf(name)))
             .sort(([, a], [, b]) => a.running - b.running || a.firsts[0] - b.firsts[0])[0];
         if (!next)
             break;
@@ -374,7 +374,7 @@ export function capacity(input, measured, now = Date.now) {
     if (wantsText !== null && !keptWants)
         notes.push('wants.json empty or corrupt, no wants kept');
     // A start held by its own usage (its model's window, an account, Claude's usage where a Codex start would pass) could not use a slot: it keeps no want, so it holds none from another project.
-    const own = working >= decision.limit && OWN_TERMS.includes(decision.limitedBy);
+    const own = working >= decision.limit && decision.ownUsage;
     const others = (keptWants ?? []).filter((w) => !(w.project === project && w.issue === issue));
     const dealt = own ? { fits: false, wants: others, reason: 'no want, as this start\'s own usage holds it' } : share({ wants: keptWants ?? [], project, issue, running, free: decision.limit - working, caps: (config ?? DEFAULTS).projects, now: at });
     if (input.wants)

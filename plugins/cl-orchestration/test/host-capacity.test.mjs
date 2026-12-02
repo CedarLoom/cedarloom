@@ -163,6 +163,8 @@ test('host capacity: the fair share gives a free slot to the project with the fe
   assert.equal(deal({ wants: [want('beta', T - WANT_TTL_MS, 0, T - WANT_TTL_MS)] }), false);
   // host.json's cap: alpha at its cap takes none, even alone; beta at its cap leaves the slot to alpha.
   assert.equal(deal({ caps: { alpha: 2 } }), false);
+  assert.equal(share({ wants: [], project: '__proto__', issue: 'o/p#1', running: 1, free: 1, caps: parseHost('{"projects": {"__proto__": {"maxWorkers": 1}}}').projects, now: T }).fits, false);
+  assert.equal(share({ wants: [], project: 'constructor', issue: 'o/c#1', running: 1, free: 1, caps: {}, now: T }).fits, true);
   assert.equal(deal({ wants: [want('beta', T - 1000, 1)], caps: { beta: 1 } }), true);
   // Without a free slot the start waits, and its want keeps its first time with the running count of now.
   const waiting = share({ wants: [want('alpha', T - 5000, 1)], project: 'alpha', issue: 'o/alpha#1', running: 2, free: 0, caps: {}, now: T });
@@ -176,4 +178,9 @@ test('host capacity: a start its own model window holds keeps no want, so anothe
   const start = (project, model) => capacity({ folder: dir, working: 0, diskFloor: GiB, model, project, issue: `o/${project}#1`, running: 0, wants: true }, measure(dir, reader({ room: 1, cswap })));
   assert.equal(start('beta', 'model-a').fits, false);
   assert.equal(start('alpha', null).fits, true);
+  // Also while memory allows no start either: beta keeps no want for the slot memory frees later.
+  const tie = folder({ 'worker-memory.json': SAMPLED });
+  const at = (project, model, room) => capacity({ folder: tie, working: 0, diskFloor: GiB, model, project, issue: `o/${project}#1`, running: 0, wants: true }, measure(tie, reader({ room, cswap })));
+  assert.equal(at('beta', 'model-a', 0).fits, false);
+  assert.equal(at('alpha', null, 1).fits, true);
 });

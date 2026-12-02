@@ -35,7 +35,8 @@ export type Sample = { pid: number; bytes: number; at: number };
 // swapouts: the swap counter at the last precheck, null before the first, which counts as no growth. admitted: when each recent start was reserved.
 export type MemorySamples = { swapouts: number | null; admitted: number[]; samples: Sample[] };
 export type LimitedBy = 'ceiling' | 'memory' | 'load' | 'disk' | UsageTerm['by'];
-export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[] };
+// ownUsage: the usage terms alone, which depend on the start's model and agent, allow no start beside the working workers.
+export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[]; ownUsage: boolean };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -119,7 +120,8 @@ export function parseHost(text: string | null): HostConfig {
   for (const [name, cap] of Object.entries(known(top['projects'], Object.keys(isObject(top['projects']) ? top['projects'] : {}), 'projects.'))) {
     const at = `projects.${name}.`, { maxWorkers: most } = known(cap ?? null, ['maxWorkers'], at);
     if (!PROJECT.test(name) || !(whole(most) && most >= 1 && most <= HARD_MAX)) throw new Error(`host.json ${at}maxWorkers must be a whole number from 1 to ${HARD_MAX} under a project name`);
-    projects[name] = most;
+    // An own property also for a name such as __proto__.
+    Object.defineProperty(projects, name, { value: most, enumerable: true, writable: true, configurable: true });
   }
   return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto', weeklyReservePct: share(usage['weeklyReservePct'], 'usage.weeklyReservePct'), projects };
 }
@@ -171,13 +173,11 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   terms.push(...u.terms);
   numbers.push(...u.numbers);
   const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));
-  return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers };
+  return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers, ownUsage: u.terms.some((t) => t.value <= working) };
 }
 
 // A start the host could not take yet: its project (<project>), its issue, when it was first and last asked for, and its project's running workers then.
 export type Want = { project: string; issue: string; first: number; last: number; running: number };
-// The usage terms, which depend on the start's model and agent.
-const OWN_TERMS: UsageTerm['by'][] = ['usage-5h', 'usage-7d', 'model-window', 'account'];
 // The pick sweep runs every 30 minutes: a want not asked for again within about two sweeps is gone.
 export const WANT_TTL_MS = 65 * 60_000;
 
@@ -199,7 +199,8 @@ export function share(input: { wants: Want[]; project: string; issue: string; ru
     ...input.wants.filter((w) => live(w) && !(w.project === project && w.issue === issue)).map((w) => (w.project === project ? { ...w, running } : w)),
     { project, issue, first: mine?.first ?? now, last: now, running },
   ];
-  const cap = caps[project];
+  const capOf = (name: string) => (Object.hasOwn(caps, name) ? caps[name] : undefined);
+  const cap = capOf(project);
   if (cap !== undefined && running >= cap) return { fits: false, wants, reason: `${project} runs ${running} of its host.json cap ${cap}` };
   if (free < 1) return { fits: false, wants, reason: 'no free slot' };
   // Per project: its running workers at its latest want, and its wants' first times, oldest first.
@@ -213,7 +214,7 @@ export function share(input: { wants: Want[]; project: string; issue: string; ru
   for (const p of projects.values()) p.firsts.sort((a, b) => a - b);
   for (let slot = 0; slot < free; slot++) {
     const next = [...projects.entries()]
-      .filter(([name, p]) => p.firsts.length > 0 && !(caps[name] !== undefined && p.running >= (caps[name] as number)))
+      .filter(([name, p]) => p.firsts.length > 0 && !(capOf(name) !== undefined && p.running >= (capOf(name) as number)))
       .sort(([, a], [, b]) => a.running - b.running || (a.firsts[0] as number) - (b.firsts[0] as number))[0];
     if (!next) break;
     if (next[0] === project) return { fits: true, wants, reason: `slot ${slot + 1} of ${free} free goes to ${project}, ${running} running` };
@@ -319,7 +320,7 @@ export function capacity(input: { folder: string; working: number; diskFloor: nu
   const wantsFile = join(folder, 'wants.json'), wantsText = readText(wantsFile, notes), keptWants = parseWants(wantsText);
   if (wantsText !== null && !keptWants) notes.push('wants.json empty or corrupt, no wants kept');
   // A start held by its own usage (its model's window, an account, Claude's usage where a Codex start would pass) could not use a slot: it keeps no want, so it holds none from another project.
-  const own = working >= decision.limit && (OWN_TERMS as string[]).includes(decision.limitedBy);
+  const own = working >= decision.limit && decision.ownUsage;
   const others = (keptWants ?? []).filter((w) => !(w.project === project && w.issue === issue));
   const dealt = own ? { fits: false, wants: others, reason: 'no want, as this start\'s own usage holds it' } : share({ wants: keptWants ?? [], project, issue, running, free: decision.limit - working, caps: (config ?? DEFAULTS).projects, now: at });
   if (input.wants) save(wantsFile, { wants: dealt.wants }, notes);
