@@ -17,11 +17,11 @@ test('fill numbers the review items and adds a Hold row to an approval', () => {
   assert.equal(review.text, 'Review of abc1234: one finding.\n\n1. **Important: Lock released early** (a.mjs:12) Fixed in def5678.\n');
   const approval = fill('approval', {
     gate: 'merge', subject: 'acme/app#31', decision: 'Merge the fix.', context: 'CI is green.',
-    options: [{ option: 'Merge', impact: 'It lands.', tradeoff: 'None known.' }, { option: 'Close', impact: 'It stays out.', tradeoff: 'The bug stays.' }],
+    options: [{ option: 'Merge', impact: 'It lands.\nIt ships.', tradeoff: 'None known.' }, { option: 'Close', impact: 'It stays out.', tradeoff: 'The bug stays.' }],
     waiting: 'The bug fix.', reason: 'it is green', source: 'a.mjs:1', confidence: 'high', whyNow: 'Users wait.',
     work: '1 PR', runsOn: 'opus high', review: 'one reviewer', merges: 'the owner', ownerSteps: 'none', cost: 'one session, unverified', undo: 'revert', answer: 'repository',
   });
-  assert.match(approval.text, /^\| \(a\) Merge \(Recommended\) \| It lands\. \| None known\. \|$/m);
+  assert.match(approval.text, /^\| \(a\) Merge \(Recommended\) \| It lands\. It ships\. \| None known\. \|$/m);
   assert.match(approval.text, /^\| \(c\) Hold \| Nothing changes \| The bug fix\. \|$/m);
   assert.match(approval.text, /^Recommended: \(a\) Merge, because it is green$/m);
 });
@@ -54,6 +54,7 @@ test('lint refuses a #number without its repository, outside code', () => {
     'paragraph 1: #406 names no repository (write owner/repo#number or a URL)',
     'paragraph 1: directory#111 names no repository (write owner/repo#number or a URL)',
   ]);
+  assert.deepEqual(check('#406 is fixed.\n\n## Summary'), ['paragraph 1: #406 names no repository (write owner/repo#number or a URL)']);
   assert.deepEqual(check('Fixed in CedarLoom/cedarloom#406, see `#1` and https://github.com/a/b/pull/2#issuecomment-3.'), []);
 });
 

@@ -138,7 +138,7 @@ export function fill(kind: string, values: Values): { text: string; problems: []
 export const check = (text: string, template = '') => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
   return lint(uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, '')).split(/\n\s*\n/)
-    .map((block) => block.split('\n').filter((line) => !/^\s*(\||#)/.test(line) && !fixed.has(line.trim())).join('\n'))
+    .map((block) => block.split('\n').filter((line) => !/^\s*(\||#{1,6}(\s|$))/.test(line) && !fixed.has(line.trim())).join('\n'))
     .map((value, i) => ({ where: `paragraph ${i + 1}`, value, instruction: false })));
 };
 
