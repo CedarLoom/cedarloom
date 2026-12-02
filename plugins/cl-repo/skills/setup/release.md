@@ -15,13 +15,30 @@ The release workflow is `.github/workflows/release.yml`. Every action in it is p
 
 ## npm
 
-A job `publish` in `release.yml` calls the reusable workflow [publish-npm.yml](https://github.com/LandinHaus/workflows/blob/main/.github/workflows/publish-npm.yml) of LandinHaus/workflows after release-please created a release (`needs: release-please`, `if` the `releases_created` output of release-please is `true`, input `tag` the tag of any released path, `tag_name` or `<path>--tag_name` as the caller template picks it, input `build-command` where packages need a build). It grants `contents: read` and `id-token: write`, and the call is pinned by full commit SHA with the version as a comment:
+A job `publish` in `release.yml` calls the reusable workflow `publish-npm.yml` of LandinHaus/workflows after release-please created a release. For a root package, expose the action outputs on the `release-please` job and call it as follows (the action step has id `release`):
 
 ```yaml
-uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@<release-sha> # <version>
+  release-please:
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    # Existing release-please job steps, including the action with id: release
+
+  publish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.releases_created == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@<release-sha> # <version>
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+      # build-command: <command> # Include when packages need a build
 ```
 
-The setup replaces `<release-sha> # <version>` with the commit and version of the latest release of LandinHaus/workflows that holds `publish-npm.yml` (`gh api repos/LandinHaus/workflows/commits/vX.Y.Z --jq .sha`; the release must list it, or the call fails the whole run). Without such a release the setup writes no call and the report names the missing release; the owner merges no release pull request before the call is in place, because a release created without it is not published and the `releases_created` gate does not see it again. The workflow publishes with provenance through npm trusted publishing and skips versions already on npm, so a re-run continues. Its [caller template](https://github.com/LandinHaus/workflows/blob/main/templates/release-npm.yml) and [Publishing to npm](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md#publishing-to-npm) show the whole call and its inputs.
+For a monorepo, expose each `<path>--tag_name` output and pass the tag of any path released in that run, using fallbacks across the paths so `tag` is never empty when `releases_created` is `true`. The inputs are `tag` and, where packages need a build, `build-command`.
+
+The setup replaces `<release-sha> # <version>` with the commit and version of the latest release of LandinHaus/workflows that holds `publish-npm.yml` (`gh api repos/LandinHaus/workflows/commits/vX.Y.Z --jq .sha`; the release must list it, or the call fails the whole run). Check that release's `workflow_call` inputs before writing the call. Without such a release the setup writes no call and the report names the missing release; the owner merges no release pull request before the call is in place, because a release created without it is not published and the `releases_created` gate does not see it again. The workflow publishes with provenance through npm trusted publishing and skips versions already on npm, so a re-run continues.
 
 `repository.url` of each published `package.json` names the repository exactly; provenance needs a public repository ([npm: provenance](https://docs.npmjs.com/generating-provenance-statements)).
 
