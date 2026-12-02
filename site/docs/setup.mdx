@@ -31,7 +31,7 @@ Three things sit outside the file in every combination:
 
 There is no setting for notifications. A question for you reaches you as an issue labeled `cl:needs-human`, or in a local list when the repository has issues turned off.
 
-To move an existing `cedarloom.json` to a combination, change the settings below in a pull request. The file is owner-only, so you merge it.
+`/cl-repo:setup` asks which combination to write, or [Custom](#custom), recommending Careful. To move an existing `cedarloom.json` to a combination, run it again: it opens a pull request from the `chore/agent-policy` branch with the change, and you merge it, since the file is owner-only. A run that finds that pull request already open proposes nothing.
 
 ### Careful: nothing lands automatically
 
@@ -70,7 +70,7 @@ A reviewed pull request of routine risk lands once its required checks are green
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "schemaVersion": 3,
-  "minPlugin": "<plugin version>",
+  "minPlugin": "0.5.0",
   "startLabel": "cl:ready-for-agent",
   "review": {
     "reviewer": "<GitHub login the project bot runs under>"
@@ -97,7 +97,7 @@ Balanced with elevated changes landing too, and workers in automatic mode.
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "schemaVersion": 3,
-  "minPlugin": "<plugin version>",
+  "minPlugin": "0.5.0",
   "startLabel": "cl:ready-for-agent",
   "mode": "automatic",
   "review": {
@@ -114,6 +114,27 @@ Balanced with elevated changes landing too, and workers in automatic mode.
 - [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `elevated`: the bot also merges elevated changes. Critical ones stay yours.
 - [`mode`](/settings#mode) `automatic`: each worker starts with a settings file that bounds it, and only owner-only questions reach you. Run it only in an isolated environment: [Modes](/settings#modes).
 - The rest is as in Balanced.
+
+### Custom
+
+Custom starts from a combination (Careful is recommended) or, on an existing file, from that file. It asks every setting of [the settings reference](/settings#cedarloomjson) in five groups:
+
+- **start:** `startLabel`, `trustedAuthors`, `mode`.
+- **review:** every `review.*` setting and `riskyPaths`.
+- **merge:** every `merge.*` setting and `deleteMergedBranch`.
+- **issues:** every `issues.*` setting, `issuesPerWorker` and `closeIssue`.
+- **others:** every remaining setting. `models` is asked as one setting, and an existing `models` block stays unless you change it.
+
+Each group first offers to keep its start values as they are. Otherwise each setting gets one short question: what it does, its default and what each allowed value means, with the start value recommended. `$schema`, `schemaVersion`, `minPlugin` and `//` comments are not asked and stay. Settings the schema marks as ignored are removed.
+
+Custom keeps the rules of the combinations:
+
+- A file that turns merging on needs [`review.reviewer`](/settings#review-reviewer), at least one [`merge.requiredChecks`](/settings#merge-requiredChecks) entry and [`merge.autoMergeMax`](/settings#merge-autoMergeMax). Until you name the login and a check, the proposed file leaves `merge.allowed` out.
+- A [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) entry is never removed.
+- [`minPlugin`](/settings#minPlugin) is never lowered or removed.
+- Automatic mode is offered only after setup asks whether the bots run in an isolated environment; on no, it recommends supervised.
+
+Before it writes anything, setup shows the resulting file and, on an existing file, its diff against the file on the default branch, with the line of what lands without you worked out from `merge.allowed` and `merge.autoMergeMax`. On an existing file the change goes into the `chore/agent-policy` pull request described above.
 
 ## What stays yours
 
