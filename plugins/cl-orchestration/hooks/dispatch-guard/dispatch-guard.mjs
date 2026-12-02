@@ -377,14 +377,15 @@ const real = (path) => {
 };
 // A scratch clone: a folder in clones/ of a run folder (.cedarloom/runs/<run id>/clones/) or of a bot home (which holds
 // .cedarloom/runs/). A clone with files, as a trial's, lies in checkouts/ instead (trial-merge.md).
-// The names compare without case, as macOS folders do.
+// The names compare without case, as macOS folders do. A clone that holds an index is a checkout, as a build chat's clone of its own
+// (bot-builder.md, step 1): its files are on disk to be built, so it is no scratch clone, which is cloned with --no-checkout.
 function inClone(path) {
   const parts = real(path).split(/[/\\]/);
   const names = parts.map((part) => part.toLowerCase());
   return names.some((name, i) => {
     if (name !== 'clones' || !names[i + 1]) return false;
     const home = parts.slice(0, i).join('/') || '/';
-    return (names[i - 2] === 'runs' && names[i - 3] === '.cedarloom') || existsSync(join(home, '.cedarloom', 'runs'));
+    return ((names[i - 2] === 'runs' && names[i - 3] === '.cedarloom') || existsSync(join(home, '.cedarloom', 'runs'))) && !existsSync(join(parts.slice(0, i + 2).join('/') || '/', '.git', 'index'));
   });
 }
 

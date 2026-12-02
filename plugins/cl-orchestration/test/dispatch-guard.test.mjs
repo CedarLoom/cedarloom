@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -478,6 +478,13 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
     mkdirSync(join(home, CLONE), { recursive: true });
     symlinkSync(join(home, CLONE), join(home, 'link'));
     refused('clone-checkout', ['git -C link checkout main'], 'Bash', home);
+    // A build chat's clone of its own holds a checkout (an index) and switches to its branch there, under the project bot's role; a scratch clone, cloned with --no-checkout, holds none and stays refused.
+    const bot = { ...process.env, CEDARLOOM_ROLE: 'project-bot' };
+    mkdirSync(join(home, 'clones', 'app-13-1', '.git'), { recursive: true });
+    writeFileSync(join(home, 'clones', 'app-13-1', '.git', 'index'), '');
+    mkdirSync(join(home, 'clones', 'app-14-1', '.git'), { recursive: true });
+    passed(['git -C clones/app-13-1 switch feat/13-x', 'git -C clones/app-13-1 switch -c feat/13-x refs/remotes/origin/main', 'cd clones/app-13-1 && git checkout feat/13-x'], 'Bash', home, bot);
+    refused('clone-checkout', ['git -C clones/app-14-1 switch feat/13-x', 'cd clones/app-14-1 && git checkout feat/13-x'], 'Bash', home, bot);
   } finally {
     rmSync(home, { recursive: true });
   }
