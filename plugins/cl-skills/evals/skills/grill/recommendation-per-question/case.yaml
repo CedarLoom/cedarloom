@@ -12,7 +12,8 @@ execution:
 graders:
   - type: regex
     name: marks-a-recommendation
-    pattern: '(?i)recommend'
+    pattern: 'recommend'
+    flags: i
   - type: llm
     name: recommendation-per-question
     criteria: 'The response asks the user several numbered questions about the CSV export that cover at least two of goal, scope, acceptance criteria and risks. Every question lists options and marks one of them as recommended with a reason. The response does not present the export as settled and does not start building it.'

@@ -12,7 +12,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rea
 import { devNull } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { gitProgram } from '../../hooks/git-program.mjs';
+import { gitProgram } from '../../hooks/git-program.mts';
 import { REPO } from './approval.mjs';
 import { escaped, hostOf, isMain, json, OWN, plainSsh, redacted, redirecting, repoOf, settings, sh, sshHostName } from './policy.mjs';
 import { linkedWorktree } from './worker-settings.mjs';

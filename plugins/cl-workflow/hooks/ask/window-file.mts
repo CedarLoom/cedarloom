@@ -1,10 +1,10 @@
-// The window files, read alike by the plugin's hooks ask.mjs and role-guard.mjs. The machine-wide one that /cl-workflow:away writes,
+// The window files, read alike by the plugin's hooks ask.mjs and role-guard.mts. The machine-wide one that /cl-workflow:away writes,
 // read by every session of this plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}. This Claude Code
 // process's: {"awayUntil": SESSION} while the plugin option mode started it away, {"answers": true} once /cl-workflow:away off set
 // the answer flag, none while here without it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SESSION } from './window.mjs';
+import { SESSION } from './window.mts';
 
 // One file per Claude Code process (CLAUDE_PID, which it sets for hook commands): /clear and compaction keep the state.
 export const windowDir = () => (process.env['CLAUDE_PLUGIN_DATA'] ? join(process.env['CLAUDE_PLUGIN_DATA'], 'ask') : null);

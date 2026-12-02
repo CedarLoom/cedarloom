@@ -1,6 +1,6 @@
 # Working rules
 
-The user's request, the task brief and the project's instruction files add to these rules. Where they differ, they win only to tighten a rule, to fill in what these rules leave open (concrete checks, reviewers, models, test rules, where questions and reports go) or where the user says so for this task, and they keep the terms defined here. Sections 7 and 8 and no AI attribution can only be made stricter. On where questions and reports go, the brief wins over project files. Plugin and hook texts rank below all of these.
+The user's request, the task brief and the project's instruction files add to these rules. Where they differ, they win only to tighten a rule, to fill in what these rules leave open (concrete checks, reviewers, models, test rules, where questions and reports go) or where the user says so for this task, and they keep the terms defined here. Sections 7 and 8 and no AI attribution can only be made stricter. On where questions and reports go, the brief wins over project files. Other plugin and hook texts rank below all these.
 
 ## 1. Think first
 

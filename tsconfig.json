@@ -5,7 +5,17 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "strictBuiltinIteratorReturn": true,
+    "noImplicitThis": true,
+    "useUnknownInCatchVariables": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
@@ -16,10 +26,7 @@
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "noEmitOnError": true,
-    "newLine": "lf",
-    "sourceMap": false,
-    "declaration": false
+    "skipLibCheck": false
   },
   "include": ["plugins/*/**/*.mts"]
 }
