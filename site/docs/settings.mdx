@@ -1,0 +1,64 @@
+---
+slug: /settings
+title: Settings reference
+description: Every cedarloom.json setting, the two worker modes, host.json and every automation of the project bot.
+---
+
+import SettingsTable from '@site/src/components/SettingsTable';
+
+# Settings reference
+
+Everything the project bot reads or runs, with nothing left out: each `cedarloom.json` setting, the two worker modes, the machine's `host.json` and each automation. For ready-made combinations of settings, see [What you can set up](/setup).
+
+## cedarloom.json
+
+The file sits at the root of the repository. The bot reads it from the default branch, so a change counts once you merge it. A file the schema rejects starts nothing until it is fixed.
+
+- A path entry names a file or folder from the repository root and covers everything below it. There are no wildcards.
+- A key that starts with `//` is a comment.
+- The reader refuses a `sandbox` key: CedarLoom does not support the Claude Code sandbox.
+- A setting you leave out takes its default. These tables come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line, and each default from the reader, so they list what the reader accepts.
+
+<SettingsTable />
+
+## Modes
+
+`mode` is `supervised` unless you set `automatic`. Nothing raises it on its own.
+
+| | `supervised` | `automatic` |
+|---|---|---|
+| Worker | A Claude Code session in auto mode, with a rule file that refuses what its job does not need. A worker of another agent runs under Orca's own permission setting. | A Claude Code session that starts only with its own settings file: auto mode, bypass mode switched off, reads and writes kept to its worktree, and no `gh`, `git push`, web or MCP tools. |
+| Questions | Every question that needs an answer goes to you. | Only owner-only questions go to you. Any other question takes the safe, reversible default and is named in the report. |
+| Issues per worker | [`issuesPerWorker`](#issuesPerWorker) | always 1 |
+| Before each start | the usual checks | the usual checks, and once a day a probe worker that proves the bounds hold |
+| When a check fails | | the project runs supervised for the rest of that day, and the report names the check |
+
+A Codex worker of an automatic project runs supervised. Automatic mode removes the question, not the risk: a shell command a worker runs reaches whatever your account reaches. Run it on a computer you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs.
+
+## host.json
+
+The machine's own settings, in `host.json` in the folder `$HOME/.cedarloom-host-limit`. They are not part of `cedarloom.json`: a repository cannot know which computer runs it. Every setting is optional, and an invalid file starts nothing until it is fixed.
+
+| Setting | Type | Default | What it does, and when to change it |
+|---|---|---|---|
+| `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: the performance cores | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
+| `projects.<project>.maxWorkers` | 1 to 64 | no cap | The most workers of one project at once. Set it so one project cannot hold every slot. |
+| `memory.reservePct` | percent | 10 | Memory kept free. Raise it if the computer swaps while workers run. |
+| `usage.enabled` | `false` or `"auto"` | `"auto"`: on when `cswap` answers | `false` turns the account-usage check off. |
+| `usage.weeklyReservePct` | percent | 10 | The share of each account's week kept for sessions that are not workers. |
+
+## Automations
+
+Each automation is a schedule or a GitHub event that starts a short run of the project bot. Setup creates them once its checks pass.
+
+| Automation | Runs | Does | Settings it reads |
+|---|---|---|---|
+| pick | every 30 minutes, when work is waiting | Starts the next labeled issues, within the machine's limits. | `startLabel`, `issues.labels`, `issuesPerWorker`, `riskyPaths`, `mode` |
+| catch-up | every 15 minutes, and on each failed check | Finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question. In automatic mode it runs the daily probe. | `mode`, `stallMinutes`, `merge` |
+| red main | on a failed check | When the default branch fails, tells you, starts a fix and holds every merge until you name the pull request that fixes it. | none |
+| reconcile | daily, at the time you choose | Compares what the bot recorded with GitHub and reports each difference. It changes nothing. | `stallMinutes` |
+| maintain | weekly, per repository, on the weekday and time you choose | Runs the maintenance pass and proposes a batch of issues to close. Nothing changes before you answer. | none |
+| security alert | on each Dependabot alert | Files a fix issue for an alert with a patched version in a private repository, otherwise reports it. It never dismisses an alert. | `startLabel` |
+| cleanup | daily, and a weekly batch you turn on and answer once | Hides and releases finished workspaces, worktrees, clones and merged branches, and reports disk use. It deletes a folder only after your answer. | `cleanup` |
+
+Besides these, `/cl-orchestration:coordinate .` shows where everything stands, and `/cl-orchestration:digest` sums up what the bot did and what waits for you.

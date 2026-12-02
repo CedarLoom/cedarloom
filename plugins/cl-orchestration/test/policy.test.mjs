@@ -490,3 +490,21 @@ test('policy: the command line prints the policy of the default branch and exits
   assert.equal(moved.status, 0, moved.stderr);
   assert.equal(JSON.parse(moved.stdout).startLabel, 'next');
 });
+
+test('schema: every property has a description, which the settings reference on the site prints', () => {
+  const schema = JSON.parse(readFileSync(new URL('../skills/coordinate/cedarloom.schema.json', import.meta.url), 'utf8'));
+  const missing = [];
+  const walk = (node, path) => {
+    if (node === null || typeof node !== 'object') return;
+    for (const group of ['properties', 'patternProperties']) {
+      for (const [name, sub] of Object.entries(node[group] ?? {})) {
+        // A key starting with // is a comment, not a setting.
+        if (name.startsWith('^//')) continue;
+        if (typeof sub.description !== 'string' || !sub.description.trim()) missing.push(`${path}.${group}.${name}`);
+      }
+    }
+    for (const [key, sub] of Object.entries(node)) walk(sub, `${path}.${key}`);
+  };
+  walk(schema, '');
+  assert.deepEqual(missing, []);
+});

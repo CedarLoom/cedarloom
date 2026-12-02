@@ -79,7 +79,7 @@ When the bot needs you, it opens an issue labeled `cl:needs-human`. With issues 
 
 Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories the bot needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
 
-How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Each bot and its limits: [Bots](https://cedarloom.github.io/cedarloom/bots). Every `cedarloom.json` setting, the two modes and three ready-made combinations of settings (Careful, Balanced, Hands-off): [What you can set up](https://cedarloom.github.io/cedarloom/setup).
+How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Each bot and its limits: [Bots](https://cedarloom.github.io/cedarloom/bots). Three ready-made combinations of settings (Careful, Balanced, Hands-off): [What you can set up](https://cedarloom.github.io/cedarloom/setup). Every `cedarloom.json` setting, the two modes and every automation: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
 
 ## Requirements
 
