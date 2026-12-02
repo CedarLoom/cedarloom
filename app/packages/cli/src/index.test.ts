@@ -449,9 +449,11 @@ describe('bin/cedarloom.js in its working folder', () => {
   // Windows cannot remove the working folder of a running process.
   it.skipIf(process.platform === 'win32')('answers --version in a removed working folder', () => {
     const root = removing();
+    // The manifest's version, which a release pull request changes.
+    const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     expect(started(['--import', './gone.mjs', bin, '--version'], { cwd: root })).toEqual({
       code: 0,
-      document: '0.0.0\n',
+      document: `${version}\n`,
       stderr: '',
     });
   });

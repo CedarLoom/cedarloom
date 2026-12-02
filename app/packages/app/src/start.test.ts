@@ -408,7 +408,9 @@ describe('bin/cedarloom-app.js, broken by a preload', () => {
 
     it('prints the version, exit 0', () => {
       const child = binWith(gone, ['--version']);
-      expect([child.status, child.stdout, child.stderr]).toEqual([0, '0.0.0\n', '']);
+      // The manifest's version, which a release pull request changes.
+      const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+      expect([child.status, child.stdout, child.stderr]).toEqual([0, `${version}\n`, '']);
     });
 
     it('refuses with project.not-found, exit 3', () => {

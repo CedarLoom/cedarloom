@@ -72,6 +72,9 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm run typecheck
       - run: pnpm run test
+      # The packed tarballs install and run on this system too, so a bin that breaks here fails before a release.
+      - run: sh scripts/packed.sh
+        shell: bash
 
   # The UI's Playwright and axe tests in Chromium and Firefox, against the built app.
   e2e:
