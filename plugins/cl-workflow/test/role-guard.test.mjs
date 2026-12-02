@@ -606,10 +606,13 @@ test('role guard: a gh api graphql query from a file is read: a query or a threa
     writeFileSync(join(dir, 'resolve.graphql'), 'mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }');
     writeFileSync(join(dir, 'merge.graphql'), 'mutation { mergePullRequest(input: {pullRequestId: "PR_1"}) { clientMutationId } }');
     writeFileSync(join(dir, 'merge.json'), '{"query": "mutation { mergePullRequest(input: {pullRequestId: \\"PR_1\\"}) { clientMutationId } }"}');
+    writeFileSync(join(dir, 'threads.json'), '{"query": "query { viewer { login } }"}');
+    writeFileSync(join(dir, 'escaped.json'), '{"query": "mutation { m\\u0065rgePullRequest(input: {pullRequestId: \\"PR_1\\"}) { clientMutationId } }"}');
+    writeFileSync(join(dir, 'broken.json'), 'query { viewer { login } }');
     for (const role of [undefined, 'project-bot']) {
-      for (const command of ['gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1']) assert.equal(decision(command, { role, cwd: dir }), 'none', `${role}: ${command}`);
+      for (const command of ['gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1', 'gh api graphql --input threads.json']) assert.equal(decision(command, { role, cwd: dir }), 'none', `${role}: ${command}`);
       for (const command of [
-        'gh api graphql -F query=@merge.graphql', 'gh api graphql --input merge.json', 'gh api graphql -F query=@missing.graphql', 'gh api graphql -F query=@-',
+        'gh api graphql -F query=@merge.graphql', 'gh api graphql --input merge.json', 'gh api graphql --input escaped.json', 'gh api graphql --input broken.json', 'gh api graphql -F query=@missing.graphql', 'gh api graphql -F query=@-',
         'gh api graphql -F query=@/dev/stdin', 'cd .. && gh api graphql -F query=@threads.graphql', 'cp merge.graphql threads.graphql && gh api graphql -F query=@threads.graphql',
       ]) {
         assert.equal(decision(command, { role, cwd: dir }), 'deny', `${role}: ${command}`);

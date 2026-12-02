@@ -10,7 +10,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session);
 // no session writes the window files that record that or starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -697,11 +697,24 @@ const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdat
 
 // The text of a regular file a command reads, from the folder gh runs in where the guard knows it; null for stdin, a pipe or device
 // (/dev/stdin, a FIFO, which gh reads differently or a read would wait on), an unknown folder or a file it cannot read.
+// It opens the file once, without waiting, and checks the open descriptor, so a file swapped for a FIFO after a check cannot hang it.
 function fileText(path: string, dir: string, known: boolean) {
   if (!known || !path || path === '-') return null;
+  let fd: number | null = null;
   try {
-    const file = resolve(dir, path);
-    return statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
+    fd = openSync(resolve(dir, path), constants.O_RDONLY | constants.O_NONBLOCK);
+    return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+// The --input body as the server reads it: parsed and written back, so a JSON escape (m\u0065rgePullRequest) shows its letter; null when no JSON.
+function jsonText(text: string | null) {
+  try {
+    return text === null ? null : JSON.stringify(JSON.parse(text));
   } catch {
     return null;
   }
@@ -713,9 +726,10 @@ function api(args: string[], source: string, role: string | undefined, dir: stri
   const call = apiCall(args);
   if (graphql(call)) {
     // A query from a file (--input, or a query field from @file) is read with the command: one the guard cannot read is denied.
-    const files = [...(call.input === null ? [] : [call.input]), ...call.fields.filter((v) => /^query=@/.test(v ?? '')).map((v) => v.slice('query=@'.length))];
-    const queries = files.map((file) => (alone ? fileText(file, dir, known) : null));
-    if (queries.includes(null)) return 'a gh api graphql query from a file the guard cannot read (not in a command of its own, stdin or no regular file, a folder it does not follow, or a missing file)';
+    // gh sends a query field's file as the query text and the --input file as the JSON body.
+    const files = call.fields.filter((v) => /^query=@/.test(v ?? '')).map((v) => v.slice('query=@'.length));
+    const queries = [...files.map((file) => (alone ? fileText(file, dir, known) : null)), ...(call.input === null ? [] : [alone ? jsonText(fileText(call.input, dir, known)) : null])];
+    if (queries.includes(null)) return 'a gh api graphql query from a file the guard cannot read (not in a command of its own, stdin or no regular file, a folder it does not follow, a missing file, or an --input file that is no JSON)';
     source = [source, ...queries].join('\n');
     if (MUTATIONS.test(source)) return 'a gh api graphql mutation';
     // A role bot posts nothing: any mutation, whatever the HTTP method.
