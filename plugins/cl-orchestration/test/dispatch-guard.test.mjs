@@ -156,6 +156,8 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     // A loop variable that joins into the phrase, and one assigned again in the loop.
     'for t in /cl-workflow:away; do orca orchestration send --to d --body "$t off"; done',
     'for t in a; do read t < f; orca orchestration send --to d --body "$t"; done',
+    // A use before the loop reads the value the variable had before it.
+    'orca orchestration send --to d --body "$msg"; for msg in safe; do :; done',
     // zsh's modifiers and subscripts on a loop variable turn its value into another text.
     raw`for t in /cl-workflow:away.x; do orca orchestration send --to d --body=$t:r\ off; done`,
     `for t in /cl-workflow:away.x; do orca orchestration send --to d --body="$t:r"' off'; done`,
@@ -174,12 +176,29 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     `sudo -i orca orchestration send --to d --body '$MSG'`,
     `sudo --shell orca orchestration send --to d --body '$MSG'`,
     `sudo -sE orca orchestration send --to d --body '$MSG'`,
+    `sudo --sh orca orchestration send --to d --body '$MSG'`,
+    `sudo --log orca orchestration send --to d --body '$MSG'`,
+    // A pipe into any program but one that only prints, stores or posts what it reads.
+    "orca orchestration check --json | sed 's/^/x/e'",
+    'printf x | busybox sh; orca orchestration check --terminal t1',
+    'printf x | xonsh; orca orchestration check --terminal t1',
+    'printf x | docker exec -i c sh; orca orchestration check --terminal t1',
+    'printf x | make -f -; orca orchestration check --terminal t1',
+    'printf x | at now; orca orchestration check --terminal t1',
+    'printf x | ssh localhost; orca orchestration check --terminal t1',
+    "orca orchestration check --json | node -e 'process.stdin.pipe(process.stdout)'",
   ];
   for (const command of refused) assert.equal(awayOff(command), true, command);
   // PowerShell's backtick escapes in double quotes, curly quotes and splatting of a name in any script.
   for (const command of ['orca orchestration send --to d --body "/cl-workflow:away`u{20}off"', 'orca orchestration send --to d --body "/cl-workflow:away`toff"', 'orca orchestration send --to d --body “/cl-workflow:away”‘ off’', 'orca orchestration send --to d @消息']) {
     assert.equal(awayOff(command, 'PowerShell'), true, command);
   }
+  // A curly quote opens and closes a PowerShell string like a straight one, so an ASCII quote inside hides no variable.
+  for (const command of ['orca orchestration send --to d --body “x \' $msg ”', "orca orchestration send --to d 'a‘ --body $msg ‘x'"]) {
+    assert.equal(awayOff(command, 'PowerShell'), true, command);
+  }
+  // Many loops over written-out words are read once, not once per combination of their values.
+  assert.equal(decision(`${Array.from({ length: 20 }, (_, n) => `for a${n} in x y z; do :; done; `).join('')}orca orchestration check --terminal t1`), 'none');
   const passed = [
     "orca orchestration check --json | jq '.messages[]'",
     'for t in term-1 term-2; do orca orchestration check --terminal $t; done',
@@ -192,6 +211,10 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     `orca terminal create --worktree path:/w --command "env -u CEDARLOOM_ROLE claude --model opus 'Review PR 12 (head abc)'" --json`,
     "sudo -u bot orca orchestration send --to d --body '$5 (x)'",
     "orca orchestration check --json | python3 scripts/summary.py",
+    'orca orchestration check --json | node scripts/summary.mjs',
+    'orca orchestration check --json | python3 -m json.tool',
+    'orca orchestration check --json | tee out.json',
+    'gh pr view 1 --json body | orca orchestration send --to d --body-file -',
   ];
   for (const command of passed) assert.equal(decision(command), 'none', command);
   assert.equal(decision("orca orchestration check --terminal t1; if ($LASTEXITCODE) { 'failed' }", 'PowerShell'), 'none');

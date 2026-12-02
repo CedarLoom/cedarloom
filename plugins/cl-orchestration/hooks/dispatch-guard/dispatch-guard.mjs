@@ -100,21 +100,24 @@ function awayOff(command, powershell) {
 }
 
 // A loop over words written out (for NAME in WORD...;): where the command names the variable nowhere else, so nothing assigns it again,
-// each of its uses ($NAME, ${NAME}) holds one of those words. The command once per combination of values, the command alone past 64.
+// each of its uses ($NAME, ${NAME}) after the loop header holds one of those words. The command once per combination of values, the
+// command alone past 64.
 const LOOP = /(?:^|[;&|\n({]|\b(?:do|then|else)\s)\s*for\s+([A-Za-z_]\w*)\s+in((?:[ \t]+[\w.:/@%+,=-]+)+)[ \t]*[;\n]/g;
 function loopVariants(command, powershell) {
   let variants = [command];
   if (powershell) return variants;
-  for (const [, name, list] of command.matchAll(LOOP)) {
+  for (const { 0: header, 1: name, 2: list, index } of command.matchAll(LOOP)) {
     // A use with a colon or a bracket after it is no use: zsh's modifiers ($t:r) and subscripts ($t[1]) change the value.
     const use = new RegExp(`\\$\\{${name}\\}(?![:[])|\\$${name}(?![\\p{L}\\p{N}\\w:[])`, 'gu');
     // Any word that ends in the name counts, so an option that takes it glued (printf -vNAME) does too.
     const mentions = command.match(new RegExp(`${name}(?![\\p{L}\\p{N}\\w])`, 'gu'))?.length ?? 0;
-    if (mentions !== (command.match(use)?.length ?? 0) + 1) continue;
+    // A use before the header reads the value the variable had before the loop.
+    if (mentions !== (command.match(use)?.length ?? 0) + 1 || command.slice(0, index + header.length).search(use) >= 0) continue;
     const values = list.trim().split(/\s+/);
+    if (variants.length * values.length > 64) return [command];
     variants = variants.flatMap((v) => values.map((value) => v.replace(use, value)));
   }
-  return variants.length > 64 ? [command] : variants;
+  return variants;
 }
 
 // orca run by xargs or GNU parallel (gxargs and sem besides), which add words they read from stdin or a file.
@@ -141,23 +144,26 @@ const PS_NUMBERS = /^\$(\?|lastexitcode(?![\p{L}\p{N}\w]))/iu;
 // PowerShell keywords whose condition stands in parentheses, which run no pipeline of their own.
 const PS_CONDITIONS = /^(if|elseif|while|until|switch|for|foreach)$/i;
 
-// Before the program, eval, ssh and watch join the words into a command text, and so does sudo with -s or -i (--shell, --login),
-// which hands them to a shell.
+// Before the program, eval, ssh and watch join the words into a command text, and so does sudo with -s or -i (--shell, --login, in
+// any abbreviation getopt takes), which hands them to a shell.
 const JOINERS = new Set(['eval', 'ssh', 'watch']);
-const joins = (words, at) =>
-  words.slice(0, at).some((w, j) => JOINERS.has(program(w)) || ((/^-[A-Za-z]*[si]/.test(w) || /^--(shell|login)$/.test(w)) && words.slice(0, j).some((x) => program(x) === 'sudo')));
+const SUDO_SHELL = (w) => /^-[A-Za-z]*[si]/.test(w) || (w.length >= 4 && ['--shell', '--login'].some((option) => option.startsWith(w)));
+const joins = (words, at) => words.slice(0, at).some((w, j) => JOINERS.has(program(w)) || (SUDO_SHELL(w) && words.slice(0, j).some((x) => program(x) === 'sudo')));
 
-// A program that reads its commands from stdin: a shell or an interpreter with options only (bash -s, python3 -) or with stdin as its
-// file, PowerShell's Invoke-Expression, and xargs or GNU parallel, which run the words they read.
-const STDIN_RUNNERS = /^(sh|bash|zsh|dash|ksh|mksh|fish|csh|tcsh|pwsh|powershell|iex|invoke-expression|python[\d.]*|node(js)?[\d.]*|perl[\d.]*|ruby[\d.]*|php[\d.]*|lua[\d.]*|tclsh[\d.]*|bun|deno|osascript|source|\.)$/;
+// The programs a line may pipe text into, which print, store or post what they read and run none of it: a plain reader, jq, tee,
+// orca, gh, git, PowerShell's ConvertFrom-Json, Out-File, Out-Null, Set-Content and Select-String, and node or python with a script
+// file first (python3 -m json.tool too). Any other program may run what it reads (a shell, awk, sed's e, ssh, make, a container).
+const PIPE_TAKERS = new Set(['jq', 'tee', 'orca', 'gh', 'git', 'convertfrom-json', 'out-file', 'out-null', 'set-content', 'select-string']);
+const SCRIPT_RUNNERS = /^(node(js)?[\d.]*|python[\d.]*)$/;
 const STDIN = /^\/(dev\/(stdin|fd\/0)|proc\/self\/fd\/0)$/;
-function fromStdin(words, ps) {
-  const at = programIndex(words, ps);
+function takesPipe(c, ps) {
+  if (plain(c, ps)) return true;
+  const at = programIndex(c.words, ps);
   if (at < 0) return false;
-  const name = program(words[at]);
-  if (FEEDERS.has(name)) return true;
-  const rest = words.slice(at + 1);
-  return STDIN_RUNNERS.test(name) && (rest.every((w) => w.startsWith('-')) || rest.includes('-s') || rest.some((w) => STDIN.test(w)));
+  const name = program(c.words[at]);
+  const rest = c.words.slice(at + 1);
+  if (PIPE_TAKERS.has(name)) return true;
+  return SCRIPT_RUNNERS.test(name) && ((rest[0] !== undefined && !rest[0].startsWith('-') && !STDIN.test(rest[0])) || rest.join(' ') === '-m json.tool');
 }
 
 // Programs that take a quoted argument as text and run none of it: orca (but its --command launch line), jq, an agent, a folder
@@ -204,22 +210,24 @@ function scan(source, mode, comments, nested, exempt) {
       if (next !== '\n') word += next;
       i++;
       started = quoted = true;
-    } else if (c === "'") {
-      const end = source.indexOf("'", i + 1);
-      const stop = end < 0 ? source.length : end;
-      word += source.slice(i + 1, stop);
-      i = stop;
+    } else if (ps ? PS_SINGLE.test(c) : c === "'") {
+      // PowerShell closes a string at any single quote, straight or curly, and reads a doubled one as a quote.
+      let j = i + 1;
+      for (; j < source.length && !(ps ? PS_SINGLE.test(source[j]) && !PS_SINGLE.test(source[j + 1] ?? '') : source[j] === "'"); j += ps && PS_SINGLE.test(source[j]) ? 2 : 1) word += source[j];
+      i = Math.min(j, source.length);
       started = quoted = true;
     } else if (!ps && c === '$' && next === "'") {
       const { value, end } = ansiC(source, i + 2, mode);
       word += value;
       i = end;
       started = quoted = true;
-    } else if (c === '"' || (!ps && c === '$' && next === '"')) {
+    } else if ((ps ? PS_DOUBLE.test(c) : c === '"') || (!ps && c === '$' && next === '"')) {
       let j = c === '$' ? i + 2 : i + 1, part = '';
-      for (; j < source.length && source[j] !== '"'; j++) {
+      const closes = (k) => (ps ? PS_DOUBLE.test(source[k] ?? '') : source[k] === '"');
+      for (; j < source.length && !(closes(j) && !(ps && closes(j + 1))); j++) {
         const d = source[j];
-        if (d === escape && (ps || QUOTED_ESCAPES.includes(source[j + 1] ?? ''))) part += source[++j] ?? '';
+        if (ps && closes(j)) part += source[++j];
+        else if (d === escape && (ps || QUOTED_ESCAPES.includes(source[j + 1] ?? ''))) part += source[++j] ?? '';
         else if (d === '$' && number(j)) {
           part += number(j);
           j += number(j).length - 1;
@@ -260,7 +268,7 @@ function scan(source, mode, comments, nested, exempt) {
 }
 
 // What the text hides, as bash, bash 3.2 and zsh or as PowerShell read it, with comments and without (a shell that reads # as a
-// word): 'fills' for a word the shell fills in or for text piped into a program that runs it (fromStdin), which any program can
+// word): 'fills' for a word the shell fills in or for text piped into a program that may run it (not takesPipe), which any program can
 // build (jq's \u escapes, printf); with runs, 'phrase' for a quoted word, read again as a command text, that holds
 // /cl-workflow:away off as a shell decodes it, or what that word hides in turn; '' for nothing. A word a program takes as text
 // counts as none only where nothing in the text runs text as commands (runsText), since a reader's output may reach a shell.
@@ -271,7 +279,7 @@ function hidden(source, powershell, runs, nested) {
   const key = JSON.stringify([source, powershell, runs, nested]);
   if (!hiddenCache.has(key)) {
     const lines = readings(source, powershell);
-    const feeds = lines.some((parsed) => parsed.some((c) => c.piped && fromStdin(c.words, powershell)));
+    const feeds = lines.some((parsed) => parsed.some((c) => c.piped && !takesPipe(c, powershell)));
     const exempt = !feeds && !lines.some((parsed) => runsText(parsed, source, powershell));
     const reads = (powershell ? ['powershell'] : SHELLS).flatMap((mode) => [true, false].map((comments) => scan(source, mode, comments, nested, exempt)));
     let found = feeds || reads.some((r) => r.fills) ? 'fills' : '';
