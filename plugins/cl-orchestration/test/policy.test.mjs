@@ -13,7 +13,6 @@ const DEFAULTS = {
   startLabel: null,
   trustedAuthors: [],
   workersPerProject: 1,
-  hostWorkerLimit: 2,
   stallMinutes: 20,
   merge: { allowed: false, requiredChecks: [], mode: 'strict', autoMergeMax: 'elevated', additivePaths: [], ownerOnlyPaths: BUILT_IN, ownerOnlyNames: ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'] },
   closeIssue: false,
@@ -45,8 +44,8 @@ test('policy: sh kills a command that outlives its timeout, also one that ignore
 
 test('policy: a file without schemaVersion, or of version 3, keeps its fields and gets every default', () => {
   assert.deepEqual(effective({}, '0.1.0'), { policy: DEFAULTS, errors: [], warnings: [] });
-  const file = { schemaVersion: 3, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], hostWorkerLimit: 3, merge: { allowed: true, requiredChecks: ['ci'] }, closeIssue: true };
-  assert.deepEqual(effective(file, '0.1.0').policy, { ...DEFAULTS, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], hostWorkerLimit: 3, merge: { ...DEFAULTS.merge, allowed: true, requiredChecks: ['ci'] }, closeIssue: true });
+  const file = { schemaVersion: 3, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], workersPerProject: 3, merge: { allowed: true, requiredChecks: ['ci'] }, closeIssue: true };
+  assert.deepEqual(effective(file, '0.1.0').policy, { ...DEFAULTS, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], workersPerProject: 3, merge: { ...DEFAULTS.merge, allowed: true, requiredChecks: ['ci'] }, closeIssue: true });
 });
 
 test('policy: a value the schema rejects gives no policy, not the default', () => {
@@ -79,6 +78,15 @@ for (const label of ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:in-progress
 
 test('policy: a startLabel of cl:ready-for-agent or a project label is valid', () => {
   for (const label of ['cl:ready-for-agent', 'agent-ready']) assert.equal(effective({ startLabel: label }, '0.1.0').policy.startLabel, label);
+});
+
+test('policy: hostWorkerLimit is ignored with a warning, also a value the schema would refuse, since the machine sets its limit', () => {
+  for (const value of [3, 0, 'auto']) {
+    const read = effective({ startLabel: 'go', hostWorkerLimit: value }, '0.1.0');
+    assert.deepEqual([read.errors, rules(read.warnings), Object.hasOwn(read.policy, 'hostWorkerLimit')], [[], [['moved', 'hostWorkerLimit']], false], String(value));
+  }
+  assert.deepEqual(rules(effective({ hostWorkerLimit: 2, issues: { repository: 'owner/tracker' } }, '0.1.0').warnings), [['refused', 'issues.repository'], ['moved', 'hostWorkerLimit']]);
+  assert.deepEqual(rules(effective([], '0.1.0').errors), [['not-object', '']]);
 });
 
 test('policy: a file that names another repository is refused and keeps the project repository', () => {

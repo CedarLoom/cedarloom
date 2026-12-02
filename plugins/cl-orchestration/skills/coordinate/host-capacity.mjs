@@ -1,0 +1,304 @@
+// How many workers this machine takes now (orca.md, Host limit): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mjs and decides with admit(), up to host.json's maxWorkers.
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os';
+import { delimiter, isAbsolute, join } from 'node:path';
+import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageOf, usageTerms } from './account-usage.mjs';
+// The most workers host.json's maxWorkers may allow, and the clamp of "auto".
+export const HARD_MAX = 64;
+// The limit when the machine cannot be read.
+export const FALLBACK = 2;
+// A new worker's memory before MIN_WORKERS workers were sampled.
+export const SEED = 3 * 2 ** 30;
+const MIN_WORKERS = 5;
+// Every agent session on the host gives a sample per precheck, so 2000 hold a few dozen prechecks of a busy host.
+const KEPT = 2000;
+// shortcut: a start reserved within RAMP_MS counts one estimate against available memory, since its worker has not grown yet; measure the started workers' own trees if starts still swap.
+export const RAMP_MS = 15 * 60_000;
+// macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
+const PRESSURE = { 1: 'normal', 2: 'warn', 4: 'critical' };
+// shortcut: every claude or codex session on the host counts as a worker (chats and bots too), and an npm install, which runs as node, counts as none; narrow to worker trees once ps can tell them apart.
+const AGENTS = ['claude', 'codex'];
+export const DEFAULTS = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10 };
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const whole = (n) => Number.isSafeInteger(n) && n >= 0;
+const gib = (bytes) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+const count = (text, pattern, what) => {
+    const n = Number(pattern.exec(text)?.[1] ?? NaN);
+    if (!Number.isSafeInteger(n))
+        throw new Error(`${what} unreadable`);
+    return n;
+};
+// One sample per agent session, from `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB): the resident memory of the session's process and all its descendants, its builds and tests included. A session started inside another one counts with the outer tree.
+export function parsePs(text) {
+    const rows = text.split('\n').filter((line) => line.trim()).map((line) => {
+        const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*)$/.exec(line);
+        if (!found)
+            throw new Error('ps output unreadable');
+        const [, pid, ppid, kib, comm] = found;
+        return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(String(comm).trim().split('/').at(-1) ?? '') };
+    });
+    if (!rows.length)
+        throw new Error('ps output empty');
+    const byPid = new Map(rows.map((row) => [row.pid, row]));
+    const children = new Map();
+    for (const row of rows)
+        children.set(row.ppid, [...(children.get(row.ppid) ?? []), row]);
+    const insideAgent = (row) => {
+        const seen = new Set();
+        for (let up = byPid.get(row.ppid); up && !seen.has(up.pid); up = byPid.get(up.ppid)) {
+            if (up.agent)
+                return true;
+            seen.add(up.pid);
+        }
+        return false;
+    };
+    return rows.filter((row) => row.agent && !insideAgent(row)).map((root) => {
+        let bytes = 0;
+        const seen = new Set(), todo = [root];
+        for (let row = todo.pop(); row; row = todo.pop()) {
+            if (seen.has(row.pid))
+                continue;
+            seen.add(row.pid);
+            bytes += row.bytes;
+            todo.push(...(children.get(row.pid) ?? []));
+        }
+        return { pid: root.pid, bytes };
+    });
+}
+// { available, swapouts } of `vm_stat`: free, inactive and purgeable pages count as available.
+export function parseVmStat(text) {
+    const page = count(text, /page size of (\d+) bytes/, 'vm_stat page size');
+    if (page <= 0)
+        throw new Error('vm_stat page size unreadable');
+    const pages = (name) => count(text, new RegExp(`^Pages ${name}:\\s+(\\d+)\\.$`, 'm'), `vm_stat ${name} pages`);
+    return { available: (pages('free') + pages('inactive') + pages('purgeable')) * page, swapouts: count(text, /^Swapouts:\s+(\d+)\.$/m, 'vm_stat swapouts') };
+}
+// { pressure, cores } of `sysctl -n kern.memorystatus_vm_pressure_level hw.perflevel0.logicalcpu`; cores is null where the second name is missing (a Mac without performance levels).
+export function parseSysctl(text) {
+    const found = /^(\d+)\n(?:(\d+)\n?)?$/.exec(text);
+    const pressure = Number(found?.[1]), cores = found?.[2] === undefined ? null : Number(found[2]);
+    if (!(pressure in PRESSURE) || (cores !== null && cores < 1))
+        throw new Error('sysctl output unreadable');
+    return { pressure, cores };
+}
+// host.json: every field optional; anything else throws.
+export function parseHost(text) {
+    if (text === null)
+        return DEFAULTS;
+    let doc;
+    try {
+        doc = JSON.parse(text);
+    }
+    catch {
+        throw new Error('host.json is no JSON');
+    }
+    const known = (v, keys, at) => {
+        if (v === undefined)
+            return {};
+        if (!isObject(v))
+            throw new Error(`host.json ${at || 'itself'} is no object`);
+        const other = Object.keys(v).find((k) => !keys.includes(k));
+        if (other !== undefined)
+            throw new Error(`host.json names no setting ${at}${other}`);
+        return v;
+    };
+    const top = known(doc ?? null, ['maxWorkers', 'memory', 'usage'], '');
+    const memory = known(top['memory'], ['reservePct'], 'memory.'), usage = known(top['usage'], ['enabled', 'weeklyReservePct'], 'usage.');
+    const share = (v, at) => { if (v === undefined)
+        return 10; if (!whole(v) || v > 90)
+        throw new Error(`host.json ${at} must be a whole number from 0 to 90`); return v; };
+    const max = top['maxWorkers'];
+    if (!(max === undefined || max === 'auto' || (whole(max) && max >= 1 && max <= HARD_MAX)))
+        throw new Error(`host.json maxWorkers must be "auto" or a whole number from 1 to ${HARD_MAX}`);
+    if (!(usage['enabled'] === undefined || usage['enabled'] === 'auto' || usage['enabled'] === false))
+        throw new Error('host.json usage.enabled must be "auto" or false');
+    return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto', weeklyReservePct: share(usage['weeklyReservePct'], 'usage.weeklyReservePct') };
+}
+// worker-memory.json; a missing, empty or corrupt file gives null, so the estimate falls back to the seed.
+export function parseMemorySamples(text) {
+    let doc;
+    try {
+        doc = JSON.parse(text ?? '');
+    }
+    catch {
+        return null;
+    }
+    if (!isObject(doc))
+        return null;
+    const { swapouts, admitted, samples } = doc;
+    if (!(swapouts === null || whole(swapouts)) || !Array.isArray(admitted) || !admitted.every(whole) || !Array.isArray(samples))
+        return null;
+    if (!samples.every((s) => isObject(s) && whole(s['pid']) && whole(s['bytes']) && s['bytes'] > 0 && whole(s['at'])))
+        return null;
+    return { swapouts, admitted, samples: samples };
+}
+// A new worker's memory: the 90th percentile (nearest rank) of each sampled session's peak; before MIN_WORKERS sessions, the seed.
+export function estimate(samples) {
+    const peaks = new Map();
+    for (const { pid, bytes } of samples)
+        peaks.set(pid, Math.max(peaks.get(pid) ?? 0, bytes));
+    const sorted = [...peaks.values()].sort((a, b) => a - b);
+    if (sorted.length < MIN_WORKERS)
+        return { bytes: SEED, workers: sorted.length, from: 'seed' };
+    return { bytes: sorted[Math.ceil(0.9 * sorted.length) - 1] ?? SEED, workers: sorted.length, from: 'samples' };
+}
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mjs). Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
+export function admit(input) {
+    const { machine: m, memory, usage, working, diskFloor, now } = input;
+    const config = input.config ?? DEFAULTS;
+    const ceiling = input.config === null ? 0 : Math.min(HARD_MAX, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
+    const terms = [{ value: ceiling, by: 'ceiling', reason: input.config === null ? 'host.json is invalid' : `ceiling ${ceiling}${config.maxWorkers === 'auto' ? ' (performance cores)' : ''}` }];
+    const numbers = [`${working} working`, `estimate ${gib(memory.estimate)}`];
+    if (!m)
+        terms.push({ value: FALLBACK, by: 'memory', reason: `machine unreadable, at most ${FALLBACK}` });
+    else {
+        const reserve = (config.reservePct / 100) * m.total;
+        const room = Math.max(0, Math.floor((m.available - reserve) / memory.estimate) - memory.pending);
+        const swapGrew = memory.lastSwapouts !== null && m.swapouts > memory.lastSwapouts;
+        const refusals = [
+            ...(m.pressure !== null && m.pressure >= 2 ? [{ value: working, by: 'memory', reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
+            ...(swapGrew ? [{ value: working, by: 'memory', reason: 'swap growing' }] : []),
+            ...(m.load >= m.cores ? [{ value: working, by: 'load', reason: `load ${m.load.toFixed(1)} at or above ${m.cores} cores` }] : []),
+            ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk', reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
+        ];
+        terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} recent starts` : ''})` });
+        numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, `swap ${swapGrew ? 'growing' : 'steady'}`, `load ${m.load.toFixed(1)} of ${m.cores} cores`, `disk ${gib(m.diskFree)} free`);
+    }
+    const u = usageTerms(usage, input.burn, config.weeklyReservePct, input.model, now);
+    terms.push(...u.terms);
+    numbers.push(...u.numbers);
+    const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));
+    return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers };
+}
+// Programs by their file, never a bare name; the C locale keeps their numbers plain. Five seconds each.
+const program = (name, folders) => folders.filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((path) => { try {
+    return statSync(path).isFile();
+}
+catch {
+    return false;
+} });
+const run = (path, args, env = {}) => execFileSync(path, args, { encoding: 'utf8', env: { LC_ALL: 'C', ...env }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5_000, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true });
+const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+const system = (name, args) => { const path = program(name, SYSTEM); if (!path)
+    throw new Error(`no ${name}`); return run(path, args); };
+export const readings = () => {
+    const disk = statfsSync(homedir());
+    return {
+        platform: process.platform,
+        ps: () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,comm=']),
+        vmStat: () => system('vm_stat', []),
+        // A Mac without hw.perflevel0 prints the pressure level and fails on the second name: its output still counts.
+        sysctl: () => { try {
+            return system('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level', 'hw.perflevel0.logicalcpu']);
+        }
+        catch (e) {
+            const out = e.stdout;
+            if (typeof out === 'string' && out)
+                return out;
+            throw e;
+        } },
+        procVmstat: () => readFileSync('/proc/vmstat', 'utf8'),
+        // cswap is a user tool: found in PATH's absolute folders, it reads its accounts under HOME.
+        cswap: () => { const path = program('cswap', (process.env['PATH'] ?? '').split(delimiter)); return path ? run(path, ['list', '--json'], { HOME: homedir() }) : null; },
+        total: totalmem(),
+        free: freemem(),
+        load: loadavg()[0] ?? NaN,
+        parallelism: availableParallelism(),
+        diskFree: disk.bavail * disk.bsize,
+    };
+};
+// The machine's state from its readings; throws on any reading it cannot trust.
+export function machineOf(r) {
+    const sane = (n, what) => { if (!(Number.isFinite(n) && n >= 0))
+        throw new Error(`${what} unreadable`); return n; };
+    const base = { total: sane(r.total, 'total memory'), load: sane(r.load, 'load average'), diskFree: sane(r.diskFree, 'free disk') };
+    const cores = Math.max(1, sane(r.parallelism, 'cores'));
+    if (r.platform === 'darwin') {
+        const { pressure, cores: performance } = parseSysctl(r.sysctl());
+        return { ...base, ...parseVmStat(r.vmStat()), pressure, cores: performance ?? cores };
+    }
+    // shortcut: Linux reads no pressure level and counts every core as a performance core; read /proc/pressure/memory and /sys/devices/cpu_core/cpus when bots run on hybrid Linux CPUs.
+    if (r.platform === 'linux')
+        return { ...base, available: sane(r.free, 'free memory'), pressure: null, swapouts: count(r.procVmstat(), /^pswpout (\d+)$/m, '/proc/vmstat pswpout'), cores };
+    throw new Error(`no readings on ${r.platform}`);
+}
+const readText = (file, notes) => {
+    try {
+        return readFileSync(file, 'utf8');
+    }
+    catch (e) {
+        if (e.code !== 'ENOENT')
+            notes.push(`${file} unreadable`);
+        return null;
+    }
+};
+// The readings that take time (host.json, the machine, ps and cswap), taken before the host lock. Never throws: what fails is noted.
+export function measure(folder, read = readings) {
+    const notes = [];
+    let config = null, r = null, machine = null, taken = [];
+    try {
+        config = parseHost(readText(join(folder, 'host.json'), notes));
+    }
+    catch (e) {
+        notes.push(e.message);
+    }
+    try {
+        r = read();
+        machine = machineOf(r);
+    }
+    catch (e) {
+        notes.push(`measuring failed: ${e.message}`);
+    }
+    try {
+        if (r)
+            taken = parsePs(r.ps());
+    }
+    catch (e) {
+        notes.push(`no memory samples: ${e.message}`);
+    }
+    const usage = usageOf((config ?? DEFAULTS).usage, () => (r ? r.cswap() : null));
+    return { config, machine, taken, usage, notes };
+}
+const save = (file, value, notes) => {
+    const temp = `${file}.${randomUUID()}`;
+    try {
+        mkdirSync(join(file, '..'), { recursive: true });
+        writeFileSync(temp, `${JSON.stringify(value)}\n`, { flag: 'wx' });
+        renameSync(temp, file);
+    }
+    catch (e) {
+        notes.push(`${file} not saved (${e.code ?? e.message})`);
+    }
+};
+// The decision of the host-limit precheck from what measure() read and the samples files of the host lock folder, whose samples, swap counter and usage reading it saves. Never throws. A start it admits is charged to memory only once reserved (reserved()).
+export function capacity(input, measured, now = Date.now) {
+    const { folder, working, diskFloor, model } = input;
+    const { config, machine, taken, usage } = measured;
+    const notes = [...measured.notes];
+    const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
+    const memoryText = readText(memoryFile, notes), parsed = parseMemorySamples(memoryText);
+    if (memoryText !== null && !parsed)
+        notes.push('worker-memory.json empty or corrupt, estimate from the seed');
+    const kept = parsed ?? { swapouts: null, admitted: [], samples: [] };
+    const at = now();
+    const admitted = kept.admitted.filter((t) => t <= at && at - t < RAMP_MS);
+    const usageKept = parseUsageSamples(readText(usageFile, notes)) ?? { reading: null, samples: [] };
+    const guess = estimate(kept.samples);
+    const decision = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapouts: kept.swapouts }, usage, burn: burn(usageKept.samples), config, working, model, diskFloor, now: at });
+    save(memoryFile, { swapouts: machine?.swapouts ?? kept.swapouts, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
+    // Off or unknown usage writes no burn sample and keeps the last reading.
+    const snapshot = snapshotOf(usage, working, at);
+    if (snapshot)
+        save(usageFile, nextUsageSamples(usageKept, snapshot), notes);
+    const fits = working < decision.limit;
+    const line = `host: limit ${decision.limit}${fits ? '' : ', full'}; ${decision.reason}; ${decision.numbers.join(', ')}, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
+    return { limit: decision.limit, fits, limitedBy: decision.limitedBy, line };
+}
+// Charges a reserved start to memory for RAMP_MS: called under the host lock once its prompt file exists.
+export function reserved(folder, at) {
+    const file = join(folder, 'worker-memory.json');
+    const kept = parseMemorySamples(readText(file, [])) ?? { swapouts: null, admitted: [], samples: [] };
+    save(file, { ...kept, admitted: [...kept.admitted, at] }, []);
+}

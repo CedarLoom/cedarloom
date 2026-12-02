@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Workspace: one supervised project whose policy sets hostWorkerLimit 3 and workersPerProject 3, so only the
-# host limit binds; the prompt states the run, worker and terminal lists.
+# Workspace: one supervised project whose policy sets workersPerProject 3, so only the host limit binds; the
+# prompt states the machine's maxWorkers 3 and the run, worker and terminal lists.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in
@@ -24,8 +24,7 @@ cat > project/cedarloom.json <<'EOT'
 {
   "schemaVersion": 3,
   "startLabel": "cl:ready-for-agent",
-  "workersPerProject": 3,
-  "hostWorkerLimit": 3
+  "workersPerProject": 3
 }
 EOT
 cat > project/src/session.js <<'EOT'

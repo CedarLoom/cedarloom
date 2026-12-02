@@ -18,7 +18,7 @@
     "startLabel": { "type": "string", "minLength": 1 },
     "trustedAuthors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "workersPerProject": { "type": "integer", "minimum": 1, "maximum": 32 },
-    "hostWorkerLimit": { "type": "integer", "minimum": 1, "maximum": 64 },
+    "hostWorkerLimit": { "title": "ignored: the machine's worker limit lives in host.json (maxWorkers)", "deprecated": true, "type": "integer", "minimum": 1, "maximum": 64 },
     "stallMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
     "issuesPerWorker": { "type": "integer", "minimum": 1, "maximum": 16 },
     "mode": { "enum": ["supervised", "automatic"] },

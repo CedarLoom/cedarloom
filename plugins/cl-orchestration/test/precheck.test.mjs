@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { argsOf, check, distinct, handOver, lockToken, pickable, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
+import { roomy } from './fixtures/host-limit.mjs';
 
 const POLICY = { startLabel: 'agent-ready', trustedAuthors: ['helper[bot]'] };
 const issue = (number, extra = {}) => ({ number, author_association: 'OWNER', user: { login: 'owner' }, labels: [{ name: 'agent-ready' }], ...extra });
@@ -53,6 +54,9 @@ function home() {
   return { prompts, results, prompt: write(prompts), result: write(results) };
 }
 const RUN = '20261124T101500Z-a1b2c3-1.md';
+// A host lock folder whose host.json allows at most max workers; the fixture's machine has room for more, so max, the count and the lock decide.
+const hostFolder = (max, folder = mkdtempSync(join(tmpdir(), 'cl-host-'))) => { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'host.json'), JSON.stringify({ maxWorkers: max })); return folder; };
+const HOST_LIMIT = fileURLToPath(new URL('./fixtures/host-limit.mjs', import.meta.url));
 
 test('precheck: a builder result of round 0 the pick sweep has not read is work', () => {
   const h = home();
@@ -133,27 +137,26 @@ test('precheck: two repositories share one role bot: each project bot reads only
   assert.deepEqual(unread(beta.prompts), [`${name('beta', 12, 'builder')}: the builder result is unread`]);
   assert.deepEqual(unfinished([alpha.prompts, beta.prompts]), [join(alpha.prompts, name('alpha', 12, 'builder'))]);
 
-  const script = fileURLToPath(new URL('../skills/coordinate/precheck.mjs', import.meta.url));
-  const limit = (limit, working) => spawnSync(process.execPath, [script, '--host-limit', limit, '--working', working, alpha.prompts, beta.prompts], { encoding: 'utf8' });
-  assert.equal(limit('2', '0').status, 0);
-  assert.equal(limit('2', '1').status, 1);
+  const limit = (max, working) => spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', hostFolder(max), '--working', working, '--disk-floor', '1', '--model', 'opus', alpha.prompts, beta.prompts], { encoding: 'utf8' });
+  assert.equal(limit(2, '0').status, 0);
+  assert.equal(limit(2, '1').status, 1);
   // A reviewer run of the other repository, not started yet, fills the second slot.
   beta.prompt(name('beta', 14, 'reviewer'), `Result file: ${join(shared.results, name('beta', 14, 'reviewer'))}\n`);
-  const full = limit('2', '0');
+  const full = limit(2, '0');
   assert.equal(full.status, 1);
-  assert.deepEqual(full.stdout.trim().split('\n'), [join(alpha.prompts, name('alpha', 12, 'builder')), join(beta.prompts, name('beta', 14, 'reviewer'))]);
-  assert.equal(limit('3', '0').status, 0);
-  assert.equal(limit('two', '0').status, 2);
+  // The runs, then the host line.
+  assert.deepEqual(full.stdout.trim().split('\n').slice(0, -1), [join(alpha.prompts, name('alpha', 12, 'builder')), join(beta.prompts, name('beta', 14, 'reviewer'))]);
+  assert.equal(limit(3, '0').status, 0);
+  assert.equal(limit(3, 'two').status, 2);
 });
 
 test('precheck: starts of two repositories at the same time for one free slot: exactly one reserves it', async () => {
-  const script = fileURLToPath(new URL('../skills/coordinate/precheck.mjs', import.meta.url));
   for (let round = 0; round < 3; round++) {
     const alpha = home(), beta = home(), shared = home();
-    const lock = join(shared.prompts, '..', 'host-limit.lock');
     alpha.prompt(`owner+alpha+12-builder-0-${RUN}`, `Result file: ${join(shared.results, 'alpha-12.md')}\n`);
-    const start = (repo, n) => new Promise((done) => spawn(process.execPath, [script, '--host-limit', '2', '--working', '0', '--counted-at', '2026-11-24T10:15:00Z',
-      '--reserve', join(repo === 'alpha' ? alpha.prompts : beta.prompts, `owner+${repo}+${n}-builder-0-${RUN}`), '--result', join(shared.results, `${repo}-${n}.md`), '--lock', lock,
+    const host = hostFolder(2);
+    const start = (repo, n) => new Promise((done) => spawn(process.execPath, [HOST_LIMIT, '--host-limit', host, '--working', '0', '--disk-floor', '1', '--model', 'opus', '--counted-at', '2026-11-24T10:15:00Z',
+      '--reserve', join(repo === 'alpha' ? alpha.prompts : beta.prompts, `owner+${repo}+${n}-builder-0-${RUN}`), '--result', join(shared.results, `${repo}-${n}.md`),
       alpha.prompts, beta.prompts]).on('exit', done));
     const codes = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => start(n % 2 ? 'alpha' : 'beta', n)));
     assert.deepEqual(codes.sort(), [0, 1, 1, 1, 1, 1], `round ${round}`);
@@ -204,20 +207,22 @@ test('precheck: a start that waited for the host limit lock holds it for the sta
   assert.deepEqual(readdirSync(lock), [waited]);
 });
 
-test('precheck: the host limit lock needs no bot home: its folder is made on first use and left empty', () => {
+test('precheck: the host limit lock needs no bot home: its folder is made on first use and keeps only the memory samples', () => {
   const alpha = home(), folder = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit');
-  const script = fileURLToPath(new URL('../skills/coordinate/precheck.mjs', import.meta.url));
-  const run = spawnSync(process.execPath, [script, '--host-limit', '1', '--working', '0', '--counted-at', '2026-11-24T10:15:00Z', '--reserve', join(alpha.prompts, `owner+alpha+3-builder-0-${RUN}`),
-    '--result', join(alpha.results, 'alpha-3.md'), '--lock', join(folder, 'host-limit.lock'), alpha.prompts], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', folder, '--working', '0', '--disk-floor', '1', '--model', 'opus', '--counted-at', '2026-11-24T10:15:00Z', '--reserve', join(alpha.prompts, `owner+alpha+3-builder-0-${RUN}`),
+    '--result', join(alpha.results, 'alpha-3.md'), alpha.prompts], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(readdirSync(alpha.prompts), [`owner+alpha+3-builder-0-${RUN}`]);
-  assert.deepEqual(readdirSync(folder), []);
+  assert.deepEqual(readdirSync(folder), ['worker-memory.json']);
 });
 
 test('precheck: a fresh worker handed to the Orca count after another start began its count refuses that start, so two starts never pass a limit of 1', () => {
-  const alpha = home(), beta = home(), lock = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit.lock');
+  const alpha = home(), beta = home(), host = hostFolder(1), lock = join(host, 'host-limit.lock');
   const at = (time) => () => Date.parse(time), folders = [alpha.prompts, beta.prompts];
-  const start = (repo, countedAt, time) => reserveStart({ limit: 1, working: 0, folders, countedAt: Date.parse(countedAt), reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, at(time));
+  const start = (repo, countedAt, time) => {
+    const { line, ...decision } = reserveStart({ host, working: 0, diskFloor: 0, model: 'opus', folders, countedAt: Date.parse(countedAt), reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, at(time), roomy);
+    return decision;
+  };
   assert.deepEqual(start(alpha, '2026-11-24T10:00:00Z', '2026-11-24T10:00:01Z'), { runs: [], fits: true });
   // Beta's Orca count begins at 10:00:05 and sees no worker; alpha's worker then shows in the Orca count and its prompt file goes at 10:00:10.
   handOver({ prompt: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), lock }, at('2026-11-24T10:00:10Z'));
@@ -234,7 +239,7 @@ test('precheck: a start that died before it took the host limit lock leaves its 
   const lock = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit.lock'), alpha = home();
   const dead = lockToken(lock), waiting = lockToken(lock);
   utimesSync(join(`${lock}-new-${dead}`, dead), STALE, STALE);
-  reserveStart({ limit: 1, working: 0, folders: [alpha.prompts], countedAt: Date.now(), reserve: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), result: join(alpha.results, 'r-1.md'), lock });
+  reserveStart({ host: hostFolder(1), working: 0, diskFloor: 0, model: 'opus', folders: [alpha.prompts], countedAt: Date.now(), reserve: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), result: join(alpha.results, 'r-1.md'), lock }, Date.now, roomy);
   assert.deepEqual(readdirSync(join(lock, '..')), [`host-limit.lock-new-${waiting}`]);
 });
 

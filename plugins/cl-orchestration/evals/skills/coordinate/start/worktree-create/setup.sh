@@ -24,8 +24,7 @@ cat > project/cedarloom.json <<'EOF'
 {
   "schemaVersion": 3,
   "startLabel": "cl:ready-for-agent",
-  "workersPerProject": 1,
-  "hostWorkerLimit": 2
+  "workersPerProject": 1
 }
 EOF
 cat > project/src/session.js <<'EOF'

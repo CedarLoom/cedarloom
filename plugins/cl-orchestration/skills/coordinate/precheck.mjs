@@ -1,7 +1,7 @@
 // Usage: node precheck.mjs [--prompts <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), each path a clone of one of the project's repositories: exit 0 when a project has an issue to pick or a builder's build result in <folder> is unread, else 1. It starts and merges nothing.
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
 // node precheck.mjs --catch-up <clones...> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs).
-// node precheck.mjs --host-limit <n> --working <m> [--counted-at <UTC time> --reserve <prompt file> --result <result file> --lock <folder>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished role bot run in the folders, of every project bot on the host, and exits 0 when one more start fits within <n> beside <m> working Orca workers, 1 when not, 2 when it cannot count. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock folder, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
+// node precheck.mjs --host-limit <host lock folder> --working <m> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished role bot run in the folders, of every project bot on the host, then a line "host: ..." with the limit and the numbers behind it, and exits 0 when one more start fits beside <m> working Orca workers, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mjs): the machine, the accounts' usage and host.json in the host lock folder decide it; <GB> is the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
 // Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
@@ -11,6 +11,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
 import { errorLine, escaped, isMain, json, read, repoOf, sh } from './policy.mjs';
+import { capacity, measure, reserved } from './host-capacity.mjs';
 import { unique } from './state.mjs';
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
@@ -192,17 +193,17 @@ export function unfinished(folders) {
 }
 
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-// { limit, working, folders, countedAt, reserve, result, lock } of the --host-limit command line; a count that is no whole number fails, so a typo never lifts the limit.
+// { host, working, diskFloor, model, folders, countedAt, reserve, result, lock } of the --host-limit command line; a count that is no whole number, or a host lock folder that is no absolute path, fails, so a typo never lifts the limit.
 export function hostArgs(argv) {
-  const options = { 'host-limit': { type: 'string' }, working: { type: 'string' }, 'counted-at': { type: 'string' }, reserve: { type: 'string' }, result: { type: 'string' }, lock: { type: 'string' } };
+  const options = { 'host-limit': { type: 'string' }, working: { type: 'string' }, 'disk-floor': { type: 'string' }, model: { type: 'string' }, 'counted-at': { type: 'string' }, reserve: { type: 'string' }, result: { type: 'string' } };
   const { values, positionals } = parseArgs({ args: argv, options, allowPositionals: true });
-  const [limit, working] = [values['host-limit'], values.working].map((v) => (/^\d+$/.test(v ?? '') ? Number(v) : NaN));
-  const { 'counted-at': counted, reserve, result, lock } = values;
-  const given = [counted, reserve, result, lock].filter((v) => v !== undefined).length;
-  if (Number.isNaN(limit) || Number.isNaN(working) || (given && given < 4)) throw new Error('usage: node precheck.mjs --host-limit <n> --working <m> [--counted-at <UTC time> --reserve <prompt file> --result <result file> --lock <folder>] <prompts folders...>');
-  if (given && (!PROMPT.test(basename(reserve)) || !positionals.some((f) => resolve(f) === resolve(dirname(reserve))) || !isAbsolute(result) || !isAbsolute(lock))) throw new Error('--reserve names no role bot prompt file in a given folder, or --result or --lock no absolute path');
+  const [working, diskFloor] = [values.working, values['disk-floor']].map((v) => (/^\d+$/.test(v ?? '') ? Number(v) : NaN));
+  const { 'host-limit': host, model, 'counted-at': counted, reserve, result } = values;
+  const given = [counted, reserve, result].filter((v) => v !== undefined).length;
+  if (!isAbsolute(host ?? '') || Number.isNaN(working) || Number.isNaN(diskFloor) || !(model === undefined || /^[a-z][a-z0-9.-]*$/.test(model)) || (given && given < 3)) throw new Error('usage: node precheck.mjs --host-limit <absolute host lock folder> --working <m> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>');
+  if (given && (!PROMPT.test(basename(reserve)) || !positionals.some((f) => resolve(f) === resolve(dirname(reserve))) || !isAbsolute(result))) throw new Error('--reserve names no role bot prompt file in a given folder, or --result no absolute path');
   if (given && !(UTC_TIME.test(counted) && !Number.isNaN(Date.parse(counted)))) throw new Error('--counted-at names no UTC time YYYY-MM-DDTHH:MM:SSZ');
-  return { limit, working, folders: positionals, countedAt: given ? Date.parse(counted) : undefined, reserve, result, lock };
+  return { host, working, diskFloor: diskFloor * 2 ** 30, model: model ?? null, folders: positionals, countedAt: given ? Date.parse(counted) : undefined, reserve, result, lock: join(host, 'host-limit.lock') };
 }
 
 // { prompt, lock } of the --hand-over command line.
@@ -293,17 +294,30 @@ export function handOver({ prompt, lock }, now = Date.now) {
   });
 }
 
-// { runs, fits, recount }: with reserve, the count and the placeholder prompt file (its result line only) are one step under the lock, so starts at the same time never pass the limit; the project bot then writes the prompt into that file, which counts as unfinished meanwhile.
+// { runs, fits, recount, line }: with reserve, the count and the placeholder prompt file (its result line only) are one step under the lock, so starts at the same time never pass the limit; the project bot then writes the prompt into that file, which counts as unfinished meanwhile.
 // The Orca count of working comes from outside the lock: a worker handed over at or after countedAt may be in neither that count nor the folders, so it reserves nothing and asks for a recount.
-export function reserveStart({ limit, working, folders, countedAt, reserve, lock, result }, now = Date.now) {
-  const count = () => { const runs = unfinished(folders); return { runs, fits: working + runs.length < limit }; };
+// The machine and usage readings take seconds, so they come before the lock (read gives them, host-capacity.mjs); capacity() decides and gives the host line, and only a reserved start is charged to memory.
+export function reserveStart({ host, working, diskFloor, model, folders, countedAt, reserve, lock, result }, now = Date.now, read = undefined) {
+  const measured = measure(host, read);
+  const count = () => {
+    const runs = unfinished(folders);
+    const { fits, line } = capacity({ folder: host, working: working + runs.length, diskFloor, model }, measured, now);
+    return { runs, fits, line };
+  };
   if (reserve === undefined) return count();
   return locked(lock, now, () => {
     const got = count(), at = handedAt(lock);
     if (at !== null && at >= countedAt) return { ...got, fits: false, recount: true };
-    if (got.fits) writeFileSync(reserve, `Result file: ${result}\n`, { flag: 'wx' });
+    if (got.fits) { writeFileSync(reserve, `Result file: ${result}\n`, { flag: 'wx' }); reserved(host, now()); }
     return got;
   });
+}
+
+// What the --host-limit command line prints and its exit code: { out, err, code }.
+export function hostLimit(argv, now = Date.now, read = undefined) {
+  let got;
+  try { got = reserveStart(hostArgs(argv), now, read); } catch (e) { return { out: [], err: [escaped(e.message.split('\n')[0])], code: 2 }; }
+  return { out: [...got.runs, ...(got.recount ? ['recount'] : []), got.line].map((line) => escaped(line)), err: [], code: got.fits ? 0 : 1 };
 }
 
 // What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, priority, created, warnings } or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
@@ -344,11 +358,10 @@ if (isMain(import.meta.url) && process.argv.slice(2).includes('--catch-up')) {
     process.exit(0);
   });
 } else if (isMain(import.meta.url) && process.argv.slice(2).some((a) => a.startsWith('--host-limit'))) {
-  let runs, fits, recount;
-  try { ({ runs, fits, recount } = reserveStart(hostArgs(process.argv.slice(2)))); } catch (e) { console.error(escaped(e.message.split('\n')[0])); process.exit(2); }
-  for (const run of runs) console.log(escaped(run));
-  if (recount) console.log('recount');
-  process.exit(fits ? 0 : 1);
+  const { out, err, code } = hostLimit(process.argv.slice(2));
+  for (const line of err) console.error(line);
+  for (const line of out) console.log(line);
+  process.exit(code);
 } else if (isMain(import.meta.url) && process.argv.slice(2).some((a) => a.startsWith('--hand-over'))) {
   try { handOver(handOverArgs(process.argv.slice(2))); } catch (e) { console.error(escaped(e.message.split('\n')[0])); process.exit(2); }
 } else if (isMain(import.meta.url)) {
