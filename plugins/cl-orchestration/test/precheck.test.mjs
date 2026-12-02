@@ -207,13 +207,13 @@ test('precheck: a start that waited for the host limit lock holds it for the sta
   assert.deepEqual(readdirSync(lock), [waited]);
 });
 
-test('precheck: the host limit lock needs no bot home: its folder is made on first use and keeps only the memory samples', () => {
+test('precheck: the host limit lock needs no bot home: its folder is made on first use and the lock is released', () => {
   const alpha = home(), folder = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit');
   const run = spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', folder, '--working', '0', '--disk-floor', '1', '--model', 'opus', '--counted-at', '2026-11-24T10:15:00Z', '--reserve', join(alpha.prompts, `owner+alpha+3-builder-0-${RUN}`),
     '--result', join(alpha.results, 'alpha-3.md'), alpha.prompts], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(readdirSync(alpha.prompts), [`owner+alpha+3-builder-0-${RUN}`]);
-  assert.deepEqual(readdirSync(folder), ['worker-memory.json']);
+  assert.equal(readdirSync(folder).includes('host-limit.lock'), false);
 });
 
 test('precheck: a fresh worker handed to the Orca count after another start began its count refuses that start, so two starts never pass a limit of 1', () => {

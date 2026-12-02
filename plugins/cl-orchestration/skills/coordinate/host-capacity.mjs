@@ -65,7 +65,7 @@ export function parsePs(text) {
             todo.push(...(children.get(row.pid) ?? []));
         }
         return { pid: root.pid, bytes };
-    });
+    }).filter(({ bytes }) => bytes > 0);
 }
 // { available, swapouts } of `vm_stat`: free, inactive and purgeable pages count as available.
 export function parseVmStat(text) {
@@ -238,8 +238,18 @@ const readText = (file, notes) => {
 export function measure(folder, read = readings) {
     const notes = [];
     let config = null, r = null, machine = null, taken = [];
+    const hostText = () => {
+        try {
+            return readFileSync(join(folder, 'host.json'), 'utf8');
+        }
+        catch (e) {
+            if (e.code === 'ENOENT')
+                return null;
+            throw new Error(`host.json unreadable (${e.code ?? e.message})`);
+        }
+    };
     try {
-        config = parseHost(readText(join(folder, 'host.json'), notes));
+        config = parseHost(hostText());
     }
     catch (e) {
         notes.push(e.message);
@@ -289,6 +299,7 @@ export function capacity(input, measured, now = Date.now) {
     const decision = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapouts: kept.swapouts }, usage, burn: burn(usageKept.samples), config, working, model, diskFloor, now: at });
     save(memoryFile, { swapouts: machine?.swapouts ?? kept.swapouts, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
     // Off or unknown usage writes no burn sample and keeps the last reading.
+    // shortcut: working counts Codex workers too, which use no account, so the burn reads low while they run; count Claude workers apart once Orca's count gives the agent.
     const snapshot = snapshotOf(usage, working, at);
     if (snapshot)
         save(usageFile, nextUsageSamples(usageKept, snapshot), notes);
