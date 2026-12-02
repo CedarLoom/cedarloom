@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, share, SWAP_RATE, WANT_TTL_MS } from '../skills/coordinate/host-capacity.mjs';
+import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, share, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, WANT_TTL_MS } from '../skills/coordinate/host-capacity.mjs';
 
 const GiB = 2 ** 30;
 const OFF = { state: 'off', why: 'cswap not installed' };
@@ -39,14 +39,18 @@ test('host capacity: swap growing faster than its rate, critical pressure, load 
   assert.equal(decide({ memory: { lastSwapped: null, lastSwappedAt: null }, machine: machine({ swapped: 10 ** 12, pressure: null }) }).limit, 2);
 });
 
-test('host capacity: swap growth is measured per minute since the last precheck, over at least a minute', () => {
+test('host capacity: swap growth holds at the rate over a short span and at the burst plus the drift over a long one', () => {
   const limit = (swapped, lastSwappedAt) => decide({ machine: machine({ swapped }), memory: { lastSwappedAt } }).limit;
-  // A minute apart: growth at the rate starts, a byte more holds.
+  // A minute apart: growth at the rate starts, a byte more holds; seconds apart, the growth counts over a minute.
   assert.equal(limit(100 * GiB + SWAP_RATE, -60_000), 2);
   assert.equal(limit(100 * GiB + SWAP_RATE + 1, -60_000), 1);
-  // Ten minutes apart, nine times the rate is under it; seconds apart, the growth counts over a minute.
-  assert.equal(limit(100 * GiB + 9 * SWAP_RATE, -600_000), 2);
   assert.equal(limit(100 * GiB + SWAP_RATE + 1, -5_000), 1);
+  // Thirty minutes apart, the span no longer dilutes a squeeze: 20 GiB of new swap holds, growth at the burst plus the drift starts.
+  assert.equal(limit(120 * GiB, -30 * 60_000), 1);
+  assert.equal(limit(100 * GiB + SWAP_BURST + 30 * SWAP_DRIFT, -30 * 60_000), 2);
+  assert.equal(limit(100 * GiB + SWAP_BURST + 30 * SWAP_DRIFT + 1, -30 * 60_000), 1);
+  // Slow growth over a night, 2 GiB an hour for eight hours, starts.
+  assert.equal(limit(116 * GiB, -8 * 60 * 60_000), 2);
   // Shrinking swap, or a counter that restarted with the machine, holds nothing.
   assert.equal(limit(99 * GiB, -60_000), 2);
   assert.equal(limit(0, -60_000), 2);

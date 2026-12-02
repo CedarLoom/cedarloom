@@ -16,8 +16,10 @@ const MIN_WORKERS = 5;
 const KEPT = 2000;
 // shortcut: a start reserved within RAMP_MS counts one estimate against available memory, since its worker has not grown yet; measure the started workers' own trees if starts still swap.
 export const RAMP_MS = 15 * 60_000;
-// Swap's growth per minute that holds every start: a busy Mac's swap swings by up to about 3 GiB in a minute and back, so only a faster rise is a squeeze.
+// The swap growth since a reading that holds every start: more than SWAP_RATE for each minute of the span (at least one) and more than SWAP_BURST plus SWAP_DRIFT for each minute, so a long gap between prechecks neither dilutes a squeeze nor holds slow growth. A busy Mac's swap swings by up to about 3 GiB in a minute and 4.3 GiB over a few, and back.
 export const SWAP_RATE = 4 * 2 ** 30;
+export const SWAP_BURST = 8 * 2 ** 30;
+export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
 const PRESSURE = { 1: 'normal', 2: 'warn', 4: 'critical' };
 // shortcut: every claude or codex session on the host counts as a worker (chats and bots too), and an npm install, which runs as node, counts as none; narrow to worker trees once ps can tell them apart.
@@ -158,7 +160,7 @@ export function estimate(samples) {
         return { bytes: SEED, workers: sorted.length, from: 'seed' };
     return { bytes: sorted[Math.ceil(0.9 * sorted.length) - 1] ?? SEED, workers: sorted.length, from: 'samples' };
 }
-// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mjs). Critical memory pressure, swap growing faster than SWAP_RATE, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mjs). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
 export function admit(input) {
     const { machine: m, memory, usage, working, diskFloor, now } = input;
     const config = input.config ?? DEFAULTS;
@@ -170,17 +172,20 @@ export function admit(input) {
     else {
         const reserve = (config.reservePct / 100) * m.total;
         const room = Math.max(0, Math.floor((m.available - reserve) / memory.estimate) - memory.pending);
-        // Swap's growth per minute since the last reading, over at least a minute; no earlier reading, shrinking swap or a counter that restarted counts as none.
+        // No earlier reading, shrinking swap or a counter that restarted counts as no growth.
         const { lastSwapped: last, lastSwappedAt: lastAt } = memory;
-        const swapRate = last === null || lastAt === null ? 0 : Math.max(0, (m.swapped - last) / Math.max(1, (now - lastAt) / 60_000));
+        const minutes = last === null || lastAt === null ? null : Math.max(0, (now - lastAt) / 60_000);
+        const grown = last === null || minutes === null ? 0 : Math.max(0, m.swapped - last);
+        const allowed = minutes === null ? Infinity : Math.min(SWAP_RATE * Math.max(1, minutes), SWAP_BURST + SWAP_DRIFT * minutes);
+        const swap = minutes === null ? 'no earlier swap reading' : `swap grew ${gib(grown)} in ${minutes.toFixed(1)} min`;
         const refusals = [
             ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory', reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
-            ...(swapRate > SWAP_RATE ? [{ value: working, by: 'memory', reason: `swap growing ${gib(swapRate)} a minute, over ${gib(SWAP_RATE)}` }] : []),
+            ...(grown > allowed ? [{ value: working, by: 'memory', reason: `${swap}, over ${gib(allowed)}` }] : []),
             ...(m.load >= m.allCores ? [{ value: working, by: 'load', reason: `load ${m.load.toFixed(1)} at or above ${m.allCores} cores` }] : []),
             ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk', reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
         ];
         terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} recent starts` : ''})` });
-        numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, `swap growing ${gib(swapRate)} a minute`, `load ${m.load.toFixed(1)} of ${m.allCores} cores`, `disk ${gib(m.diskFree)} free`);
+        numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, swap, `load ${m.load.toFixed(1)} of ${m.allCores} cores`, `disk ${gib(m.diskFree)} free`);
     }
     const u = usageTerms(usage, input.burn, config.weeklyReservePct, input.model, now);
     terms.push(...u.terms);
