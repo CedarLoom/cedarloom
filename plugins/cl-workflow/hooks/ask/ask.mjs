@@ -37,7 +37,7 @@ const STALE = 30 * 86_400_000;
 // A file another start removed meanwhile is not stale: it is gone.
 const stale = (path, now) => now - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? now) > STALE;
 
-// The entrypoints a person types in: the terminal and the hosts Claude Code 2.1.334 itself counts as attended. Off ends every session's
+// The entrypoints a person types in: the terminal and the hosts Claude Code itself counts as attended. Off ends every session's
 // away, so it sets nothing under any other entrypoint, a host that types prompts into the sessions it starts or one added later.
 const TYPED = new Set(['cli', 'claude-vscode', 'claude-desktop', 'claude-desktop-3p', 'local-agent', 'local_agent', 'remote', 'remote_desktop', 'remote_mobile', 'remote_projects', 'remote_cowork', 'ssh-remote', 'claude-in-slack', 'claude_in_slack', 'claude-in-teams', 'claude-coworker', 'claude-coworker-terminal']);
 const untyped = () => (TYPED.has(process.env.CLAUDE_CODE_ENTRYPOINT) ? null : `the session runs under CLAUDE_CODE_ENTRYPOINT "${process.env.CLAUDE_CODE_ENTRYPOINT}", which is no terminal or host a person types in`);
