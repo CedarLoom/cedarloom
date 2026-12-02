@@ -169,7 +169,8 @@ function premerge(home, pr, subject, body) {
 function approval(gh, repo, n, reviewer, reviewed, solo) {
   if (typeof reviewer !== 'string' || !reviewer) return 'the policy names no reviewer bot login (review.reviewer)';
   // GitHub lists the reviews in chronological order (https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request).
-  const latest = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', '.[] | {login: .user.login, state, commit: .commit_id, body, id: .node_id}')
+  // Bodies are read only where a comment can be the verdict.
+  const latest = gh('api', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--paginate', '--jq', solo ? '.[] | {login: .user.login, state, commit: .commit_id, body, id: .node_id}' : '.[] | {login: .user.login, state, commit: .commit_id}')
     .split('\n').filter(Boolean).map((line) => JSON.parse(line))
     .filter((r) => typeof r.login === 'string' && r.login.toLowerCase() === reviewer.toLowerCase() && r.commit === reviewed).at(-1);
   if (!latest) return `no review by ${reviewer} names the reviewed head ${reviewed}`;
