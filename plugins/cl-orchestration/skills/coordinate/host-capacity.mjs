@@ -37,7 +37,8 @@ export function parsePs(text) {
         if (!found)
             throw new Error('ps output unreadable');
         const [, pid, ppid, kib, comm] = found;
-        return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(String(comm).trim().split('/').at(-1) ?? '') };
+        const name = String(comm).trim().split('/').at(-1) ?? '';
+        return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(name), codex: name === 'codex' };
     });
     if (!rows.length)
         throw new Error('ps output empty');
@@ -64,7 +65,7 @@ export function parsePs(text) {
             bytes += row.bytes;
             todo.push(...(children.get(row.pid) ?? []));
         }
-        return { pid: root.pid, bytes };
+        return { pid: root.pid, bytes, codex: root.codex };
     }).filter(({ bytes }) => bytes > 0);
 }
 // { available, swapouts } of `vm_stat`: free, inactive and purgeable pages count as available.
@@ -299,8 +300,8 @@ export function capacity(input, measured, now = Date.now) {
     const decision = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapouts: kept.swapouts }, usage, burn: burn(usageKept.samples), config, working, model, diskFloor, now: at });
     save(memoryFile, { swapouts: machine?.swapouts ?? kept.swapouts, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
     // Off or unknown usage writes no burn sample and keeps the last reading.
-    // shortcut: working counts Codex workers too, which use no account, so the burn reads low while they run; count Claude workers apart once Orca's count gives the agent.
-    const snapshot = snapshotOf(usage, working, at);
+    // Codex sessions use no account: the burn's worker count leaves out every one ps sees, Codex chats too, so the burn errs high, toward fewer starts.
+    const snapshot = snapshotOf(usage, Math.max(0, working - taken.filter((t) => t.codex).length), at);
     if (snapshot)
         save(usageFile, nextUsageSamples(usageKept, snapshot), notes);
     const fits = working < decision.limit;

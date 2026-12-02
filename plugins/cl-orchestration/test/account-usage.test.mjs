@@ -78,8 +78,11 @@ test('account usage: paired readings give the burn, leaving out resets, short or
   const start = { reading: at(0, 2, { 1: a(10, 20), 2: a(0, 5) }), samples: [] };
   // 30 minutes with 2 workers: one worker-hour. Account 1 used 5 points of each window, account 2, active after a switch, 5 more.
   assert.deepEqual(nextUsageSamples(start, at(30, 2, { 1: a(15, 25), 2: a(5, 10) })).samples, [{ at: NOW + 30 * 60_000, workerHours: 1, points5: 10, points7: 10 }]);
-  // Account 1's 5-hour window reset at minute 10: its 5-hour points are the ones since the reset.
-  assert.deepEqual(nextUsageSamples({ ...start, reading: at(0, 2, { 1: a(10, 20, NOW + 10 * 60_000) }) }, at(30, 2, { 1: a(2, 25) })).samples, [{ at: NOW + 30 * 60_000, workerHours: 1, points5: 2, points7: 5 }]);
+  // Account 1's 5-hour window reset at minute 10, so its reset time moved on: the pair gives no sample. A reading taken before that reset and read after it names the old reset time and still pairs.
+  const reset = { ...start, reading: at(0, 2, { 1: a(10, 20, NOW + 10 * 60_000) }) };
+  const after = at(30, 2, { 1: a(2, 25, NOW + 10 * 60_000 + 5 * H) });
+  assert.deepEqual(nextUsageSamples(reset, after), { reading: after, samples: [] });
+  assert.deepEqual(nextUsageSamples(reset, at(30, 2, { 1: a(12, 25, NOW + 10 * 60_000) })).samples, [{ at: NOW + 30 * 60_000, workerHours: 1, points5: 2, points7: 5 }]);
   // Under 10 minutes the old reading stays; over 60, or without workers at one end, it is replaced with no sample.
   assert.deepEqual(nextUsageSamples(start, at(5, 2, { 1: a(12, 21) })), start);
   for (const next of [at(61, 2, { 1: a(30, 30) }), at(30, 0, { 1: a(30, 30) })]) assert.deepEqual(nextUsageSamples(start, next), { reading: next, samples: [] });

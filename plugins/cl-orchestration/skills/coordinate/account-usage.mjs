@@ -98,21 +98,21 @@ export function parseUsageSamples(text) {
     const validSamples = samples.every((s) => isObject(s) && whole(s['at']) && [s['workerHours'], s['points5'], s['points7']].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
     return validReading && validSamples ? { reading: reading, samples: samples } : null;
 }
-// The burn samples after this precheck's reading: a kept reading 10 to 60 minutes old with workers at both ends pairs with it into one sample, summed over the accounts, so a switch between readings changes nothing; a window that reset in between counts the points since its reset, one that fell without a reset none. A younger reading stays for a later pair.
+// The burn samples after this precheck's reading: a kept reading 10 to 60 minutes old with workers at both ends pairs with it into one sample, summed over the accounts, so a switch between readings changes nothing. A window whose reset time moved on reset in between: its points before the reset are unknown, so that pair gives no sample. A cswap reading may be older than the reset time it names, so the clock does not tell a reset. A younger reading stays for a later pair.
 export function nextUsageSamples(kept, now) {
     const old = kept.reading;
     if (old && now.at - old.at < PAIR_MIN_MS)
         return kept;
     if (!old || now.at - old.at > PAIR_MAX_MS || old.working < 1 || now.working < 1)
         return { reading: now, samples: kept.samples };
-    const since = (reset, was, is) => (reset !== null && now.at >= reset ? is : Math.max(0, is - was));
+    const moved = (was, is) => was !== null && is !== null && is - was > PAIR_MAX_MS;
+    const pairs = Object.entries(now.accounts).flatMap(([n, a]) => (old.accounts[n] ? [[old.accounts[n], a]] : []));
+    if (pairs.some(([b, a]) => moved(b.r5, a.r5) || moved(b.r7, a.r7)))
+        return { reading: now, samples: kept.samples };
     let points5 = 0, points7 = 0;
-    for (const [n, a] of Object.entries(now.accounts)) {
-        const b = old.accounts[n];
-        if (!b)
-            continue;
-        points5 += since(b.r5, b.p5, a.p5);
-        points7 += since(b.r7, b.p7, a.p7);
+    for (const [b, a] of pairs) {
+        points5 += Math.max(0, a.p5 - b.p5);
+        points7 += Math.max(0, a.p7 - b.p7);
     }
     const workerHours = ((old.working + now.working) / 2) * ((now.at - old.at) / 3_600_000);
     return { reading: now, samples: [...kept.samples, { at: now.at, workerHours, points5, points7 }].slice(-BURN_KEPT) };

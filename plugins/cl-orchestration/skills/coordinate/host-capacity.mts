@@ -44,12 +44,13 @@ const count = (text: string, pattern: RegExp, what: string): number => {
 };
 
 // One sample per agent session, from `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB): the resident memory of the session's process and all its descendants, its builds and tests included. A session started inside another one counts with the outer tree.
-export function parsePs(text: string): { pid: number; bytes: number }[] {
+export function parsePs(text: string): { pid: number; bytes: number; codex: boolean }[] {
   const rows = text.split('\n').filter((line) => line.trim()).map((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*)$/.exec(line);
     if (!found) throw new Error('ps output unreadable');
     const [, pid, ppid, kib, comm] = found;
-    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(String(comm).trim().split('/').at(-1) ?? '') };
+    const name = String(comm).trim().split('/').at(-1) ?? '';
+    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(name), codex: name === 'codex' };
   });
   if (!rows.length) throw new Error('ps output empty');
   const byPid = new Map(rows.map((row) => [row.pid, row]));
@@ -72,7 +73,7 @@ export function parsePs(text: string): { pid: number; bytes: number }[] {
       bytes += row.bytes;
       todo.push(...(children.get(row.pid) ?? []));
     }
-    return { pid: root.pid, bytes };
+    return { pid: root.pid, bytes, codex: root.codex };
   }).filter(({ bytes }) => bytes > 0);
 }
 
@@ -202,7 +203,7 @@ export function machineOf(r: Readings): Machine {
   throw new Error(`no readings on ${r.platform}`);
 }
 
-export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number }[]; usage: Usage; notes: string[] };
+export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number; codex: boolean }[]; usage: Usage; notes: string[] };
 
 const readText = (file: string, notes: string[]) => {
   try { return readFileSync(file, 'utf8'); } catch (e) {
@@ -253,8 +254,8 @@ export function capacity(input: { folder: string; working: number; diskFloor: nu
   const decision = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapouts: kept.swapouts }, usage, burn: burn(usageKept.samples), config, working, model, diskFloor, now: at });
   save(memoryFile, { swapouts: machine?.swapouts ?? kept.swapouts, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
   // Off or unknown usage writes no burn sample and keeps the last reading.
-  // shortcut: working counts Codex workers too, which use no account, so the burn reads low while they run; count Claude workers apart once Orca's count gives the agent.
-  const snapshot = snapshotOf(usage, working, at);
+  // Codex sessions use no account: the burn's worker count leaves out every one ps sees, Codex chats too, so the burn errs high, toward fewer starts.
+  const snapshot = snapshotOf(usage, Math.max(0, working - taken.filter((t) => t.codex).length), at);
   if (snapshot) save(usageFile, nextUsageSamples(usageKept, snapshot), notes);
   const fits = working < decision.limit;
   const line = `host: limit ${decision.limit}${fits ? '' : ', full'}; ${decision.reason}; ${decision.numbers.join(', ')}, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;

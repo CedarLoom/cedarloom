@@ -79,7 +79,7 @@ test('host capacity: ps gives one sample per outermost agent session, summing it
     '  400     1      0 claude',
     '',
   ].join('\n');
-  assert.deepEqual(parsePs(ps), [{ pid: 200, bytes: 900000 * 1024 }, { pid: 300, bytes: 400000 * 1024 }]);
+  assert.deepEqual(parsePs(ps), [{ pid: 200, bytes: 900000 * 1024, codex: false }, { pid: 300, bytes: 400000 * 1024, codex: true }]);
   assert.throws(() => parsePs('PID PPID RSS COMM\n'));
   assert.throws(() => parsePs(''));
 });
