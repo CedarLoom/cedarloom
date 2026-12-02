@@ -151,7 +151,7 @@ export function effective(file, version = pluginVersion()) {
       issuesPerWorker: doc.issuesPerWorker ?? 1,
       mode: doc.mode ?? 'supervised',
       riskyPaths: doc.riskyPaths ?? [],
-      review: { depth: review.depth ?? 'high', sensitiveDepth: review.sensitiveDepth ?? 'high', sensitivePaths: review.sensitivePaths ?? [], reviewer: review.reviewer ?? null },
+      review: { depth: review.depth ?? 'high', sensitiveDepth: review.sensitiveDepth ?? 'high', sensitivePaths: review.sensitivePaths ?? [], reviewer: review.reviewer ?? null, soloOwner: review.soloOwner ?? false },
       issues: { labels: issues.labels ?? [] },
       minPlugin: doc.minPlugin ?? null,
     },

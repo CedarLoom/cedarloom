@@ -22,7 +22,7 @@ const DEFAULTS = {
   issuesPerWorker: 1,
   mode: 'supervised',
   riskyPaths: [],
-  review: { depth: 'high', sensitiveDepth: 'high', sensitivePaths: [], reviewer: null },
+  review: { depth: 'high', sensitiveDepth: 'high', sensitivePaths: [], reviewer: null, soloOwner: false },
   issues: { labels: [] },
   minPlugin: null,
 };
