@@ -342,7 +342,7 @@ test('dispatch guard: the value of a body, title, message, spec or prompt option
     "orca orchestration worker-start --spec 'Restore the file with `git restore`, then merge' --terminal t1",
     "gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
     "git commit -m 'fix: switch to `git restore` before the merge'",
-    'gh pr merge 12 -R o/r --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567 --subject "$(cat subject.txt)" --body-file body.md',
+    "cd repo && gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
   ]);
   refused('direct-merge', [
     'orca orchestration send --to dispatch:d1 --body "`gh pr merge 12`"',
@@ -351,5 +351,17 @@ test('dispatch guard: the value of a body, title, message, spec or prompt option
     `ssh host orca orchestration send --body "'x'; gh pr merge 12"`,
     "printf '%s\\n' --body 'gh pr merge 12' | sh",
     "x --body #'\ngh pr merge 12\n'",
+    // A text option of another program, or a line where another program or a re-expansion could run the value.
+    "echo --body 'gh pr merge 12' | cut -c8- | fish",
+    "python3 -c 'import os,sys;os.system(sys.argv[2])' --body 'gh pr merge 12'",
+    "find . -maxdepth 0 -exec sh -c \"$1\" x --body 'gh pr merge 12' \\;",
+    "x=$(echo --body 'gh pr merge 12'); ${x#--body }",
+    "orca orchestration send --body 'gh pr merge 12' --subject \"${x@P}\"",
+    "orca orchestration send --body 'gh pr merge 12' | node x.js",
   ]);
+});
+
+test('direct-merge: a gh pr merge word or verb that a brace or a pattern turns into another one is refused', () => {
+  const H = '0123456789abcdef0123456789abcdef01234567';
+  refused('direct-merge', [`gh pr merge 12 --match-head-commit ${H} {--auto,--squash}`, `gh pr merge 12 --match-head-commit ${H} {--admin,--squash}`, `gh pr merge 12 --match-head-commit ${H} --[a]uto`, `gh pr merge 12 --match-head-commit ${H} --aut?`, `gh pr {merge,} 12 --match-head-commit ${H} --auto`]);
 });

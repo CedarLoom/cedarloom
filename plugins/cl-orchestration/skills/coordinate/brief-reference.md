@@ -19,7 +19,7 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 | Action | Who | Never |
 |---|---|---|
 | Choose the work (`startLabel`), merge a pull request with an owner-only file, releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
-| Merge any other pull request | the project bot, through `merge.mjs` or pinned to the reviewed head ([SOUL.md](SOUL.md)) | role bots, workers |
+| Merge any other pull request | the project bot, through `merge.mjs` only | role bots, workers |
 | Start a worker, build chat or role bot run, route a pull request event | the project bot | role bots |
 | Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
 | Split an issue into several pull requests | a build chat posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a build chat implementing a list nobody approved |
