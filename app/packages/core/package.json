@@ -9,23 +9,11 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./messages/en.json": "./src/messages/en.json"
+    "./messages/en.json": "./src/messages/en.json",
+    "./node-range.js": "./src/node-range.js"
   },
-  "publishConfig": {
-    "exports": {
-      ".": "./dist/index.js",
-      "./messages/en.json": "./src/messages/en.json"
-    }
-  },
-  "files": [
-    "dist",
-    "!dist/**/*.test.js",
-    "src/messages/en.json"
-  ],
   "scripts": {
     "typecheck": "tsc && tsc --project tsconfig.node.json",
-    "build": "node --eval \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc --noEmit false --rootDir src --outDir dist",
-    "prepack": "pnpm run build",
     "messages": "node scripts/compile-messages.ts && biome format --write src/messages"
   },
   "dependencies": {

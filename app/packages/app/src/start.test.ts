@@ -346,7 +346,7 @@ describe('start, usage and version', () => {
 describe('bin/cedarloom-app.js', () => {
   it('reports an old Node.js with node.version-unsupported before it loads the rest, exit 1', () => {
     const root = project();
-    writeFileSync(join(root, 'old.mjs'), "Object.defineProperty(process.versions, 'node', { value: '24.11.1' });");
+    writeFileSync(join(root, 'old.mjs'), "Object.defineProperty(process.versions, 'node', { value: '24.2.0' });");
     const bin = fileURLToPath(new URL('../bin/cedarloom-app.js', import.meta.url));
     const child = spawnSync(process.execPath, ['--import', './old.mjs', bin, '--json'], {
       cwd: root,
@@ -355,7 +355,7 @@ describe('bin/cedarloom-app.js', () => {
     const failed = {
       code: 'node.version-unsupported',
       severity: 'error',
-      params: { found: '24.11.1', required: '>=26' },
+      params: { found: '24.2.0', required: '>=22.18 <23 || >=24.3' },
     };
     expect([child.status, JSON.parse(child.stdout), child.stderr]).toEqual([
       1,

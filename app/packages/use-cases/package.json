@@ -8,18 +8,8 @@
     "node": ">=26"
   },
   "exports": "./src/index.ts",
-  "publishConfig": {
-    "exports": "./dist/index.js"
-  },
-  "files": [
-    "dist",
-    "!dist/**/*.test.js",
-    "!dist/test-fixtures.js"
-  ],
   "scripts": {
-    "typecheck": "tsc",
-    "build": "node --eval \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc --noEmit false --rootDir src --outDir dist",
-    "prepack": "pnpm run build"
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@cedarloom/core": "workspace:*",

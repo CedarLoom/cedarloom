@@ -6,11 +6,20 @@ const require = createRequire(import.meta.url);
 const manifest = require('../package.json');
 const json = process.argv.includes('--json');
 
+// The catalog of core: from the workspace package, or from the copy the build ships beside the bundle that inlines core.
+function coreCatalog() {
+  try {
+    return require('@cedarloom/core/messages/en.json');
+  } catch {
+    return require('@cedarloom/cli/core-messages.json');
+  }
+}
+
 // The English text of a code, from the compiled catalog of core; the code alone when core does not load.
 function text(code, params) {
   let message;
   try {
-    message = require('@cedarloom/core/messages/en.json').messages[code];
+    message = coreCatalog().messages[code];
   } catch {
     return code;
   }
@@ -54,27 +63,37 @@ function crashed(report) {
 
 const required = manifest.engines.node;
 const found = process.versions.node;
-if (Number(found.split('.')[0]) < Number(required.replace('>=', ''))) {
-  const finding = { code: 'node.version-unsupported', severity: 'error', params: { found: found, required: required } };
-  stop({ result: null, findings: [finding], refusals: [] }, finding, 1);
-} else {
-  import('@cedarloom/cli')
-    .then(function (cli) {
+// The range check of core, from the workspace package or from the copy the build ships beside the bundle; a failure to
+// load it ends as cli.internal, as a failure to load the bundle does.
+import('@cedarloom/core/node-range.js')
+  .catch(function () {
+    return import('@cedarloom/cli/node-range.js');
+  })
+  .then(function (range) {
+    if (!range.nodeSupported(found, required)) {
+      const finding = {
+        code: 'node.version-unsupported',
+        severity: 'error',
+        params: { found: found, required: required },
+      };
+      return stop({ result: null, findings: [finding], refusals: [] }, finding, 1);
+    }
+    return import('@cedarloom/cli').then(function (cli) {
       cli.run(manifest);
-    })
-    .catch(function (error) {
-      return import('@cedarloom/core')
-        .then(function (core) {
-          return core.printableStack(error);
-        })
-        .catch(function () {
-          // Any code may define what a thrown value holds, a getter that throws included.
-          try {
-            return escaped(String((error && error.stack) || error));
-          } catch {
-            return '[unreadable]';
-          }
-        })
-        .then(crashed);
     });
-}
+  })
+  .catch(function (error) {
+    return import('@cedarloom/core')
+      .then(function (core) {
+        return core.printableStack(error);
+      })
+      .catch(function () {
+        // Any code may define what a thrown value holds, a getter that throws included.
+        try {
+          return escaped(String((error && error.stack) || error));
+        } catch {
+          return '[unreadable]';
+        }
+      })
+      .then(crashed);
+  });

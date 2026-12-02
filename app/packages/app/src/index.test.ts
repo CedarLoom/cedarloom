@@ -40,7 +40,7 @@ describe('run', () => {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cedarloom-app-')));
     folders.push(root);
     vi.stubEnv('CEDARLOOM_STATE_DIR', 'state');
-    run();
+    run({ version: '0.0.0', engines: { node: '>=26' } });
     expect([given.stateDir(root), dirname(given.storeDir(root))]).toEqual([join(root, 'state'), join(root, 'state')]);
   });
 });

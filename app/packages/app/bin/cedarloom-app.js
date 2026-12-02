@@ -3,15 +3,25 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const required = require('../package.json').engines.node;
+const manifest = require('../package.json');
+const required = manifest.engines.node;
 const found = process.versions.node;
 const json = process.argv.includes('--json');
+
+// The catalog of core: from the workspace package, or from the copy the build ships beside the bundle that inlines core.
+function coreCatalog() {
+  try {
+    return require('@cedarloom/core/messages/en.json');
+  } catch {
+    return require('@cedarloom/app/core-messages.json');
+  }
+}
 
 // The English text of a code from the catalog of core, or the code alone when the catalog does not load.
 function messageOf(code, params) {
   let parts;
   try {
-    parts = require('@cedarloom/core/messages/en.json').messages[code];
+    parts = coreCatalog().messages[code];
   } catch {
     return code;
   }
@@ -43,30 +53,40 @@ function report(document, problem) {
   else process.stderr.write(messageOf(problem.code, problem.params) + '\n');
 }
 
-if (Number(found.split('.')[0]) >= Number(required.replace('>=', ''))) {
-  import('@cedarloom/app')
-    .then(function (app) {
-      app.run();
-    })
-    .catch(function (error) {
-      // Escaped by core, which never throws on what a thrown value holds; without core, as one line of code points.
-      return import('@cedarloom/core')
-        .then(
-          function (core) {
-            process.stderr.write(core.printableStack(error) + '\n');
-          },
-          function () {
-            process.stderr.write(escaped(String(error instanceof Error ? error.stack : error)) + '\n');
-          },
-        )
-        .then(function () {
-          const refusal = { code: 'cli.internal', params: {} };
-          report({ result: null, findings: [], refusals: [refusal] }, refusal);
-          process.exitCode = 5;
-        });
-    });
-} else {
-  const finding = { code: 'node.version-unsupported', severity: 'error', params: { found: found, required: required } };
-  report({ result: null, findings: [finding], refusals: [] }, finding);
-  process.exitCode = 1;
-}
+// The range check of core, from the workspace package or from the copy the build ships beside the bundle; a failure to
+// load it ends as cli.internal, as a failure to load the bundle does.
+import('@cedarloom/core/node-range.js')
+  .catch(function () {
+    return import('@cedarloom/app/node-range.js');
+  })
+  .then(function (range) {
+    if (range.nodeSupported(found, required)) {
+      return import('@cedarloom/app').then(function (app) {
+        app.run(manifest);
+      });
+    }
+    const finding = {
+      code: 'node.version-unsupported',
+      severity: 'error',
+      params: { found: found, required: required },
+    };
+    process.exitCode = 1;
+    return report({ result: null, findings: [finding], refusals: [] }, finding);
+  })
+  .catch(function (error) {
+    // Escaped by core, which never throws on what a thrown value holds; without core, as one line of code points.
+    return import('@cedarloom/core')
+      .then(
+        function (core) {
+          process.stderr.write(core.printableStack(error) + '\n');
+        },
+        function () {
+          process.stderr.write(escaped(String(error instanceof Error ? error.stack : error)) + '\n');
+        },
+      )
+      .then(function () {
+        const refusal = { code: 'cli.internal', params: {} };
+        report({ result: null, findings: [], refusals: [refusal] }, refusal);
+        process.exitCode = 5;
+      });
+  });

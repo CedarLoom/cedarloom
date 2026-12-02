@@ -135,12 +135,6 @@ importers:
 
   packages/app:
     dependencies:
-      '@cedarloom/core':
-        specifier: workspace:*
-        version: link:../core
-      '@cedarloom/use-cases':
-        specifier: workspace:*
-        version: link:../use-cases
       '@fastify/helmet':
         specifier: 'catalog:'
         version: 13.2.0
@@ -153,9 +147,6 @@ importers:
       fastify-type-provider-zod:
         specifier: 'catalog:'
         version: 7.0.0(@fastify/swagger@9.9.5(supports-color@7.2.0))(fastify@5.12.8)(openapi-types@12.1.3)(zod@4.6.7)
-      openapi-types:
-        specifier: 'catalog:'
-        version: 12.1.3
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -163,31 +154,49 @@ importers:
       '@biomejs/biome':
         specifier: 'catalog:'
         version: 2.6.8
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.6
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-
-  packages/cli:
-    dependencies:
       '@cedarloom/core':
         specifier: workspace:*
         version: link:../core
       '@cedarloom/use-cases':
         specifier: workspace:*
         version: link:../use-cases
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      openapi-types:
+        specifier: 'catalog:'
+        version: 12.1.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1)
+
+  packages/cli:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@biomejs/biome':
         specifier: 'catalog:'
         version: 2.6.8
+      '@cedarloom/core':
+        specifier: workspace:*
+        version: link:../core
+      '@cedarloom/use-cases':
+        specifier: workspace:*
+        version: link:../use-cases
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1)
 
   packages/core:
     dependencies:

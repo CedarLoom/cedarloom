@@ -6,7 +6,6 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
 import { storeDir } from '@cedarloom/use-cases';
-import manifest from '../package.json' with { type: 'json' };
 import { opener } from './opener.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
@@ -46,8 +45,8 @@ const exit = (exitCode: number): void => {
   process.stdout.write('', () => process.stderr.write('', () => process.exit()));
 };
 
-/** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code. */
-export const run = (): void => {
+/** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
+export const run = (manifest: { version: string; engines: { node: string } }): void => {
   const home = homedir();
   // The store's parent, so a relative CEDARLOOM_STATE_DIR places the page and the store from the same project root.
   const store = (projectRoot: string): string =>

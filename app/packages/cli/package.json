@@ -1,38 +1,52 @@
 {
   "name": "@cedarloom/cli",
   "version": "0.0.0",
-  "private": true,
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CedarLoom/app.git",
+    "directory": "packages/cli"
+  },
   "engines": {
-    "node": ">=26"
+    "node": ">=22.18 <23 || >=24.3"
   },
   "bin": {
     "cedarloom": "bin/cedarloom.js",
     "cloom": "bin/cedarloom.js"
   },
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core-messages.json": "./dist/core-messages.json",
+    "./node-range.js": "./dist/node-range.js"
+  },
   "publishConfig": {
-    "exports": "./dist/index.js"
+    "access": "public",
+    "exports": {
+      ".": "./dist/index.js",
+      "./core-messages.json": "./dist/core-messages.json",
+      "./node-range.js": "./dist/node-range.js"
+    }
   },
   "files": [
     "bin",
-    "dist",
-    "!dist/**/*.test.js"
+    "dist"
   ],
   "scripts": {
     "typecheck": "tsc",
-    "build": "node --eval \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc --noEmit false --rootDir src --outDir dist",
+    "build": "vite build --ssr src/index.ts --outDir dist --emptyOutDir --target esnext && node --eval \"fs.cpSync('../core/src/messages/en.json', 'dist/core-messages.json')\" && node --eval \"fs.cpSync('../core/src/node-range.js', 'dist/node-range.js')\"",
     "prepack": "pnpm run build",
     "messages": "node ../core/scripts/compile-messages.ts && biome format --write src/messages"
   },
   "dependencies": {
-    "@cedarloom/core": "workspace:*",
-    "@cedarloom/use-cases": "workspace:*"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
+    "@cedarloom/core": "workspace:*",
+    "@cedarloom/use-cases": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite": "catalog:"
   }
 }

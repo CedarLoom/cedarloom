@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import type { DoctorReport, Finding } from '@cedarloom/core';
+import { type DoctorReport, type Finding, nodeSupported } from '@cedarloom/core';
 import { definitionFindings } from './definition-checks.ts';
 import { GENERATOR_TIMEOUT_MS } from './generator-run.ts';
 import { enabledFinding } from './plugin-enabled.ts';
@@ -11,7 +11,7 @@ import { projectRoot } from './project-root.ts';
 export interface DoctorRequest extends ClaudeDirInputs {
   /** The running Node.js version, as process.versions.node gives it. */
   node: string;
-  /** The supported range, as the package's engines.node gives it: ">=" and a major version. */
+  /** The supported range, as the package's engines.node gives it: sets of ">=" and "<" comparators joined by "||". */
   required: string;
   /** The --plugin-root folder, relative to cwd or absolute, or null to locate the installed plugin. */
   pluginRoot: string | null;
@@ -55,8 +55,7 @@ const definitionChecks = (
 /** Checks this installation and the project of cwd; the findings carry the details of each failed check. */
 export const doctor = (request: DoctorRequest): { report: DoctorReport; findings: Finding[] } => {
   const { node, required, cwd, pluginRoot } = request;
-  const supported = Number(node.split('.')[0]) >= Number(required.replace(/^>=/, ''));
-  const nodeFindings: Finding[] = supported
+  const nodeFindings: Finding[] = nodeSupported(node, required)
     ? []
     : [{ code: 'node.version-unsupported', severity: 'error', params: { found: node, required } }];
   const root = projectRoot(cwd);
