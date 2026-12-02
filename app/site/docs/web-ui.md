@@ -1,6 +1,6 @@
 # Web UI
 
-`cedarloom-app` serves the web UI for the project in the current folder. In a clone of the app, run it as `node <clone>/packages/app/bin/cedarloom-app.js`.
+`cedarloom-app` serves the web UI for the project in the current folder. It runs from a clone of the app: the [install steps](getting-started.md#install) make it available by name, else run `node <clone>/packages/app/bin/cedarloom-app.js`.
 
 ```bash
 cd my-project
@@ -13,11 +13,21 @@ cedarloom-app
 
 ## Views
 
+The views show the project; changes, such as a new workflow or an undo, go through the [command line](cli.md). The UI follows the light or dark theme of your system.
+
 | View      | Shows                                                                                   |
 | --------- | --------------------------------------------------------------------------------------- |
 | Doctor    | The checks of `cedarloom doctor`: Node.js, the project, the plugin and the definitions. |
 | Runs      | The recorded runs and the steps of each.                                                |
 | Workflows | The shipped and project workflow definitions, with the findings of their check.         |
+
+![The Doctor view: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-light.png#gh-light-mode-only)![The Doctor view: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-dark.png#gh-dark-mode-only)
+
+![The Runs view: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-light.png#gh-light-mode-only)![The Runs view: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-dark.png#gh-dark-mode-only)
+
+![One run, opened from its id in the Runs view: its status Done and its three steps, each a Replace of a file with status Done.](/img/web-ui-run-light.png#gh-light-mode-only)![One run, opened from its id in the Runs view: its status Done and its three steps, each a Replace of a file with status Done.](/img/web-ui-run-dark.png#gh-dark-mode-only)
+
+![The Workflows view: a table of the definitions with name, source and description, the plugin's dev, full and research and the project's careful, then the findings.](/img/web-ui-workflows-light.png#gh-light-mode-only)![The Workflows view: a table of the definitions with name, source and description, the plugin's dev, full and research and the project's careful, then the findings.](/img/web-ui-workflows-dark.png#gh-dark-mode-only)
 
 ## Options
 

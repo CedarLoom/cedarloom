@@ -73,6 +73,18 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* A screenshot comes in a light and a dark version; GitHub's fragment on its src names the theme it shows in. */
+[data-theme="light"] .theme-doc-markdown img[src$="#gh-dark-mode-only"],
+[data-theme="dark"] .theme-doc-markdown img[src$="#gh-light-mode-only"] {
+  display: none;
+}
+
+/* The app's screens share the site's surface color: a border sets them apart from the page. */
+.theme-doc-markdown img[src$="-mode-only"] {
+  border: 1px solid var(--cl-line);
+  border-radius: var(--ifm-global-radius);
+}
+
 .navbar {
   border-bottom: 1px solid var(--cl-line);
   background: color-mix(in srgb, var(--ifm-background-color) 88%, transparent);

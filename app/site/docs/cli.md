@@ -1,6 +1,6 @@
 # Command line
 
-`cedarloom` works on the project in the current folder; `cloom` is a short name for it. In a clone of the app, run it as `node <clone>/packages/cli/bin/cedarloom.js`.
+`cedarloom` works on the project in the current folder; `cloom` is a short name for it. Both run from a clone of the app: the [install steps](getting-started.md#install) make them available by name, else run `node <clone>/packages/cli/bin/cedarloom.js`.
 
 ## Commands
 

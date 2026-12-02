@@ -10,10 +10,15 @@ cd app
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm run build`;
 
-const check = `cd ../my-project
-node ../app/packages/cli/bin/cedarloom.js doctor`;
+const names = `CEDARLOOM_APP="$PWD"
+alias cedarloom='node "$CEDARLOOM_APP/packages/cli/bin/cedarloom.js"'
+alias cloom='node "$CEDARLOOM_APP/packages/cli/bin/cedarloom.js"'
+alias cedarloom-app='node "$CEDARLOOM_APP/packages/app/bin/cedarloom-app.js"'`;
 
-const open = `node ../app/packages/app/bin/cedarloom-app.js`;
+const check = `cd ../my-project
+cedarloom doctor`;
+
+const open = `cedarloom-app`;
 
 function Install(): ReactNode {
   return (
@@ -35,7 +40,14 @@ function Install(): ReactNode {
           <CodeBlock language="bash">{build}</CodeBlock>
         </li>
         <li>
-          In the folder of your project, check that everything is in place. The paths fit a clone next to the project.
+          Make the commands available by name: in bash or zsh, still in the <code>app</code> folder, run the lines
+          below. To keep them, add them to <code>~/.zshrc</code>, or to <code>~/.bashrc</code> for bash (a bash login
+          shell reads it only when its login file, such as <code>~/.bash_profile</code> or <code>~/.profile</code>,
+          sources it), with the first line replaced by what <code>printf 'CEDARLOOM_APP=%q\n' "$PWD"</code> prints
+          there.<CodeBlock language="bash">{names}</CodeBlock>
+        </li>
+        <li>
+          In the folder of your project, check that everything is in place. The path fits a clone next to the project.
           <CodeBlock language="bash">{check}</CodeBlock>
         </li>
         <li>
@@ -43,6 +55,10 @@ function Install(): ReactNode {
           <CodeBlock language="bash">{open}</CodeBlock>
         </li>
       </ol>
+      <p>
+        <Link to="/getting-started">Getting started</Link> walks through the main tasks with the commands and what they
+        show.
+      </p>
     </section>
   );
 }
