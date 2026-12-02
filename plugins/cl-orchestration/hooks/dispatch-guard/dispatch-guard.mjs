@@ -150,12 +150,12 @@ const JOINERS = new Set(['eval', 'ssh', 'watch']);
 const SUDO_SHELL = (w) => /^-[A-Za-z]*[si]/.test(w) || (w.length >= 4 && ['--shell', '--login'].some((option) => option.startsWith(w)));
 const joins = (words, at) => words.slice(0, at).some((w, j) => JOINERS.has(program(w)) || (SUDO_SHELL(w) && words.slice(0, j).some((x) => program(x) === 'sudo')));
 
-// The programs a line may pipe text into, which print, store or post what they read and run none of it: a plain reader, jq, tee,
-// orca, gh, git, PowerShell's ConvertFrom-Json, Out-File, Out-Null, Set-Content and Select-String, and node or python with a script
-// file first (python3 -m json.tool too). Any other program may run what it reads (a shell, awk, sed's e, ssh, make, a container).
-const PIPE_TAKERS = new Set(['jq', 'tee', 'orca', 'gh', 'git', 'convertfrom-json', 'out-file', 'out-null', 'set-content', 'select-string']);
-const SCRIPT_RUNNERS = /^(node(js)?[\d.]*|python[\d.]*)$/;
-const STDIN = /^\/(dev\/(stdin|fd\/0)|proc\/self\/fd\/0)$/;
+// The programs a line may pipe text into, which print or store what they read and run none of it: a plain reader, jq, tee, tr,
+// column, less, pbcopy, orca, PowerShell's ConvertFrom-Json, Out-File, Out-Null, Set-Content, Select-String and Select-Object, and
+// sed -n with one script that only prints lines (1,5p, /x/p). Any other program may run what it reads: a shell, an interpreter (also
+// with a script file, which can open stdin under another name), awk, sed's e, ssh, make, a container, git and gh (a config alias).
+const PIPE_TAKERS = new Set(['jq', 'tee', 'tr', 'column', 'less', 'pbcopy', 'orca', 'convertfrom-json', 'out-file', 'out-null', 'set-content', 'select-string', 'select-object']);
+const SED_PRINT = /^(\d+|\$|\/[^/]*\/)(,(\d+|\$|\/[^/]*\/))?p$/;
 function takesPipe(c, ps) {
   if (plain(c, ps)) return true;
   const at = programIndex(c.words, ps);
@@ -163,7 +163,9 @@ function takesPipe(c, ps) {
   const name = program(c.words[at]);
   const rest = c.words.slice(at + 1);
   if (PIPE_TAKERS.has(name)) return true;
-  return SCRIPT_RUNNERS.test(name) && ((rest[0] !== undefined && !rest[0].startsWith('-') && !STDIN.test(rest[0])) || rest.join(' ') === '-m json.tool');
+  const options = rest.filter((w) => w.startsWith('-'));
+  const scripts = rest.filter((w) => !w.startsWith('-'));
+  return name === 'sed' && options.includes('-n') && options.every((w) => ['-n', '-E', '-r'].includes(w)) && SED_PRINT.test(scripts[0] ?? '');
 }
 
 // Programs that take a quoted argument as text and run none of it: orca (but its --command launch line), jq, an agent, a folder
@@ -279,7 +281,9 @@ function hidden(source, powershell, runs, nested) {
   const key = JSON.stringify([source, powershell, runs, nested]);
   if (!hiddenCache.has(key)) {
     const lines = readings(source, powershell);
-    const feeds = lines.some((parsed) => parsed.some((c) => c.piped && !takesPipe(c, powershell)));
+    // A pipe inside a quoted word (a jq filter, a grep alternation) is text: readings() gives such commands an owner. A quoted
+    // word a program runs is read again on its own below.
+    const feeds = lines.some((parsed) => parsed.some((c) => c.piped && c.owner === undefined && !takesPipe(c, powershell)));
     const exempt = !feeds && !lines.some((parsed) => runsText(parsed, source, powershell));
     const reads = (powershell ? ['powershell'] : SHELLS).flatMap((mode) => [true, false].map((comments) => scan(source, mode, comments, nested, exempt)));
     let found = feeds || reads.some((r) => r.fills) ? 'fills' : '';

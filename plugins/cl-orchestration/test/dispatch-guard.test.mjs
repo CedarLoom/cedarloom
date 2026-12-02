@@ -187,6 +187,16 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     'printf x | at now; orca orchestration check --terminal t1',
     'printf x | ssh localhost; orca orchestration check --terminal t1',
     "orca orchestration check --json | node -e 'process.stdin.pipe(process.stdout)'",
+    // An interpreter with a script file can open stdin under another name; git and gh run a config alias.
+    'orca orchestration check --json | node scripts/summary.mjs',
+    'orca orchestration check --json | python3 scripts/summary.py',
+    'orca orchestration check --json | python3 -m json.tool',
+    "orca orchestration check --json | git -c alias.x='!bash' x",
+    'orca orchestration check --json | gh issue create --body-file -',
+    // sed runs or writes with e and w, and without -n.
+    "orca orchestration check --json | sed -n '1e date'",
+    "orca orchestration check --json | sed -n 'w out'",
+    "orca orchestration check --json | sed 's/a/b/'",
   ];
   for (const command of refused) assert.equal(awayOff(command), true, command);
   // PowerShell's backtick escapes in double quotes, curly quotes and splatting of a name in any script.
@@ -210,14 +220,22 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     "node --test x.mjs; orca orchestration send --to d --body 'done (all green)'",
     `orca terminal create --worktree path:/w --command "env -u CEDARLOOM_ROLE claude --model opus 'Review PR 12 (head abc)'" --json`,
     "sudo -u bot orca orchestration send --to d --body '$5 (x)'",
-    "orca orchestration check --json | python3 scripts/summary.py",
-    'orca orchestration check --json | node scripts/summary.mjs',
-    'orca orchestration check --json | python3 -m json.tool',
     'orca orchestration check --json | tee out.json',
     'gh pr view 1 --json body | orca orchestration send --to d --body-file -',
+    // A pipe inside a quoted word is text.
+    "orca orchestration check --json | jq '.messages[] | .body'",
+    "gh pr view 1 --json body --jq '.body | length' && orca orchestration check --terminal t1",
+    "orca orchestration check --json | grep -E 'done|failed'",
+    // Readers that print or store what they read.
+    "orca orchestration check --json | sed -n '1,5p'",
+    "orca orchestration check --json | tr -d '\\r'",
+    'orca orchestration check --json | column -t',
+    'orca orchestration check --json | less',
+    'orca orchestration check --json | pbcopy',
   ];
   for (const command of passed) assert.equal(decision(command), 'none', command);
   assert.equal(decision("orca orchestration check --terminal t1; if ($LASTEXITCODE) { 'failed' }", 'PowerShell'), 'none');
+  assert.equal(decision('orca orchestration check --json | Select-Object -First 5', 'PowerShell'), 'none');
 });
 
 test('dispatch guard: input it cannot read exits 2, which blocks the call', () => {
