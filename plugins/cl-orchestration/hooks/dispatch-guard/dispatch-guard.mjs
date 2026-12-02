@@ -14,7 +14,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { ansiC } from '../ansi-c-quote.mjs';
+import { ansiC } from '../ansi-c-quote.mts';
 import { CHANGE_DIR, LAUNCHERS, launcher, plain, program, programIndex, readings, runsText, WRAPPERS } from './shell-commands.mjs';
 
 // The command's own and its short form, as cl-workflow's role guard reads them.
@@ -25,7 +25,7 @@ const WORDS = /[\s;&|()`'"{}<>=]+/;
 const QUOTED_ESCAPES = '$`"\\\n';
 
 // The command as the shell of mode ('bash', 'bash3' or 'zsh') joins its words: quotes removed, backslash escapes and line
-// continuations resolved and ANSI-C quoted strings ($'...') decoded (ansi-c-quote.mjs).
+// continuations resolved and ANSI-C quoted strings ($'...') decoded (ansi-c-quote.mts).
 function joined(command, mode) {
   let out = '', quote = null;
   for (let i = 0; i < command.length; i++) {

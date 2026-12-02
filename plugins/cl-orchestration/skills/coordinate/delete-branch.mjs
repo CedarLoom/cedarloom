@@ -4,7 +4,7 @@
 import { devNull } from 'node:os';
 import { isAbsolute } from 'node:path';
 import { parseArgs } from 'node:util';
-import { gitProgram } from '../../hooks/git-program.mjs';
+import { gitProgram } from '../../hooks/git-program.mts';
 import { REPO } from './approval.mjs';
 import { errorLine, escaped, isMain, json, partialClone, read, settings, sh } from './policy.mjs';
 

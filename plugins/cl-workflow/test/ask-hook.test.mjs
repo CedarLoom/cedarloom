@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { earlierRuns, logRun } from '../hooks/ask/questions-log.mjs';
-import { answerFlag, awayEnd } from '../hooks/ask/window-file.mjs';
+import { answerFlag, awayEnd } from '../hooks/ask/window-file.mts';
 
 const HOOK = fileURLToPath(new URL('../hooks/ask/ask.mjs', import.meta.url));
 // The inputs Claude Code 2.1.316 gave the plugin's hooks in a scratch session, paths and ids replaced. SessionStart gets no

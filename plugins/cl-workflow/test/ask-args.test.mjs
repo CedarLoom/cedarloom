@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awayUntil } from '../hooks/ask/window.mjs';
+import { awayUntil } from '../hooks/ask/window.mts';
 
 const NOW = 1_000_000_000_000;
 

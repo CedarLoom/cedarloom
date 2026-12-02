@@ -1,6 +1,6 @@
-// A shell text read as the commands it runs, the reading of cl-workflow's role guard (hooks/role-guard/role-guard.mjs there),
+// A shell text read as the commands it runs, the reading of cl-workflow's role guard (hooks/role-guard/role-guard.mts there),
 // kept as one copy per plugin since a plugin imports nothing from another.
-import { ansiC } from '../ansi-c-quote.mjs';
+import { ansiC } from '../ansi-c-quote.mts';
 
 export const program = (word) => word.split(/[/\\]/).pop().toLowerCase().replace(/\.(exe|cmd|ps1|bat)$/, '');
 // A launcher also goes by its package with a version (npx @anthropic-ai/claude-code@latest).
@@ -97,7 +97,7 @@ function textValue(words, at, owner) {
 // (https://github.com/PowerShell/PowerShell/blob/ba2221aed027041b6620c5fe1c0675567f14452a/src/System.Management.Automation/engine/MinishellParameterBinderController.cs#L177-L192).
 // PowerShell also runs the command after an assignment operator, whatever its target ($r =gh, ${r}=gh, [int] $a[0] += gh,
 // @{ a = gh }): the words after each = of a command are read as a command of their own as well.
-// An ANSI-C quoted string ($'...') holds its decoded value, as the shell of mode reads it (ansi-c-quote.mjs).
+// An ANSI-C quoted string ($'...') holds its decoded value, as the shell of mode reads it (ansi-c-quote.mts).
 function commands(source, powershell, nested = false, mode = 'bash') {
   /** @type {{ words: string[], targets: string[], nested: boolean, data?: boolean, text?: boolean }[]} */
   const out = [];

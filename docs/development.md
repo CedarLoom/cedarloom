@@ -17,14 +17,14 @@ The required checks:
 
 `checks.yml` runs `checks-core`, `plugin-checks` and `plugin-tests` in parallel; the job `checks` gates all three.
 
-`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux and macOS. In a private repository the macOS leg runs on pushes to `main` only; in a public one, on pull requests too.
+`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux and macOS, on Node.js 22.23.4, and on Linux also on 22.18.0, the lowest version the README's Requirements admit. In a private repository the macOS leg runs on pushes to `main` only; in a public one, on pull requests too.
 
 `checks-core` runs:
 
 - `actionlint` and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
 - No `2.1.x` version other than `2.1.330`, the Claude Code minimum in the README's Requirements, written into the step (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows and the `plugin-checks` pin apart).
-- The TypeScript build (a plugin script with a `.mts` source: edit the `.mts`, never its `.mjs`, and commit both): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `npx --no -- tsc -p .`, which type-checks the `.mts` sources under `plugins/` and emits each `.mjs` beside its source (a type error writes nothing). The drift check then fails when `git status --porcelain --untracked-files=all -- plugins` prints anything: a source edited without a rebuild, a hand-edited `.mjs` or an output never committed. Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` without its `.mts` that is not on its list of unconverted scripts, and on a listed script that has its `.mts` or is no longer tracked.
+- The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `npx --no -- tsc -p .`, which type-checks the `.mts` files under `plugins/` and writes nothing (`noEmit`). Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
