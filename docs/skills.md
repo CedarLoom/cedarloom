@@ -1,5 +1,7 @@
 # Skills
 
+A skill is a set of instructions Claude loads for one kind of work. This page lists every CedarLoom skill: what it is for, who starts it, when it runs and what it writes.
+
 The plugins `cl-workflow`, `cl-repo`, `cl-orchestration` and `cl-skills` ([install](../README.md#install)) bring these skills to Claude Code and Codex. A skill that "you" start never starts on its own. In Claude Code a skill also starts by its bare name (`/audit` beside `/cl-repo:audit`) unless another command takes that name, as the built-in `plan` does; the namespaced form is the stable one.
 
 The table comes from each skill's front matter; CI fails when this page differs from it (`node .github/scripts/skills-doc.mjs` rewrites it).

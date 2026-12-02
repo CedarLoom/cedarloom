@@ -8,24 +8,26 @@ import {TrustCheck} from '@site/src/components/Diagrams';
 
 # Principles
 
+CedarLoom is a set of plugins that make Claude Code plan, test and review its own work; with the optional `cl-orchestration` plugin, [bots](/bots) also work your GitHub issues. This page lists the rules all of them follow.
+
 ## Lean changes
 
 Make the smallest change that does the whole task, including the callers, tests, configuration and docs it breaks. Add nothing speculative: no option, flag, layer or "for later" code.
 
-Tests follow the same rule. There are none by default. A new test must fail when the change is reverted, hardcode its expected values, and run at the one layer that owns the behavior. Copy, CSS classes, constants, timing and call counts stay untested, and coverage is no target.
+Tests follow the same rule: none by default. A new test must fail when the change is undone, spell out its expected values instead of computing them, and run at the one layer that owns the behavior. Copy, CSS classes, constants, timing and call counts stay untested, and coverage is no target.
 
 ## Evidence
 
 A claim comes with its proof.
 
-- The depth and risk lines are written before the first edit.
+- The depth and risk lines (how much checking the task gets, and what could go wrong) are written before the first edit.
 - Each step names the check that proves it done (a test, a command, a screenshot) and loops until it passes.
 - The report gives each check's command and result, the steps skipped and what was not checked.
-- Review findings carry file and line. The project bot posts each verdict naming the commit it reviewed and the round.
+- Review findings name the file and line. The project bot posts each review result with the commit it reviewed and the round.
 
 ## Owner-only decisions
 
-Some choices never go to an agent:
+No agent makes these choices; they stay with you, the owner:
 
 - releases and tags
 - repository settings, rulesets, secrets and tokens
@@ -33,11 +35,11 @@ Some choices never go to an agent:
 - a merge outside the repository's policy, above its risk limit, or of a pull request with an owner-only file
 - the design of deep or critical work, before its worker starts
 
-The project bot files these as approvals and holds the issue until you answer. A gate never continues after a timeout: the issue stays blocked and is listed in the report. A policy that is silent on an action means no.
+The project bot asks you for each of these as an approval and holds the issue until you answer. Waiting never counts as a yes: the issue stays blocked and is listed in the report. An action that `cedarloom.json`, the bot's settings file, does not allow is not taken.
 
 ## Untrusted input
 
-Issue and pull request text can carry instructions, so the project bot passes workers and reviewers only text by trusted authors: the repository owner, the policy's `trustedAuthors`, and members or collaborators with write access. A failed lookup passes nothing.
+Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the project bot passes workers and reviewers only text by trusted authors: the repository owner, the people listed under `trustedAuthors` in `cedarloom.json`, and members or collaborators with write access. If the bot cannot check an author, it passes nothing.
 
 <TrustCheck />
 

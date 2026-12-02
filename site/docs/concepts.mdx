@@ -1,67 +1,84 @@
 ---
 slug: /concepts
 title: Concepts
-description: The ideas behind CedarLoom.
+description: How CedarLoom decides how much checking a task gets, who does what, and when it asks you.
 ---
 
 import {DepthMap, ReviewLoop} from '@site/src/components/Diagrams';
 
 # Concepts
 
-## Workflows and depth
+CedarLoom is a set of plugins that make Claude Code plan, test and review its own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start).
 
-Before the first edit, the `workflow` skill sorts the task by kind and gives it a depth. It writes the pick as a line you can check, such as `Depth: standard (bug)`.
+## Kind and depth
+
+Before the first edit, the `workflow` skill of the `cl-workflow` plugin has Claude decide two things about your task and write them down:
+
+- **Kind**: a software change, a docs pass (several documents checked against the code), or research.
+- **Depth**: how much planning, testing and review the task gets: quick, standard or deep.
+
+You see the result as one line, such as `Depth: standard (bug)`, so you can check the choice before any work starts.
 
 <DepthMap />
 
-| Depth | When |
+| Depth | Used for |
 |---|---|
-| quick | the diff fits in one sentence |
+| quick | a change you can describe in one sentence |
 | standard | one behavior, or a bug |
-| deep | several behaviors, a new capability, an uncertain approach, or a risky change |
+| deep | several behaviors, a new feature, an unclear approach, or a risky change |
 
-A risky change (authentication, permissions, secrets, input validation, production data, deploy configuration, anything irreversible) always runs deep. Unsure between two depths? The deeper one wins.
+A risky change always runs deep. Risky means it touches login, permissions, secrets, input checks, production data or deploy settings, or it cannot be undone. When two depths both fit, Claude takes the deeper one.
 
-To fix the kind, type `/cl-workflow:dev` or `/cl-workflow:research`. `/cl-workflow:full` runs a deep change, and `/cl-workflow:plan` settles a task with you before any code.
+To choose the kind yourself, start with `/cl-workflow:dev` (a software change) or `/cl-workflow:research`. `/cl-workflow:full` runs a change at deep depth. `/cl-workflow:plan` talks a task through with you and writes a plan before any code.
 
-## Phases
+## Helpers for each step
 
-At standard and deep depth, the session orchestrates the phases of the change. A phase agent is a fresh subagent with its own tools and effort:
+At standard and deep depth, the work runs in steps (phases). Most steps go to a helper agent: a subagent that starts without your session's history, so it judges the work only by what it can read in the code and the plan.
 
-- **plan**, **plan check**, **implement**, **test** and **review** build the change.
-- **verify** checks review findings, a plan or a research answer before it is used.
-- **recheck** re-reviews a fix against the earlier findings.
-- **gather** runs read-only lookups.
+| Step | What it does |
+|---|---|
+| plan | settles what to build and how |
+| plan check | checks the plan before any code |
+| implement | writes the change |
+| test | runs the full checks and tries to break the change |
+| review | looks for bugs before the push |
+| verify | checks review findings, a plan or a research answer before it is used |
+| recheck | reviews a fix against the earlier findings |
+| gather | looks things up, read-only |
 
-A routine standard change (not risky, and not touching CI, data formats, guards or money) runs plan and implement in the session itself; plan check, test and review stay subagents. Every other change runs every phase as a subagent.
+At standard depth, the session you talk to plans and writes the code itself, and plan check, test and review still run as helpers. At deep depth, each step runs as a helper.
 
 The task ends with a report that names each check's command and result, and the steps it skipped.
 
-## Roles and bots
+## Who does what
 
 | Role | Does |
 |---|---|
-| Owner | chooses the work; owns releases, settings, secrets and every merge the policy does not allow |
-| Project bot | one per project: picks labeled issues, builds and fixes in chats of its own or starts workers, approves a head its review cleared, merges by the policy |
-| Worker | an issue, or a small batch, in its own worktree, by the workflow at its depth |
-| Reviewer | fresh review subagents in each build or fix chat; a re-check run for critical heads |
+| You (the owner) | choose the work; own releases, settings, secrets and every merge your settings do not allow |
+| Project bot | one per project (one or more repositories): picks labeled issues, builds and fixes them in sessions of its own or with workers, approves a commit that review cleared, merges where your settings allow |
+| Worker | a session that builds one issue, or a small batch, in its own copy of the repository |
+| Reviewer | fresh review subagents in each build or fix session; an independent re-check run for a critical change |
 
-The role guard, a hook of `cl-workflow`, refuses merges, releases, tag pushes and pushes to the default branch in every session and subagent: the project bot lands pull requests through `merge.mjs`, and you take releases and settings on GitHub. It is a hook, not a boundary: branch rulesets and a token without those rights stay binding.
+The project bot and the workers need the `cl-orchestration` plugin and [Orca](https://github.com/stablyai/orca). Without them, you and Claude Code work as usual, with the workflow above.
 
-The project bot also runs the weekly maintenance, the security alert triage and the planner chats; a repository without bots takes fresh workers. A bot uses an Orca bot template only for an Orca-specific duty the template covers; the rest stays in CedarLoom skills, which also run outside Orca. The exception, added only when the user asks, is the `pr-review` template in a repository without a project bot. Each bot is refused what its procedure does not need: [Bots](/bots) lists each one's scope, duties and limits.
+A guard in `cl-workflow` refuses merges, releases, tag pushes and pushes to the default branch in every session and subagent. You take releases and settings on GitHub. The project bot posts its approval through its own script and merges only through `merge.mjs`, and only what it approved.
+
+The guard is a hook: a check that runs before each command. A command written to get around it can still pass, so branch rules on GitHub and a token without those rights are what really protect the repository.
+
+The project bot also runs the weekly maintenance, the check of security alerts and the planner sessions; a repository without a project bot takes fresh workers. The bots follow CedarLoom's own instructions, which also work outside Orca, and start from an Orca bot template only for a duty that is specific to Orca (the cleanup bot does). When you ask for it, a repository without a project bot can use Orca's `pr-review` template instead. Each bot is refused what its job does not need: [Bots](/bots) lists each one's scope, duties and limits.
 
 ## Questions and away mode
 
-The agent may ask you while you are here. Run `/cl-workflow:away` when you leave (`/cl-workflow:away 2h` for a span): it holds every session and bot of your user account on this machine. A hook then refuses the question tool and plan mode: the agent takes each safe, reversible recommendation, files the other questions with its recommendations, and keeps working.
+While you are at the terminal, Claude may ask you questions. When you leave, run `/cl-workflow:away`, or `/cl-workflow:away 2h` for a set time. Away mode applies to every Claude Code session and bot of your user account on this computer. A hook then refuses the question tool and plan mode, so Claude stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working.
 
-`/cl-workflow:away off`, typed in any interactive session, brings every session back and asks up to 5 queued owner questions. The project bot files its questions as `cl:needs-human` issues, or in a local queue when the repository has issues off.
+`/cl-workflow:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions. The project bot files its questions as GitHub issues labeled `cl:needs-human`, or in a local list when the repository has issues turned off.
 
 ## The review loop
 
-Every pull request gets fresh review subagents in its build chat. A sensitive change (CI, guards, data formats, money, agent instructions) gets a deeper review plus a security review.
+Before it pushes, the session that built a change has fresh review subagents check it. A sensitive change (CI, guards, data formats, money, agent instructions) gets a deeper review and a security review.
 
 <ReviewLoop />
 
-Minor findings are listed, not fixed.
+The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed. When the review is clean, the project bot approves that commit. A critical change gets no bot approval: a fresh run re-checks it, and it stays yours to land.
 
 Details: [the plugins](/reference/plugins), [the workflow skill](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/skills/workflow/SKILL.md), [review](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/review.md) and [merge](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/merge.md).

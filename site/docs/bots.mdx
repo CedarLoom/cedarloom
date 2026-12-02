@@ -1,24 +1,28 @@
 ---
 slug: /bots
 title: Bots
-description: What each Orca bot of a project does, and what it never does.
+description: What each CedarLoom bot in Orca does, and what it never does.
 ---
 
 # Bots
 
-With `cl-orchestration` and Orca, a few bots work a project's labeled issues: one project bot per project and one cleanup bot for the whole host. Each bot's name starts with `cl-`, and each is refused what its procedure does not need. Setup is in [setup-bots.md](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md).
+With the optional `cl-orchestration` plugin, a few bots work your GitHub issues for you. Each bot is a Claude Code session that runs on your computer in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions. This page lists each bot, its job and its limits; how an issue moves between them is in [Lifecycle](/lifecycle). `/cl-orchestration:coordinate . setup` creates them; the full setup is in [setup-bots.md](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md).
 
-| Bot | Scope | Duties | Never |
+Each project gets its own project bot; a project is one repository or a group of them. One cleanup bot looks after the computer itself. Each bot's name starts with `cl-`, and each is refused the commands its job does not need.
+
+| Bot | Works on | Does | Never |
 |---|---|---|---|
-| `cl-<project>` | one project of one or more repositories, one queue | picks labeled issues; hands each build and plan to a new chat of its own and each fix to the last build chat while it is warm, else to a new one; builds, plans and fixes one issue per chat, each chat reviewing its change with fresh subagents; opens draft pull requests, approves a head its review cleared, starts the re-check of a critical head, routes pull request events, merges through `merge.mjs` by the policy; runs the weekly maintenance, the security alert triage and the planner chats | pushes another branch than the one checked out, to the default branch or a tag, force-pushes or deletes a branch by push; approves a head its review did not clear at that head, or a critical one; merges a head without its approval; merges while the default branch is red, but the fix the owner named |
-| `cl-cleanup` | every project on the host | a daily pass that sorts workspaces, worktrees, job folders, clones, workers, bot chats, merged branches and stopped containers, hides and releases what is done and clean, and reports disk use; one weekly batch of folders to delete, which you answer once | touches local-only work or anything not done, deletes a folder without your answer, removes a container, pushes, acts outside its machine |
+| `cl-<project>` (the project bot) | one project | picks labeled issues; builds, plans and fixes each one in a session of its own, which has fresh review subagents check its change; opens draft pull requests; approves a commit that review cleared and starts an independent re-check of a critical one; merges through `merge.mjs` where `cedarloom.json` allows; also runs the weekly maintenance pass, the check of each security alert and the planner sessions, which turn one `cl:triage` issue into a goal card (at most 8 lines that state the goal) with you | pushes a branch other than its own, pushes to the default branch or a tag, force-pushes, or deletes a branch by push; approves a commit its review did not clear, or a critical one; merges a commit it has not approved; merges while the default branch is failing, except the fix you named ([below](#a-failing-default-branch)); starts work from a goal card: only your OK adds the start label |
+| `cl-cleanup` | the whole computer | a daily pass over workspaces, worktrees, clones, workers, bot sessions, merged branches and stopped containers: hides and releases what is done and clean, and reports disk use; once a week, a batch of folders to delete that you answer once | touches work that exists only locally or is not done, deletes a folder without your answer, removes a container, pushes, acts outside its computer |
 
-## Build chats
+## Build sessions
 
-The project bot starts each build with a handoff to itself in a new chat. A fix continues the chat of the pull request's last build or fix while that chat is warm: the same model and account, idle under an hour, under 100k tokens of context and never compacted. Otherwise the fix gets a new chat. Each build chat writes its report to a file the project bot reads and sends a status to the project bot's Home chat, which starts no work there.
+For each build, the project bot starts a new session of its own (a build chat) with a handoff. A fix continues the session of the pull request's last build or fix while that session is still warm: same model and account, idle for less than an hour, under 100k tokens of context, and never compacted. Otherwise the fix gets a new session.
 
-A build chat runs under the project bot's settings and role: the role guard lets it push only the branch checked out, and a merge goes only through `merge.mjs`, which merges only a head the project bot approved from its review record. Its procedure, not its settings, keeps it from merging at all.
+Each build session writes its report to a file the project bot reads, and sends a short status to the project bot's main chat (its Home chat), which starts no work there.
 
-## A red default branch
+A build session runs under the project bot's settings and role. The guard lets it push only the branch it has checked out, and a merge goes only through `merge.mjs`, which merges only a commit the project bot approved after its review record cleared it. So its settings would let it run `merge.mjs`; its instructions tell it not to merge at all.
 
-A failed check on the default branch starts a project bot run at once. It reports the red branch to you, starts a fix, and holds every merge until your answer names the pull request that fixes it.
+## A failing default branch
+
+When a check fails on the default branch, the project bot runs at once. It reports the failure to you, starts a fix, and holds every merge until your answer names the pull request that fixes it.

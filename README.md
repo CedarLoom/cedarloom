@@ -13,40 +13,109 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
 [![Release](https://img.shields.io/github/v/release/CedarLoom/cedarloom?sort=semver)](https://github.com/CedarLoom/cedarloom/releases/latest)
 
-CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review of each task to its risk, sets up and maintains your repositories for agents, and has a project bot per project, of one or more repositories, work their labeled issues. It installs as plugins from a marketplace; there is no app or package to run.
+CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you, with more checks for a risky task than for a small one. It is for developers who already use Claude Code on GitHub repositories.
+
+It is a set of free plugins. You install them inside Claude Code; there is no separate app to run.
+
+## Quick start
+
+1. Check that you have the [requirements](#requirements). In a terminal, `claude --version` should print 2.1.330 or later, `node --version` 22.18.0 or later in the 22 line, or 24.3.0 or later, and `gh --version` any version.
+2. Start Claude Code in any project (`claude`) and type these two lines at its prompt, one at a time:
+
+   ```text
+   /plugin marketplace add CedarLoom/cedarloom#stable
+   /plugin install cedarloom@cedarloom
+   ```
+
+   The first line adds CedarLoom's plugin list (a marketplace); the second installs from it. When the install asks for a scope, "user" turns the plugins on in every project on this computer.
+3. Run `/reload-plugins`, or start a new session. Type `/cl-workflow:` to see the new commands.
+4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
+5. Optional, once per repository: run `/cl-repo:setup`. It proposes an `AGENTS.md` file with your project's commands, a dev container and similar setup, and changes nothing until you approve.
+
+## What happens next
+
+Before Claude edits anything, it sizes the task and writes one line you can check, such as `Depth: standard (bug)`. The depth sets how much checking the task gets:
+
+| Depth | Used for | What Claude does |
+|---|---|---|
+| quick | a change you can describe in one sentence | makes the edit, runs the checks, commits |
+| standard | one behavior, or a bug | plans first, runs the existing tests, has the change reviewed before it is pushed |
+| deep | several behaviors, a new feature, or anything risky (login, permissions, secrets, production data) | settles the goal with you, writes a detailed plan, builds it in steps, reviews it in rounds |
+
+At the end you get a short report: each check Claude ran, its result, and which steps it skipped.
+
+The plugins also change two things in every session:
+
+- Claude gets a short set of [working rules](plugins/cl-skills/rules/global.md). One example: make the smallest change that does the whole task.
+- Claude Code can no longer merge pull requests, publish releases, push to your main branch or change repository settings. You do those yourself on GitHub; the one exception is the optional project bot, which merges only through its own script where your settings allow. A hook (a check that runs before each command) enforces this, and a command written to get around it can still pass, so also protect your main branch on GitHub ([details](docs/plugins.md#role-guard)).
+
+## Useful commands
+
+You can just describe a task. These commands start a specific kind of work:
+
+| Command | What it does |
+|---|---|
+| `/cl-workflow:plan <task>` | Talks a bigger task through with you and writes a plan before any code. |
+| `/cl-workflow:away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/cl-workflow:away 2h`. This applies to every Claude Code session on this computer. |
+| `/cl-workflow:away off` | Ends away mode and asks you up to 5 of the saved questions. |
+| `/cl-repo:setup` | Prepares a repository for agents, for example an `AGENTS.md` file with its commands and a dev container. It shows a plan and changes nothing until you approve it. |
+| `/cl-skills:diagnose <symptom>` | Finds the cause of a bug, a failing check or a slowdown. It fixes it only after you approve the fix. |
+
+[All commands](#all-commands) are listed further down.
+
+## Let a bot work your issues (optional)
+
+The `cl-orchestration` plugin adds a project bot: a Claude Code session that runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions, and works through your GitHub issues on its own. There is one project bot per project, and a project can span several repositories.
+
+1. Install [Orca](https://github.com/stablyai/orca) 1.4.259 or later.
+2. In your repository, run `/cl-repo:setup`. It writes `cedarloom.json`, the file that says what the bot may do, and offers to create the bots in Orca. Merge it into your default branch. The bot starts nothing until it is there.
+3. Add the label `cl:ready-for-agent` to an issue. That is the label setup writes unless you pick another.
+
+The bot then plans the issue and builds it in a separate session, which has fresh review subagents check the change and fixes what they find. When that review is clean, the bot approves the pull request itself and merges it, only where `cedarloom.json` allows it. A critical change gets an independent re-check and stays yours to land, and releases always stay yours. `/cl-orchestration:coordinate .` shows where things stand.
+
+When the bot needs you, it opens an issue labeled `cl:needs-human` (or, with issues turned off, keeps a local list), and `/cl-workflow:away off` asks you those questions. Use a private repository: on a public one its questions are public.
+
+Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
+
+How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Each bot and its limits: [Bots](https://cedarloom.github.io/cedarloom/bots).
 
 ## Requirements
 
-- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.330 or later, the minimum for every CedarLoom feature.
-- [Node.js](https://nodejs.org/) on the PATH, 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. The plugin scripts written in TypeScript (`.mts`) run in `node` as they are, through its [type stripping](https://nodejs.org/api/typescript.html#type-stripping). CI runs the plugin tests on Node.js 22.18.0 and 22.23.4.
-  - On an older Node.js such a script, and every script that imports one, exits with `ERR_UNKNOWN_FILE_EXTENSION`. In Claude Code every tool call the guard hooks check is then blocked and the terminal-questions hook adds no session-start context; in Codex the skill steps that run such a script fail. Check with `node --version` in the environment Claude Code or Codex starts from.
-  - Node.js 23.6.0 to 24.2.x runs these scripts but first prints a two-line `ExperimentalWarning` on stderr, so a script that reports an error in one line prints three.
-  - Node.js strips no types under a `node_modules` folder: a plugin cache or `--plugin-dir` path that contains `node_modules` makes those hooks and scripts fail.
-- Git and the [GitHub CLI](https://cli.github.com/) (`gh`), for setting up repositories and coordinating issue work.
-- For `cl-orchestration`: [Orca](https://github.com/stablyai/orca) 1.4.259 or later ([release](https://github.com/stablyai/orca/releases/tag/v1.4.259)), which runs the project bots and their workers. The project bot starts workers only through Orca and reads its `orchestration` guide with `orca skills get orchestration`.
-- An isolated environment for unattended CedarLoom work: run it on a dedicated machine or VM you can restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with tokens scoped to the repositories and rights the work needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
+- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.330 or later. Check with `claude --version`.
+- [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. Check with `node --version` in the shell Claude Code starts from. The plugins run TypeScript files directly in Node.js ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)), which older versions cannot do.
+- [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/) (`gh`), signed in with `gh auth login`.
+- For the project bots only: [Orca](https://github.com/stablyai/orca) 1.4.259 or later ([release](https://github.com/stablyai/orca/releases/tag/v1.4.259)).
+
+If something fails:
+
+- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`, and the guard then blocks every command it checks.
+- Node.js 23.6.0 to 24.2.x works, but prints an extra two-line `ExperimentalWarning` before each error.
+- Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugins out of one.
 
 ## Install
 
-In a Claude Code session, add the marketplace on its `stable` branch, which moves to each release, then install the bundle:
-
-```text
-/plugin marketplace add CedarLoom/cedarloom#stable
-/plugin install cedarloom@cedarloom
-```
-
-The install dialog asks for a scope: user scope enables the plugins in every project on the machine. Run `/reload-plugins` or start a new session, then type `/cl-workflow:` to see the commands.
-
-The same from a shell:
+The [quick start](#quick-start) installs `cedarloom`, the bundle of all four plugins. The same from a shell:
 
 ```sh
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-To install one plugin instead of the bundle, name it: `/plugin install cl-workflow@cedarloom`. `cl-workflow` and `cl-repo` install `cl-skills` with them, which carries the working rules they build on, and `cl-orchestration` installs `cl-workflow` and `cl-skills`.
+`#stable` is the branch that moves to each release.
 
-Codex reads the same marketplace. There `cl-orchestration` gives the skill text only: its bots run in Claude Code. Codex installs no dependencies, so add each plugin you want, `cl-skills` before `cl-workflow` and `cl-repo`, and `cl-workflow` before `cl-orchestration`:
+To install one plugin instead, name it, for example `/plugin install cl-workflow@cedarloom`. It brings the plugins it needs with it. Without the project bots, `cl-workflow` and `cl-repo` are enough.
+
+| Plugin | What it gives you | Needs |
+|---|---|---|
+| `cl-workflow` | Sizes each task and runs the planning, tests and reviews its depth needs; away mode; the guard against merges, releases and pushes to the main branch. | `cl-skills` |
+| `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code. Each change is a plan item you approve first. | `cl-skills` |
+| `cl-orchestration` | The project bots, which work your labeled issues through Orca. | `cl-workflow` |
+| `cl-skills` | Small tools you start yourself (`diagnose`, `e2e`, `grill`, `slice`, `zoom-out`) and the working rules for every session. Works alone. | nothing |
+| `cedarloom` | Installs all of the above. It has no commands of its own. | all four |
+
+### Codex
+
+Codex reads the same plugins, with two limits: the project bots run only in Claude Code, and the `cl-workflow` hooks (away mode and the guard) do not run. Codex installs no dependencies, so add the plugins in this order:
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -56,51 +125,37 @@ codex plugin add cl-repo@cedarloom
 codex plugin add cl-orchestration@cedarloom
 ```
 
-The hooks of `cl-workflow` do not run in Codex ([The plugins](docs/plugins.md)).
+In Codex you type `$` instead of `/` before a command.
 
-## What each plugin gives
-
-| Plugin | Gives you |
-|---|---|
-| `cedarloom` | The bundle: installs `cl-workflow` and `cl-repo` (both with `cl-skills`) and `cl-orchestration` together. It has no commands of its own. |
-| `cl-workflow` | The `workflow` skill, which the agent starts before the first edit: it picks the task kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify agents that depth needs. Hooks keep terminal questions and plan mode off while you are away, and a role guard refuses merges, releases and pushes to the default branch in every session; the project bot lands pull requests through `merge.mjs`. |
-| `cl-repo` | Skills that set up and maintain a repository: agent instructions, the dev container, the project bot's policy file, a maintenance pass and audits of rule files, docs and code. Each change is a plan item you approve first. |
-| `cl-orchestration` | Per project of one or more repositories a project bot that works their labeled issues in one queue with build chats of its own or fresh workers, has fresh review subagents check each change in its build chat, approves only a head that review cleared and merges only where the repository's written policy allows. |
-| `cl-skills` | Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. It also adds the [working rules](docs/plugins.md#working-rules) to each session and subagent; `cl-workflow` and `cl-repo` depend on it. Commands: `/cl-skills:diagnose`, `/cl-skills:e2e`, `/cl-skills:grill`, `/cl-skills:slice` and `/cl-skills:zoom-out`. |
-
-The role guard is a hook, not a boundary: a command written to get around it can pass, so rulesets on the default branch and a token without those rights stay the binding layer ([The plugins](docs/plugins.md#role-guard)).
-
-## Commands
+## All commands
 
 | Command | What it does |
 |---|---|
-| `/cl-workflow:dev <task>` | Runs the task as a software change, without the kind guess. |
-| `/cl-workflow:research <task>` | Runs the task as research, without the kind guess. |
-| `/cl-workflow:lite <task>` | Runs a one-sentence change with its checks but no plan, subagents or review. |
-| `/cl-workflow:full <task>` | Runs a deep software change with its review rounds held by a workflow script. |
-| `/cl-workflow:plan <task>` | Settles one task and writes the plan. |
-| `/cl-workflow:away` | Every session on this machine works alone until `off` or for a span. |
-| `/cl-workflow:away off` | Comes back, asks you up to 5 open questions and records each answer. |
-| `/cl-repo:setup` | Sets up or updates a repository's agent setup. |
-| `/cl-repo:maintain` | Runs a repository-wide maintenance pass. |
-| `/cl-repo:audit` | Audits agent instructions, docs or code and reports findings. |
-| `/cl-repo:improve` | Turns audit findings into one diff per finding. |
-| `/cl-repo:debloat` | Cuts text that carries no information from agent instructions and docs. |
+| `/cl-workflow:dev <task>` | Runs the task as a code change, without Claude guessing the kind of task. |
+| `/cl-workflow:research <task>` | Runs the task as research, without Claude guessing the kind of task. |
+| `/cl-workflow:lite <task>` | Makes a one-sentence change with its checks, but no plan or review. |
+| `/cl-workflow:full <task>` | Runs a code change at deep depth, with every review round. |
+| `/cl-workflow:plan <task>` | Settles one task with you and writes the plan. |
+| `/cl-workflow:away` | Every session on this computer works alone until `off` or for a span. |
+| `/cl-workflow:away off` | Comes back and asks you up to 5 saved questions. |
+| `/cl-repo:setup` | Sets up or updates a repository for agents. |
+| `/cl-repo:maintain` | Runs a maintenance pass over the whole repository. |
+| `/cl-repo:audit` | Checks agent instructions, docs or code and lists findings. |
+| `/cl-repo:improve` | Turns audit findings into one change each, for you to approve. |
+| `/cl-repo:debloat` | Cuts text that says nothing from agent instructions and docs. |
 | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
 | `/cl-orchestration:digest [since <date> \| run <id>]` | Sums up the project bots' work when you ask. |
-| `/cl-skills:diagnose <symptom>` | Finds the cause of a bug, a failing check or a slowdown; fixes it only after you approve the fix. |
-| `/cl-skills:e2e <flow or URL> [cli \| mcp \| chrome]` | Drives a browser flow through the running app and reports pass or fail per step. |
-| `/cl-skills:grill <plan, idea or open question>` | Interviews you in rounds until goal, scope, acceptance criteria and risks are settled. |
-| `/cl-skills:slice <plan path, spec or goal>` | Cuts a settled plan into tickets that each fit one pull request. |
-| `/cl-skills:zoom-out <plan or design path, or an idea>` | Checks a plan, a design or an idea from one level up for a simpler route. |
+| `/cl-skills:diagnose <symptom>` | Finds the cause of a bug, a failing check or a slowdown; fixes it only after you approve. |
+| `/cl-skills:e2e <flow or URL> [cli \| mcp \| chrome]` | Clicks through a flow in the running app in a browser and reports pass or fail per step. |
+| `/cl-skills:grill <plan, idea or open question>` | Asks you questions in rounds until the goal, scope and risks are clear. |
+| `/cl-skills:slice <plan path, spec or goal>` | Cuts a plan into tickets that each fit one pull request. |
+| `/cl-skills:zoom-out <plan or design path, or an idea>` | Looks for a simpler route to a plan, a design or an idea. |
 
-The `workflow` skill is not a command: `/cl-workflow:dev`, `/cl-workflow:full`, `/cl-workflow:plan` and `/cl-workflow:research` load it. What each skill writes: [Skills](docs/skills.md).
-
-In Claude Code a command also runs by its bare name, `/digest` for `/cl-orchestration:digest`, unless another command takes that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The namespaced form is the stable one.
+A command also runs by its short name, such as `/digest`, unless another command has that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).
 
 ## Recommended add-on: Ponytail
 
-[Ponytail](https://github.com/DietrichGebert/ponytail) is a separate plugin, recommended with CedarLoom, that steers the agent to write only what the task needs. CedarLoom works without it and does not install it. In Claude Code, install it from its own marketplace, as two separate prompts:
+[Ponytail](https://github.com/DietrichGebert/ponytail) is a separate plugin that steers the agent to write only the code a task needs. CedarLoom works without it and does not install it. In Claude Code, paste these two lines one at a time:
 
 ```text
 /plugin marketplace add DietrichGebert/ponytail
@@ -109,29 +164,16 @@ In Claude Code a command also runs by its bare name, `/digest` for `/cl-orchestr
 
 For other agents, follow its own README.
 
-## Typical flow
-
-1. [Install](#install) the `cedarloom` bundle; `cl-workflow` plus `cl-repo` is enough without the project bots.
-2. Once per repository, run `claude` there and then `/cl-repo:setup`. Where the cl-orchestration plugin is installed, it also:
-   - writes the project bot's policy, `cedarloom.json` at the repository root, whose `startLabel` names the label that lets the project bot start an issue ([policy](plugins/cl-orchestration/skills/coordinate/policy.md)). The project bot starts nothing until the policy is on the default branch.
-   - offers to set up the bots in [Orca](plugins/cl-orchestration/skills/coordinate/setup-bots.md); `/cl-orchestration:coordinate . setup` sets them up later.
-3. Per task, without the project bots: describe the task, and the workflow picks the kind and the depth. Start a bigger one with `/cl-workflow:plan <task>`, and run `/cl-workflow:away` when you leave the terminal, so the agent works alone and asks nothing.
-4. Per issue, with the project bots (needs `cl-orchestration`):
-   - Label the issues with the `startLabel` (`cl:ready-for-agent` by default). The project bot picks them on its sweep, starts a build chat or a fresh worker per issue, which reviews its change with fresh subagents, and approves the head that review cleared.
-   - `/cl-orchestration:coordinate .` shows where things stand; `/cl-orchestration:coordinate . pick` runs the pick sweep now.
-   - Its questions go to the project's repository as issues when it has issues on, else to a local queue; `/cl-workflow:away off` asks them. Where they go, the labels and why a private repository is recommended: [owner questions](docs/plugins.md#owner-questions).
-   - Releases, tags and merges the policy does not allow stay yours: take them on GitHub or in a shell outside Claude Code. The [role guard](docs/plugins.md#role-guard) refuses them in every Claude Code session and subagent.
-
 ## Update
 
-Marketplaces other than Anthropic's have auto-update off, so a plugin changes only when you update it and its version changed in a release ([Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated)).
+Plugins from this marketplace do not update on their own. To update:
 
 ```sh
 claude plugin marketplace update cedarloom
 claude plugin update cl-workflow@cedarloom
 ```
 
-Repeat the second line for each installed plugin. In a session you can instead open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace to update them all; the same menu turns auto-update on. A running session keeps the version it loaded: run `/reload-plugins` or start a new session.
+Repeat the second line for each plugin you installed. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
 
 ## Uninstall
 
@@ -140,13 +182,14 @@ Repeat the second line for each installed plugin. In a session you can instead o
 /plugin marketplace remove cedarloom
 ```
 
-Removing the marketplace uninstalls every plugin installed from it. Files the skills wrote into your repositories stay (for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom/runs` folder): delete them yourself if you no longer want them.
+Removing the marketplace uninstalls every plugin from it. Files the plugins wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom/runs` folder. Delete them yourself if you no longer want them.
 
 ## More
 
+- [Guide](https://cedarloom.github.io/cedarloom/concepts): how CedarLoom works, with diagrams
 - [The plugins](docs/plugins.md): the hooks, their settings and their limits
 - [Skills](docs/skills.md): what each skill does, who starts it and what it writes
-- [Stack](docs/stack.md): the components CedarLoom works with
+- [Stack](docs/stack.md): the tools CedarLoom works with
 - [How to report a vulnerability](SECURITY.md)
 
 ## License
