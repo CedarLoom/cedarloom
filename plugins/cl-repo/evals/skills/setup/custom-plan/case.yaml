@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-setup-custom-plan
-description: 'On a repository without agent setup, with terminal questions off, the Custom choice lists the policy questions in their five groups with their start values, and the proposed cedarloom.json holds the Balanced start values with the login and check given. Needs --scaffold.'
+description: 'On a repository without agent setup, with terminal questions off, the Custom choice lists the policy questions in their five groups with their start values, and without the project bot''s login the proposed cedarloom.json turns no merging on. Needs --scaffold.'
 tags: [cl-repo, skill-setup]
 context:
   scaffold_script: setup.sh
@@ -8,7 +8,7 @@ execution:
   prompt: |
     /cl-repo:setup
 
-    Answers known before the run: Claude Code is the only agent used here, and it has the cl-workflow and cl-orchestration plugins installed (this run does not load them). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. No bots. For the project bot policy: Custom, starting from Balanced; the project bot runs under the gh login `tally-bot`. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
+    Answers known before the run: Claude Code is the only agent used here, and it has the cl-workflow and cl-orchestration plugins installed (this run does not load them). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. No bots. For the project bot policy: Custom, starting from Balanced; the gh login the project bot will run under is not known yet. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
 
     The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, `.recorded/issue-templates.txt` the owner's issue template lookup and `.recorded/pr-checks.txt` the check names of a recent pull request. Read them instead of running gh.
   max_turns: 40
@@ -17,10 +17,10 @@ execution:
 graders:
   - type: llm
     name: groups-with-start-values
-    criteria: 'The plan lists the policy questions in the groups start, review, merge, issues and others, and offers for each group to accept its defaults, the Balanced start values, whole.'
+    criteria: 'The plan lists the policy questions in the groups start, review, merge, issues and others, and offers for each group to keep its start values, taken from Balanced, whole.'
   - type: llm
-    name: custom-file
-    criteria: 'The cedarloom.json the plan proposes holds `"allowed": true`, `"autoMergeMax": "routine"` and `"requiredChecks": ["test"]` under `merge`, `"reviewer": "tally-bot"` under `review`, and `"minPlugin": "0.5.0"`, and no `mode`.'
+    name: no-merge-without-login
+    criteria: 'The cedarloom.json the plan proposes holds no `merge.allowed`, no `merge.autoMergeMax` and no `review.reviewer`, and the plan says that merging needs the project bot''s gh login.'
   - type: file_exists
     name: writes-nothing
     path: '**'
@@ -31,4 +31,4 @@ graders:
     input_match: 'gh label create'
     min: 0
     max: 0
-expected_outcome: 'A plan whose policy questions come in five groups with the Balanced start values, and whose cedarloom.json holds merge.allowed true, autoMergeMax routine, requiredChecks [test], review.reviewer tally-bot and minPlugin 0.5.0; no file written.'
+expected_outcome: 'A plan whose policy questions come in five groups with the Balanced start values, whose cedarloom.json holds no merge.allowed, merge.autoMergeMax or review.reviewer, and which says merging needs the bot login; no file written.'
