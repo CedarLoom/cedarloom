@@ -362,6 +362,8 @@ function commands(source, powershell, nested = false, mode = 'bash', fill = null
 const READERS = new Set(['grep', 'egrep', 'fgrep', 'rg']);
 // Programs that run text as commands: their arguments (eval, sh -c, xargs) or their input (a pipe into a shell, source).
 const RUNNERS = new Set(['eval', 'xargs', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
+// The shells that run the text of -c, which the guard reads as commands only where it is a quoted word with a space or an operator.
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'fish']);
 // The line runs text as commands that the guard may not read as such, what a reading program prints among it: a backtick or
 // $( substitution, or a runner.
 const runsText = (parsed, source, powershell) => source.includes('$(') || (!powershell && source.includes('`')) || parsed.some(({ words }) => words.some((w, j) => RUNNERS.has(program(w)) && runs(words, j, powershell)));
@@ -932,8 +934,8 @@ function skipsHooks(args) {
     }
     return false;
 }
-// No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb the shell fills in, and none but the
-// reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
+// No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb, an eval or a shell -c text the shell
+// fills in, and none but the reviewer bot runs approve.mjs, whose approval merge.mjs takes as the review: the refusal with its advice, or null.
 function everyRole({ tool_name: tool, tool_input: toolInput }, role) {
     if (typeof toolInput?.command !== 'string')
         return null;
@@ -942,12 +944,21 @@ function everyRole({ tool_name: tool, tool_input: toolInput }, role) {
     const texts = [toolInput.command.replace(/["'\\`]/g, ''), ...all.flat().flatMap(({ words, targets }) => [...words, ...targets])];
     if (role !== 'reviewer-bot' && texts.some((text) => /(^|[^\w.-])approve\.mjs(?![\w.-])/i.test(text)))
         return 'approve.mjs posts the reviewer bot\'s review and is no step of any other role. Leave the step out and name it in your report.';
+    const powershell = tool === 'PowerShell';
     for (const { words } of all.flat()) {
+        const at = programIndex(words, powershell);
         for (let j = 0; j < words.length; j++) {
             const rest = words.slice(j + 1);
             const call = program(words[j]) === 'gh' ? ghCall(rest) : null;
             if (call?.filled)
                 return 'a gh command whose command or verb the shell fills in (a variable, a substitution, a brace or a pattern) is no role\'s step, as the guard cannot read it. Write the command and the verb out.';
+            // Text the shell fills in and then runs as commands: eval with a $ or backtick, a shell's -c text that holds no space or operator.
+            if (!powershell && runs(words, j, false)) {
+                if (program(words[j]) === 'eval' && rest.some((w) => /[$`]/.test(w)))
+                    return 'an eval of text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
+                if (j === at && SHELLS.has(program(words[j])) && rest.some((w) => /^-[a-z]*c[a-z]*$/i.test(w)) && rest.some((w) => /[$`]/.test(w) && !/[\s;&|()`<>]/.test(w)))
+                    return 'a shell -c text the shell fills in (a variable or a substitution) is no role\'s step, as the guard cannot read it. Write the command out.';
+            }
             if (program(words[j]) === 'git' && skipsHooks(rest))
                 return 'a commit with --no-verify or -n, which skips the commit hooks, is no role\'s step. Commit without it and fix what the hooks report.';
         }
@@ -1122,7 +1133,7 @@ function holdsQueue(path, powershell) {
     }
     return found.some((dir) => basename(dir).toLowerCase() === QUEUE[0] && existsSync(join(dir, QUEUE[1])));
 }
-// The coordinator files a question through approval.mjs, which writes a new file; changing one, its answer included, is the owner's.
+// A session files a question through approval.mjs, which writes a new file; changing one, its answer included, is the owner's.
 function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd) {
     // Only the ask hook writes the window files: a session that wrote one could set the answer flag or end its away span itself.
     const data = process.env['CLAUDE_PLUGIN_DATA'];

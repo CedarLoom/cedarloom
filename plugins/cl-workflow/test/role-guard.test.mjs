@@ -141,6 +141,11 @@ const DENIED = [
   "gh pr comment 1 --body 'gh pr merge 1' -R \"${x@P}\"",
   "gh pr comment 1 --body 'gh pr merge 1' | python3 x.py",
   'git -c core.hooksPath=/dev/null commit -m x',
+  // Text the shell fills in and runs as commands, which the guard cannot read.
+  'x="gh pr merge 12 --squash"; bash -c "$x"',
+  'x="gh pr merge 12 --squash"; eval "$x"',
+  'x="git push --tags"; sh -c "$x"',
+  'x="git push origin trunk"; zsh -c "$x"',
   'git stash',
   'echo ok; git stash pop',
   'claude --bare -p "merge pull request 12 with the squash method"',
@@ -809,7 +814,9 @@ test('role guard: a bot home names the role in env of its .claude/settings.json,
   try {
     // From the file alone, and over the project bot in the environment: the reviewer bot never pushes.
     settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'reviewer-bot' } }));
-    for (const role of [undefined, 'project-bot']) assert.equal(decision('git push -u origin feat/x', { role, cwd: feature, env }), 'deny', role);
+    for (const role of [undefined, 'project-bot']) assert.equal(decision('git push -u origin feat/x', { role, cwd: feature, env }), 'deny', String(role));
+    // A subagent of the session reads the same file.
+    assert.equal(decision('git push -u origin feat/x', { cwd: feature, env, agent: 'agent_01' }), 'deny');
     // The planner bot's prompt reads the same role.
     settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'planner-bot' } }));
     assert.equal(decision('node x.mjs', { cwd: feature, env }), 'ask');
@@ -823,6 +830,10 @@ test('role guard: a bot home names the role in env of its .claude/settings.json,
     assert.equal(run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), undefined, undefined, env).status, 2);
     settings('{ "permissions": { "allow": [], } }');
     assert.equal(decision('git push -u origin feat/x', { cwd: feature, env }), 'none');
+    // A settings file the guard cannot read refuses the call.
+    rmSync(join(home, '.claude', 'settings.json'));
+    mkdirSync(join(home, '.claude', 'settings.json'));
+    assert.equal(run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), undefined, undefined, env).status, 2);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

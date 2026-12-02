@@ -125,6 +125,7 @@ A bot role in `CEDARLOOM_ROLE` guards a session like any other and also refuses 
 No role runs:
 
 - a `gh` command or `pr` verb the shell fills in (`gh $c merge`, `gh p{r,} merge`),
+- `eval` with a `$` or backtick, and a shell's `-c` text the shell fills in (`bash -c "$c"`), which the hook cannot read as commands,
 - `git commit --no-verify`, which skips the commit hooks, in any spelling git takes: `-n`, grouped with other short options (`-an`, `-nm <message>`), or a prefix such as `--no-veri`, anywhere before the `--` or `--end-of-options` that ends the options (`-m --` takes it as the message).
 
 #### `project-bot`
