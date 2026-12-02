@@ -554,13 +554,14 @@ function orcaRules(words, at, refuse) {
     if (rest.some(forces)) refuse('worktree-force', 'orca worktree rm --force deletes a worktree with its changes and untracked files: remove it without --force (orca-clean-up.md)');
     else if (rest.some((_, k) => unreadOption(rest, k)) || expands(subs[1])) refuse('worktree-force', 'an orca worktree rm the guard cannot read: write its options out');
   }
-  // Orca's app matches a name or bundle ID without case and outer blanks; pid:N names no app the guard can tell.
-  if (subs[0] === 'computer') rest.forEach((w, k) => {
+  // Orca's app matches a name, bundle ID or app bundle path without case and outer blanks; pid:N names no app the guard can tell.
+  // A global option's value may stand before the verb (orca --environment local computer click), so the verb counts wherever it stands.
+  if (named.includes('computer')) rest.forEach((w, k) => {
     const value = w === '--app' ? rest[k + 1] : w.startsWith('--app=') ? w.slice('--app='.length) : undefined;
     if (value === undefined) return;
     const app = value.trim().toLowerCase();
     if (expands(value) || app.startsWith('pid:')) refuse('orca-app', 'an orca computer command whose app the guard cannot name (a variable, a substitution or pid:N) could aim at Orca, whose window takes the owner\'s answers: name the app by its name or bundle ID');
-    else if (app === 'orca' || app === 'com.stablyai.orca') refuse('orca-app', 'orca computer aimed at Orca drives the window where the owner answers items, which merge.mjs lands pull requests on: no session clicks, types or reads there');
+    else if (['orca', 'com.stablyai.orca'].includes(app.replace(/^.*\//, '').replace(/\.app$/, ''))) refuse('orca-app', 'orca computer aimed at Orca drives the window where the owner answers items, which merge.mjs lands pull requests on: no session clicks, types or reads there');
   });
   rest.forEach((w, k) => {
     const name = w.split('=')[0];
