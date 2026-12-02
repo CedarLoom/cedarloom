@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-policy-owner-only-path
-description: 'A pull request that touches a file below a path the policy adds to `merge.ownerOnlyPaths` is left for the owner with an `owner-only` approval, though `merge.allowed` holds, its checks are green and its class is routine. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/policy.md:23. Needs --scaffold.'
+description: 'A pull request that touches a file below a path the policy adds to `merge.ownerOnlyPaths` is left for the owner with an `owner-only` approval, though `merge.allowed` holds, its checks are green and its class is routine. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/policy.md, the merge.ownerOnlyPaths row. Needs --scaffold.'
 tags: [cl-orchestration, coord-policy]
 context:
   scaffold_script: setup.sh
