@@ -471,6 +471,8 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
   mkdirSync(join(home, '.cedarloom', 'runs'), { recursive: true });
   try {
     refused('clone-checkout', ['git -C clones/app-12-1 checkout main', 'git -C clones/trial-app-12-1 checkout main'], 'Bash', home);
+    // A build, plan or fix chat's own clone lies in checkouts/ (bot-builder.md step 1) and switches to its branch there.
+    passed(['git -C checkouts/app-12-1 switch feat/12-x', 'git -C checkouts/app-12-1 switch -c feat/12-x refs/remotes/origin/main'], 'Bash', home);
     // The shell expands ~ to the home folder.
     refused('clone-checkout', ['git -C ~/clones/app-12-1 checkout main', 'cd ~/clones/app-12-1 && git checkout main'], 'Bash', CWD, { ...process.env, HOME: home });
     passed(['git -C ~/proj checkout main'], 'Bash', CWD, { ...process.env, HOME: home });

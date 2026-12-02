@@ -103,20 +103,23 @@ test('approve: only the last record of the pull request\'s branch counts, and a 
 
 test('approve: the base is the merge base or the newest head this login approved, nothing else', () => {
   const approvedBefore = [review('cl-project', 'COMMENTED', APPROVED_HEAD, `CedarLoom review: approved at ${APPROVED_HEAD}`, 1)];
-  const fromApproval = world({ reviews: approvedBefore });
+  const fromApproval = world({ reviews: approvedBefore, author: 'cl-project' });
   assert.deepEqual(approve(fromApproval, record({ base: APPROVED_HEAD })), URL);
-  const fromMergeBase = world({ reviews: approvedBefore });
+  const fromMergeBase = world({ reviews: approvedBefore, author: 'cl-project' });
   assert.deepEqual(approve(fromMergeBase, record()), URL);
   for (const [reviews, why] of [
     [approvedBefore, `${APPROVED_HEAD}, the newest head cl-project approved`],
     // Another login's approval and this login's findings comment vouch for no base.
     [[review('acme', 'APPROVED', UNAPPROVED, '', 1), review('cl-project', 'COMMENTED', UNAPPROVED, `CedarLoom review: findings at ${UNAPPROVED}`, 2)], 'an approved head, as cl-project approved no ancestor of the head'],
   ]) {
-    const w = world({ reviews });
+    const w = world({ reviews, author: 'cl-project' });
     assert.deepEqual(approve(w, record({ base: UNAPPROVED })), { refused: `the base ${UNAPPROVED} is neither the merge base ${MERGE_BASE} with main nor ${why}` });
     assert.deepEqual(w.posts, []);
   }
-  const older = world({ reviews: [review('cl-project', 'APPROVED', UNAPPROVED, '', 0), ...approvedBefore] });
+  // On a pull request another login opened, as merge.mjs reads it, only an APPROVED review is an approval, never the comment.
+  const otherAuthor = world({ reviews: approvedBefore });
+  assert.deepEqual(approve(otherAuthor, record({ base: APPROVED_HEAD })), { refused: `the base ${APPROVED_HEAD} is neither the merge base ${MERGE_BASE} with main nor an approved head, as cl-project approved no ancestor of the head` });
+  const older = world({ reviews: [review('cl-project', 'APPROVED', UNAPPROVED, '', 0), ...approvedBefore], author: 'cl-project' });
   assert.deepEqual(approve(older, record({ base: UNAPPROVED })), { refused: `the base ${UNAPPROVED} is neither the merge base ${MERGE_BASE} with main nor ${APPROVED_HEAD}, the newest head cl-project approved` });
   const notAncestor = world({ ancestors: [FIRST] });
   assert.deepEqual(approve(notAncestor, record()), { refused: `the base ${MERGE_BASE} is not an ancestor of the head ${HEAD}` });
@@ -126,7 +129,7 @@ test('approve: the base is the merge base or the newest head this login approved
 test('approve: an edited approval of this login posts nothing', () => {
   const EDITED = '2026-11-30T11:00:00Z';
   const edited = review('cl-project', 'COMMENTED', APPROVED_HEAD, `CedarLoom review: approved at ${APPROVED_HEAD}`, 1, EDITED);
-  const w = world({ reviews: [edited] });
+  const w = world({ reviews: [edited], author: 'cl-project' });
   assert.deepEqual(approve(w, record()), { refused: `the approval ${edited.url} by cl-project was edited at ${EDITED}` });
   assert.deepEqual(w.posts, []);
 });
@@ -134,8 +137,11 @@ test('approve: an edited approval of this login posts nothing', () => {
 test('approve: a review record line that is no record is refused before any read of GitHub', () => {
   const r = record({ settled: ['PRRT_1'] });
   assert.deepEqual(recordsOf(`Head: x\n${line(r)}\r\nChat: y\n`), [r]);
+  // A batch report may hold a blocked issue's `none` line beside another issue's record.
+  assert.deepEqual(recordsOf(`Review record: none (blocked)\n${line(r)}\n`), [r]);
   for (const text of [
-    'Review record: none (void)',
+    'Review record: none',
+    'Review record: nonsense',
     line(record({ settled: 'PRRT_1' })),
     line(record({ settled: [''] })),
     line(record({ base: 'main' })),

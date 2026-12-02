@@ -21,9 +21,10 @@ const count = (v) => Number.isInteger(v) && v >= 0;
 // A pass names the commit it read (head), or, for an automatic worker that stages and never commits, the tree of the staged change (tree).
 const pass = (p) => typeof p === 'object' && p !== null && (commit(p.head) ? p.tree === undefined : p.head === undefined && commit(p.tree)) && count(p.blocking) && count(p.important) && count(p.minor);
 
-// Every review record of a report, in its order; throws on a `Review record: ` line that is no record, `none (<why>)` included.
+// Every review record of a report, in its order, past the `Review record: none (<why>)` lines that a batch's other issues may carry;
+// throws on any other `Review record: ` line that is no record.
 export function recordsOf(text) {
-  return text.split(/\r?\n/).filter((line) => line.startsWith(RECORD)).map((line) => {
+  return text.split(/\r?\n/).filter((line) => line.startsWith(RECORD) && !/^none \(.*\)$/.test(line.slice(RECORD.length))).map((line) => {
     let r;
     try {
       r = JSON.parse(line.slice(RECORD.length));
@@ -78,7 +79,7 @@ export function post({ gh, git, repo, n, head, records }) {
   const [owner, name] = repo.split('/');
   const approvals = JSON.parse(gh('api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`))
     .flatMap((page) => page.data.repository.pullRequest.reviews.nodes)
-    .filter((r) => r.author && (r.author.__typename === 'Bot' ? `${r.author.login}[bot]` : r.author.login) === login && (r.state === 'APPROVED' || (r.state === 'COMMENTED' && r.body === `${APPROVED}${r.commit?.oid}`)))
+    .filter((r) => r.author && (r.author.__typename === 'Bot' ? `${r.author.login}[bot]` : r.author.login) === login && (r.state === 'APPROVED' || (pr.author === login && r.state === 'COMMENTED' && r.body === `${APPROVED}${r.commit?.oid}`)))
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   // This login never edits a review, so an edit is another account's, which could have turned a comment into an approval.
   const edited = approvals.find((r) => r.lastEditedAt !== null);

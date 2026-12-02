@@ -146,16 +146,16 @@ export function ReviewLoop(): ReactNode {
     <Flow
       caption="Every pull request gets a fresh review in its build chat; fixes get one re-review in the same run; critical heads a re-check."
       steps={[
-        {icon: 'pr', title: 'Pull request'},
+        {icon: 'code', title: 'Build chat'},
         {
           icon: 'eye',
           title: 'Fresh review',
           outcomes: [
-            {kind: 'next', when: 'Blocking or Important', to: 'Worker fixes'},
+            {kind: 'next', when: 'Blocking or Important', to: 'Fix in the same run'},
             {kind: 'ahead', when: 'clean', to: 'Ready to merge'},
           ],
         },
-        {icon: 'code', title: 'Worker fixes'},
+        {icon: 'code', title: 'Fix in the same run'},
         {
           icon: 'eye',
           title: 'Scoped re\u2011review',
@@ -263,8 +263,8 @@ const messages: [Lane, Lane, string, boolean][] = [
   ['project', 'worker', 'spec, own worktree', false],
   ['worker', 'worker', 'fresh review subagents, at most 2 passes', false],
   ['worker', 'project', 'pushed head and its review record', true],
-  ['project', 'project', 'check the record, approve the head', false],
-  ['project', 'reviewer', 're-check, critical heads only', false],
+  ['project', 'project', 'routine or elevated: check the record, approve the head', false],
+  ['project', 'reviewer', 'critical: re-check, no bot approval', false],
   ['reviewer', 'project', 'clean: left for you to land', true],
   ['project', 'project', 'checks green, merge by the policy', false],
 ];

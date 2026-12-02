@@ -834,12 +834,14 @@ function splitTexts(args: string[]) {
 }
 
 // approval.mjs apply --card in a command: the unquoted text, or a word read from it, holds --card as a flag of its own (--card <hash>,
-// --card=<hash>), so quotes cannot hide it.
+// --card=<hash>), so quotes cannot hide it; and an approval.mjs apply whose text the shell fills in (--$c, $(...)) may hold it too.
 const CARD = /(^|[^\w-])--card(=|(?![\w-]))/;
 function cardApply({ tool_name: tool, tool_input: toolInput }: HookInput) {
   if (typeof toolInput?.command !== 'string') return false;
-  const words = readings(toolInput.command, tool === 'PowerShell').flat().flatMap(({ words }) => words);
-  return [toolInput.command.replace(/["'\\`]/g, ''), ...words].some((text) => CARD.test(text));
+  const command = toolInput.command;
+  const words = readings(command, tool === 'PowerShell').flat().flatMap(({ words }) => words);
+  const texts = [command.replace(/["'\\`]/g, ''), ...words];
+  return texts.some((text) => CARD.test(text)) || (/[$`]/.test(command) && texts.some((text) => /approval\.mjs/i.test(text)) && texts.some((text) => /(^|\s)apply(\s|$)/.test(text)));
 }
 
 // No role commits with --no-verify, which skips the commit hooks, or runs a gh command or verb, an eval or a shell -c text the shell

@@ -470,6 +470,8 @@ const ROLE_BOTS = ['cleanup-bot'];
 
 test('role guard: the project bot pushes only the branch checked out where git runs', () => {
   for (const role of ['project-bot']) {
+    // A build, plan or fix chat switches to its branch in its own clone (bot-builder.md step 1).
+    for (const command of ['git switch feat/other', 'git switch -c feat/y refs/remotes/origin/trunk']) assert.equal(decision(command, { role, cwd: feature }), 'none', `${role}: ${command}`);
     for (const command of ['git push origin feat/x', 'git push -u origin HEAD', `git -C ${feature} push origin feat/x`, 'git push origin feat/x && git checkout main', 'git add . && git commit -F msg.txt && git push origin feat/x']) assert.equal(decision(command, { role, cwd: feature }), 'none', `${role}: ${command}`);
     for (const command of ['git push origin feat/other', 'git push origin HEAD:feat/other', 'git push origin feat/x feat/other', 'git push origin feat/other:feat/x']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
     // The guard reads the branch before the command runs, so a push after a switch in the same command is refused.
@@ -860,6 +862,10 @@ test('role guard: the project bot runs approval.mjs apply --card, the owner\'s O
     `node approval.mjs apply o/r 12 --card=${card}`,
     `node approval.mjs apply o/r 12 "--card" ${card}`,
     `node approval.mjs apply o/r 12 --"card" ${card}`,
+    // The shell may build the flag from an expansion.
+    `c=card; node approval.mjs apply o/r 12 --$c ${card}`,
+    `node approval.mjs apply o/r 12 --\${c} ${card}`,
+    `node approval.mjs apply o/r 12 $(printf -- --card) ${card}`,
   ]) assert.equal(decision(command, { role: 'project-bot' }), 'ask', command);
   // An answer without a card applies unasked, as a run nobody answers takes it.
   for (const command of ['node approval.mjs apply o/r 12', 'node approval.mjs card o/r 12', 'node x.mjs --cards 2', 'grep -n card-hash notes.md']) {
