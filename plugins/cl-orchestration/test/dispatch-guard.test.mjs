@@ -343,6 +343,7 @@ test('dispatch guard: the value of a body, title, message, spec or prompt option
     "gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
     "git commit -m 'fix: switch to `git restore` before the merge'",
     "cd repo && gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
+    "gh pr comment 12 --body '--status=example; gh pr merge 12'",
   ]);
   refused('direct-merge', [
     'orca orchestration send --to dispatch:d1 --body "`gh pr merge 12`"',

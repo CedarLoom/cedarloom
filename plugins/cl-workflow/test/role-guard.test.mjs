@@ -188,6 +188,7 @@ const ALLOWED = [
   // The value of a text option of gh or git is text, not a command.
   "gh pr comment 12 --body 'merge it with gh pr merge 12'",
   "gh pr comment 12 --body 'fix `x`, then gh pr merge 12'",
+  "gh pr comment 12 --body '--status=example; gh pr merge 12'",
   "cd repo && gh pr comment 12 --body 'merge it with gh pr merge 12'",
   "gh pr comment 12 --body 'Fixed.\nMerge it with gh pr merge 12.'",
   'gh pr create --title "Run gh release create in the job" --body-file b.md',

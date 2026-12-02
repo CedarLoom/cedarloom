@@ -78,8 +78,9 @@ function textValue(words, at, owner) {
   const value = words.at(-1);
   if (!TEXT_OWNERS.has(owner) || words.slice(0, at + 1).some((w) => JOINERS.has(program(w)))) return false;
   if (owner === 'gh' && words[at + 1] === 'api' && words.includes('graphql') && (/^(-[fF]|--(raw-)?field=)query=/.test(value) || (GH_FIELDS.includes(words.at(-2)) && value.startsWith('query=')))) return true;
-  const option = /^--[\w-]+=/.test(value) ? value.slice(0, value.indexOf('=')) : words.length - 2 > at ? words.at(-2) : '';
-  return TEXT_LONG.includes(option) || (TEXT_SHORT.get(owner) ?? []).includes(option);
+  const text = (option) => TEXT_LONG.includes(option) || (TEXT_SHORT.get(owner) ?? []).includes(option);
+  // The option before the word comes first: the value of --body may itself start with --x=.
+  return (words.length - 2 > at && text(words.at(-2))) || (/^--[\w-]+=/.test(value) && text(value.slice(0, value.indexOf('='))));
 }
 
 // The commands of a shell text, each a list of words with quotes and escapes resolved, as the shell splits them: a line

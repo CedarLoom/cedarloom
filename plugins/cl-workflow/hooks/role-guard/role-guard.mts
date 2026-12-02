@@ -200,8 +200,9 @@ const JOINERS = new Set(['eval', 'ssh', 'watch']);
 function textValue(words: string[], at: number, owner: string | undefined) {
   const value = words.at(-1)!;
   if (!TEXT_OWNERS.has(owner ?? '') || words.slice(0, at + 1).some((w) => JOINERS.has(program(w)))) return false;
-  const option = /^--[\w-]+=/.test(value) ? value.slice(0, value.indexOf('=')) : words.length - 2 > at ? words.at(-2)! : '';
-  return TEXT_LONG.includes(option) || (TEXT_SHORT.get(owner ?? '') ?? []).includes(option);
+  const text = (option: string) => TEXT_LONG.includes(option) || (TEXT_SHORT.get(owner ?? '') ?? []).includes(option);
+  // The option before the word comes first: the value of --body may itself start with --x=.
+  return (words.length - 2 > at && text(words.at(-2)!)) || (/^--[\w-]+=/.test(value) && text(value.slice(0, value.indexOf('='))));
 }
 
 // The commands of a shell text, each a list of words with quotes and escapes resolved, as the shell splits them: a line
