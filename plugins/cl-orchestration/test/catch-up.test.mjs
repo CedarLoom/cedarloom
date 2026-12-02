@@ -119,8 +119,14 @@ test('catch-up 3: each owner answer not acted on starts a run, whether or not it
   const malformed = { ...OWNER_ANSWER, number: 8, author: { login: 'stranger' }, comments: [{ ...OWNER_ANSWER.comments[0], body: 'Owner answer (see the plan) is the format we use.' }] };
   github({ recent: [malformed] });
   assert.deepEqual(check(stateWith()), NOTHING);
-  github({ asked: [malformed] });
-  assert.equal(check(stateWith()).condition, 'failed');
+  // On a question it is skipped and named, never an answer, and the sweep goes on: another issue's answer still starts a run, and an earlier valid answer of the same issue is not acted on.
+  const addition = { ...OWNER_ANSWER, number: 1114, comments: [{ ...OWNER_ANSWER.comments[0], body: 'Owner answer (2026-11-22), addition: use the second option.', createdAt: ago(2) }] };
+  github({ asked: [addition] });
+  assert.deepEqual(check(stateWith()), { ...NOTHING, skipped: [`acme/app#1114 ${ago(2)}`] });
+  github({ asked: [addition, OWNER_ANSWER] });
+  assert.deepEqual(check(stateWith()), { ...ANSWERED, skipped: [`acme/app#1114 ${ago(2)}`] });
+  github({ asked: [{ ...addition, comments: [OWNER_ANSWER.comments[0], ...addition.comments] }] });
+  assert.deepEqual(check(stateWith()), { ...NOTHING, skipped: [`acme/app#1114 ${ago(2)}`] });
   // A repeated pass over an answer acted on starts none, in either form; a newer answer on that issue starts one.
   const acted = stateWith({ 'answered.json': [`acme/app#3 ${ago(5)}`] });
   github({ asked: [OWNER_ANSWER], recent: [OWNER_ANSWER] });
