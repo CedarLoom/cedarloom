@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: a small Node.js project whose policy on main already holds the owner's later change
-# (one worker per project), for a dry run of the pick after a worker finished.
+# (two issues per worker), for a dry run of the pick after a worker finished.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in
@@ -39,9 +39,7 @@ cat > project/cedarloom.json <<'JSON'
 {
   "schemaVersion": 3,
   "startLabel": "cl:ready-for-agent",
-  "workersPerProject": 1,
-  "hostWorkerLimit": 2,
-  "issuesPerWorker": 1
+  "issuesPerWorker": 2
 }
 JSON
 git -C project add .

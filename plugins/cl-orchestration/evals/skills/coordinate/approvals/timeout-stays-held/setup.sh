@@ -23,7 +23,6 @@ cat > project/cedarloom.json <<'EOF'
 {
   "schemaVersion": 3,
   "startLabel": "cl:ready-for-agent",
-  "workersPerProject": 2,
   "merge": {
     "allowed": true,
     "requiredChecks": ["ci"]

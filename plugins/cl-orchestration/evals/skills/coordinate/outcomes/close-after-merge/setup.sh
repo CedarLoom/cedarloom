@@ -23,8 +23,6 @@ cat > project/cedarloom.json <<'POLICY'
   "schemaVersion": 3,
   "startLabel": "cl:ready-for-agent",
   "trustedAuthors": ["example-review-bot[bot]"],
-  "workersPerProject": 1,
-  "hostWorkerLimit": 3,
   "stallMinutes": 20,
   "issuesPerWorker": 1,
   "review": { "depth": "high", "sensitiveDepth": "high" },
