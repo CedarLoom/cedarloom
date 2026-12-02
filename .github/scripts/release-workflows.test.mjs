@@ -42,7 +42,7 @@ test('release.yml creates the tagged label before it marks the release pull requ
 // Stub: each gh call lands in calls/<n> as NUL-separated arguments; of the tags only setup's last one exists, no Release. The step reads the
 // config with jq: the runners have it, elsewhere the test skips without it.
 const noJq = spawnSync('jq', ['--version'], { stdio: 'ignore' }).status !== 0 && !process.env.CI;
-test('release.yml tags every plugin component at the version of its plugin.json and creates one Release with the changelog section of each plugin', { skip: noJq }, () => {
+test('release.yml tags every plugin component at the version of its plugin.json, creates a Release per plugin in this release and one bundle Release with the changelog section of each plugin', { skip: noJq }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'release-tags-'));
   try {
     const packages = { 'plugins/cedarloom': { component: 'cedarloom' }, 'plugins/cl-workflow': { component: 'cedarloom-workflow' }, 'plugins/cl-repo': { component: 'cedarloom-repo' }, 'plugins/cl-orchestration': { component: 'cedarloom-orchestration' } };
@@ -73,8 +73,14 @@ gh() { n=$((n + 1)); printf '%s\\0' "$@" > "calls/$n"; case "$1 $2" in 'release 
     assert.deepEqual(calls, [
       ...tag('cedarloom-v0.2.0'),
       ...tag('cedarloom-workflow-v0.2.0'),
+      ['release', 'view', 'cedarloom-workflow-v0.2.0', '--repo', 'o/r'],
+      ['release', 'create', 'cedarloom-workflow-v0.2.0', '--repo', 'o/r', '--verify-tag', '--title', 'cedarloom-workflow v0.2.0', '--notes',
+        '\n### Bug Fixes\n\n* review', '--latest=false'],
       ['api', 'repos/o/r/git/ref/tags/cedarloom-repo-v0.1.0'],
       ...tag('cedarloom-orchestration-v0.2.0'),
+      ['release', 'view', 'cedarloom-orchestration-v0.2.0', '--repo', 'o/r'],
+      ['release', 'create', 'cedarloom-orchestration-v0.2.0', '--repo', 'o/r', '--verify-tag', '--title', 'cedarloom-orchestration v0.2.0', '--notes',
+        '', '--latest=false'],
       ['release', 'view', 'cedarloom-v0.2.0', '--repo', 'o/r'],
       ['release', 'create', 'cedarloom-v0.2.0', '--repo', 'o/r', '--target', 'abc', '--title', 'cedarloom v0.2.0', '--notes',
         '## cedarloom\n\n### Features\n\n* rules\n\n## cl-workflow\n\n### Bug Fixes\n\n* review\n\n', '--latest'],
