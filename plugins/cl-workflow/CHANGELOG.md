@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.4.0...cedarloom-workflow-v0.5.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* project bots review, approve and land their own work ([#426](https://github.com/CedarLoom/cedarloom/issues/426))
+
+### Features
+
+* project bots review, approve and land their own work ([#426](https://github.com/CedarLoom/cedarloom/issues/426)) ([9c7c8b9](https://github.com/CedarLoom/cedarloom/commit/9c7c8b93bf185629928ac3432140f44aa7025e8a))
+
 ## [0.4.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.3.0...cedarloom-workflow-v0.4.0) (2026-12-02)
 
 
