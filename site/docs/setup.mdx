@@ -59,7 +59,7 @@ A reviewed pull request of routine risk lands once its required checks are green
   "minPlugin": "<plugin version>",
   "startLabel": "cl:ready-for-agent",
   "review": {
-    "reviewer": "<GitHub login that posts the approvals>"
+    "reviewer": "<GitHub login the project bot runs under>"
   },
   "merge": {
     "allowed": true,
@@ -71,7 +71,7 @@ A reviewed pull request of routine risk lands once its required checks are green
 
 - [`merge.allowed`](/settings#merge-allowed) `true` with [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `routine` lets the bot merge routine changes only.
 - [`merge.requiredChecks`](/settings#merge-requiredChecks): the checks that must be green, named as GitHub shows them. List only checks that run on pull requests.
-- [`review.reviewer`](/settings#review-reviewer): the GitHub login of the account that posts the review approval. The bot merges only a commit this login approved, so without it nothing merges. [Lifecycle](/lifecycle#build-to-merge) shows where the review sits.
+- [`review.reviewer`](/settings#review-reviewer): the GitHub login the project bot runs under. The bot posts its approval of a reviewed commit from it and merges only a commit this login approved, so without it nothing merges. Leave GitHub's required approving reviews off on the default branch: GitHub lets no author approve their own pull request. [Lifecycle](/lifecycle#build-to-merge) shows where the review sits.
 - [`minPlugin`](/settings#minPlugin): the plugin version that knows these settings; an older plugin refuses the file.
 - Workers run supervised, as in Careful.
 
@@ -87,7 +87,7 @@ Balanced with elevated changes landing too, and workers in automatic mode.
   "startLabel": "cl:ready-for-agent",
   "mode": "automatic",
   "review": {
-    "reviewer": "<GitHub login that posts the approvals>"
+    "reviewer": "<GitHub login the project bot runs under>"
   },
   "merge": {
     "allowed": true,
