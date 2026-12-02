@@ -43,7 +43,9 @@ const GH_LOGIN_NAMES = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERP
 const sets = (names) => new RegExp([
     `\\b${names}(\\+|:)?=(?!=)`,
     `\\b(export|declare|typeset|readonly|local|read|setenv|printf\\s+-v)\\b[^;&|\\n]*\\b${names}\\b`,
-    `\\benv:[\\\\/]?${names}\\b`,
+    // PowerShell reads $env:NAME; an assignment to it or a provider command (Set-Item env:NAME, rm env:\NAME) writes.
+    `\\$env:${names}\\s*([-+*/%]|\\?\\?)?=(?!=)`,
+    `(?<!\\$)\\benv:[\\\\/]?${names}\\b`,
     `SetEnvironmentVariable\\W+${names}\\b`,
 ].join('|'), 'i');
 const GH_LOGIN = sets(GH_LOGIN_NAMES);
@@ -751,28 +753,29 @@ const approves = (call, source) => graphql(call) ? /\bAPPROVE\b/.test(source)
 // A person may edit their own reviews, so the mutation is not in MUTATIONS.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call, source) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
-// The text of a file a command reads, from the folder git and gh run in where the guard knows it; null for stdin, an unknown folder or a
-// file it cannot read.
+// The text of a regular file a command reads, from the folder gh runs in where the guard knows it; null for stdin, a pipe or device
+// (/dev/stdin, a FIFO, which gh reads differently or a read would wait on), an unknown folder or a file it cannot read.
 function fileText(path, dir, known) {
     if (!known || !path || path === '-')
         return null;
     try {
-        return readFileSync(resolve(dir, path), 'utf8');
+        const file = resolve(dir, path);
+        return statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
     }
     catch {
         return null;
     }
 }
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole. dir and known: the folder
-// gh runs in, as for git (checks).
-function api(args, source, role, dir, known) {
+// gh runs in, as for git (checks). alone: gh is the line's only command, so no command before it changes a file it reads.
+function api(args, source, role, dir, known, alone) {
     const call = apiCall(args);
     if (graphql(call)) {
         // A query from a file (--input, or a query field from @file) is read with the command: one the guard cannot read is denied.
         const files = [...(call.input === null ? [] : [call.input]), ...call.fields.filter((v) => /^query=@/.test(v ?? '')).map((v) => v.slice('query=@'.length))];
-        const queries = files.map((file) => fileText(file, dir, known));
+        const queries = files.map((file) => (alone ? fileText(file, dir, known) : null));
         if (queries.includes(null))
-            return 'a gh api graphql query from a file the guard cannot read (stdin, a folder it does not follow, or a missing file)';
+            return 'a gh api graphql query from a file the guard cannot read (not in a command of its own, stdin or no regular file, a folder it does not follow, or a missing file)';
         source = [source, ...queries].join('\n');
         if (MUTATIONS.test(source))
             return 'a gh api graphql mutation';
@@ -828,9 +831,9 @@ function unpinned(rest) {
     }
     return pins.length && pins.every((pin) => COMMIT.test(pin)) ? null : 'a gh pr merge without --match-head-commit and the full 40-character head commit written out';
 }
-// command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply. dir and known:
-// the folder gh runs in (checks).
-function gh(args, source, role, command, dir, known) {
+// command: gh runs as the command, not as a word in its arguments or in quoted text, where only the rules above apply. dir, known
+// and alone: as for api (checks).
+function gh(args, source, role, command, dir, known, alone) {
     const { sub, verb, at } = ghCall(args);
     if (GH_READS.has(sub) && !GH_READS.get(sub).includes(verb))
         return `gh ${sub} ${verb ?? ''}`.trim();
@@ -838,7 +841,7 @@ function gh(args, source, role, command, dir, known) {
         return unpinned(args.slice(at + 1));
     if (GH_WRITES.get(sub)?.includes(verb))
         return `gh ${sub} ${verb}`;
-    const why = sub === 'api' ? api(args.slice(at + 1), source, role, dir, known)
+    const why = sub === 'api' ? api(args.slice(at + 1), source, role, dir, known, alone)
         : role === 'project-bot' && sub === 'pr' && verb === 'review' && args.slice(at + 1).some((w) => /^--approve(=|$)/.test(w) || /^-[^-]*a/.test(w)) ? 'an approving review post, which only the reviewer bot makes'
             : null;
     if (why || !(ROLE_BOTS.has(role) || role === 'planner-bot') || !command || sub === undefined)
@@ -1056,7 +1059,7 @@ function checks(parsed, cmd, cwd, role, powershell, source, gitDir) {
                 line.created = null;
             }
             const why = name === 'git' ? (known ? [dir] : seen).reduce((found, d) => found ?? git(rest, d, known, gitDir, role, line), null)
-                : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell), dir, known)
+                : name === 'gh' ? gh(rest, source, role, runs(words, j, powershell), dir, known, parsed.filter((c) => c.words.length || c.targets.length).length === 1)
                     : LAUNCHERS.has(launcher(words[j])) && rest.includes(BARE) ? 'a launch in bare mode, which runs no hooks'
                         : null;
             if (why)

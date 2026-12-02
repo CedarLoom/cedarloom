@@ -63,9 +63,13 @@ The verdict's `next` is never `merge` or `trial` without `merge.allowed` (its `a
 A pull request that no state file holds, such as an Orca worker's in a run you coordinate, merges without `merge.mjs`, through the same gate:
 
 1. Steps 1 to 5.2 of [Merge](#merge) for `<head>`.
-2. Right before the command, as `merge.mjs` checks: the latest review by `review.reviewer` of `<head>` approves it, and every check in `merge.requiredChecks` is still green on it.
-3. `gh pr merge <n> -R <owner/repo> --squash --match-head-commit <head> --subject '<subject>' --body-file <body file>`, or the repository's only allowed method in place of `--squash`. The role guard refuses it without the full head or with `--auto`.
-4. `gh pr view <n> -R <owner/repo> --json state,headRefOid,mergeCommit,mergedAt`: `MERGED` gets its [Merge log](#merge-log) line; a refusal because the head moved starts again at step 1.
+2. Right before the command, the checks `merge.mjs` makes; one that fails stops the merge, and a moved tip or head starts again at step 1:
+   - the default branch's tip is still the one step 1 judged, its runs on that tip have completed and none is red;
+   - the latest review by `review.reviewer` of the reviewed head (the head the verdict's `pin` names) approves it, and every check in `merge.requiredChecks` is still green on `<head>`;
+   - the command that `<bot home>/pre-merge.json` names, if one is set, exits 0 on the pull request's title, body and commit messages and the subject and body files on stdin;
+   - no rule of the default branch requires a merge queue (`gh api repos/<owner/repo>/rules/branches/<default branch>` lists no `merge_queue`).
+3. `gh pr merge <n> -R <owner/repo> --squash --match-head-commit <head> --subject "$(cat <subject file>)" --body-file <body file>`, or the repository's only allowed method in place of `--squash`. The role guard refuses it without the full head or with `--auto`.
+4. `gh pr view <n> -R <owner/repo> --json state,headRefOid,mergeCommit,mergedAt,autoMergeRequest`: `MERGED` gets its [Merge log](#merge-log) line; a refusal because the head moved starts again at step 1. With `autoMergeRequest` set, run `gh pr merge <n> -R <owner/repo> --disable-auto`. That, a pull request still open after two minutes, or a read that fails leaves it for the owner: name it in the report, and merge nothing else in the project until the owner answers.
 
 ## Merge log
 

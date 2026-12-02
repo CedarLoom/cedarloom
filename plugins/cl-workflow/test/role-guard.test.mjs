@@ -590,7 +590,7 @@ test('role guard: the project bot never pushes to the default branch or a tag an
   for (const command of ['git push', 'git push origin HEAD', 'git push origin trunk', 'git push origin HEAD:trunk', 'git push origin feat/x:main', 'git push origin feat/x:refs/heads/master']) assert.equal(decision(command, { role, cwd: trunk }), 'deny', command);
   for (const command of ['git push --tags', 'git push origin --follow-tags', 'git push origin HEAD:refs/tags/v1.0.0', 'git push origin tag v1.0.0']) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
   const H = '0123456789abcdef0123456789abcdef01234567';
-  for (const command of [`gh pr merge 12 -R o/r --squash --match-head-commit ${H}`, `gh pr merge 12 --rebase --match-head-commit=${H}`, `gh pr merge 12 -R o/r -t "fix: x (#12)" -F body.md --squash --match-head-commit ${H}`, 'gh pr merge 12 --disable-auto']) {
+  for (const command of [`gh pr merge 12 -R o/r --squash --match-head-commit ${H}`, `gh pr merge 12 --rebase --match-head-commit=${H}`, `gh pr merge 12 -R o/r -t "fix: x (#12)" -F body.md --squash --match-head-commit ${H}`, `gh pr merge 12 -R o/r --squash --match-head-commit ${H} --subject "$(cat subject.txt)" --body-file body.md`, 'gh pr merge 12 --disable-auto']) {
     assert.equal(decision(command, { role, cwd: feature }), 'none', command);
   }
   for (const command of ['gh pr merge 12 --squash', `gh pr merge 12 --squash --match-head-commit ${H.slice(0, 12)}`, 'gh pr merge 12 --squash --match-head-commit "$HEAD"', `gh pr merge 12 --squash --auto --match-head-commit ${H}`, `gh pr merge 12 --squash --admin --match-head-commit ${H}`]) {
@@ -608,7 +608,10 @@ test('role guard: a gh api graphql query from a file is read: a query or a threa
     writeFileSync(join(dir, 'merge.json'), '{"query": "mutation { mergePullRequest(input: {pullRequestId: \\"PR_1\\"}) { clientMutationId } }"}');
     for (const role of [undefined, 'project-bot']) {
       for (const command of ['gh api graphql -F query=@threads.graphql', 'gh api graphql -F query=@resolve.graphql -f id=T_1']) assert.equal(decision(command, { role, cwd: dir }), 'none', `${role}: ${command}`);
-      for (const command of ['gh api graphql -F query=@merge.graphql', 'gh api graphql --input merge.json', 'gh api graphql -F query=@missing.graphql', 'gh api graphql -F query=@-', 'cd .. && gh api graphql -F query=@threads.graphql']) {
+      for (const command of [
+        'gh api graphql -F query=@merge.graphql', 'gh api graphql --input merge.json', 'gh api graphql -F query=@missing.graphql', 'gh api graphql -F query=@-',
+        'gh api graphql -F query=@/dev/stdin', 'cd .. && gh api graphql -F query=@threads.graphql', 'cp merge.graphql threads.graphql && gh api graphql -F query=@threads.graphql',
+      ]) {
         assert.equal(decision(command, { role, cwd: dir }), 'deny', `${role}: ${command}`);
       }
     }
@@ -623,6 +626,8 @@ test('role guard: every bot reads its role, and only the project bot unsets it f
     assert.equal(decision('printenv CEDARLOOM_ROLE', { role, cwd: feature }), 'none', role);
     for (const command of ['CEDARLOOM_ROLE=coordinator claude -p x', 'export CEDARLOOM_ROLE=project-bot']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
   }
+  assert.equal(decision('Write-Output $env:CEDARLOOM_ROLE', { role: 'project-bot', cwd: feature, tool: 'PowerShell' }), 'none');
+  for (const command of ['$env:CEDARLOOM_ROLE = "coordinator"', 'Set-Item env:CEDARLOOM_ROLE coordinator']) assert.equal(decision(command, { role: 'project-bot', cwd: feature, tool: 'PowerShell' }), 'deny', command);
   const launch = 'env -u CEDARLOOM_ROLE claude -p "build 12"';
   assert.equal(decision(launch, { role: 'project-bot', cwd: feature }), 'none');
   for (const role of [...ROLE_BOTS, 'cleanup-bot']) {

@@ -342,6 +342,7 @@ test('dispatch guard: the value of a body, title, message, spec or prompt option
     "orca orchestration worker-start --spec 'Restore the file with `git restore`, then merge' --terminal t1",
     "gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
     "git commit -m 'fix: switch to `git restore` before the merge'",
+    'gh pr merge 12 -R o/r --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567 --subject "$(cat subject.txt)" --body-file body.md',
   ]);
   refused('direct-merge', [
     'orca orchestration send --to dispatch:d1 --body "`gh pr merge 12`"',

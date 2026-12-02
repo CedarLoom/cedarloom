@@ -77,7 +77,7 @@ The role guard leaves merges, releases and shared repository state to a person's
   - `gh pr merge`
   - `gh repo sync` (also without a repository)
   - the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET
-  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL. A query from a file (`-F query=@<file>`, `--input <file>`) is read from the folder `gh` runs in; one the hook cannot read is denied: stdin, a missing file, or a folder after a `cd` it does not follow. Other mutations, such as `resolveReviewThread`, and queries pass.
+  - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL. A query from a file (`-F query=@<file>`, `--input <file>`) is read from the folder `gh` runs in, where `gh` is the only command of the line, so no command before it changes the file; any other one is denied: on a line with other commands, from stdin or a file that is no regular file (`/dev/stdin`, a FIFO), missing, or in a folder after a `cd` the hook does not follow. Other mutations, such as `resolveReviewThread`, and queries pass.
 - Releases:
   - `gh release` except `list`, `view`, `download` and `verify`
   - `gh workflow run`
@@ -126,7 +126,7 @@ No role, `coordinator` included, runs:
 
 #### `project-bot`
 
-The project bot coordinates its projects, so it lands a head itself: `gh pr merge <n> -R <owner/repo> --squash --match-head-commit <head>`, or the repository's only allowed method (`--merge`, `--rebase`), with the full 40-character head written out. A head pushed after its checks then merges nothing. Refused: a merge without that pin, a pin in a variable, `--auto` (it merges once checks pass later) and `--admin` (no role's). The hook reads text only, so the gate is the coordinate skill's ([Pinned merge](../plugins/cl-orchestration/skills/coordinate/merge.md#pinned-merge)): the review of record of that head posted, the reviewer bot's approval of it, every required check green, no review thread unresolved and a verdict that is not the owner's. `merge.mjs` runs that gate itself; the binding layer is the repository's rulesets (required review and checks).
+The project bot coordinates its projects, so it lands a head itself: `gh pr merge <n> -R <owner/repo> --squash --match-head-commit <head>`, or the repository's only allowed method (`--merge`, `--rebase`), with the full 40-character head written out. A head pushed after its checks then merges nothing. Refused: a merge without that pin, a pin in a variable, `--auto` (it merges once checks pass later) and `--admin` (no role's). The hook reads text only, so the gate is the coordinate skill's ([Pinned merge](../plugins/cl-orchestration/skills/coordinate/merge.md#pinned-merge)): the review of record posted, the reviewer bot's approval of the reviewed head, every required check green, no review thread unresolved, a verdict that is not the owner's, a green default branch that has not moved, the pre-merge command passed and no merge queue. `merge.mjs` runs that gate itself; the binding layer is the repository's rulesets (required review and checks).
 
 Also refused:
 
