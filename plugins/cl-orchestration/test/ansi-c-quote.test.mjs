@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ansiC } from '../hooks/ansi-c-quote.mjs';
+import { ansiC } from '../hooks/ansi-c-quote.mts';
 
 const raw = String.raw;
 // The bytes of $'<body>' as hex.
@@ -28,6 +28,6 @@ test('ansiC: bash 3.2 reads \\c with one following character', () => {
 test('ansiC: the copy in each plugin is the same file', () => {
   // The plugins folder of the repository; an installed plugin holds its own folder alone and runs no tests.
   const plugins = join(fileURLToPath(new URL('..', import.meta.url)), '..');
-  const copy = (plugin) => readFileSync(join(plugins, plugin, 'hooks', 'ansi-c-quote.mjs'), 'utf8');
+  const copy = (plugin) => readFileSync(join(plugins, plugin, 'hooks', 'ansi-c-quote.mts'), 'utf8');
   assert.equal(copy('cl-workflow'), copy('cl-orchestration'));
 });

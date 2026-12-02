@@ -226,12 +226,6 @@ test('own plugin files start no bare session', () => {
   assert.ok(pluginFiles().some((p) => p.endsWith(`${sep}SKILL.md`)));
   assert.deepEqual(bareLaunches(pluginFiles()), []);
 });
-test('plugin files hold a TypeScript source and not the .mjs built from it', () => {
-  const guard = join('plugins', 'cl-workflow', 'hooks', 'role-guard', 'role-guard');
-  const files = pluginFiles();
-  assert.ok(files.some((p) => p.endsWith(`${sep}${guard}.mts`)));
-  assert.ok(!files.some((p) => p.endsWith(`${sep}${guard}.mjs`)));
-});
 
 function lintLine(line) {
   const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'orca.md');
@@ -291,7 +285,7 @@ test('a --command string that starts claude through the role guard launcher name
   assert.match(lintLine('ORCA terminal create --command "claude.cmd --dangerously-skip-permissions" --json'), /with --dangerously-skip-permissions;/);
 });
 test('the lint and the role guard name the same launchers', () => {
-  const guard = readFileSync(new URL('../../plugins/cl-workflow/hooks/role-guard/role-guard.mjs', import.meta.url), 'utf8');
+  const guard = readFileSync(new URL('../../plugins/cl-workflow/hooks/role-guard/role-guard.mts', import.meta.url), 'utf8');
   assert.deepEqual(JSON.parse(/const LAUNCHERS = new Set\((\[.*\])\);/.exec(guard)[1].replaceAll("'", '"')), [...LAUNCHERS]);
 });
 test('--agent claude fails on any line of a plugin file', () => {

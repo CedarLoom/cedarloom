@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const HOOK = fileURLToPath(new URL('../hooks/role-guard/role-guard.mjs', import.meta.url));
+const HOOK = fileURLToPath(new URL('../hooks/role-guard/role-guard.mts', import.meta.url));
 const ASK = fileURLToPath(new URL('../hooks/ask/ask.mjs', import.meta.url));
 // The hook asks git about the folder it runs in; a GIT_DIR of a surrounding git hook must not answer for it.
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_') && !['CEDARLOOM_ROLE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_PROJECT_DIR'].includes(key)));

@@ -3,9 +3,9 @@ name: Release
 # Nothing releases until a maintainer merges the release pull request (docs/releasing.md). release-please keeps one release
 # pull request open from the Conventional Commits on main (release-please-config.json: the plugins under plugins/, one
 # version for all, set in each .claude-plugin/plugin.json). It creates no tag or Release: after the merge the job
-# `release` tags each plugin, creates the Release cedarloom-v<x.y.z>, moves the branch stable (the ref users add the
-# marketplace at) to the commit that tag names. The job release-please runs after the job release, so on that merge it
-# finds the new tags and opens the next release pull request from the commits after them.
+# `release` tags each plugin, creates a Release per plugin, the bundle's cedarloom-v<x.y.z> last, moves the branch
+# stable (the ref users add the marketplace at) to the commit that tag names. The job release-please runs after the job
+# release, so on that merge it finds the new tags and opens the next release pull request from the commits after them.
 #
 # The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
 # approval (a pull request changed with GITHUB_TOKEN starts no runs until someone approves them). Without one the job
@@ -22,7 +22,7 @@ permissions: {}
 jobs:
   release-please:
     # It also runs after a failed release: while the merged release pull request is still pending it opens nothing.
-    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' }}
+    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main' }}
     needs: release
     runs-on: ubuntu-latest
     # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
@@ -88,7 +88,7 @@ jobs:
           version=$(jq -r .version "$bundle/.claude-plugin/plugin.json")
           echo "version=$version" >> "$GITHUB_OUTPUT"
       # release-please finds a component's last release by the tag <component>-v<x.y.z>, so every plugin gets its tag.
-      # The Release on the bundle's tag, cedarloom-v<x.y.z>, holds the changelog sections of all of them.
+      # Each plugin's Release holds its changelog section; the bundle's, cedarloom-v<x.y.z>, holds all of them.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
@@ -107,6 +107,11 @@ jobs:
               gh api "repos/$REPO/git/refs" -f "ref=refs/tags/$component-v$v" -f "sha=$SHA" >/dev/null
             section=$(notes "$path/CHANGELOG.md" "$VERSION")
             if [ -n "$section" ]; then body+="## ${path#plugins/}"$'\n'"$section"$'\n\n'; fi
+            # Every other plugin in this release gets a Release of its own; the bundle's Release below stays the latest.
+            if [ "$component" != cedarloom ] && [ "$v" = "$VERSION" ]; then
+              gh release view "$component-v$v" --repo "$REPO" >/dev/null 2>&1 ||
+                gh release create "$component-v$v" --repo "$REPO" --verify-tag --title "$component v$v" --notes "$section" --latest=false
+            fi
           done <<<"$plugins"
           gh release view "cedarloom-v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
             gh release create "cedarloom-v$VERSION" --repo "$REPO" --target "$SHA" --title "cedarloom v$VERSION" --notes "$body" --latest
