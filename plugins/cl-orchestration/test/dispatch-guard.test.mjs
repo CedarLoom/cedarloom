@@ -156,6 +156,15 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     // A loop variable that joins into the phrase, and one assigned again in the loop.
     'for t in /cl-workflow:away; do orca orchestration send --to d --body "$t off"; done',
     'for t in a; do read t < f; orca orchestration send --to d --body "$t"; done',
+    // zsh's modifiers and subscripts on a loop variable turn its value into another text.
+    raw`for t in /cl-workflow:away.x; do orca orchestration send --to d --body=$t:r\ off; done`,
+    `for t in /cl-workflow:away.x; do orca orchestration send --to d --body="$t:r"' off'; done`,
+    raw`for t in /cl-workflow:awax; do orca orchestration send --to d --body=$t:s/x/y/\ off; done`,
+    raw`for t in /CL-WORKFLOW:AWAY; do orca orchestration send --to d --body=$t:l\ off; done`,
+    'for t in /cl-workflow:away.x; do orca orchestration send --to d --body="${t}[1]"; done',
+    // GNU xargs as Homebrew installs it, and GNU parallel's sem.
+    `printf x | gxargs orca orchestration send --to d --body`,
+    `printf x | sem orca orchestration send --to d --body`,
   ];
   for (const command of refused) assert.equal(awayOff(command), true, command);
   // PowerShell's backtick escapes in double quotes, curly quotes and splatting of a name in any script.
@@ -168,6 +177,10 @@ test('away-off: text a shell decodes and runs again is read decoded, and a form 
     'orca orchestration check --terminal t1; echo exit $?',
     'orca orchestration send --to d --body "{x}" && npm test',
     "orca orchestration send --to d --body 'all [done]' && gh run watch 1 --compact",
+    // Message text and an agent's prompt are text, also on a line that runs another program.
+    "orca orchestration send --to d --body 'Tests pass (455)' && npm test",
+    "node --test x.mjs; orca orchestration send --to d --body 'done (all green)'",
+    `orca terminal create --worktree path:/w --command "env -u CEDARLOOM_ROLE claude --model opus 'Review PR 12 (head abc)'" --json`,
   ];
   for (const command of passed) assert.equal(decision(command), 'none', command);
   assert.equal(decision("orca orchestration check --terminal t1; if ($LASTEXITCODE) { 'failed' }", 'PowerShell'), 'none');

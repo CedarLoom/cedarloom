@@ -8,8 +8,8 @@
 // command that names orca is refused when it holds /cl-workflow:away off (one that only mentions both words too) or a word the shell
 // fills in, which could hold it: a variable, a command or process substitution, a here-document or here-string, a brace expansion,
 // a glob pattern or words xargs adds, anywhere in the command, and in quoted text too where the command may run that text again (a
-// shell, eval, another program, an Orca launch line), which it reads as that shell decodes it. An exit status and a loop variable over
-// words written out pass. A file the command names (--spec-file, an input redirection) and text piped into it are not seen.
+// shell, eval, another program, an Orca launch line), which it reads as that shell decodes it; an Orca message or an agent's prompt
+// stays text. An exit status and a loop variable over words written out pass. A file the command names (--spec-file, an input redirection) and text piped into it are not seen.
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -106,7 +106,8 @@ function loopVariants(command, powershell) {
   let variants = [command];
   if (powershell) return variants;
   for (const [, name, list] of command.matchAll(LOOP)) {
-    const use = new RegExp(`\\$\\{${name}\\}|\\$${name}(?![\\p{L}\\p{N}\\w])`, 'gu');
+    // A use with a colon or a bracket after it is no use: zsh's modifiers ($t:r) and subscripts ($t[1]) change the value.
+    const use = new RegExp(`\\$\\{${name}\\}(?![:[])|\\$${name}(?![\\p{L}\\p{N}\\w:[])`, 'gu');
     // Any word that ends in the name counts, so an option that takes it glued (printf -vNAME) does too.
     const mentions = command.match(new RegExp(`${name}(?![\\p{L}\\p{N}\\w])`, 'gu'))?.length ?? 0;
     if (mentions !== (command.match(use)?.length ?? 0) + 1) continue;
@@ -116,8 +117,8 @@ function loopVariants(command, powershell) {
   return variants.length > 64 ? [command] : variants;
 }
 
-// orca run by xargs or GNU parallel, which add words they read from stdin or a file.
-const FEEDERS = new Set(['xargs', 'parallel']);
+// orca run by xargs or GNU parallel (gxargs and sem besides), which add words they read from stdin or a file.
+const FEEDERS = new Set(['xargs', 'gxargs', 'parallel', 'sem']);
 const fed = (command, powershell) =>
   readings(command, powershell).some((parsed) =>
     parsed.some(({ words }) => {
@@ -140,10 +141,22 @@ const PS_NUMBERS = /^\$(\?|lastexitcode(?![\p{L}\p{N}\w]))/iu;
 // PowerShell keywords whose condition stands in parentheses, which run no pipeline of their own.
 const PS_CONDITIONS = /^(if|elseif|while|until|switch|for|foreach)$/i;
 
+// Programs that take a quoted argument as text and run none of it: orca (but its --command launch line), jq, an agent, a folder
+// change and a plain reader. Before the program, eval, ssh and watch join the words into a command text.
+const JOINERS = new Set(['eval', 'ssh', 'watch']);
+const LAUNCH_WORD = /^--com(m(a(nd?)?)?)?$/;
+function takesText(words, ps) {
+  const at = programIndex(words, ps);
+  if (at < 0 || at === words.length - 1 || words.slice(0, at).some((w) => JOINERS.has(program(w)))) return false;
+  const name = program(words[at]);
+  if (name === 'orca') return !LAUNCH_WORD.test(words.at(-2) ?? '') && !LAUNCH_WORD.test(words.at(-1).split('=', 1)[0]);
+  return name === 'jq' || CHANGE_DIR.has(name) || LAUNCHERS.has(launcher(words[at])) || plain({ words }, ps);
+}
+
 // The text read once as the shell of mode ('bash', 'bash3', 'zsh' or 'powershell') reads it, with or without comments: fills is true
 // for a word the shell fills in from outside the text, parts are the words with a quote or escape in them, each as the shell joins it
-// (quotes removed, an ANSI-C quoted text decoded), which a command may run again. In a text read again (nested) any parenthesis may
-// run a command, as fish's command substitution does.
+// (quotes removed, an ANSI-C quoted text decoded), which a command may run again; a word a program only takes as text (takesText) is
+// none. In a text read again (nested) any parenthesis may run a command, as fish's command substitution does.
 function scan(source, mode, comments, nested) {
   const ps = mode === 'powershell';
   const escape = ps ? '`' : '\\';
@@ -153,11 +166,14 @@ function scan(source, mode, comments, nested) {
   const parts = [];
   const filled = { fills: true, parts };
   // bare: the word's unquoted characters; word: the whole word as the shell joins it; quoted: it holds a quote or an escape; last:
-  // the last unquoted word, while only blanks follow it.
+  // the last unquoted word, while only blanks follow it; words: the words of the command so far.
   let bare = '', word = '', started = false, quoted = false, last = '';
+  /** @type {string[]} */
+  let words = [];
   const ends = () => {
     const pattern = PATTERN.test(bare);
-    if (quoted) parts.push(word);
+    if (started) words.push(word);
+    if (quoted && !takesText(words, ps)) parts.push(word);
     if (started) last = quoted ? '' : word;
     bare = word = '';
     started = quoted = false;
@@ -211,9 +227,11 @@ function scan(source, mode, comments, nested) {
       const block = ps && c === '<';
       const end = source.indexOf(block ? '#>' : '\n', i + 1);
       i = end < 0 ? source.length : end + (block ? 1 : 0);
+      if (!block) words = [];
     } else if (/[\s;&|()<>]/.test(c)) {
       if (ends()) return filled;
       if (!/\s/.test(c)) last = '';
+      if (/[;&|\n()]/.test(c)) words = [];
     } else {
       bare += c;
       word += c;
