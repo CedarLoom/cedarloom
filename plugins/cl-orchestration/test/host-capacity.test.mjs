@@ -3,14 +3,14 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, share, WANT_TTL_MS } from '../skills/coordinate/host-capacity.mjs';
+import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, share, SWAP_RATE, WANT_TTL_MS } from '../skills/coordinate/host-capacity.mjs';
 
 const GiB = 2 ** 30;
 const OFF = { state: 'off', why: 'cswap not installed' };
 const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
-const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapouts: 100, load: 1, cores: 6, allCores: 8, diskFree: 50 * GiB, ...fields });
-const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapouts: 100, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, model: null, diskFloor: 20 * GiB, now: 0, ...fields });
+const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 6, allCores: 8, diskFree: 50 * GiB, ...fields });
+const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, model: null, diskFloor: 20 * GiB, now: 0, ...fields });
 
 test('host capacity: little available memory starts fewer workers, plenty starts more up to the performance cores', () => {
   assert.equal(decide().limit, 2);
@@ -27,16 +27,29 @@ test('host capacity: memory exactly at the reserve plus the estimate admits one 
   assert.equal(decide({ config: { ...CONFIG, reservePct: 20 } }).limit, 1);
 });
 
-test('host capacity: rising swap, critical pressure, load at all cores and disk at the floor each hold every start, warn pressure none', () => {
+test('host capacity: swap growing faster than its rate, critical pressure, load at all cores and disk at the floor each hold every start, warn pressure none', () => {
   const held = (fields) => { const { limit, limitedBy } = decide(fields); return [limit, limitedBy]; };
-  assert.deepEqual(held({ machine: machine({ swapouts: 101 }) }), [1, 'memory']);
+  assert.deepEqual(held({ machine: machine({ swapped: 100 * GiB + SWAP_RATE + 1 }) }), [1, 'memory']);
   assert.deepEqual(held({ machine: machine({ pressure: 2 }) }), [2, 'memory']);
   assert.deepEqual(held({ machine: machine({ pressure: 4 }) }), [1, 'memory']);
   assert.deepEqual(held({ machine: machine({ load: 8 }) }), [1, 'load']);
   assert.deepEqual(held({ machine: machine({ load: 7.9 }) }), [2, 'memory']);
   assert.deepEqual(held({ machine: machine({ diskFree: 20 * GiB }) }), [1, 'disk']);
   // No swap counter from an earlier precheck, and Linux's missing pressure level, hold nothing.
-  assert.equal(decide({ memory: { lastSwapouts: null }, machine: machine({ swapouts: 10 ** 9, pressure: null }) }).limit, 2);
+  assert.equal(decide({ memory: { lastSwapped: null, lastSwappedAt: null }, machine: machine({ swapped: 10 ** 12, pressure: null }) }).limit, 2);
+});
+
+test('host capacity: swap growth is measured per minute since the last precheck, over at least a minute', () => {
+  const limit = (swapped, lastSwappedAt) => decide({ machine: machine({ swapped }), memory: { lastSwappedAt } }).limit;
+  // A minute apart: growth at the rate starts, a byte more holds.
+  assert.equal(limit(100 * GiB + SWAP_RATE, -60_000), 2);
+  assert.equal(limit(100 * GiB + SWAP_RATE + 1, -60_000), 1);
+  // Ten minutes apart, nine times the rate is under it; seconds apart, the growth counts over a minute.
+  assert.equal(limit(100 * GiB + 9 * SWAP_RATE, -600_000), 2);
+  assert.equal(limit(100 * GiB + SWAP_RATE + 1, -5_000), 1);
+  // Shrinking swap, or a counter that restarted with the machine, holds nothing.
+  assert.equal(limit(99 * GiB, -60_000), 2);
+  assert.equal(limit(0, -60_000), 2);
 });
 
 test('host capacity: starts reserved moments ago take their estimate from the available memory', () => {
@@ -85,8 +98,8 @@ test('host capacity: ps gives one sample per outermost agent session, summing it
 });
 
 test('host capacity: vm_stat and sysctl give available memory, swap, pressure and performance cores, and refuse anything else', () => {
-  const vm = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                     7352.\nPages active:                                 411965.\nPages inactive:                               408998.\nPages purgeable:                                   2.\nSwapouts:                                 3199343323.\n';
-  assert.deepEqual(parseVmStat(vm), { available: (7352 + 408998 + 2) * 16384, swapouts: 3199343323 });
+  const vm = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                     7352.\nPages active:                                 411965.\nPages inactive:                               408998.\nPages purgeable:                                   2.\nSwapins:                                  3180000000.\nSwapouts:                                 3199343323.\n';
+  assert.deepEqual(parseVmStat(vm), { available: (7352 + 408998 + 2) * 16384, swapped: 19343323 * 16384 });
   assert.throws(() => parseVmStat(vm.replace('page size of 16384 bytes', '')));
   assert.deepEqual(parseSysctl('2\n6\n'), { pressure: 2, cores: 6 });
   // A Mac without performance levels prints the pressure level alone.
@@ -95,7 +108,7 @@ test('host capacity: vm_stat and sysctl give available memory, swap, pressure an
 });
 
 // The readings of a macOS machine with 10 GiB of memory, a 1 GiB reserve, room for the given number of 1 GiB workers and no cswap.
-const VM = (gib, swapouts) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: 0.\nPages purgeable: 0.\nSwapouts: ${swapouts}.\n`;
+const VM = (gib, swapouts) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: 0.\nPages purgeable: 0.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
 const reader = ({ room = 1, swapouts = 100, vmStat, cswap = () => null } = {}) => () => ({
   platform: 'darwin', ps: () => '1 0 1000 /sbin/launchd\n', vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n6\n', procVmstat: () => '', cswap, total: 10 * GiB, free: 0, load: 1, parallelism: 6, diskFree: 50 * GiB,
 });
@@ -105,12 +118,12 @@ const folder = (files = {}) => {
   return dir;
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
-const SAMPLED = { swapouts: 100, admitted: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
+const SAMPLED = { swapped: 100 * 16384, swappedAt: null, admitted: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
 const check = (dir, read, working = 0) => capacity({ folder: dir, working, diskFloor: GiB, model: null, project: 'alpha', issue: 'o/alpha#1', running: 0, wants: true }, measure(dir, read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
-  for (const text of ['', '{corrupt', '{"swapouts":null,"admitted":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
+  for (const text of ['', '{corrupt', '{"swapped":null,"swappedAt":null,"admitted":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 2 })).fits, false, text);
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 3 })).fits, true, text);
   }
@@ -126,10 +139,11 @@ test('host capacity: a reserved start is charged to memory, a start that only fi
   assert.equal(check(dir, reader({ room: 2 })).fits, true);
 });
 
-test('host capacity: the next precheck holds every start while swap grows', () => {
-  const dir = folder({ 'worker-memory.json': SAMPLED });
-  assert.equal(check(dir, reader({ room: 5, swapouts: 150 })).fits, false);
-  assert.equal(check(dir, reader({ room: 5, swapouts: 150 })).fits, true);
+test('host capacity: the next precheck holds every start while swap grows faster than its rate', () => {
+  const dir = folder({ 'worker-memory.json': { ...SAMPLED, swappedAt: Date.now() } });
+  const grown = 100 + SWAP_RATE / 16384 + 1;
+  assert.equal(check(dir, reader({ room: 5, swapouts: grown })).fits, false);
+  assert.equal(check(dir, reader({ room: 5, swapouts: grown })).fits, true);
 });
 
 test('host capacity: a reading that fails or cannot be read allows at most 2, and an invalid host.json nothing, without throwing', () => {
