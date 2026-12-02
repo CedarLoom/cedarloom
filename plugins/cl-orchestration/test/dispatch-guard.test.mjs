@@ -14,6 +14,12 @@ const decision = (command, tool = 'Bash') => {
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? 'none' : JSON.parse(r.stdout).hookSpecificOutput.permissionDecision;
 };
+// The call is refused under away-off.
+const awayOff = (command, tool = 'Bash') => {
+  const r = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, tool_use_id: 'toolu_01', cwd: '/home/user/proj' }));
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout !== '' && /\baway-off: /.test(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason);
+};
 
 test('dispatch guard: an Orca dispatch that hands a session /cl-workflow:away off is refused', () => {
   const dispatched = [
@@ -81,11 +87,6 @@ test('dispatch guard: other Orca commands and commands that only name the queue 
 });
 
 test('dispatch guard: an Orca command with a word the shell fills in is refused, a written-out one passes', () => {
-  const awayOff = (command, tool = 'Bash') => {
-    const r = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, tool_use_id: 'toolu_01', cwd: '/home/user/proj' }));
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout !== '' && /\baway-off: /.test(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason);
-  };
   const filled = [
     // Command substitutions, quoted and bare.
     'orca orchestration send --to dispatch:d1 --body "$(cat f)"',
@@ -138,6 +139,38 @@ test('dispatch guard: an Orca command with a word the shell fills in is refused,
   ];
   for (const command of plain) assert.equal(decision(command), 'none', command);
   assert.equal(decision("orca orchestration send --to dispatch:d1 --body 'costs $5'", 'PowerShell'), 'none');
+});
+
+test('away-off: text a shell decodes and runs again is read decoded, and a form it cannot decode is refused', () => {
+  const refused = [
+    // ANSI-C quoting only the inner shell decodes, in bash -c, zsh -c, ssh and an Orca launch line.
+    raw`bash -c "orca orchestration send --to d --body \$'/cl-workflow:away\\x20off'"`,
+    raw`bash -c 'orca orchestration send --to d --body $'"'"'/cl-workflow:away\x20off'"'"''`,
+    raw`zsh -c 'orca orchestration send --to d --body $'"'"'/cl-workflow:away\040off'"'"`,
+    raw`ssh h 'orca orchestration send --to d --body $'"'"'/cl-workflow:away\x20off'"'"''`,
+    raw`orca terminal create --worktree path:/w --command "env -u CEDARLOOM_ROLE claude \$'/cl-workflow:away\\x20off'"`,
+    // fish's command substitution.
+    `fish -c 'orca orchestration send --to d --body (string join "" /cl-workfl "ow:away off")'`,
+    // Words xargs reads from stdin.
+    `printf '%s%s' '/cl-workfl' 'ow:away off' | xargs -0 orca orchestration send --to d --body`,
+    // A loop variable that joins into the phrase, and one assigned again in the loop.
+    'for t in /cl-workflow:away; do orca orchestration send --to d --body "$t off"; done',
+    'for t in a; do read t < f; orca orchestration send --to d --body "$t"; done',
+  ];
+  for (const command of refused) assert.equal(awayOff(command), true, command);
+  // PowerShell's backtick escapes in double quotes, curly quotes and splatting of a name in any script.
+  for (const command of ['orca orchestration send --to d --body "/cl-workflow:away`u{20}off"', 'orca orchestration send --to d --body "/cl-workflow:away`toff"', 'orca orchestration send --to d --body “/cl-workflow:away”‘ off’', 'orca orchestration send --to d @消息']) {
+    assert.equal(awayOff(command, 'PowerShell'), true, command);
+  }
+  const passed = [
+    "orca orchestration check --json | jq '.messages[]'",
+    'for t in term-1 term-2; do orca orchestration check --terminal $t; done',
+    'orca orchestration check --terminal t1; echo exit $?',
+    'orca orchestration send --to d --body "{x}" && npm test',
+    "orca orchestration send --to d --body 'all [done]' && gh run watch 1 --compact",
+  ];
+  for (const command of passed) assert.equal(decision(command), 'none', command);
+  assert.equal(decision("orca orchestration check --terminal t1; if ($LASTEXITCODE) { 'failed' }", 'PowerShell'), 'none');
 });
 
 test('dispatch guard: input it cannot read exits 2, which blocks the call', () => {
