@@ -1,4 +1,4 @@
-# Project bot policy, labels and issue template
+# Project bot policy, labels, issue template and code owners
 
 The project bot starts and merges nothing in a project without `cedarloom.json` at the root of its default branch. Where the file is absent, propose it as a plan item with these answers (ask, recommending the first value named), and an empty `docs/agents/worker-rules.md` (extra rules for the project bot's workers and build chats) when that is absent too. Both are committed in a shared and in a local setup, and from then on both are the owner's to edit: never propose a change to an existing one.
 
@@ -20,6 +20,18 @@ Write `{"$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json"
 ## Issue template
 
 Where the repository has no `.github/ISSUE_TEMPLATE` folder and its owner has no default issue templates (`gh api repos/<owner>/.github/contents/.github/ISSUE_TEMPLATE` answers 404), propose [issue-templates/work.md](issue-templates/work.md) as `.github/ISSUE_TEMPLATE/work.md` as a plan item, committed. It labels a new issue `cl:triage`, never `startLabel`: on a public repository anyone can file through it.
+
+## Code owners
+
+Where the repository has no CODEOWNERS file (`.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`), propose `.github/CODEOWNERS` from `<coordinate skill folder>/codeowners.txt` as a plan item, committed. Replace `@OWNER` with the owner's GitHub login, and add `/<path> @<login>` for each `merge.ownerOnlyPaths` entry of the policy. Say in the plan:
+
+- It enforces nothing while the bots and the owner share one GitHub login. That login is author and code owner at once, and GitHub lets no author approve their own pull request. So leave "Require review from Code Owners" off: with it on, every owner-only pull request waits for a bypass.
+- It gates the owner-only files once three things hold. The bots run under their own GitHub identity (a GitHub App or a machine user), and the owner's login is out of their reach. A ruleset on the default branch requires a pull request with these rules on:
+  - "Require review from Code Owners";
+  - "Dismiss stale pull request approvals when new commits are pushed";
+  - "Require approval of the most recent reviewable push".
+
+  Sources: [about code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners), [available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging).
 
 ## Review and report
 
