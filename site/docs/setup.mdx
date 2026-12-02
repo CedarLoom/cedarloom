@@ -1,0 +1,210 @@
+---
+slug: /setup
+title: What you can set up
+description: Three ready-made combinations of cedarloom.json settings, every setting in plain words, and what the project bot can run for you.
+---
+
+# What you can set up
+
+The project bot (the optional `cl-orchestration` plugin, which runs in [Orca](https://github.com/stablyai/orca)) does only what `cedarloom.json` allows. The file sits at the root of your repository, and the bot reads it from the default branch, so a change reaches the bot only when you merge it. This page gives three combinations of settings, then each setting, then what the bot can run on its own.
+
+Without the file the bot starts nothing, and without `merge.allowed` it merges nothing.
+
+## Three combinations
+
+Each combination is a complete `cedarloom.json` except for the values you choose. Start from the nearest one and change single fields.
+
+| | Careful | Balanced | Hands-off |
+|---|---|---|---|
+| Who lands a pull request | you | the bot lands routine and elevated changes; you land critical ones, owner-only files and releases | the bot lands everything the policy allows: the same as Balanced |
+| How workers run | supervised | supervised | automatic |
+| Issue closed on merge | no | yes | yes |
+| Merged branch deleted | no | no | yes |
+
+"Everything the policy allows" has a ceiling. No setting lets the bot land a critical change, touch an owner-only file, release, tag or change repository settings. Hands-off differs from Balanced in how workers run and in what the bot cleans up, not in what it may land.
+
+### Careful: nothing lands automatically
+
+The bot plans, builds, reviews and fixes. Each pull request waits for you to merge it.
+
+```json
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "schemaVersion": 3,
+  "startLabel": "cl:ready-for-agent",
+  "mode": "supervised",
+  "merge": {
+    "allowed": false
+  }
+}
+```
+
+- `startLabel`: the label that lets the bot start an issue.
+- `mode: supervised`: the default; each worker runs in auto mode, and any question it has is yours.
+- `merge.allowed: false`: the bot never merges. It marks a pull request ready when its review is clean and its checks are green.
+
+### Balanced: routine and elevated changes land, you keep the rest
+
+A reviewed pull request lands once its required checks are green. A critical change, a pull request that touches an owner-only file and every release stay open for you.
+
+```json
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "schemaVersion": 3,
+  "startLabel": "cl:ready-for-agent",
+  "mode": "supervised",
+  "closeIssue": true,
+  "review": {
+    "reviewer": "<GitHub login that posts the approvals>"
+  },
+  "merge": {
+    "allowed": true,
+    "requiredChecks": ["<a check that runs on pull requests>"],
+    "autoMergeMax": "elevated"
+  }
+}
+```
+
+- `merge.allowed: true` with `merge.autoMergeMax: elevated` lets the bot merge routine and elevated changes. Use `routine` to keep elevated ones for yourself.
+- `merge.requiredChecks`: the checks that must be green on the pull request, named as GitHub shows them. Use only checks that run on pull requests. Setup reads them from a recent pull request.
+- `review.reviewer`: the GitHub login of the account that posts the review approval. The bot merges only a commit that this login approved, so without it nothing merges. [Review](/lifecycle#build-to-merge) says who reviews.
+- `closeIssue: true`: a worker's pull request carries `Closes #<number>`, so the issue closes when the pull request merges, whoever merges it.
+
+### Hands-off: everything the policy allows, automatic mode
+
+Balanced, plus workers that run in automatic mode and a bot that deletes branches after their merge.
+
+```json
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "schemaVersion": 3,
+  "startLabel": "cl:ready-for-agent",
+  "mode": "automatic",
+  "closeIssue": true,
+  "deleteMergedBranch": true,
+  "review": {
+    "reviewer": "<GitHub login that posts the approvals>"
+  },
+  "merge": {
+    "allowed": true,
+    "requiredChecks": ["<a check that runs on pull requests>"],
+    "autoMergeMax": "elevated"
+  }
+}
+```
+
+- `mode: automatic`: see [the two modes](#the-two-modes). Run it only in an isolated environment.
+- `deleteMergedBranch: true`: the bot may delete a branch once its pull request is merged.
+
+None of the three sets a worker limit. A repository cannot know which computer runs it, so the limits belong to the computer ([below](#limits-belong-to-the-computer)).
+
+## The two modes
+
+`mode` is `supervised` unless you set `automatic`. Nothing raises it on its own.
+
+| | supervised | automatic |
+|---|---|---|
+| Worker | A Claude Code session in auto mode, with a rule file that refuses what its job does not need. A worker of another agent runs under Orca's own permission setting. | A Claude Code session that starts only with its own settings file: auto mode, bypass mode switched off, writes and reads kept to its worktree, and no `gh`, `git push`, web or MCP tools. |
+| Questions | Every question that needs an answer goes to you. | Only owner-only questions go to you; any other question takes the safe, reversible default and is named in the report. |
+| Issues per worker | `issuesPerWorker` (default 1) | always 1 |
+| Before each start | the usual checks | the usual checks, and once a day a probe worker that proves the bounds hold |
+
+If the daily probe or a start check fails, the project runs supervised for the rest of that day, and the report names the failed check. A Codex worker of an automatic project also runs supervised.
+
+Automatic mode removes the question, not the risk: a shell command a worker runs reaches whatever your account reaches. Run it on a computer you can wipe and restore or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs.
+
+## Every setting
+
+Settings you leave out keep their default. The schema, which editors read from the `$schema` line, is at [cedarloom.json](https://cedarloom.github.io/cedarloom/schema/cedarloom.json); the bot's reader refuses a file the schema rejects and starts nothing there until it is fixed. A key that starts with `//` is a comment.
+
+| Setting | What it does | Default |
+|---|---|---|
+| `schemaVersion` | The file format version, `3`; the file setup writes always has it. | none |
+| `startLabel` | Issues with this label may start. A CedarLoom label other than `cl:ready-for-agent` is refused. | none: nothing starts |
+| `issues.labels` | Labels an issue must also carry before it starts. | none |
+| `mode` | `supervised` or `automatic` ([above](#the-two-modes)). | `supervised` |
+| `issuesPerWorker` | How many startable issues one supervised worker takes. | 1 |
+| `stallMinutes` | Minutes without a commit, pull request or message before a worker counts as stalled and is released. | 20 |
+| `trustedAuthors` | Logins whose issue, review and comment text a worker may follow, besides you, and members and collaborators with write access. A review bot counts only when listed. | owner, members and collaborators with write access |
+| `merge.allowed` | The bot may merge a reviewed pull request. | `false` |
+| `merge.requiredChecks` | Checks that must be green before a merge. | none |
+| `merge.autoMergeMax` | The highest risk class the bot merges: `routine` or `elevated`. Critical is always yours. | `elevated` |
+| `merge.mode` | `strict`: the merged commit contains the default branch's latest commit. `disjoint`: a pull request that changed other files than the default branch may merge without an update. | `strict` |
+| `merge.additivePaths` | Paths that both a pull request and the default branch may change in `disjoint` mode, such as a changelog. | none |
+| `merge.ownerOnlyPaths` | Paths you add to the [built-in owner-only list](#what-stays-yours). A pull request that touches one stays open for you. | the built-in list |
+| `riskyPaths` | Paths whose change makes a pull request at least elevated and sensitive. | none |
+| `review.reviewer` | The login whose approval the bot requires to merge. | none: nothing merges |
+| `review.depth` | How deep the review of a routine change is: `low`, `medium`, `high` or `xhigh`. | `high` |
+| `review.sensitiveDepth` | The same for a sensitive change. | `high` |
+| `review.sensitivePaths` | Paths that make a change sensitive, besides the built-in kinds (CI, guards, data formats, money, agent instructions). | none |
+| `closeIssue` | A worker's pull request closes its issue when merged, and the bot closes one left open after its pull request merged. | `false` |
+| `deleteMergedBranch` | The bot may delete a branch whose pull request is merged. | `false` |
+| `cleanup.daysKept` | Days a finished work folder stays on disk after its last pull request closed. | 7 |
+| `cleanup.diskFloorGB` | Free disk space in GiB below which the cleanup report warns and no new worker starts on the computer. | 20 |
+| `models` | Which model and effort each step uses in this project: named roles, tasks, and overrides by depth or risk. Implementation and fixes run only on `opus`. See [the plugins reference](/reference/plugins). | CedarLoom's defaults |
+| `minPlugin` | The oldest plugin version allowed to run this file. An older plugin refuses it. A file that uses a newer key names the first version that knows it. | any |
+
+A path entry names a file or folder from the repository root and covers everything below it. There are no wildcards.
+
+The reader refuses a `sandbox` key: CedarLoom does not support the Claude Code sandbox. The keys `workersPerProject` and `hostWorkerLimit` are ignored with a warning.
+
+## What stays yours
+
+Whatever you set, the bot leaves these to you:
+
+- **Critical changes.** A change that touches login, permissions, secrets, input checks, production data or deploy settings, or cannot be undone, is never merged by the bot. It also waits for your approval of its design before work starts.
+- **Releases, tags and repository settings.** A guard refuses them in every session. See [Releases](#releases).
+- **Owner-only files.** A pull request that touches one stays open. Built in: `.github`, `CODEOWNERS`, `cedarloom.json`, `docs/agents`, `orca.yaml`, and at any depth `AGENTS.md`, `CLAUDE.md`, `.claude`, `.claude-plugin`, `.codex`, `.cursor`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml`, `.devcontainer`, `.devcontainer.json`, `.mcp.json` and `.cedarloom`. `merge.ownerOnlyPaths` adds to the list and never shortens it.
+- **Owner-only questions:** spend, legal questions, anything public, hard-to-undo deletes, secrets and access, and accepting a security risk. The bot files each as an issue labeled `cl:needs-human`, or in a local list, and holds only that issue.
+
+## Limits belong to the computer
+
+How many workers run at once depends on the computer, so `cedarloom.json` sets no limit. Before each start the bot measures free memory, memory pressure, swap growth, load, free disk and the usage of your accounts, and starts a worker only while all of them leave room. Projects share the free slots fairly.
+
+To cap them yourself, create `host.json` in the folder `$HOME/.cedarloom-host-limit`. Every setting is optional:
+
+| Setting | What it does | Default |
+|---|---|---|
+| `maxWorkers` | The most workers at once on the computer: `"auto"`, or 1 to 64. | `"auto"`: the performance cores |
+| `projects.<project>.maxWorkers` | The most workers of one project at once. | no cap |
+| `memory.reservePct` | Percent of memory kept free. | 10 |
+| `usage.enabled` | `false` turns the account-usage check off. | on when `cswap` answers |
+| `usage.weeklyReservePct` | Percent of each account's week kept for sessions that are not workers. | 10 |
+
+An invalid `host.json` starts nothing until you fix it.
+
+## What it can set up for you
+
+### Self-landing project bots
+
+One project bot per project (a project is one or more repositories). You label an issue; the bot plans it, builds it in a session of its own, has fresh sessions review the pull request and fixes what they find, then lands it through its own script where your settings allow. [Lifecycle](/lifecycle) follows one issue from label to merge.
+
+### Weekly maintenance
+
+Once a week per repository, the bot runs a maintenance pass over the default branch: dead code, duplicates, unused options and dependencies, dependency updates with their changelogs, docs that no longer match the code, and the instruction files. It changes nothing on its own. Its findings reach you as one question. In a private repository the ones you approve become issues that the bot builds like any other; elsewhere they are listed for you. The rest wait. You choose the weekday and time in setup. The same pass runs on request as `/cl-repo:maintain`.
+
+Each week the bot also proposes a batch of open issues to close (duplicates, issues a newer decision overruled, work that is done but still open, follow-ups untouched for 4 weeks). It closes them, with a link, only after you answer.
+
+### Security alerts
+
+A new Dependabot alert on a private repository starts a check. When the alert has a patched version, the bot files a fix issue that it builds like any other; otherwise it reports the alert to you. It never dismisses an alert, and a public repository gets a report instead of an issue, because an issue would show the weakness.
+
+### Releases
+
+Releases and tags are yours: no agent merges a release pull request, creates a tag or publishes. A release pull request, for example one from release-please, stays open for you. When you merge it, your own workflow tags the commit and creates the GitHub Release, and publishes from that release: the project bot only builds and lands ordinary pull requests. Keep the workflow files under `.github`, which is owner-only, so the bot cannot change how your releases run.
+
+### The other automations
+
+Each automation is a schedule or a GitHub event that starts a short run of the project bot. Setup creates them once its checks pass.
+
+| Automation | Runs | Does |
+|---|---|---|
+| pick | every 30 minutes, only when work is waiting | starts the next labeled issues, within the machine's limits |
+| catch-up | every 15 minutes, and on each failed check | finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question; in automatic mode, runs the daily probe |
+| red main | on a failed check | when the default branch fails, tells you, starts a fix and holds every merge until you name the pull request that fixes it |
+| reconcile | daily, at the time you choose | compares what the bot recorded with GitHub and reports each difference; it changes nothing |
+| maintain | weekly | the maintenance pass above |
+| security alert | on each alert | the security check above |
+| cleanup | daily, and a weekly batch you turn on and answer once | hides and releases finished workspaces, worktrees, clones and merged branches on the computer, and reports disk use; it deletes a folder only after your answer and never touches work that exists only locally |
+
+`/cl-orchestration:coordinate .` shows where everything stands, and `/cl-orchestration:digest` sums up what the bot did and what waits for you. Each bot and its limits: [Bots](/bots).

@@ -43,12 +43,15 @@ Questions reach you as issues labeled `cl:needs-human`. When the repository has 
 
 **Merge.** The draft becomes ready when the last review is clean, the required checks are green and no review thread is open. The project bot then merges, through its script `merge.mjs`, only when `cedarloom.json` allows it:
 
-- `merge.allowed` must be `true`, and `merge.requiredChecks` must list at least one check, each green. With none listed, nothing merges.
+- `merge.allowed` must be `true`. It is `false` unless you set it, so by default the bot merges nothing and leaves each reviewed pull request for you.
+- `merge.requiredChecks` must list at least one check, each green. With none listed, nothing merges.
 - `review.reviewer` must name the bot's GitHub login: it merges only a commit that login approved.
 - The change's risk class must be at or below `merge.autoMergeMax` (elevated by default).
 - The pull request must touch no owner-only file (one you listed, or a built-in one such as a container file).
 
 A critical change, a change above that risk limit or a pull request with an owner-only file waits for your answer on an Orca item. When you answer "Land it", `merge.mjs` lands that exact commit once. Otherwise the pull request stays open for you.
+
+[What you can set up](/setup) gives three ready-made combinations of these settings and lists every field and the built-in owner-only files.
 
 ## Release
 
