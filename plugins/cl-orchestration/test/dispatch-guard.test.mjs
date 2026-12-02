@@ -335,3 +335,46 @@ test('clone-checkout: checkout, switch, restore and worktree in a scratch clone,
   ]);
   passed(['git checkout main'], 'Bash', '/home/user/clones/app');
 });
+
+test('dispatch guard: the value of a body, title, message, spec or prompt option of orca, gh or git is text, on a line that runs text too', () => {
+  passed([
+    "orca orchestration send --to dispatch:d1 --body 'Fix `x`, then merge it and switch back' --json",
+    "orca orchestration worker-start --spec 'Restore the file with `git restore`, then merge' --terminal t1",
+    "gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
+    "git commit -m 'fix: switch to `git restore` before the merge'",
+    "cd repo && gh pr comment 12 --body 'Run `gh pr update-branch 12`, then merge'",
+    "gh pr comment 12 --body '--status=example; gh pr merge 12'",
+  ]);
+  refused('direct-merge', [
+    'orca orchestration send --to dispatch:d1 --body "`gh pr merge 12`"',
+    'orca orchestration send --to dispatch:d1 --body "$(gh pr merge 12)"',
+    `eval orca orchestration send --body "'x'; gh pr merge 12"`,
+    `ssh host orca orchestration send --body "'x'; gh pr merge 12"`,
+    "printf '%s\\n' --body 'gh pr merge 12' | sh",
+    "x --body #'\ngh pr merge 12\n'",
+    // A text option of another program, or a line where another program or a re-expansion could run the value.
+    "echo --body 'gh pr merge 12' | cut -c8- | fish",
+    "python3 -c 'import os,sys;os.system(sys.argv[2])' --body 'gh pr merge 12'",
+    "find . -maxdepth 0 -exec sh -c \"$1\" x --body 'gh pr merge 12' \\;",
+    "x=$(echo --body 'gh pr merge 12'); ${x#--body }",
+    "orca orchestration send --body 'gh pr merge 12' --subject \"${x@P}\"",
+    "orca orchestration send --body 'gh pr merge 12' | node x.js",
+  ]);
+});
+
+test('dispatch guard: the query field of gh api graphql is GraphQL, not commands, while a merge mutation in it stays refused', () => {
+  // The thread list and resolve of review.md.
+  passed([
+    "gh api graphql -f query='query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 1) { nodes { author { login } } } } } } } }' -f owner=o -f name=r -F n=5 --paginate",
+    "gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=PRRT_1",
+  ]);
+  refused('direct-merge', [
+    "gh api graphql -f query='mutation($id: ID!) { mergePullRequest(input: {pullRequestId: $id}) { clientMutationId } }' -f id=PR_1",
+    'gh api graphql -f query="$(gh pr merge 12)"',
+  ]);
+});
+
+test('direct-merge: a gh pr merge word or verb that a brace or a pattern turns into another one is refused', () => {
+  const H = '0123456789abcdef0123456789abcdef01234567';
+  refused('direct-merge', [`gh pr merge 12 --match-head-commit ${H} {--auto,--squash}`, `gh pr merge 12 --match-head-commit ${H} {--admin,--squash}`, `gh pr merge 12 --match-head-commit ${H} --[a]uto`, `gh pr merge 12 --match-head-commit ${H} --aut?`, `gh pr {merge,} 12 --match-head-commit ${H} --auto`]);
+});

@@ -1,59 +1,122 @@
-import type {CSSProperties, ReactNode} from 'react';
+import {Fragment, type CSSProperties, type ReactNode} from 'react';
 import clsx from 'clsx';
 import Icon, {type IconName} from './Icon';
 import styles from './Diagrams.module.css';
 
 // Every diagram is lists and text in the page: each step, branch and message reads in order without the visuals.
 
-type Outcome = {when: string; to: string; tone: 'go' | 'next' | 'back' | 'owner' | 'drop'};
+// An outcome names its target step by title. next takes the connector to the following step, ahead skips past it,
+// back returns to an earlier step; exit leaves the flow to a terminal that is not a step. Flow throws on any other target.
+type Outcome =
+  | {kind: 'next' | 'ahead' | 'back'; when: string; to: string; note?: string}
+  | {kind: 'exit'; when: string; to: string; icon: IconName};
 type Step = {icon: IconName; title: string; text?: string; you?: boolean; outcomes?: Outcome[]};
 
-const toneIcon: Record<Outcome['tone'], IconName> = {go: 'check', next: 'arrow', back: 'loop', owner: 'person', drop: 'ban'};
+const branchIcon = (o: Outcome): IconName => (o.kind === 'exit' ? o.icon : o.kind === 'back' ? 'loop' : 'check');
+const note = (o: Outcome) => (o.kind !== 'exit' && o.note ? `: ${o.note}` : '');
 
+// The steps are the list; arcs, stems and exits are drawn beside it on the same grid columns and hidden from screen readers.
 function Flow({steps, caption}: {steps: Step[]; caption: string}): ReactNode {
+  const column = (title: string) => steps.findIndex((s) => s.title === title);
+  steps.forEach((s, from) =>
+    s.outcomes?.forEach((o) => {
+      const to = column(o.to);
+      const fits = {next: to === from + 1, ahead: to > from + 1, back: to >= 0 && to < from, exit: to < 0}[o.kind];
+      if (!fits) throw new Error(`Flow: "${s.title}" to "${o.to}" is not a ${o.kind} outcome`);
+    }),
+  );
+  const branches = steps.flatMap((s, from) =>
+    (s.outcomes ?? []).filter((o) => o.kind !== 'next').map((o) => ({o, from})),
+  );
   return (
     <figure className={styles.figure}>
-      <ol className={styles.flow}>
-        {steps.map((s, i) => (
-          <li key={s.title} className={clsx(styles.step, s.you && styles.you)}>
-            <span className={styles.disc}>
-              <Icon name={s.icon} />
-              <span className={styles.num}>{i + 1}</span>
-            </span>
-            <div className={styles.card}>
-              <p className={styles.title}>
-                {s.title}
-                {s.you && (
-                  <span className={styles.youTag}>
-                    <Icon name="person" /> you
+      <div className={styles.flow} style={{'--n': steps.length} as CSSProperties}>
+        <ol className={styles.steps}>
+          {steps.map((s, i) => {
+            const next = s.outcomes?.find((o) => o.kind === 'next');
+            return (
+              <li key={s.title} className={clsx(styles.step, s.you && styles.you)}>
+                <span className={styles.disc}>
+                  <Icon name={s.icon} />
+                  <span className={styles.num}>{i + 1}</span>
+                </span>
+                <div className={styles.card}>
+                  <p className={styles.title}>
+                    {s.title}
+                    {s.you && (
+                      <span className={styles.youTag}>
+                        <Icon name="person" /> you
+                      </span>
+                    )}
+                  </p>
+                  {s.text && <p className={styles.text}>{s.text}</p>}
+                </div>
+                {s.outcomes && (
+                  <ul className={styles.outcomes}>
+                    {s.outcomes.map((o) => (
+                      <li
+                        key={o.when}
+                        className={
+                          o.kind === 'next' ? styles.srOnly : clsx(styles.branch, o.kind === 'exit' && styles.stop)
+                        }>
+                        {o.kind !== 'next' && <Icon name={branchIcon(o)} />}
+                        <span>
+                          {o.when}
+                          <span className={styles.srOnly}>, then </span>
+                          <span aria-hidden="true"> → </span>
+                          {o.to}
+                          {note(o)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {next && (
+                  <span className={styles.via} aria-hidden="true">
+                    {next.when}
                   </span>
                 )}
-              </p>
-              {s.text && <p className={styles.text}>{s.text}</p>}
-              {s.outcomes && (
-                <ul className={styles.outcomes}>
-                  {s.outcomes.map((o) => (
-                    <li key={o.when} className={styles[o.tone]}>
-                      <Icon name={toneIcon[o.tone]} />
-                      <span>
-                        {o.when}
-                        <span className={styles.srOnly}>, then </span>
-                        <span aria-hidden="true"> → </span>
-                        <strong>{o.to}</strong>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              </li>
+            );
+          })}
+        </ol>
+        {branches.map(({o, from}) => {
+          if (o.kind === 'exit') {
+            return (
+              <Fragment key={`${from} ${o.when}`}>
+                <span className={styles.stem} style={{gridColumn: from + 1}} aria-hidden="true" />
+                <div className={styles.exit} style={{gridColumn: from + 1}} aria-hidden="true">
+                  {o.when}
+                  <Icon name="arrow" className={styles.down} />
+                  <span className={styles.terminal}>
+                    <Icon name={o.icon} /> {o.to}
+                  </span>
+                </div>
+              </Fragment>
+            );
+          }
+          const to = column(o.to);
+          const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
+          return (
+            <div
+              key={`${from} ${o.when}`}
+              className={clsx(styles.arc, styles[o.kind])}
+              style={{gridColumn: `${lo + 1} / ${hi + 2}`, '--span': hi - lo + 1} as CSSProperties}
+              aria-hidden="true">
+              <span>
+                {o.when}
+                {note(o)}
+              </span>
             </div>
-          </li>
-        ))}
-      </ol>
+          );
+        })}
+      </div>
       <figcaption>{caption}</figcaption>
     </figure>
   );
 }
 
+// \u2011 is a non-breaking hyphen, so a narrow column never splits "re-review".
 export function Lifecycle(): ReactNode {
   return (
     <Flow
@@ -67,8 +130,8 @@ export function Lifecycle(): ReactNode {
           title: 'Review',
           text: 'A fresh reviewer.',
           outcomes: [
-            {when: 'findings', to: 'Fix: a fix run, then a re-review', tone: 'back'},
-            {when: 'clean', to: 'Merge', tone: 'go'},
+            {kind: 'next', when: 'clean', to: 'Merge'},
+            {kind: 'back', when: 'findings', to: 'Build', note: 'fix run, then re\u2011review'},
           ],
         },
         {icon: 'merge', title: 'Merge', text: 'The project bot, by the policy.'},
@@ -88,20 +151,21 @@ export function ReviewLoop(): ReactNode {
           icon: 'eye',
           title: 'Fresh review',
           outcomes: [
-            {when: 'clean', to: 'Ready to merge', tone: 'go'},
-            {when: 'Blocking or Important', to: 'Worker fixes', tone: 'next'},
+            {kind: 'next', when: 'Blocking or Important', to: 'Worker fixes'},
+            {kind: 'ahead', when: 'clean', to: 'Ready to merge'},
           ],
         },
         {icon: 'code', title: 'Worker fixes'},
         {
           icon: 'eye',
-          title: 'Scoped re-review',
+          title: 'Scoped re\u2011review',
           outcomes: [
-            {when: 'clean', to: 'Ready to merge', tone: 'go'},
-            {when: 'findings, rounds 1 and 2', to: 'Worker fixes', tone: 'back'},
-            {when: 'findings after round 3', to: 'Owner decides', tone: 'owner'},
+            {kind: 'next', when: 'clean', to: 'Ready to merge'},
+            {kind: 'back', when: 'findings, rounds 1 and 2', to: 'Worker fixes'},
+            {kind: 'exit', when: 'findings after round 3', to: 'Owner decides', icon: 'person'},
           ],
         },
+        {icon: 'merge', title: 'Ready to merge'},
       ]}
     />
   );
@@ -117,10 +181,11 @@ export function TrustCheck(): ReactNode {
           icon: 'shield',
           title: 'Trusted author?',
           outcomes: [
-            {when: 'yes', to: 'Worker and reviewer read it', tone: 'go'},
-            {when: 'no, or lookup failed', to: 'Left out and counted', tone: 'drop'},
+            {kind: 'next', when: 'yes', to: 'Worker and reviewer read it'},
+            {kind: 'exit', when: 'no, or lookup failed', to: 'Left out and counted', icon: 'ban'},
           ],
         },
+        {icon: 'eye', title: 'Worker and reviewer read it'},
       ]}
     />
   );

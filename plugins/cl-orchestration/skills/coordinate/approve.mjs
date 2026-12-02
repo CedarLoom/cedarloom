@@ -1,6 +1,6 @@
 // Usage: node approve.mjs <owner/repo> <number> <base> <head> <clone> <findings file> [--part], or with --earlier in place of the findings file. The reviewer bot's review on GitHub of the range <base>..<head> it reviewed in <clone>, its own scratch clone (bot-reviewer.md, step 6): one review pinned to <head> by commit_id, under the bot's own gh login, whose body lists the findings still open. merge.mjs merges only a reviewed head whose latest review by the policy's review.reviewer login is an approval, and a review of the whole range records a reviewed head that a later re-review may take as its base. gh and git run as child processes, as for delete-branch.mjs.
 // It posts only when <base> is an ancestor of <head> and the commit of the newest review of the whole range by this gh login on the pull request (a re-review), or, where that review does not exist or its commit is no ancestor of <head> (history rewritten), the merge base of <head> with the default branch in <clone> (a full review): the range comes from the project bot's prompt, so a base nobody reviewed would approve code nobody read, and an older base would drop the findings a newer review listed. It posts nothing when another account edited a review it reads.
-// The earlier findings are those that this login's newest review of the whole range lists, with those of its part reviews since or of that review's head, never the prompt's: --earlier prints them, one per line, and posts nothing. The findings file is JSON, { "findings": [{ "severity": "Blocking" | "Important", "file", "line", "summary" }], "fixed": [<earlier finding line>] }: the run's own Blocking and Important findings, and each earlier finding it found fixed, as --earlier printed it. The review approves only when no finding is open, its own or an earlier one, and --part (a run over a part of the range) never approves.
+// The earlier findings are those that this login's newest review of the whole range lists, with those of its part reviews since or of that review's head, never the prompt's: --earlier prints them, one per line, and posts nothing. The findings file is JSON, { "findings": [{ "severity": "Blocking" | "Important", "file", "line", "summary" }], "fixed": [<earlier finding line>] }: the run's own Blocking and Important findings, and each earlier finding it found fixed, as --earlier printed it. The review approves only when no finding is open, its own or an earlier one, and --part (a run over a part of the range) never approves; on a pull request this login opened, the approval is a comment with the same body.
 // Prints the review's URL and exits 0; exit 1 when it refused the base or gh or git failed, 2 for a bad argument or findings file.
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
@@ -10,6 +10,8 @@ import { escaped, isMain, sh } from './policy.mjs';
 
 const COMMIT = /^[0-9a-f]{40}$/;
 const PART = 'CedarLoom review: part at ';
+// The approval verdict, followed by the reviewed head: merge.mjs reads it from a comment where GitHub allows no approval (review.soloOwner).
+export const APPROVED = 'CedarLoom review: approved at ';
 const SEVERITIES = new Set(['Blocking', 'Important']);
 const oneLine = (s) => typeof s === 'string' && s.trim() !== '' && !/[\r\n]/.test(s);
 
@@ -62,7 +64,7 @@ export function earlier({ gh, git, repo, n, base, head }) {
   const reviewed = whole?.commit && ancestor(git, whole.commit.oid, head) ? whole.commit.oid : null;
   const from = reviewed ?? git('merge-base', `refs/remotes/origin/${branch}`, head).trim();
   if (base !== from) return { refused: reviewed ? `the base ${base} is not ${reviewed}, the head of the newest review of the whole range by ${login}` : `the base ${base} is not the merge base ${from} with ${branch}, as ${whole ? `the newest review of the whole range by ${login} is of no ancestor of the head` : `no review of the whole range by ${login} exists`}` };
-  return { earlier: [...new Set(used.flatMap((r) => r.body.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2))))] };
+  return { login, earlier: [...new Set(used.flatMap((r) => r.body.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2))))] };
 }
 
 // Posts the review and returns { url }, or { refused } and posts nothing. findings and fixed as findingsOf gives them.
@@ -70,7 +72,9 @@ export function post({ gh, git, repo, n, base, head, findings, fixed, part }) {
   const reviewed = earlier({ gh, git, repo, n, base, head });
   if (reviewed.refused) return reviewed;
   const open = [...new Set([...reviewed.earlier.filter((f) => !fixed.includes(f)), ...findings])];
-  const [event, title] = part ? ['COMMENT', PART] : open.length ? ['COMMENT', 'CedarLoom review: findings at '] : ['APPROVE', 'CedarLoom review: approved at '];
+  // GitHub refuses an approval by the pull request's author (https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews): on a pull request this login opened, the verdict goes out as a comment.
+  const authored = !part && !open.length && gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.user.login').trim() === reviewed.login;
+  const [event, title] = part ? ['COMMENT', PART] : open.length ? ['COMMENT', 'CedarLoom review: findings at '] : [authored ? 'COMMENT' : 'APPROVE', APPROVED];
   const body = [`${title}${head}`, ...(open.length ? ['', ...open.map((f) => `- ${f}`)] : [])].join('\n');
   // commit_id pins the review to the reviewed commit: without it GitHub takes the head at the time of the post, which a push may have moved (https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request).
   return { url: gh('api', '--method', 'POST', `repos/${repo}/pulls/${n}/reviews`, '-f', `commit_id=${head}`, '-f', `event=${event}`, '-f', `body=${body}`, '--jq', '.html_url').trim() };

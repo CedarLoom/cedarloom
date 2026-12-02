@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.2.0...cedarloom-repo-v0.3.0) (2026-12-02)
+
+
+### Features
+
+* **cl-repo:** drift lens for the audit skill ([#378](https://github.com/CedarLoom/cedarloom/issues/378)) ([40c1e56](https://github.com/CedarLoom/cedarloom/commit/40c1e56fcde6e44dac88868fd2b35392f0e689b8))
+
 ## [0.2.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.1.0...cedarloom-repo-v0.2.0) (2026-12-01)
 
 
