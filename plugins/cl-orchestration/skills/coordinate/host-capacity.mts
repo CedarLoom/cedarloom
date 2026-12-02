@@ -35,8 +35,8 @@ export const PROJECT = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 export const ISSUE = /^[\w.-]+\/[\w.-]+#\d+$/;
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
 export type Sample = { pid: number; bytes: number; at: number };
-// swapped and swappedAt: the swap counter at the last precheck and when it was read, null before the first, which counts as no growth. admitted: when each recent start was reserved.
-export type MemorySamples = { swapped: number | null; swappedAt: number | null; admitted: number[]; samples: Sample[] };
+// swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth. admitted: when each recent start was reserved.
+export type MemorySamples = { swap: { swapped: number; at: number }[]; admitted: number[]; samples: Sample[] };
 export type LimitedBy = 'ceiling' | 'memory' | 'load' | 'disk' | UsageTerm['by'];
 // ownUsage: the usage terms alone, which depend on the start's model and agent, allow no start beside the working workers.
 export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[]; ownUsage: boolean };
@@ -134,10 +134,10 @@ export function parseMemorySamples(text: string | null): MemorySamples | null {
   let doc: unknown;
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(doc)) return null;
-  const { swapped, swappedAt, admitted, samples } = doc;
-  if (!(swapped === null || Number.isSafeInteger(swapped)) || !(swappedAt === null || whole(swappedAt)) || !Array.isArray(admitted) || !admitted.every(whole) || !Array.isArray(samples)) return null;
+  const { swap, admitted, samples } = doc;
+  if (!Array.isArray(swap) || !swap.every((r: unknown) => isObject(r) && Number.isSafeInteger(r['swapped']) && whole(r['at'])) || !Array.isArray(admitted) || !admitted.every(whole) || !Array.isArray(samples)) return null;
   if (!samples.every((s: unknown) => isObject(s) && whole(s['pid']) && whole(s['bytes']) && (s['bytes'] as number) > 0 && whole(s['at']))) return null;
-  return { swapped: swapped as number | null, swappedAt, admitted, samples: samples as Sample[] };
+  return { swap: swap as MemorySamples['swap'], admitted, samples: samples as Sample[] };
 }
 
 // A new worker's memory: the 90th percentile (nearest rank) of each sampled session's peak; before MIN_WORKERS sessions, the seed.
@@ -162,7 +162,7 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   else {
     const reserve = (config.reservePct / 100) * m.total;
     const room = Math.max(0, Math.floor((m.available - reserve) / memory.estimate) - memory.pending);
-    // Swap's growth per minute since the last precheck, over at least a minute; no earlier reading, shrinking swap or a counter that restarted counts as none.
+    // Swap's growth per minute since the last reading, over at least a minute; no earlier reading, shrinking swap or a counter that restarted counts as none.
     const { lastSwapped: last, lastSwappedAt: lastAt } = memory;
     const swapRate = last === null || lastAt === null ? 0 : Math.max(0, (m.swapped - last) / Math.max(1, (now - lastAt) / 60_000));
     const refusals: Term[] = [
@@ -314,13 +314,16 @@ export function capacity(input: { folder: string; working: number; diskFloor: nu
   const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
   const memoryText = readText(memoryFile, notes), parsed = parseMemorySamples(memoryText);
   if (memoryText !== null && !parsed) notes.push('worker-memory.json empty or corrupt, estimate from the seed');
-  const kept = parsed ?? { swapped: null, swappedAt: null, admitted: [], samples: [] };
+  const kept = parsed ?? { swap: [], admitted: [], samples: [] };
   const at = now();
   const admitted = kept.admitted.filter((t) => t <= at && at - t < RAMP_MS);
   const usageKept = parseUsageSamples(readText(usageFile, notes)) ?? { reading: null, samples: [] };
   const guess = estimate(kept.samples);
-  const decision = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapped: kept.swapped, lastSwappedAt: kept.swappedAt }, usage, burn: burn(usageKept.samples), config, working, model, diskFloor, now: at });
-  save(memoryFile, { swapped: machine ? machine.swapped : kept.swapped, swappedAt: machine ? at : kept.swappedAt, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
+  // Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
+  const base = [...kept.swap].reverse().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
+  const decision = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(usageKept.samples), config, working, model, diskFloor, now: at });
+  const swap = machine ? [...kept.swap.filter((r) => base !== null && r.at >= base.at), { swapped: machine.swapped, at }] : kept.swap;
+  save(memoryFile, { swap, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
   // Off or unknown usage writes no burn sample and keeps the last reading.
   // Codex sessions use no account: the burn's worker count leaves out every one ps sees, Codex chats too, so the burn errs high, toward fewer starts.
   const snapshot = snapshotOf(usage, Math.max(0, working - taken.filter((t) => t.codex).length), at);
@@ -340,7 +343,7 @@ export function capacity(input: { folder: string; working: number; diskFloor: nu
 // Charges a reserved start to memory for RAMP_MS and drops its want, its project's other wants counting one more running worker: called under the host lock once its prompt file exists.
 export function reserved(folder: string, at: number, project: string, issue: string): void {
   const file = join(folder, 'worker-memory.json');
-  const kept = parseMemorySamples(readText(file, [])) ?? { swapped: null, swappedAt: null, admitted: [], samples: [] };
+  const kept = parseMemorySamples(readText(file, [])) ?? { swap: [], admitted: [], samples: [] };
   save(file, { ...kept, admitted: [...kept.admitted, at] }, []);
   const wantsFile = join(folder, 'wants.json');
   const wants = parseWants(readText(wantsFile, [])) ?? [];

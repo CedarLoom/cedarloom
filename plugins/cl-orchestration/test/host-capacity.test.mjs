@@ -118,12 +118,12 @@ const folder = (files = {}) => {
   return dir;
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
-const SAMPLED = { swapped: 100 * 16384, swappedAt: null, admitted: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
+const SAMPLED = { swap: [], admitted: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
 const check = (dir, read, working = 0) => capacity({ folder: dir, working, diskFloor: GiB, model: null, project: 'alpha', issue: 'o/alpha#1', running: 0, wants: true }, measure(dir, read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
-  for (const text of ['', '{corrupt', '{"swapped":null,"swappedAt":null,"admitted":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
+  for (const text of ['', '{corrupt', '{"swap":[],"admitted":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 2 })).fits, false, text);
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 3 })).fits, true, text);
   }
@@ -139,11 +139,13 @@ test('host capacity: a reserved start is charged to memory, a start that only fi
   assert.equal(check(dir, reader({ room: 2 })).fits, true);
 });
 
-test('host capacity: the next precheck holds every start while swap grows faster than its rate', () => {
-  const dir = folder({ 'worker-memory.json': { ...SAMPLED, swappedAt: Date.now() } });
-  const grown = 100 + SWAP_RATE / 16384 + 1;
-  assert.equal(check(dir, reader({ room: 5, swapouts: grown })).fits, false);
-  assert.equal(check(dir, reader({ room: 5, swapouts: grown })).fits, true);
+test('host capacity: prechecks seconds apart hold every start once swap grows faster than its rate over a minute, and start again when it shrinks', () => {
+  const dir = folder({ 'worker-memory.json': SAMPLED });
+  const at = (pages, t) => capacity({ folder: dir, working: 0, diskFloor: GiB, model: null, project: 'alpha', issue: 'o/alpha#1', running: 0, wants: true }, measure(dir, reader({ room: 5, swapouts: pages })), () => t).fits;
+  // A precheck every 10 seconds while swap grows by 1.5 times the rate a minute (65536 pages of 16 KiB per step).
+  const fits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((k) => at(100 + 65536 * k, 10 ** 12 + 10_000 * k));
+  assert.deepEqual(fits, [true, true, true, true, true, false, false, false, false, false, false, false, false]);
+  assert.equal(at(100, 10 ** 12 + 130_000), true);
 });
 
 test('host capacity: a reading that fails or cannot be read allows at most 2, and an invalid host.json nothing, without throwing', () => {
