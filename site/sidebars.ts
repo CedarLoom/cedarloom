@@ -2,7 +2,7 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 
 // Doc IDs are paths from the repository root: the guide lives in site/docs, the reference in the repository docs.
 const sidebars: SidebarsConfig = {
-  guide: ['site/docs/concepts', 'site/docs/principles', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/bots', 'site/docs/setup'],
+  guide: ['site/docs/concepts', 'site/docs/principles', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/bots', 'site/docs/setup', 'site/docs/settings'],
   reference: [
     'README',
     'docs/plugins',

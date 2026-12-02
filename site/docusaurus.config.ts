@@ -58,7 +58,7 @@ export default async (): Promise<Config> => ({
       } satisfies Preset.Options,
     ],
   ],
-  plugins: ['./skills-plugin.ts'],
+  plugins: ['./skills-plugin.ts', './settings-plugin.ts'],
   themeConfig: {
     image: 'cedarloom-light-1280x640.png',
     colorMode: {respectPrefersColorScheme: true},
