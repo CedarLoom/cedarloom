@@ -182,7 +182,7 @@
         "reviewer": {
           "type": "string",
           "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$",
-          "description": "The GitHub login whose approval of the reviewed commit the bot requires before it merges. Required for any merge: without it nothing merges."
+          "description": "The GitHub login the project bot runs under. The bot merges only a commit that login approved. Required for any merge: without it nothing merges."
         },
         "soloOwner": { "deprecated": true, "type": "boolean", "description": "Ignored. The project bot approves its own pull requests; remove the key." },
         "sensitivePaths": {
