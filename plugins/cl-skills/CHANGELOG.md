@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-skills-v0.3.0...cedarloom-skills-v0.4.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **cl-skills:** rank the working rules above other hook texts and keep them under the hook context cap ([#387](https://github.com/CedarLoom/cedarloom/issues/387)) ([fc0741f](https://github.com/CedarLoom/cedarloom/commit/fc0741ff25a359ddae464ab4aaba03cfd946215b))
+
 ## [0.3.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-skills-v0.2.0...cedarloom-skills-v0.3.0) (2026-12-02)
 
 
