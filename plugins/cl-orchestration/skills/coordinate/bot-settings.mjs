@@ -30,7 +30,7 @@ if (isMain(import.meta.url)) {
     const others = values.other ?? [];
     if (!ROLES.includes(role) || !home || rest.length || values.lock === undefined || !others.length) throw new Error(usage);
     // A pattern character or a bracket in a path would widen or break every rule with it.
-    for (const path of [home, ...others, ...(values.lock ? [values.lock] : [])]) if (!PLAIN.test(path)) throw new Error(`${escaped(path)} is not an absolute path without a pattern character, a bracket or a trailing /`);
+    for (const path of [home, ...others, values.lock]) if (!PLAIN.test(path)) throw new Error(`${escaped(path)} is not an absolute path without a pattern character, a bracket or a trailing /`);
     if (others.includes(home)) throw new Error('--other names the bot\'s own home');
     const templates = JSON.parse(readFileSync(new URL('./bot-settings.json', import.meta.url), 'utf8'));
     const keep = values.keep ?? [], off = values.off ?? [];

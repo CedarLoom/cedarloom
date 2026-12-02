@@ -874,7 +874,7 @@ test('role guard: the project bot runs approval.mjs apply --card, the owner\'s O
   assert.equal(decision(`node approval.mjs apply o/r 12 --card ${card}`), 'none');
 });
 
-test('role guard: the project bot sets no gh login, and no session posts or edits a review with gh', () => {
+test('role guard: the project bot sets no gh login, no bot posts or edits a review with gh, and a session without a role is asked', () => {
   const role = 'project-bot';
   for (const command of [
     'GH_TOKEN=x gh pr view 1', 'GH_CONFIG_DIR=/home/r/gh gh api repos/o/r/pulls/5', 'env GITHUB_TOKEN=x node build.mjs', 'export gh_config_dir=/home/r/gh',
@@ -885,14 +885,21 @@ test('role guard: the project bot sets no gh login, and no session posts or edit
   for (const command of [
     'gh api -X PUT repos/o/r/pulls/5/reviews/9 -f body=x', 'gh api --method PUT /repos/o/r/pulls/5/reviews/9 -f "body=CedarLoom review: findings at abc"',
     'gh api -XPATCH https://api.github.com/repos/o/r/pulls/5/reviews/9 -f body=x', 'gh api repos/o/r/pulls/5/reviews/9 --input body.json',
-    'gh api graphql -f query="mutation { updatePullRequestReview(input: {pullRequestReviewId: \\"x\\", body: \\"y\\"}) { clientMutationId } }"',
     'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=APPROVE', 'gh api -X POST /repos/o/r/pulls/5/reviews/9/events -f event=approve',
     'gh api -X POST repos/o/r/pulls/5/reviews -F event=@event.txt', 'gh api -X POST repos/o/r/pulls/5/reviews --input review.json',
-    'gh api graphql -f query="mutation { submitPullRequestReview(input: {pullRequestReviewId: \\"x\\", event: APPROVE}) { clientMutationId } }"',
     'gh pr review 5 --approve', 'gh pr review 5 -a',
     // On a pull request the reviewer login opened, a comment review with the approval verdict counts as the approval.
     "gh pr review 5 --comment -b 'CedarLoom review: approved at abc'", 'gh pr review 5 --comment --body-file verdict.md',
     'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=COMMENT -f body=x',
+  ]) {
+    for (const r of [role, 'cleanup-bot']) assert.equal(decision(command, { role: r, cwd: feature }), 'deny', `${r} ${command}`);
+    assert.equal(decision(command, { cwd: feature }), 'ask', command);
+  }
+  // A review mutation is no thread mutation, and another rule on the line refuses before any prompt.
+  for (const command of [
+    'gh api graphql -f query="mutation { updatePullRequestReview(input: {pullRequestReviewId: \\"x\\", body: \\"y\\"}) { clientMutationId } }"',
+    'gh api graphql -f query="mutation { submitPullRequestReview(input: {pullRequestReviewId: \\"x\\", event: APPROVE}) { clientMutationId } }"',
+    'gh pr review 5 --approve; gh pr merge 5', 'gh pr merge 5 && gh pr review 5 --approve',
   ]) for (const r of [role, undefined]) assert.equal(decision(command, { role: r, cwd: feature }), 'deny', `${r} ${command}`);
   for (const command of ['$env:GH_TOKEN = "x"; gh pr view 1', 'Set-Item -Path Env:\\GH_CONFIG_DIR -Value C:\\r\\gh', '[Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "x")']) {
     assert.equal(decision(command, { role, cwd: feature, tool: 'PowerShell' }), 'deny', command);

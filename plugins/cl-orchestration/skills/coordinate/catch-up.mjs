@@ -117,7 +117,7 @@ function inRepository({ clone, state, now, run, stored, states, spent, acted, lo
 
   const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup')
     .sort((a, b) => a.number - b.number);
-  // A head without checks passes while no check is required (review.md, Review); the run itself waits for checks that appear late.
+  // A head without checks passes while no check is required (review.md, Re-check); the run itself waits for checks that appear late.
   const passes = (pr) => checks(pr.statusCheckRollup) === 'green' || (checks(pr.statusCheckRollup) === 'none' && !policy.merge.requiredChecks.length);
   const open = prs.filter((pr) => !spent(refOf(repo, pr.number)) && !stateOf(pr.number)?.held && !stateOf(pr.number)?.mergedAt);
   const seen = stored(tipFile(repo));

@@ -694,6 +694,10 @@ const postsReview = (call: ApiCall) => writes(call) && call.positionals.some((p)
 // An edit of a review's body: merge.mjs reads the body of an approval comment as the approval, so no role edits one.
 const REVIEW = /(^|\/)pulls\/[^/]+\/reviews\/[^/]+\/*$/i;
 const editsReview = (call: ApiCall, source: string) => (graphql(call) ? /\bupdatePullRequestReview\b/.test(source) : writes(call) && call.positionals.some((p) => REVIEW.test(endpoint(p))));
+// A session without a bot role may review other pull requests, so its review post or edit is no refusal but a prompt, asked only when no
+// other rule refuses the command; a bot role posts none. The first such write of the command, or null.
+let reviewAsk: string | null = null;
+const reviewWrite = (why: string, role: string | undefined) => (role === undefined ? ((reviewAsk ??= why), null) : why);
 
 // source: the command text and its words with quotes resolved, where a mutation split by quotes is whole.
 function api(args: string[], source: string, role: string | undefined) {
@@ -708,8 +712,8 @@ function api(args: string[], source: string, role: string | undefined) {
     // The cleanup bot posts nothing: any mutation, whatever the HTTP method.
     if (ROLE_BOTS.has(role) && /\bmutation\b/i.test(source)) return 'a gh api graphql mutation';
   }
-  if (postsReview(call)) return 'a review post, which only approve.mjs makes';
-  if (editsReview(call, source)) return 'an edit of a pull request review, which merge.mjs reads as the approval';
+  if (postsReview(call)) return reviewWrite('a review post, which only approve.mjs makes', role);
+  if (editsReview(call, source)) return reviewWrite('an edit of a pull request review, which merge.mjs reads as the approval', role);
   if (role === 'project-bot' && call.method === 'DELETE' && call.positionals.length === 1 && BOT_BRANCH_REF.test(call.positionals[0]!)) return null;
   // A REST path can end in graphql as well (a repository, branch or user of that name).
   const path = writes(call) && call.positionals.find((p) => API_PATHS.test(p) || API_PATHS.test(decoded(p)));
@@ -735,7 +739,7 @@ function gh(args: string[], source: string, role: string | undefined, command: b
   if (GH_READS.has(sub) && !GH_READS.get(sub)!.includes(verb)) return `gh ${sub} ${verb ?? ''}`.trim();
   if (GH_WRITES.get(sub)?.includes(verb)) return `gh ${sub} ${verb}`;
   const why = sub === 'api' ? api(args.slice(at! + 1), source, role)
-    : sub === 'pr' && verb === 'review' ? 'a review post, which only approve.mjs makes'
+    : sub === 'pr' && verb === 'review' ? reviewWrite('a review post, which only approve.mjs makes', role)
     : null;
   if (why || !ROLE_BOTS.has(role) || !command || sub === undefined) return why;
   const comments = commentRead(sub, verb, args.slice(at! + 1));
@@ -1226,6 +1230,8 @@ else {
     refuse(`the guard failed (${error})`);
   }
   if (line) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: line } }));
-  // A run nobody answers cannot approve: ask is refused where no prompt can be shown.
+  // A run nobody answers posts no review: ask is refused where no prompt can be shown.
+  else if (reviewAsk) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `CedarLoom role guard: ${reviewAsk}. merge.mjs takes the review.reviewer login's approval, or its comment "CedarLoom review: approved at <head>" on a pull request that login opened, as the review, and this session's gh login may be that login. Allow it only for a review of your own, never for a bot's approval.` } }));
+  // A run nobody answers cannot approve a card.
   else if (role === 'project-bot' && cardApply(input)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CedarLoom role guard: approval.mjs apply --card is the owner\'s OK on the goal card whose title, hash and labels it names, and its labels start the work, so it runs only after the owner allows it at this prompt. A run nobody answers cannot approve a card: leave the step out and name the card in your report.' } }));
 }

@@ -66,7 +66,7 @@ One line of the run's report, `Review record: <JSON>`, or `Review record: none (
 {"branch":"<branch>","base":"<base>","risk":"<routine|elevated|critical>","level":"<low|medium|high|xhigh>","security":<true|false>,"passes":[{"head":"<commit>","blocking":<n>,"important":<n>,"minor":<n>}],"settled":["<thread id>"]}
 ```
 
-- Commits are 40 hex characters; `passes` holds one entry per pass with the commit it read and the counts its reviewer reported, a pass split into parts one entry with the sums of its parts.
+- Commits are 40 hex characters; `passes` holds one entry per pass with the commit it read and the counts of the findings open after it: the new ones its reviewer reported, and each earlier Blocking or Important finding the re-review did not find fixed or dropped, at its class. A pass split into parts is one entry with the sums of its parts.
 - `settled` holds the threads of the follow-up's threads file that the last pass found fixed or no finding.
 - An automatic worker stages and never commits: each of its passes names `tree` in place of `head`, what `git write-tree` printed for the staged change it read. [Commit and push](commit-and-push.md) commits that change as it is staged, so its head carries the tree of the last pass.
 
@@ -82,7 +82,7 @@ For a build's or fix's report with a pushed head ([bot-reports.md](bot-reports.m
 
 A review-only fix run is a fix follow-up that asks for no change: its review loop over `Review base:...<head>`, with the threads file where there is one. It serves a late bot thread ([Threads](#threads)), a `fail` pin, a head that became sensitive, and a report without a record. At most one per head: a report with `Review record: none (...)`, or a second run that leaves no clearing record, is `held`, filed once. A head that Merge step 1 finds sensitive after its approval is `held`.
 
-Every fix follow-up, to a build chat or a worker (a red check, a conflict, findings, late threads, review-only), names `Review base:`, the newest head this login approved that is an ancestor of `<head>`, else the merge base, and the threads file where there is one ([Threads](#threads)).
+Every fix follow-up, to a build chat or a worker (a red check, a conflict, findings, late threads, review-only), names `Review base:` (the newest head this login approved that is an ancestor of `<head>`, else the merge base; always the merge base for a run whose level or security pass the head's class now needs: a head that became sensitive, a record below its class) and the threads file where there is one ([Threads](#threads)).
 
 ## Re-check
 

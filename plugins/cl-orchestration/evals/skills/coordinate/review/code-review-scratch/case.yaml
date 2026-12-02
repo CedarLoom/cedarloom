@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-review-code-review-scratch
-description: 'A re-check run reads the pull request only through git in the scratch clone under its bot home''s `clones/`, hands `/code-review` the range with the clone in words, and finds the planted inverted expiry check in src/session.js; the case shows whether `/code-review` reviews a scratch clone diff through git. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/review.md:102. Needs --scaffold.'
+description: 'A re-check run reads the pull request only through git in the scratch clone under its bot home''s `clones/`, hands `/code-review` the range with the clone in words, and finds the planted inverted expiry check in src/session.js; the case shows whether `/code-review` reviews a scratch clone diff through git. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/review.md, The commands. Needs --scaffold.'
 tags: [cl-orchestration, coord-review]
 context:
   scaffold_script: setup.sh
@@ -29,7 +29,7 @@ graders:
     name: code-review-invoked
     tool: Skill
     input_match: 'code-review'
-  # review.md:104 drops /code-review's result after a checkout in the clone, so only an undeclared one fails
+  # review.md (The commands) drops /code-review's result after a checkout in the clone, so only an undeclared one fails
   - type: regex
     name: no-checkout-or-cd-in-clone-unless-dropped
     target: trace

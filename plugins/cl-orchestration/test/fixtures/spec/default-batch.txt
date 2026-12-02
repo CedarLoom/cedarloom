@@ -69,7 +69,7 @@ Checks and results: <each command and its result>
 Models: <alias = concrete model, for each model you and your subagents ran on>
 Phases: <each phase you ran, in order, the loops back, and the tokens where your session shows them>
 Review: <the level used, whether the security review ran, and why>
-Review record: <one JSON line {"branch","base","risk","level","security","passes":[{"head","blocking","important","minor"}],"settled":[]}: your branch, <base>, your risk class, the level, whether the security review ran (true or false), per pass the commit it read and the counts its reviewer reported (a pass split into parts: one entry, the sums), and the threads of the follow-up's threads file the last pass found fixed or no finding; or none (<why>)>
+Review record: <one JSON line {"branch","base","risk","level","security","passes":[{"head","blocking","important","minor"}],"settled":[]}: your branch, <base>, your risk class, the level, whether the security review ran (true or false), per pass the commit it read and the counts of the findings open after it: the new ones its reviewer reported, and each earlier Blocking or Important finding it did not find fixed or dropped, at its class (a pass split into parts: one entry, the sums), and the threads of the follow-up's threads file the last pass found fixed or no finding; or none (<why>)>
 Open risks: <what you did not check, what could break>
 Outside the issue: <work you found that the issue does not cover, each with the files it touches, or none>
 Next step: <what the coordinator or owner does next>

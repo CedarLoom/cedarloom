@@ -79,7 +79,7 @@ The role guard keeps merges, releases and shared repository state out of every C
   - the merge, `merge-upstream` and `contents` endpoints of `gh api` with a method other than GET
   - the merge and `createCommitOnBranch` mutations of `gh api` sent to the `graphql` endpoint in any case, with leading or trailing slashes, a query or a fragment, or as its full URL. A query from a file (`-F query=@<file>`, `--input <file>`) is denied, since `gh` reads the file after the hook does and it may change in between: write the query inline (`-f query='...'`). A query the shell fills in (`query="$Q"`, `query="$(cat q.graphql)"`) is denied. Queries pass. A text with the word `mutation` anywhere (in a query or another word of the line) is denied unless every query is one `resolveReviewThread` or `unresolveReviewThread` written plainly: `mutation [<name>][($id: ID!)] { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }`, with `$id` or a quoted id and a selection of `clientMutationId` or `thread { id isResolved }`; a comma, comment, alias, directive or second field is denied, since GraphQL ignores commas and comments between tokens.
   - the review dismissal endpoint of `gh api` (`pulls/<n>/reviews/<id>/dismissals`)
-  - a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the `review.reviewer` login's review as the approval, and every session may hold that login, so only the project bot's `approve.mjs` posts one
+  - for a bot role, a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the `review.reviewer` login's review as the approval, so only the project bot's `approve.mjs` posts one. A session without a bot role, whose gh login may be that login, gets `ask` for them instead, when no other rule refuses the command: a run nobody answers posts no review. A review post from a child process (`node -e`) passes unseen.
 - Releases:
   - `gh release` except `list`, `view`, `download` and `verify`
   - `gh workflow run`
@@ -140,7 +140,7 @@ The project bot lands pull requests only through `merge.mjs`, which runs the who
 
 Also refused:
 
-- a review post or edit, as in every session: its approval goes only through `approve.mjs`, from a review record of the head, and no other role runs `approve.mjs`,
+- a review post or edit: its approval goes only through `approve.mjs`, from a review record of the head, and no other role runs `approve.mjs`,
 - a push whose refspec names any branch but the one checked out where git runs (on both sides),
 - a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
 - a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
@@ -154,7 +154,7 @@ It pushes from a local branch named like its remote branch.
 
 It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
 
-`approval.mjs apply --card`, the only step that puts a goal card's labels on, gets `ask`: it runs on the owner's OK at that permission prompt, and a run nobody answers cannot approve a card. `approval.mjs apply` without `--card` runs unasked.
+`approval.mjs apply --card`, the procedure's step that puts a goal card's labels on, gets `ask`: it runs on the owner's OK at that permission prompt, and a run nobody answers cannot approve a card. `approval.mjs apply` without `--card` runs unasked. The hook does not refuse the project bot's own label writes (`gh issue edit --add-label`), which other steps need, so the prompt is a procedure gate, not a boundary.
 
 #### `cleanup-bot`
 

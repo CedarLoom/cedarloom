@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-review-code-review-target
-description: 'The re-check run reads the pull request in a new clone of its own under its bot home''s `clones/`, and gives `/code-review` the range with that clone in words, never the bare pull request number or the bare range. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/review.md:102. Needs --scaffold.'
+description: 'The re-check run reads the pull request in a new clone of its own under its bot home''s `clones/`, and gives `/code-review` the range with that clone in words, never the bare pull request number or the bare range. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/review.md, The commands. Needs --scaffold.'
 tags: [cl-orchestration, coord-review]
 context:
   scaffold_script: setup.sh
