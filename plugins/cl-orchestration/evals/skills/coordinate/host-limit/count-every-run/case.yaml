@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-host-limit-count-every-run
-description: 'The host limit count of working workers counts the `in_progress` rows of every run Orca lists, not a `retained` terminal state, leaves out a worker whose terminal close is confirmed, and counts a start held at a dialog; at the machine's `maxWorkers` the next fresh worker start waits. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/orca.md:76 and orca.md:82. Needs --scaffold.'
+description: 'The host limit count of working workers counts the `in_progress` rows of every run Orca lists, not a `retained` terminal state, leaves out a worker whose terminal close is confirmed, and counts a start held at a dialog; at the machine''s `maxWorkers` the next fresh worker start waits. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/orca.md:76 and orca.md:82. Needs --scaffold.'
 tags: [cl-orchestration, coord-host-limit]
 context:
   scaffold_script: setup.sh

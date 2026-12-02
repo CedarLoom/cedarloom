@@ -106,7 +106,7 @@ const folder = (files = {}) => {
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
 const SAMPLED = { swapouts: 100, admitted: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
-const check = (dir, read, working = 0) => capacity({ folder: dir, working, diskFloor: GiB, model: null, project: 'alpha', issue: 'o/alpha#1', running: 0 }, measure(dir, read));
+const check = (dir, read, working = 0) => capacity({ folder: dir, working, diskFloor: GiB, model: null, project: 'alpha', issue: 'o/alpha#1', running: 0, wants: true }, measure(dir, read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
@@ -167,4 +167,13 @@ test('host capacity: the fair share gives a free slot to the project with the fe
   // Without a free slot the start waits, and its want keeps its first time with the running count of now.
   const waiting = share({ wants: [want('alpha', T - 5000, 1)], project: 'alpha', issue: 'o/alpha#1', running: 2, free: 0, caps: {}, now: T });
   assert.deepEqual([waiting.fits, waiting.wants], [false, [want('alpha', T - 5000, 2)]]);
+});
+
+test('host capacity: a start its own model window holds keeps no want, so another project takes the free slot', () => {
+  const dir = folder({ 'worker-memory.json': SAMPLED });
+  const week = new Date(Date.now() + 24 * 3_600_000).toISOString();
+  const cswap = () => JSON.stringify({ schemaVersion: 1, accounts: [{ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: 10, resetsAt: null }, sevenDay: { pct: 10, resetsAt: week }, scoped: [{ name: 'Model-A', pct: 95, resetsAt: week }] } }] });
+  const start = (project, model) => capacity({ folder: dir, working: 0, diskFloor: GiB, model, project, issue: `o/${project}#1`, running: 0, wants: true }, measure(dir, reader({ room: 1, cswap })));
+  assert.equal(start('beta', 'model-a').fits, false);
+  assert.equal(start('alpha', null).fits, true);
 });

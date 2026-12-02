@@ -301,7 +301,7 @@ export function reserveStart({ host, working, running, project, issue, diskFloor
   const measured = measure(host, read);
   const count = () => {
     const runs = unfinished(folders), own = reserve === undefined ? 0 : unfinished([dirname(reserve)]).length;
-    const { fits, line } = capacity({ folder: host, working: working + runs.length, diskFloor, model, project, issue, running: running + own }, measured, now);
+    const { fits, line } = capacity({ folder: host, working: working + runs.length, diskFloor, model, project, issue, running: running + own, wants: reserve !== undefined }, measured, now);
     return { runs, fits, line };
   };
   if (reserve === undefined) return count();

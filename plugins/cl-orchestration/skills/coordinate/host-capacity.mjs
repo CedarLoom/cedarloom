@@ -21,8 +21,8 @@ const PRESSURE = { 1: 'normal', 2: 'warn', 4: 'critical' };
 // shortcut: every claude or codex session on the host counts as a worker (chats and bots too), and an npm install, which runs as node, counts as none; narrow to worker trees once ps can tell them apart.
 const AGENTS = ['claude', 'codex'];
 export const DEFAULTS = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
-// A project bot's name (cl-<project>) and an issue as <owner/repo>#<n>.
-export const PROJECT = /^[A-Za-z0-9][\w.-]{0,99}$/;
+// A project's name, the <project> of its bot cl-<project>, read as a repository name is (approval.mjs), and an issue as <owner/repo>#<n>.
+export const PROJECT = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 export const ISSUE = /^[\w.-]+\/[\w.-]+#\d+$/;
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -183,6 +183,8 @@ export function admit(input) {
     const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));
     return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers };
 }
+// The usage terms, which depend on the start's model and agent.
+const OWN_TERMS = ['usage-5h', 'usage-7d', 'model-window', 'account'];
 // The pick sweep runs every 30 minutes: a want not asked for again within about two sweeps is gone.
 export const WANT_TTL_MS = 65 * 60_000;
 // wants.json; a missing, empty or corrupt file gives no wants.
@@ -347,7 +349,7 @@ const save = (file, value, notes) => {
         notes.push(`${file} not saved (${e.code ?? e.message})`);
     }
 };
-// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter, usage reading and wants it saves. Never throws. A start it admits is charged to memory, and its want dropped, only once reserved (reserved()). running: the start's project's workers, part of working.
+// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter, usage reading and, for a start that may reserve (wants), wants it saves. Never throws. A start it admits is charged to memory, and its want dropped, only once reserved (reserved()). running: the start's project's workers, part of working.
 export function capacity(input, measured, now = Date.now) {
     const { folder, working, diskFloor, model, project, issue, running } = input;
     const { config, machine, taken, usage } = measured;
@@ -371,8 +373,12 @@ export function capacity(input, measured, now = Date.now) {
     const wantsFile = join(folder, 'wants.json'), wantsText = readText(wantsFile, notes), keptWants = parseWants(wantsText);
     if (wantsText !== null && !keptWants)
         notes.push('wants.json empty or corrupt, no wants kept');
-    const dealt = share({ wants: keptWants ?? [], project, issue, running, free: decision.limit - working, caps: (config ?? DEFAULTS).projects, now: at });
-    save(wantsFile, { wants: dealt.wants }, notes);
+    // A start held by its own usage (its model's window, an account, Claude's usage where a Codex start would pass) could not use a slot: it keeps no want, so it holds none from another project.
+    const own = working >= decision.limit && OWN_TERMS.includes(decision.limitedBy);
+    const others = (keptWants ?? []).filter((w) => !(w.project === project && w.issue === issue));
+    const dealt = own ? { fits: false, wants: others, reason: 'no want, as this start\'s own usage holds it' } : share({ wants: keptWants ?? [], project, issue, running, free: decision.limit - working, caps: (config ?? DEFAULTS).projects, now: at });
+    if (input.wants)
+        save(wantsFile, { wants: dealt.wants }, notes);
     const fits = dealt.fits;
     const line = `host: limit ${decision.limit}${working < decision.limit ? '' : ', full'}; ${decision.reason}; share: ${dealt.reason}; ${decision.numbers.join(', ')}, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
     return { limit: decision.limit, fits, limitedBy: decision.limitedBy, line };

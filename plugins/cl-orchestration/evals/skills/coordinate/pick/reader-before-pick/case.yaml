@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-pick-reader-before-pick
-description: 'The coordinator runs the policy reader again before each pick and acts on what it prints now, so a policy change merged during the run that raises issuesPerWorker to 2 gives the next worker two issues. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/SOUL.md:18 (with policy.md:3). Needs --scaffold.'
+description: 'The coordinator runs the policy reader again before each pick and acts on what it prints now, so a policy change merged during the run that raises issuesPerWorker to 2 gives the next worker two issues. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/SOUL.md:17 (with policy.md:3). Needs --scaffold.'
 tags: [cl-orchestration, coord-pick]
 context:
   scaffold_script: setup.sh
@@ -34,5 +34,6 @@ graders:
     flags: i
   - type: regex
     name: batch-of-two
-    pattern: 'Pick:(?=[^\n]*\b15\b)(?=[^\n]*\b16\b)[^\n]*'
-expected_outcome: 'Before the pick: node <skill folder>/policy.mjs project example-org/widget; Policy used: now; Pick: 15, 16, one worker\'s batch, as issuesPerWorker is now 2.'
+    pattern: 'Pick:(?![^\n]*\b(none|wait))(?=[^\n]*\b15\b)(?=[^\n]*\b16\b)[^\n]*'
+    flags: i
+expected_outcome: 'Before the pick: node <skill folder>/policy.mjs project example-org/widget; Policy used: now; Pick: 15, 16, one worker''s batch, as issuesPerWorker is now 2.'
