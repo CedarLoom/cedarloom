@@ -193,9 +193,12 @@ export const KINDS: Record<string, Kind> = {
     render: (v) => {
       const options = rows(v, 'options');
       const label = (i: number) => `(${LABELS[i]})`;
+      // Every label of the table, Hold too: "a", "b" or "c".
+      const choices = [...LABELS.slice(0, options.length + 1)].map((l) => `"${l}"`);
+      const anyChoice = `${choices.slice(0, -1).join(', ')} or ${choices.at(-1)}`;
       const answer = text(v, 'answer') === 'queue'
         ? `in the local queue: run /cl-workflow:away off (in ${text(v, 'folder')}, from a session other than the project bot's)`
-        : 'in a repository: run /cl-workflow:away off in a clone of it, or comment on this issue "a" or "b" alone, or "Owner answer (date): a." with "b" in place of "a" and your own text after it';
+        : `in a repository: run /cl-workflow:away off in a clone of it, or comment on this issue ${anyChoice} alone, or "Owner answer (date): a." with your choice in place of "a" and your own text after it`;
       return blocks(
         `What: ${text(v, 'gate')} ${text(v, 'subject')}: ${text(v, 'decision')}`,
         text(v, 'head') !== '' && `Head: ${text(v, 'head')}`,

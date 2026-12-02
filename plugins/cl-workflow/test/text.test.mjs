@@ -63,6 +63,7 @@ test('lint refuses the same fact said twice, not two facts that differ', () => {
   ]);
   assert.deepEqual(check('Before, build chats cloned into the clones folder, where the guard refused switches.\n\nNow build chats clone into the checkouts folder, which the guard allows.'), []);
   assert.deepEqual(check('`npm test` passed on Linux and macOS with Node.js 22.\n\n`npm run lint` passed on Linux and macOS with Node.js 22.'), []);
+  assert.deepEqual(check('Workers do not retry failed requests after a timeout.\n\nWorkers retry failed requests after a timeout.'), []);
 });
 
 test('the question kind keeps the question short, named and free of IDs', () => {

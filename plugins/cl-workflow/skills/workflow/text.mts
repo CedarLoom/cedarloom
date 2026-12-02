@@ -23,6 +23,8 @@ const ATTRIBUTION = [
   /\bgenerated (with|by) \[?(claude|codex|chatgpt|copilot|gemini|ai)\b/i,
   /\b(claude\.ai\/(code|chat|share)|chatgpt\.com\/(codex|c|share))\//i,
 ];
+// A sentence and its negation share their content words but say opposite facts.
+const NEGATION = /\b(?:not|no|never|nor|none|nothing|without|cannot)\b|n't\b/i;
 const STOP = new Set('a an the and or but if then than so of to in on at by for with from as is are was were be been it its this that these those not no do does did has have had will would can could may must should which who what when where how all any each one'.split(' '));
 
 // One word for a code span or URL that keeps its letters and digits, so two lines that differ only there are not the same fact.
@@ -53,7 +55,7 @@ type Piece = { where: string; value: string; instruction: boolean };
 // The problems of a set of prose pieces: sentence length, attribution, characters, bare numbers and facts said twice.
 function lint(pieces: Piece[]): string[] {
   const problems: string[] = [];
-  const seen: { where: string; sentence: string; content: Set<string> }[] = [];
+  const seen: { where: string; content: Set<string>; negated: boolean }[] = [];
   for (const { where, value, instruction } of pieces) {
     if (ATTRIBUTION.some((pattern) => pattern.test(value))) problems.push(`${where}: AI attribution`);
     const plain = prose(value);
@@ -66,12 +68,14 @@ function lint(pieces: Piece[]): string[] {
       if (count > limit) problems.push(`${where}: a sentence of ${count} words, over ${limit}: ${brief(sentence)}`);
       const content = contentWords(sentence);
       if (content.size < SAME_WORDS) continue;
+      const negated = NEGATION.test(sentence);
       const twin = seen.find((other) => {
+        if (other.negated !== negated) return false;
         const shared = [...content].filter((w) => other.content.has(w)).length;
         return shared / (content.size + other.content.size - shared) >= SAME_SHARE;
       });
       if (twin) problems.push(`${where}: says again what ${twin.where} says: ${brief(sentence)}`);
-      seen.push({ where, sentence, content });
+      seen.push({ where, content, negated });
     }
   }
   return problems;

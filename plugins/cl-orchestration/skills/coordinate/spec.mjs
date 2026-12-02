@@ -43,7 +43,7 @@ Authority:
 - Branch: {{branches}}, {{branchForm}}. Base: {{defaultBranch}}. Remote: origin. Pull request target: {{defaultBranch}}.
 - Agent: {{agent}}, model {{model}}, effort {{effort}}, permission mode the agent's default.
 - ${YOU_MAY}
-- ${YOU_MAY_NOT}, close or file an issue (work outside the issue goes under Outside the issue in the report), write a closing keyword (Closes, Fixes, Resolves or a form of them) in a pull request's title or a commit message, or in its body but for the \`Closes\` line this spec names under Flow, resolve a review thread, put \`startLabel\` on an issue, force-push, stash, reset, clean, add or remove a worktree, delete a branch, run \`git gc\` or \`git prune\`, write \`git config\` (the worktrees share one git directory: those are the coordinator's), push another branch, change a path outside the owned paths but the result file, start with a flag that bypasses or skips permission prompts, create a release, tag, package publish, repository, organization, token or GitHub App, or change a repository's visibility.
+- ${YOU_MAY_NOT}, close or file an issue (work outside the issue goes under Outside the issue in the report), write a closing keyword (Closes, Fixes, Resolves or a form of them) in a pull request's title or a commit message, or in its body but for the \`Closes\` line this spec names, resolve a review thread, put \`startLabel\` on an issue, force-push, stash, reset, clean, add or remove a worktree, delete a branch, run \`git gc\` or \`git prune\`, write \`git config\` (the worktrees share one git directory: those are the coordinator's), push another branch, change a path outside the owned paths but the result file, start with a flag that bypasses or skips permission prompts, create a release, tag, package publish, repository, organization, token or GitHub App, or change a repository's visibility.
 ${AFTER_AUTHORITY} read your worktree's AGENTS.md, or its CLAUDE.md where it has none, and the files it points to before the first edit; a session started in another folder has not loaded them. They decide checks, commit format, branch and pull request conventions. Where they differ from this spec, they win, except for the Authority block and the blocks after Flow.
 
 ${FLOW}
@@ -115,7 +115,7 @@ export const VARIANTS = {
     ['commit and push its branch', 'commit its branch'],
     ...POSTED_BY_COORDINATOR,
     ['and never end with a question in your terminal.', 'and never end with a question in your terminal. A change to a path your rule file denies (`.claude`, `.github`, `.git`) is BLOCKED.'],
-    [WHAT_CHANGED, 'What changed: <the branch, its head commit, a proposed pull request title, and the body that `text.mts pr` of the cl-workflow:workflow skill writes ({{closing}})>'],
+    [WHAT_CHANGED, 'What changed: <the branch, its head commit, a proposed pull request title, and the body: the repository\'s own pull request template filled where it has one (then `text.mts check <body file> <template file>`), else the one that `node <workflow skill folder>/text.mts pr` writes (the folder of the cl-workflow:workflow skill). Either body: {{closing}}>'],
   ],
   // A Claude Code worker of an automatic project: it stages, and the coordinator commits, pushes and opens the pull request. It has one issue.
   automatic: [
