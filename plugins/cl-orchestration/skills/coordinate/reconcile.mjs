@@ -6,7 +6,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { gitProgram } from '../../hooks/git-program.mjs';
+import { gitProgram } from '../../hooks/git-program.mts';
 import { REPO } from './approval.mjs';
 import { escaped, isMain, json, redacted, sh } from './policy.mjs';
 

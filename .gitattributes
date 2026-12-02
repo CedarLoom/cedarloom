@@ -1,8 +1,0 @@
-# A .mjs that tsc emits from the .mts beside it: GitHub collapses it in diffs, and review reads the source.
-plugins/cl-orchestration/hooks/ansi-c-quote.mjs linguist-generated
-plugins/cl-orchestration/hooks/git-program.mjs linguist-generated
-plugins/cl-workflow/hooks/ansi-c-quote.mjs linguist-generated
-plugins/cl-workflow/hooks/ask/window-file.mjs linguist-generated
-plugins/cl-workflow/hooks/ask/window.mjs linguist-generated
-plugins/cl-workflow/hooks/git-program.mjs linguist-generated
-plugins/cl-workflow/hooks/role-guard/role-guard.mjs linguist-generated

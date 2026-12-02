@@ -3,8 +3,8 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mjs';
-import { answerFlag, awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mjs';
+import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mts';
+import { answerFlag, awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 import { logFile, logRun } from './questions-log.mjs';
 
 const dir = windowDir();
@@ -131,7 +131,7 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     }
   } else {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
-    // them apart. So off changes nothing where the input shows an unattended session, role-guard.mjs refuses a launch that names it,
+    // them apart. So off changes nothing where the input shows an unattended session, role-guard.mts refuses a launch that names it,
     // and the log shows each run to the next one. A session a host types prompts into, a bot's or a worker's, reads as attended.
     const refused = unattended(input);
     const log = (flag) => logRun(logFile(dir), { time: new Date(now).toISOString(), session: input.session_id ?? null, folder: input.cwd ?? null, mode: input.permission_mode ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null, pid: processId(), flag });
@@ -140,7 +140,7 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
       say(event, { additionalContext: `/cl-workflow:away off set no answer flag and changed nothing: ${refused}. Typed into an interactive terminal session, it can set the flag. ${refusal(input, now)}` });
     } else {
       // An attended off ends the away of every session. The flag lets this session, and no other, write answers into the local
-      // question queue (role-guard.mjs).
+      // question queue (role-guard.mts).
       rmSync(machine, { force: true });
       save({ answers: true });
       // A run logs as one that set the flag only once the flag is written; where the log cannot be written, the flag goes again.

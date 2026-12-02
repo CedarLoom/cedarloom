@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { deleteBranch, hookFreeGit, optionsOf } from '../skills/coordinate/delete-branch.mjs';
-import { gitProgram } from '../hooks/git-program.mjs';
+import { gitProgram } from '../hooks/git-program.mts';
 import { fakeGh } from './fake-gh.mjs';
 import { githubOrigin, initRepo } from './git-repo.mjs';
 

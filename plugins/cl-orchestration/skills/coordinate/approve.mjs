@@ -4,7 +4,7 @@
 // Prints the review's URL and exits 0; exit 1 when it refused the base or gh or git failed, 2 for a bad argument or findings file.
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { gitProgram } from '../../hooks/git-program.mjs';
+import { gitProgram } from '../../hooks/git-program.mts';
 import { REPO } from './approval.mjs';
 import { escaped, isMain, sh } from './policy.mjs';
 
