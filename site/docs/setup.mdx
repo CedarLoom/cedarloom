@@ -12,18 +12,26 @@ Without the file the bot starts nothing, and without [`merge.allowed`](/settings
 
 ## Three combinations
 
-Each combination is a complete `cedarloom.json` apart from the values you choose. Every one starts with [`$schema`](/settings#schema), which lets your editor check the file, and [`schemaVersion`](/settings#schemaVersion). Start from the nearest one and change single settings.
+Each combination is a set of `cedarloom.json` settings. Every one starts with [`$schema`](/settings#schema), which lets your editor check the file, and [`schemaVersion`](/settings#schemaVersion). The settings every combination leaves to you are [`startLabel`](/settings#startLabel), [`merge.requiredChecks`](/settings#merge-requiredChecks), [`closeIssue`](/settings#closeIssue), [`deleteMergedBranch`](/settings#deleteMergedBranch) and [`trustedAuthors`](/settings#trustedAuthors).
 
 | | Careful | Balanced | Hands-off |
 |---|---|---|---|
-| Who lands a pull request | you | the bot lands routine and elevated changes; you land critical ones, owner-only files and releases | the same as Balanced |
+| The bot lands | nothing | routine changes | routine and elevated changes |
+| You land | every pull request | elevated and critical changes, owner-only files, releases | critical changes, owner-only files, releases |
 | How workers run | supervised | supervised | automatic |
-| Issue closed on merge | no | yes | yes |
-| Merged branch deleted | no | no | yes |
+| Needs `review.reviewer` | no | yes | yes |
 
-"Everything the policy allows" has a ceiling. No setting lets the bot land a critical change, touch an owner-only file, release, tag or change repository settings. Hands-off differs from Balanced in how workers run and in what the bot cleans up, not in what it may land.
+No setting lets the bot land a critical change, touch an owner-only file, release, tag or change repository settings. Hands-off is the ceiling: everything the policy allows, with workers in automatic mode.
 
-None of the three sets a worker limit. A repository cannot know which computer runs it, so the limits belong to the computer: [`host.json`](/settings#hostjson).
+Three things sit outside the file in every combination:
+
+- **Releases are always yours.** There is no setting for them. See [Releases](#releases).
+- **Worker limits live in `host.json`**, a file of the computer that you write yourself, not in `cedarloom.json`: [`host.json`](/settings#hostjson). A repository cannot know which computer runs it.
+- **Model choices go in your user file**, `~/.config/cedarloom/cedarloom.json`, by default. It holds [`models`](/settings#models) only and applies to your runs on that computer. A `models` block in the repository's file binds every contributor's runs, so add one only for a value everyone should share.
+
+There is no setting for notifications. A question for you reaches you as an issue labeled `cl:needs-human`, or in a local list when the repository has issues turned off.
+
+To move an existing `cedarloom.json` to a combination, change the settings below in a pull request. The file is owner-only, so you merge it.
 
 ### Careful: nothing lands automatically
 
@@ -33,57 +41,51 @@ The bot plans, builds, reviews and fixes. Each pull request waits for you to mer
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "schemaVersion": 3,
-  "startLabel": "cl:ready-for-agent",
-  "mode": "supervised",
-  "merge": {
-    "allowed": false
-  }
+  "startLabel": "cl:ready-for-agent"
 }
 ```
 
-- [`startLabel`](/settings#startLabel): the label that lets the bot start an issue.
-- [`mode`](/settings#mode) `supervised`: the default. Each worker runs in auto mode, and any question it has is yours.
-- [`merge.allowed`](/settings#merge-allowed) `false`: the bot never merges. It marks a pull request ready when its review is clean and its checks are green.
+- No [`merge.allowed`](/settings#merge-allowed): the bot never merges. It marks a pull request ready when its review is clean and its checks are green. A review login is not needed.
+- No [`mode`](/settings#mode): workers run supervised, the default. Each worker runs in auto mode, and any question it has is yours.
 
-### Balanced: routine and elevated changes land, you keep the rest
+### Balanced: routine changes land, you keep the rest
 
-A reviewed pull request lands once its required checks are green. A critical change, a pull request that touches an owner-only file and every release stay open for you.
+A reviewed pull request of routine risk lands once its required checks are green. An elevated or critical change, a pull request that touches an owner-only file and every release stay open for you.
 
 ```json
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "schemaVersion": 3,
+  "minPlugin": "<plugin version>",
   "startLabel": "cl:ready-for-agent",
-  "mode": "supervised",
-  "closeIssue": true,
   "review": {
     "reviewer": "<GitHub login that posts the approvals>"
   },
   "merge": {
     "allowed": true,
     "requiredChecks": ["<a check that runs on pull requests>"],
-    "autoMergeMax": "elevated"
+    "autoMergeMax": "routine"
   }
 }
 ```
 
-- [`merge.allowed`](/settings#merge-allowed) `true` with [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `elevated` lets the bot merge routine and elevated changes. `routine` keeps elevated ones for you.
+- [`merge.allowed`](/settings#merge-allowed) `true` with [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `routine` lets the bot merge routine changes only.
 - [`merge.requiredChecks`](/settings#merge-requiredChecks): the checks that must be green, named as GitHub shows them. List only checks that run on pull requests.
 - [`review.reviewer`](/settings#review-reviewer): the GitHub login of the account that posts the review approval. The bot merges only a commit this login approved, so without it nothing merges. [Lifecycle](/lifecycle#build-to-merge) shows where the review sits.
-- [`closeIssue`](/settings#closeIssue) `true`: a worker's pull request closes its issue when it merges, whoever merges it.
+- [`minPlugin`](/settings#minPlugin): the plugin version that knows these settings; an older plugin refuses the file.
+- Workers run supervised, as in Careful.
 
 ### Hands-off: everything the policy allows, automatic mode
 
-Balanced, plus workers that run in automatic mode and a bot that deletes branches after their merge.
+Balanced with elevated changes landing too, and workers in automatic mode.
 
 ```json
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "schemaVersion": 3,
+  "minPlugin": "<plugin version>",
   "startLabel": "cl:ready-for-agent",
   "mode": "automatic",
-  "closeIssue": true,
-  "deleteMergedBranch": true,
   "review": {
     "reviewer": "<GitHub login that posts the approvals>"
   },
@@ -95,8 +97,8 @@ Balanced, plus workers that run in automatic mode and a bot that deletes branche
 }
 ```
 
+- [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `elevated`: the bot also merges elevated changes. Critical ones stay yours.
 - [`mode`](/settings#mode) `automatic`: each worker starts with a settings file that bounds it, and only owner-only questions reach you. Run it only in an isolated environment: [Modes](/settings#modes).
-- [`deleteMergedBranch`](/settings#deleteMergedBranch) `true`: the bot may delete a branch once its pull request is merged.
 - The rest is as in Balanced.
 
 ## What stays yours
