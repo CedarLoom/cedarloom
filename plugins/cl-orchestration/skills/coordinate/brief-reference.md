@@ -8,7 +8,7 @@
 - A project's work items (`startLabel` issues), follow-up issues and questions live in `<owner/repo>`; a policy names no other repository (the reader drops an `issues.repository` with a warning).
 - A branch is `<type>/<number>-<slug>`, type and slug in lower-case letters, digits and hyphens. A branch name goes into a command only when it is plain as `merge-checks.mjs` requires.
 - Numbers and commit ids come from `gh` and `git` output; names from the state file or the spec the project bot wrote.
-- Per pull request: the state file `pr-<key>.json` (`<key>` as `state.mjs` names it), the event automations `<owner/repo>#<n> <event>`, the clones `<bot home>/clones/<repo>-<n>-<counter>`.
+- Per pull request: the state file `pr-<key>.json` (`<key>` as `state.mjs` names it), the event automations `<owner/repo>#<n> <event>`, the clones `<bot home>/clones/<repo>-<n>-<counter>`, the build chat's checkouts `<bot home>/checkouts/<repo>-<n>-<counter>`.
 
 ## Roles
 
@@ -19,18 +19,19 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 | Action | Who | Never |
 |---|---|---|
 | Choose the work (`startLabel`), merge a pull request with an owner-only file, releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
-| Merge any other pull request | the project bot, through `merge.mjs` only | role bots, workers |
-| Start a worker, build chat or role bot run, route a pull request event | the project bot | role bots |
+| Merge any other pull request | the project bot, through `merge.mjs` only | build chats, re-check and maintain runs, workers |
+| Start a worker, build chat, re-check or maintain run, route a pull request event | the project bot | build chats, re-check and maintain runs |
 | Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
 | Split an issue into several pull requests | a build chat posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a build chat implementing a list nobody approved |
-| Implement an issue | a build chat of the project bot | the project bot's other runs, reviewers |
-| Review a head | a new reviewer bot run per first review and round | a run reviewing its own change; a built-in review bot counting as one |
-| Post the review of record | the project bot, with the verdict its reviewer run returned | role bots |
-| Fix findings, a red head or a conflict | a build chat per round, the last one while it is warm | reviewers |
-| Reply on and resolve review threads | the project bot: replies with the fix commit a build chat reports, resolves a review bot's thread at the merge once the review of record found it fixed | role bots, which post nothing on GitHub; an Orca worker replies as `rules/worker.md` says |
-| Maintenance pass | a maintainer bot run, skipped in a private repository while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |
-| Close an issue, file follow-up issues in a private repository, answer a worker's question from written sources | the project bot | role bots |
-| The state folder, clones and the shared git directory | the project bot; the merge lock `merge.mjs` alone | role bots |
+| Implement an issue | a build chat of the project bot | the project bot's other runs, review subagents, re-check runs |
+| Review a head | the build or fix chat's review loop (fresh subagents), plus a re-check run for a critical head | the session that wrote the change; a built-in review bot counting as one |
+| Post the review of record | the project bot, from the review record or the re-check's verdict | build chats, re-check and maintain runs |
+| Post the approval | the project bot through `approve.mjs` | build chats, re-check runs |
+| Fix findings, a red head or a conflict | a build chat per fix, the last one while it is warm | review subagents, re-check runs |
+| Reply on and resolve review threads | the project bot: replies with the fix commit a build chat reports, resolves a review bot's thread at the merge once the review record of the reviewed head settled it (`settled`) | re-check runs and build chats, which post nothing on GitHub but a push; an Orca worker replies as `rules/worker.md` says |
+| Maintenance pass | a maintain run of the project bot, skipped in a private repository while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |
+| Close an issue, file follow-up issues in a private repository, answer a worker's question from written sources | the project bot | build chats, re-check and maintain runs |
+| The state folder, clones and the shared git directory | the project bot; the merge lock `merge.mjs` alone | build chats, re-check and maintain runs |
 | Model and effort | the model map ([Policy and model map](#policy-and-model-map)) is the ceiling; the project bot names them per run | a run above them |
 
 ## Policy and model map

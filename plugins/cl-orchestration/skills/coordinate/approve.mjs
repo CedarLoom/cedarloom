@@ -1,7 +1,7 @@
-// Usage: node approve.mjs <owner/repo> <number> <base> <head> <clone> <findings file> [--part], or with --earlier in place of the findings file. The reviewer bot's review on GitHub of the range <base>..<head> it reviewed in <clone>, its own scratch clone (bot-reviewer.md, step 6): one review pinned to <head> by commit_id, under the bot's own gh login, whose body lists the findings still open. merge.mjs merges only a reviewed head whose latest review by the policy's review.reviewer login is an approval, and a review of the whole range records a reviewed head that a later re-review may take as its base. gh and git run as child processes, as for delete-branch.mjs.
-// It posts only when <base> is an ancestor of <head> and the commit of the newest review of the whole range by this gh login on the pull request (a re-review), or, where that review does not exist or its commit is no ancestor of <head> (history rewritten), the merge base of <head> with the default branch in <clone> (a full review): the range comes from the project bot's prompt, so a base nobody reviewed would approve code nobody read, and an older base would drop the findings a newer review listed. It posts nothing when another account edited a review it reads.
-// The earlier findings are those that this login's newest review of the whole range lists, with those of its part reviews since or of that review's head, never the prompt's: --earlier prints them, one per line, and posts nothing. The findings file is JSON, { "findings": [{ "severity": "Blocking" | "Important", "file", "line", "summary" }], "fixed": [<earlier finding line>] }: the run's own Blocking and Important findings, and each earlier finding it found fixed, as --earlier printed it. The review approves only when no finding is open, its own or an earlier one, and --part (a run over a part of the range) never approves; on a pull request this login opened, the approval is a comment with the same body.
-// Prints the review's URL and exits 0; exit 1 when it refused the base or gh or git failed, 2 for a bad argument or findings file.
+// Usage: node approve.mjs <owner/repo> <number> <head> <clone> <result file>. The project bot's approval on GitHub of <head>, from the review record that the review loop of a build or fix chat wrote into its report, <result file> (Approval in review.md): one review pinned to <head> by commit_id, under the bot's own gh login, with git read in <clone>, its scratch clone. merge.mjs merges only a reviewed head whose latest review by the policy's review.reviewer login is this approval.
+// The record is the last line `Review record: <JSON>` of the file whose branch is the pull request's: { branch, base, risk, level, security, passes: [{ head, blocking, important, minor }], settled: [<thread id>] }. It posts only when the pull request's head is <head>; the record holds 1 to MAX_PASSES passes, each at an ancestor of <head>, the last at <head> with no Blocking and no Important finding; the risk is not critical, as a critical head gets a re-check and is the owner's to land; and the base is an ancestor of <head> that is either the merge base with the default branch or the commit of this login's newest approval that is an ancestor of <head>, so no approval covers code no approved review read. It posts nothing when another account edited an approval of this login.
+// The record is the chat's own claim: the checks stop an honest mistake (a finding left, a push after the last pass, a base nobody approved, a moved head), not a forged record, which CI and the owner's critical heads bound.
+// Prints the review's URL and exits 0; exit 1 when it refused or gh or git failed, 2 for a bad argument or a review record line that is no record.
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { gitProgram } from '../../hooks/git-program.mts';
@@ -9,27 +9,36 @@ import { REPO } from './approval.mjs';
 import { escaped, isMain, sh } from './policy.mjs';
 
 const COMMIT = /^[0-9a-f]{40}$/;
-const PART = 'CedarLoom review: part at ';
-// The approval verdict, followed by the reviewed head: merge.mjs reads it from a comment where GitHub allows no approval (review.soloOwner).
+// The review and, after a Blocking or Important finding, one fix and its re-review (Review loop in review.md).
+const MAX_PASSES = 2;
+const RECORD = 'Review record: ';
+const RISKS = ['routine', 'elevated', 'critical'];
+const LEVELS = ['low', 'medium', 'high', 'xhigh'];
+// The approval verdict, followed by the approved head: merge.mjs reads it from a comment, where GitHub lets no login approve a pull request it opened.
 export const APPROVED = 'CedarLoom review: approved at ';
-const SEVERITIES = new Set(['Blocking', 'Important']);
-const oneLine = (s) => typeof s === 'string' && s.trim() !== '' && !/[\r\n]/.test(s);
+const commit = (v) => typeof v === 'string' && COMMIT.test(v);
+const count = (v) => Number.isInteger(v) && v >= 0;
+const pass = (p) => typeof p === 'object' && p !== null && commit(p.head) && count(p.blocking) && count(p.important) && count(p.minor);
 
-// The findings file's content as { findings, fixed }, each finding as its line; throws on any other shape.
-export function findingsOf(text) {
-  const { findings, fixed } = JSON.parse(text);
-  if (!Array.isArray(findings) || !Array.isArray(fixed) || !fixed.every(oneLine)) throw new Error('the findings file needs the arrays findings and fixed, fixed of single lines');
-  return {
-    findings: findings.map((f) => {
-      if (!SEVERITIES.has(f?.severity) || !oneLine(f.file) || !Number.isInteger(f.line) || f.line < 1 || !oneLine(f.summary)) throw new Error('each finding needs severity Blocking or Important, a file, a line number and a one-line summary');
-      return `${f.severity} ${f.file}:${f.line} ${f.summary}`;
-    }),
-    fixed,
-  };
+// Every review record of a report, in its order; throws on a `Review record: ` line that is no record, `none (<why>)` included.
+export function recordsOf(text) {
+  return text.split(/\r?\n/).filter((line) => line.startsWith(RECORD)).map((line) => {
+    let r;
+    try {
+      r = JSON.parse(line.slice(RECORD.length));
+    } catch {
+      throw new Error('a review record line holds no JSON');
+    }
+    if (typeof r !== 'object' || r === null || typeof r.branch !== 'string' || !r.branch || !commit(r.base) || !RISKS.includes(r.risk) || !LEVELS.includes(r.level) || typeof r.security !== 'boolean'
+      || !Array.isArray(r.passes) || !r.passes.every(pass) || !Array.isArray(r.settled) || !r.settled.every((id) => typeof id === 'string' && id !== '')) {
+      throw new Error('a review record needs branch, base, risk, level, security, passes and settled in the form of Review record in review.md');
+    }
+    return r;
+  });
 }
 
 // The submitted reviews of a pull request, a pending one left out. GraphQL, unlike REST, shows an edit of a review's body (lastEditedAt, https://docs.github.com/en/graphql/reference/pulls).
-const QUERY = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviews(first: 100, after: $endCursor, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) { pageInfo { hasNextPage endCursor } nodes { author { __typename login } commit { oid } body submittedAt lastEditedAt url } } } } }';
+const QUERY = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviews(first: 100, after: $endCursor, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) { pageInfo { hasNextPage endCursor } nodes { author { __typename login } state commit { oid } body submittedAt lastEditedAt url } } } } }';
 
 // Whether commit is an ancestor of head; a commit the clone lacks (history rewritten) is none.
 function ancestor(git, commit, head) {
@@ -43,72 +52,64 @@ function ancestor(git, commit, head) {
   }
 }
 
-// { earlier } when <base>..<head> may be posted as reviewed, with the findings still open by this login's reviews on GitHub, else { refused } with the reason. gh(...args) and git(...args) give stdout or throw, git with the exit code as status.
-export function earlier({ gh, git, repo, n, base, head }) {
+// Posts the approval and returns { url }, or { refused } with the reason and posts nothing. gh(...args) and git(...args) give stdout or throw, git with the exit code as status; records as recordsOf gives them.
+export function post({ gh, git, repo, n, head, records }) {
+  const pr = JSON.parse(gh('api', `repos/${repo}/pulls/${n}`, '--jq', '{author: .user.login, head: .head.sha, branch: .head.ref, defaultBranch: .base.repo.default_branch}'));
+  if (pr.head !== head) return { refused: `the pull request's head is ${pr.head}, not ${head}` };
+  const record = records.findLast((r) => r.branch === pr.branch);
+  if (!record) return { refused: `the result file holds no review record of the branch ${pr.branch}` };
+  const { base, passes, risk } = record;
+  if (passes.length < 1 || passes.length > MAX_PASSES) return { refused: `the record holds ${passes.length} passes, not 1 to ${MAX_PASSES}` };
+  const last = passes.at(-1);
+  if (last.head !== head) return { refused: `the last pass read ${last.head}, not the head ${head}` };
+  if (last.blocking || last.important) return { refused: `the last pass left ${last.blocking} Blocking and ${last.important} Important finding(s)` };
+  const off = passes.find((p) => !ancestor(git, p.head, head));
+  if (off) return { refused: `the pass head ${off.head} is not an ancestor of the head ${head}` };
+  if (risk === 'critical') return { refused: 'a critical head gets a re-check and is the owner\'s to land' };
   if (!ancestor(git, base, head)) return { refused: `the base ${base} is not an ancestor of the head ${head}` };
-  // The login gh posts under, not an argument: only this login's own reviews vouch for the base and its findings. GraphQL gives a bot's login without the [bot] suffix that REST carries.
+  // The login gh posts under, not an argument: only this login's own approvals vouch for a base. GraphQL gives a bot's login without the [bot] suffix that REST carries.
   const login = gh('api', 'user', '--jq', '.login').trim();
   const [owner, name] = repo.split('/');
-  const own = JSON.parse(gh('api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`))
+  const approvals = JSON.parse(gh('api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`))
     .flatMap((page) => page.data.repository.pullRequest.reviews.nodes)
-    .filter((r) => r.author && (r.author.__typename === 'Bot' ? `${r.author.login}[bot]` : r.author.login) === login)
+    .filter((r) => r.author && (r.author.__typename === 'Bot' ? `${r.author.login}[bot]` : r.author.login) === login && (r.state === 'APPROVED' || (r.state === 'COMMENTED' && r.body === `${APPROVED}${r.commit?.oid}`)))
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
-  // Each review of the whole range lists every finding still open, so the newest one holds them all, plus those of the parts since or of its head: a part read only some of the range, so it vouches for no base, but its findings count.
-  const whole = own.findLast((r) => !r.body.startsWith(PART));
-  const used = own.filter((r) => r === whole || (r.body.startsWith(PART) && (!whole || r.submittedAt >= whole.submittedAt || r.commit?.oid === whole.commit?.oid)));
-  // This login never edits a review, so an edit is another account's, which could have dropped a finding or made a part look whole; skipping the review would drop its findings too.
-  const edited = used.find((r) => r.lastEditedAt !== null);
-  if (edited) return { refused: `the review ${edited.url} by ${login} was edited at ${edited.lastEditedAt}` };
-  const branch = JSON.parse(gh('repo', 'view', repo, '--json', 'defaultBranchRef')).defaultBranchRef.name;
-  // The merge base, a full review, only where that review does not exist or its commit is no ancestor of the head; its findings count all the same.
-  const reviewed = whole?.commit && ancestor(git, whole.commit.oid, head) ? whole.commit.oid : null;
-  const from = reviewed ?? git('merge-base', `refs/remotes/origin/${branch}`, head).trim();
-  if (base !== from) return { refused: reviewed ? `the base ${base} is not ${reviewed}, the head of the newest review of the whole range by ${login}` : `the base ${base} is not the merge base ${from} with ${branch}, as ${whole ? `the newest review of the whole range by ${login} is of no ancestor of the head` : `no review of the whole range by ${login} exists`}` };
-  return { login, earlier: [...new Set(used.flatMap((r) => r.body.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2))))] };
-}
-
-// Posts the review and returns { url }, or { refused } and posts nothing. findings and fixed as findingsOf gives them.
-export function post({ gh, git, repo, n, base, head, findings, fixed, part }) {
-  const reviewed = earlier({ gh, git, repo, n, base, head });
-  if (reviewed.refused) return reviewed;
-  const open = [...new Set([...reviewed.earlier.filter((f) => !fixed.includes(f)), ...findings])];
+  // This login never edits a review, so an edit is another account's, which could have turned a comment into an approval.
+  const edited = approvals.find((r) => r.lastEditedAt !== null);
+  if (edited) return { refused: `the approval ${edited.url} by ${login} was edited at ${edited.lastEditedAt}` };
+  const approved = approvals.findLast((r) => r.commit && ancestor(git, r.commit.oid, head))?.commit.oid;
+  const merged = git('merge-base', `refs/remotes/origin/${pr.defaultBranch}`, head).trim();
+  if (base !== merged && base !== approved) return { refused: `the base ${base} is neither the merge base ${merged} with ${pr.defaultBranch} nor ${approved ? `${approved}, the newest head ${login} approved` : `an approved head, as ${login} approved no ancestor of the head`}` };
   // GitHub refuses an approval by the pull request's author (https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews): on a pull request this login opened, the verdict goes out as a comment.
-  const authored = !part && !open.length && gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.user.login').trim() === reviewed.login;
-  const [event, title] = part ? ['COMMENT', PART] : open.length ? ['COMMENT', 'CedarLoom review: findings at '] : [authored ? 'COMMENT' : 'APPROVE', APPROVED];
-  const body = [`${title}${head}`, ...(open.length ? ['', ...open.map((f) => `- ${f}`)] : [])].join('\n');
-  // commit_id pins the review to the reviewed commit: without it GitHub takes the head at the time of the post, which a push may have moved (https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request).
-  return { url: gh('api', '--method', 'POST', `repos/${repo}/pulls/${n}/reviews`, '-f', `commit_id=${head}`, '-f', `event=${event}`, '-f', `body=${body}`, '--jq', '.html_url').trim() };
+  const event = pr.author === login ? 'COMMENT' : 'APPROVE';
+  // commit_id pins the review to the approved commit: without it GitHub takes the head at the time of the post, which a push may have moved (https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request).
+  return { url: gh('api', '--method', 'POST', `repos/${repo}/pulls/${n}/reviews`, '-f', `commit_id=${head}`, '-f', `event=${event}`, '-f', `body=${APPROVED}${head}`, '--jq', '.html_url').trim() };
 }
 
 if (isMain(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const part = args.at(-1) === '--part';
-  const [repo, n, base, head, clone, file, ...rest] = part ? args.slice(0, -1) : args;
+  const [repo, n, head, clone, file, ...rest] = process.argv.slice(2);
   const usage = (why) => {
-    console.error(escaped(why ?? 'usage: node approve.mjs <owner/repo> <number> <base> <head> <clone> <findings file> [--part], or --earlier in place of the findings file; base and head full commit SHAs, the clone and the findings file absolute paths'));
+    console.error(escaped(why));
     process.exit(2);
   };
-  const reading = file === '--earlier';
-  if (rest.length || (reading && part) || !REPO.test(repo ?? '') || !/^[1-9]\d*$/.test(n ?? '') || !COMMIT.test(base ?? '') || !COMMIT.test(head ?? '') || !isAbsolute(clone ?? '') || !(reading || isAbsolute(file ?? ''))) usage();
-  let found;
-  if (!reading) {
-    try {
-      found = findingsOf(readFileSync(file, 'utf8'));
-    } catch (e) {
-      usage(`the findings file: ${e.message.split('\n')[0]}`);
-    }
+  if (rest.length || !REPO.test(repo ?? '') || !/^[1-9]\d*$/.test(n ?? '') || !commit(head) || !isAbsolute(clone ?? '') || !isAbsolute(file ?? '')) usage('usage: node approve.mjs <owner/repo> <number> <head> <clone> <result file>; the head a full commit SHA, the clone and the result file absolute paths');
+  let records;
+  try {
+    records = recordsOf(readFileSync(file, 'utf8'));
+  } catch (e) {
+    usage(`the result file: ${(e.code ?? e.message).split('\n')[0]}`);
   }
   try {
     const program = gitProgram();
     if (!program) throw new Error('git is in no absolute folder of PATH');
     const git = (...a) => sh(clone, program, ['--no-replace-objects', '-C', clone, ...a]);
     const gh = (...a) => sh(process.cwd(), 'gh', a);
-    const result = reading ? earlier({ gh, git, repo, n, base, head }) : post({ gh, git, repo, n, base, head, ...found, part });
+    const result = post({ gh, git, repo, n, head, records });
     if (result.refused) {
       console.error(escaped(result.refused));
       process.exit(1);
     }
-    console.log(reading ? result.earlier.join('\n') : result.url);
+    console.log(result.url);
   } catch (e) {
     console.error(escaped((e.stderr?.toString().trim() || e.message).split('\n')[0]));
     process.exit(1);

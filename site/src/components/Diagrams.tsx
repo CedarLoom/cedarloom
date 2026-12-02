@@ -144,7 +144,7 @@ export function Lifecycle(): ReactNode {
 export function ReviewLoop(): ReactNode {
   return (
     <Flow
-      caption="Every pull request gets a fresh review; fixes get a scoped re-review, for up to 3 rounds."
+      caption="Every pull request gets a fresh review in its build chat; fixes get one re-review in the same run; critical heads a re-check."
       steps={[
         {icon: 'pr', title: 'Pull request'},
         {
@@ -161,8 +161,7 @@ export function ReviewLoop(): ReactNode {
           title: 'Scoped re\u2011review',
           outcomes: [
             {kind: 'next', when: 'clean', to: 'Ready to merge'},
-            {kind: 'back', when: 'findings, rounds 1 and 2', to: 'Worker fixes'},
-            {kind: 'exit', when: 'findings after round 3', to: 'Owner decides', icon: 'person'},
+            {kind: 'exit', when: 'findings', to: 'Owner decides', icon: 'person'},
           ],
         },
         {icon: 'merge', title: 'Ready to merge'},
@@ -252,8 +251,8 @@ type Lane = 'you' | 'project' | 'worker' | 'reviewer';
 const lanes: [Lane, string, IconName][] = [
   ['you', 'You', 'person'],
   ['project', 'Project bot', 'layers'],
-  ['worker', 'Worker', 'code'],
-  ['reviewer', 'Reviewer', 'eye'],
+  ['worker', 'Build chat', 'code'],
+  ['reviewer', 'Re-check', 'eye'],
 ];
 const laneIndex = (l: Lane) => lanes.findIndex(([key]) => key === l);
 const laneName = (l: Lane) => lanes[laneIndex(l)][1];
@@ -262,13 +261,11 @@ const laneName = (l: Lane) => lanes[laneIndex(l)][1];
 const messages: [Lane, Lane, string, boolean][] = [
   ['you', 'project', 'label issues', false],
   ['project', 'worker', 'spec, own worktree', false],
-  ['worker', 'project', 'draft pull request', true],
-  ['project', 'reviewer', 'review the head', false],
-  ['reviewer', 'project', 'findings', true],
-  ['project', 'worker', 'fix run: Blocking and Important findings', false],
-  ['worker', 'project', 'fix pushed', true],
-  ['project', 'reviewer', 're-review the fix', false],
-  ['reviewer', 'project', 'clean', true],
+  ['worker', 'worker', 'fresh review subagents, at most 2 passes', false],
+  ['worker', 'project', 'pushed head and its review record', true],
+  ['project', 'project', 'check the record, approve the head', false],
+  ['project', 'reviewer', 're-check, critical heads only', false],
+  ['reviewer', 'project', 'clean: left for you to land', true],
   ['project', 'project', 'checks green, merge by the policy', false],
 ];
 

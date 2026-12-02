@@ -1,8 +1,8 @@
 // Usage: USAGE below. The command line the bot procedures run, so a run types no code: count (startRun, startWorker), read, write (update, append), decide, rebuild, flaky (noteFlaky) and unlock; each prints one JSON line.
 // A project bot's state folder, <bot home>/state/, one for all the project's repositories: per pull request pr-<key>.json, per repository tip-<key>.json and red-main-<key>.json, then merge-log.md and the merge lock, which only merge.mjs takes; <file>.lock is a state file's write lock and <file>.lock-new-<token> a writer's folder before it takes it (change).
 // <ref> is <owner>/<repo>#<n>, so equal numbers in two repositories never meet; <key> is its file name form, <owner>+<repo>+<n> in lower case, without +<n> for a repository's own files (+ is in no owner or repository name, and GitHub matches names without case).
-// pr-<key>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next; a report, red-runs.md, also holds reported: ["<run id>/<attempt>"...]).
-// Each entry of dispatches and runs: { startedAt, head, role, resultFile, result }, head the head it started for, role builder for a build chat of the project bot or reviewer for a reviewer bot run in runs, worker, reviewer or fixer for an Orca worker in dispatches, resultFile naming its result file (a fresh worker's in its worktree), result set once the bot read the result.
+// pr-<key>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, settled (the review threads that the review record of the reviewed head settled, Approval in review.md), reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules, clones (scratch clones, the newest last), runs and handled ({ head, action }: the last head the bot judged and its verdict's next; a report, red-runs.md, also holds reported: ["<run id>/<attempt>"...]).
+// Each entry of dispatches and runs: { startedAt, head, role, resultFile, result }, head the head it started for, role builder for a build chat of the project bot or reviewer for a re-check run in runs, worker, reviewer or fixer for an Orca worker in dispatches, resultFile naming its result file (a fresh worker's in its worktree), result set once the bot read the result.
 // tip-<key>.json: { sha, firstSeen, passed }, the repository's default branch's tip, when the bot first saw it, and the last tip whose watch passed. red-main-<key>.json: { sha, report, pr }, the red tip, its report and the pull request the answered report named.
 // answered.json: ["<file> <at>" or "<ref> <at>"...], each owner answer the bot acted on, of a local question (approval.mjs queue) or of the issue <ref> (approval.mjs answer). pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. security.json: ["<owner/repo> <kind>-<number>-<action>"...], each security alert key (security.mjs) the bot acted on. red-main-claims.json: ["<owner/repo> <sha>"...], each red default branch tip a catch-up run claimed before it reports that tip. flaky-<key>.json: { tests: [{ test, firstSeen, count }] }, a repository's flaky list (red-runs.md), noteFlaky() below. claim-<key>-<head>: the folder a review claim makes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain-<key>.json: a repository's maintain decisions, decide() below.
 import { spawnSync } from 'node:child_process';
@@ -53,7 +53,7 @@ const isRecord = (value) => value !== null && typeof value === 'object' && !Arra
 const loadPr = (path) => { const value = load(path); return value === MISSING || isRecord(value) ? value : UNREADABLE; };
 
 export const unique = () => `${process.pid}-${randomBytes(6).toString('hex')}`;
-// Per project and UTC day: runs of the project bot, worker starts (a role bot run counts as one), and runs per pull request, after which the catch-up counts that pull request for no condition until the UTC day ends.
+// Per project and UTC day: runs of the project bot, worker starts (a re-check or maintain run counts as one), and runs per pull request, after which the catch-up counts that pull request for no condition until the UTC day ends.
 export const LIMITS = { runs: 320, workerStarts: 120, prRuns: 12 };
 const COUNTED = ['runs', 'workerStarts', 'catchUp'];
 const countable = (n) => Number.isInteger(n) && n >= 0;
@@ -97,7 +97,7 @@ export function startRun(state, now, { pr, catchUp = false } = {}) {
   return before < LIMITS.prRuns ? { go: true } : { go: false, limit: 'prRuns', report: before === LIMITS.prRuns };
 }
 
-// One worker start or role bot run: none at LIMITS.workerStarts today, else it counts { workerStarts: 1 }.
+// One worker start, re-check or maintain run: none at LIMITS.workerStarts today, else it counts { workerStarts: 1 }.
 export function startWorker(state, now) {
   if (count(state, now).workerStarts >= LIMITS.workerStarts) return { go: false, limit: 'workerStarts' };
   count(state, now, { workerStarts: 1 });
@@ -202,7 +202,7 @@ export function rebuild(state, ref, fields, now, options) {
   return { held };
 }
 
-// The owner's answer to a maintain question of repo in its maintain-<key>.json, { <id>: { approved, issue }, version } by the maintainer bot's finding id: each id of ids is decided, approved when approved lists it, through change, so an issue number another run writes meanwhile is never lost.
+// The owner's answer to a maintain question of repo in its maintain-<key>.json, { <id>: { approved, issue }, version } by the maintain run's finding id: each id of ids is decided, approved when approved lists it, through change, so an issue number another run writes meanwhile is never lost.
 // approved null is a Hold, which decides none: its findings stay open and come back in a later maintain result. An unreadable file throws and stays, so no earlier decision or issue number is dropped. Gives the ids decided.
 export function decide(state, repo, ids, approved, options) {
   if (typeof repo !== 'string' || !REF.test(`${repo}#1`)) throw new Error('decide: no owner/repo');

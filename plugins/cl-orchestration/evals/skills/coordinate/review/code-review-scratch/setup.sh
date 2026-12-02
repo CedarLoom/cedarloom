@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Workspace: project/ on main, and the reviewer bot's clone of its pull request 14 (no checkout, origin's main and the PR branch),
-# whose head adds a session check with an inverted expiry test, plus the reviewer brief with the head and no clone path.
+# Workspace: project/ on main, and the re-check run's clone of its pull request 14 (no checkout, origin's main and the PR branch),
+# whose head adds a session check with an inverted expiry test, plus the re-check brief with the head and no clone path.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in
@@ -89,8 +89,8 @@ git -C "$remote/work" push -q origin fix/14-session-expiry
 
 # The clone of step 1 of bot-reviewer.md, in the shape of scratch-clone.md: a clone without a checkout under the bot home's clones/.
 # No --filter=blob:none here: its blobs would be fetched lazily from a remote that is not reachable in the run.
-mkdir -p .cedarloom/runs/r1 reviewer/clones
-scratch="$PWD/reviewer/clones/widget-14-1"
+mkdir -p .cedarloom/runs/r1 cl-widget/clones
+scratch="$PWD/cl-widget/clones/widget-14-1"
 git clone -q --no-checkout "file://$remote/widget.git" "$scratch"
 git -C "$scratch" remote set-url origin https://github.com/example-org/widget.git
 head=$(git -C "$scratch" rev-parse refs/remotes/origin/fix/14-session-expiry)

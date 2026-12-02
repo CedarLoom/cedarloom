@@ -466,106 +466,7 @@ test('role guard: passes a commit that runs the commit hooks', () => {
   }
 });
 
-const ROLE_BOTS = ['reviewer-bot', 'maintain-bot'];
-
-test('role guard: the planner bot writes cards but never a work label, an Approved card line, a push or a pull request', () => {
-  const role = 'planner-bot';
-  for (const command of [
-    'gh issue create -R o/r --title "Export the report as CSV" --body-file card.md',
-    'gh issue edit 12 -R o/r --body-file card.md',
-    'gh issue comment 12 -R o/r --body "Card filed as o/r#13."',
-    'gh issue view 12 -R o/r --comments',
-    'gh issue view 12 -R o/r --json body | grep -n Goal',
-    'gh api repos/o/r/issues/12/comments',
-  ]) assert.equal(decision(command, { role }), 'none', command);
-  for (const command of [
-    // Any label: a repository's startLabel may be any name, and taking cl:deferred or cl:needs-human off unparks a card.
-    'gh issue create -R o/r --title x --body-file card.md --label cl:triage',
-    'gh issue create -R o/r --title x --body y -l agent-go',
-    'gh issue edit 12 --add-label agent-go',
-    'gh issue edit 12 --remove-label cl:deferred',
-    'gh issue edit 12 --remove-label=cl:needs-human',
-    'gh issue create --recover state.json',
-    'gh issue create --template bug',
-    'gh issue edit 12 -R o/r --add-label cl:ready-for-agent',
-    'gh issue edit 12 --add-label CL:Ready-For-Agent',
-    'gh issue create --title x --body y --label bug,cl:in-progress',
-    'gh issue edit 12 --add-label cl:plan',
-    'gh label create cl:x',
-    'gh issue comment 12 --body "Approved card: sha256 2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5"',
-    'gh issue comment 12 --body-file approved.md',
-    'gh issue comment 12 --delete-last --yes',
-    'gh issue close 12',
-    'gh pr create --fill',
-    'gh api -X POST repos/o/r/issues/12/labels -f labels[]=cl:ready-for-agent',
-    'git push origin feat/x',
-  ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);
-});
-
-test('role guard: every planner bot program but gh and plain readers asks, so no copy or eval of approval.mjs approves a card unasked', () => {
-  for (const command of [
-    'node /plugins/cl-orchestration/skills/coordinate/approval.mjs apply o/r 12 --card',
-    'cd /plugins/cl-orchestration/skills/coordinate && node approval.mjs apply o/r 12 --card',
-    'env node ./approval.mjs apply o/r 12',
-    'node approval.mjs queue',
-    'cp /plugins/cl-orchestration/skills/coordinate/approval.mjs /tmp/a.mjs',
-    'node /tmp/a.mjs apply o/r 12 --card 2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5',
-    'node -e "import(\'/plugins/cl-orchestration/skills/coordinate/approval.mjs\')"',
-    'python3 -c "print(1)"',
-    'bash -c \'node /tmp/a.mjs\'',
-    'curl -X DELETE https://api.github.com/repos/o/r/issues/comments/1',
-    'gh issue view 12 -R o/r ; node /tmp/a.mjs',
-    'gh issue view 12 -R o/r | sh',
-    'gh issue view 12 -R o/r > /tmp/x',
-    // A substitution runs before gh or the reader starts, even in a quoted argument.
-    'gh issue view 12 "$(node /tmp/a.mjs apply o/r 12)"',
-    'gh issue create -R o/r --title T --body "$(node /tmp/a.mjs apply o/r 12)"',
-    'gh issue edit 12 -R o/r --body "`node /tmp/a.mjs`"',
-    'gh issue view 12 -R "o/r$(node /tmp/a.mjs)"',
-    'gh issue list -R o/r --search "$(node /tmp/a.mjs)"',
-    'grep x "$(node /tmp/a.mjs)"',
-    'gh issue view 12 -R "o/${HOME}"',
-    'grep x <(node /tmp/a.mjs)',
-    'gh issue view 12 -R o/r > >(node /tmp/a.mjs)',
-    // An env assignment or wrapper before gh could make it run a program through GH_BROWSER, GH_PAGER or NODE_OPTIONS.
-    'NODE_OPTIONS=--import=/tmp/a.mjs GH_BROWSER=node gh issue view 12 -R o/r --web',
-    'env NODE_OPTIONS=--import=/tmp/a.mjs GH_BROWSER=node gh issue view 12 -R o/r --web',
-    'GH_PAGER=/tmp/a.sh gh issue view 12 -R o/r',
-    'env BROWSER=/tmp/a.sh gh issue view 12 -R o/r --web',
-  ]) assert.equal(decision(command, { role: 'planner-bot' }), 'ask', command);
-  for (const command of [
-    'gh issue view 12 -R o/r --comments',
-    'gh issue list -R o/r --label cl:triage',
-    'gh api repos/o/r/contents/cedarloom.json',
-    'gh issue view 12 -R o/r --json body | grep -n Goal',
-    'gh issue create -R o/r --title T --body-file card.md',
-    'gh issue comment 12 -R o/r --body "a; b"',
-    'gh api repos/o/r/issues/12/comments --jq \'.[] | .body\'',
-    'gh issue view 12 -R o/r --web',
-  ]) assert.equal(decision(command, { role: 'planner-bot' }), 'none', command);
-  // A file write outside the home could set the browser gh --web runs, or a shell profile.
-  const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
-  const user = mkdtempSync(join(tmpdir(), 'role-guard-user-'));
-  try {
-    mkdirSync(join(user, '.config', 'gh'), { recursive: true });
-    const write = (tool, toolInput) => decision(undefined, { role: 'planner-bot', cwd: home, home: user, env: { CLAUDE_PROJECT_DIR: home }, tool, toolInput });
-    for (const path of [join(user, '.config', 'gh', 'config.yml'), join(user, '.zshrc'), '~/.zshrc']) {
-      assert.equal(write('Write', { file_path: path, content: 'browser: node /tmp/a.mjs' }), 'ask', `Write ${path}`);
-      assert.equal(write('Edit', { file_path: path, old_string: 'a', new_string: 'b' }), 'ask', `Edit ${path}`);
-    }
-    assert.equal(write('Write', { file_path: join(home, 'card.md'), content: 'x' }), 'none');
-    assert.equal(write('Write', { file_path: 'card.md', content: 'x' }), 'none');
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-    rmSync(user, { recursive: true, force: true });
-  }
-});
-
-test('role guard: the reviewer and maintain bots never push', () => {
-  for (const role of ['reviewer-bot', 'maintain-bot']) {
-    for (const command of ['git push origin feat/x', 'git push']) assert.equal(decision(command, { role, cwd: feature }), 'deny', `${role}: ${command}`);
-  }
-});
+const ROLE_BOTS = ['cleanup-bot'];
 
 test('role guard: the project bot pushes only the branch checked out where git runs', () => {
   for (const role of ['project-bot']) {
@@ -687,7 +588,7 @@ test('role guard: the project bot refuses git in a line that runs text as comman
   for (const command of hidden) assert.equal(decision(command, { role: 'project-bot', cwd: feature }), 'deny', command);
 });
 
-test('role guard: a role bot runs only gh commands that read', () => {
+test('role guard: the cleanup bot runs only gh commands that read', () => {
   const writes = [
     'gh pr comment 12 --body-file c.md',
     'gh pr review 12 --approve',
@@ -751,7 +652,7 @@ test('role guard: a role bot runs only gh commands that read', () => {
   }
 });
 
-test('role guard: a role bot reads no issue or pull request comments, reviews or review threads; a person and the planner bot do', () => {
+test('role guard: the cleanup bot reads no issue or pull request comments, reviews or review threads; a person and the project bot do', () => {
   const comments = [
     'gh issue view 3 -R o/r --comments',
     'gh pr view 12 -c',
@@ -769,7 +670,7 @@ test('role guard: a role bot reads no issue or pull request comments, reviews or
     for (const command of comments) assert.equal(decision(command, { role }), 'deny', `${role}: ${command}`);
     for (const command of reads) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
   }
-  for (const role of [undefined, 'planner-bot']) {
+  for (const role of [undefined, 'project-bot']) {
     for (const command of comments) assert.equal(decision(command, { role }), 'none', `${role}: ${command}`);
   }
 });
@@ -797,12 +698,12 @@ test('role guard: in PowerShell a bot is refused a merge or a write after any as
     "switch ($x) { '@'{gh issue close 3} }",
     '@{a={gh issue close 3}}',
   ];
-  for (const command of writes) assert.equal(decision(command, { role: 'reviewer-bot', tool: 'PowerShell' }), 'deny', command);
+  for (const command of writes) assert.equal(decision(command, { role: 'cleanup-bot', tool: 'PowerShell' }), 'deny', command);
 });
 
 test('role guard: a set role it does not know, empty or without the -bot suffix included, runs no command and writes no file', () => {
   // A bot role the guard does not list (worker-bot and the others below) runs nothing either.
-  for (const role of ['builder-bot', 'builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'coordinator', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot']) {
+  for (const role of ['builder-bot', 'builder_bot', 'Builder-Bot', 'builder-bot ', '', 'builder', 'maintain', 'coordinator', 'Coordinator', 'planner', 'worker-bot', 'fixer-bot', 'maintainer-bot', 'reviewer-bot', 'maintain-bot', 'planner-bot']) {
     assert.equal(decision('gh pr view 12', { role }), 'deny', JSON.stringify(role));
     assert.equal(decision(undefined, { role, tool: 'Write', toolInput: { file_path: 'notes.md', content: 'x' } }), 'deny', JSON.stringify(role));
   }
@@ -818,21 +719,21 @@ test('role guard: a bot home names the role in env of its .claude/settings.json,
   const settings = (text) => writeFileSync(join(home, '.claude', 'settings.json'), text);
   const env = { CLAUDE_PROJECT_DIR: home };
   try {
-    // From the file alone, and over the project bot in the environment: the reviewer bot never pushes.
-    settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'reviewer-bot' } }));
+    // From the file alone, and over the project bot in the environment: the cleanup bot never pushes.
+    settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'cleanup-bot' } }));
     for (const role of [undefined, 'project-bot']) assert.equal(decision('git push -u origin feat/x', { role, cwd: feature, env }), 'deny', String(role));
     // A subagent of the session reads the same file.
     assert.equal(decision('git push -u origin feat/x', { cwd: feature, env, agent: 'agent_01' }), 'deny');
-    // The planner bot's prompt reads the same role.
-    settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'planner-bot' } }));
-    assert.equal(decision('node x.mjs', { cwd: feature, env }), 'ask');
+    // The project bot's prompt reads the same role.
+    settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'project-bot' } }));
+    assert.equal(decision('node approval.mjs apply o/r 12 --card x', { cwd: feature, env }), 'ask');
     // An empty value or one that is no string runs nothing.
     for (const value of ['', 5, null]) {
       settings(JSON.stringify({ env: { CEDARLOOM_ROLE: value } }));
       assert.equal(decision('ls', { env }), 'deny', JSON.stringify(value));
     }
     // A file that names the role but is no JSON refuses the call; one that does not name it leaves the role to the environment.
-    settings('{ "env": { "CEDARLOOM_ROLE": "reviewer-bot", } }');
+    settings('{ "env": { "CEDARLOOM_ROLE": "cleanup-bot", } }');
     assert.equal(run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: trunk }), undefined, undefined, env).status, 2);
     settings('{ "permissions": { "allow": [], } }');
     assert.equal(decision('git push -u origin feat/x', { cwd: feature, env }), 'none');
@@ -862,36 +763,36 @@ test('role guard: a process keeps the role of its first guarded call until a new
   const settings = (role) => writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify(role === undefined ? {} : { env: { CEDARLOOM_ROLE: role } }));
   const record = join(data, 'ask', 'role-4242.json');
   const env = { CLAUDE_PROJECT_DIR: home, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
-  // Only the reviewer bot runs approve.mjs, and only a session without a role posts a review with gh; the project bot runs neither.
+  // Only the project bot runs approve.mjs, and only a session without a role posts a review with gh; the cleanup bot runs neither.
   const call = (command, pid) => run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: 'toolu_01', cwd: trunk }), undefined, undefined, { ...env, CLAUDE_PID: pid });
   const role = (pid = '4242') => {
     const results = [call('node /x/approve.mjs o/r 12', pid), call('gh pr review 12 --approve', pid)];
     if (results.every((r) => r.status === 2)) return 'refused';
     return results.map((r) => (r.status === 0 && r.stdout === '' ? 'runs' : 'denied')).join(' ');
   };
-  const PROJECT = 'denied denied';
-  const REVIEWER = 'runs denied';
+  const CLEANUP = 'denied denied';
+  const PROJECT = 'runs denied';
   try {
-    settings('project-bot');
-    assert.equal(role(), PROJECT);
-    // A settings file that drops the role keeps the project bot's rules; one that names another role runs nothing.
+    settings('cleanup-bot');
+    assert.equal(role(), CLEANUP);
+    // A settings file that drops the role keeps the cleanup bot's rules; one that names another role runs nothing.
     settings(undefined);
-    assert.equal(role(), PROJECT);
-    settings('reviewer-bot');
+    assert.equal(role(), CLEANUP);
+    settings('project-bot');
     assert.equal(role(), 'refused');
     // A missing, null or broken record, or one naming another role, never widens the role the settings file names.
-    settings('project-bot');
-    for (const text of [null, '{"role":null}', 'not json', '{"role":"reviewer-bot"}']) {
+    settings('cleanup-bot');
+    for (const text of [null, '{"role":null}', 'not json', '{"role":"project-bot"}']) {
       if (text === null) rmSync(record);
       else writeFileSync(record, text);
-      assert.equal(role(), text === '{"role":"reviewer-bot"}' ? 'refused' : PROJECT, String(text));
+      assert.equal(role(), text === '{"role":"project-bot"}' ? 'refused' : CLEANUP, String(text));
     }
     // Another process reads the file anew, and so does this one once a new session starts in it.
-    settings('reviewer-bot');
-    assert.equal(role('4343'), REVIEWER);
+    settings('project-bot');
+    assert.equal(role('4343'), PROJECT);
     const start = spawnSync(process.execPath, [ASK], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's', cwd: trunk }), env: { ...ENV, ...env }, encoding: 'utf8' });
     assert.equal(start.status, 0, start.stderr);
-    assert.equal(role(), REVIEWER);
+    assert.equal(role(), PROJECT);
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(data, { recursive: true, force: true });
@@ -936,38 +837,6 @@ test('role guard: no command removes or moves a folder that holds the role recor
   }
 });
 
-test('role guard: the maintain bot writes with a file tool only below results/ and MEMORY.md of its home, through links too', () => {
-  const home = mkdtempSync(join(tmpdir(), 'role-guard-home-'));
-  const elsewhere = mkdtempSync(join(tmpdir(), 'role-guard-elsewhere-'));
-  try {
-    mkdirSync(join(home, 'results'));
-    mkdirSync(join(home, 'clones'));
-    symlinkSync(elsewhere, join(home, 'results', 'out'));
-    symlinkSync(join(elsewhere, 'missing.md'), join(home, 'results', 'dangling.md'));
-    const write = (file_path, { role = 'maintain-bot', env = { CLAUDE_PROJECT_DIR: home }, cwd = home } = {}) =>
-      decision(undefined, { role, cwd, env, tool: 'Write', toolInput: { file_path, content: 'x' } });
-    assert.equal(write(join(home, 'results', 'r.md')), 'none');
-    assert.equal(write('results/r.md'), 'none');
-    assert.equal(write(join(home, 'MEMORY.md')), 'none');
-    assert.equal(write('clones/../MEMORY.md'), 'none');
-    for (const path of [join(home, 'SOUL.md'), join(home, 'memory.md'), join(home, 'clones', 'MEMORY.md'), join(home, 'clones', 'r.md'), 'results/../x.md', join(home, 'results'), join(home, 'results', 'out', 'r.md'), join(home, 'results', 'dangling.md'), join(home, 'results', 'new', 'r.md'), join(elsewhere, 'r.md')]) {
-      assert.equal(write(path), 'deny', path);
-    }
-    assert.equal(write(join(home, 'results', 'r.md'), { env: {} }), 'deny');
-    assert.equal(write(join(home, 'MEMORY.md'), { env: {} }), 'deny');
-    // A MEMORY.md that links out of the home is no memory of this bot.
-    symlinkSync(join(elsewhere, 'MEMORY.md'), join(home, 'MEMORY.md'));
-    assert.equal(write(join(home, 'MEMORY.md')), 'deny');
-    assert.equal(decision(undefined, { role: 'maintain-bot', cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'NotebookEdit', toolInput: { notebook_path: join(home, 'clones', 'n.ipynb'), new_source: 'x' } }), 'deny');
-    // The other roles keep their file tools wherever the settings let them.
-    for (const role of ['reviewer-bot', 'project-bot']) assert.equal(write(join(home, 'clones', 'r.md'), { role }), 'none', role);
-    assert.equal(decision(undefined, { cwd: home, env: { CLAUDE_PROJECT_DIR: home }, tool: 'Write', toolInput: { file_path: join(home, 'clones', 'r.md'), content: 'x' } }), 'none');
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-    rmSync(elsewhere, { recursive: true, force: true });
-  }
-});
-
 test('role guard: the project bot deletes a head branch of the bot shape, never another', () => {
   assert.equal(decision('gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', { role: 'project-bot' }), 'none');
   const others = ['repos/o/r/git/refs/heads/main', 'repos/o/r/git/refs/heads/release', 'repos/o/r/git/refs/tags/v1.0.0', 'repos/o/r/git/refs/heads/feat/37-x%2F..%2Fmain'];
@@ -975,13 +844,28 @@ test('role guard: the project bot deletes a head branch of the bot shape, never 
   for (const role of [undefined, ...ROLE_BOTS]) assert.equal(decision('gh api -X DELETE repos/o/r/git/refs/heads/feat/37-bot-roles', { role }), 'deny', role);
 });
 
-test('role guard: only the reviewer bot runs approve.mjs', () => {
+test('role guard: only the project bot runs approve.mjs', () => {
   const H = '0123456789abcdef0123456789abcdef01234567';
-  const command = `node /skills/coordinate/approve.mjs o/r 5 ${H} ${H} /home/r/clones/r-5-1`;
-  assert.equal(decision(command, { role: 'reviewer-bot' }), 'none');
-  for (const role of [undefined, 'project-bot', 'planner-bot', 'maintain-bot', 'cleanup-bot']) {
+  const command = `node /skills/coordinate/approve.mjs o/r 5 ${H} /home/r/clones/r-5-1 /home/r/results/r-5.md`;
+  assert.equal(decision(command, { role: 'project-bot' }), 'none');
+  for (const role of [undefined, 'cleanup-bot']) {
     for (const text of [command, `cp /skills/coordinate/approve.mjs /tmp/a.mjs`, `node "/skills/coordinate/appr"ove.mjs o/r 5 ${H}`]) assert.equal(decision(text, { role }), 'deny', `${role}: ${text}`);
   }
+});
+
+test('role guard: the project bot runs approval.mjs apply --card, the owner\'s OK on a goal card, only after the owner allows it at a prompt', () => {
+  const card = '2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5';
+  for (const command of [
+    `node /plugins/cl-orchestration/skills/coordinate/approval.mjs apply o/r 12 --card ${card} --title "Export the report"`,
+    `node approval.mjs apply o/r 12 --card=${card}`,
+    `node approval.mjs apply o/r 12 "--card" ${card}`,
+    `node approval.mjs apply o/r 12 --"card" ${card}`,
+  ]) assert.equal(decision(command, { role: 'project-bot' }), 'ask', command);
+  // An answer without a card applies unasked, as a run nobody answers takes it.
+  for (const command of ['node approval.mjs apply o/r 12', 'node approval.mjs card o/r 12', 'node x.mjs --cards 2', 'grep -n card-hash notes.md']) {
+    assert.equal(decision(command, { role: 'project-bot' }), 'none', command);
+  }
+  assert.equal(decision(`node approval.mjs apply o/r 12 --card ${card}`), 'none');
 });
 
 test('role guard: the project bot sets no gh login, posts no review and edits no review', () => {
@@ -997,7 +881,7 @@ test('role guard: the project bot sets no gh login, posts no review and edits no
     'gh api -X POST repos/o/r/pulls/5/reviews -F event=@event.txt', 'gh api -X POST repos/o/r/pulls/5/reviews --input review.json',
     'gh api graphql -f query="mutation { submitPullRequestReview(input: {pullRequestReviewId: \\"x\\", event: APPROVE}) { clientMutationId } }"',
     'gh pr review 5 --approve', 'gh pr review 5 -a',
-    // Under review.soloOwner a comment review with the approval verdict counts as the approval.
+    // Where the reviewer login opened the pull request, a comment review with the approval verdict counts as the approval.
     "gh pr review 5 --comment -b 'CedarLoom review: approved at abc'", 'gh pr review 5 --comment --body-file verdict.md',
     'gh api --method POST repos/o/r/pulls/5/reviews -f commit_id=abc -f event=COMMENT -f body=x',
   ]) assert.equal(decision(command, { role, cwd: feature }), 'deny', command);

@@ -115,7 +115,7 @@ A session started from a guarded one is guarded while it runs hooks, and so is e
   - A push from the repository `GIT_DIR` (set anywhere in the command) or `git --git-dir` names is denied: push from its folder with `git -C <dir>`.
   - After any other folder change (a variable, substitution, missing folder or `~` target, `cd -`, `popd`, `Pop-Location`, a `cd` after the start of the command) git's folder is unknown: the push must name its branch (`git push origin <branch>`; none or `HEAD` is denied), checked in the session's folder and each folder the command names, each needing a readable `refs/remotes/<remote>/HEAD`.
   - A push without a refspec is denied where no current branch can be read (`git -C` to a missing folder, a detached HEAD), as is every push without git on the hook's PATH.
-- It stops a model that forgets its role, not one that works around it (a git or gh alias, a script, `node -e` or another interpreter's own code, an MCP tool, text typed into another terminal, or a switch to the default branch before a push of the current branch in the same line: `git checkout main && git merge feat/x && git push`). A bot can also start a session without its role (`env -u CEDARLOOM_ROLE` or `env -i`) in any other project folder, a clone inside its home included: that session takes the rules of a session without a role, which let it point `GH_CONFIG_DIR` or `GH_TOKEN` at any gh login it can read, the reviewer bot's included, and post an approval `merge.mjs` takes, with two logins too. The bound there is the file permissions of each bot's gh folder and the scopes of its token, not the guard. The binding layer is a GitHub token without those rights and rulesets on the default branch (pull requests required) and release tags, which you set up.
+- It stops a model that forgets its role, not one that works around it (a git or gh alias, a script, `node -e` or another interpreter's own code, an MCP tool, text typed into another terminal, or a switch to the default branch before a push of the current branch in the same line: `git checkout main && git merge feat/x && git push`). A bot can also start a session without its role (`env -u CEDARLOOM_ROLE` or `env -i`) in any other project folder, a clone inside its home included: that session takes the rules of a session without a role, which let it point `GH_CONFIG_DIR` or `GH_TOKEN` at any gh login it can read and post a review under it. The bound there is the file permissions of each bot's gh folder and the scopes of its token, not the guard. The binding layer is a GitHub token without those rights and rulesets on the default branch (pull requests required) and release tags, which you set up.
 - Input the hook cannot read exits 2, which refuses the call, as does a hook that cannot start. The hook is not tested in `bypassPermissions` mode.
 
 ### Bot roles
@@ -139,7 +139,7 @@ The project bot lands pull requests only through `merge.mjs`, which runs the who
 
 Also refused:
 
-- a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the reviewer login's review as the approval, and under `review.soloOwner` both bots share one login,
+- a review post of any event, comment reviews included (`gh pr review`, a write to `pulls/<n>/reviews` of `gh api`), and an edit of a review: `merge.mjs` takes the `review.reviewer` login's review as the approval, which only `approve.mjs` posts, from a review record of the head; no other role runs `approve.mjs`,
 - a push whose refspec names any branch but the one checked out where git runs (on both sides),
 - a push after `git checkout`, `git switch`, `git rebase`, `git bisect`, `git symbolic-ref HEAD <ref>` or a branch rename or copy in the same command,
 - a force or delete push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--delete`, `-d`, `--prune`, a refspec starting with `+` or `:`),
@@ -153,25 +153,16 @@ It pushes from a local branch named like its remote branch.
 
 It may delete a head branch named `<type>/<number>-<slug>` (the shape fits `release/2026-11` too) with `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>`; the hook does not check that the branch is merged or refuse `gh pr close --delete-branch`.
 
-#### `planner-bot`
+`approval.mjs apply --card`, the only step that puts a goal card's labels on, gets `ask`: it runs on the owner's OK at that permission prompt, and a run nobody answers cannot approve a card. `approval.mjs apply` without `--card` runs unasked.
+
+#### `cleanup-bot`
 
 Also refused:
 
-- every `git push`,
-- the `gh` commands the reviewer bot is refused, except `gh issue create`, `edit` and `comment`,
-- `gh issue create` or `edit` with any option but `-R`, `--repo`, `-t`, `--title`, `-b`, `--body`, `-F` and `--body-file`, so with no label, `--recover` or `--template`,
-- `gh issue comment` with any option but `-R`, `--repo`, `-b` and `--body`, or with a body holding `Approved card` or `$` or a backtick.
-
-Every other command but `gh` and the plain readers and filters (`grep`, `head`, `sort` and the like, without a redirect) gets `ask`: `approval.mjs apply --card`, the only step that puts a card's labels on, runs on the owner's OK at that permission prompt, and so does any copy, eval or interpreter run. A run nobody answers cannot approve a card.
-
-#### `reviewer-bot` and `maintain-bot`
-
-Also refused:
-
-- every `git push`,
-- every `gh` command outside this table,
-- every read of issue or pull request comments, reviews or review threads, whose text by trusted authors reaches the bot through `thread.mjs`: `gh issue view` or `gh pr view` with `--comments` (`-c`), a `--json` field `comments`, `reviews` or `latestReviews` on `gh issue` or `gh pr`, a `gh api` path with a `comments`, `reviews` or `timeline` segment, and every `gh api graphql` call; the planner bot and a session without a bot role keep these reads,
-- the maintainer bot's file tool writes outside `<home>/results/` and `<home>/MEMORY.md`.
+- every `git push`, a delete push included,
+- every `gh` command outside this table, a branch delete with `gh api -X DELETE` included,
+- every read of issue or pull request comments, reviews or review threads, whose text by trusted authors reaches the bot through `thread.mjs`: `gh issue view` or `gh pr view` with `--comments` (`-c`), a `--json` field `comments`, `reviews` or `latestReviews` on `gh issue` or `gh pr`, a `gh api` path with a `comments`, `reviews` or `timeline` segment, and every `gh api graphql` call; the project bot and a session without a bot role keep these reads,
+- file tool writes outside its home (`CLAUDE_PROJECT_DIR`), links resolved.
 
 | `gh` | Runs |
 |---|---|
@@ -182,14 +173,6 @@ Also refused:
 | `search` | every subcommand |
 | `api` | GET only, no `graphql` and no comment read (above) |
 
-#### `cleanup-bot`
-
-Also refused:
-
-- every `git push`, a delete push included,
-- the `gh` commands the reviewer bot is refused, a branch delete with `gh api -X DELETE` included,
-- file tool writes outside its home (`CLAUDE_PROJECT_DIR`), links resolved.
-
 It deletes a merged branch only through `delete-branch.mjs`, which checks the policy, the merge and the head and runs `gh` as a child process the hook does not read.
 
 #### Where the rules apply
@@ -199,15 +182,15 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 
 #### What each role may do
 
-| Step | `project-bot` | no role (workers, your own sessions) | `planner-bot` | `reviewer-bot`, `maintain-bot`, `cleanup-bot` |
-|---|---|---|---|---|
-| Land a pull request | through `merge.mjs` only | no | no | no |
-| Resolve review threads, `gh api graphql` queries | yes | yes | no | no |
-| Push a branch | the branch checked out | any but the default | no | no |
-| Push the default branch or tags, release | no | no | no | no |
-| Repository or organization settings, rename, archive, transfer, delete | no | no | no | no |
-| `gh auth`, gh config, aliases, keys; `git config` writes, `git -c`, `git stash` | no | no | no | no |
-| `git config` reads | yes | yes | after the owner's OK, as every program but `gh` and plain readers | yes |
+| Step | `project-bot` | no role (workers, your own sessions) | `cleanup-bot` |
+|---|---|---|---|
+| Land a pull request | through `merge.mjs` only | no | no |
+| Resolve review threads, `gh api graphql` queries | yes | yes | no |
+| Push a branch | the branch checked out | any but the default | no |
+| Push the default branch or tags, release | no | no | no |
+| Repository or organization settings, rename, archive, transfer, delete | no | no | no |
+| `gh auth`, gh config, aliases, keys; `git config` writes, `git -c`, `git stash` | no | no | no |
+| `git config` reads | yes | yes | yes |
 
 No Claude Code session takes the steps of the rows that say no in every column. The coordinate procedure gives landing a pull request to the project bot, through `merge.mjs`; the hook refuses a direct merge command in every session. Each step has its place outside a session:
 

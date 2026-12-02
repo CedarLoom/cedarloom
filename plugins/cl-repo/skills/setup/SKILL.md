@@ -74,7 +74,7 @@ Where the cl-orchestration plugin is installed, follow [policy.md](policy.md): t
 
 ## 6. Bots (ask)
 
-The bots that work this repository's labeled issues (a project bot per project, and the planner, reviewer and maintainer bots every repository shares) come with the cl-orchestration plugin. Where it is installed, ask whether to set them up, recommending yes where `cedarloom.json` exists or is proposed. Yes: take the Setup steps of `<coordinate skill folder>/setup-bots.md` in Read only, Plan and Apply. Its plan items include the committed `docs/agents/bots.md`. Setup creates no bot: the user creates each one. Otherwise skip the step, naming why.
+The bots that work this repository's labeled issues (a project bot per project and a cleanup bot per host) come with the cl-orchestration plugin. Where it is installed, ask whether to set them up, recommending yes where `cedarloom.json` exists or is proposed. Yes: take the Setup steps of `<coordinate skill folder>/setup-bots.md` in Read only, Plan and Apply. Its plan items include the committed `docs/agents/bots.md`. Setup creates no bot: the user creates each one. Otherwise skip the step, naming why.
 
 ## 7. Other configuration (ask)
 
@@ -106,4 +106,4 @@ Fix the findings within the approved plan. Report the others.
 
 ## 9. Report
 
-Give a table of each changed file, the items removed, and steps skipped with the reason. Include the container launch result and the project checks run inside it. Report MCP/browser connections as verified, unavailable, skipped, or untested. Then give launch commands for selected host agents and the container command prefix. With bots: each bot created or waiting for Create bot, the role bot test run's result and each automation created or held back, with the reason. Where step 5 followed [policy.md](policy.md), its Review and report items.
+Give a table of each changed file, the items removed, and steps skipped with the reason. Include the container launch result and the project checks run inside it. Report MCP/browser connections as verified, unavailable, skipped, or untested. Then give launch commands for selected host agents and the container command prefix. With bots: each bot created or waiting for Create bot, each bot's guard test result and each automation created or held back, with the reason. Where step 5 followed [policy.md](policy.md), its Review and report items.

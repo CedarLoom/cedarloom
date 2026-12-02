@@ -92,10 +92,10 @@ test('precheck: a prompts folder, prompt or result file that cannot be checked c
   h.prompt(`owner+project+3-worker-1-${RUN}`, `Result file: ${h.result('w.md', 'DONE\n')}\n`);
   h.prompt(`owner+project+4-builder-0-${RUN}`, `Result file: ${h.results}\n`);
   assert.deepEqual(unread(h.prompts), [
-    'notes.md is no role bot prompt file',
+    'notes.md is no run prompt file',
     `owner+project+1-builder-0-${RUN} names no absolute result file`,
     `owner+project+2-builder-0-${RUN} names no absolute result file`,
-    `owner+project+3-worker-1-${RUN} is no role bot prompt file`,
+    `owner+project+3-worker-1-${RUN} is no run prompt file`,
     `owner+project+4-builder-0-${RUN}: its result file is no file`,
   ]);
 });
@@ -108,7 +108,7 @@ test('precheck: a file it cannot check counts only while it or its result file c
   for (const file of [h.prompt('notes.md', 'x'), plan, join(h.results, 'plan.md'), noFile]) utimesSync(file, old, old);
   utimesSync(h.prompt('todo.md', 'x'), recent, recent);
   utimesSync(h.results, recent, recent);
-  const listed = [`owner+project+5-builder-0-${RUN}: the builder result is unread`, 'todo.md is no role bot prompt file'];
+  const listed = [`owner+project+5-builder-0-${RUN}: the builder result is unread`, 'todo.md is no run prompt file'];
   assert.deepEqual(unread(h.prompts, now), [`owner+project+4-builder-0-${RUN}: its result file is no file`, ...listed]);
   utimesSync(h.results, old, old);
   assert.deepEqual(unread(h.prompts, now), listed);
@@ -126,10 +126,10 @@ test('precheck: an unread result exits 0 with no issue to pick and is named on s
   assert.ok(run.stderr.split('\n').includes(`${h.prompts}: owner+project+12-builder-0-${RUN}: the builder result is unread`), run.stderr);
 });
 
-test('precheck: two repositories share one role bot: each project bot reads only its own results, and the host limit counts the unfinished runs of both', () => {
+test('precheck: two project bots share one results folder: each reads only its own results, and the host limit counts the unfinished runs of both', () => {
   const alpha = home(), beta = home(), shared = home();
   const name = (repo, n, role) => `owner+${repo}+${n}-${role}-0-${RUN}`;
-  // Same issue number and run id in both repositories: the repository prefix keeps the shared bot's result files apart.
+  // Same issue number and run id in both repositories: the repository prefix keeps the result files in the shared folder apart.
   alpha.prompt(name('alpha', 12, 'builder'), `Result file: ${join(shared.results, name('alpha', 12, 'builder'))}\n`);
   beta.prompt(name('beta', 12, 'builder'), `Result file: ${join(shared.results, name('beta', 12, 'builder'))}\n`);
   shared.result(name('beta', 12, 'builder'), 'The plan.\n');
@@ -140,7 +140,7 @@ test('precheck: two repositories share one role bot: each project bot reads only
   const limit = (max, working) => spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', hostFolder(max), '--working', working, '--running', '0', '--project', 'alpha', '--issue', 'owner/alpha#13', '--disk-floor', '1', '--model', 'opus', alpha.prompts, beta.prompts], { encoding: 'utf8' });
   assert.equal(limit(2, '0').status, 0);
   assert.equal(limit(2, '1').status, 1);
-  // A reviewer run of the other repository, not started yet, fills the second slot.
+  // A re-check run of the other repository, not started yet, fills the second slot.
   beta.prompt(name('beta', 14, 'reviewer'), `Result file: ${join(shared.results, name('beta', 14, 'reviewer'))}\n`);
   const full = limit(2, '0');
   assert.equal(full.status, 1);
