@@ -39,8 +39,8 @@ const ID = /(?:[\w.-]+\/[\w.-]+)?#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9
 // The line that marks a comment an agent posted under the owner's login (thread.mjs of cl-orchestration reads it).
 const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
 const agentLine = (v: Values) => text(v, 'agent') === 'yes' && '<!-- cedarloom: agent -->';
-// A table cell: a | would end the cell early.
-const cell = (value: string) => value.replace(/\|/g, '\\|');
+// A table cell: a | would end the cell early, and a backslash before it would undo its escape.
+const cell = (value: string) => value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 const LABELS = 'abcdefgh';
 

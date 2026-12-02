@@ -27,9 +27,13 @@ const STOP = new Set('a an the and or but if then than so of to in on at by for 
 
 // One word for a code span or URL that keeps its letters and digits, so two lines that differ only there are not the same fact.
 const token = (kind: string, value: string) => `${kind}_${value.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
+// Without HTML comments, also one that a removed comment leaves behind (<!-<!-- -->- x -->).
+const uncommented = (value: string): string => {
+  const next = value.replace(/<!--[\s\S]*?-->/g, ' ');
+  return next === value ? value : uncommented(next);
+};
 // Prose without fenced code, HTML comments, inline code and URLs: a code span or a URL counts as one word.
-const prose = (value: string) => value
-  .replace(/<!--[\s\S]*?-->/g, ' ')
+const prose = (value: string) => uncommented(value)
   .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ')
   .replace(/`([^`\n]*)`/g, (_, code: string) => token('code', code))
   .replace(/https?:\/\/\S+?(?=[.,;:!?)\]]*(?:\s|$))/g, (url) => token('url', url));
@@ -129,7 +133,7 @@ export function fill(kind: string, values: Values): { text: string; problems: []
 // Lines that the project's own template holds are its text, not the writer's: they pass too.
 export const check = (text: string, template = '') => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
-  return lint(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, '').replace(/<!--[\s\S]*?-->/g, '').split(/\n\s*\n/)
+  return lint(uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, '')).split(/\n\s*\n/)
     .map((block) => block.split('\n').filter((line) => !/^\s*(\||#)/.test(line) && !fixed.has(line.trim())).join('\n'))
     .map((value, i) => ({ where: `paragraph ${i + 1}`, value, instruction: false })));
 };
