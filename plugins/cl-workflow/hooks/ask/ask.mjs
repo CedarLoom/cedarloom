@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } f
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mjs';
-import { awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mjs';
+import { answerFlag, awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mjs';
 import { logFile, logRun } from './questions-log.mjs';
 
 const dir = windowDir();
@@ -36,6 +36,11 @@ const quit = (pid) => {
 const STALE = 30 * 86_400_000;
 // A file another start removed meanwhile is not stale: it is gone.
 const stale = (path, now) => now - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? now) > STALE;
+
+// The entrypoints a person types in: the terminal and the hosts Claude Code 2.1.334 itself counts as attended. Off ends every session's
+// away, so it sets nothing under any other entrypoint, a host that types prompts into the sessions it starts or one added later.
+const TYPED = new Set(['cli', 'claude-vscode', 'claude-desktop', 'claude-desktop-3p', 'local-agent', 'local_agent', 'remote', 'remote_desktop', 'remote_mobile', 'remote_projects', 'remote_cowork', 'ssh-remote', 'claude-in-slack', 'claude_in_slack', 'claude-in-teams', 'claude-coworker', 'claude-coworker-terminal']);
+const untyped = () => (TYPED.has(process.env.CLAUDE_CODE_ENTRYPOINT) ? null : `the session runs under CLAUDE_CODE_ENTRYPOINT "${process.env.CLAUDE_CODE_ENTRYPOINT}", which is no terminal or host a person types in`);
 
 // Why the input shows a session nobody may answer in, else null.
 function unattended(input) {
@@ -114,18 +119,26 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('the plugin has no data folder (CLAUDE_PLUGIN_DATA), so /cl-workflow:away cannot keep its state');
   } else if (end !== null) {
     // Only off ends an away sooner, so another session that types a short span cannot open the question tool.
+    // shortcut: two commands within the same milliseconds both read the old end, and the later rename wins, a shorter span too;
+    // a lock file would close it, once that is seen.
     const current = machineEnd(now);
     if (current !== null && end < current) {
       say(event, { additionalContext: `/cl-workflow:away ${args.trim()} would end before the current away, so nothing changed. ${awayLine(now)}` });
     } else {
+      // Going away first drops every session's answer flag, so only an off typed after it grants one, in the session it is typed in.
+      mkdirSync(dir, { recursive: true });
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isFile() && /^\d+\.json$/.test(entry.name) && answerFlag(path)) rmSync(path, { force: true });
+      }
       save({ awayUntil: end === Infinity ? SESSION : new Date(end).toISOString(), by: `${input.cwd ?? '?'}, process ${processId()}` }, machine);
       say(event, { additionalContext: awayLine(now) });
     }
   } else {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
-    // them apart. So off sets no answer flag where the input shows an unattended session, role-guard.mjs refuses a launch that
-    // names it, and the log shows each run to the next one.
-    const refused = unattended(input);
+    // them apart. So off changes nothing where the input shows an unattended session or the entrypoint is none a person types in,
+    // role-guard.mjs refuses a launch that names it, and the log shows each run to the next one.
+    const refused = unattended(input) ?? untyped();
     const log = (flag) => logRun(logFile(dir), { time: new Date(now).toISOString(), session: input.session_id ?? null, folder: input.cwd ?? null, mode: input.permission_mode ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null, pid: processId(), flag });
     if (refused) {
       log(false);

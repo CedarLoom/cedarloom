@@ -850,11 +850,14 @@ test('role guard: only the session where /cl-workflow:away off set the answer fl
   assert.deepEqual(decide({}), ['none', 'none', 'none']);
   // The flag is the process's, so a subagent of that session stays out.
   assert.deepEqual(decide({ agent: 'agent_01' }), ['deny', 'deny', 'deny']);
-  // A /cl-workflow:away from another process suspends the flag: the owner who typed off has left.
+  // A /cl-workflow:away from another process drops the flag: the owner who typed it has left.
   assert.equal(typed('2h', '4343'), 0);
   assert.deepEqual(decide({}), ['deny', 'deny', 'deny']);
-  // A span that ended keeps it suspended, as the owner may still be away, until an off comes back.
+  // A span that ended does not bring it back, as the owner may still be away.
   writeFileSync(join(data, 'ask', 'all.json'), '{"awayUntil":"2000-01-01T00:00:00.000Z","by":"/home/user/proj, process 4343"}');
+  assert.deepEqual(decide({}), ['deny', 'deny', 'deny']);
+  // An off typed in another session grants the flag there only.
+  assert.equal(typed('off', '4343'), 0);
   assert.deepEqual(decide({}), ['deny', 'deny', 'deny']);
   assert.equal(typed('off'), 0);
   assert.deepEqual(decide({}), ['none', 'none', 'none']);

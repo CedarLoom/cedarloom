@@ -138,6 +138,9 @@ test('ask hook: state it cannot read is away until off', () => {
     mkdirSync(join(data, 'ask'));
     writeFileSync(file(data), content);
     assert.equal(decision(data), 'deny', content);
+    // The machine-wide window too, in every process, though a missing one is here.
+    writeFileSync(machine(data), content);
+    assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny', content);
   }
 });
 
@@ -216,13 +219,23 @@ test('ask hook: where the input shows an unattended session, off sets no answer 
     assert.notEqual(awayEnd(machine(data), Date.now()), null);
     assert.equal(decision(scratch(), fields, env), 'deny', JSON.stringify([fields, env]));
   }
-  // A host's own name is attended, as Claude Code keeps it.
-  for (const env of ['cli', 'claude-vscode', 'local-agent', 'claude-desktop-3p', 'remote', 'something'].map((entrypoint) => ({ CLAUDE_CODE_ENTRYPOINT: entrypoint }))) {
+  // The terminal and the hosts Claude Code counts as attended.
+  for (const env of ['cli', 'claude-vscode', 'local-agent', 'claude-desktop-3p', 'remote'].map((entrypoint) => ({ CLAUDE_CODE_ENTRYPOINT: entrypoint }))) {
     const data = scratch();
     run(data, { ...off, permission_mode: 'default' }, env);
     assert.equal(flagged(data), true, JSON.stringify(env));
     assert.equal(decision(data, { permission_mode: 'default' }, env), 'none', JSON.stringify(env));
   }
+});
+
+test('ask hook: under another host, as one that types prompts into the sessions it starts, questions stay open but off changes nothing', () => {
+  const data = scratch();
+  const host = { CLAUDE_CODE_ENTRYPOINT: 'something' };
+  assert.equal(decision(data, { permission_mode: 'bypassPermissions' }, host), 'none');
+  run(data, typed('2h'), { CLAUDE_PID: '4343' });
+  assert.match(run(data, { ...off, permission_mode: 'bypassPermissions' }, host).additionalContext, /no terminal or host a person types in/);
+  assert.equal(flagged(data), false);
+  assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
 });
 
 test('ask hook: each /cl-workflow:away off run logs one line, and the next run shows the runs since the last one that set the flag', () => {

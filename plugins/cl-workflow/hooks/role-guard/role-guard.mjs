@@ -7,8 +7,8 @@
 // the boundary is a gh token without those rights.
 // For Write, Edit, MultiEdit and NotebookEdit too: an answer in the local question queue counts as the owner's, so every session, the
 // coordinator's included, may only write there or reach it in a command (a word, a redirection or a cd, read from the session folder)
-// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session),
-// while no /cl-workflow:away was set since an off, its span ended or not; no session writes the window files that record that or
+// after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session, under
+// an entrypoint a person types in; going away drops every session's flag); no session writes the window files that record that or
 // starts a session with that command.
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { ansiC } from '../ansi-c-quote.mjs';
-import { answerFlag, machineSet, windowFile } from '../ask/window-file.mjs';
+import { answerFlag, windowFile } from '../ask/window-file.mjs';
 import { gitProgram } from '../git-program.mjs';
 // The local question queue in any folder, as a folder and the folder inside it.
 const QUEUE = ['.cedarloom', 'questions'];
@@ -24,7 +24,7 @@ const EDITS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 // The path fields of the edit tools: Write, Edit and MultiEdit carry file_path, NotebookEdit notebook_path.
 const EDIT_PATHS = ['file_path', 'notebook_path'];
 // A session started with /cl-workflow:away off as its prompt (claude -p expands it, https://code.claude.com/docs/en/headless) or
-// handed it by an orchestrator could hold the flag where its hook input shows no unattended session.
+// handed it by an orchestrator could hold the flag and end every session's away where its hook input shows no unattended session.
 const QUESTIONS = /(^|[^\w-])\/(cl-workflow:)?away\s+off(?![\w.-])/i;
 // The program names that start a session, for this and for bare mode: claude, and claude-code as npx runs the package. The
 // orchestrator plugin's own hook refuses its dispatch command.
@@ -1101,8 +1101,7 @@ function queue({ tool_name: tool, tool_input: toolInput, agent_id: agent }, cwd)
     if (window && hits(window))
         return 'a write into the window files of /cl-workflow:away, or a command that names them,';
     // The window is the Claude Code process's: a subagent of the session that answers writes nothing there.
-    // The flag stands only while no /cl-workflow:away was set since an off, its span ended or not: the owner who typed off has left.
-    if (!agent && answerFlag(windowFile()) && !machineSet())
+    if (!agent && answerFlag(windowFile()))
         return null;
     if (hits(QUEUE))
         return 'a write into the local question queue (.cedarloom/questions/), or a command that names it,';
@@ -1192,7 +1191,7 @@ else {
         // A role's own rules refuse first; a command they pass meets the rules of every role.
         const all = owners || unknown || why || EDITS.has(input.tool_name) ? null : everyRole(input, role);
         if (owners)
-            line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended, writes answers there, and none while a /cl-workflow:away set since the last off stands. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
+            line = `CedarLoom role guard: ${owners} is the owner's step: only a session where /cl-workflow:away off set the answer flag, which the ask hook refuses in a session it reads as unattended or under an entrypoint no person types in, writes answers there; going away drops every flag. File a question with approval.mjs file and read answers with approval.mjs queue. Text that only mentions the folder goes in a file (-F, --body-file).`;
         else if (all)
             line = `CedarLoom role guard: ${all} Text that only mentions such a command goes in a file (-F, --body-file).`;
         else if (why && unknown)

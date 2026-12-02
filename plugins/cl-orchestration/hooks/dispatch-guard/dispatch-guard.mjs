@@ -3,9 +3,9 @@
 // read for a rule (a variable, a command substitution) is refused under that rule. It reads the command text with the role guard's
 // reading (shell-commands.mjs): a script, a file a command names or a program that runs git or gh as a child is not seen.
 // Rule away-off: no session hands /cl-workflow:away off to another session through Orca's CLI (worker-start and send give a session
-// its prompt, typed into its terminal). Such a session could set the answer flag of the local question queue, since its hook input
-// looks like a typed command (cl-workflow's ask hook). This rule reads the text as written: a command that only mentions both words
-// is refused.
+// its prompt, typed into its terminal). Such a session could set the answer flag of the local question queue and end the away of
+// every session, since its hook input looks like a typed command (cl-workflow's ask hook, which also refuses off under the orca
+// entrypoint). This rule reads the text as written: a command that only mentions both words is refused.
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -52,7 +52,7 @@ function awayOff(command) {
   const zsh = joined(command, 'zsh');
   const texts = [command, joined(command, 'bash'), joined(command, 'bash3'), zsh.replace(/\0\S*/g, ''), zsh.replaceAll('\0', ''), command.replace(/\$?["'\\]/g, '')];
   if (!texts.some((t) => QUESTIONS.test(t)) || !texts.some((t) => t.split(WORDS).some((word) => program(word) === 'orca'))) return [];
-  return ['away-off: an Orca command with /cl-workflow:away off in it would hand that command to a session, which could then write answers into the local question queue (.cedarloom/questions/); only the owner runs it, typed into their own terminal session. Text a session receives names it without the leading slash. This rule reads text only, so a command that merely mentions orca and the command, as a commit message or a search may, is refused too: take that text from a file (git commit -F, gh --body-file, rg -f).'];
+  return ['away-off: an Orca command with /cl-workflow:away off in it would hand that command to a session, which could then write answers into the local question queue (.cedarloom/questions/) and end the away of every session; only the owner runs it, typed into their own terminal session. Text a session receives names it without the leading slash. This rule reads text only, so a command that merely mentions orca and the command, as a commit message or a search may, is refused too: take that text from a file (git commit -F, gh --body-file, rg -f).'];
 }
 
 const ROLE = 'CEDARLOOM_ROLE';
