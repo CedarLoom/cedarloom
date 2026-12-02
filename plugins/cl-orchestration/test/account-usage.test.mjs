@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { burn, nextUsageSamples, parseCswap, parseUsageSamples, snapshotOf, usageOf, usageTerms } from '../skills/coordinate/account-usage.mjs';
+import { burn, nextUsageSamples, parseCswap, parseUsageSamples, snapshotOf, usageOf, usageTerms } from '../skills/coordinate/account-usage.mts';
 
 const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
 // An account whose week is half over two hours from now, so its pace line then stands at 45 of the target 90.

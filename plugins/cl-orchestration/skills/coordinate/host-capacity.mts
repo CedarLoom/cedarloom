@@ -1,10 +1,10 @@
-// How many workers this machine takes now (orca.md, Host limit): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mjs and decides with admit(), up to host.json's maxWorkers.
+// How many workers this machine takes now (orca.md, Host limit): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts and decides with admit(), up to host.json's maxWorkers.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageOf, usageTerms, type Burn, type Usage, type UsageTerm } from './account-usage.mjs';
+import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageOf, usageTerms, type Burn, type Usage, type UsageTerm } from './account-usage.mts';
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
 export const HARD_MAX = 64;
@@ -153,7 +153,7 @@ export function estimate(samples: Sample[]): { bytes: number; workers: number; f
 
 type Term = { value: number; by: LimitedBy; reason: string };
 
-// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mjs). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
 export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; model: string | null; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;

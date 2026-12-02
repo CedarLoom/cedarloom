@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, share, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, WANT_TTL_MS } from '../skills/coordinate/host-capacity.mjs';
+import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, share, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, WANT_TTL_MS } from '../skills/coordinate/host-capacity.mts';
 
 const GiB = 2 ** 30;
 const OFF = { state: 'off', why: 'cswap not installed' };
