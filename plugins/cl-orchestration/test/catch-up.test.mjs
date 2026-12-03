@@ -388,3 +388,20 @@ test('catch-up 4: an owner word newer than the bot\'s last comment on the Land i
 
   assert.deepEqual(results, [WORDED, WORDED, NOTHING, NOTHING, NOTHING, NOTHING]);
 });
+
+test('catch-up 4: a Land item that cannot be read leaves the other conditions their run, and fails the sweep only when none holds', () => {
+  const asked = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'owner' }, ownerAsk: { item: 7, head: HEAD } };
+  const unreadable = (cwd, cmd, args, timeout) => {
+    if (cmd === ORCA) throw new Error('item 7 not found');
+    return git(cwd, cmd, args, timeout);
+  };
+  const sweep = () => catchUp({ clones: [CLONE], state: stateWith({ 'pr-acme+app+9.json': asked, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } }), orca: ORCA, now: NOW, run: unreadable, queue: () => [] });
+
+  github({ prs: [pr(), pr({ number: 10, headRefName: 'feat/5-y', headRefOid: 'f'.repeat(40), statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] });
+  const other = sweep();
+  github({ prs: [pr()] });
+  const alone = sweep();
+
+  assert.deepEqual(other, { start: true, condition: 5, reason: `acme/app#10 is red or in conflict at ${'f'.repeat(40)}`, probe: false });
+  assert.deepEqual(alone, { start: true, condition: 'failed', reason: 'item 7 not found', probe: false });
+});

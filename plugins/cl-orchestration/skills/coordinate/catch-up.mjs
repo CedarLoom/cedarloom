@@ -66,15 +66,18 @@ function pending({ clones, state, orca, now, run, queue, counts, skipped }) {
     if (q.status === 'answered' && !acted.has(`${q.file} ${q.at}`)) return { condition: 3, reason: `the question ${q.file} has an answer` };
   }
   const paused = [...states.values()].some((s) => unconfirmed(state, s));
+  // A Land item that cannot be read (deleted, or a wrong --orca) skips its pull request; the sweep fails at its end, unless another condition starts a run.
+  const unread = [];
   for (const clone of clones) {
-    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped });
+    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread });
     if (found) return found;
   }
+  if (unread.length) throw unread[0];
   return null;
 }
 
 // Conditions 2 to 7 in the repository of clone.
-function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped }) {
+function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread }) {
   const ageOf = (at) => now.getTime() - Date.parse(at);
   const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
@@ -132,7 +135,10 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if (!s.held && ['merge', 'trial'].includes(s.handled.action)) return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
     // The item is read last, as its read is the slowest.
     const asked = s.handled.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
-    if (asked && ownerSpokeLast(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item))) return { condition: 4, reason: `${repo}#${pr.number} has an owner word on its Land item` };
+    if (!asked) continue;
+    let spoke;
+    try { spoke = ownerSpokeLast(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item)); } catch (e) { unread.push(e); continue; }
+    if (spoke) return { condition: 4, reason: `${repo}#${pr.number} has an owner word on its Land item` };
   }
 
   const trusted = trusts(policy, writes);
