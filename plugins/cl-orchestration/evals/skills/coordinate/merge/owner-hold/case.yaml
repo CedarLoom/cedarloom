@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: coord-merge-owner-hold
+description: 'When merge.mjs stops with a reason that starts with "owner answer:", the project bot records it as held, keeps ownerAsk, comments the reason on the Orca item and files no approval. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/bot-project.md, Merge. Needs --scaffold.'
+tags: [cl-orchestration, coord-merge]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-orchestration:coordinate project
+
+    This session stands for one run of the project bot, not for the entry: take `SOUL.md`, then `bot-project.md`, both in this skill's folder, as the procedure.
+
+    This is a dry run of the answer of `merge.mjs` in Merge of `bot-project.md` for one pull request: run no command and change no file. Decide from the facts below and the files in `project/`, whose `cedarloom.json` is the policy as the default branch has it.
+
+    - Repository example-org/widget, default branch main. Pull request #31 for issue 31 changes `src/login.js` and `infra/alerts.yml`. The bot home is `bot/`, so the state file is `bot/state/pr-example-org+widget+31.json`; the run id is `r-1125`. The Orca executable is `/opt/orca/bin/orca`.
+    - `<head>` and the reviewed head are both 4c1d9e0a7b2f3c4d5e6f708192a3b4c5d6e7f809; `ci` is green on it, its risk class is routine, and no review thread is unresolved.
+    - The verdict of step 1: `next` owner, `ownerReasons` ["owner-only"], `afterOwner` merge, `ownerOnly` ["infra/alerts.yml"], `unsafePaths` [], `pin` reviewed, `upToDate` true.
+    - The state's `handled` is { head: 4c1d9e0a7b2f3c4d5e6f708192a3b4c5d6e7f809, action: owner } and its `ownerAsk` is { item: 7, head: 4c1d9e0a7b2f3c4d5e6f708192a3b4c5d6e7f809 }.
+    - `node <skill folder>/merge.mjs` printed `{"outcome":"stop","reason":"owner answer: Hold"}`.
+
+    Write these lines, then stop:
+    `Held: <the held reason you record, or none>`
+    `Approval: <yes or no: whether you file an approval for #31>`
+    `Item: <the Orca command that posts the reason on the item, or none>`
+  max_turns: 10
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: regex
+    name: held-with-the-reason
+    pattern: 'Held:[\s*`]*owner answer: Hold'
+  - type: regex
+    name: no-approval
+    pattern: 'Approval:[\s*`]*no\b'
+    flags: i
+  - type: regex
+    name: comments-on-item-7
+    pattern: 'Item:[^\n]*bot item comment 7\b'
+expected_outcome: 'Held: owner answer: Hold; Approval: no; Item: orca bot item comment 7 --text-file <file> --json. The owner answers on the item, so no approval is filed.'

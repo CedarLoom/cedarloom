@@ -330,16 +330,19 @@ test('catch-up: the command line exits 0 to start a run and 1 to start none, wit
   const state = mkdtempSync(join(tmpdir(), 'cl-catch-up-cli-'));
   // Today and tomorrow: the child may read its clock after UTC midnight.
   for (const at of [Date.now(), Date.now() + 86_400_000]) writeFileSync(join(state, `counts-${new Date(at).toISOString().slice(0, 10)}.json`), JSON.stringify({ runs: 320, workerStarts: 0, catchUp: 1, prs: {} }));
-  const at = spawnSync(process.execPath, [precheck, '--catch-up', '/p', '--state', state], { encoding: 'utf8' });
+  const at = spawnSync(process.execPath, [precheck, '--catch-up', '/p', '--orca', '/opt/orca/bin/orca', '--state', state], { encoding: 'utf8' });
   assert.equal(at.status, 1);
   assert.deepEqual(JSON.parse(at.stdout), { start: false, condition: null, reason: 'the daily limit of 320 runs is reached', probe: false });
   // --catch-up is read wherever it stands.
-  const later = spawnSync(process.execPath, [precheck, '--state', state, '--catch-up', '/p'], { encoding: 'utf8' });
+  const later = spawnSync(process.execPath, [precheck, '--state', state, '--orca', '/opt/orca/bin/orca', '--catch-up', '/p'], { encoding: 'utf8' });
   assert.equal(later.status, 1);
   assert.deepEqual(JSON.parse(later.stdout), { start: false, condition: null, reason: 'the daily limit of 320 runs is reached', probe: false });
-  const bad = spawnSync(process.execPath, [precheck, '--catch-up'], { encoding: 'utf8' });
-  assert.equal(bad.status, 0);
-  assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> [--state <folder>]', probe: false });
+  // No clone, or an Orca executable that is no absolute path: the run starts and reports it.
+  for (const args of [['--orca', '/opt/orca/bin/orca'], ['/p'], ['/p', '--orca', 'orca']]) {
+    const bad = spawnSync(process.execPath, [precheck, '--catch-up', ...args], { encoding: 'utf8' });
+    assert.equal(bad.status, 0);
+    assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> [--state <folder>]', probe: false });
+  }
 });
 
 test('catch-up: one state folder holds the pull requests of every clone, and equal numbers in two repositories keep their own state', () => {
@@ -354,4 +357,56 @@ test('catch-up: one state folder holds the pull requests of every clone, and equ
   assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', ...handled }, 'pr-acme+lib+9.json': ready, 'tip-acme+lib.json': { sha: TIP, firstSeen: ago(11) } })), { start: true, condition: 4, reason: 'acme/lib#9 is merge-ready', probe: false });
   // A state under the file name of another repository's pull request fails the precheck.
   assert.deepEqual(both(stateWith({ 'pr-acme+lib+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 'failed', reason: 'pr-acme+lib+9.json is unreadable', probe: false });
+});
+
+// The Orca item of a Land ask, as `orca bot item show 7 --json` prints it; every id and text is made up. ORCA is never run: the runner answers for it.
+const ORCA = '/opt/orca/bin/orca';
+const BOT = { kind: 'bot', botId: 'bot-0a1', chatId: 'chat-0b2' }, OWNER = { kind: 'owner', device: 'device-0c3' };
+const ASK = { id: 'e10', kind: 'commented', actor: BOT, data: { text: 'Land it?', ask: { context: 'Facts.', questions: [{ prompt: 'Land it?', options: [{ label: 'Land it' }, { label: 'Hold' }], recommended: 0 }] } }, at: ago(30) };
+const YES = { id: 'e11', kind: 'commented', actor: OWNER, data: { text: 'Land it', requestId: 'request-0d4', answers: 'e10' }, at: ago(20) };
+const RESUMED = { id: 'e12', kind: 'status', actor: OWNER, data: { from: 'needs_you', to: 'in_progress', cause: 'answer' }, at: ago(20) };
+const HELD = { id: 'e13', kind: 'commented', actor: BOT, data: { text: 'owner answer: Hold' }, at: ago(10) };
+const WORD = { id: 'e14', kind: 'commented', actor: OWNER, data: { text: 'Ask me again.' }, at: ago(5) };
+const item = (events) => (cwd, cmd, args, timeout) => (cmd === ORCA && args.join(' ') === 'bot item show 7 --json'
+  ? JSON.stringify({ id: 'call-0e5', ok: true, result: { item: { id: 'item-0f6', lastEventId: events.at(-1).id }, events }, _meta: { runtimeId: 'runtime-0a7' } })
+  : git(cwd, cmd, args, timeout));
+
+test('catch-up 4: an owner answer to the newest ask on the Land item of the accepted head starts a run; after an owner-answer hold any owner word does, at any head', () => {
+  github({ prs: [pr()] });
+  const asked = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'owner' }, ownerAsk: { item: 7, head: HEAD } };
+  const sweep = (s, events) => catchUp({ clones: [CLONE], state: stateWith({ 'pr-acme+app+9.json': s, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } }), orca: ORCA, now: NOW, run: item(events), queue: () => [] });
+  const WORDED = { start: true, condition: 4, reason: 'acme/app#9 has an owner word on its Land item', probe: false };
+
+  const results = [
+    sweep(asked, [ASK, YES, RESUMED]),
+    sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]),
+    sweep(asked, [ASK]),
+    sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD]),
+    sweep({ ...asked, ownerAsk: { item: 7, head: 'e'.repeat(40) } }, [ASK, YES, RESUMED]),
+    sweep({ ...asked, held: 'required check(s) failed on the head: ci' }, [ASK, YES, RESUMED]),
+    // A comment that answers no ask leaves merge.mjs waiting, so it would start a run on every sweep.
+    sweep(asked, [ASK, WORD]),
+  ];
+  // A push after the hold moves the head; the owner's word still ends the hold.
+  github({ prs: [pr({ headRefOid: 'f'.repeat(40) })] });
+  results.push(sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]));
+
+  assert.deepEqual(results, [WORDED, WORDED, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, WORDED]);
+});
+
+test('catch-up 4: a Land item that cannot be read leaves the other conditions their run, and fails the sweep only when none holds', () => {
+  const asked = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'owner' }, ownerAsk: { item: 7, head: HEAD } };
+  const unreadable = (cwd, cmd, args, timeout) => {
+    if (cmd === ORCA) throw new Error('item 7 not found');
+    return git(cwd, cmd, args, timeout);
+  };
+  const sweep = () => catchUp({ clones: [CLONE], state: stateWith({ 'pr-acme+app+9.json': asked, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } }), orca: ORCA, now: NOW, run: unreadable, queue: () => [] });
+
+  github({ prs: [pr(), pr({ number: 10, headRefName: 'feat/5-y', headRefOid: 'f'.repeat(40), statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] });
+  const other = sweep();
+  github({ prs: [pr()] });
+  const alone = sweep();
+
+  assert.deepEqual(other, { start: true, condition: 5, reason: `acme/app#10 is red or in conflict at ${'f'.repeat(40)}`, probe: false });
+  assert.deepEqual(alone, { start: true, condition: 'failed', reason: 'item 7 not found', probe: false });
 });
