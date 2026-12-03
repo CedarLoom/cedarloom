@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.5.0...cedarloom-orchestration-v0.6.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-orchestration:** land an owner-only, release or critical pull request at the owner's Orca yes ([#456](https://github.com/CedarLoom/cedarloom/issues/456))
+* write GitHub texts from fields through text.mts, with STE-based writing rules ([#434](https://github.com/CedarLoom/cedarloom/issues/434))
+
+### Features
+
+* **cl-orchestration:** land an owner-only, release or critical pull request at the owner's Orca yes ([#456](https://github.com/CedarLoom/cedarloom/issues/456)) ([f344ec3](https://github.com/CedarLoom/cedarloom/commit/f344ec39c8c79a4b69092d0bc5e9f402b8cfe0d9))
+* **cl-repo:** propose a CODEOWNERS file of the owner-only paths at setup ([#457](https://github.com/CedarLoom/cedarloom/issues/457)) ([48e3148](https://github.com/CedarLoom/cedarloom/commit/48e3148a615fdd4af8588c07e577bf1e78391c66))
+* write GitHub texts from fields through text.mts, with STE-based writing rules ([#434](https://github.com/CedarLoom/cedarloom/issues/434)) ([86119fc](https://github.com/CedarLoom/cedarloom/commit/86119fc913cbdb20cd953ab4461bec21636c9891))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** count only the weekly room accounts still have in the host limit ([#471](https://github.com/CedarLoom/cedarloom/issues/471)) ([4a2b868](https://github.com/CedarLoom/cedarloom/commit/4a2b86843e766e3a6dac70cc781d23381ca89783))
+
 ## [0.5.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.4.0...cedarloom-orchestration-v0.5.0) (2026-12-02)
 
 
