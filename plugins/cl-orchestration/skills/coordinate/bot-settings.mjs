@@ -1,7 +1,7 @@
-// Usage: node bot-settings.mjs [--check] <role> <home> --other <home>... --lock <host lock folder> [--keep <plugin>@<marketplace>]... [--off <plugin>@<marketplace>]..., every path absolute. Writes <home>/.claude/settings.json of a bot (setup-bots.md, Bot homes) from its template in bot-settings.json: role is project or cleanup, and each names every other bot's home with --other and the host lock folder with --lock; the project bot's file tools write no host.json there and read no other home's .claude/. A rule with <other home> repeats for each --other. The template's plugins and each --keep are on, each --off is off. With --check it writes nothing and exits 0 only when the file's text is exactly what it would write now. Any other input prints the error, exits 1 and writes nothing.
+// Usage: node bot-settings.mjs [--check] <role> <home> --other <home>... --lock <host lock folder> [--keep <plugin>@<marketplace>]... [--off <plugin>@<marketplace>]..., every path absolute, the home also its real path: no . or .. segment and no link in it. Writes <home>/.claude/settings.json of a bot (setup-bots.md, Bot homes) from its template in bot-settings.json: role is project or cleanup, and each names every other bot's home with --other and the host lock folder with --lock; the project bot's file tools write no host.json there and read no other home's .claude/. A rule with <other home> repeats for each --other. The template's plugins and each --keep are on, each --off is off. With --check it writes nothing and exits 0 only when the file's text is exactly what it would write now. Any other input prints the error, exits 1 and writes nothing.
 // Every template denies file-tool writes to the instruction files of a home, and the project template those of its clones/, checkouts/ and results/ too, since Claude Code and Codex load CLAUDE.md, CLAUDE.local.md, AGENTS.md and .mcp.json from the folder a run starts in, and Claude Code loads CLAUDE.md and .claude/ from a folder below the home once a run reads files there: a run that wrote one would steer the next. A refused MEMORY.md write keeps the project bot's memory off.
-import { lstatSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain } from './policy.mjs';
 import { writeState } from './state.mjs';
@@ -32,6 +32,15 @@ if (isMain(import.meta.url)) {
     // A pattern character or a bracket in a path would widen or break every rule with it.
     for (const path of [home, ...others, values.lock]) if (!PLAIN.test(path)) throw new Error(`${escaped(path)} is not an absolute path without a pattern character, a bracket or a trailing /`);
     if (others.includes(home)) throw new Error('--other names the bot\'s own home');
+    // The rules name the home as written, so they hold only when that is its real path: no doc says Claude Code normalizes . or .. segments.
+    if (home.split('/').some((part) => part === '.' || part === '..')) throw new Error(`${escaped(home)} has a . or .. segment: not written or read`);
+    // A home not made yet: the real path of its deepest existing part, the missing names appended, so a link in any parent shows.
+    let at = home;
+    const missing = [];
+    while (!lstatSync(at, { throwIfNoEntry: false })) { missing.unshift(basename(at)); at = dirname(at); }
+    let real;
+    try { real = join(realpathSync.native(at), ...missing); } catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ELOOP') throw e; throw new Error(`${escaped(home)} resolves through a link that leads nowhere: not written or read`); }
+    if (real !== home) throw new Error(`${escaped(home)} resolves through a link or another spelling to ${escaped(real)}: not written or read`);
     const templates = JSON.parse(readFileSync(new URL('./bot-settings.json', import.meta.url), 'utf8'));
     const keep = values.keep ?? [], off = values.off ?? [];
     for (const id of [...keep, ...off]) if (!PLUGIN_ID.test(id)) throw new Error(`${escaped(id)} is not a <plugin>@<marketplace> id`);
