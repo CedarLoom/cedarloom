@@ -371,7 +371,7 @@ const item = (events) => (cwd, cmd, args, timeout) => (cmd === ORCA && args.join
   ? JSON.stringify({ id: 'call-0e5', ok: true, result: { item: { id: 'item-0f6', lastEventId: events.at(-1).id }, events }, _meta: { runtimeId: 'runtime-0a7' } })
   : git(cwd, cmd, args, timeout));
 
-test('catch-up 4: an owner word newer than the bot\'s last comment on the Land item of the accepted head starts a run, also after an owner-answer hold', () => {
+test('catch-up 4: an owner answer to the newest ask on the Land item of the accepted head starts a run; after an owner-answer hold any owner word does, at any head', () => {
   github({ prs: [pr()] });
   const asked = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'owner' }, ownerAsk: { item: 7, head: HEAD } };
   const sweep = (s, events) => catchUp({ clones: [CLONE], state: stateWith({ 'pr-acme+app+9.json': s, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } }), orca: ORCA, now: NOW, run: item(events), queue: () => [] });
@@ -384,9 +384,14 @@ test('catch-up 4: an owner word newer than the bot\'s last comment on the Land i
     sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD]),
     sweep({ ...asked, ownerAsk: { item: 7, head: 'e'.repeat(40) } }, [ASK, YES, RESUMED]),
     sweep({ ...asked, held: 'required check(s) failed on the head: ci' }, [ASK, YES, RESUMED]),
+    // A comment that answers no ask leaves merge.mjs waiting, so it would start a run on every sweep.
+    sweep(asked, [ASK, WORD]),
   ];
+  // A push after the hold moves the head; the owner's word still ends the hold.
+  github({ prs: [pr({ headRefOid: 'f'.repeat(40) })] });
+  results.push(sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]));
 
-  assert.deepEqual(results, [WORDED, WORDED, NOTHING, NOTHING, NOTHING, NOTHING]);
+  assert.deepEqual(results, [WORDED, WORDED, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, WORDED]);
 });
 
 test('catch-up 4: a Land item that cannot be read leaves the other conditions their run, and fails the sweep only when none holds', () => {

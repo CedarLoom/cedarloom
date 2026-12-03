@@ -6,7 +6,8 @@
 // 2. The default branch's tip has a red run, or red-main-<key>.json names the tip, and it names no report for that tip.
 // 3. An owner answer that answered.json does not list: on an open issue that carries cl:needs-human or that pending.json lists, or a trusted author's issue updated in the last ANSWER_DAYS days whose answer has the full form, as <owner>/<repo>#<n> <at>, or on a local question, as <file> <at>.
 // 4. A pull request is merge-ready: its state's handled names its head with the verdict merge or trial (merge-checks.mjs) and a reviewed head, its checks are green, or it has none and merge.requiredChecks is empty, the lock is free, no merge command is unconfirmed or held (merge.mjs pauses every merge then), and the tip's watch ended (10 minutes from tip-<key>.json's first sight, no run open) or red-main-<key>.json names the red tip and that pull request.
-//    Or, on the same terms, handled names its head with the action owner and ownerAsk names that head, and the newest comment on the Orca item ownerAsk names is the owner's: a yes the bot has not acted on, or an owner word after an owner-path stop.
+//    Or, on the same terms, handled names its head with the action owner and ownerAsk names that head, and the owner's comments on the Orca item ownerAsk names, since the bot's last, answer its newest ask.
+//    Or, on the same terms but at any head and with any checks, a state held by an owner-path stop (owner answer:) has an owner comment there since the bot's last.
 // 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
@@ -16,7 +17,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
 import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
-import { itemEvents, ownerSpokeLast } from './orca-item.mts';
+import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { asks, trusts, writers } from './precheck.mjs';
 import { claimFolder, count, inspectLock, isPrFile, LIMITS, logged, prFile, prFiles, redMainFile, refOf, tipFile } from './state.mjs';
@@ -131,13 +132,15 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   const ownerHeld = (s) => typeof s?.held === 'string' && s.held.startsWith('owner answer:');
   for (const pr of prs.filter((p) => !spent(refOf(repo, p.number)) && !stateOf(p.number)?.mergedAt && (!stateOf(p.number)?.held || ownerHeld(stateOf(p.number))))) {
     const s = stateOf(pr.number);
-    if (lock || paused || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched) || !(s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr))) continue;
-    if (!s.held && ['merge', 'trial'].includes(s.handled.action)) return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
+    // A push after an owner-answer hold leaves the hold to the owner's next word, so that word counts at any head.
+    const held = ownerHeld(s);
+    if (lock || paused || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched) || !(held || (s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr)))) continue;
+    if (!held && ['merge', 'trial'].includes(s.handled.action)) return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
     // The item is read last, as its read is the slowest.
-    const asked = s.handled.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
+    const asked = s.handled?.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
     if (!asked) continue;
     let spoke;
-    try { spoke = ownerSpokeLast(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item)); } catch (e) { unread.push(e); continue; }
+    try { spoke = ownerWord(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item), held); } catch (e) { unread.push(e); continue; }
     if (spoke) return { condition: 4, reason: `${repo}#${pr.number} has an owner word on its Land item` };
   }
 

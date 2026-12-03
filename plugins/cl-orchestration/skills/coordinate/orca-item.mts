@@ -37,5 +37,10 @@ export function itemEvents(read: (args: string[]) => string, item: number): Item
 // The position of the newest ask a bot posted on the item, or -1: a newer ask replaces an older one that is still open, as Orca does.
 export const newestAsk = (events: ItemEvent[]) => events.findLastIndex((e) => e.kind === 'commented' && e.actor['kind'] === 'bot' && e.data['ask'] !== undefined);
 
-// Whether the newest comment on the item is the owner's, newer than every bot comment.
-export const ownerSpokeLast = (events: ItemEvent[]) => events.findLast((e) => e.kind === 'commented')?.actor['kind'] === 'owner';
+// Whether the owner's comments since the bot's last one hold a word a run acts on: after an owner-answer hold any word, else an answer to
+// the newest ask, as merge.mjs waits on any other comment.
+export function ownerWord(events: ItemEvent[], held: boolean): boolean {
+  const since = events.slice(events.findLastIndex((e) => e.kind === 'commented' && e.actor['kind'] === 'bot') + 1).filter((e) => e.kind === 'commented' && e.actor['kind'] === 'owner');
+  const ask = events[newestAsk(events)];
+  return since.length > 0 && (held || since.some((e) => ask !== undefined && e.data['answers'] === ask.id));
+}
