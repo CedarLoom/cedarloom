@@ -1,4 +1,4 @@
-// Usage: node thread.mjs <project path> <issue number> <file>. Writes the issue's trusted thread to <file>: its title, body and the comments whose author precheck.mjs trusts, oldest first, from the project's repository, then the count of the comments left out, never their text. A body or comment with the agent line is headed as agent text.
+// Usage: node thread.mjs <project path> <issue number> <file>. Writes the issue's trusted thread to <file>: its title, body and the comments whose author precheck.mjs trusts, oldest first, from the project's repository, then the count of the comments left out, never their text. A body or comment with the agent line is headed as agent text. It prints "sha256 <hex>", the hash of the title, body and trusted comments, which a pick run that declines the issue records (bot-pick.md).
 // node thread.mjs <project path> --pull <pull request number> <file> writes the pull request's unresolved review threads the same way: a thread only when its first comment's author is trusted, in it only trusted comments, then the counts left out.
 // <file> lies in .cedarloom/runs/ of the working directory (the run folder); any other path, or one through a link, exits 2.
 // The coordinator pastes these files into the spec, the reviewer's brief and the follow-up: workers and reviewers never read comments themselves.
@@ -6,7 +6,7 @@ import { lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorLine, escaped, isMain, read, sh } from './policy.mjs';
-import { cardHolds, trusts, writers } from './precheck.mjs';
+import { trustedIssue, trusts, writers } from './precheck.mjs';
 
 // Each body line quoted and without control or format characters, so no text, even quoted from someone else, reads as a block of the spec it is pasted into. A tab becomes spaces, so indented code keeps its indent.
 // The run folder comes from a command line: one that is a link, or resolves outside .cedarloom/runs of the working directory, is refused, as approval.mjs refuses a file there.
@@ -38,18 +38,14 @@ function setup(dir, number, run, env) {
   return { repo, trusted: trusts(policy, writers(repo, (cmd, args) => run(dir, cmd, args))) };
 }
 
-export function thread(dir, number, run = sh, env = process.env) {
+// { text, hash }: the thread file's text and the hash of its trusted text (precheck.mjs trustedIssue).
+function issueThread(dir, number, run, env) {
   const { repo, trusted } = setup(dir, number, run, env);
-  const issue = JSON.parse(run(dir, 'gh', ['api', `repos/${repo}/issues/${number}`]));
-  // The title and body are the issue author's: an untrusted author leaves nothing to start from.
-  if (issue.pull_request) throw new Error(`${repo}#${number} is a pull request`);
-  if (!trusted(issue)) throw new Error(`${repo}#${number} is not by a trusted author`);
-  const comments = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments?per_page=100`])).flat();
-  // The text written is the one read above: a card edited since its approval hands the worker nothing (approval.mjs apply --card).
-  if (!cardHolds(issue, comments, trusted)) throw new Error(`${repo}#${number} is a card whose title and body are not the text its Approved card comment pins: it waits for a new OK`);
-  const kept = comments.filter(trusted);
-  return [`# ${repo}#${number}: ${escaped(issue.title)}\n`, entry(issue), ...kept.map((c) => entry(c)), `Untrusted comments left out: ${comments.length - kept.length}.\n`].join('\n');
+  const { issue, comments, kept, hash } = trustedIssue(repo, number, trusted, (cmd, args) => run(dir, cmd, args));
+  return { text: [`# ${repo}#${number}: ${escaped(issue.title)}\n`, entry(issue), ...kept.map((c) => entry(c)), `Untrusted comments left out: ${comments.length - kept.length}.\n`].join('\n'), hash };
 }
+
+export const thread = (dir, number, run = sh, env = process.env) => issueThread(dir, number, run, env).text;
 
 const QUERY = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 100) { totalCount nodes { author { __typename login } authorAssociation body createdAt url } } } } } } }';
 
@@ -108,7 +104,12 @@ if (isMain(import.meta.url)) {
   }
   const [dir, number] = positionals;
   try {
-    writeFileSync(file, values.pull ? reviewThreads(dir, number) : thread(dir, number));
+    if (values.pull) writeFileSync(file, reviewThreads(dir, number));
+    else {
+      const { text, hash } = issueThread(dir, number, sh, process.env);
+      writeFileSync(file, text);
+      console.log(`sha256 ${hash}`);
+    }
   } catch (e) {
     console.error(escaped(e.message.split('\n')[0]));
     process.exit(1);
