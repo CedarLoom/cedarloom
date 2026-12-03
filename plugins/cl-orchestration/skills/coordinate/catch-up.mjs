@@ -1,5 +1,5 @@
 // The catch-up precheck, `node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]`, <orca> the absolute path of the Orca executable, each <folder> the prompts folder of a project bot on the host: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
-// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped? }: condition is the first condition below that holds (1 to 7, or 'threads' in 4's place), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition. It also lists, as <condition> <owner>/<repo>#<n>: <host line>, each condition 5 for a conflict and each condition 6 that the host limit has no room for (precheck.mjs hostRoom, decided once per sweep), and the sweep goes on as well; a red head is never skipped, as its run may rerun or report without a worker.
+// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped? }: condition is the first condition below that holds (1 to 7, or 'threads' in 4's place), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition. It also lists, as <condition> <owner>/<repo>#<n>: <host line>, each condition 5 for a conflict and each condition 6 that the host limit has no room for (precheck.mjs hostRoom, decided once per sweep; a count that fails is no room, and fails the sweep at its end where no condition holds), and the sweep goes on as well; a red head is never skipped, as its run may rerun or report without a worker.
 // Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4. It writes nothing but the policy reader's ref in each clone and, once it decides on host room, the readings it keeps in the host lock folder (host-capacity.mts). Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
 // The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts (condition 4 also counts one held with a reason that starts "owner answer:"), and from 1 on none that had LIMITS.prRuns runs today:
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
@@ -8,15 +8,15 @@
 // 4. A pull request is merge-ready: its state's handled names its head with the verdict merge or trial (merge-checks.mjs) and a reviewed head, its checks are green, or it has none and merge.requiredChecks is empty, the lock is free, no merge-claim-<key>-<head> folder is younger than 30 minutes, no merge command is unconfirmed or held (merge.mjs pauses every merge then), and the tip's watch ended (10 minutes from tip-<key>.json's first sight, no run open) or red-main-<key>.json names the red tip and that pull request.
 //    Or, on the same terms, handled names its head with the action owner and ownerAsk names that head, and the owner's comments on the Orca item ownerAsk names, since the bot's last, answer its newest ask.
 //    Or, on the same terms but at any head and with any checks, a state held by an owner-path stop (owner answer:) has an owner comment there since the bot's last.
-//    Each needs no unresolved review thread (thread.mjs) that the state's settled does not hold. Where only such threads keep a pull request from condition 4, its threadsHead does not name its head and no review-claim-<key>-<head> folder is younger than stallMinutes, condition is 'threads': a run takes them once per head (review.md, Threads).
+//    The first two need no unresolved review thread (thread.mjs) that the state's settled does not hold. Where only such threads keep a pull request from condition 4, its threadsTaken does not name its head with the id of each such thread of a trusted review bot, and no review-claim-<key>-<head> folder is younger than stallMinutes, condition is 'threads': a run takes them (review.md, Threads).
 // 5. A bot pull request's head is red (a check failed, timed out, was cancelled, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
 // A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
 // The event precheck of the project bot's pull request event rules and wakes (bot-reports.md, merge.md Merge runs): `node precheck.mjs --event <owner/repo>#<n> --event-kind <ci_passed|ci_failed|pr_conflicted|review|review_comment|wake> --state <folder> --orca <orca> <clone>`, or `--event-kind pr_merged` without --event over several clones. Exit 0 starts the run, 1 none; one JSON line { start, pr, kind, reason }, pr the <owner/repo>#<n> the run is about. It writes nothing but the review claim; a run claims its other work itself.
-//    Exit 1 where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed or was cancelled. A report in handled leaves the comparison of its red runs to the run.
-//    review and review_comment: exit 0 only where the state is not held, its reviewedHead is the head and its threadsHead is not, a review thread that settled does not hold has a first comment by a trustedAuthors entry that ends in [bot], and this precheck makes review-claim-<key>-<head> (one older than stallMinutes is made once more).
-//    wake, and pr_merged over the open pull requests of every clone's repository: exit 0 only for one that condition 4 counts merge-ready, but for the lock, which a merge holds through its confirm loop, and with a tip the tip file does not name counted as young. A failed read starts the run (reason "precheck error: ..."), so an outage never drops an event.
+//    Exit 1 for a pull request that is not open, and where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed or was cancelled. A report in handled leaves the comparison of its red runs to the run.
+//    review and review_comment: exit 0 only where the state is not held, its reviewedHead is the head, a review thread that settled does not hold has a first comment by a trustedAuthors entry that ends in [bot], threadsTaken does not name the head with the id of each such thread, and this precheck makes review-claim-<key>-<head> (one older than stallMinutes is made once more).
+//    wake, and pr_merged over the open pull requests of every clone's repository: exit 0 only for one that condition 4 counts merge-ready, but for the lock, which a merge holds through its confirm loop, and with a tip the tip file does not name counted as young. A failed read, an unreadable state file or a read past the 90-second limit starts the run (reason "precheck error: ..."), so an outage never drops an event.
 import { existsSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -26,7 +26,7 @@ import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { PROJECT } from './host-capacity.mts';
 import { asks, hostRoom, trusts, writers } from './precheck.mjs';
-import { claimFolder, count, inspectLock, isPrFile, LIMITS, live, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, parseRef, prFile, prFiles, readState, redMainFile, refOf, reviewClaimFolder, tipFile } from './state.mjs';
+import { claimFolder, count, inspectLock, isPrFile, LIMITS, live, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, parseRef, prFile, prFiles, redMainFile, refOf, reviewClaimFolder, tipFile } from './state.mjs';
 import { rest, unresolvedThreads } from './thread.mjs';
 
 const MINUTE = 60_000;
@@ -60,15 +60,17 @@ const byReviewBot = (policy) => (t) => {
   const login = rest(t.comments.nodes[0] ?? {}).user.login;
   return Boolean(login?.endsWith('[bot]') && (policy.trustedAuthors ?? []).includes(login));
 };
+// Whether a run took the threads at head: the state's threadsTaken names head and the id of each of bots, the unsettled threads of trusted review bots, so a later one starts one more run (review.md, Threads).
+const taken = (s, head, bots) => s?.threadsTaken?.head === head && bots.every((t) => s.threadsTaken.ids?.includes(t.id));
 
-// Condition 4 for pull request pr (a gh pr row) and its state s, but for the lock, the pause, the tip's watch and a merge claim: 'ready' for the verdict merge or trial at its reviewed, passing head; 'word' where only an owner word on its Land item, which the caller reads, makes it ready; 'threads' where only review threads that settled does not hold keep it from either; else null. threads() gives the pull request's unresolved review threads, read last as it calls GitHub.
+// Condition 4 for pull request pr (a gh pr row) and its state s, but for the lock, the pause, the tip's watch and a merge claim: 'ready' for the verdict merge or trial at its reviewed, passing head; 'word' where only an owner word on its Land item, which the caller reads, makes it ready; 'threads' where only review threads that settled does not hold keep it from either, but for an owner-answer hold, which waits for the owner's word alone; else null. threads() gives the pull request's unresolved review threads, read last as it calls GitHub.
 export function mergeReady(s, pr, policy, threads) {
   // A push after an owner-answer hold leaves the hold to the owner's next word, so that word counts at any head.
   const held = ownerHeld(s);
   if (!held && !(s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr, policy))) return null;
   const asked = s.handled?.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
   const ready = !held && ['merge', 'trial'].includes(s.handled.action) ? 'ready' : asked ? 'word' : null;
-  return ready && unsettled(threads(), s).length ? 'threads' : ready;
+  return ready && !held && unsettled(threads(), s).length ? 'threads' : ready;
 }
 
 // The default branch's tip of repo and the runs on it; gh(...args) gives the parsed output.
@@ -78,24 +80,40 @@ export function tipRuns(gh, repo) {
   return { tip, onTip: gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt') };
 }
 
+// The parsed file name in state. A missing file is absent; one that cannot be read or parsed, or holds null, fails the precheck, so the run reports or rebuilds it.
+function storedIn(state, name) {
+  let value;
+  try { value = JSON.parse(readFileSync(join(state, name), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw new Error(`${name} is unreadable`); }
+  if (value === null) throw new Error(`${name} is unreadable`);
+  return value;
+}
+
+// run(cwd, cmd, args, timeout) bounded by the 90-second limit from now on clock(): a call past it throws, which starts the run.
+function timedRun(run, clock) {
+  const deadline = clock() + LIMIT - MARGIN;
+  return (cwd, cmd, args) => {
+    const left = deadline - clock();
+    if (left <= 0) throw new Error('the 90-second limit nears');
+    return run(cwd, cmd, args, left);
+  };
+}
+
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
 function pending({ clones, state, orca, host, readings, now, run, queue, counts, skipped }) {
-  // null where the host has room for one more worker, else its host line. The first gated start's issue and disk floor stand for the sweep, as the run's own start passes the limit again.
+  // A Land item or a host count that cannot be read skips its pull request; the sweep fails at its end, unless another condition starts a run.
+  const unread = [];
+  // null where the host has room for one more worker, else its host line. The first gated start's issue and disk floor stand for the sweep, as the run's own start passes the limit again; a count that fails counts as no room.
   let decided;
   const room = (issue, policy) => {
-    decided ??= hostRoom({ ...host, issue, diskFloor: policy.cleanup.diskFloorGB * 2 ** 30, orca: (args) => run(clones[0], orca, args) }, readings);
+    if (!decided) {
+      try { decided = hostRoom({ ...host, issue, diskFloor: policy.cleanup.diskFloorGB * 2 ** 30, orca: (args) => run(clones[0], orca, args) }, readings); } catch (e) { unread.push(e); decided = { fits: false, line: `host: no count: ${String(e.stderr || e.message).trim().split('\n')[0]}` }; }
+    }
     return decided.fits ? null : decided.line;
   };
   const lock = inspectLock(state, now);
   if (lock?.stale) return { condition: 1, reason: 'the merge lock is stale' };
 
-  // A missing file is absent; one that cannot be read or parsed, or holds null, fails the precheck, so the run reports or rebuilds it.
-  const stored = (name) => {
-    let value;
-    try { value = JSON.parse(readFileSync(join(state, name), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw new Error(`${name} is unreadable`); }
-    if (value === null) throw new Error(`${name} is unreadable`);
-    return value;
-  };
+  const stored = (name) => storedIn(state, name);
   const acted = new Set(stored('answered.json') ?? []);
   // By <ref>, so equal numbers in two repositories stay apart.
   const states = new Map();
@@ -112,8 +130,6 @@ function pending({ clones, state, orca, host, readings, now, run, queue, counts,
     if (q.status === 'answered' && !acted.has(`${q.file} ${q.at}`)) return { condition: 3, reason: `the question ${q.file} has an answer` };
   }
   const paused = [...states.values()].some((s) => unconfirmed(state, s));
-  // A Land item that cannot be read (deleted, or a wrong --orca) skips its pull request; the sweep fails at its end, unless another condition starts a run.
-  const unread = [];
   for (const clone of clones) {
     const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread, room });
     if (found) return found;
@@ -177,9 +193,9 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     const ready = mergeReady(s, pr, policy, () => (threads = unresolvedThreads(clone, repo, pr.number, run)));
     if (!ready) continue;
     if (ready === 'ready') return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
-    // One run per head takes the threads; one a review event started holds its claim (review.md, Threads).
+    // A run takes the threads; one a review event started holds its claim (review.md, Threads).
     if (ready === 'threads') {
-      if (s.threadsHead === pr.headRefOid || live(state, reviewClaimFolder(repo, pr.number, pr.headRefOid), policy.stallMinutes * MINUTE, now)) continue;
+      if (taken(s, pr.headRefOid, unsettled(threads, s).filter(byReviewBot(policy))) || live(state, reviewClaimFolder(repo, pr.number, pr.headRefOid), policy.stallMinutes * MINUTE, now)) continue;
       return { condition: 'threads', reason: `${repo}#${pr.number} has ${unsettled(threads, s).length} unsettled review thread(s) at ${pr.headRefOid}` };
     }
     // The item is read last, as its read is the slowest.
@@ -228,12 +244,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
 
 // { start, condition, reason, probe } for state and clones at now; orca is the Orca executable, host { folder, project, prompts } the host lock folder, the project and the prompts folders of the host limit, readings the machine's (host-capacity.mts), run(cwd, cmd, args, timeout) gives stdout or throws, clock() gives milliseconds.
 export function catchUp({ clones, state, orca, host, readings = undefined, now = new Date(), run = sh, queue = readQueue, clock = Date.now }) {
-  const deadline = clock() + LIMIT - MARGIN;
-  const timed = (cwd, cmd, args) => {
-    const left = deadline - clock();
-    if (left <= 0) throw new Error('the 90-second limit nears');
-    return run(cwd, cmd, args, left);
-  };
+  const timed = timedRun(run, clock);
   let probe = false;
   const skipped = new Set();
   const named = (result) => (skipped.size ? { ...result, skipped: [...skipped] } : result);
@@ -282,11 +293,11 @@ function landable({ clone, repo, policy, prs, state, orca, now, run }) {
   const stopped = paused(state);
   if (stopped) return { reason: stopped.reason };
   const { tip, onTip } = tipRuns((...args) => JSON.parse(run(clone, 'gh', args)), repo);
-  const seen = readState(join(state, tipFile(repo))), redMain = readState(join(state, redMainFile(repo)));
+  const seen = storedIn(state, tipFile(repo)), redMain = storedIn(state, redMainFile(repo));
   const red = redRuns(onTip).length > 0 || redMain?.sha === tip;
   const watched = seen?.sha === tip && now.getTime() - Date.parse(seen.firstSeen) >= WATCH_MIN && onTip.every((r) => r.status === 'completed');
   for (const pr of prs) {
-    const s = readState(join(state, prFile(repo, pr.number)));
+    const s = storedIn(state, prFile(repo, pr.number));
     if (!s || s.mergedAt || (s.held && !ownerHeld(s)) || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched)) continue;
     if (live(state, mergeClaimFolder(repo, pr.number, pr.headRefOid), MERGE_CLAIM_LIMIT, now)) continue;
     const ready = mergeReady(s, pr, policy, () => unresolvedThreads(clone, repo, pr.number, run));
@@ -325,21 +336,22 @@ export function event({ kind, ref, clones, state, orca, now = new Date(), run = 
   const [clone] = clones;
   const { policy, repo: cloned } = policyOf(clone, run);
   if (cloned.toLowerCase() !== repo.toLowerCase()) throw new Error(`${clone} is a clone of ${cloned}, not ${repo}`);
-  const pr = JSON.parse(run(clone, 'gh', ['pr', 'view', String(n), '-R', repo, '--json', 'number,headRefOid,statusCheckRollup']));
+  const pr = JSON.parse(run(clone, 'gh', ['pr', 'view', String(n), '-R', repo, '--json', 'number,headRefOid,statusCheckRollup,state']));
+  if (pr.state !== 'OPEN') return no(ref, `${ref} is ${pr.state}`);
   if (kind === 'wake') {
     const found = landable({ clone, repo, policy, prs: [pr], state, orca, now, run });
     return found.pr ? yes(ref, `${ref} is merge-ready`) : no(ref, found.reason);
   }
-  const s = readState(join(state, prFile(repo, n)));
+  const s = storedIn(state, prFile(repo, n));
   const action = s?.handled?.head === pr.headRefOid ? s.handled.action : null;
   if (s?.held) return no(ref, `${ref} is held`);
   if (kind === 'review' || kind === 'review_comment') {
     const head = pr.headRefOid;
     // Threads before the review of record go into that review's threads file (review.md, Threads).
     if (s?.reviewedHead !== head) return no(ref, `${head} is not the reviewed head`);
-    if (s.threadsHead === head) return no(ref, `a run took the review threads at ${head}`);
     const bots = unsettled(unresolvedThreads(clone, repo, n, run), s).filter(byReviewBot(policy));
     if (!bots.length) return no(ref, `no unsettled review thread of a trusted review bot at ${head}`);
+    if (taken(s, head, bots)) return no(ref, `a run took the review threads at ${head}`);
     // Event runs never run their precheck again, so the claim holds the head for one run of the comments of one review.
     if (!claim(state, reviewClaimFolder(repo, n, head), policy.stallMinutes * MINUTE, now)) return no(ref, `a run took the review threads at ${head}`);
     return yes(ref, `${bots.length} unsettled review thread(s) of a trusted review bot at ${head}`);
@@ -355,15 +367,15 @@ export function event({ kind, ref, clones, state, orca, now = new Date(), run = 
   return yes(ref, `${kind} at ${pr.headRefOid}`);
 }
 
-// { line, code } of the event precheck's command line. A bad argument or a failed read starts the run, so no event is dropped.
-export function eventLine(argv, options = {}) {
+// { line, code } of the event precheck's command line; options as event's, with clock() giving milliseconds. A bad argument, a failed read or one past the 90-second limit starts the run, so no event is dropped.
+export function eventLine(argv, { run = sh, clock = Date.now, ...options } = {}) {
   let result, values = {};
   try {
     let positionals;
     ({ values, positionals } = parseArgs({ args: argv, options: { event: { type: 'string' }, 'event-kind': { type: 'string' }, state: { type: 'string' }, orca: { type: 'string' } }, allowPositionals: true }));
     const kind = values['event-kind'], merged = kind === 'pr_merged';
     if (!KINDS.includes(kind) || merged === Boolean(values.event) || !values.state || !isAbsolute(values.orca ?? '') || !positionals.length || (!merged && positionals.length !== 1)) throw new Error(EVENT_USAGE);
-    result = event({ kind, ref: values.event, clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), orca: values.orca, ...options });
+    result = event({ kind, ref: values.event, clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), orca: values.orca, run: timedRun(run, clock), ...options });
   } catch (e) {
     result = { start: true, pr: values.event ?? null, kind: values['event-kind'] ?? null, reason: `precheck error: ${String(e.stderr || e.message).trim().split('\n')[0]}` };
   }

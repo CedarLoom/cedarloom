@@ -1,5 +1,5 @@
 // Usage: node merge.mjs <state file> --run <run id> --orca <orca> [--method squash|merge|rebase], <orca> the absolute path of the Orca executable. The only place a project bot runs gh pr merge. The bot first takes the judgment steps of Merge (merge.md, steps 1 to 5.2) and records the head and verdict it accepted in the state file's handled, the action owner for an owner verdict it asked the owner to land (ownerAsk); this script then merges that pull request or says why not, in one JSON line { outcome, reason }:
-// merged, with tipWake { tip, at }, the wake of the repository's other pull requests at the end of the merge commit's watch; wait (the lock is held, with wakeAt a minute on; the watch of the default branch runs, with tipWake where this run armed that tip's wake, once per tip; another pull request waits for its checks after an update, a check of merge.requiredChecks still runs on the head, or the owner has not answered the ask: an event or the catch-up sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed, or the owner's item holds no ask of these facts, reason "owner ask: ...": the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, for a reviewed head that the policy's review.reviewer login has not approved on GitHub or, for a critical owner verdict, whose review of record GitHub does not show on the pull request at that head, or for an owner answer that is no yes, reason "owner answer: ..."; exit 1 when an error stopped it, exit 2 for a bad argument).
+// merged, with tipWake { tip, at } where no other run armed it, the wake of the repository's other pull requests a minute after the merge commit's watch, or after the time the push runs of the commit before it took where that is longer; wait (the lock is held, with wakeAt a minute on; the watch of the default branch runs, with tipWake where this run armed that tip's wake, once per tip; another pull request waits for its checks after an update, a check of merge.requiredChecks still runs on the head, or the owner has not answered the ask: an event or the catch-up sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed, or the owner's item holds no ask of these facts, reason "owner ask: ...": the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, for a reviewed head that the policy's review.reviewer login has not approved on GitHub or, for a critical owner verdict, whose review of record GitHub does not show on the pull request at that head, or for an owner answer that is no yes, reason "owner answer: ..."; exit 1 when an error stopped it, exit 2 for a bad argument).
 // An owner verdict merges only at the owner's yes: the answer "Land it" in Orca, by the owner, to the newest ask of the project bot on the item ownerAsk names, whose facts are those ownerAsk() of approval.mjs builds now from the state and verdict, with no owner event after it but Orca's status event of that answer. Each yes lands once: answered.json lists it as <owner/repo>#<n> item-<item> <event id> before the merge command.
 // <state file> is <bot home>/state/pr-<key>.json (state.mjs), and its repository one that <bot home>/repositories.json lists. The squash or merge commit's subject and body come from pr-<key>-subject.txt and pr-<key>-body.md beside it (step 5.1). <bot home>/pre-merge.json, if present, names a command that gets the pull request's text on stdin and must exit 0: { "command": [<program>, <args>...] }.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -119,11 +119,21 @@ function sight(state, repo, tip, now) {
   return retip(state, repo, seen, { sha: tip, firstSeen: now.toISOString(), passed: seen?.passed ?? null });
 }
 
-// wait for a tip younger than the watch. The first run that waits for a tip arms the repository's wake a minute after the watch ends (wake in the tip file) and names it in tipWake.
-function young(state, repo, seen, reason) {
+// How long the push runs of commit sha took, from the first one's creation to the last one's update, else 0: the next commit's runs take about as long.
+function ciTime(runs, sha) {
+  const of = runs.filter((r) => r.headSha === sha);
+  const time = Math.max(...of.map((r) => Date.parse(r.updatedAt))) - Math.min(...of.map((r) => Date.parse(r.createdAt)));
+  return Number.isFinite(time) ? time : 0;
+}
+
+// The tip wake of a tip first seen at firstSeen: a minute after its watch, or after ci (the previous commit's ciTime) where that is longer.
+const wakeOf = (tip, firstSeen, ci) => ({ tip, at: iso(Date.parse(firstSeen) + Math.max(WATCH_MIN, ci) + MINUTE) });
+
+// wait for a tip younger than the watch. The first run that waits for a tip arms the repository's wake (wake in the tip file) and names it in tipWake.
+function young(state, repo, seen, reason, ci) {
   if (!seen) return wait(`${tipFile(repo)} changed while it was read`);
   if (seen.wake || !retip(state, repo, seen, { ...seen, wake: true })) return wait(reason);
-  return { ...wait(reason), tipWake: { tip: seen.sha, at: iso(Date.parse(seen.firstSeen) + WATCH_MIN + MINUTE) } };
+  return { ...wait(reason), tipWake: wakeOf(seen.sha, seen.firstSeen, ci) };
 }
 
 // The watch of the default branch, read from GitHub. null when it passed, else the answer.
@@ -133,7 +143,7 @@ function watch({ gh, repo, n, branch, state, now }) {
   const tip = tipOf(gh, repo, branch);
   const seen = sight(state, repo, tip, now);
   if (!seen) return { answer: wait(`${tipFile(repo)} changed while the watch was read`) };
-  const list = (...filter) => JSON.parse(gh('run', 'list', '-R', repo, '--branch', branch, ...filter, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt'))
+  const list = (...filter) => JSON.parse(gh('run', 'list', '-R', repo, '--branch', branch, ...filter, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt,updatedAt'))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // Push runs give the expected workflows and the commits since the last passed tip; the tip's own runs of every event give red and not completed.
   const runs = list('--event', 'push');
@@ -148,18 +158,18 @@ function watch({ gh, repo, n, branch, state, now }) {
     if (report?.sha !== tip || report?.pr !== n) return { answer: redMain(`the default branch is red at ${tip}${report?.sha === tip ? `; its report names #${report.pr ?? 'none'}` : ''}`) };
   }
   const age = ageOf(now, seen.firstSeen);
-  if (age < WATCH_MIN) return { answer: young(state, repo, seen, `the tip ${tip} is younger than 10 minutes`) };
+  // The commit with runs before the tip, its first parent as a rule: its workflows are the expected ones.
+  const before = runs.find((r) => r.headSha !== tip)?.headSha;
+  if (age < WATCH_MIN) return { answer: young(state, repo, seen, `the tip ${tip} is younger than 10 minutes`, ciTime(runs, before)) };
   const onTip = runs.filter((r) => r.headSha === tip);
   // A run of another event (a schedule, workflow_run) holds the merge as long as an expected workflow without a run does, no longer; one that replaces a cancelled push run holds it as a push run does.
   const open = (r) => r.status !== 'completed';
   if (onTip.some(open) || onTipAll.some((x) => open(x) && (age < WAIT_MAX || onTip.some((r) => replaces(x, r))))) return { answer: wait(`a run on the tip ${tip} has not completed`) };
-  // The expected workflows are those of the commit with runs before the tip, its first parent as a rule.
-  const before = runs.find((r) => r.headSha !== tip)?.headSha;
   const missing = new Set(runs.filter((r) => r.headSha === before).map((r) => r.workflowDatabaseId).filter((id) => !onTip.some((r) => r.workflowDatabaseId === id)));
   if (missing.size && age < WAIT_MAX) return { answer: wait(`${missing.size} expected workflow(s) have no run on the tip ${tip} yet`) };
   // A red tip the answered report names passes for that pull request only, so it is not marked as passed.
   if (!red.length && seen.passed !== tip && !retip(state, repo, seen, { ...seen, passed: tip })) return { answer: wait(`${tipFile(repo)} changed while the watch was read`) };
-  return { tip, passed: red.length ? seen.passed : tip };
+  return { tip, passed: red.length ? seen.passed : tip, ci: ciTime(runs, tip) };
 }
 
 // While a pull request the bot updated waits for its checks, the next merge would put it behind again.
@@ -364,7 +374,7 @@ function land({ stateFile, method, runId, orca, run, now, sleep, lock }) {
   const stopped = paused(state);
   if (stopped) return stopped;
   const tip = tipOf(gh, repo, branch);
-  if (tip !== watched.tip) return young(state, repo, sight(state, repo, tip, now()), `the default branch moved to ${tip} before the merge lock was taken`);
+  if (tip !== watched.tip) return young(state, repo, sight(state, repo, tip, now()), `the default branch moved to ${tip} before the merge lock was taken`, watched.ci);
   // Spent before the command, so a command that fails or is held never lands a second time on the same yes.
   if (owned && !append(join(state, 'answered.json'), `${repo}#${n} item-${s.ownerAsk.item} ${yes}`)) return stop('owner answer: the yes was used');
 
@@ -410,10 +420,10 @@ function land({ stateFile, method, runId, orca, run, now, sleep, lock }) {
   const unreviewed = merged.headRefOid !== accepted;
   appendLog(state, `- ${merged.mergedAt} ${repo} #${n} reviewed ${s.reviewedHead} merged ${merged.headRefOid} commit ${merged.mergeCommit?.oid} review ${s.reviewUrl ?? 'none'} run ${runId}${unreviewed ? ' unreviewed head' : ''}${yes ? ` owner yes item-${s.ownerAsk.item} ${yes}` : ''}`);
   amend((current) => ({ ...current, mergedAt: merged.mergedAt, ...(unreviewed ? { held: 'unreviewed head' } : {}) }));
-  // The merge commit's watch holds the repository's other pull requests: this run arms their wake.
+  // The merge commit's watch holds the repository's other pull requests: this run arms their wake, unless another run's wait armed it already.
   const commit = merged.mergeCommit?.oid;
-  const armed = COMMIT.test(commit ?? '') && change(join(state, tipFile(repo)), () => ({ sha: commit, firstSeen: merged.mergedAt, passed: watched.passed, wake: true }));
-  const woke = armed ? { tipWake: { tip: commit, at: iso(Date.parse(merged.mergedAt) + WATCH_MIN + MINUTE) } } : {};
+  const armed = COMMIT.test(commit ?? '') && change(join(state, tipFile(repo)), (current) => (current?.sha === commit && current.wake ? null : { sha: commit, firstSeen: merged.mergedAt, passed: watched.passed, wake: true }));
+  const woke = armed ? { tipWake: wakeOf(commit, merged.mergedAt, watched.ci) } : {};
   if (unreviewed) return { ...stop(`a head nobody reviewed merged: ${merged.headRefOid}`), ...woke };
   return { outcome: 'merged', reason: `merged ${accepted} as ${commit}`, ...woke };
 }

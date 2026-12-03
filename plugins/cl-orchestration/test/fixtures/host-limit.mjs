@@ -22,7 +22,7 @@ export const orcaWith = (workers = [], terminals = workers.map((w) => w.terminal
   const answers = {
     'orchestration run-list --json --limit 100': { runs: [{ id: 'run-0b2' }], nextCursor: null },
     'orchestration worker-list --run run-0b2 --json --limit 100': { workers, nextCursor: null },
-    'terminal list --json': { terminals: terminals.map((handle) => ({ handle })), truncated: false },
+    'terminal list --json --limit 1000': { terminals: terminals.map((handle) => ({ handle })), truncated: false },
   };
   const answer = answers[args.join(' ')];
   if (!answer) throw new Error(`not faked: orca ${args.join(' ')}`);

@@ -195,6 +195,13 @@ test('merge: the merge lock is held for the merge command only, not while the ve
   assert.deepEqual(held, [['verdict', false], ['reviews', false], ['merge', true]]);
 });
 
+test('merge: a merge commit whose wake another run armed keeps that wake and arms none', () => {
+  const b = bot();
+  const armed = { sha: MERGE_COMMIT, firstSeen: '2026-11-20T12:00:40Z', passed: TIP, wake: true, version: 5 };
+  const result = b.call('squash', watching((what) => { if (what === 'merge') writeFileSync(join(b.state, 'tip-owner+project.json'), JSON.stringify(armed)); }));
+  assert.deepEqual([result, b.read('tip-owner+project.json')], [{ outcome: 'merged', reason: `merged ${HEAD} as ${MERGE_COMMIT}` }, armed]);
+});
+
 test('merge: a lock another run took while the checks were read answers wait with a wake a minute on, leaves the lock and merges nothing', () => {
   const b = bot();
   const holder = JSON.stringify({ pid: process.pid, start: null, pr: 2, head: OTHER, takenAt: NOW.toISOString() });
@@ -237,6 +244,10 @@ test('merge: the watch waits for a young tip, a run on the tip, an expected work
   // The first wait for the tip arms the repository's wake a minute after its watch ends; the next finds it armed.
   assert.deepEqual(young.call(), { outcome: 'wait', reason: `the tip ${TIP} is younger than 10 minutes`, tipWake: { tip: TIP, at: '2026-11-20T12:02:00+00:00' } });
   assert.deepEqual(young.call(), { outcome: 'wait', reason: `the tip ${TIP} is younger than 10 minutes` });
+  // Where the previous commit's push runs took longer than the watch, the wake comes a minute after that time.
+  const slow = bot({ world: { runs: [GREEN[0], { ...GREEN[1], updatedAt: '2026-11-20T11:20:00Z' }] } });
+  writeFileSync(join(slow.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(9), passed: null }));
+  assert.deepEqual(slow.call(), { outcome: 'wait', reason: `the tip ${TIP} is younger than 10 minutes`, tipWake: { tip: TIP, at: '2026-11-20T12:12:00+00:00' } });
 
   const running = bot({ world: { runs: [run(TIP, 'in_progress', null, 10, '2026-11-20T11:49:00Z'), ...GREEN.slice(1)] } });
   assert.deepEqual(running.call(), { outcome: 'wait', reason: `a run on the tip ${TIP} has not completed` });

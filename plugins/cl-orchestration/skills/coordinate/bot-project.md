@@ -13,7 +13,7 @@ A decision for the owner names its source (file and line) where it acts; `(owner
 
 ## Pick
 
-Report each file the precheck names on stderr. A prompt file whose result file holds text is that run's report ([bot-reports.md](bot-reports.md)); one past `stallMinutes` without it is stalled: report and delete it, unless its issue carries `cl:in-progress`, which stays for the owner. Then rerun the precheck and pick from the issues it prints by [Pick](bot-pick.md#pick), three starts at most, with specs from [spec-template.md](spec-template.md). A deep issue, or one that leaves its approach open, first gets a plan run unless a plan run's report or an answered `design` approval holds its plan, which that Pick's `design` approval carries.
+Report each file the precheck names on stderr. A prompt file whose result file holds text is that run's report ([bot-reports.md](bot-reports.md)); one past `stallMinutes` without it is stalled: report and delete it, unless its issue carries `cl:in-progress`, which stays for the owner. Hand over ([orca.md](orca.md#project-bot-starts)) the file of a start held at a dialog once `terminal list` no longer lists the terminal its report named, or `worker-list` shows the issue's dispatch. Then pick from the issues the rerun precheck prints by [Pick](bot-pick.md#pick), three starts at most, specs from [spec-template.md](spec-template.md). A deep issue, or one that leaves its approach open, first gets a plan run unless a plan run's report or an answered `design` approval holds its plan, which that Pick's `design` approval carries.
 
 Each automatic worker starts after checks 2 to 4 of [Automatic start](automatic-start.md) and a passed probe of the UTC day (`<state>/probe-<day>.json`); without one the project runs supervised that day where [orca.md](orca.md#fallback-to-supervised) offers it, else starts nothing.
 
@@ -28,7 +28,7 @@ Each automatic worker starts after checks 2 to 4 of [Automatic start](automatic-
 - **Red head or conflict** that `handled` does not answer (step 3): on `ci_failed`, `gh pr checks <n> -R <owner/repo> --json state` without `FAILURE`, `TIMED_OUT`, `CANCELLED`, `STARTUP_FAILURE` or `ERROR` starts nothing. A conflict gets one fix run. A red head is first sorted as [red-runs.md](red-runs.md) says: a real one gets one fix run, an infrastructure one its report, any other its rerun and nothing in `handled`. Record `handled` `{ head, action }`: `fix` for a fix run; `report` for a report, with `reported` listing `<run id>/<attempt>` of each red run.
 - **Green accepted head** ([Ready](merge.md#ready), the review read only at `reviewUrl`): Ready, then Merge. Verdict `update`: `gh pr update-branch <n> -R <owner/repo>`, record `updatedAt` and `handled` `{ head, action: "update" }`, end.
 - **Owner word on a Land item** (Orca's mail, catch-up condition 4): a `held` starting `owner answer:` is written `null` with `ownerAsk` before step 3; then Ready and Merge.
-- **Wake**: [Merge runs](merge.md#merge-runs). **Review**, **review comment**: [Threads](review.md#threads).
+- **(Tip) wake**, **merged**: [merge.md](merge.md#merge-runs). **Review (comment)**: [Threads](review.md#threads).
 
 ## Merge
 
