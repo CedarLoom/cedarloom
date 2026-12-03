@@ -1,0 +1,13 @@
+.scroll {
+  overflow-x: auto;
+}
+
+.scroll table {
+  display: table;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.description {
+  min-width: 20rem;
+}

@@ -1,0 +1,170 @@
+---
+slug: /setup
+title: What you can set up
+description: Three ready-made combinations of cedarloom.json settings, what stays with you, and what the project bot can run for you.
+---
+
+# What you can set up
+
+The project bot (the optional `cl-orchestration` plugin, which runs in [Orca](https://github.com/stablyai/orca)) does only what `cedarloom.json` allows. The file sits at the root of your repository, and the bot reads it from the default branch, so a change reaches the bot only when you merge it. This page gives three combinations of settings and then what the bot can run on its own. Every setting, both modes and every automation: [Settings reference](/settings).
+
+Without the file the bot starts nothing, and without [`merge.allowed`](/settings#merge-allowed) it merges nothing.
+
+## Three combinations
+
+Each combination is a set of `cedarloom.json` settings. Every one starts with [`$schema`](/settings#schema), which lets your editor check the file, and [`schemaVersion`](/settings#schemaVersion). The settings every combination leaves to you are [`startLabel`](/settings#startLabel), [`merge.requiredChecks`](/settings#merge-requiredChecks), [`closeIssue`](/settings#closeIssue), [`deleteMergedBranch`](/settings#deleteMergedBranch) and [`trustedAuthors`](/settings#trustedAuthors).
+
+| | Careful | Balanced | Hands-off |
+|---|---|---|---|
+| The bot lands | nothing | routine changes | routine and elevated changes |
+| You land | every pull request | elevated and critical changes, owner-only files, releases | critical changes, owner-only files, releases |
+| How workers run | supervised | supervised | automatic |
+| Needs `review.reviewer` | no | yes | yes |
+
+No setting lets the bot land a critical change, touch an owner-only file, release, tag or change repository settings. Hands-off is the ceiling: everything the policy allows, with workers in automatic mode.
+
+Three things sit outside the file in every combination:
+
+- **Releases are always yours.** There is no setting for them. See [Releases](#releases).
+- **Worker limits live in `host.json`**, a file of the computer that you write yourself, not in `cedarloom.json`: [`host.json`](/settings#hostjson). A repository cannot know which computer runs it.
+- **Model choices go in your user file**, `~/.config/cedarloom/cedarloom.json`, by default. It holds [`models`](/settings#models) only and applies to your runs on that computer. A `models` block in the repository's file binds every contributor's runs, so add one only for a value everyone should share.
+
+There is no setting for notifications. A question for you reaches you as an issue labeled `cl:needs-human`, or in a local list when the repository has issues turned off.
+
+`/cl-repo:setup` asks which combination to write, or [Custom](#custom), recommending Careful. To move an existing `cedarloom.json` to a combination, run it again: it opens a pull request from the `chore/agent-policy` branch with the change, and you merge it, since the file is owner-only. A run that finds that pull request already open proposes nothing.
+
+### Careful: nothing lands automatically
+
+The bot plans, builds, reviews and fixes. Each pull request waits for you to merge it.
+
+```json
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "schemaVersion": 3,
+  "startLabel": "cl:ready-for-agent",
+  "review": {
+    "sensitiveDepth": "xhigh"
+  }
+}
+```
+
+- No [`merge.allowed`](/settings#merge-allowed): the bot never merges. It marks a pull request ready when its review is clean and its checks are green. A review login is not needed.
+- No [`mode`](/settings#mode): workers run supervised, the default. Each worker runs in auto mode, and any question it has is yours.
+- [`review.sensitiveDepth`](/settings#review-sensitiveDepth) `xhigh`: a sensitive change gets the deepest review level.
+
+Careful also keeps the computer to one worker per project. That setting is the machine's, so it goes in the `host.json` you write ([`projects.<project>.maxWorkers`](/settings#hostjson)), not in `cedarloom.json`:
+
+```json
+{
+  "projects": {
+    "<project>": { "maxWorkers": 1 }
+  }
+}
+```
+
+### Balanced: routine changes land, you keep the rest
+
+A reviewed pull request of routine risk lands once its required checks are green. An elevated or critical change, a pull request that touches an owner-only file and every release stay open for you.
+
+```json
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "schemaVersion": 3,
+  "minPlugin": "0.5.0",
+  "startLabel": "cl:ready-for-agent",
+  "review": {
+    "reviewer": "<GitHub login the project bot runs under>"
+  },
+  "merge": {
+    "allowed": true,
+    "requiredChecks": ["<a check that runs on pull requests>"],
+    "autoMergeMax": "routine"
+  }
+}
+```
+
+- [`merge.allowed`](/settings#merge-allowed) `true` with [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `routine` lets the bot merge routine changes only.
+- [`merge.requiredChecks`](/settings#merge-requiredChecks): the checks that must be green, named as GitHub shows them. List only checks that run on pull requests.
+- [`review.reviewer`](/settings#review-reviewer): the GitHub login the project bot runs under. The bot posts its approval of a reviewed commit from it and merges only a commit this login approved, so without it nothing merges. Leave GitHub's required approving reviews off on the default branch: GitHub lets no author approve their own pull request. [Lifecycle](/lifecycle#build-to-merge) shows where the review sits.
+- [`minPlugin`](/settings#minPlugin): the plugin version that knows these settings; an older plugin refuses the file.
+- Workers run supervised, as in Careful.
+
+### Hands-off: everything the policy allows, automatic mode
+
+Balanced with elevated changes landing too, and workers in automatic mode.
+
+```json
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "schemaVersion": 3,
+  "minPlugin": "0.5.0",
+  "startLabel": "cl:ready-for-agent",
+  "mode": "automatic",
+  "review": {
+    "reviewer": "<GitHub login the project bot runs under>"
+  },
+  "merge": {
+    "allowed": true,
+    "requiredChecks": ["<a check that runs on pull requests>"],
+    "autoMergeMax": "elevated"
+  }
+}
+```
+
+- [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `elevated`: the bot also merges elevated changes. Critical ones stay yours.
+- [`mode`](/settings#mode) `automatic`: each worker starts with a settings file that bounds it, and only owner-only questions reach you. Run it only in an isolated environment: [Modes](/settings#modes).
+- The rest is as in Balanced.
+
+### Custom
+
+Custom starts from a combination (Careful is recommended) or, on an existing file, from that file. It asks every setting of [the settings reference](/settings#cedarloomjson) in five groups:
+
+- **start:** `startLabel`, `trustedAuthors`, `mode`.
+- **review:** every `review.*` setting and `riskyPaths`.
+- **merge:** every `merge.*` setting and `deleteMergedBranch`.
+- **issues:** every `issues.*` setting, `issuesPerWorker` and `closeIssue`.
+- **others:** every remaining setting. `models` is asked as one setting, and an existing `models` block stays unless you change it.
+
+Each group first offers to keep its start values as they are. Otherwise each setting gets one short question: what it does, its default and what each allowed value means, with the start value recommended. `$schema`, `schemaVersion`, `minPlugin` and `//` comments are not asked and stay. Settings the schema marks as ignored are removed.
+
+Custom keeps the rules of the combinations:
+
+- A file that turns merging on needs [`review.reviewer`](/settings#review-reviewer), at least one [`merge.requiredChecks`](/settings#merge-requiredChecks) entry and [`merge.autoMergeMax`](/settings#merge-autoMergeMax). Until you name the login and a check, the proposed file leaves `merge.allowed` out.
+- A [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) entry is never removed.
+- [`minPlugin`](/settings#minPlugin) is never lowered or removed.
+- Automatic mode is offered only after setup asks whether the bots run in an isolated environment; on no, it recommends supervised.
+
+Before it writes anything, setup shows the resulting file and, on an existing file, its diff against the file on the default branch, with the line of what lands without you worked out from `merge.allowed` and `merge.autoMergeMax`. On an existing file the change goes into the `chore/agent-policy` pull request described above.
+
+## What stays yours
+
+Whatever you set, the bot leaves these to you:
+
+- **Critical changes.** A change that touches login, permissions, secrets, input checks, production data or deploy settings, or cannot be undone, is never merged by the bot. Its design also waits for your approval before work starts.
+- **Releases, tags and repository settings.** A guard refuses them in every session. See [Releases](#releases).
+- **Owner-only files.** A pull request that touches one stays open. Built in: `.github`, `CODEOWNERS`, `cedarloom.json`, `docs/agents`, `orca.yaml`, and at any depth `AGENTS.md`, `CLAUDE.md`, `.claude`, `.claude-plugin`, `.codex`, `.cursor`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml`, `.devcontainer`, `.devcontainer.json`, `.mcp.json` and `.cedarloom`. [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) adds to the list and never shortens it.
+- **Owner-only questions:** spend, legal questions, anything public, hard-to-undo deletes, secrets and access, and accepting a security risk. The bot files each as an issue labeled `cl:needs-human`, or in a local list, and holds only that issue.
+
+## What it can set up for you
+
+### Self-landing project bots
+
+One project bot per project (a project is one or more repositories). You label an issue; the bot plans it, builds it in a session of its own, has fresh sessions review the pull request and fixes what they find, then lands it through its own script where your settings allow. [Lifecycle](/lifecycle) follows one issue from label to merge.
+
+### Weekly maintenance
+
+Once a week per repository, the bot runs a maintenance pass over the default branch: dead code, duplicates, unused options and dependencies, dependency updates with their changelogs, docs that no longer match the code, and the instruction files. It changes nothing on its own. Its findings reach you as one question. In a private repository each one you approve is filed as an issue without the start label: add the label to the ones the bot should build. Elsewhere the approved ones are listed for you. A finding that names a security weakness appears only in the run's report, not in the question, so follow it up yourself. You choose the weekday and time in setup. The same pass runs on request as `/cl-repo:maintain`.
+
+Each week the bot also proposes a batch of open issues to close (duplicates, issues a newer decision overruled, work that is done but still open, follow-ups untouched for 4 weeks). It closes them, with a link, only after you answer.
+
+### Security alerts
+
+A new Dependabot alert on a private repository starts a check. When the alert has a patched version, the bot files a fix issue that it builds like any other; otherwise it reports the alert to you. It never dismisses an alert. A public repository gets a report instead of an issue, because an issue would show the weakness.
+
+### Releases
+
+Releases and tags are yours: no agent merges a release pull request, creates a tag or publishes. A release pull request, for example one from release-please, stays open for you. When you merge it, a workflow of your repository tags the commit, creates the GitHub Release and publishes from that release. The project bot only builds and lands ordinary pull requests. Keep the workflow files under `.github`, which is owner-only, so the bot cannot change how your releases run.
+
+### The other automations
+
+The bot also catches up on work an earlier event missed, reacts when the default branch fails (it tells you, starts a fix and holds every merge), compares its records with GitHub every day, and tidies finished workspaces and merged branches on the computer. Each one, when it runs and which settings it reads: [Automations](/settings#automations). `/cl-orchestration:coordinate .` shows where everything stands, and `/cl-orchestration:digest` sums up what the bot did and what waits for you. Each bot and its limits: [Bots](/bots).

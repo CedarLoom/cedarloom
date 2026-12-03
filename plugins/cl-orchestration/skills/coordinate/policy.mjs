@@ -38,7 +38,7 @@ export const sh = (cwd, cmd, args, timeout = 120_000, env = {}) => execFileSync(
 
 const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
 
-const KEYWORDS = ['$schema', '$id', 'title', 'default', 'deprecated', 'type', 'enum', 'minLength', 'pattern', 'minimum', 'maximum', 'minItems', 'items', 'properties', 'required', 'additionalProperties', 'patternProperties', 'anyOf'];
+const KEYWORDS = ['$schema', '$id', 'title', 'description', 'default', 'deprecated', 'type', 'enum', 'minLength', 'pattern', 'minimum', 'maximum', 'minItems', 'items', 'properties', 'required', 'additionalProperties', 'patternProperties', 'anyOf'];
 // A schema edit that uses a keyword check() does not implement must fail every check, never pass files the schema refuses.
 function supported(s, at = 'the schema') {
   const bad = Object.keys(s).find((k) => !KEYWORDS.includes(k))
@@ -51,14 +51,15 @@ function supported(s, at = 'the schema') {
   return s;
 }
 
-// A "$ref" names an entry of the file's own "$defs"; inlining it keeps check() to the keywords above.
+// A "$ref" names an entry of the file's own "$defs"; inlining it keeps check() to the keywords above. Its own description is the only sibling it may have.
 function inlined(s, defs = s.$defs ?? {}) {
   if (Array.isArray(s)) return s.map((x) => inlined(x, defs));
   if (kind(s) !== 'object') return s;
   if ('$ref' in s) {
-    const name = /^#\/\$defs\/([^/]+)$/.exec(s.$ref)?.[1];
-    if (Object.keys(s).length > 1 || !name || !Object.hasOwn(defs, name)) throw new Error(`the schema's $ref ${s.$ref} is no $defs entry the policy check implements`);
-    return inlined(defs[name], defs);
+    const { $ref, description, ...rest } = s;
+    const name = /^#\/\$defs\/([^/]+)$/.exec($ref)?.[1];
+    if (Object.keys(rest).length || !name || !Object.hasOwn(defs, name)) throw new Error(`the schema's $ref ${$ref} is no $defs entry the policy check implements`);
+    return { ...inlined(defs[name], defs), ...(description === undefined ? {} : { description }) };
   }
   return Object.fromEntries(Object.entries(s).filter(([k]) => k !== '$defs').map(([k, v]) => [k, inlined(v, defs)]));
 }
