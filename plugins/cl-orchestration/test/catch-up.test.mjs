@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { catchUp, eventLine } from '../skills/coordinate/catch-up.mjs';
 import { sh } from '../skills/coordinate/policy.mjs';
 import { fakeGh } from './fake-gh.mjs';
+import { roomy } from './fixtures/host-limit.mjs';
 
 const gh = fakeGh(mkdtempSync(join(tmpdir(), 'cl-catch-up-gh-')));
 // The fake answers as github.com: a caller's GH_HOST would refuse the origin.
@@ -25,9 +26,11 @@ const OWNER_ANSWER = { number: 3, labels: [], body: '', url: 'u', author: { logi
 
 // The GitHub of acme/app: the tip's runs, the open needs-human issues and the open pull requests; skip leaves one read unanswered.
 // recent: the open issues updated in the last 7 days, where an answer through the question queue took cl:needs-human off. lib: the same of acme/lib, the project's second repository. threads: the review threads of every pull request.
-let reviewThreads = [];
-function github({ lib, threads = [], ...app } = {}) {
+// workers: the worker rows of the one Orca run, each one's terminal listed.
+let reviewThreads = [], orcaWorkers = [];
+function github({ lib, threads = [], workers = [], ...app } = {}) {
   reviewThreads = threads;
+  orcaWorkers = workers;
   const answers = [...answersOf('acme/app', app), ...(lib ? answersOf('acme/lib', lib) : [])];
   gh.answer(answers.filter(([args]) => args[0] !== app.skip).map(([args, out]) => [args, JSON.stringify(out)]));
 }
@@ -48,8 +51,22 @@ function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs
   ].map(([args, out]) => [args.map((a) => a.replace('acme/app', repo)), out]);
 }
 
+// ORCA is never run: the runners answer for it, here with one run whose worker rows github() set. Every id is made up.
+const ORCA = '/opt/orca/bin/orca';
+const orcaAnswer = (args) => {
+  const ok = (result) => JSON.stringify({ id: 'call-0a1', ok: true, result });
+  const answers = {
+    'orchestration run-list --json --limit 100': { runs: [{ id: 'run-0b2' }], nextCursor: null },
+    'orchestration worker-list --run run-0b2 --json --limit 100': { workers: orcaWorkers, nextCursor: null },
+    'terminal list --json': { terminals: orcaWorkers.map((w) => ({ handle: w.terminal })), truncated: false },
+  };
+  if (!answers[args.join(' ')]) throw new Error(`not faked: orca ${args.join(' ')}`);
+  return ok(answers[args.join(' ')]);
+};
+
 // git answers as a clone of acme/app, or of acme/lib in LIB, whose default branch holds the policy file text, or none (the defaults: stallMinutes 20); gh runs the fake, and issue 77 does not exist.
 const gitWith = (policy) => (cwd, cmd, args, timeout) => {
+  if (cmd === ORCA) return orcaAnswer(args);
   if (args[1] === 'repos/acme/app/issues/77') throw Object.assign(new Error('Command failed: gh'), { stderr: 'gh: Not Found (HTTP 404)\n' });
   if (cmd === 'gh' && args[1] === 'graphql') return JSON.stringify([{ data: { repository: { pullRequest: { reviewThreads: { nodes: reviewThreads } } } } }]);
   if (cmd !== 'git') return sh(cwd, cmd, args, timeout);
@@ -70,7 +87,13 @@ function stateWith(files = {}, counts = { runs: 1, workerStarts: 0, catchUp: 1, 
   return state;
 }
 const CLONE = mkdtempSync(join(tmpdir(), 'cl-catch-up-clone-')), LIB = mkdtempSync(join(tmpdir(), 'cl-catch-up-lib-'));
-const check = (state, { now = NOW, queue = () => [], run = git } = {}) => catchUp({ clones: [CLONE], state, now, run, queue });
+// The host limit of a machine with room to spare (host-limit.mjs), its host lock folder holding host.json when max is given, and no unfinished run.
+const host = (max) => {
+  const folder = mkdtempSync(join(tmpdir(), 'cl-catch-up-host-'));
+  if (max !== undefined) writeFileSync(join(folder, 'host.json'), JSON.stringify({ maxWorkers: max }));
+  return { folder, project: 'app', prompts: [mkdtempSync(join(tmpdir(), 'cl-catch-up-prompts-'))] };
+};
+const check = (state, { now = NOW, queue = () => [], run = git, max } = {}) => catchUp({ clones: [CLONE], state, orca: ORCA, host: host(max), readings: roomy, now, run, queue });
 const holds = (condition, probe = false) => (r) => r.start === true && r.condition === condition && r.probe === probe;
 const NOTHING = { start: false, condition: null, reason: 'nothing pending', probe: false };
 const SPENT = { ...NOTHING, reason: 'nothing pending; at the daily limit of 12 runs: acme/app#9' };
@@ -242,6 +265,24 @@ test('catch-up 5: a bot pull request whose head is red or in conflict and not ha
   }
 });
 
+test('catch-up 5 and 6: a start the full host has no room for is skipped with the host line, and a red head still starts', () => {
+  // host.json allows 1 worker, and Orca runs one worker job in a listed terminal.
+  const busy = [{ dispatchId: 'dispatch-0c3', outcome: 'in_progress', terminal: 'term-0d4' }];
+  github({ prs: [pr()], workers: busy });
+  const { skipped, ...rest } = check(stateWith(), { max: 1 });
+  assert.deepEqual(rest, NOTHING);
+  assert.equal(skipped.length, 1);
+  assert.match(skipped[0], /^6 acme\/app#9: host: limit 1, full; /);
+  github({ prs: [pr({ mergeable: 'CONFLICTING' })], workers: busy });
+  assert.match(check(stateWith(), { max: 1 }).skipped[0], /^5 acme\/app#9: host: limit 1, full; /);
+  github({ prs: [pr({ statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })], workers: busy });
+  assert.deepEqual(check(stateWith(), { max: 1 }), { start: true, condition: 5, reason: `acme/app#9 is red or in conflict at ${HEAD}`, probe: false });
+  // A worker row whose terminal is gone takes no slot.
+  github({ prs: [pr()], workers: [{ ...busy[0], terminal: 'term-0e5' }] });
+  const closed = (cwd, cmd, args, timeout) => (cmd === ORCA && args[0] === 'terminal' ? JSON.stringify({ ok: true, result: { terminals: [], truncated: false } }) : git(cwd, cmd, args, timeout));
+  assert.ok(holds(6)(check(stateWith(), { max: 1, run: closed })));
+});
+
 test('catch-up 6: a green bot pull request without a review, verdict or recent claim for its head starts a run', () => {
   github({ prs: [pr()] });
   assert.deepEqual(check(stateWith()), { start: true, condition: 6, reason: `acme/app#9 has no review for ${HEAD}`, probe: false });
@@ -360,24 +401,25 @@ test('catch-up: the command line exits 0 to start a run and 1 to start none, wit
   const state = mkdtempSync(join(tmpdir(), 'cl-catch-up-cli-'));
   // Today and tomorrow: the child may read its clock after UTC midnight.
   for (const at of [Date.now(), Date.now() + 86_400_000]) writeFileSync(join(state, `counts-${new Date(at).toISOString().slice(0, 10)}.json`), JSON.stringify({ runs: 320, workerStarts: 0, catchUp: 1, prs: {} }));
-  const at = spawnSync(process.execPath, [precheck, '--catch-up', '/p', '--orca', '/opt/orca/bin/orca', '--state', state], { encoding: 'utf8' });
+  const limit = ['--host-limit', '/h', '--project', 'app', '--prompts', '/p/prompts'];
+  const at = spawnSync(process.execPath, [precheck, '--catch-up', '/p', '--orca', '/opt/orca/bin/orca', ...limit, '--state', state], { encoding: 'utf8' });
   assert.equal(at.status, 1);
   assert.deepEqual(JSON.parse(at.stdout), { start: false, condition: null, reason: 'the daily limit of 320 runs is reached', probe: false });
   // --catch-up is read wherever it stands.
-  const later = spawnSync(process.execPath, [precheck, '--state', state, '--orca', '/opt/orca/bin/orca', '--catch-up', '/p'], { encoding: 'utf8' });
+  const later = spawnSync(process.execPath, [precheck, '--state', state, '--orca', '/opt/orca/bin/orca', ...limit, '--catch-up', '/p'], { encoding: 'utf8' });
   assert.equal(later.status, 1);
   assert.deepEqual(JSON.parse(later.stdout), { start: false, condition: null, reason: 'the daily limit of 320 runs is reached', probe: false });
   // No clone, or an Orca executable that is no absolute path: the run starts and reports it.
   for (const args of [['--orca', '/opt/orca/bin/orca'], ['/p'], ['/p', '--orca', 'orca']]) {
-    const bad = spawnSync(process.execPath, [precheck, '--catch-up', ...args], { encoding: 'utf8' });
+    const bad = spawnSync(process.execPath, [precheck, '--catch-up', ...args, ...limit], { encoding: 'utf8' });
     assert.equal(bad.status, 0);
-    assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> [--state <folder>]', probe: false });
+    assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> --host-limit <absolute host lock folder> --project <project> --prompts <folder>... [--state <folder>]', probe: false });
   }
 });
 
 test('catch-up: one state folder holds the pull requests of every clone, and equal numbers in two repositories keep their own state', () => {
   github({ prs: [pr()], lib: { prs: [pr()] } });
-  const both = (state) => catchUp({ clones: [CLONE, LIB], state, now: NOW, run: git, queue: () => [] });
+  const both = (state) => catchUp({ clones: [CLONE, LIB], state, orca: ORCA, host: host(), readings: roomy, now: NOW, run: git, queue: () => [] });
   const handled = { pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'update' } };
   // acme/app#9's state answers its head; acme/lib#9 has none of its own, so it still waits for a review.
   assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 6, reason: `acme/lib#9 has no review for ${HEAD}`, probe: false });
@@ -389,8 +431,7 @@ test('catch-up: one state folder holds the pull requests of every clone, and equ
   assert.deepEqual(both(stateWith({ 'pr-acme+lib+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 'failed', reason: 'pr-acme+lib+9.json is unreadable', probe: false });
 });
 
-// The Orca item of a Land ask, as `orca bot item show 7 --json` prints it; every id and text is made up. ORCA is never run: the runner answers for it.
-const ORCA = '/opt/orca/bin/orca';
+// The Orca item of a Land ask, as `orca bot item show 7 --json` prints it; every id and text is made up.
 const BOT = { kind: 'bot', botId: 'bot-0a1', chatId: 'chat-0b2' }, OWNER = { kind: 'owner', device: 'device-0c3' };
 const ASK = { id: 'e10', kind: 'commented', actor: BOT, data: { text: 'Land it?', ask: { context: 'Facts.', questions: [{ prompt: 'Land it?', options: [{ label: 'Land it' }, { label: 'Hold' }], recommended: 0 }] } }, at: ago(30) };
 const YES = { id: 'e11', kind: 'commented', actor: OWNER, data: { text: 'Land it', requestId: 'request-0d4', answers: 'e10' }, at: ago(20) };

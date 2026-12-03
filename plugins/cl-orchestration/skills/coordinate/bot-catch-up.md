@@ -1,6 +1,6 @@
 # Catch-up run
 
-The procedure of the project bot's catch-up sweep, the backstop that starts a run when an event that should have started one was lost. [SOUL.md](SOUL.md) holds first; names and steps are those of [bot-project.md](bot-project.md).
+The project bot's catch-up sweep: the backstop that starts the run of a lost event. [SOUL.md](SOUL.md) holds first; names and steps are those of [bot-project.md](bot-project.md).
 
 ## The automation
 
@@ -19,4 +19,4 @@ The catch-up and red main lines of [Automations](setup-bots.md#automations): eve
    - **4, merge-ready:** [Merge](bot-project.md#merge); an owner word: [its event](bot-project.md#pull-request-events); `threads`: [Threads](review.md#threads).
    - **5 and 6:** the red, conflicted or unreviewed head, by [Pull request events](bot-project.md#pull-request-events); one without a state file by [Without a state file](merge.md#without-a-state-file).
    - **7, a stalled dispatch or run:** read its result file (the entry's `resultFile`, a fresh worker's in its worktree) into `result` as [Worker reports](outcomes.md#worker-reports) says, then as [bot-reports.md](bot-reports.md) says. Without one past `stallMinutes` (a worker held at a permission dialog has none: answer nothing, the owner's), record `result: "stalled"`, release it as [Clean up](orca-clean-up.md) says, and report it. The second or later stalled run of one `role` and `head` is filed to the owner once, as `held` (`<role> stalled again at <head>`; the result file may be unreadable from this home), and starts nothing. Otherwise clear `handled` where it names that run's head: condition 5 or 6 of a later sweep starts the head again, a reviewer's stale claim replaced as [Pull request events](bot-project.md#pull-request-events) says, within its 12 runs a day.
-4. The report names the condition, what the run did, what it left for the next sweep and each `skipped` entry.
+4. The report names the condition, what the run did, what it left for the next sweep and each `skipped` entry, such as a head the [host limit](orca.md#host-limit) held.

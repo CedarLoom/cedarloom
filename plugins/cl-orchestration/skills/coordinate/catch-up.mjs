@@ -1,6 +1,6 @@
-// The catch-up precheck, `node precheck.mjs --catch-up <clones...> --orca <orca> [--state <folder>]`, <orca> the absolute path of the Orca executable: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
-// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped? }: condition is the first condition below that holds (1 to 7, or 'threads' in 4's place), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition.
-// Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4. It writes nothing but the policy reader's ref in each clone. Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
+// The catch-up precheck, `node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]`, <orca> the absolute path of the Orca executable, each <folder> the prompts folder of a project bot on the host: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
+// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped? }: condition is the first condition below that holds (1 to 7, or 'threads' in 4's place), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition. It also lists, as <condition> <owner>/<repo>#<n>: <host line>, each condition 5 for a conflict and each condition 6 that the host limit has no room for (precheck.mjs hostRoom, decided once per sweep), and the sweep goes on as well; a red head is never skipped, as its run may rerun or report without a worker.
+// Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4. It writes nothing but the policy reader's ref in each clone and, once it decides on host room, the readings it keeps in the host lock folder (host-capacity.mts). Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
 // The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts (condition 4 also counts one held with a reason that starts "owner answer:"), and from 1 on none that had LIMITS.prRuns runs today:
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
 // 2. The default branch's tip has a red run, or red-main-<key>.json names the tip, and it names no report for that tip.
@@ -24,7 +24,8 @@ import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
 import { checkStates, FAILED, paused, redRuns, unconfirmed } from './merge.mjs';
 import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
-import { asks, trusts, writers } from './precheck.mjs';
+import { PROJECT } from './host-capacity.mts';
+import { asks, hostRoom, trusts, writers } from './precheck.mjs';
 import { claimFolder, count, inspectLock, isPrFile, LIMITS, live, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, parseRef, prFile, prFiles, readState, redMainFile, refOf, reviewClaimFolder, tipFile } from './state.mjs';
 import { rest, unresolvedThreads } from './thread.mjs';
 
@@ -76,7 +77,13 @@ export function tipRuns(gh, repo) {
 }
 
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
-function pending({ clones, state, orca, now, run, queue, counts, skipped }) {
+function pending({ clones, state, orca, host, readings, now, run, queue, counts, skipped }) {
+  // null where the host has room for one more worker, else its host line. The first gated start's issue and disk floor stand for the sweep, as the run's own start passes the limit again.
+  let decided;
+  const room = (issue, policy) => {
+    decided ??= hostRoom({ ...host, issue, diskFloor: policy.cleanup.diskFloorGB * 2 ** 30, orca: (args) => run(clones[0], orca, args) }, readings);
+    return decided.fits ? null : decided.line;
+  };
   const lock = inspectLock(state, now);
   if (lock?.stale) return { condition: 1, reason: 'the merge lock is stale' };
 
@@ -106,7 +113,7 @@ function pending({ clones, state, orca, now, run, queue, counts, skipped }) {
   // A Land item that cannot be read (deleted, or a wrong --orca) skips its pull request; the sweep fails at its end, unless another condition starts a run.
   const unread = [];
   for (const clone of clones) {
-    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread });
+    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread, room });
     if (found) return found;
   }
   if (unread.length) throw unread[0];
@@ -114,7 +121,7 @@ function pending({ clones, state, orca, now, run, queue, counts, skipped }) {
 }
 
 // Conditions 2 to 7 in the repository of clone.
-function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread }) {
+function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread, room }) {
   const ageOf = (at) => now.getTime() - Date.parse(at);
   const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
@@ -189,8 +196,14 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     return found !== null && !found.pull_request && trusted(found);
   };
   const handled = (pr) => stateOf(pr.number)?.handled?.head === pr.headRefOid;
+  // Whether the host has no room for the worker that condition starts for pr: the sweep names it in skipped and goes on.
+  const hostFull = (condition, pr) => {
+    const line = room(refOf(repo, pr.number), policy);
+    if (line !== null) skipped.add(`${condition} ${refOf(repo, pr.number)}: ${line}`);
+    return line !== null;
+  };
   for (const pr of open) {
-    if (!handled(pr) && (checks(pr.statusCheckRollup) === 'red' || pr.mergeable === 'CONFLICTING') && bot(pr)) return { condition: 5, reason: `${repo}#${pr.number} is red or in conflict at ${pr.headRefOid}` };
+    if (!handled(pr) && (checks(pr.statusCheckRollup) === 'red' || pr.mergeable === 'CONFLICTING') && bot(pr) && (checks(pr.statusCheckRollup) === 'red' || !hostFull(5, pr))) return { condition: 5, reason: `${repo}#${pr.number} is red or in conflict at ${pr.headRefOid}` };
   }
   const stall = policy.stallMinutes * MINUTE;
   const claimed = (pr) => live(state, claimFolder(repo, pr.number, pr.headRefOid), stall, now);
@@ -200,7 +213,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     return ['fix', 'report'].includes(s.handled.action) && pr.mergeable !== 'CONFLICTING' && ![...(s.dispatches ?? []), ...(s.runs ?? [])].some((e) => e.head === pr.headRefOid && !e.result);
   };
   for (const pr of open) {
-    if ((!handled(pr) || fixed(pr)) && stateOf(pr.number)?.reviewedHead !== pr.headRefOid && passes(pr, policy) && !claimed(pr) && bot(pr)) return { condition: 6, reason: `${repo}#${pr.number} has no review for ${pr.headRefOid}` };
+    if ((!handled(pr) || fixed(pr)) && stateOf(pr.number)?.reviewedHead !== pr.headRefOid && passes(pr, policy) && !claimed(pr) && bot(pr) && !hostFull(6, pr)) return { condition: 6, reason: `${repo}#${pr.number} has no review for ${pr.headRefOid}` };
   }
 
   for (const s of open.map((pr) => stateOf(pr.number)).filter(Boolean)) {
@@ -211,8 +224,8 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   return null;
 }
 
-// { start, condition, reason, probe } for state and clones at now; orca is the Orca executable, run(cwd, cmd, args, timeout) gives stdout or throws, clock() gives milliseconds.
-export function catchUp({ clones, state, orca, now = new Date(), run = sh, queue = readQueue, clock = Date.now }) {
+// { start, condition, reason, probe } for state and clones at now; orca is the Orca executable, host { folder, project, prompts } the host lock folder, the project and the prompts folders of the host limit, readings the machine's (host-capacity.mts), run(cwd, cmd, args, timeout) gives stdout or throws, clock() gives milliseconds.
+export function catchUp({ clones, state, orca, host, readings = undefined, now = new Date(), run = sh, queue = readQueue, clock = Date.now }) {
   const deadline = clock() + LIMIT - MARGIN;
   const timed = (cwd, cmd, args) => {
     const left = deadline - clock();
@@ -227,7 +240,7 @@ export function catchUp({ clones, state, orca, now = new Date(), run = sh, queue
     if (counts.runs >= LIMITS.runs) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.runs} runs is reached`, probe };
     if (counts.workerStarts >= LIMITS.workerStarts) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.workerStarts} worker starts is reached`, probe };
     probe = counts.catchUp === 0;
-    const found = pending({ clones, state, orca, now, run: timed, queue, counts, skipped });
+    const found = pending({ clones, state, orca, host, readings, now, run: timed, queue, counts, skipped });
     if (found) return named({ start: true, ...found, probe });
     if (probe) return named({ start: true, condition: 'probe', reason: 'no catch-up run started today', probe });
     // A pull request at its limit is named, so its skip does not read as an idle project.
@@ -242,10 +255,11 @@ export function catchUp({ clones, state, orca, now = new Date(), run = sh, queue
 export function catchUpLine(argv, options = {}) {
   let result;
   try {
-    const { values, positionals } = parseArgs({ args: argv, options: { state: { type: 'string', default: 'state' }, orca: { type: 'string' } }, allowPositionals: true });
+    const { values, positionals } = parseArgs({ args: argv, options: { state: { type: 'string', default: 'state' }, orca: { type: 'string' }, 'host-limit': { type: 'string' }, project: { type: 'string' }, prompts: { type: 'string', multiple: true } }, allowPositionals: true });
+    const { 'host-limit': folder, project, prompts = [] } = values;
     // By its file, never a bare name (docs/agents/git-and-processes.md).
-    if (!positionals.length || !isAbsolute(values.orca ?? '')) throw new Error('usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> [--state <folder>]');
-    result = catchUp({ clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), orca: values.orca, ...options });
+    if (!positionals.length || !isAbsolute(values.orca ?? '') || !isAbsolute(folder ?? '') || !PROJECT.test(project ?? '') || !prompts.length) throw new Error('usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> --host-limit <absolute host lock folder> --project <project> --prompts <folder>... [--state <folder>]');
+    result = catchUp({ clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), orca: values.orca, host: { folder, project, prompts: prompts.map((f) => resolve(f)) }, ...options });
   } catch (e) {
     result = { start: true, condition: 'failed', reason: e.message.split('\n')[0], probe: false };
   }

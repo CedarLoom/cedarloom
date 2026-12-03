@@ -1,6 +1,6 @@
 // Usage: node precheck.mjs [--prompts <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), each path a clone of one of the project's repositories: exit 0 when a project has an issue to pick or a builder's build result in <folder> is unread, else 1. It starts and merges nothing.
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
-// node precheck.mjs --catch-up <clones...> --orca <orca> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
+// node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
 // node precheck.mjs --event <owner/repo>#<n> --event-kind <kind> --state <folder> --orca <orca> <clone>, or --event-kind pr_merged without --event over several clones: the precheck of a pull request event rule or wake (catch-up.mjs).
 // node precheck.mjs --host-limit <host lock folder> --working <m> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside <m> working Orca workers and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the part of <m> that is <project>'s, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
@@ -191,6 +191,42 @@ export function unfinished(folders) {
     if (!done) found.push(join(folder, name));
   }
   return found;
+}
+
+// shortcut: one worker-list call per run, grows with the run count; upgrade when Orca lists in-progress workers across runs in one call.
+// The worker jobs Orca runs on the host (orca.md, Host limit): the rows of every run whose outcome is in_progress and whose terminal one `terminal list` lists, as a released worker's terminal is closed. Agent sessions without such a row take no slot.
+// orca(args) runs Orca with args and gives what it printed, or throws. Output of another form, a cursor read before or a terminal list Orca cut throws: nothing is counted from a part.
+export function workerJobs(orca) {
+  const result = (args, key) => {
+    const page = JSON.parse(orca(args));
+    const found = page?.ok === true ? page.result : undefined;
+    if (!Array.isArray(found?.[key])) throw new Error(`orca ${args.slice(0, 2).join(' ')} printed no ${key}`);
+    return found;
+  };
+  const all = (args, key) => {
+    const rows = [], cursors = new Set();
+    for (let cursor; ;) {
+      const found = result([...args, '--json', '--limit', '100', ...(cursor === undefined ? [] : ['--cursor', cursor])], key);
+      rows.push(...found[key]);
+      if (found.nextCursor === undefined || found.nextCursor === null) return rows;
+      if (typeof found.nextCursor !== 'string' || cursors.has(found.nextCursor)) throw new Error(`orca ${args.slice(0, 2).join(' ')} printed no next cursor that was not read before`);
+      cursors.add(cursor = found.nextCursor);
+    }
+  };
+  const runs = all(['orchestration', 'run-list'], 'runs');
+  if (!runs.every((r) => typeof r?.id === 'string')) throw new Error('orca orchestration run-list printed a run without an id');
+  const rows = runs.flatMap((r) => all(['orchestration', 'worker-list', '--run', r.id], 'workers')).filter((w) => w?.outcome === 'in_progress' && typeof w.terminal === 'string');
+  // Read after the rows, so a terminal closed meanwhile leaves its worker uncounted, as released.
+  const listed = result(['terminal', 'list', '--json'], 'terminals');
+  if (listed.truncated !== false) throw new Error('orca terminal list printed part of the terminals');
+  const handles = new Set(listed.terminals.map((t) => t?.handle));
+  return rows.filter((w) => handles.has(w.terminal)).length;
+}
+
+// { fits, line } of the host limit for project's issue without a reservation, as the catch-up sweep asks before a run that starts a worker (catch-up.mjs): working counts the unfinished runs of prompts and the worker jobs orca(args) reads, running none, as the run's own start passes the limit with its reservation. read gives the machine readings (host-capacity.mts).
+export function hostRoom({ folder, project, prompts, issue, diskFloor, orca }, read = undefined) {
+  const measured = measure(folder, read);
+  return capacity({ folder, working: unfinished(prompts).length + workerJobs(orca), diskFloor, model: null, project, issue, running: 0, wants: false }, measured);
 }
 
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
