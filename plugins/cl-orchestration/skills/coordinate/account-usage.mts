@@ -121,8 +121,8 @@ export function usageTerms(usage: Usage, rate: Burn, weeklyReservePct: number, m
   const target = 100 - weeklyReservePct, until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
   const pool = usable(usage.accounts).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
   const terms: UsageTerm[] = [];
-  // A start runs on the active account, so one at its limit or at the weekly target waits for cswap to switch, while others' room would admit it.
-  const spent = active.five.pct >= 99 || active.seven.pct >= 99 ? 'at its limit' : active.seven.pct >= target ? 'at its weekly target' : null;
+  // A start runs on the active account, so one at its limit, or past the weekly target where cswap switches away (STOP), waits for the switch while others' room would admit it.
+  const spent = active.five.pct >= 99 || active.seven.pct >= 99 ? 'at its limit' : active.seven.pct >= Math.max(target, STOP) ? 'at its weekly target' : null;
   if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < STOP && seven.pct < target)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
   // A 5-hour window that resets within the look-ahead counts as unused; a week without a reset time starts now.
   const room5 = pool.filter(({ seven }) => seven.pct < target).reduce((s, { five }) => s + Math.max(0, STOP - (five.resetsAt !== null && five.resetsAt <= until ? 0 : five.pct)), 0);

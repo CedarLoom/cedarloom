@@ -59,6 +59,8 @@ test('account usage: a stale active reading is unknown, a stale or signed-out ot
   assert.deepEqual(terms(read(account(1, { active: true, p5: 99 }), account(2, { p5: 95 }))), [['usage-5h', 0]]);
   // Account 2's 20 points of weekly room would admit 10 workers, which would run on account 1 past its target until cswap switches.
   assert.deepEqual(terms(read(account(1, { active: true, p7: 90 }), account(2, { p7: 25 })), { b5: null, b7: 1 }), [['account', 0], ['usage-7d', 10]]);
+  // Below 90 cswap does not switch, so with a target of 80 an account at 85 holds nothing: account 2's 10 points of room admit 5.
+  assert.deepEqual(usageTerms(read(account(1, { active: true, p7: 85 }), account(2, { p7: 30 })), { b5: null, b7: 1 }, 20, null, NOW).terms.map((t) => [t.by, t.value]), [['usage-7d', 5]]);
 });
 
 test('account usage: a start on a model whose own window is at the target waits while other starts pass, and Codex starts use no account', () => {
