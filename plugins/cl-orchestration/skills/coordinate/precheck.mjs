@@ -168,15 +168,16 @@ export function distinct(lists) {
 const PROMPT = /^[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+(?:[1-9]\d*|maintain)-(builder|reviewer|maintain)-(\d+)-\d{8}T\d{6}Z-[0-9a-f]{6}-[1-9]\d*\.md$/;
 const RESULT_LINE = /^Result file: (.+)$/gm;
 
-// shortcut: a fixed window of two ticks, since stallMinutes is read per project only after the precheck. Past it, a file the precheck cannot check is the sweep's to report, and no longer starts it every tick.
+// shortcut: a fixed window of two ticks, since stallMinutes is read per project only after the precheck. Past it, a file the precheck cannot check is no longer named every tick.
 const CANNOT_CHECK_MS = 60 * 60_000;
+const UNREAD_RESULT = 'the builder result is unread';
 
 // Milliseconds since file changed; one that stat cannot read counts as new, so it stays named.
 function age(file, now) {
   try { return now - statSync(file).mtimeMs; } catch { return 0; }
 }
 
-// The reasons that the round 0 builder runs of folder have an unread result. A missing or unreadable folder counts too, and so does a file that cannot be read or checked while it or its result file changed within CANNOT_CHECK_MS, so a person sees it. An empty result file is a write not done, like a missing one. Reviewer results and the builder's fix rounds are read through their state files (catch-up.mjs, condition 7).
+// The reasons that the round 0 builder runs of folder have an unread result, each ending UNREAD_RESULT. Beside them it names a missing or unreadable folder, and a file that cannot be read or checked while it or its result file changed within CANNOT_CHECK_MS, so a person sees it; only an unread result starts the pick sweep. An empty result file is a write not done, like a missing one. Reviewer results and the builder's fix rounds are read through their state files (catch-up.mjs, condition 7).
 export function unread(folder, now = Date.now()) {
   let names;
   try { names = readdirSync(folder); } catch (e) { return [e.code === 'ENOENT' ? 'the folder does not exist' : `the folder is unreadable (${e.code})`]; }
@@ -192,7 +193,7 @@ export function unread(folder, now = Date.now()) {
     let stat;
     try { stat = statSync(file); } catch (e) { if (e.code !== 'ENOENT') cannot(`${name}: its result file is unreadable (${e.code})`); continue; }
     if (!stat.isFile()) cannot(`${name}: its result file is no file`, file);
-    else if (stat.size) found.push(`${name}: the ${role} result is unread`);
+    else if (stat.size) found.push(`${name}: ${UNREAD_RESULT}`);
   }
   return found;
 }
@@ -453,7 +454,10 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
   try { declined = declinedIn(state); } catch (e) { before.push(`${state}: ${e.message}, so no declined issue is skipped`); }
   const seen = [], failed = [];
   const listed = undeclined((dir) => pick(dir, timed), declined, timed, env);
-  const results = unread(prompts, now()).map((reason) => `${prompts}: ${reason}`);
+  const named = unread(prompts, now()).map((reason) => `${prompts}: ${reason}`);
+  // A prompt file name holds no ": ", so only an unread result ends with this.
+  const results = named.filter((line) => line.endsWith(`: ${UNREAD_RESULT}`));
+  before.push(...named.filter((line) => !results.includes(line)));
   const got = report(dirs, (dir) => {
     try { const list = listed(dir); seen.push({ dir, ...list }); return list; } catch (e) { failed.push(`${dir}: ${e.message.split('\n')[0]}`); throw e; }
   }, results);

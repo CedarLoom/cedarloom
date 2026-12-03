@@ -91,7 +91,7 @@ test('precheck: a read result, a run without its result yet and a reviewer or la
   assert.deepEqual(unread(h.prompts), []);
 });
 
-test('precheck: a prompts folder, prompt or result file that cannot be checked counts as work and names why', () => {
+test('precheck: a prompts folder, prompt or result file that cannot be checked is named with why', () => {
   const h = home();
   assert.deepEqual(unread(join(h.prompts, 'none')), ['the folder does not exist']);
   h.prompt('notes.md', 'x');
@@ -591,6 +591,21 @@ test('pick gate: the one free slot that the fair share gives another project exi
   assert.equal(got.code, 1);
   assert.match(got.err.at(-1), /^host: limit 2; .*share: 1 free slot goes to projects with fewer running workers or older wants/);
   assert.equal(stored(join(w.state, 'gate.json')).result, 'no slot');
+});
+
+test('pick gate: a prompts file it cannot check is named but opens no full host, and an unread builder result does', () => {
+  const w = sweepHome(1);
+  const full = world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] });
+  writeFileSync(join(w.prompts, 'notes.md'), 'x');
+  const stray = sweep(w, full);
+  assert.equal(stray.code, 1);
+  assert.ok(stray.err.includes(`${w.prompts}: notes.md is no run prompt file`), stray.err.join('\n'));
+  assert.match(stray.err.at(-1), /^host: limit 1, full/);
+  const result = join(w.home, 'plan.md');
+  writeFileSync(result, 'The plan.\n');
+  writeFileSync(join(w.prompts, `owner+project+12-builder-0-${RUN}`), `Result file: ${result}\n`);
+  assert.equal(sweep(w, full).code, 0);
+  assert.equal(stored(join(w.state, 'gate.json')).result, 'unread');
 });
 
 test('pick gate: no free slot on the host exits 1', () => {
