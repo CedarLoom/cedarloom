@@ -29,7 +29,7 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 | Post the approval | the project bot through `approve.mjs` | build chats, re-check runs |
 | Fix findings, a red head or a conflict | a build chat per fix, the last one while it is warm | review subagents, re-check runs |
 | Reply on and resolve review threads | the project bot: replies with the fix commit a build chat reports, resolves a review bot's thread at the merge once the review record of the reviewed head settled it (`settled`) | re-check runs and build chats, which post nothing on GitHub but a push; an Orca worker replies as `rules/worker.md` says |
-| Maintenance pass | a maintain run of the project bot, skipped in a private repository while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |
+| Maintenance pass | a maintain run of the project bot, skipped while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |
 | Close an issue, file follow-up issues in a private repository, answer a worker's question from written sources | the project bot | build chats, re-check and maintain runs |
 | The state folder, clones and the shared git directory | the project bot; the merge lock `merge.mjs` alone | build chats, re-check and maintain runs |
 | Model and effort | the model map ([Policy and model map](#policy-and-model-map)) is the ceiling; the project bot names them per run | a run above them |
