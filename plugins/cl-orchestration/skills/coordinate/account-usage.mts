@@ -121,14 +121,20 @@ export function usageTerms(usage: Usage, rate: Burn, weeklyReservePct: number, m
   const target = 100 - weeklyReservePct, until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
   const pool = usable(usage.accounts).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
   const terms: UsageTerm[] = [];
-  if ((active.five.pct >= 99 || active.seven.pct >= 99) && pool.some(({ a, five, seven }) => !a.active && five.pct < STOP && seven.pct < target)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is at its limit while others have room` });
+  // A start runs on the active account, so one at its limit, or past the weekly target where cswap switches away (STOP), waits for the switch while others' room would admit it.
+  const spent = active.five.pct >= 99 || active.seven.pct >= 99 ? 'at its limit' : active.seven.pct >= Math.max(target, STOP) ? 'at its weekly target' : null;
+  if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < STOP && seven.pct < target)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
   // A 5-hour window that resets within the look-ahead counts as unused; a week without a reset time starts now.
   const room5 = pool.filter(({ seven }) => seven.pct < target).reduce((s, { five }) => s + Math.max(0, STOP - (five.resetsAt !== null && five.resetsAt <= until ? 0 : five.pct)), 0);
   const elapsed = (w: Window) => Math.min(1, Math.max(0, 1 - ((w.resetsAt ?? now + WEEK_MS) - until) / WEEK_MS));
-  const room7 = pool.reduce((s, { seven }) => s + target * elapsed(seven) - seven.pct, 0);
+  // Each account's 7-day room is its pace line less its use, at least 0, so one account's overrun holds no other; the line never passes the target, so an account at or past it adds none.
+  const pace = (w: Window) => target * elapsed(w) - w.pct;
+  const room7 = pool.reduce((s, { seven }) => s + Math.max(0, pace(seven)), 0);
   const resets = pool.map(({ five }) => five.resetsAt).filter((t): t is number => t !== null);
-  // The 7-day terms come first, so an account past the weekly target, which also leaves no 5-hour room, names the week. The pace line rises target points a week on every account of the pool. A window whose burn is unknown only gates.
-  if (room7 <= 0) terms.push({ value: 0, by: 'usage-7d', reason: `pool ${(-room7).toFixed(0)} points over pace, room again about ${clock(now + (-room7 / (target * Math.max(1, pool.length))) * WEEK_MS)}` });
+  // When room comes back: an account below the target once its own pace line, rising target points a week, passes its use; one at or past the target at its 7-day reset. A week without a reset time starts anew at each reading, so it names no time.
+  const back = pool.flatMap(({ seven }) => (seven.resetsAt === null ? [] : [seven.pct < target ? now + (-pace(seven) / target) * WEEK_MS : seven.resetsAt]));
+  // The 7-day terms come first, so an account past the weekly target, which also leaves no 5-hour room, names the week. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
+  if (room7 <= 0) terms.push({ value: 0, by: 'usage-7d', reason: `every account at or over its 7-day pace${back.length ? `, room again about ${clock(Math.max(now, Math.min(...back)))}` : ''}` });
   else if (rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
   if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every account at its stop${resets.length ? `, earliest reset ${clock(Math.min(...resets))}` : ''}` });
   else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });

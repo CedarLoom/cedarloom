@@ -23,15 +23,30 @@ test('account usage: room in the 5-hour pool for one worker\'s burn over the loo
   assert.deepEqual(terms(read(account(1, { active: true, p5: 90 }), account(2, { p5: 95 }))), [['usage-5h', 0]]);
 });
 
-test('account usage: the 7-day pool stays under the pace line, and one account ahead is offset by others behind', () => {
+test('account usage: each account\'s 7-day room is its pace line less its use, at least 0, so an account ahead holds no other', () => {
   assert.deepEqual(terms(read(account(1, { active: true, p7: 45 }))), [['usage-7d', 0]]);
-  assert.deepEqual(terms(read(account(1, { active: true, p7: 60 }), account(2, { p7: 30 }), account(3, { p7: 40 })), { b5: null, b7: 1 }), [['usage-7d', 2]]);
-  // Both 10 points ahead: the line rises 2 x 90 points a week, so it catches up in 20/180 of a week, 18 h 40 min.
+  // Rooms 0, 15 and 5: 20 points at 1 per worker-hour over 2 hours.
+  assert.deepEqual(terms(read(account(1, { active: true, p7: 60 }), account(2, { p7: 30 }), account(3, { p7: 40 })), { b5: null, b7: 1 }), [['usage-7d', 10]]);
+  // One morning: rooms 20, 23 and 25; account 2 at 88 less than a day into its week, account 3 at 100 resetting in 12 hours.
+  const morning = read(account(1, { active: true, p7: 25 }), account(6, { p7: 22 }), account(9, { p7: 20 }), account(2, { p7: 88, r7: NOW + 2 * H + 6 * DAY }), account(3, { p7: 100, r7: NOW + 12 * H }));
+  assert.deepEqual(terms(morning, { b5: null, b7: 1 }), [['usage-7d', 34]]);
+  // Both 10 points ahead: each line rises 90 points a week, so room comes back in 10/90 of a week, 18 h 40 min.
   const ahead = usageTerms(read(account(1, { active: true, p7: 55 }), account(2, { p7: 55 })), NO_BURN, 10, null, NOW).terms;
   assert.deepEqual(ahead.map((t) => [t.by, t.value]), [['usage-7d', 0]]);
   assert.match(ahead[0].reason, /06:40Z/);
+  // Every account ahead: the first to catch up names the time, 5 points in 9 h 20 min; an account past the target gets room at its reset.
+  const allAhead = usageTerms(read(account(1, { active: true, p7: 60 }), account(2, { p7: 50 })), { b5: null, b7: 1 }, 10, null, NOW).terms;
+  assert.deepEqual(allAhead.map((t) => [t.by, t.value]), [['usage-7d', 0]]);
+  assert.match(allAhead[0].reason, /21:20Z/);
+  const used = usageTerms(read(account(1, { active: true, p7: 60 }), account(2, { p7: 95, r7: NOW + 5 * H })), NO_BURN, 10, null, NOW).terms;
+  assert.deepEqual(used.map((t) => [t.by, t.value]), [['usage-7d', 0]]);
+  assert.match(used[0].reason, /17:00Z/);
+  // A week without a reset time starts anew at each reading, so its catch-up time would never come.
+  const unfixed = usageTerms(read(account(1, { active: true, p7: 45, r7: null })), NO_BURN, 10, null, NOW).terms;
+  assert.deepEqual(unfixed.map((t) => [t.by, t.value]), [['usage-7d', 0]]);
+  assert.doesNotMatch(unfixed[0].reason, /room again/);
   // An account at the target leaves the 5-hour pool: two accounts of 90 points at 45 per worker-hour leave room for one worker over 2 hours, not three.
-  assert.deepEqual(terms(read(account(1, { active: true, p7: 90 }), account(2), account(3)), { b5: 45, b7: null }), [['usage-5h', 2]]);
+  assert.deepEqual(terms(read(account(1, { p7: 90 }), account(2, { active: true }), account(3)), { b5: 45, b7: null }), [['usage-5h', 2]]);
 });
 
 test('account usage: a stale active reading is unknown, a stale or signed-out other account is dropped, a login or a pending switch holds every start', () => {
@@ -42,6 +57,10 @@ test('account usage: a stale active reading is unknown, a stale or signed-out ot
   assert.deepEqual(terms(read(account(1, { active: true, status: 'no_credentials', age: 0 }))), [['account', 0]]);
   assert.deepEqual(terms(read(account(1, { active: true, p5: 99 }), account(2))), [['account', 0]]);
   assert.deepEqual(terms(read(account(1, { active: true, p5: 99 }), account(2, { p5: 95 }))), [['usage-5h', 0]]);
+  // Account 2's 20 points of weekly room would admit 10 workers, which would run on account 1 past its target until cswap switches.
+  assert.deepEqual(terms(read(account(1, { active: true, p7: 90 }), account(2, { p7: 25 })), { b5: null, b7: 1 }), [['account', 0], ['usage-7d', 10]]);
+  // Below 90 cswap does not switch, so with a target of 80 an account at 85 holds nothing: account 2's 10 points of room admit 5.
+  assert.deepEqual(usageTerms(read(account(1, { active: true, p7: 85 }), account(2, { p7: 30 })), { b5: null, b7: 1 }, 20, null, NOW).terms.map((t) => [t.by, t.value]), [['usage-7d', 5]]);
 });
 
 test('account usage: a start on a model whose own window is at the target waits while other starts pass, and Codex starts use no account', () => {
