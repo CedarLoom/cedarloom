@@ -120,18 +120,18 @@ function Flow({steps, caption}: {steps: Step[]; caption: string}): ReactNode {
 export function Lifecycle(): ReactNode {
   return (
     <Flow
-      caption="An issue from card to release. Steps marked “you” are yours."
+      caption="An issue from label to release. Steps marked “you” are yours."
       steps={[
-        {icon: 'tag', title: 'Card', text: 'You label the issue.', you: true},
+        {icon: 'tag', title: 'Issue', text: 'You label the issue.', you: true},
         {icon: 'plan', title: 'Refine', text: 'Plan, questions, design approval.'},
         {icon: 'code', title: 'Build', text: 'A worker per issue.'},
         {
           icon: 'eye',
           title: 'Review',
-          text: 'A fresh reviewer.',
+          text: 'Fresh review subagents; the project bot approves.',
           outcomes: [
             {kind: 'next', when: 'clean', to: 'Merge'},
-            {kind: 'back', when: 'findings', to: 'Build', note: 'fix run, then re\u2011review'},
+            {kind: 'back', when: 'findings', to: 'Build', note: 'fix, then re\u2011review, same run'},
           ],
         },
         {icon: 'merge', title: 'Merge', text: 'The project bot, by the policy.'},
@@ -144,9 +144,9 @@ export function Lifecycle(): ReactNode {
 export function ReviewLoop(): ReactNode {
   return (
     <Flow
-      caption="Every pull request gets a fresh review in its build chat; fixes get one re-review in the same run; critical heads a re-check."
+      caption="Every pull request gets a fresh review in its build session; fixes get one re-review in the same run; critical changes get a re-check."
       steps={[
-        {icon: 'code', title: 'Build chat'},
+        {icon: 'code', title: 'Build session'},
         {
           icon: 'eye',
           title: 'Fresh review',
@@ -251,7 +251,7 @@ type Lane = 'you' | 'project' | 'worker' | 'reviewer';
 const lanes: [Lane, string, IconName][] = [
   ['you', 'You', 'person'],
   ['project', 'Project bot', 'layers'],
-  ['worker', 'Build chat', 'code'],
+  ['worker', 'Build session', 'code'],
   ['reviewer', 'Re-check', 'eye'],
 ];
 const laneIndex = (l: Lane) => lanes.findIndex(([key]) => key === l);
@@ -260,12 +260,12 @@ const laneName = (l: Lane) => lanes[laneIndex(l)][1];
 // [from, to, text, reply]: a reply answers the message before it and is drawn dashed.
 const messages: [Lane, Lane, string, boolean][] = [
   ['you', 'project', 'label issues', false],
-  ['project', 'worker', 'spec, own worktree', false],
+  ['project', 'worker', 'task brief, own copy of the repository', false],
   ['worker', 'worker', 'fresh review subagents, at most 2 passes', false],
   ['worker', 'project', 'pushed head and its review record', true],
   ['project', 'project', 'routine or elevated: check the record, approve the head', false],
   ['project', 'reviewer', 'critical: re-check, no bot approval', false],
-  ['reviewer', 'project', 'clean: left for you to land', true],
+  ['reviewer', 'project', 'clean: lands at your yes in Orca', true],
   ['project', 'project', 'checks green, merge by the policy', false],
 ];
 

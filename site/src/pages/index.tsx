@@ -15,25 +15,25 @@ const plugins: PluginCard[] = [
   {
     name: 'cl-workflow',
     icon: 'plan',
-    text: 'Sizes each task. Before the first edit the agent picks the kind (software change, docs pass, research) and the depth (quick, standard, deep), then runs the planning, test, review and verify steps that depth needs.',
-    commands: ['/cl-workflow:dev', '/cl-workflow:plan', '/cl-workflow:away'],
+    text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops Claude Code from merging, releasing or pushing to your main branch.',
+    commands: ['/cl-workflow:plan', '/cl-workflow:away'],
   },
   {
     name: 'cl-repo',
     icon: 'folder',
-    text: "Sets up and maintains a repository for agents: agent instructions, the dev container, the project bot's policy, maintenance passes and audits. Each change is a plan item you approve first.",
+    text: 'Prepares a repository for agents: instructions, a dev container, audits of docs and code. Each change is a plan item you approve first.',
     commands: ['/cl-repo:setup', '/cl-repo:maintain', '/cl-repo:audit'],
   },
   {
     name: 'cl-orchestration',
     icon: 'layers',
-    text: "Works a repository's labeled issues through its project bot: a build chat per issue that reviews its change with fresh subagents, an approval only of a head that review cleared, and a merge only where the repository's written policy allows.",
+    text: 'Optional. A project bot that works your labeled GitHub issues in Orca and has fresh review subagents check each change. It approves what the review cleared and merges only where your settings allow.',
     commands: ['/cl-orchestration:coordinate'],
   },
   {
     name: 'cl-skills',
     icon: 'tag',
-    text: 'Single-purpose skills you start yourself. Each works with no other CedarLoom plugin installed; the bundle leaves this plugin out, so install it by name.',
+    text: 'Commands you start yourself, such as finding the cause of a bug or testing a flow in the browser. Each works on its own. The bundle installs it too.',
     commands: ['/cl-skills:diagnose', '/cl-skills:e2e', '/cl-skills:grill', '/cl-skills:slice', '/cl-skills:zoom-out'],
   },
 ];
@@ -43,7 +43,7 @@ const install = `/plugin marketplace add CedarLoom/cedarloom#stable
 
 export default function Home(): ReactNode {
   return (
-    <Layout description="CedarLoom gives Claude Code a workflow sized to the risk of each task, sets up repositories for agents and has a project bot per repository work its issues.">
+    <Layout description="CedarLoom makes Claude Code plan, test and review its own work, with more checks for a risky task than for a small one.">
       <header className={styles.hero}>
         <div className="container">
           <Heading as="h1" className={styles.title}>
@@ -54,9 +54,9 @@ export default function Home(): ReactNode {
             />
           </Heading>
           <p className={styles.lead}>
-            CedarLoom gives Claude Code a workflow: it sizes the planning, checks and review of each task to its risk,
-            sets up and maintains your repositories for agents, and has a project bot per repository work its labeled
-            issues.
+            CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you. A risky
+            task gets more checks than a small one. It is for developers who use Claude Code on GitHub
+            repositories.
           </p>
           <div className={styles.actions}>
             <Link className="button button--primary button--lg" to="#install">
@@ -70,10 +70,60 @@ export default function Home(): ReactNode {
       </header>
       <main className={`container ${styles.main}`}>
         <section className={styles.section}>
+          <Heading as="h2" id="install">
+            Install
+          </Heading>
+          <p>
+            You need Claude Code 2.1.330 or later, Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, Git and the GitHub CLI.
+            CedarLoom is a set of plugins; there is no separate app to run.
+          </p>
+          <ol className={styles.steps}>
+            <li>
+              Start Claude Code in any project and type these two lines at its prompt, one at a time:
+              <CodeBlock language="text">{install}</CodeBlock>
+            </li>
+            <li>
+              Run <code>/reload-plugins</code>, or start a new session. Type <code>/cl-workflow:</code> to see the new
+              commands.
+            </li>
+            <li>
+              Ask for a change as you normally would, for example <code>Fix the broken link in the README</code>.
+            </li>
+            <li>
+              Optional, once per repository: run <code>/cl-repo:setup</code>. It proposes agent instructions and a dev
+              container for the repository, and changes nothing until you approve.
+            </li>
+          </ol>
+          <p>
+            Codex, single plugins, updates and the full requirements: <Link to="/reference#install">Get started</Link>.
+          </p>
+        </section>
+        <section className={styles.section}>
+          <Heading as="h2">What happens next</Heading>
+          <p>
+            Before Claude edits anything, it decides how much checking the task needs (its depth) and writes one line
+            you can check, such as <code>Depth: standard (bug)</code>:
+          </p>
+          <ul>
+            <li>
+              <strong>quick</strong>, a one-sentence change: edit, run the checks, commit.
+            </li>
+            <li>
+              <strong>standard</strong>, one behavior or a bug: plan, run the tests, one review before the push.
+            </li>
+            <li>
+              <strong>deep</strong>, a new feature or anything risky: a detailed plan, then build and review in
+              rounds.
+            </li>
+          </ul>
+          <p>
+            At the end you get a report with each check and its result. Releases stay with you on GitHub, and so do merges unless you set up the optional project bot.
+          </p>
+        </section>
+        <section className={styles.section}>
           <Heading as="h2">The plugins</Heading>
           <p>
-            They install from a marketplace one by one, or the first three together as the <code>cedarloom</code>
-            bundle. There is no app or package to run.
+            The <code>cedarloom</code> bundle installs all four. You can also install them one by one.
           </p>
           <div className={styles.cards}>
             {plugins.map((p) => (
@@ -99,37 +149,13 @@ export default function Home(): ReactNode {
           </div>
         </section>
         <section className={styles.section}>
-          <Heading as="h2" id="install">
-            Install
-          </Heading>
-          <p>In a Claude Code session, add the marketplace on its stable branch and install the bundle:</p>
-          <CodeBlock language="text">{install}</CodeBlock>
+          <Heading as="h2">Optional: let a bot work your issues</Heading>
           <p>
-            Then run <code>/reload-plugins</code> and type <code>/cl-workflow:</code> to see the commands.
-          </p>
-          <p>
-            You need Claude Code 2.1.330 or later, Node.js on the PATH, Git and the GitHub CLI; the project bots also
-            need Orca. <Link to="/reference#install">Get started</Link> covers Codex, single plugins and updates.
-          </p>
-        </section>
-        <section className={styles.section}>
-          <Heading as="h2">First steps</Heading>
-          <ol className={styles.steps}>
-            <li>
-              Once per repository, run <code>/cl-repo:setup</code> and set up the project bots it offers in Orca.
-            </li>
-            <li>Per task, describe it. The workflow picks the depth and the checks.</li>
-            <li>
-              Per issue, add the start label (<code>cl:ready-for-agent</code> by default) and the project bot picks it. It runs the{' '}
-              <Link to="/lifecycle">lifecycle</Link> up to the merge; releases stay yours.
-            </li>
-          </ol>
-        </section>
-        <section className={styles.section}>
-          <Heading as="h2">How an issue moves</Heading>
-          <p>
-            With <code>cl-orchestration</code>, the project bot takes a labeled issue from card to merge. You choose the
-            work and release.
+            With <code>cl-orchestration</code> and <a href="https://github.com/stablyai/orca">Orca</a>, an app that
+            runs many agent sessions, a project bot works your GitHub issues. It takes each issue you label{' '}
+            <code>cl:ready-for-agent</code> and carries it to a reviewed pull request. You pick the work and do the releases. Setup:{' '}
+            <Link to="/reference#let-a-bot-work-your-issues-optional">Get started</Link>. Each step:{' '}
+            <Link to="/lifecycle">Lifecycle</Link>.
           </p>
           <Lifecycle />
         </section>
