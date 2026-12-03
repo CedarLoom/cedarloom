@@ -1,8 +1,8 @@
 # The plugins
 
-This is the reference for what the CedarLoom plugins do without being asked. They do it through hooks: small scripts Claude Code runs before a command or when a session starts, to refuse the command or add text to the session. The page covers each hook, its settings and its limits. Read it when you want to change a setting or need to know exactly what a guard refuses. To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
+This is the reference for what the CedarLoom plugins do without being asked. They do it through hooks: small scripts Claude Code runs before a command or when a session starts. A hook refuses the command or adds text to the session. The page covers each hook, its settings and its limits. Read it when you want to change a setting or need to know exactly what a guard refuses. To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
 
-It also covers which model each step uses (the model map), the workflow scripts, Code Mode and the filter for untrusted issue and pull request text.
+It also covers which model each step uses (the model map), the workflow scripts and Code Mode. Last comes the filter for untrusted issue and pull request text.
 
 | Plugin | Hooks | Settings |
 |---|---|---|

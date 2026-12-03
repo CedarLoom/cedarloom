@@ -68,9 +68,10 @@ You can just describe a task. These commands start a specific kind of work:
 The `cl-orchestration` plugin adds a project bot: a Claude Code session that works through your GitHub issues on its own. It runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions. There is one project bot per project, and a project can span several repositories.
 
 1. Install [Orca](https://github.com/stablyai/orca) 1.4.259 or later.
-2. In your repository, run `/cl-repo:setup`. It writes `cedarloom.json`, the file that says what the bot may do, and puts a card in Orca for each bot. Press Create bot on each card.
-3. Merge `cedarloom.json` into your default branch, then run `/cl-repo:setup` again. That run creates the bot's automations. Without them, the bot starts nothing.
-4. Add the label `cl:ready-for-agent` to an issue. That is the label setup writes unless you pick another.
+2. In Orca, create one bot by hand whose name does not start with `cl-`. In that bot's chat, run `/cl-repo:setup` in your repository.
+3. Setup writes `cedarloom.json`, the file that says what the bot may do. It also puts a card in that chat for each CedarLoom bot. Press Create bot on each card.
+4. Merge `cedarloom.json` into your default branch, then run `/cl-repo:setup` again in the same chat. That run creates the bot's automations. Without them, the bot starts nothing.
+5. Add the label `cl:ready-for-agent` to an issue. That is the label setup writes unless you pick another.
 
 The bot then plans the issue and builds it in a separate session. That session has fresh review subagents check the change and fixes what they find. When that review is clean, the bot approves the pull request and merges it, only where `cedarloom.json` allows it. On a pull request the bot opened, its approval is a comment: GitHub lets no author approve their own. A branch rule that requires an approving review then blocks the bot's merges. A critical change gets an independent re-check and lands only with your yes in Orca. Releases always stay yours. `/cl-orchestration:coordinate .` shows where things stand.
 
@@ -90,7 +91,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 If something fails:
 
 - Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`, and the guard then blocks every command it checks.
-- Node.js 23.6.0 to 24.2.x works, but prints an extra two-line `ExperimentalWarning` before each error.
+- Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
 - Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugins out of one.
 
 ## Install

@@ -27,7 +27,7 @@ const plugins: PluginCard[] = [
   {
     name: 'cl-orchestration',
     icon: 'layers',
-    text: 'Optional. A project bot that works your labeled GitHub issues in Orca, has each change reviewed by fresh review subagents, approves what the review cleared and merges only where your settings allow.',
+    text: 'Optional. A project bot that works your labeled GitHub issues in Orca and has fresh review subagents check each change. It approves what the review cleared and merges only where your settings allow.',
     commands: ['/cl-orchestration:coordinate'],
   },
   {
@@ -54,8 +54,8 @@ export default function Home(): ReactNode {
             />
           </Heading>
           <p className={styles.lead}>
-            CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you, with more
-            checks for a risky task than for a small one. It is for developers who use Claude Code on GitHub
+            CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you. A risky
+            task gets more checks than a small one. It is for developers who use Claude Code on GitHub
             repositories.
           </p>
           <div className={styles.actions}>
@@ -152,8 +152,8 @@ export default function Home(): ReactNode {
           <Heading as="h2">Optional: let a bot work your issues</Heading>
           <p>
             With <code>cl-orchestration</code> and <a href="https://github.com/stablyai/orca">Orca</a>, an app that
-            runs many agent sessions, a project bot takes each GitHub issue you label <code>cl:ready-for-agent</code>{' '}
-            and carries it to a reviewed pull request. You pick the work and do the releases. Setup:{' '}
+            runs many agent sessions, a project bot works your GitHub issues. It takes each issue you label{' '}
+            <code>cl:ready-for-agent</code> and carries it to a reviewed pull request. You pick the work and do the releases. Setup:{' '}
             <Link to="/reference#let-a-bot-work-your-issues-optional">Get started</Link>. Each step:{' '}
             <Link to="/lifecycle">Lifecycle</Link>.
           </p>

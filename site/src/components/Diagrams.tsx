@@ -144,7 +144,7 @@ export function Lifecycle(): ReactNode {
 export function ReviewLoop(): ReactNode {
   return (
     <Flow
-      caption="Every pull request gets a fresh review in its build session; fixes get one re-review in the same run; critical heads a re-check."
+      caption="Every pull request gets a fresh review in its build session; fixes get one re-review in the same run; critical changes a re-check."
       steps={[
         {icon: 'code', title: 'Build session'},
         {
@@ -265,7 +265,7 @@ const messages: [Lane, Lane, string, boolean][] = [
   ['worker', 'project', 'pushed head and its review record', true],
   ['project', 'project', 'routine or elevated: check the record, approve the head', false],
   ['project', 'reviewer', 'critical: re-check, no bot approval', false],
-  ['reviewer', 'project', 'clean: left for you to land', true],
+  ['reviewer', 'project', 'clean: lands at your yes in Orca', true],
   ['project', 'project', 'checks green, merge by the policy', false],
 ];
 
