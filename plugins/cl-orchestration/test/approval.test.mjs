@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { answer, holds, missing, waiting } from '../skills/coordinate/approval.mjs';
+import { answer, holds, missing, ownerAsk, waiting } from '../skills/coordinate/approval.mjs';
 import { fakeGh } from './fake-gh.mjs';
 
 const SKILL = '../skills/coordinate/';
@@ -108,9 +108,7 @@ const CASES = [
   ['an HTML line break in a cell', swap('| Undo | revert each PR |', '| Undo | revert each PR<br>then the plan |'), []],
   ['an HTML line break in an option cell', swap('| Both PRs start |', '| Both PRs start<br/>at once |'), []],
   ['front matter left in', `---\nlabels: cl:needs-human\n---\n\n${FILLED}`, ['Front matter']],
-  // Every part of the template holds a placeholder: the Answer line depends on where the issue lands.
-  ['the unfilled template', readFileSync(new URL(`${SKILL}approval-template.md`, import.meta.url), 'utf8'),
-    ['What', 'Context', 'Recommended', 'Source', 'Confidence', 'Work if approved', 'Runs on', 'Review', 'Merges', 'Owner steps', 'Cost', 'Undo', 'Options', 'Why now', 'Answer']],
+  ['a Head line that is no commit id', swap(WHAT, `${WHAT}\n\nHead: abc123`), ['Head']],
 ];
 
 // A comment as `gh issue view --json comments` prints it.
@@ -510,20 +508,6 @@ const ON = [['repo', 'view', 'acme/app', '--json', 'hasIssuesEnabled'], '{"hasIs
 const USER = [['api', 'user', '--jq', '.login'], 'coordinator\n'];
 const LIST = ['api', '--paginate', '--slurp', 'repos/acme/app/issues?state=all&creator=coordinator&per_page=100'];
 
-test('approval: new writes the template on its gate and subject, with the head of a pull request, into a new run folder file only', () => {
-  const { dir, run } = workspace();
-  const made = run('new', '.cedarloom/runs/r1/merge-31.md', 'merge', 'acme/app#31', HEAD_A);
-  assert.equal(made.status, 0, made.stderr);
-  const text = readFileSync(join(dir, '.cedarloom/runs/r1/merge-31.md'), 'utf8');
-  assert.equal(text.split('\n').slice(0, 3).join('\n'), `What: merge acme/app#31: <the decision in one sentence>\n\nHead: ${HEAD_A}`);
-  // Unfilled until the coordinator writes each part.
-  assert.equal(run('.cedarloom/runs/r1/merge-31.md').status, 1);
-  for (const args of [['.cedarloom/runs/r1/merge-31.md', 'merge', 'acme/app#31'], ['merge-31.md', 'merge', 'acme/app#31'], ['.cedarloom/runs/r1/x.md', 'Merge', 'acme/app#31'], ['.cedarloom/runs/r1/x.md', 'merge', 'acme/app#x'], ['.cedarloom/runs/r1/x.md', 'merge', 'acme/app#31', 'abc']]) {
-    assert.equal(run('new', ...args).status, 2, args.join(' '));
-  }
-  assert.equal(existsSync(join(dir, '.cedarloom/runs/r1/x.md')), false);
-});
-
 test('approval: find lists the own issues and local questions on that gate and subject, a local question only for the same head', () => {
   const { dir, gh, run } = workspace();
   const body = (what, head = HEAD_A) => `${what}\n\nHead: ${head}\n\n${FILLED.split('\n').slice(1).join('\n')}`;
@@ -633,4 +617,49 @@ test('waiting: an issue whose newest owner comment is no answer line keeps the q
   const asked = (body) => ({ number: 3, author: { login: 'owner' }, body: 'Issue: acme/app#12\n\n| Option | Impact |\n|---|---|\n| (a) Go | x |\n| (b) Hold | y |\n', comments: [comment(body)] });
   assert.deepEqual([...waiting('acme/app', [asked('Owner answer (2026-11-22), addition: use the second option.')], [])], [12]);
   assert.deepEqual([...waiting('acme/app', [asked('Owner answer (2026-11-22): (a).')], [])], []);
+});
+
+test('approval: owner-ask writes the ask fields only for an owner verdict whose every reason the yes lifts and that then merges, whose owner-only paths all show as they are, and for a state that links its review on its own pull request', () => {
+  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'cl-approval-'));
+  mkdirSync(join(dir, '.cedarloom/runs/r1'), { recursive: true });
+  const head = 'a'.repeat(40);
+  const state = { repo: 'acme/app', pr: 31, reviewedHead: head, reviewUrl: 'https://github.com/acme/app/pull/31#pullrequestreview-7', handled: { head, action: 'owner' } };
+  const verdict = { next: 'owner', ownerReasons: ['owner-only', 'class'], afterOwner: 'merge', ownerOnly: ['.github/workflows/ci.yml'], risk: 'critical' };
+  const ask = (s, v) => {
+    writeFileSync(join(dir, 'state.json'), JSON.stringify(s));
+    writeFileSync(join(dir, '.cedarloom/runs/r1/verdict.json'), JSON.stringify(v));
+    const out = join(dir, '.cedarloom/runs/r1/ask-fields.json');
+    rmSync(out, { force: true });
+    const r = spawnSync(process.execPath, [script, 'owner-ask', join(dir, 'state.json'), '.cedarloom/runs/r1/verdict.json', '.cedarloom/runs/r1/ask-fields.json'], { cwd: dir, encoding: 'utf8' });
+    return [r.status, existsSync(out)];
+  };
+  const refused = [
+    ['an unsafe path', state, { ...verdict, ownerReasons: ['owner-only', 'unsafe-path'] }],
+    ['a head left ready after the yes', state, { ...verdict, afterOwner: 'ready' }],
+    ['a head that takes an update after the yes', state, { ...verdict, afterOwner: 'update' }],
+    ['a verdict that is not the owner\'s', state, { ...verdict, next: 'merge', ownerReasons: [], afterOwner: null }],
+    ['a state without its review URL', { ...state, reviewUrl: null }, verdict],
+    ['a review link of another pull request', { ...state, reviewUrl: 'https://github.com/acme/app/pull/3#pullrequestreview-7' }, verdict],
+    ['a review link of another repository', { ...state, reviewUrl: 'https://github.com/acme/other/pull/31#pullrequestreview-7' }, verdict],
+    ['a link to the pull request, not a review', { ...state, reviewUrl: 'https://github.com/acme/app/pull/31' }, verdict],
+    ['more owner-only paths than an ask shows', state, { ...verdict, ownerOnly: Array.from({ length: 21 }, (_, i) => `.github/workflows/w${i}.yml`) }],
+    ['a format character in an owner-only path', state, { ...verdict, ownerOnly: ['.github/workflows/‮lmy.ic'] }],
+  ];
+
+  const results = refused.map(([name, s, v]) => [name, ...ask(s, v)]);
+
+  assert.deepEqual(ask(state, verdict), [0, true]);
+  assert.deepEqual(ask({ ...state, reviewUrl: 'https://github.com/acme/app/pull/31#issuecomment-9' }, verdict), [0, true]);
+  assert.deepEqual(results, refused.map(([name]) => [name, 1, false]));
+});
+
+test('approval: the owner ask for a critical head, which no bot approval covers, states its review with confidence medium; a head below critical with high', () => {
+  const head = 'a'.repeat(40);
+  const state = { repo: 'acme/app', pr: 31, reviewedHead: head, reviewUrl: 'https://github.com/acme/app/pull/31#issuecomment-9', handled: { head, action: 'owner' } };
+  const verdict = { next: 'owner', ownerReasons: ['owner-only'], afterOwner: 'merge', ownerOnly: ['AGENTS.md'] };
+
+  const confidence = ['critical', 'elevated'].map((risk) => ownerAsk(state, { ...verdict, risk }).confidence);
+
+  assert.deepEqual(confidence, ['medium', 'high']);
 });

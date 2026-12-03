@@ -29,7 +29,7 @@ Every depth:
    - Unsure between two depths: the deeper one.
    - The work grows past its depth: say so, write a new depth line, and run the skipped steps before the next edit.
 
-2. **Settle.** Standard and deep: when goal, scope or result is open, interview the user by [settle.md](settle.md) (rounds through the question tool, each question with your recommendation) until goal, scope, acceptance criteria and risks are settled; a settled request skips the interview. Then explore read-only, as the plan phase where [software.md](software.md#phases) runs phases (Claude Code: in plan mode, only while terminal questions are allowed).
+2. **Settle.** Standard and deep: when goal, scope or result is open, interview the user by [settle.md](settle.md) (rounds through the question tool, each question from `text.mts question`) until goal, scope, acceptance criteria and risks are settled; a settled request skips the interview. Then explore read-only, as the plan phase where [software.md](software.md#phases) runs phases (Claude Code: in plan mode, only while terminal questions are allowed).
 
    A plan or spec for this task with an acceptance table (from `/cl-workflow:plan`, a bot or the user) settles it: skip this step and the Plan phase and build against that plan. It never lowers the depth or the risk class, and the plan check still runs unless the plan records one.
 3. **Run the playbook.**
@@ -38,7 +38,7 @@ Every depth:
    - Docs pass: [docs.md](docs.md). Research: [research.md](research.md).
    - A typed entry skill (`/cl-workflow:<name>`, `$cl-workflow:<name>` in Codex, or `/<name>` in a project) fixes the kind and, where it names one, a depth floor; step 1 still writes its lines, and its rules may raise the depth.
    - Branches, commits and pull requests follow the project's own convention (`AGENTS.md`, a contributing guide, the history). Where it names none, commit subjects and pull request titles follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): a squash merge makes the title the commit subject.
-   - A pull request body fills each section, in order, of the project's `pull_request_template.md` or `PULL_REQUEST_TEMPLATE/` (any documented location or case), else the owner's `.github` default, else [pull-request-template.md](pull-request-template.md): `gh pr create --body-file <file>`. Issues fill their kind's template (a form: one `### <field label>` per field, in order).
+   - GitHub texts: write only a kind's fields (`node <this skill's folder>/text.mts <kind>`); `text.mts <kind> <fields file> <out file>` writes the `--body-file`. A project's own template (`pull_request_template.md`, `PULL_REQUEST_TEMPLATE/`, an issue form, the owner's `.github` default) wins: fill each of its sections in order, then `text.mts check <file> <template>`.
    - Two or more independent items, each more than a few files or searches: one subagent per item in parallel, then one merged report.
 
    The steps in order (the playbooks hold the detail):

@@ -136,7 +136,7 @@ No role runs:
 
 #### `project-bot`
 
-The project bot lands pull requests only through `merge.mjs`, which runs the whole gate in code: the approval of the reviewed head, required checks, review threads, the default branch, the pre-merge command and the merge itself. A pull request no state file holds gets one first ([Without a state file](../plugins/cl-orchestration/skills/coordinate/merge.md#without-a-state-file)). Its own `gh pr merge` is refused, here and in its settings.
+The project bot lands pull requests only through `merge.mjs`, which runs the whole gate in code: the approval of the reviewed head, or the owner's yes on an Orca item for an owner-only, release or critical one, required checks, review threads, the default branch, the pre-merge command and the merge itself. A pull request no state file holds gets one first ([Without a state file](../plugins/cl-orchestration/skills/coordinate/merge.md#without-a-state-file)). Its own `gh pr merge` is refused, here and in its settings.
 
 Also refused:
 
@@ -197,7 +197,7 @@ It deletes a merged branch only through `delete-branch.mjs`, which checks the po
 No Claude Code session takes the steps of the rows that say no in every column. The coordinate procedure gives landing a pull request to the project bot, through `merge.mjs`; the hook refuses a direct merge command in every session. Each step has its place outside a session:
 
 - A merge: the project bot's `merge.mjs`, which runs the gate in code and pins the merge to the reviewed head; a merge is undone with a revert. Its catch-up sweep takes a pull request without a state file once its checks pass, when it comes from no fork and its branch is `<type>/<number>-<slug>`, the type in lower-case letters, of an issue a trusted author opened, in a repository the bot serves, within its daily limits ([Without a state file](../plugins/cl-orchestration/skills/coordinate/merge.md#without-a-state-file)). Without a project bot, and for a pull request the policy leaves to you, merge it on GitHub.
-- A release: release-please opens the release pull request in CI, a maintainer merges it on GitHub, and the release job tags and publishes ([Releasing](releasing.md)). A published version cannot be taken back.
+- A release: release-please opens the release pull request in CI, the owner merges it on GitHub or lets the project bot land it at the owner's Orca yes, and the release job tags and publishes ([Releasing](releasing.md)). A published version cannot be taken back.
 - A push to the default branch skips the pull request, its review and its required checks: open a pull request. An empty repository gets its first commit from a person, outside Claude Code.
 - Repository and organization settings, rulesets, secrets, rename, archive, transfer and delete, `gh auth`, gh config and keys: yours, on GitHub or in a shell outside Claude Code. They change who may do what, or remove the repository for everyone.
 
@@ -271,6 +271,31 @@ Method:
 - Baseline: `opus high` for every task except test, digest and merge (`sonnet high`) and gather (`sonnet medium`), with no depth rows.
 - Rule: a higher arm becomes the default when it passes at least 2 more runs than the baseline, a lower arm when it passes at least as many; a task without headroom keeps its baseline.
 - Size: 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
+
+## GitHub texts
+
+Agents write GitHub texts as field values; one script fills the template of the text's kind, lints it and writes the file for `--body-file`.
+
+```sh
+node plugins/cl-workflow/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
+node plugins/cl-workflow/skills/workflow/text.mts <kind> <fields file> <out file> # fill, lint, write
+node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
+```
+
+- Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `approval` (owner approvals), `question` (the question tool and an item ask, as JSON with both forms), `release`.
+- Each kind opens with its summary: the result, decision or request. Then come what changed and why, the evidence, open points and reference detail.
+- The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login, which then ends with the agent line.
+- `check` skips each line that the template file also holds: that text is the project's.
+- Exit 0 writes the file and prints its path; it never writes through a link. Exit 1 prints one line per problem and writes nothing. Exit 2 is a usage error or a file it cannot read.
+- The lint refuses:
+  - a missing or unknown field, a list outside its item range, a value over its word limit;
+  - a sentence over 25 words (20 in a step), a value over 6 sentences (a summary over 3);
+  - AI attribution, an em dash, an emoji or emoticon;
+  - a `#number` without `owner/repo` before it;
+  - a sentence of at least 6 content words said again word for word (case, spacing and closing punctuation aside).
+- The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
+- Word counts skip code blocks; a code span or a URL counts as one word.
+- The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
 
 ## Workflows
 

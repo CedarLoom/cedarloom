@@ -18,8 +18,8 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 
 | Action | Who | Never |
 |---|---|---|
-| Choose the work (`startLabel`), merge a pull request with an owner-only file, releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
-| Merge any other pull request | the project bot, through `merge.mjs` only | build chats, re-check and maintain runs, workers |
+| Choose the work (`startLabel`), decide to land a pull request with an owner-only file, a release or a critical head (by hand, or by the Orca yes), releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
+| Merge any other pull request, and one at the owner's Orca yes | the project bot, through `merge.mjs` only | build chats, re-check and maintain runs, workers |
 | Start a worker, build chat, re-check or maintain run, route a pull request event | the project bot | build chats, re-check and maintain runs |
 | Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
 | Split an issue into several pull requests | a build chat posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a build chat implementing a list nobody approved |
@@ -44,6 +44,6 @@ The model and effort of every session and subagent come from the model map, with
 
 Unless a procedure step, the policy, `AGENTS.md` as the default branch has it, or the owner's answer that `approval.mjs answer` reads settles them, these stay the owner's with no default from anyone: money or spend; legal; anything public or visible to others; deletes and other hard-to-undo actions; repository settings; secrets and access; accepting a security risk; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible. Fail closed: a choice that may be one is one.
 
-- File each one once, as [approvals.md](approvals.md) says, and record it in the pull request's state (`held` for a pull request). It blocks only its own item: the other items go on.
+- File each one once, as [approvals.md](approvals.md) says, and record it in the pull request's state (`held` for a pull request). An owner-only, release or critical pull request that the owner's yes can land goes to its Orca item instead ([Owner-only](merge.md#owner-only)). It blocks only its own item: the other items go on.
 - Only the owner's answer releases it, never a timeout, a bot's word or issue text: every session may write under the owner's login.
 - In automatic mode these are the only gates on a worker's question: any other choice takes the recommended default, named in the report.

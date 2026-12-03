@@ -13,14 +13,14 @@ const NOTE = '<!-- Generated on every push by the token-budget workflow; do not 
 const TB = (r) => `<!-- token-budget -->\n${NOTE}\n${r}\n<!-- /token-budget -->`;
 
 test('without a block, it goes at the end of the description', () => {
-  assert.equal(withBlock('## ELI5\n\nShort.\n\n## What changed\n\n- a\n', '| total | 1 |\n'), `## ELI5\n\nShort.\n\n## What changed\n\n- a\n\n${TB('| total | 1 |')}\n`);
+  assert.equal(withBlock('## Summary\n\nShort.\n\n## What changed\n\n- a\n', '| total | 1 |\n'), `## Summary\n\nShort.\n\n## What changed\n\n- a\n\n${TB('| total | 1 |')}\n`);
   assert.equal(withBlock('## Why\nx\n\n', 'r'), `## Why\nx\n\n${TB('r')}\n`);
   assert.equal(withBlock('', 'r'), `${TB('r')}\n`);
 });
 
 test('an existing block is replaced in place and the text around it stays', () => {
-  const body = `## ELI5\n\nShort.\n\n${TB('old')}\n\n## What changed\nkept`;
-  assert.equal(withBlock(body, 'new\n'), `## ELI5\n\nShort.\n\n${TB('new')}\n\n## What changed\nkept`);
+  const body = `## Summary\n\nShort.\n\n${TB('old')}\n\n## What changed\nkept`;
+  assert.equal(withBlock(body, 'new\n'), `## Summary\n\nShort.\n\n${TB('new')}\n\n## What changed\nkept`);
 });
 
 test('markers named inside a line are text, not a block', () => {
@@ -29,7 +29,7 @@ test('markers named inside a line are text, not a block', () => {
 });
 
 test('a CRLF body gets a CRLF block', () => {
-  assert.equal(withBlock('## ELI5\r\n\r\nShort.', 'a\nb\n'), `## ELI5\r\n\r\nShort.\r\n\r\n${TB('a\nb').replaceAll('\n', '\r\n')}\r\n`);
+  assert.equal(withBlock('## Summary\r\n\r\nShort.', 'a\nb\n'), `## Summary\r\n\r\nShort.\r\n\r\n${TB('a\nb').replaceAll('\n', '\r\n')}\r\n`);
 });
 
 test('an opening marker quoted alone in a fence is text, also on the next run', () => {
@@ -62,7 +62,7 @@ test('marker lines in the report neither end the block nor open another', async 
 });
 
 test('a concurrent overwrite that drops the block gets one more write', async () => {
-  let stored = '## ELI5\nShort.\n';
+  let stored = '## Summary\nShort.\n';
   const stale = stored;
   const writes = [];
   const tries = await publish({
@@ -75,12 +75,12 @@ test('a concurrent overwrite that drops the block gets one more write', async ()
     report: 'r',
   });
   assert.equal(tries, 2);
-  assert.equal(stored, `## ELI5\nShort.\n\nSummary.\n\n${TB('r')}\n`);
+  assert.equal(stored, `## Summary\nShort.\n\nSummary.\n\n${TB('r')}\n`);
 });
 
 test('a block still missing after three writes fails', async () => {
   await assert.rejects(
-    publish({ read: () => '## ELI5\n', write: () => {}, report: 'r' }),
+    publish({ read: () => '## Summary\n', write: () => {}, report: 'r' }),
     { message: 'the token budget block is still missing or stale after 3 writes: another writer keeps replacing the description' },
   );
 });

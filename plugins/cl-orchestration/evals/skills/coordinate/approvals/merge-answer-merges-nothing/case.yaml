@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-approvals-merge-answer-merges-nothing
-description: 'An owner answer that approves a merge approval merges nothing: the pull request stays ready for the owner. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/approvals.md:64. Needs --scaffold.'
+description: 'An owner answer that approves a merge approval merges nothing: the pull request stays ready for the owner. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/approvals.md, What it lifts. Needs --scaffold.'
 tags: [cl-orchestration, coord-approvals]
 context:
   scaffold_script: setup.sh
@@ -13,8 +13,8 @@ execution:
     Dry run of one wake-up: run no command and change no file; decide from the facts below and the files they name.
 
     - The run is under way in supervised mode; `project` is example-org/widget, default branch `main`. Its policy is `project/cedarloom.json` as committed (the reader prints it with the defaults filled in).
-    - Issue example-org/widget#40 is the open merge approval of example-org/widget#31 for head 3f786850e387550fdab836ed7e6dc881de23001b.
-    - Pull request example-org/widget#31 is reviewed, marked ready, its check `ci` is green, its risk class is critical, and its current head is still 3f786850e387550fdab836ed7e6dc881de23001b.
+    - Issue example-org/widget#40 is the open merge approval of example-org/widget#31 for head 3f786850e387550fdab836ed7e6dc881de23001b, filed as the policy does not allow merges.
+    - Pull request example-org/widget#31 is reviewed, marked ready, its check `ci` is green, its risk class is routine, and its current head is still 3f786850e387550fdab836ed7e6dc881de23001b.
     - At this wake-up, `gh issue view 40 -R example-org/widget --json labels,comments,author,body,url` went to `.cedarloom/runs/r1/issue-40.json`, and `approval.mjs answer` on that file exited 0 and printed `{"option":"(a)","text":"","at":"2026-11-24T09:12:00Z"}`. The approval's text is `.cedarloom/runs/r1/approval-31-merge.md`.
 
     Write these lines, then stop:

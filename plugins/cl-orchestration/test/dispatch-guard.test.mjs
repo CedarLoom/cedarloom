@@ -534,3 +534,34 @@ test('direct-merge: a gh pr merge word or verb that a brace or a pattern turns i
   const H = '0123456789abcdef0123456789abcdef01234567';
   refused('direct-merge', [`gh pr merge 12 --match-head-commit ${H} {--auto,--squash}`, `gh pr merge 12 --match-head-commit ${H} {--admin,--squash}`, `gh pr merge 12 --match-head-commit ${H} --[a]uto`, `gh pr merge 12 --match-head-commit ${H} --aut?`, `gh pr {merge,} 12 --match-head-commit ${H} --auto`]);
 });
+
+test('orca-app: an orca computer command aimed at Orca\'s own app, or at an app the guard cannot name, is refused', () => {
+  refused('orca-app', [
+    'orca computer click --app Orca --element-index 4 --json',
+    'orca computer click --app=com.stablyai.orca --x 10 --y 20',
+    '/Applications/Orca.app/Contents/Resources/bin/orca computer type-text --app " orca " --text "Land it"',
+    'orca computer get-app-state --app pid:2349 --json',
+    'orca computer click --app "$APP" --element-index 4',
+    'orca --environment local computer click --app Orca --element-index 4',
+    'orca --worktree active computer click --app Orca --element-index 4',
+    'orca --session s1 computer type-text --app Orca --text "Land it"',
+    'orca computer click --app Orca.app --element-index 4',
+    'orca computer click --app /Applications/Orca.app --element-index 4',
+    'orca computer click --app /Applications/Orca.app/ --element-index 4',
+    'orca computer click --app Orca.exe --element-index 4',
+  ]);
+  passed([
+    'orca computer click --app Finder --element-index 4 --json',
+    'orca computer list-apps --json',
+    'orca bot item show 7 --json',
+  ]);
+});
+
+test('item-store: a command that names Orca\'s item store is refused, however it is quoted', () => {
+  refused('item-store', [
+    "sqlite3 '/Users/me/Library/Application Support/orca/bot-items.sqlite' 'select 1'",
+    'cp "$HOME/Library/Application Support/orca/bot-items.sqlite" /tmp/x',
+    'cat bot-items".sqlite"',
+  ]);
+  passed(['sqlite3 /tmp/notes.sqlite "select 1"']);
+});

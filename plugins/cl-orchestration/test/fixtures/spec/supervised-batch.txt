@@ -67,7 +67,7 @@ No change needed: if the issue does not apply, write a comment into the report, 
 Report: once, written with the file tool to the file your prompt's `Result file:` line names, its first word the outcome, then end with the same text as your final result; in a batch after the last issue, with DONE when you worked through every issue. Outcome DONE, BLOCKED or NEEDS_REPLAN, and this handoff block in the report body (in a batch one block per issue, and in the report each issue with its outcome and pull request):
 Issue: <owner/repo>#<number>
 Outcome: <DONE|BLOCKED|NEEDS_REPLAN>
-What changed: <the branch, its head commit, and a proposed pull request title and a body that refers to the issue as acme/tool#<number> of its issue, with a line `Closes #<number>` for the issue it completes>
+What changed: <the branch, its head commit, a proposed pull request title, and the body: the repository's own pull request template filled where it has one (then `text.mts check <body file> <template file>`), else the one that `node <workflow skill folder>/text.mts pr` writes (the folder of the cl-workflow:workflow skill). Either body: the line `Closes acme/tool#<number>` with the number of its issue (text.mts: `closes`)>
 Checks and results: <each command and its result>
 Models: <alias = concrete model, for each model you and your subagents ran on>
 Phases: <each phase you ran, in order, the loops back, and the tokens where your session shows them>
