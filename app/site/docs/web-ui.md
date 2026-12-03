@@ -1,6 +1,6 @@
 # Web UI
 
-`cedarloom-app` serves the web UI for the project in the current folder. Start it with `npx @cedarloom/app`, or install it for the short name with `npm i -g @cedarloom/app` (see the [install steps](getting-started.md#install)).
+`cedarloom-app` shows the project in the current folder in your browser: its checks, its runs (the changes `cedarloom` applied, each of which it can undo) and its workflows (the steps Claude Code takes for a task with the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/)). Start it with `npx @cedarloom/app`, or install it for the short name with `npm i -g @cedarloom/app` (see the [install steps](getting-started.md#install)).
 
 ```bash
 cd my-project

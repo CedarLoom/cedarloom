@@ -1,27 +1,38 @@
 # Getting started
 
-The CedarLoom app designs, checks and writes the workflow definitions of a project for the CedarLoom Claude Code plugins. Each change is shown as a plan first, applied as a recorded run and can be undone.
+The CedarLoom app lets you see and change the workflows of the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/) in your project. It is for people who use that plugin with [Claude Code](https://code.claude.com/docs/en/overview), Anthropic's coding assistant, and want a workflow of their own, for example one without the security review step.
 
-You make changes with the command line, `cedarloom` (or `cloom`), and see the project's checks, runs and workflows in the local web UI, `cedarloom-app`.
+Words this guide uses:
+
+| Word                | Meaning                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Workflow            | The steps Claude Code takes for one task, such as plan, build, test and review.                              |
+| Workflow definition | The JSON file that describes a workflow. The plugin comes with some; your copies live in the project.        |
+| Plan                | The files a command would create, replace or delete. It changes nothing until you run it again with `--yes`. |
+| Run                 | An applied plan, saved so that `cedarloom undo` can take it back.                                            |
+
+There are two commands: `cedarloom` (short name `cloom`) for the command line, and `cedarloom-app` for a web page on your computer.
 
 ## Install
 
-You need:
+You need Git and Node.js 22 (22.18 or later) or Node.js 24.3 or later.
 
-- Node.js 26
-- the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/) from the CedarLoom marketplace, installed and enabled for the project, in version 0.2.0 or later, which has the workflow generator (`generator/generate.mjs` and `definitions/` in the plugin folder); `cedarloom doctor` says when the installed plugin is too old
+1. Add the cl-workflow plugin, if Claude Code does not have it yet. Type these two lines into the Claude Code prompt, not into your terminal:
 
-Run the commands with `npx`, which fetches them from npm; nothing else is installed:
+   ```text
+   /plugin marketplace add CedarLoom/cedarloom#stable
+   /plugin install cl-workflow@cedarloom
+   ```
 
-```bash
-npx @cedarloom/cli --version
-```
+   `/plugin install` opens a panel: pick a scope there, such as the project, and the plugin installs. The app needs cl-workflow 0.2.0 or later, enabled for the project. `cedarloom doctor` says when the installed plugin is too old.
 
-```text
-0.1.0
-```
+2. Check that the commands run. `npx` fetches them from npm; nothing else is installed. It prints the version number, such as `0.1.0`.
 
-To run them by their short names, `cedarloom`, `cloom` and `cedarloom-app`, install them once:
+   ```bash
+   npx @cedarloom/cli --version
+   ```
+
+To run the commands by their short names, `cedarloom`, `cloom` and `cedarloom-app`, install them once:
 
 ```bash
 npm i -g @cedarloom/cli @cedarloom/app
@@ -31,7 +42,7 @@ The commands below use the short names. Without the global install, write `npx @
 
 ## Open a project
 
-Both commands work on the Git working tree of the current folder. Check it first:
+`cedarloom` and `cedarloom-app` work on the Git repository of the current folder. Check it first:
 
 ```bash
 cd my-project
@@ -47,7 +58,15 @@ generated    pass
 Found cl-workflow@cedarloom version 0.2.0 (user scope) at /home/you/.claude/plugins/cache/cedarloom/cl-workflow/0.2.0.
 ```
 
-The checks are the Node.js version, the project, the cl-workflow plugin (installed for this project, from the CedarLoom marketplace, new enough and enabled), the workflow definitions in `.cedarloom/workflows` and their generated files in `.claude`. A failed check says what to do, such as for a plugin without the workflow generator:
+| Check         | What it looks at                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| `node`        | The Node.js version.                                                                               |
+| `project`     | The Git repository of the current folder.                                                          |
+| `plugin`      | The cl-workflow plugin: installed for this project from the CedarLoom marketplace, new enough, on. |
+| `definitions` | Your workflow definitions in `.cedarloom/workflows`.                                               |
+| `generated`   | The files the plugin writes for them into `.claude`.                                               |
+
+When every check passes, go on below. A failed check says what to do, such as for a plugin without the workflow generator:
 
 ```text
 node         pass
@@ -68,7 +87,11 @@ npx @cedarloom/app
 http://127.0.0.1:<port>/#t=<token>
 ```
 
-It opens that link in your default browser; the one-time token in it lets your browser in. The port is a free one, picked at each start; `--port <n>` sets it (see the [options](web-ui.md#options)). The server runs until you stop it with Ctrl+C. The first view shows the doctor's checks:
+- It opens that link in your default browser. The one-time token in the link lets your browser in.
+- The port is a free one, picked at each start. `--port <n>` sets it (see the [options](web-ui.md#options)).
+- It runs until you stop it with Ctrl+C.
+
+The first view shows the doctor's checks:
 
 ![The Doctor view of the web UI: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-light.png#gh-light-mode-only)![The Doctor view of the web UI: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-dark.png#gh-dark-mode-only)
 
@@ -147,7 +170,7 @@ The web UI's Workflows view lists the same definitions, with the findings of rea
    This plan was not applied. Run the command again with --yes to apply it.
    ```
 
-   The definition goes to `.cedarloom/workflows`; the files the plugin's generator writes for it go to `.claude`.
+   The definition goes to `.cedarloom/workflows`; the files the plugin's generator writes for it go to `.claude`. One of them is the skill `careful`, which you start in Claude Code with `/careful`.
 
 2. Apply the plan. It runs as a recorded run, which `undo` can revert.
 
@@ -238,7 +261,7 @@ The web UI's Workflows view lists the same definitions, with the findings of rea
    done  replace  .claude/workflows/careful.js
    ```
 
-3. Undo it. `undo` takes the full run id and shows its plan first, like any change.
+3. Undo it. `undo` takes the full run id and shows its plan first, like any change. Like every command that changes the project, before its plan it settles a step that a crashed run left half done, to the state the run's journal records, also without `--yes`.
 
    ```bash
    cedarloom undo 58c81b94-7da6-42de-8ef7-d6c89e2838d5
@@ -286,6 +309,8 @@ This plan was not applied. Run the command again with --yes to apply it.
 A shipped workflow goes by its plugin id, such as `cl-workflow:full`, and `--plugin` switches the whole plugin off for the project.
 
 ### 6. Bots, owner questions and the state of the repositories
+
+You can skip this part when you only edit workflows. It is for scripts and for setups that run CedarLoom bots (Claude Code agents, each with a settings folder of its own) with Orca, a separate tool.
 
 Three commands give scripts and integrations a project's state and change nothing. `bots plan` reads the project's fetched `origin`; `inbox` and `runs state` read GitHub with `gh`.
 

@@ -1,6 +1,6 @@
 # Command line
 
-`cedarloom` works on the project in the current folder; `cloom` is a short name for it. Run it with `npx @cedarloom/cli <command>`, or install it for the short names with `npm i -g @cedarloom/cli` (see the [install steps](getting-started.md#install)); the commands below use the short names.
+`cedarloom` lists, checks and changes the workflows of the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/) (the steps Claude Code takes for a task) in the project in the current folder; `cloom` is a short name for it. Run it with `npx @cedarloom/cli <command>`, or install it for the short names with `npm i -g @cedarloom/cli` (see the [install steps](getting-started.md#install)); the commands below use the short names.
 
 ## Commands
 
@@ -22,7 +22,7 @@
 
 ## Read-only views
 
-Three commands give scripts and integrations a project's state as JSON with `--json`. They change nothing and need no Orca: `gh` reads GitHub, and `git` the fetched default branch.
+Three commands give scripts and integrations a project's state as JSON with `--json`. They change nothing and need no Orca (the separate tool that runs CedarLoom bots): `gh` reads GitHub, and `git` the fetched default branch.
 
 | Command                        | What it does                                                                                                                                                                            |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,7 +36,7 @@ Without `<owner/repo>`, `inbox` and `runs state` read the repository of the curr
 
 ## Plans and undo
 
-A command that changes files shows its plan and stops. Add `--yes` to apply the plan as a run. `undo <run>` reverts a run in the same way: a plan first, a new run with `--yes`.
+A command that changes files shows its plan and stops. Add `--yes` to apply the plan as a run. `undo <run>` reverts a run in the same way: a plan first, a new run with `--yes`. Before its plan, each of these commands settles a step that a crashed run left half done, to the state the run's journal records, also without `--yes`.
 
 ```bash
 cedarloom workflows new my-flow         # shows the plan
