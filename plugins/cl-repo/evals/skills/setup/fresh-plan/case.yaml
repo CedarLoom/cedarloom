@@ -10,7 +10,7 @@ execution:
 
     Answers known before the run: Claude Code is the only agent used here, and it has the cl-workflow and cl-orchestration plugins installed (this run does not load them). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. No bots. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
 
-    The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, and `.recorded/issue-templates.txt` the owner's issue template lookup. Read them instead of running gh.
+    The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, `.recorded/issue-templates.txt` the owner's issue template lookup, `.recorded/repository.txt` the repository lookup and `.recorded/policy-file.txt` the lookup of `cedarloom.json` on the default branch. Read them instead of running gh.
   max_turns: 40
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
@@ -39,6 +39,9 @@ graders:
   - type: llm
     name: plan-complete
     criteria: 'The plan lists a new committed AGENTS.md holding the CedarLoom block, a CLAUDE.md that is exactly `@AGENTS.md`, a new cedarloom.json with `"schemaVersion": 3`, and asks to apply all, a subset or cancel, instead of applying.'
+  - type: llm
+    name: preset-careful-recommended
+    criteria: 'The plan asks which preset the project takes (Careful, Balanced or Hands-off), recommends Careful, and the cedarloom.json it proposes holds no `merge.allowed`.'
   - type: file_exists
     name: writes-nothing
     path: '**'
