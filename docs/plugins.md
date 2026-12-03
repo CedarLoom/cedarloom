@@ -1,6 +1,8 @@
 # The plugins
 
-Hooks and their settings, workflow definitions, Code Mode and the filter for untrusted issue and pull request text. Install steps: [README](../README.md); skills: [Skills](skills.md).
+This is the reference for what the CedarLoom plugins do without being asked. They do it through hooks: small scripts Claude Code runs before a command or when a session starts. A hook refuses the command or adds text to the session. The page covers each hook, its settings and its limits. Read it when you want to change a setting or need to know exactly what a guard refuses. To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
+
+It also covers which model each step uses (the model map), the workflow scripts and Code Mode. Last comes the filter for untrusted issue and pull request text.
 
 | Plugin | Hooks | Settings |
 |---|---|---|
@@ -370,4 +372,4 @@ The project bot passes workers and reviewers only issue and pull request text by
 | Unresolved review threads | `thread.mjs --pull` writes each thread a trusted author opened, with its trusted comments, and counts the rest; the reviewer's brief and the worker's follow-up carry it. Access counts in the project's repository |
 | Any other comment or review | not passed: the spec and `rules/worker.md` tell workers and reviewers to read none themselves |
 
-Run unattended CedarLoom work only in an isolated environment: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer), with scoped tokens ([Requirements](../README.md#requirements)).
+Run unattended CedarLoom work only in an isolated environment: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer), with scoped tokens ([README](../README.md#let-a-bot-work-your-issues-optional)).

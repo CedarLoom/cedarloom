@@ -1,5 +1,7 @@
 # Stack
 
+This page lists the tools CedarLoom works with and where each part of the plugins lives in this repository. It is for readers who want to know how CedarLoom is built.
+
 CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-workflow), [repo](../plugins/cl-repo), [orchestration](../plugins/cl-orchestration) and [skills](../plugins/cl-skills); the [cedarloom](../plugins/cedarloom) bundle installs the first three together, and workflow depends on skills. Install steps: [README](../README.md#install).
 
 ## Components
