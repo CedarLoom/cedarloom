@@ -2,7 +2,7 @@
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
 // node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
 // node precheck.mjs --event <owner/repo>#<n> --event-kind <kind> --state <folder> --orca <orca> <clone>, or --event-kind pr_merged without --event over several clones: the precheck of a pull request event rule or wake (catch-up.mjs).
-// node precheck.mjs --host-limit <host lock folder> --working <m> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside <m> working Orca workers and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the part of <m> that is <project>'s, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
+// node precheck.mjs --host-limit <host lock folder> --orca <orca> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts), <orca> the absolute path of the Orca executable. It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside the worker jobs (the unfinished runs and the Orca worker jobs it counts, workerJobs) and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the number of <project>'s Orca workers, at most the Orca count, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; it counts again while a worker was handed to the Orca count after its count began.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
 // Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
@@ -229,18 +229,17 @@ export function hostRoom({ folder, project, prompts, issue, diskFloor, orca }, r
   return capacity({ folder, working: unfinished(prompts).length + workerJobs(orca), diskFloor, model: null, project, issue, running: 0, wants: false }, measured);
 }
 
-const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-// { host, working, running, project, issue, diskFloor, model, folders, countedAt, reserve, result, lock } of the --host-limit command line; a count that is no whole number, or a host lock folder that is no absolute path, fails, so a typo never lifts the limit.
+// { host, orca, running, project, issue, diskFloor, model, folders, reserve, result, lock } of the --host-limit command line; a count that is no whole number, or a host lock folder or Orca executable that is no absolute path, fails, so a typo never lifts the limit.
 export function hostArgs(argv) {
-  const options = { 'host-limit': { type: 'string' }, working: { type: 'string' }, running: { type: 'string' }, project: { type: 'string' }, issue: { type: 'string' }, 'disk-floor': { type: 'string' }, model: { type: 'string' }, 'counted-at': { type: 'string' }, reserve: { type: 'string' }, result: { type: 'string' } };
+  const options = { 'host-limit': { type: 'string' }, orca: { type: 'string' }, running: { type: 'string' }, project: { type: 'string' }, issue: { type: 'string' }, 'disk-floor': { type: 'string' }, model: { type: 'string' }, reserve: { type: 'string' }, result: { type: 'string' } };
   const { values, positionals } = parseArgs({ args: argv, options, allowPositionals: true });
-  const [working, running, diskFloor] = [values.working, values.running, values['disk-floor']].map((v) => (/^\d+$/.test(v ?? '') ? Number(v) : NaN));
-  const { 'host-limit': host, project, issue, model, 'counted-at': counted, reserve, result } = values;
-  const given = [counted, reserve, result].filter((v) => v !== undefined).length;
-  if (!isAbsolute(host ?? '') || Number.isNaN(working) || Number.isNaN(running) || running > working || !PROJECT.test(project ?? '') || !ISSUE.test(issue ?? '') || Number.isNaN(diskFloor) || !(model === undefined || /^[a-z][a-z0-9.-]*$/.test(model)) || (given && given < 3)) throw new Error('usage: node precheck.mjs --host-limit <absolute host lock folder> --working <m> --running <r, at most m> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>');
+  const [running, diskFloor] = [values.running, values['disk-floor']].map((v) => (/^\d+$/.test(v ?? '') ? Number(v) : NaN));
+  const { 'host-limit': host, orca, project, issue, model, reserve, result } = values;
+  const given = [reserve, result].filter((v) => v !== undefined).length;
+  // By its file, never a bare name (docs/agents/git-and-processes.md).
+  if (!isAbsolute(host ?? '') || !isAbsolute(orca ?? '') || Number.isNaN(running) || !PROJECT.test(project ?? '') || !ISSUE.test(issue ?? '') || Number.isNaN(diskFloor) || !(model === undefined || /^[a-z][a-z0-9.-]*$/.test(model)) || given === 1) throw new Error('usage: node precheck.mjs --host-limit <absolute host lock folder> --orca <absolute path of the Orca executable> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--reserve <prompt file> --result <result file>] <prompts folders...>');
   if (given && (!PROMPT.test(basename(reserve)) || !positionals.some((f) => resolve(f) === resolve(dirname(reserve))) || !isAbsolute(result))) throw new Error('--reserve names no run prompt file in a given folder, or --result no absolute path');
-  if (given && !(UTC_TIME.test(counted) && !Number.isNaN(Date.parse(counted)))) throw new Error('--counted-at names no UTC time YYYY-MM-DDTHH:MM:SSZ');
-  return { host, working, running, project, issue, diskFloor: diskFloor * 2 ** 30, model: model ?? null, folders: positionals, countedAt: given ? Date.parse(counted) : undefined, reserve, result, lock: join(host, 'host-limit.lock') };
+  return { host, orca, running, project, issue, diskFloor: diskFloor * 2 ** 30, model: model ?? null, folders: positionals, reserve, result, lock: join(host, 'host-limit.lock') };
 }
 
 // { prompt, lock } of the --hand-over command line.
@@ -321,7 +320,7 @@ function handed(lock) {
 // The newest hand-over time, null before the first.
 const handedAt = (lock) => handed(lock).reduce((newest, { at }) => Math.max(newest ?? at, at), null);
 
-// A fresh worker's prompt file counts it until the Orca count shows it: the time is recorded before the file goes, both under the lock, so a start whose Orca count began before is refused (reserveStart). Older records go.
+// A fresh worker's prompt file counts it until the Orca count shows it: the time is recorded before the file goes, both under the lock, so a start whose Orca count began before counts again (reserveStart). Older records go.
 export function handOver({ prompt, lock }, now = Date.now) {
   return locked(lock, now, () => {
     const dir = dirname(lock), at = now();
@@ -331,30 +330,40 @@ export function handOver({ prompt, lock }, now = Date.now) {
   });
 }
 
-// { runs, fits, recount, line }: with reserve, the count and the placeholder prompt file (its result line only) are one step under the lock, so starts at the same time never pass the limit; the project bot then writes the prompt into that file, which counts as unfinished meanwhile.
-// The Orca count of working comes from outside the lock: a worker handed over at or after countedAt may be in neither that count nor the folders, so it reserves nothing and asks for a recount.
-// The machine and usage readings take seconds, so they come before the lock (read gives them, host-capacity.mts); capacity() decides and gives the host line, and only a reserved start is charged to memory. The project's running workers are its Orca ones plus the unfinished runs of its own prompts folder, the folder of reserve.
-export function reserveStart({ host, working, running, project, issue, diskFloor, model, folders, countedAt, reserve, lock, result }, now = Date.now, read = undefined) {
+// The counts a start tries before it gives up while hand-overs keep landing during its Orca count.
+const COUNTS = 3;
+
+// { runs, fits, line }: with reserve, the count and the placeholder prompt file (its result line only) are one step under the lock, so starts at the same time never pass the limit; the project bot then writes the prompt into that file, which counts as unfinished meanwhile.
+// The Orca count takes seconds, so it comes before the lock: a worker handed over since that count began may be in neither that count nor the folders, so the start counts again, and fails after COUNTS counts.
+// The machine and usage readings take seconds too, so they come before the lock (read gives them, host-capacity.mts); capacity() decides and gives the host line, and only a reserved start is charged to memory. The project's running workers are its Orca ones, at most the Orca count, plus the unfinished runs of its own prompts folder, the folder of reserve. run(cwd, cmd, args) runs Orca and gives what it printed, or throws.
+export function reserveStart({ host, orca, running, project, issue, diskFloor, model, folders, reserve, lock, result }, now = Date.now, read = undefined, run = sh) {
   const measured = measure(host, read);
-  const count = () => {
+  const jobs = () => workerJobs((args) => run(undefined, orca, args));
+  const count = (orcaJobs) => {
     const runs = unfinished(folders), own = reserve === undefined ? 0 : unfinished([dirname(reserve)]).length;
-    const { fits, line } = capacity({ folder: host, working: working + runs.length, diskFloor, model, project, issue, running: running + own, wants: reserve !== undefined }, measured, now);
+    const { fits, line } = capacity({ folder: host, working: orcaJobs + runs.length, diskFloor, model, project, issue, running: Math.min(running, orcaJobs) + own, wants: reserve !== undefined }, measured, now);
     return { runs, fits, line };
   };
-  if (reserve === undefined) return count();
-  return locked(lock, now, () => {
-    const got = count(), at = handedAt(lock);
-    if (at !== null && at >= countedAt) return { ...got, fits: false, recount: true };
-    if (got.fits) { writeFileSync(reserve, `Result file: ${result}\n`, { flag: 'wx' }); reserved(host, now(), project, issue); }
-    return got;
-  });
+  if (reserve === undefined) return count(jobs());
+  for (let tries = 0; tries < COUNTS; tries++) {
+    const began = now(), orcaJobs = jobs();
+    const got = locked(lock, now, () => {
+      const at = handedAt(lock);
+      if (at !== null && at >= began) return null;
+      const counted = count(orcaJobs);
+      if (counted.fits) { writeFileSync(reserve, `Result file: ${result}\n`, { flag: 'wx' }); reserved(host, now(), project, issue); }
+      return counted;
+    });
+    if (got) return got;
+  }
+  throw new Error(`a worker was handed to the Orca count during each of ${COUNTS} counts`);
 }
 
-// What the --host-limit command line prints and its exit code: { out, err, code }.
-export function hostLimit(argv, now = Date.now, read = undefined) {
+// What the --host-limit command line prints and its exit code: { out, err, code }. run runs Orca as reserveStart says.
+export function hostLimit(argv, now = Date.now, read = undefined, run = sh) {
   let got;
-  try { got = reserveStart(hostArgs(argv), now, read); } catch (e) { return { out: [], err: [escaped(e.message.split('\n')[0])], code: 2 }; }
-  return { out: [...got.runs, ...(got.recount ? ['recount'] : []), got.line].map((line) => escaped(line)), err: [], code: got.fits ? 0 : 1 };
+  try { got = reserveStart(hostArgs(argv), now, read, run); } catch (e) { return { out: [], err: [escaped(e.message.split('\n')[0])], code: 2 }; }
+  return { out: [...got.runs, got.line].map((line) => escaped(line)), err: [], code: got.fits ? 0 : 1 };
 }
 
 // What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, priority, created, warnings } or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
