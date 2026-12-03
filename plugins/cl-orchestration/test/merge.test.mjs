@@ -93,9 +93,10 @@ else if (a === 'api' && b.includes('/reviews')) {
 else if (a === 'run' && b === 'list') say(args.includes('--event') ? w.runs : [...w.runs, ...w.otherRuns].filter((r) => r.headSha === args[args.indexOf('--commit') + 1]));
 else if (a === 'pr' && b === 'view' && args[args.indexOf('--json') + 1].includes('autoMergeRequest')) {
   const pr = prOf(c);
-  if (w.merge === 'unreadable') { process.stderr.write('HTTP 502\\n'); process.exit(1); }
+  if (w.merge === 'unreadable' || w.reread === 'unreadable') { process.stderr.write('HTTP 502\\n'); process.exit(1); }
+  // world.reread: fields that the read after the command shows in place of an open pull request's.
   say(merged ? { state: 'MERGED', mergeCommit: { oid: '${MERGE_COMMIT}' }, mergedAt: '2026-11-20T12:00:30Z', headRefOid: w.mergedHead ?? pr.headRefOid, autoMergeRequest: null }
-    : { state: 'OPEN', mergeCommit: null, mergedAt: null, headRefOid: w.mergedHead ?? pr.headRefOid, autoMergeRequest: w.merge === 'auto' ? { enabledAt: '2026-11-20T12:00:01Z' } : null });
+    : { state: 'OPEN', mergeCommit: null, mergedAt: null, headRefOid: w.mergedHead ?? pr.headRefOid, autoMergeRequest: w.merge === 'auto' ? { enabledAt: '2026-11-20T12:00:01Z' } : null, ...w.reread });
 } else if (a === 'pr' && b === 'view') {
   // world.hold: the owner holds the pull request while its checks are read.
   if (w.hold && args.includes('headRefOid,statusCheckRollup')) fs.writeFileSync(w.hold, JSON.stringify({ ...JSON.parse(fs.readFileSync(w.hold, 'utf8')), held: 'owner asked to wait' }));
@@ -507,7 +508,7 @@ test('merge: a merge GitHub does not confirm within two minutes, a failed comman
   assert.equal(existsSync(join(open.state, 'merge-log.md')), false);
 
   const failed = bot({ world: { merge: 'fail' } });
-  assert.deepEqual(failed.call(), { outcome: 'stop', reason: 'the merge is not confirmed: GraphQL: Head branch was modified' });
+  assert.deepEqual(failed.call(), { outcome: 'stop', reason: 'GitHub refused the merge: GraphQL: Head branch was modified' });
 
   const unreadable = bot({ world: { merge: 'unreadable' } });
   assert.deepEqual(unreadable.call(), { outcome: 'stop', reason: 'the merge is not confirmed: HTTP 502' });
@@ -518,10 +519,44 @@ test('merge: a merge GitHub does not confirm within two minutes, a failed comman
   assert.deepEqual(merges(auto.calls()).at(-1), ['pr', 'merge', '1', '-R', REPO, '--disable-auto']);
 });
 
+test('merge: a refused command whose read shows the pull request open at the accepted head with nothing merged holds that pull request only, and the next merge in the state folder goes on', () => {
+  const refused = bot({ world: { merge: 'fail' } });
+  assert.deepEqual(refused.call(), { outcome: 'stop', reason: 'GitHub refused the merge: GraphQL: Head branch was modified' });
+  const s = refused.read('pr-owner+project+1.json');
+  assert.deepEqual([s.mergeCommandAt, s.held], [undefined, 'GitHub refused the merge: GraphQL: Head branch was modified']);
+  assert.equal(existsSync(join(refused.state, 'merge-log.md')), false);
+  // Held: its own next run stops before any command.
+  assert.deepEqual(refused.call(), { outcome: 'stop', reason: 'held: GitHub refused the merge: GraphQL: Head branch was modified' });
+  assert.equal(merges(refused.calls()).length, 1);
+
+  const next = bot();
+  writeFileSync(join(next.state, 'pr-owner+project+3.json'), JSON.stringify({ ...s, pr: 3 }));
+  assert.equal(next.call().outcome, 'merged');
+});
+
+test('merge: a refused command whose read fails or shows the pull request closed, merged, with a merge commit or with auto-merge still pauses every merge', () => {
+  const cases = [
+    ['unreadable', 'the merge is not confirmed: HTTP 502'],
+    [{ state: 'CLOSED' }, 'the merge is not confirmed: GraphQL: Head branch was modified'],
+    [{ mergedAt: '2026-11-20T12:00:30Z' }, 'the merge is not confirmed: GraphQL: Head branch was modified'],
+    [{ mergeCommit: { oid: MERGE_COMMIT } }, 'the merge is not confirmed: GraphQL: Head branch was modified'],
+    [{ autoMergeRequest: { enabledAt: '2026-11-20T12:00:01Z' } }, 'the merge command turned on auto-merge'],
+  ];
+  for (const [reread, reason] of cases) {
+    const refused = bot({ world: { merge: 'fail', reread } });
+    assert.deepEqual(refused.call(), { outcome: 'stop', reason });
+    const s = refused.read('pr-owner+project+1.json');
+    assert.deepEqual([s.mergeCommandAt, s.held], ['2026-11-20T12:00:00.000Z', reason]);
+    const next = bot();
+    writeFileSync(join(next.state, 'pr-owner+project+3.json'), JSON.stringify({ ...s, pr: 3 }));
+    assert.deepEqual(next.call(), { outcome: 'wait', reason: 'the merge of owner/project#3 is not confirmed' });
+  }
+});
+
 test('merge: a state file unreadable after the command keeps its merge command time, a refused command whose read shows another head restarts while one that exited 0 holds, and a merged head nobody reviewed is logged and held', () => {
   const clobbered = bot({ world: { merge: 'fail', clobber: true } });
   assert.equal(clobbered.call().outcome, 'stop');
-  assert.deepEqual([clobbered.read('pr-owner+project+1.json').mergeCommandAt, clobbered.read('pr-owner+project+1.json').held], ['2026-11-20T12:00:00.000Z', 'the merge is not confirmed: GraphQL: Head branch was modified']);
+  assert.deepEqual([clobbered.read('pr-owner+project+1.json').mergeCommandAt, clobbered.read('pr-owner+project+1.json').held], ['2026-11-20T12:00:00.000Z', 'GitHub refused the merge: GraphQL: Head branch was modified']);
 
   const refused = bot({ world: { merge: 'fail', mergedHead: OTHER } });
   assert.deepEqual(refused.call(), { outcome: 'restart', reason: `the head moved to ${OTHER} and GitHub refused the merge: GraphQL: Head branch was modified` });
@@ -754,5 +789,5 @@ test('merge: the yes is spent before the command, so after a command that fails 
   writeFileSync(b.file, JSON.stringify({ ...b.read('pr-owner+project+2.json'), held: null, mergeCommandAt: null }));
   const again = b.call();
 
-  assert.deepEqual([failed, listed, again, merges(b.calls()).length], [{ outcome: 'stop', reason: 'the merge is not confirmed: GraphQL: Head branch was modified' }, ['owner/project#2 item-7 e11'], { outcome: 'stop', reason: 'owner answer: the yes was used' }, 1]);
+  assert.deepEqual([failed, listed, again, merges(b.calls()).length], [{ outcome: 'stop', reason: 'GitHub refused the merge: GraphQL: Head branch was modified' }, ['owner/project#2 item-7 e11'], { outcome: 'stop', reason: 'owner answer: the yes was used' }, 1]);
 });

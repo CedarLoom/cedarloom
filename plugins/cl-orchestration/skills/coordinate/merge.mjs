@@ -353,6 +353,16 @@ function locked({ stateFile, method, runId, orca, run, now, sleep }) {
         amend(({ mergeCommandAt, ...rest }) => rest);
         return restart(`the head moved to ${merged.headRefOid} and GitHub refused the merge: ${failed}`);
       }
+      // GitHub refused the command and nothing landed: the hold is this pull request's alone. A state that became unreadable keeps the merge command time, so every merge still pauses.
+      if (failed && merged.state === 'OPEN' && merged.headRefOid === accepted && !merged.mergedAt && !merged.mergeCommit) {
+        const why = `GitHub refused the merge: ${failed}`;
+        change(stateFile, (current) => {
+          if (!current) return { ...commanded, held: why };
+          const { mergeCommandAt: _commanded, ...rest } = current;
+          return { ...rest, held: why };
+        });
+        return stop(why);
+      }
       if (failed || merged.state !== 'OPEN' || now().getTime() >= deadline) return held(`the merge is not confirmed${failed ? `: ${failed}` : ''}`);
       sleep(POLL);
     }
