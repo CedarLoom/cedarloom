@@ -24,8 +24,10 @@ const pr = (extra = {}) => ({ number: 9, headRefName: 'feat/5-x', headRefOid: HE
 const OWNER_ANSWER = { number: 3, labels: [], body: '', url: 'u', author: { login: 'owner' }, comments: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Owner answer (2026-11-20): Yes.', createdAt: ago(5) }] };
 
 // The GitHub of acme/app: the tip's runs, the open needs-human issues and the open pull requests; skip leaves one read unanswered.
-// recent: the open issues updated in the last 7 days, where an answer through the question queue took cl:needs-human off. lib: the same of acme/lib, the project's second repository.
-function github({ lib, ...app } = {}) {
+// recent: the open issues updated in the last 7 days, where an answer through the question queue took cl:needs-human off. lib: the same of acme/lib, the project's second repository. threads: the review threads of every pull request.
+let reviewThreads = [];
+function github({ lib, threads = [], ...app } = {}) {
+  reviewThreads = threads;
   const answers = [...answersOf('acme/app', app), ...(lib ? answersOf('acme/lib', lib) : [])];
   gh.answer(answers.filter(([args]) => args[0] !== app.skip).map(([args, out]) => [args, JSON.stringify(out)]));
 }
@@ -49,6 +51,7 @@ function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs
 // git answers as a clone of acme/app, or of acme/lib in LIB, whose default branch holds the policy file text, or none (the defaults: stallMinutes 20); gh runs the fake, and issue 77 does not exist.
 const gitWith = (policy) => (cwd, cmd, args, timeout) => {
   if (args[1] === 'repos/acme/app/issues/77') throw Object.assign(new Error('Command failed: gh'), { stderr: 'gh: Not Found (HTTP 404)\n' });
+  if (cmd === 'gh' && args[1] === 'graphql') return JSON.stringify([{ data: { repository: { pullRequest: { reviewThreads: { nodes: reviewThreads } } } } }]);
   if (cmd !== 'git') return sh(cwd, cmd, args, timeout);
   const plain = args.filter((a, i) => a !== '-c' && args[i - 1] !== '-c');
   if (plain[0] === 'ls-remote') return `${'c'.repeat(40)}\tHEAD\n`;
@@ -182,6 +185,25 @@ test('catch-up 4: a merge-ready pull request starts a run once the lock is free 
   // A report for the tip holds it red also where the tip's own runs are green: the watch found red on an earlier commit.
   github({ prs: [pr()] });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready, 'red-main-acme+app.json': { sha: TIP, report: 'r' } })), NOTHING);
+});
+
+// An unresolved review thread whose first comment is by login, a GraphQL Bot or User.
+const thread = (id, login, kind = 'User') => ({ id, isResolved: false, comments: { nodes: [{ author: { __typename: kind, login } }] } });
+
+test('catch-up 4: a review thread that settled does not hold keeps a merge-ready head from merging and starts one threads run for that head', () => {
+  const ready = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger')] });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready })), { start: true, condition: 'threads', reason: `acme/app#9 has 1 unsettled review thread(s) at ${HEAD}`, probe: false });
+  // Once a run took the threads of the head, they wait for their author or the owner, and no merge starts.
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsHead: HEAD } })), NOTHING);
+  // A run that a review event started holds the head while its claim is younger than stallMinutes.
+  const claimed = stateWith({ 'pr-acme+app+9.json': ready }), claim = join(claimed, `review-claim-acme+app+9-${HEAD}`);
+  mkdirSync(claim);
+  utimesSync(claim, new Date(ago(19)), new Date(ago(19)));
+  assert.deepEqual(check(claimed), NOTHING);
+  // Settled and resolved threads leave the head merge-ready.
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'coderabbitai', 'Bot'), { ...thread('PRRT_2', 'stranger'), isResolved: true }] });
+  assert.ok(holds(4)(check(stateWith({ 'pr-acme+app+9.json': { ...ready, settled: ['PRRT_1'] } }))));
 });
 
 test('catch-up 5: a bot pull request whose head is red or in conflict and not handled starts a run', () => {
@@ -420,8 +442,8 @@ test('catch-up 4: a Land item that cannot be read leaves the other conditions th
 });
 
 // The event precheck's JSON line and exit code for kind, about acme/app#9 unless kind is pr_merged.
-function event(kind, state) {
-  const { line, code } = eventLine([...(kind === 'pr_merged' ? [] : ['--event', 'acme/app#9']), '--event-kind', kind, '--state', state, '--orca', ORCA, CLONE], { run: git, now: NOW });
+function event(kind, state, run = git) {
+  const { line, code } = eventLine([...(kind === 'pr_merged' ? [] : ['--event', 'acme/app#9']), '--event-kind', kind, '--state', state, '--orca', ORCA, CLONE], { run, now: NOW });
   return { ...JSON.parse(line), code };
 }
 const READY = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
@@ -459,4 +481,24 @@ test('event precheck: a wake or a merged pull request starts a run only for a me
   const claimed = stateWith(files);
   mkdirSync(join(claimed, `merge-claim-acme+app+9-${HEAD}`));
   assert.deepEqual(event('pr_merged', claimed), { start: false, pr: null, kind: 'pr_merged', reason: 'no pull request of acme/app is merge-ready', code: 1 });
+  // An unsettled review thread keeps the head from merge-ready.
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger')] });
+  assert.equal(event('wake', stateWith(files)).code, 1);
+});
+
+test('event precheck: a review or review comment starts one run for the unsettled threads of a trusted review bot at the reviewed head', () => {
+  const trusting = gitWith('{ "trustedAuthors": ["coderabbitai[bot]"] }');
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'coderabbitai', 'Bot')] });
+  const state = stateWith({ 'pr-acme+app+9.json': READY });
+  assert.deepEqual(event('review', state, trusting), { start: true, pr: 'acme/app#9', kind: 'review', reason: `1 unsettled review thread(s) of a trusted review bot at ${HEAD}`, code: 0 });
+  // Its claim holds the head, so the comments of one review start one run.
+  assert.deepEqual(event('review_comment', state, trusting), { start: false, pr: 'acme/app#9', kind: 'review_comment', reason: `a run took the review threads at ${HEAD}`, code: 1 });
+  // A claim older than stallMinutes is replaced.
+  utimesSync(join(state, `review-claim-acme+app+9-${HEAD}`), new Date(ago(21)), new Date(ago(21)));
+  assert.equal(event('review', state, trusting).code, 0);
+  // Threads a run took at the head, a head not reviewed, a settled thread and a thread of anyone else start none.
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, threadsHead: HEAD } }), trusting).code, 1);
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, reviewedHead: 'e'.repeat(40) } }), trusting).code, 1);
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, settled: ['PRRT_1'] } }), trusting).code, 1);
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': READY })).code, 1);
 });

@@ -19,7 +19,7 @@ Each automatic worker starts after checks 2 to 4 of [Automatic start](automatic-
 
 ## Start
 
-Each start as [bot-start.md](bot-start.md) says.
+[bot-start.md](bot-start.md).
 
 ## Pull request events
 
@@ -28,7 +28,7 @@ Each start as [bot-start.md](bot-start.md) says.
 - **Red head or conflict** that `handled` does not answer (step 3): on `ci_failed`, `gh pr checks <n> -R <owner/repo> --json state` without `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ERROR` starts nothing. A conflict gets one fix run. A red head is first sorted as [red-runs.md](red-runs.md) says: a real one gets one fix run, a flaky one its rerun and nothing in `handled`, an infrastructure one its report. Record `handled` `{ head, action }`: `fix` for a fix run; `report` for a report, with `reported` listing `<run id>/<attempt>` of each red run.
 - **Green accepted head** ([Ready](merge.md#ready), the review read only at `reviewUrl`): Ready, then Merge. Verdict `update`: `gh pr update-branch <n> -R <owner/repo>`, record `updatedAt` and `handled` `{ head, action: "update" }`, end.
 - **Owner word on a Land item** (Orca's mail, catch-up condition 4): a `held` starting `owner answer:` is written `null` with `ownerAsk` before step 3; then Ready and Merge.
-- **Wake**: [Merge runs](merge.md#merge-runs).
+- **Wake**: [Merge runs](merge.md#merge-runs). **Review**, **review comment**: [Threads](review.md#threads).
 
 ## Merge
 
