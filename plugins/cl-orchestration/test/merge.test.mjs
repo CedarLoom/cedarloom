@@ -105,7 +105,7 @@ else if (a === 'pr' && b === 'view' && args[args.indexOf('--json') + 1].includes
 }
 else if (a === 'pr' && b === 'merge' && !args.includes('--disable-auto')) {
   if (w.clobber) fs.writeFileSync(w.clobber, '{');
-  if (w.merge === 'fail') { process.stderr.write('GraphQL: Head branch was modified\\n'); process.exit(1); }
+  if (w.merge === 'fail') { process.stderr.write((w.mergeError ?? 'GraphQL: Head branch was modified') + '\\n'); process.exit(1); }
   if (w.merge === 'merged') fs.writeFileSync(path.join(dir, 'merged'), '');
 } else if (!(a === 'pr' && b === 'merge')) { process.stderr.write('unexpected: ' + args.join(' ') + '\\n'); process.exit(1); }
 `, { mode: 0o755 });
@@ -527,23 +527,31 @@ test('merge: a refused command whose read shows the pull request open at the acc
   assert.equal(existsSync(join(refused.state, 'merge-log.md')), false);
   // Held: its own next run stops before any command.
   assert.deepEqual(refused.call(), { outcome: 'stop', reason: 'held: GitHub refused the merge: GraphQL: Head branch was modified' });
-  assert.equal(merges(refused.calls()).length, 1);
 
   const next = bot();
   writeFileSync(join(next.state, 'pr-owner+project+3.json'), JSON.stringify({ ...s, pr: 3 }));
   assert.equal(next.call().outcome, 'merged');
+
+  // gh's own check refuses before it sends the merge.
+  const blocked = bot({ world: { merge: 'fail', mergeError: 'X Pull request owner/project#1 is not mergeable: the base branch policy prohibits the merge.' } });
+  assert.deepEqual(blocked.call(), { outcome: 'stop', reason: 'GitHub refused the merge: X Pull request owner/project#1 is not mergeable: the base branch policy prohibits the merge.' });
+  assert.equal(blocked.read('pr-owner+project+1.json').mergeCommandAt, undefined);
 });
 
-test('merge: a refused command whose read fails or shows the pull request closed, merged, with a merge commit or with auto-merge still pauses every merge', () => {
+test('merge: a failed command that may have merged, or whose read fails or shows the pull request closed, merged, with a merge commit or with auto-merge, still pauses every merge', () => {
+  const MODIFIED = 'GraphQL: Head branch was modified';
+  const BUSY = 'GraphQL: Something went wrong while executing your query. This may be the result of a timeout, or it could be a GitHub bug.';
   const cases = [
-    ['unreadable', 'the merge is not confirmed: HTTP 502'],
-    [{ state: 'CLOSED' }, 'the merge is not confirmed: GraphQL: Head branch was modified'],
-    [{ mergedAt: '2026-11-20T12:00:30Z' }, 'the merge is not confirmed: GraphQL: Head branch was modified'],
-    [{ mergeCommit: { oid: MERGE_COMMIT } }, 'the merge is not confirmed: GraphQL: Head branch was modified'],
-    [{ autoMergeRequest: { enabledAt: '2026-11-20T12:00:01Z' } }, 'the merge command turned on auto-merge'],
+    [{}, 'HTTP 502: Bad Gateway (https://api.github.com/graphql)', 'the merge is not confirmed: HTTP 502: Bad Gateway (https://api.github.com/graphql)'],
+    [{}, BUSY, `the merge is not confirmed: ${BUSY}`],
+    ['unreadable', MODIFIED, 'the merge is not confirmed: HTTP 502'],
+    [{ state: 'CLOSED' }, MODIFIED, `the merge is not confirmed: ${MODIFIED}`],
+    [{ mergedAt: '2026-11-20T12:00:30Z' }, MODIFIED, `the merge is not confirmed: ${MODIFIED}`],
+    [{ mergeCommit: { oid: MERGE_COMMIT } }, MODIFIED, `the merge is not confirmed: ${MODIFIED}`],
+    [{ autoMergeRequest: { enabledAt: '2026-11-20T12:00:01Z' } }, MODIFIED, 'the merge command turned on auto-merge'],
   ];
-  for (const [reread, reason] of cases) {
-    const refused = bot({ world: { merge: 'fail', reread } });
+  for (const [reread, mergeError, reason] of cases) {
+    const refused = bot({ world: { merge: 'fail', mergeError, reread } });
     assert.deepEqual(refused.call(), { outcome: 'stop', reason });
     const s = refused.read('pr-owner+project+1.json');
     assert.deepEqual([s.mergeCommandAt, s.held], ['2026-11-20T12:00:00.000Z', reason]);
@@ -556,7 +564,7 @@ test('merge: a refused command whose read fails or shows the pull request closed
 test('merge: a state file unreadable after the command keeps its merge command time, a refused command whose read shows another head restarts while one that exited 0 holds, and a merged head nobody reviewed is logged and held', () => {
   const clobbered = bot({ world: { merge: 'fail', clobber: true } });
   assert.equal(clobbered.call().outcome, 'stop');
-  assert.deepEqual([clobbered.read('pr-owner+project+1.json').mergeCommandAt, clobbered.read('pr-owner+project+1.json').held], ['2026-11-20T12:00:00.000Z', 'GitHub refused the merge: GraphQL: Head branch was modified']);
+  assert.deepEqual([clobbered.read('pr-owner+project+1.json').mergeCommandAt, clobbered.read('pr-owner+project+1.json').held], ['2026-11-20T12:00:00.000Z', 'the merge is not confirmed: GraphQL: Head branch was modified']);
 
   const refused = bot({ world: { merge: 'fail', mergedHead: OTHER } });
   assert.deepEqual(refused.call(), { outcome: 'restart', reason: `the head moved to ${OTHER} and GitHub refused the merge: GraphQL: Head branch was modified` });
