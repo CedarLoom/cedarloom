@@ -21,17 +21,17 @@ Each combination is a set of `cedarloom.json` settings. Every one starts with [`
 | How workers run | supervised | supervised | automatic |
 | Needs `review.reviewer` | no | yes | yes |
 
-No setting lets the bot land a critical change, touch an owner-only file, release, tag or change repository settings. Hands-off is the ceiling: everything the policy allows, with workers in automatic mode.
+No setting lets the bot land a critical change, touch an owner-only file, release, tag or change repository settings, except that merging a pull request releases where a workflow of your repository publishes or tags on every push to the default branch ([Releases](#releases)). Hands-off is the ceiling: everything the policy allows, with workers in automatic mode.
 
 Three things sit outside the file in every combination:
 
-- **Releases are always yours.** There is no setting for them. See [Releases](#releases).
+- **Releases are yours.** There is no setting for them. See [Releases](#releases). The exception is a workflow of your repository that publishes or tags on a push to the default branch (a release tool other than release-please, or a deploy kept as part of a normal merge): there merging an ordinary pull request releases, so setup names each such workflow and recommends Careful.
 - **Worker limits live in `host.json`**, a file of the computer that you write yourself, not in `cedarloom.json`: [`host.json`](/settings#hostjson). A repository cannot know which computer runs it.
-- **Model choices go in your user file**, `~/.config/cedarloom/cedarloom.json`, by default. It holds [`models`](/settings#models) only and applies to your runs on that computer. A `models` block in the repository's file binds every contributor's runs, so add one only for a value everyone should share.
+- **Model choices go in your user file**, `~/.config/cedarloom/cedarloom.json`, by default. Setup asks whether to change the model roles, recommending the defaults, and gives you the [`models`](/settings#models) block to write there. The file holds `$schema` and `models` only and applies to every project on that computer. A `models` block in the repository's file binds every contributor's runs and wins over the user file, except that it cannot lower a `risk` row below the defaults and the user file, so setup adds one only when you ask.
 
 There is no setting for notifications. A question for you reaches you as an issue labeled `cl:needs-human`, or in a local list when the repository has issues turned off.
 
-`/cl-repo:setup` asks which combination to write, or [Custom](#custom), recommending Careful. To move an existing `cedarloom.json` to a combination, run it again: it opens a pull request from the `chore/agent-policy` branch with the change, and you merge it, since the file is owner-only. A run that finds that pull request already open proposes nothing.
+`/cl-repo:setup` asks which combination to write, or [Custom](#custom), recommending Careful. Balanced and Hands-off need `review.reviewer` and a required check: setup asks for both, and until you name them it writes Careful. To move an existing `cedarloom.json` to a combination, run it again: setup asks whether to move the file, recommending to keep it, and opens a pull request from the `chore/agent-policy` branch with the change, and you merge it, since the file is owner-only. A run that finds that pull request already open proposes nothing.
 
 ### Careful: nothing lands automatically
 
@@ -64,7 +64,7 @@ Careful also keeps the computer to one worker per project. That setting is the m
 
 ### Balanced: routine changes land, you keep the rest
 
-A reviewed pull request of routine risk lands once its required checks are green. An elevated or critical change, a pull request that touches an owner-only file and every release stay open for you.
+A reviewed pull request of routine risk lands once its required checks are green. An elevated or critical change, a pull request that touches an owner-only file and every release pull request stay open for you ([Releases](#releases) names the one case where a merge releases).
 
 ```json
 {
@@ -86,7 +86,7 @@ A reviewed pull request of routine risk lands once its required checks are green
 - [`merge.allowed`](/settings#merge-allowed) `true` with [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `routine` lets the bot merge routine changes only.
 - [`merge.requiredChecks`](/settings#merge-requiredChecks): the checks that must be green, named as GitHub shows them. List only checks that run on pull requests.
 - [`review.reviewer`](/settings#review-reviewer): the GitHub login the project bot runs under. The bot posts its approval of a reviewed commit from it and merges only a commit this login approved, so without it nothing merges. Leave GitHub's required approving reviews off on the default branch: GitHub lets no author approve their own pull request. [Lifecycle](/lifecycle#build-to-merge) shows where the review sits.
-- [`minPlugin`](/settings#minPlugin): the plugin version that knows these settings; an older plugin refuses the file.
+- [`minPlugin`](/settings#minPlugin): setup writes `0.5.0` where the file sets `mode`, `riskyPaths`, `merge.autoMergeMax`, `review.reviewer` or `models`, the first plugin version whose `review.reviewer` is the login the project bot approves its own pull requests under, and never lowers or removes it. An older plugin refuses the file.
 - Workers run supervised, as in Careful.
 
 ### Hands-off: everything the policy allows, automatic mode
@@ -112,7 +112,7 @@ Balanced with elevated changes landing too, and workers in automatic mode.
 ```
 
 - [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `elevated`: the bot also merges elevated changes. Critical ones stay yours.
-- [`mode`](/settings#mode) `automatic`: each worker starts with a settings file that bounds it, and only owner-only questions reach you. Run it only in an isolated environment: [Modes](/settings#modes).
+- [`mode`](/settings#mode) `automatic`: each worker starts with a settings file that bounds it, and only owner-only questions reach you. Run it only in an isolated environment: [Modes](/settings#modes). Setup asks whether the bots run in one, and on no recommends Balanced.
 - The rest is as in Balanced.
 
 ### Custom
@@ -125,12 +125,12 @@ Custom starts from a combination (Careful is recommended) or, on an existing fil
 - **issues:** every `issues.*` setting, `issuesPerWorker` and `closeIssue`.
 - **others:** every remaining setting. `models` is asked as one setting, and an existing `models` block stays unless you change it.
 
-Each group first offers to keep its start values as they are. Otherwise each setting gets one short question: what it does, its default and what each allowed value means, with the start value recommended. `$schema`, `schemaVersion`, `minPlugin` and `//` comments are not asked and stay. Settings the schema marks as ignored are removed.
+Each group first offers to keep its start values as they are. Otherwise each setting gets one short question: what it does, its default and what each allowed value means, with the start value recommended. `$schema`, `schemaVersion`, `minPlugin` and `//` comments are not asked and stay. Settings the schema marks as deprecated are removed.
 
 Custom keeps the rules of the combinations:
 
 - A file that turns merging on needs [`review.reviewer`](/settings#review-reviewer), at least one [`merge.requiredChecks`](/settings#merge-requiredChecks) entry and [`merge.autoMergeMax`](/settings#merge-autoMergeMax). Until you name the login and a check, the proposed file leaves `merge.allowed` out.
-- A [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) entry is never removed.
+- A [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) entry is never removed. The merge group asks only for further files or folders to add, never patterns.
 - [`minPlugin`](/settings#minPlugin) is never lowered or removed.
 - Automatic mode is offered only after setup asks whether the bots run in an isolated environment; on no, it recommends supervised.
 
@@ -163,7 +163,7 @@ A new Dependabot alert on a private repository starts a check. When the alert ha
 
 ### Releases
 
-Releases and tags are yours: no agent merges a release pull request, creates a tag or publishes. A release pull request, for example one from release-please, stays open for you. When you merge it, a workflow of your repository tags the commit, creates the GitHub Release and publishes from that release. The project bot only builds and lands ordinary pull requests. Keep the workflow files under `.github`, which is owner-only, so the bot cannot change how your releases run.
+Releases and tags are yours: no agent merges a release pull request, creates a tag or publishes. A release pull request, for example one from release-please, stays open for you. When you merge it, a workflow of your repository tags the commit, creates the GitHub Release and publishes from that release. The project bot only builds and lands ordinary pull requests. Keep the workflow files under `.github`, which is owner-only, so the bot cannot change how your releases run. A workflow that publishes or tags on every push to the default branch (a release tool other than release-please, or a deploy kept as part of a normal merge) releases at any merge, including one the bot lands. Setup names each such workflow and recommends Careful.
 
 ### The other automations
 
