@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { both, docsOnly, next, ownerOnly, pin, riskClass, risky, sensitive, unsafe } from '../skills/coordinate/merge-checks.mjs';
+import { both, next, ownerOnly, pin, riskClass, risky, sensitive, unsafe } from '../skills/coordinate/merge-checks.mjs';
 import { effective } from '../skills/coordinate/policy.mjs';
 import { facts as riskFacts } from '../skills/coordinate/risk-facts.mjs';
 import { githubOrigin, initRepo } from './git-repo.mjs';
@@ -51,9 +51,8 @@ test('merge checks: a path with a single quote, a control character or a line br
 
 // A history as the pin's facts: what each head descends from, which commits the default branch holds, the tree of a clean merge of two parents, and each commit's tree.
 const BASE = 'refs/remotes/origin/main';
-const facts = ({ descends = {}, onDefault = [], clean = {}, trees = {}, docs = false }) => ({
+const facts = ({ descends = {}, onDefault = [], clean = {}, trees = {} }) => ({
   base: BASE,
-  docs,
   ancestor: (a, b) => (b === BASE ? onDefault : descends[b] ?? []).includes(a),
   cleanTree: (first, second) => clean[`${first} ${second}`] ?? null,
   tree: (commit) => trees[commit],
@@ -74,9 +73,6 @@ const PINS = [
   ['a plain commit', 'c1', [['c1', 'r']], { descends: { c1: ['r'] } }, 'fail'],
   ['a plain commit after a clean merge', 'c2', [['m1', 'r', 'd1'], ['c2', 'm1']], { ...ONE, descends: { c2: ['r', 'm1'] } }, 'fail'],
   ['a head the reviewed head is no ancestor of', 'm1', [['m1', 'r', 'd1']], { ...ONE, descends: {} }, 'fail'],
-  // docs: a routine pull request whose files are all docs.
-  ['a plain commit of a docs-only pull request', 'c1', [['c1', 'r']], { descends: { c1: ['r'] }, docs: true }, 'docs-only'],
-  ['a docs-only head the reviewed head is no ancestor of', 'c1', [['c1', 'x']], { docs: true }, 'fail'],
   ['no line', 'm1', [], ONE, 'fail'],
 ];
 for (const [name, head, lines, history, expected] of PINS) test(`merge checks: the pin of ${name} is ${expected}`, () => assert.equal(pin('r', head, lines, facts(history)), expected));
@@ -85,7 +81,6 @@ test('merge checks: the next step is the owner\'s before a re-review, a re-revie
   const state = { ownerOnlyFiles: [], unsafePaths: [], risk: 'routine', autoMergeMax: 'elevated', pin: 'reviewed', allowed: true, upToDate: true, mode: 'strict', shared: [], additive: [] };
   assert.equal(next(state), 'merge');
   assert.equal(next({ ...state, pin: 'clean-merges' }), 'merge');
-  assert.equal(next({ ...state, pin: 'docs-only' }), 'merge');
   assert.equal(next({ ...state, ownerOnlyFiles: ['.github/workflows/ci.yml'] }), 'owner');
   assert.equal(next({ ...state, ownerOnlyFiles: ['.github/workflows/ci.yml'], pin: 'fail' }), 'owner');
   assert.equal(next({ ...state, unsafePaths: ['docs/it\'s.md'] }), 'owner');
@@ -111,31 +106,6 @@ test('merge checks: the next step is the owner\'s before a re-review, a re-revie
   assert.equal(next({ ...state, upToDate: false, mode: 'disjoint', shared: ['schemas/a.json'] }), 'update');
   // An additive entry is matched as written: a file that differs from it in case takes the update.
   assert.equal(next({ ...state, upToDate: false, mode: 'disjoint', shared: ['Schemas/a.json'], additive: ['schemas'] }), 'update');
-});
-
-test('merge checks: docs are Markdown, MDX and raster pictures, and none of them names, or lies under, what steers an agent, a hook or a workflow', () => {
-  assert.equal(docsOnly(['README.md', 'docs/Guide.MD', 'site/docs/setup.mdx', 'docs/a.png', 'docs/b.JPEG', 'docs/c.jpg', 'docs/d.gif', 'docs/e.webp']), true);
-  for (const file of ['docs/logo.svg', 'src/app.mjs', 'docs/notes.txt', 'AGENTS.md', 'pkg/claude.md', 'plugins/x/SKILL.md', '.github/ISSUE_TEMPLATE/bug.md', '.claude/commands/x.md', 'plugins/x/skills/y/reference.md', 'plugins/x/agents/review.md', 'docs/rules/x.md', 'plugins/x/hooks/README.md']) {
-    assert.equal(docsOnly(['README.md', file]), false, file);
-  }
-  assert.equal(docsOnly([]), false);
-});
-
-test('merge checks: a routine docs-only pull request takes a commit after the reviewed head without a re-review; another file or class keeps it', () => {
-  const { git, commit, clones } = world({ 'cedarloom.json': '{ "merge": { "allowed": true, "requiredChecks": ["ci"] } }', 'docs/a.md': 'a\n', 'src/a.txt': 'a\n' });
-  git('checkout', '-q', '-b', 'feat/1-docs');
-  const reviewed = commit({ 'docs/a.md': 'a2\n' });
-  const fixed = commit({ 'docs/a.md': 'a3\n', 'site/docs/b.mdx': 'b\n', 'docs/c.png': 'c' });
-  const heads = [['feat/2-code', { 'src/a.txt': 'a2\n' }], ['feat/3-svg', { 'docs/d.svg': '<svg/>\n' }], ['feat/4-skill', { 'docs/x/SKILL.md': 's\n' }]].map(([branch, files]) => {
-    git('checkout', '-q', '-b', branch, reviewed);
-    return commit(files);
-  });
-  git('checkout', '-q', 'main');
-  const { project, scratch } = clones();
-  const pinned = (head, risk = 'routine') => { const r = cli(project, scratch, 'main', reviewed, head, risk); assert.equal(r.status, 0, r.stderr); const v = JSON.parse(r.stdout); return [v.pin, v.next]; };
-  assert.deepEqual(pinned(fixed), ['docs-only', 'merge']);
-  assert.deepEqual(pinned(fixed, 'elevated'), ['fail', 're-review']);
-  for (const head of heads) assert.deepEqual(pinned(head), ['fail', 're-review']);
 });
 
 test('merge checks: a file under riskyPaths raises a routine class to elevated and lowers none', () => {
