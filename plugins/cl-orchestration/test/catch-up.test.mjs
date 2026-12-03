@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { catchUp } from '../skills/coordinate/catch-up.mjs';
+import { catchUp, eventLine } from '../skills/coordinate/catch-up.mjs';
 import { sh } from '../skills/coordinate/policy.mjs';
 import { fakeGh } from './fake-gh.mjs';
 
@@ -38,6 +38,7 @@ function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs
     // The window of NOW, and of a run on the next day.
     ...['2026-11-13', '2026-11-14'].map((day) => [['issue', 'list', '-R', 'acme/app', '--search', `updated:>=${day}`, '--state', 'open', '--limit', '1000', '--json', 'number,labels,comments,author,body,url'], recent]),
     [['pr', 'list', '-R', 'acme/app', '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup'], prs],
+    [['pr', 'view', '9', '-R', 'acme/app', '--json', 'number,headRefOid,statusCheckRollup'], prs.find((p) => p.number === 9) ?? {}],
     [['api', 'repos/acme/app/issues/5'], { number: 5, author_association: 'OWNER', user: { login: 'owner' } }],
     [['api', 'repos/acme/app/issues/6'], { number: 6, author_association: 'OWNER', user: { login: 'owner' }, pull_request: { url: 'https://api.github.com/repos/acme/app/pulls/6' } }],
     [['api', 'repos/acme/app/issues/8'], { number: 8, author_association: 'NONE', user: { login: 'stranger' } }],
@@ -416,4 +417,46 @@ test('catch-up 4: a Land item that cannot be read leaves the other conditions th
 
   assert.deepEqual(other, { start: true, condition: 5, reason: `acme/app#10 is red or in conflict at ${'f'.repeat(40)}`, probe: false });
   assert.deepEqual(alone, { start: true, condition: 'failed', reason: 'item 7 not found', probe: false });
+});
+
+// The event precheck's JSON line and exit code for kind, about acme/app#9 unless kind is pr_merged.
+function event(kind, state) {
+  const { line, code } = eventLine([...(kind === 'pr_merged' ? [] : ['--event', 'acme/app#9']), '--event-kind', kind, '--state', state, '--orca', ORCA, CLONE], { run: git, now: NOW });
+  return { ...JSON.parse(line), code };
+}
+const READY = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
+
+test('event precheck: ci_passed, ci_failed and pr_conflicted start a run only where step 3 of Every run would not end it', () => {
+  github({ prs: [pr()] });
+  // A held state ends every run of the pull request.
+  assert.deepEqual(event('ci_passed', stateWith({ 'pr-acme+app+9.json': { ...READY, held: 'two verdicts for the head' } })), { start: false, pr: 'acme/app#9', kind: 'ci_passed', reason: 'acme/app#9 is held', code: 1 });
+  // A review before CI, and a merge that waited for the checks, land on the green event.
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, reviewedHead: HEAD } })).code, 0);
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': READY })).code, 0);
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': { ...READY, handled: { head: HEAD, action: 'update' } } })).code, 1);
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': READY, 'pr-acme+app+8.json': { repo: 'acme/app', pr: 8, mergeCommandAt: ago(60) } })).code, 1);
+  // A failed event without a failed check, or with its fix started, starts nothing.
+  assert.equal(event('ci_failed', stateWith()).code, 1);
+  github({ prs: [pr({ statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] });
+  assert.equal(event('ci_failed', stateWith()).code, 0);
+  assert.equal(event('ci_failed', stateWith({ 'pr-acme+app+9.json': { ...READY, handled: { head: HEAD, action: 'fix' } } })).code, 1);
+  assert.equal(event('pr_conflicted', stateWith({ 'pr-acme+app+9.json': { ...READY, handled: { head: HEAD, action: 'fix' } } })).code, 1);
+  assert.equal(event('pr_conflicted', stateWith({ 'pr-acme+app+9.json': READY })).code, 0);
+  // A read that fails starts the run.
+  gh.answer([]);
+  assert.deepEqual(event('ci_passed', stateWith()), { start: true, pr: 'acme/app#9', kind: 'ci_passed', reason: 'precheck error: not faked: pr view 9 -R acme/app --json number,headRefOid,statusCheckRollup', code: 0 });
+});
+
+test('event precheck: a wake or a merged pull request starts a run only for a merge-ready pull request whose tip watch ended', () => {
+  github({ prs: [pr({ number: 8, headRefOid: 'e'.repeat(40) }), pr()] });
+  const files = { 'pr-acme+app+8.json': { repo: 'acme/app', pr: 8, reviewedHead: 'e'.repeat(40) }, 'pr-acme+app+9.json': READY, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } };
+  assert.deepEqual(event('pr_merged', stateWith(files)), { start: true, pr: 'acme/app#9', kind: 'pr_merged', reason: 'acme/app#9 is merge-ready', code: 0 });
+  assert.equal(event('wake', stateWith(files)).code, 0);
+  // A tip the tip file does not name yet is young.
+  assert.deepEqual(event('pr_merged', stateWith({ ...files, 'tip-acme+app.json': { sha: 'e'.repeat(40), firstSeen: ago(30) } })), { start: false, pr: null, kind: 'pr_merged', reason: `the watch of the tip ${TIP} of acme/app has not ended`, code: 1 });
+  assert.equal(event('wake', stateWith({ ...files, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(5) } })).code, 1);
+  // A merge run's claim of the head holds it.
+  const claimed = stateWith(files);
+  mkdirSync(join(claimed, `merge-claim-acme+app+9-${HEAD}`));
+  assert.deepEqual(event('pr_merged', claimed), { start: false, pr: null, kind: 'pr_merged', reason: 'no pull request of acme/app is merge-ready', code: 1 });
 });

@@ -91,7 +91,7 @@ const pending = (rollup) => !rollup?.length || rollup.some((c) => (c.status !== 
 export const unconfirmed = (state, s) => Boolean(s.mergeCommandAt && (s.held || !logged(state, s.repo, s.pr)));
 
 // The answer while a merge command nobody confirmed pauses every merge, else null.
-function paused(state) {
+export function paused(state) {
   for (const file of prFiles(state)) {
     const other = readState(join(state, file));
     // A state that cannot be read, or that its name does not name, could hide a merge command nobody confirmed.

@@ -12,15 +12,18 @@
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
 // A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+// The event precheck of the project bot's pull request event rules and wakes (bot-reports.md, merge.md Merge runs): `node precheck.mjs --event <owner/repo>#<n> --event-kind <ci_passed|ci_failed|pr_conflicted|wake> --state <folder> --orca <orca> <clone>`, or `--event-kind pr_merged` without --event over several clones. Exit 0 starts the run, 1 none; one JSON line { start, pr, kind, reason }, pr the <owner/repo>#<n> the run is about. It writes nothing; a run claims its work itself.
+//    Exit 1 where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed. A report in handled leaves the comparison of its red runs to the run.
+//    wake, and pr_merged over the open pull requests of every clone's repository: exit 0 only for one that condition 4 counts merge-ready, but for the lock, which a merge holds through its confirm loop, and with a tip the tip file does not name counted as young. A failed read starts the run (reason "precheck error: ..."), so an outage never drops an event.
+import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
-import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
+import { checkStates, FAILED, paused, redRuns, unconfirmed } from './merge.mjs';
 import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { asks, trusts, writers } from './precheck.mjs';
-import { claimFolder, count, inspectLock, isPrFile, LIMITS, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, prFile, prFiles, redMainFile, refOf, tipFile } from './state.mjs';
+import { claimFolder, count, inspectLock, isPrFile, LIMITS, live, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, parseRef, prFile, prFiles, readState, redMainFile, refOf, tipFile } from './state.mjs';
 
 const MINUTE = 60_000;
 // Orca's --precheck-timeout is set above this, so the precheck answers before Orca skips the run.
@@ -32,11 +35,33 @@ const ANSWER_DAYS = 7;
 const BOT_BRANCH = /^[a-z]+\/([1-9]\d*)-./;
 
 // 'none', 'red', 'pending' or 'green' of a statusCheckRollup, from the newest run of each check. A red check that did not fail counts as pending: a fix run finds nothing to fix there (bot-project.md, Pull request events).
-function checks(rollup) {
+export function checks(rollup) {
   const states = checkStates(rollup).map((c) => (c.state === 'red' && !FAILED.includes(c.conclusion) ? 'pending' : c.state));
   if (!states.length) return 'none';
   if (states.includes('red')) return 'red';
   return states.every((state) => state === 'green') ? 'green' : 'pending';
+}
+
+// A head without checks passes while no check is required (review.md, Re-check); the run itself waits for checks that appear late.
+const passes = (pr, policy) => checks(pr.statusCheckRollup) === 'green' || (checks(pr.statusCheckRollup) === 'none' && !policy.merge.requiredChecks.length);
+// An owner-path stop holds the pull request until the owner writes on its Land item again (bot-project.md, Merge).
+export const ownerHeld = (s) => typeof s?.held === 'string' && s.held.startsWith('owner answer:');
+
+// Condition 4 for pull request pr (a gh pr row) and its state s, but for the lock, the pause, the tip's watch and a merge claim: 'ready' for the verdict merge or trial at its reviewed, passing head; 'word' where only an owner word on its Land item, which the caller reads, makes it ready; else null.
+export function mergeReady(s, pr, policy) {
+  // A push after an owner-answer hold leaves the hold to the owner's next word, so that word counts at any head.
+  const held = ownerHeld(s);
+  if (!held && !(s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr, policy))) return null;
+  if (!held && ['merge', 'trial'].includes(s.handled.action)) return 'ready';
+  const asked = s.handled?.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
+  return asked ? 'word' : null;
+}
+
+// The default branch's tip of repo and the runs on it; gh(...args) gives the parsed output.
+export function tipRuns(gh, repo) {
+  const branch = gh('repo', 'view', repo, '--json', 'defaultBranchRef').defaultBranchRef.name;
+  const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;
+  return { tip, onTip: gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt') };
 }
 
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
@@ -84,9 +109,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   const gh = (...args) => JSON.parse(run(clone, 'gh', args));
   const stateOf = (n) => states.get(refOf(repo, n));
-  const branch = gh('repo', 'view', repo, '--json', 'defaultBranchRef').defaultBranchRef.name;
-  const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;
-  const onTip = gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt');
+  const { tip, onTip } = tipRuns(gh, repo);
   const redMain = stored(redMainFile(repo));
   // A report for the tip counts as red: merge.mjs's watch also reads red runs on the commits since the last passed tip. A red run that ran again and passed keeps the tip red here until the tip moves or the report is answered, an accepted wait.
   const red = redRuns(onTip).length > 0 || redMain?.sha === tip;
@@ -123,28 +146,19 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
 
   const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup')
     .sort((a, b) => a.number - b.number);
-  // A head without checks passes while no check is required (review.md, Re-check); the run itself waits for checks that appear late.
-  const passes = (pr) => checks(pr.statusCheckRollup) === 'green' || (checks(pr.statusCheckRollup) === 'none' && !policy.merge.requiredChecks.length);
   const open = prs.filter((pr) => !spent(refOf(repo, pr.number)) && !stateOf(pr.number)?.held && !stateOf(pr.number)?.mergedAt);
   const seen = stored(tipFile(repo));
   const watched = red ? null : !(seen?.sha === tip && ageOf(seen.firstSeen) < WATCH_MIN) && onTip.every((r) => r.status === 'completed');
-  // An owner-path stop holds the pull request until the owner writes on its Land item again (bot-project.md, Merge).
-  const ownerHeld = (s) => typeof s?.held === 'string' && s.held.startsWith('owner answer:');
-  // A folder younger than limit; a claim folder's mtime is when the run made it.
-  const live = (folder, limit) => { try { return ageOf(new Date(lstatSync(join(state, folder)).mtimeMs)) < limit; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
   for (const pr of prs.filter((p) => !spent(refOf(repo, p.number)) && !stateOf(p.number)?.mergedAt && (!stateOf(p.number)?.held || ownerHeld(stateOf(p.number))))) {
     const s = stateOf(pr.number);
-    // A push after an owner-answer hold leaves the hold to the owner's next word, so that word counts at any head.
-    const held = ownerHeld(s);
-    if (lock || paused || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched) || !(held || (s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr)))) continue;
+    if (lock || paused || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched)) continue;
+    const ready = mergeReady(s, pr, policy);
     // A merge run that claimed this head is at work on it.
-    if (live(mergeClaimFolder(repo, pr.number, pr.headRefOid), MERGE_CLAIM_LIMIT)) continue;
-    if (!held && ['merge', 'trial'].includes(s.handled.action)) return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
+    if (!ready || live(state, mergeClaimFolder(repo, pr.number, pr.headRefOid), MERGE_CLAIM_LIMIT, now)) continue;
+    if (ready === 'ready') return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
     // The item is read last, as its read is the slowest.
-    const asked = s.handled?.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
-    if (!asked) continue;
     let spoke;
-    try { spoke = ownerWord(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item), held); } catch (e) { unread.push(e); continue; }
+    try { spoke = ownerWord(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item), ownerHeld(s)); } catch (e) { unread.push(e); continue; }
     if (spoke) return { condition: 4, reason: `${repo}#${pr.number} has an owner word on its Land item` };
   }
 
@@ -162,14 +176,14 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if (!handled(pr) && (checks(pr.statusCheckRollup) === 'red' || pr.mergeable === 'CONFLICTING') && bot(pr)) return { condition: 5, reason: `${repo}#${pr.number} is red or in conflict at ${pr.headRefOid}` };
   }
   const stall = policy.stallMinutes * MINUTE;
-  const claimed = (pr) => live(claimFolder(repo, pr.number, pr.headRefOid), stall);
+  const claimed = (pr) => live(state, claimFolder(repo, pr.number, pr.headRefOid), stall, now);
   // A fix or an infrastructure report (red-runs.md) leaves the head as it was where a check that ran again passed: its green event can be lost once the fix run ended. A conflict stays the fix's.
   const fixed = (pr) => {
     const s = stateOf(pr.number);
     return ['fix', 'report'].includes(s.handled.action) && pr.mergeable !== 'CONFLICTING' && ![...(s.dispatches ?? []), ...(s.runs ?? [])].some((e) => e.head === pr.headRefOid && !e.result);
   };
   for (const pr of open) {
-    if ((!handled(pr) || fixed(pr)) && stateOf(pr.number)?.reviewedHead !== pr.headRefOid && passes(pr) && !claimed(pr) && bot(pr)) return { condition: 6, reason: `${repo}#${pr.number} has no review for ${pr.headRefOid}` };
+    if ((!handled(pr) || fixed(pr)) && stateOf(pr.number)?.reviewedHead !== pr.headRefOid && passes(pr, policy) && !claimed(pr) && bot(pr)) return { condition: 6, reason: `${repo}#${pr.number} has no review for ${pr.headRefOid}` };
   }
 
   for (const s of open.map((pr) => stateOf(pr.number)).filter(Boolean)) {
@@ -217,6 +231,87 @@ export function catchUpLine(argv, options = {}) {
     result = catchUp({ clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), orca: values.orca, ...options });
   } catch (e) {
     result = { start: true, condition: 'failed', reason: e.message.split('\n')[0], probe: false };
+  }
+  return { line: json(result), code: result.start ? 0 : 1 };
+}
+
+const KINDS = ['ci_passed', 'ci_failed', 'pr_conflicted', 'wake', 'pr_merged'];
+const EVENT_USAGE = 'usage: node precheck.mjs --event <owner/repo>#<n> --event-kind <ci_passed|ci_failed|pr_conflicted|wake> --state <folder> --orca <absolute path of the Orca executable> <clone>, or --event-kind pr_merged --state <folder> --orca <orca> <clones...>';
+
+function policyOf(clone, run) {
+  const { policy, errors, repo } = read(clone, run);
+  if (!policy) throw new Error(errors.map(errorLine).join('; '));
+  return { policy, repo };
+}
+
+// The first of prs (gh pr rows of repo) a merge run would land now, { pr: <owner/repo>#<n> }, else { reason }: condition 4 but for the lock, which a merge holds through its confirm loop, and with a tip the tip file does not name counted as young.
+function landable({ clone, repo, policy, prs, state, orca, now, run }) {
+  const stopped = paused(state);
+  if (stopped) return { reason: stopped.reason };
+  const { tip, onTip } = tipRuns((...args) => JSON.parse(run(clone, 'gh', args)), repo);
+  const seen = readState(join(state, tipFile(repo))), redMain = readState(join(state, redMainFile(repo)));
+  const red = redRuns(onTip).length > 0 || redMain?.sha === tip;
+  const watched = seen?.sha === tip && now.getTime() - Date.parse(seen.firstSeen) >= WATCH_MIN && onTip.every((r) => r.status === 'completed');
+  for (const pr of prs) {
+    const s = readState(join(state, prFile(repo, pr.number)));
+    if (!s || s.mergedAt || (s.held && !ownerHeld(s)) || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched)) continue;
+    const ready = mergeReady(s, pr, policy);
+    if (!ready || live(state, mergeClaimFolder(repo, pr.number, pr.headRefOid), MERGE_CLAIM_LIMIT, now)) continue;
+    if (ready === 'ready' || ownerWord(itemEvents((args) => run(clone, orca, args), s.ownerAsk.item), ownerHeld(s))) return { pr: `${repo}#${pr.number}` };
+  }
+  return { reason: watched || red ? `no pull request of ${repo} is merge-ready` : `the watch of the tip ${tip} of ${repo} has not ended` };
+}
+
+// The event precheck's { start, pr, kind, reason } of kind about ref (none for pr_merged) at now; run(cwd, cmd, args) gives stdout or throws.
+export function event({ kind, ref, clones, state, orca, now = new Date(), run = sh }) {
+  const yes = (pr, reason) => ({ start: true, pr, kind, reason });
+  const no = (pr, reason) => ({ start: false, pr, kind, reason });
+  if (kind === 'pr_merged') {
+    const reasons = [];
+    for (const clone of clones) {
+      const { policy, repo } = policyOf(clone, run);
+      const prs = JSON.parse(run(clone, 'gh', ['pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup']))
+        .sort((a, b) => a.number - b.number);
+      const found = landable({ clone, repo, policy, prs, state, orca, now, run });
+      if (found.pr) return yes(found.pr, `${found.pr} is merge-ready`);
+      reasons.push(found.reason);
+    }
+    return no(null, reasons.join('; '));
+  }
+  const { repo, n } = parseRef(ref);
+  const [clone] = clones;
+  const { policy, repo: cloned } = policyOf(clone, run);
+  if (cloned.toLowerCase() !== repo.toLowerCase()) throw new Error(`${clone} is a clone of ${cloned}, not ${repo}`);
+  const pr = JSON.parse(run(clone, 'gh', ['pr', 'view', String(n), '-R', repo, '--json', 'number,headRefOid,statusCheckRollup']));
+  if (kind === 'wake') {
+    const found = landable({ clone, repo, policy, prs: [pr], state, orca, now, run });
+    return found.pr ? yes(ref, `${ref} is merge-ready`) : no(ref, found.reason);
+  }
+  const s = readState(join(state, prFile(repo, n)));
+  const action = s?.handled?.head === pr.headRefOid ? s.handled.action : null;
+  if (s?.held) return no(ref, `${ref} is held`);
+  if (kind === 'ci_passed') {
+    if (action === 'update') return no(ref, `handled answers ${pr.headRefOid} with update`);
+    const stopped = paused(state);
+    if (stopped) return no(ref, stopped.reason);
+  } else {
+    if (action === 'fix') return no(ref, `handled answers ${pr.headRefOid} with fix`);
+    if (kind === 'ci_failed' && checks(pr.statusCheckRollup) !== 'red') return no(ref, `no check failed at ${pr.headRefOid}`);
+  }
+  return yes(ref, `${kind} at ${pr.headRefOid}`);
+}
+
+// { line, code } of the event precheck's command line. A bad argument or a failed read starts the run, so no event is dropped.
+export function eventLine(argv, options = {}) {
+  let result, values = {};
+  try {
+    let positionals;
+    ({ values, positionals } = parseArgs({ args: argv, options: { event: { type: 'string' }, 'event-kind': { type: 'string' }, state: { type: 'string' }, orca: { type: 'string' } }, allowPositionals: true }));
+    const kind = values['event-kind'], merged = kind === 'pr_merged';
+    if (!KINDS.includes(kind) || merged === Boolean(values.event) || !values.state || !isAbsolute(values.orca ?? '') || !positionals.length || (!merged && positionals.length !== 1)) throw new Error(EVENT_USAGE);
+    result = event({ kind, ref: values.event, clones: positionals.map((clone) => resolve(clone)), state: resolve(values.state), orca: values.orca, ...options });
+  } catch (e) {
+    result = { start: true, pr: values.event ?? null, kind: values['event-kind'] ?? null, reason: `precheck error: ${String(e.stderr || e.message).trim().split('\n')[0]}` };
   }
   return { line: json(result), code: result.start ? 0 : 1 };
 }

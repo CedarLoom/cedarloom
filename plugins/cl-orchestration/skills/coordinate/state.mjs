@@ -35,6 +35,8 @@ export const claimFolder = (repo, n, head) => `claim-${keyOf(repo, n)}-${head}`;
 export const mergeClaimFolder = (repo, n, head) => `merge-claim-${keyOf(repo, n)}-${head}`;
 // A merge run's claim is live this long from its folder's mtime; its merge.mjs answers well within it.
 export const MERGE_CLAIM_LIMIT = 30 * 60_000;
+// Whether the folder in state is younger than limit at now: a claim folder's mtime is when its run made it.
+export const live = (state, folder, limit, now) => { try { return now.getTime() - lstatSync(join(state, folder)).mtimeMs < limit; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
 export const maintainFile = (repo) => `maintain-${keyOf(repo)}.json`;
 export const flakyFile = (repo) => `flaky-${keyOf(repo)}.json`;
 export const isPrFile = (name) => /^pr-[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+[1-9]\d*\.json$/.test(name);
