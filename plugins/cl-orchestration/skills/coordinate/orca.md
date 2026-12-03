@@ -1,11 +1,11 @@
 # Orca commands
 
-Checked with Orca 1.4.254 to 1.4.274.
+Checked with Orca 1.4.254 to 1.4.287.
 Checked with Claude Code 2.1.330.
 
 The project bot starts and reaches its fresh workers only through Orca. `ORCA` stands for the executable the session resolved and used for `ORCA skills get orchestration`; substitute it, do not run `ORCA` literally. Load that guide first: it is the version-matched source for every command and state, and it wins where an Orca file differs. Prefer `--json`.
 
-Contents: [Start the run](#start-the-run), [Host limit](#host-limit).
+Contents: [Start the run](#start-the-run), [Host limit](#host-limit), [Land items](#land-items).
 
 ## Start the run
 
@@ -90,3 +90,20 @@ Orca reserves no slot and lists a start in `worker-list` once `worker-start` ret
 Names as in [bot-project.md](bot-project.md). Orca picks a fresh worker's worktree path, and so its result file: make that worktree ([Start the run](#start-the-run)) before the precheck, and keep it for a `recount`'s new count. An exit 1 that ends the start, and any exit 2, removes that worktree, just made and never dispatched, so none without a dispatch is left: `ORCA worktree rm --worktree path:<worktree path> --run-hooks --json`, since no worker ran in it. A worker's worktree goes by [Clean up](orca-clean-up.md). Before a run's starts, note the UTC second `<t>` (`date -u +%Y-%m-%dT%H:%M:%SZ`) and count working workers as above, once, `<running>` those of them whose terminal `ORCA terminal list --json` lists in a worktree of the project (`git -C <clone> worktree list --porcelain` of each of its clones), held starts included; then, for each start in turn, `node <skill folder>/precheck.mjs --host-limit <host lock folder> --working <count> --running <running> --project <project> --issue <owner/repo>#<n> --disk-floor <cleanup.diskFloorGB> --model <model> --counted-at <t> --reserve <bot home>/prompts/<name>.md --result <the start's result file> <folders>`, `<folders>` the `prompts/` folders of the homes `ORCA bot list` names, `<model>` the model of the spec's `Agent:` line (left out with `--model` for the agent's default) or `codex` for a Codex worker. Only exit 0 starts: it made the prompt file, which a failed start deletes. `<owner/repo>#<n>` is the start's first issue. Its last line, `host: ...`, gives the limit, what bounds it, the share and the numbers behind them: quote it in the run's report. Exit 1 printing `recount`: a worker left the folders for the Orca count after `<t>`, so take a new `<t>` and count once more. Any other exit 1 ends the run's starts, as a later one gets the same share, unless its `host:` line says the start's own usage holds it: then only the run's starts on the same model end. Exit 2: the precheck cannot count (an argument, the host lock held past its wait, a prompts folder it cannot read), so the run's starts end too; quote its error line in the run's report.
 
 A fresh worker's prompt file counts that worker until the Orca count shows it. Once it does, or the run ends, delete the file with `node <skill folder>/precheck.mjs --hand-over <its absolute path> --lock <host lock folder>/host-limit.lock`, which records the time under the lock, so a start counted before it counts again.
+
+## Land items
+
+The project bot keeps one Orca item per owner pull request that the owner's yes can land, titled `Land <owner/repo>#<n>` ([Merge](bot-project.md#merge)). The bot runs these commands from its own chat:
+
+```text
+ORCA bot item list --link pr:<owner/repo>#<n> --json
+ORCA bot item add --title 'Land <owner/repo>#<n>' --link pr:<owner/repo>#<n> --json
+ORCA bot item set <item> --status needs-you --comment-file <run folder>/ask-<key>.txt --ask '<ask>' --option '<option 1>' --option '<option 2>' --recommended 1 --json
+ORCA bot item comment <item> --text-file <run folder>/<file> --json
+```
+
+- `list` finds the item; `add` makes it when there is none. The ask, the options and the comment file come from `text.mts question` (bot-project.md); their only pull request text is the owner-only paths, at most 20, none with a control or format character.
+- A new ask replaces an earlier one that has no answer. The owner answers with a quick reply, which Orca stores as the label alone, or in their own words.
+- Orca mails the answer to the item's chat, which wakes the project bot. `merge.mjs` and the catch-up sweep read the item with `ORCA bot item show <item> --json`, then `--after <cursor>` for each further page.
+- `<orca>` in `merge.mjs --orca` and in the catch-up precheck is the absolute path of `ORCA`. Resolve it once with `command -v orca` and write the path out: the dispatch guard refuses a word the shell fills in, in a command that names Orca.
+- No session drives Orca's own window with `orca computer` or names its item store: the dispatch guard refuses both (rules `orca-app` and `item-store`).

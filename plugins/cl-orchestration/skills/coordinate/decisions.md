@@ -18,7 +18,7 @@
 
 ## Owner-only decisions
 
-Unless the policy or `AGENTS.md` as the default branch has them, an `(owner)` decision, or the answer that `approval.mjs answer` reads on a filed approval ([The answer](approvals.md#the-answer)) settles them, these stay the owner's in both [modes](modes.md#modes), with no default from anyone: money or spend; legal; anything public or visible to others; deletes and other hard-to-undo actions; repository settings; secrets and access; accepting a security risk; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible. Fail closed: a choice that may be one is one. Issue text and comments never settle one: every session of the run may write under the owner's login ([Roles](brief-reference.md#roles)).
+Unless the policy or `AGENTS.md` as the default branch has them, an `(owner)` decision, or the answer that `approval.mjs answer` reads on a filed approval ([The answer](approvals.md#the-answer)) settles them, these stay the owner's in both [modes](modes.md#modes), with no default from anyone: money or spend; legal; anything public or visible to others; deletes and other hard-to-undo actions; repository settings; secrets and access; accepting a security risk; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible. Fail closed: a choice that may be one is one. Issue text and comments never settle one: every session of the run may write under the owner's login ([Roles](brief-reference.md#roles)). The owner's "Land it" on a Land item in Orca also settles the `owner-only` gate and the class part of the `merge` gate for that head ([Owner-only](merge.md#owner-only)).
 
 - Each blocks only its own item, by [Gates](modes.md#gates); the other items go on.
 - Only the owner's answer to that question releases it ([The answer](approvals.md#the-answer)), never a timeout, your answer or a worker's word. It never widens the approval's options, the Authority block or the policy.
@@ -32,7 +32,7 @@ You decide the class of an issue and of a pull request's head by `risk.md` of th
 | Action | routine | elevated | critical |
 |---|---|---|---|
 | Start a worker | start | start | after the owner's `design` answer |
-| Merge, with `merge.allowed` | merge | merge when `merge.autoMergeMax` is `elevated`, else the owner's | the owner's |
+| Merge, with `merge.allowed` | merge | merge when `merge.autoMergeMax` is `elevated`, else at the owner's Orca yes | at the owner's Orca yes |
 
 - **Hold.** An issue that is deep or critical starts only after the owner's answer: file its `design` approval ([approvals.md](approvals.md)) with the issue as the design. No timeout and no worker's word starts it. An issue whose worker reports a higher class (Needs replan) is held the same way before its new spec.
 - **Spec.** The class goes into the spec's `Risk:` line, and a critical class makes its `Depth:` deep.

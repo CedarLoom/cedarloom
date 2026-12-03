@@ -1,6 +1,6 @@
 # Releasing
 
-A release ships the plugins only; nothing publishes to npm. No workflow merges the release pull request or enables auto-merge on it.
+A release ships the plugins only; nothing publishes to npm. No workflow merges the release pull request or enables auto-merge on it: the owner merges it, or answers "Land it" to the project bot's ask on its Orca item.
 
 ## Branches and commits
 
@@ -13,7 +13,7 @@ A release ships the plugins only; nothing publishes to npm. No workflow merges t
 1. On every push to `main`, after the job `release`, release-please (`.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`) keeps one release pull request open, titled `chore(main): release cedarloom`, with the new versions and changelogs.
    - The bundle `cedarloom` and the plugins `cl-workflow`, `cl-repo`, `cl-orchestration` and `cl-skills` share one version (`linked-versions`), set in each `.claude-plugin/plugin.json` and in the `.codex-plugin/plugin.json` of the four plugins (the bundle has none).
    - Each plugin's changes go to `plugins/<name>/CHANGELOG.md`.
-2. A maintainer merges the release pull request once the last `Checks` run on `main` passed: the job `release` waits for no check, and in a private repository the macOS plugin tests run only on pushes to `main`.
+2. The owner merges the release pull request, or answers the project bot's ask to land it ([Owner-only](../plugins/cl-orchestration/skills/coordinate/merge.md#owner-only)), once the last `Checks` run on `main` passed: the job `release` waits for no check, and in a private repository the macOS plugin tests run only on pushes to `main`.
    - Every plugin in `.claude-plugin/marketplace.json` holds at least one skill before the first release that includes it: `linked-versions` releases a plugin without changes of its own, and no check catches an empty one.
 3. The job `release` tags each plugin with its release-please component (`cedarloom-workflow-v<x.y.z>`, `cedarloom-repo-v<x.y.z>`, `cedarloom-orchestration-v<x.y.z>`, `cedarloom-skills-v<x.y.z>`) and the bundle `cedarloom-v<x.y.z>`, creates a Release on each plugin tag of this release with its changelog section, then the Release `cedarloom-v<x.y.z>` (marked latest) with the sections of all five changelogs, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. release-please then opens the next release pull request from the commits after the new tags.
 4. A failed step moves nothing after it, and a rerun of the job skips the steps an earlier run did. Until the label changes, release-please opens nothing: "Re-run failed jobs" finishes the release and then runs release-please.

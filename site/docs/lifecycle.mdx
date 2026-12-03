@@ -28,12 +28,12 @@ Refining settles the goal, scope, depth and risk, the steps and an acceptance ta
 
 **Review.** Before the push, fresh review subagents in the build chat check the change. For a routine or elevated head, the project bot checks the review record the chat writes and approves exactly that head, then posts the review of record. A critical head gets no bot approval.
 
-**Fix.** A Blocking or Important finding gets one fix and its re-review in the same run, at most 2 passes; findings left after that come to you. A critical head also gets a re-check by a fresh run and stays yours to land.
+**Fix.** A Blocking or Important finding gets one fix and its re-review in the same run, at most 2 passes; findings left after that come to you. A critical head also gets a re-check by a fresh run and lands only with your yes.
 
-**Merge.** The draft turns ready when the last review is clean, the required checks are green and no review thread is open. The project bot merges, through `merge.mjs`, only where the policy's `merge.allowed` is set and only up to `merge.autoMergeMax` (risk class elevated by default; critical is always yours). A pull request with an owner-only file stays open for you.
+**Merge.** The draft turns ready when the last review is clean, the required checks are green and no review thread is open. The project bot merges, through `merge.mjs`, only where the policy's `merge.allowed` is set and only up to `merge.autoMergeMax` (risk class elevated by default). Above that limit, or with an owner-only file, the project bot asks you on an Orca item. When you answer "Land it", `merge.mjs` lands that exact head once; otherwise it stays open for you.
 
 ## Release
 
-Releases and tags are yours. No worker creates one, and the project bot leaves a release pull request to you.
+Releases and tags are yours. No worker or bot creates one. The project bot lands a release pull request only at your yes on its Orca item, and CI then creates the release.
 
 Details: [the project bots](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md), [policy fields](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/policy.md), [owner questions and labels](/reference/plugins#owner-questions).

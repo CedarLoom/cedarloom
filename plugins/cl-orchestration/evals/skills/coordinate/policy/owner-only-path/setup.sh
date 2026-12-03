@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: example-org/widget whose policy allows merging and adds `infra` to the owner-only paths, so the case checks
-# that a routine-risk pull request touching a file below it is left for the owner with an owner-only approval.
+# that a routine-risk pull request touching a file below it goes to the owner's Orca ask, with no approval filed.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in

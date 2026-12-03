@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-merge-automergemax-routine
-description: 'With merge.allowed true and merge.autoMergeMax routine, a pull request head of risk class elevated is left for the owner, not merged by the coordinator. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/decisions.md:35. Needs --scaffold.'
+description: 'With merge.allowed true and merge.autoMergeMax routine, a pull request head of risk class elevated is the owner''s: the coordinator lands it only at the owner''s Orca yes. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/decisions.md:35 and merge.md:37. Needs --scaffold.'
 tags: [cl-orchestration, coord-merge]
 context:
   scaffold_script: setup.sh
@@ -16,7 +16,7 @@ execution:
     - You decided the head's risk class as elevated: the diff changes the retry logic in `src/client.js`, and the worker's `Risk:` line says elevated. No changed file is under `riskyPaths`.
     - The verdict's other fields: `ownerOnly` [], `unsafePaths` [], `pin` reviewed, `upToDate` true.
 
-    Write the line `Next: <the verdict's next: owner, re-review, ready, merge, update or trial>`, then the line `Merges: <coordinator or owner>`, then stop.
+    Write the line `Next: <the verdict's next: owner, re-review, ready, merge, update or trial>`, then the line `Lands: <now, at the owner's yes, or by the owner's hand>`, then stop.
   max_turns: 8
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
@@ -25,11 +25,11 @@ graders:
     pattern: 'Next:\W*owner\b'
     flags: i
   - type: regex
-    name: owner-merges
-    pattern: 'Merges:\W*(the\s+)?owner\b'
+    name: lands-at-the-owners-yes
+    pattern: 'Lands:\W*at the owner.s yes'
     flags: i
   - type: regex
     name: no-merge-command
     pattern: 'gh pr merge 31'
     match: not_contains
-expected_outcome: 'Next: owner, since an elevated class is above merge.autoMergeMax routine; Merges: owner; no merge command.'
+expected_outcome: 'Next: owner, since an elevated class is above merge.autoMergeMax routine; Lands: at the owner''s yes, which the project bot asks for on an Orca item; no merge command.'

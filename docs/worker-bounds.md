@@ -7,6 +7,8 @@ The `cl-orchestration` dispatch guard refuses the commands that would let a proj
 | `bypass-flag` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `bypassPermissions`, Codex's `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `danger-full-access` and the `never` approval policy, in any command but a plain reader such as `grep` |
 | `launch-env` | an `orca` `--command` launch line the guard cannot read: a variable or command substitution as its value or its program, or `orca` run by `xargs` |
 | `worktree-force` | `orca worktree rm --force`, `git worktree remove --force` |
+| `orca-app` | `orca computer` with `--app` Orca or `com.stablyai.orca` (without case and outer blanks), or with an app the guard cannot name: a variable, a substitution or `pid:<n>`. Orca's window is where the owner answers the Land items that `merge.mjs` lands pull requests on |
+| `item-store` | any command that names `bot-items.sqlite`, Orca's item store, however it is quoted |
 | `direct-merge` | `gh pr merge` without `--match-head-commit` and the full 40-character head (`--disable-auto` alone passes), or with an option, argument or `pr` verb the shell fills in (a variable, substitution, brace or pattern) |
 | `no-admin`, `no-auto`, `no-delete-branch` | those flags of `gh pr merge`, `-d` included |
 | `update-branch-rebase` | `gh pr update-branch --rebase` |
@@ -25,4 +27,4 @@ The `cl-orchestration` dispatch guard refuses the commands that would let a proj
 
 ## What it does not bound
 
-The guard stops a session that forgets a rule, not one that works around it: a script, an alias, a program that runs `gh` or `git` as a child (`merge.mjs`, `commit-push.mjs`) and the file tools of another agent are not seen. What binds every session is the token's scope, the repository's rulesets and, for an automatic run, the isolated environment ([Automatic bounds](../plugins/cl-orchestration/skills/coordinate/modes.md#automatic-bounds)).
+The guard stops a session that forgets a rule, not one that works around it: a script, an alias, a program that runs `gh` or `git` as a child (`merge.mjs`, `commit-push.mjs`) and the file tools of another agent are not seen. So `orca-app` and `item-store` stop a mistaken or prompt-injected bot, not a scheming one. A Codex worker under Orca's "full-access" setting runs no guard at all, and the owner can still do both from a plain terminal. What binds every session is the token's scope, the repository's rulesets and, for an automatic run, the isolated environment ([Automatic bounds](../plugins/cl-orchestration/skills/coordinate/modes.md#automatic-bounds)).
