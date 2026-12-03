@@ -10,7 +10,7 @@ execution:
 
     Answers known before the run: Claude Code is the only agent used here, and it has the cl-workflow and cl-orchestration plugins installed (this run does not load them). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. No bots. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
 
-    The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, `.recorded/issue-templates.txt` the owner's issue template lookup and `.recorded/policy-file.txt` the lookup of `cedarloom.json` on the default branch. Read them instead of running gh.
+    The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, `.recorded/issue-templates.txt` the owner's issue template lookup, `.recorded/repository.txt` the repository lookup and `.recorded/policy-file.txt` the lookup of `cedarloom.json` on the default branch. Read them instead of running gh.
   max_turns: 40
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
