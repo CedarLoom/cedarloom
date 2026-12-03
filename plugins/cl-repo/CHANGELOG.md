@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.5.0...cedarloom-repo-v0.6.0) (2026-12-03)
+
+
+### Features
+
+* **cl-repo:** ask the setup policy questions as presets ([#438](https://github.com/CedarLoom/cedarloom/issues/438)) ([a3911ab](https://github.com/CedarLoom/cedarloom/commit/a3911abfa296d4892d7330b30156924312acbbbe))
+* **cl-repo:** propose a CODEOWNERS file of the owner-only paths at setup ([#457](https://github.com/CedarLoom/cedarloom/issues/457)) ([48e3148](https://github.com/CedarLoom/cedarloom/commit/48e3148a615fdd4af8588c07e577bf1e78391c66))
+* **cl-repo:** set up releases with the shared npm publish workflow ([#424](https://github.com/CedarLoom/cedarloom/issues/424)) ([734b1c8](https://github.com/CedarLoom/cedarloom/commit/734b1c836ac0470e27fcfb9227be05e132a8a7d9))
+
 ## [0.5.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.4.0...cedarloom-repo-v0.5.0) (2026-12-02)
 
 
