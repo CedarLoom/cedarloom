@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.5.0...cedarloom-workflow-v0.6.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* write GitHub texts from fields through text.mts, with STE-based writing rules ([#434](https://github.com/CedarLoom/cedarloom/issues/434))
+
+### Features
+
+* write GitHub texts from fields through text.mts, with STE-based writing rules ([#434](https://github.com/CedarLoom/cedarloom/issues/434)) ([86119fc](https://github.com/CedarLoom/cedarloom/commit/86119fc913cbdb20cd953ab4461bec21636c9891))
+
 ## [0.5.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.4.0...cedarloom-workflow-v0.5.0) (2026-12-02)
 
 
