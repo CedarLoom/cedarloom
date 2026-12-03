@@ -39,7 +39,9 @@ Say in the plan:
   - "Dismiss stale pull request approvals when new commits are pushed";
   - "Require approval of the most recent reviewable push".
 
-  Sources: [about code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners), [available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging).
+  Its bypass list holds the repository admin role, which the bots lack: the sole code owner cannot approve their own pull request, so the owner's own changes to these files need it.
+
+  Sources: [about code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners), [available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging), [bypass](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#granting-bypass-permissions-for-your-branch-or-tag-ruleset).
 
 ## Review and report
 
