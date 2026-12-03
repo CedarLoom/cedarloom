@@ -253,11 +253,11 @@ test('catch-up 5: a bot pull request whose head is red or in conflict and not ha
   const status = (context, state, startedAt) => ({ __typename: 'StatusContext', context, state, startedAt });
   github({ prs: [pr({ statusCheckRollup: [status('lint', 'ERROR', ago(20)), status('deploy', 'SUCCESS', ago(10))] })] });
   assert.ok(holds(5)(check(stateWith())));
-  // A cancelled or action-required check is no red one: a fix run would find nothing to fix.
-  for (const conclusion of ['CANCELLED', 'ACTION_REQUIRED']) {
-    github({ prs: [pr({ statusCheckRollup: [ci('SUCCESS', ago(20)), ci(conclusion, ago(10))] })] });
-    assert.deepEqual(check(stateWith()), NOTHING);
-  }
+  // A cancelled check is red, as its rerun may pass; an action-required one is no red one: a run would find nothing to fix or rerun.
+  github({ prs: [pr({ statusCheckRollup: [ci('SUCCESS', ago(20)), ci('CANCELLED', ago(10))] })] });
+  assert.ok(holds(5)(check(stateWith())));
+  github({ prs: [pr({ statusCheckRollup: [ci('SUCCESS', ago(20)), ci('ACTION_REQUIRED', ago(10))] })] });
+  assert.deepEqual(check(stateWith()), NOTHING);
   // Of runs that started in the same second, a failed one counts before a cancelled one, in either order.
   for (const rollup of [[ci('CANCELLED', ago(10)), ci('FAILURE', ago(10))], [ci('FAILURE', ago(10)), ci('CANCELLED', ago(10))]]) {
     github({ prs: [pr({ statusCheckRollup: rollup })] });

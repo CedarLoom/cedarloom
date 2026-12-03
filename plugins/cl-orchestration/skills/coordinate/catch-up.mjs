@@ -9,12 +9,12 @@
 //    Or, on the same terms, handled names its head with the action owner and ownerAsk names that head, and the owner's comments on the Orca item ownerAsk names, since the bot's last, answer its newest ask.
 //    Or, on the same terms but at any head and with any checks, a state held by an owner-path stop (owner answer:) has an owner comment there since the bot's last.
 //    Each needs no unresolved review thread (thread.mjs) that the state's settled does not hold. Where only such threads keep a pull request from condition 4, its threadsHead does not name its head and no review-claim-<key>-<head> folder is younger than stallMinutes, condition is 'threads': a run takes them once per head (review.md, Threads).
-// 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
+// 5. A bot pull request's head is red (a check failed, timed out, was cancelled, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
 // A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
 // The event precheck of the project bot's pull request event rules and wakes (bot-reports.md, merge.md Merge runs): `node precheck.mjs --event <owner/repo>#<n> --event-kind <ci_passed|ci_failed|pr_conflicted|review|review_comment|wake> --state <folder> --orca <orca> <clone>`, or `--event-kind pr_merged` without --event over several clones. Exit 0 starts the run, 1 none; one JSON line { start, pr, kind, reason }, pr the <owner/repo>#<n> the run is about. It writes nothing but the review claim; a run claims its other work itself.
-//    Exit 1 where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed. A report in handled leaves the comparison of its red runs to the run.
+//    Exit 1 where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed or was cancelled. A report in handled leaves the comparison of its red runs to the run.
 //    review and review_comment: exit 0 only where the state is not held, its reviewedHead is the head and its threadsHead is not, a review thread that settled does not hold has a first comment by a trustedAuthors entry that ends in [bot], and this precheck makes review-claim-<key>-<head> (one older than stallMinutes is made once more).
 //    wake, and pr_merged over the open pull requests of every clone's repository: exit 0 only for one that condition 4 counts merge-ready, but for the lock, which a merge holds through its confirm loop, and with a tip the tip file does not name counted as young. A failed read starts the run (reason "precheck error: ..."), so an outage never drops an event.
 import { existsSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
@@ -38,9 +38,11 @@ const WATCH_MIN = 10 * MINUTE;
 const ANSWER_DAYS = 7;
 const BOT_BRANCH = /^[a-z]+\/([1-9]\d*)-./;
 
-// 'none', 'red', 'pending' or 'green' of a statusCheckRollup, from the newest run of each check. A red check that did not fail counts as pending: a fix run finds nothing to fix there (bot-project.md, Pull request events).
+// The conclusions of a red check that a run acts on: a failed one gets a fix, a cancelled or timed-out one its rerun (red-runs.md).
+const RED = [...FAILED, 'CANCELLED'];
+// 'none', 'red', 'pending' or 'green' of a statusCheckRollup, from the newest run of each check. Any other red check (action required, stale) counts as pending: a run finds nothing to fix or rerun there (bot-project.md, Pull request events).
 export function checks(rollup) {
-  const states = checkStates(rollup).map((c) => (c.state === 'red' && !FAILED.includes(c.conclusion) ? 'pending' : c.state));
+  const states = checkStates(rollup).map((c) => (c.state === 'red' && !RED.includes(c.conclusion) ? 'pending' : c.state));
   if (!states.length) return 'none';
   if (states.includes('red')) return 'red';
   return states.every((state) => state === 'green') ? 'green' : 'pending';
@@ -348,7 +350,7 @@ export function event({ kind, ref, clones, state, orca, now = new Date(), run = 
     if (stopped) return no(ref, stopped.reason);
   } else {
     if (action === 'fix') return no(ref, `handled answers ${pr.headRefOid} with fix`);
-    if (kind === 'ci_failed' && checks(pr.statusCheckRollup) !== 'red') return no(ref, `no check failed at ${pr.headRefOid}`);
+    if (kind === 'ci_failed' && checks(pr.statusCheckRollup) !== 'red') return no(ref, `no check failed or was cancelled at ${pr.headRefOid}`);
   }
   return yes(ref, `${kind} at ${pr.headRefOid}`);
 }
