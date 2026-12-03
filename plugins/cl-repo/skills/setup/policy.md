@@ -27,12 +27,13 @@ Where the repository has no `.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNE
 
 1. Copy `<coordinate skill folder>/codeowners.txt` without its `#` lines.
 2. Replace `@OWNER` with the owner's user login, never an organization name.
-3. Add `/<path> @<login>` for each `merge.ownerOnlyPaths` entry of the policy.
-4. Name in the report each entry with a space, `[`, `]` or `?`: CODEOWNERS cannot take it.
+3. Add `/<path> @<login>` for each `merge.ownerOnlyPaths` entry of the policy, without a trailing `/`: the gate takes the entry as a file or a folder.
+4. Leave out each entry with a space, `[`, `]` or `?`, and name it in the report: CODEOWNERS cannot take it.
 
 Say in the plan:
 
 - It enforces nothing while the bots and the owner share one GitHub login. That login is author and code owner at once, and GitHub lets no author approve their own pull request. So leave "Require review from Code Owners" off: with it on, every owner-only pull request waits for a bypass.
+- Where that review is already required on the default branch, the file binds once committed. Look for a `pull_request` rule with `require_code_owner_review` in `gh api repos/<owner/repo>/rules/branches/<branch>`. Also look for `required_pull_request_reviews.require_code_owner_reviews` in `gh api repos/<owner/repo>/branches/<branch>/protection` (404: no protection).
 - GitHub matches its paths with case, so `Agents.md` or `.Claude/` escape it. The project bot's merge gate catches them.
 - It gates the owner-only files once three things hold. The bots run under their own GitHub identity (a GitHub App or a machine user). The owner's login is out of their reach, and their identity can neither bypass nor edit the ruleset. A ruleset on the default branch requires a pull request with these rules on:
   - "Require review from Code Owners";
