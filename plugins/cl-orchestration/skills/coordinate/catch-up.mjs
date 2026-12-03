@@ -5,7 +5,7 @@
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
 // 2. The default branch's tip has a red run, or red-main-<key>.json names the tip, and it names no report for that tip.
 // 3. An owner answer that answered.json does not list: on an open issue that carries cl:needs-human or that pending.json lists, or a trusted author's issue updated in the last ANSWER_DAYS days whose answer has the full form, as <owner>/<repo>#<n> <at>, or on a local question, as <file> <at>.
-// 4. A pull request is merge-ready: its state's handled names its head with the verdict merge or trial (merge-checks.mjs) and a reviewed head, its checks are green, or it has none and merge.requiredChecks is empty, the lock is free, no merge command is unconfirmed or held (merge.mjs pauses every merge then), and the tip's watch ended (10 minutes from tip-<key>.json's first sight, no run open) or red-main-<key>.json names the red tip and that pull request.
+// 4. A pull request is merge-ready: its state's handled names its head with the verdict merge or trial (merge-checks.mjs) and a reviewed head, its checks are green, or it has none and merge.requiredChecks is empty, the lock is free, no merge-claim-<key>-<head> folder is younger than 30 minutes, no merge command is unconfirmed or held (merge.mjs pauses every merge then), and the tip's watch ended (10 minutes from tip-<key>.json's first sight, no run open) or red-main-<key>.json names the red tip and that pull request.
 //    Or, on the same terms, handled names its head with the action owner and ownerAsk names that head, and the owner's comments on the Orca item ownerAsk names, since the bot's last, answer its newest ask.
 //    Or, on the same terms but at any head and with any checks, a state held by an owner-path stop (owner answer:) has an owner comment there since the bot's last.
 // 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
@@ -20,7 +20,7 @@ import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
 import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { asks, trusts, writers } from './precheck.mjs';
-import { claimFolder, count, inspectLock, isPrFile, LIMITS, logged, prFile, prFiles, redMainFile, refOf, tipFile } from './state.mjs';
+import { claimFolder, count, inspectLock, isPrFile, LIMITS, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, prFile, prFiles, redMainFile, refOf, tipFile } from './state.mjs';
 
 const MINUTE = 60_000;
 // Orca's --precheck-timeout is set above this, so the precheck answers before Orca skips the run.
@@ -130,11 +130,15 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   const watched = red ? null : !(seen?.sha === tip && ageOf(seen.firstSeen) < WATCH_MIN) && onTip.every((r) => r.status === 'completed');
   // An owner-path stop holds the pull request until the owner writes on its Land item again (bot-project.md, Merge).
   const ownerHeld = (s) => typeof s?.held === 'string' && s.held.startsWith('owner answer:');
+  // A folder younger than limit; a claim folder's mtime is when the run made it.
+  const live = (folder, limit) => { try { return ageOf(new Date(lstatSync(join(state, folder)).mtimeMs)) < limit; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
   for (const pr of prs.filter((p) => !spent(refOf(repo, p.number)) && !stateOf(p.number)?.mergedAt && (!stateOf(p.number)?.held || ownerHeld(stateOf(p.number))))) {
     const s = stateOf(pr.number);
     // A push after an owner-answer hold leaves the hold to the owner's next word, so that word counts at any head.
     const held = ownerHeld(s);
     if (lock || paused || !(red ? redMain?.sha === tip && redMain.pr === pr.number : watched) || !(held || (s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr)))) continue;
+    // A merge run that claimed this head is at work on it.
+    if (live(mergeClaimFolder(repo, pr.number, pr.headRefOid), MERGE_CLAIM_LIMIT)) continue;
     if (!held && ['merge', 'trial'].includes(s.handled.action)) return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
     // The item is read last, as its read is the slowest.
     const asked = s.handled?.action === 'owner' && s.ownerAsk?.head === s.handled.head && Number.isInteger(s.ownerAsk.item) && s.ownerAsk.item > 0;
@@ -158,7 +162,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if (!handled(pr) && (checks(pr.statusCheckRollup) === 'red' || pr.mergeable === 'CONFLICTING') && bot(pr)) return { condition: 5, reason: `${repo}#${pr.number} is red or in conflict at ${pr.headRefOid}` };
   }
   const stall = policy.stallMinutes * MINUTE;
-  const claimed = (pr) => { try { return ageOf(new Date(lstatSync(join(state, claimFolder(repo, pr.number, pr.headRefOid))).mtimeMs)) < stall; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
+  const claimed = (pr) => live(claimFolder(repo, pr.number, pr.headRefOid), stall);
   // A fix or an infrastructure report (red-runs.md) leaves the head as it was where a check that ran again passed: its green event can be lost once the fix run ended. A conflict stays the fix's.
   const fixed = (pr) => {
     const s = stateOf(pr.number);

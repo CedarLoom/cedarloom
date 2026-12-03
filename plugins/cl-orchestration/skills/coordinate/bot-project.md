@@ -6,7 +6,7 @@ The pick sweep and pull request event runs. [SOUL.md](SOUL.md) holds first. `<st
 
 1. **Run folder.** Run id: the UTC start `YYYYMMDDTHHMMSSZ`, `-`, `openssl rand -hex 3`. `mkdir` without `-p` `<bot home>/.cedarloom/runs/<run id>/` (an existing one takes a new id) for the run's files; delete it at the end but for files a report names.
 2. **Count.** `state count <state>`, `--pr <owner/repo>#<n>` for a run about a pull request. Exit 1 ends the run: report `limit`, a `prRuns` cap only where `report` is true, never in an approval issue. Right before each start of a worker, a builder chat or a re-check or maintain run, `state count <state> --worker`: exit 1 starts none. Exit 2 stops the run: report it.
-3. **State.** With `--pr`: `state read <state>/pr-<key>.json`; exit 1: rebuild it as [SOUL.md](SOUL.md) says. End when `handled` names the event's head with an action that answers it (`fix` a red head or conflict, `report` a red head whose failed runs `reported` lists; `merge`, `trial` or `update` a green one), or the pull request is `held`: [catch-up](bot-catch-up.md#the-run) condition 3 takes the owner's answer.
+3. **State.** With `--pr`: `state read <state>/pr-<key>.json`; exit 1: rebuild it as [SOUL.md](SOUL.md) says. End when `handled` names the event's head with an action that answers it (`fix` a red head or conflict, `report` a red head whose failed runs `reported` lists; `update` a green one), or the pull request is `held`: [catch-up](bot-catch-up.md#the-run) condition 3 takes the owner's answer.
 4. **Write** each decision right after it: its fields to a file, `pr-<key>.json`'s with the `version` its last `state read` or `state write` printed, then `state write <state file> <fields file>`. Exit 1: another run wrote it since; read and decide again. Reports go to `chat`.
 
 A decision for the owner names its source (file and line) where it acts; `(owner)` marks only the answer `approval.mjs answer` reads.
@@ -28,10 +28,11 @@ Each start as [bot-start.md](bot-start.md) says.
 - **Red head or conflict** that `handled` does not answer (step 3): on `ci_failed`, `gh pr checks <n> -R <owner/repo> --json state` without `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ERROR` starts nothing. A conflict gets one fix run. A red head is first sorted as [red-runs.md](red-runs.md) says: a real one gets one fix run, a flaky one its rerun and nothing in `handled`, an infrastructure one its report. Record `handled` `{ head, action }`: `fix` for a fix run; `report` for a report, with `reported` listing `<run id>/<attempt>` of each red run.
 - **Green accepted head** ([Ready](merge.md#ready), the review read only at `reviewUrl`): Ready, then Merge. Verdict `update`: `gh pr update-branch <n> -R <owner/repo>`, record `updatedAt` and `handled` `{ head, action: "update" }`, end.
 - **Owner word on a Land item** (Orca's mail, catch-up condition 4): a `held` starting `owner answer:` is written `null` with `ownerAsk` before step 3; then Ready and Merge.
+- **Wake**: [Merge runs](merge.md#merge-runs).
 
 ## Merge
 
-Steps 1 to 5.2 of [Merge](merge.md#merge), and [The owner's yes](merge.md#the-owners-yes), in the newest clone, subject and body in `<state>/pr-<key>-subject.txt` and `pr-<key>-body.md`, a trial's base as `trialBase`. Record `handled` (head, the verdict's `next`), the clone last in `clones` and the review's `riskClass`, then `node <skill folder>/merge.mjs <state>/pr-<key>.json --run <run id> --orca <orca>` once (`--method` only as `AGENTS.md` names; `<orca>`: [Land items](orca.md#land-items)):
+With [Merge runs](merge.md#merge-runs): steps 1 to 5.2 of [Merge](merge.md#merge), and [The owner's yes](merge.md#the-owners-yes), in the newest clone, subject and body in `<state>/pr-<key>-subject.txt` and `pr-<key>-body.md`, a trial's base as `trialBase`. Record `handled` (head, the verdict's `next`), the clone last in `clones` and the review's `riskClass`, then `node <skill folder>/merge.mjs <state>/pr-<key>.json --run <run id> --orca <orca>` once (`--method` only as `AGENTS.md` names; `<orca>`: [Land items](orca.md#land-items)):
 
 - `merged`: delete the event rules, clones and branch ([Clean up](run-files.md#clean-up)), take `cl:in-progress` off the issue ([Start](bot-pick.md#start)); with `closeIssue`, check the issue closed ([Outcomes](outcomes.md)).
 - `wait`, `redMain`: end.

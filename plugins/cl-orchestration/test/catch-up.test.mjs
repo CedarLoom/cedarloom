@@ -165,6 +165,13 @@ test('catch-up 4: a merge-ready pull request starts a run once the lock is free 
   mkdirSync(join(locked, 'lock'));
   writeFileSync(join(locked, 'lock', 'holder.json'), JSON.stringify({ pid: process.pid, start: null, pr: 8, head: TIP, takenAt: ago(1) }));
   assert.deepEqual(check(locked), NOTHING);
+  // A merge run's claim of the head holds it for 30 minutes.
+  const claimed = stateWith({ 'pr-acme+app+9.json': ready }), claim = join(claimed, `merge-claim-acme+app+9-${HEAD}`);
+  mkdirSync(claim);
+  utimesSync(claim, new Date(ago(29)), new Date(ago(29)));
+  assert.deepEqual(check(claimed), NOTHING);
+  utimesSync(claim, new Date(ago(31)), new Date(ago(31)));
+  assert.ok(holds(4)(check(claimed)));
   github({ prs: [pr()], runs: [run(null, 'in_progress')] });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready })), NOTHING);
   // A red tip merges only the pull request the answered report names.

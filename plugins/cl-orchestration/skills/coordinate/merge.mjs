@@ -1,5 +1,5 @@
 // Usage: node merge.mjs <state file> --run <run id> --orca <orca> [--method squash|merge|rebase], <orca> the absolute path of the Orca executable. The only place a project bot runs gh pr merge. The bot first takes the judgment steps of Merge (merge.md, steps 1 to 5.2) and records the head and verdict it accepted in the state file's handled, the action owner for an owner verdict it asked the owner to land (ownerAsk); this script then merges that pull request or says why not, in one JSON line { outcome, reason }:
-// merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, a check of merge.requiredChecks still runs on the head, or the owner has not answered the ask: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed, or the owner's item holds no ask of these facts, reason "owner ask: ...": the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, for a reviewed head that the policy's review.reviewer login has not approved on GitHub or, for a critical owner verdict, whose review of record GitHub does not show on the pull request at that head, or for an owner answer that is no yes, reason "owner answer: ..."; exit 1 when an error stopped it, exit 2 for a bad argument).
+// merged, with tipWake { tip, at }, the wake of the repository's other pull requests at the end of the merge commit's watch; wait (the lock is held, with wakeAt a minute on; the watch of the default branch runs, with tipWake where this run armed that tip's wake, once per tip; another pull request waits for its checks after an update, a check of merge.requiredChecks still runs on the head, or the owner has not answered the ask: an event or the catch-up sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed, or the owner's item holds no ask of these facts, reason "owner ask: ...": the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, for a reviewed head that the policy's review.reviewer login has not approved on GitHub or, for a critical owner verdict, whose review of record GitHub does not show on the pull request at that head, or for an owner answer that is no yes, reason "owner answer: ..."; exit 1 when an error stopped it, exit 2 for a bad argument).
 // An owner verdict merges only at the owner's yes: the answer "Land it" in Orca, by the owner, to the newest ask of the project bot on the item ownerAsk names, whose facts are those ownerAsk() of approval.mjs builds now from the state and verdict, with no owner event after it but Orca's status event of that answer. Each yes lands once: answered.json lists it as <owner/repo>#<n> item-<item> <event id> before the merge command.
 // <state file> is <bot home>/state/pr-<key>.json (state.mjs), and its repository one that <bot home>/repositories.json lists. The squash or merge commit's subject and body come from pr-<key>-subject.txt and pr-<key>-body.md beside it (step 5.1). <bot home>/pre-merge.json, if present, names a command that gets the pull request's text on stdin and must exit 0: { "command": [<program>, <args>...] }.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { askMatches, LAND, ownerAsk, REPO, reviewLink, unaskable } from './appro
 import { APPROVED } from './approve.mjs';
 import { itemEvents, newestAsk } from './orca-item.mts';
 import { escaped, isMain, json, sh } from './policy.mjs';
-import { append, appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, prFiles, readState, redMainFile, removeLock, takeLock, tipFile, writeState } from './state.mjs';
+import { append, appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, prFiles, readState, redMainFile, removeLock, takeLock, tipFile } from './state.mjs';
 import { unresolvedThreads } from './thread.mjs';
 
 const MINUTE = 60_000;
@@ -35,6 +35,8 @@ const answer = (outcome) => (reason) => ({ outcome, reason });
 const [wait, redMain, restart, stop] = ['wait', 'redMain', 'restart', 'stop'].map(answer);
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const ageOf = (now, at) => now.getTime() - Date.parse(at);
+// The time form Orca's --once --by takes, to the second, in UTC.
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, '+00:00');
 
 // The newest run of each workflow, taken from the newest commit that has one: a workflow that failed on an earlier commit and passed on a later one is green again, one that failed and ran no more stays red.
 function latestRuns(runs, newestFirst) {
@@ -88,23 +90,49 @@ const pending = (rollup) => !rollup?.length || rollup.some((c) => (c.status !== 
 // A merge command the merge log does not confirm, or one held for the owner: it pauses every merge in the state folder, in each of the project's repositories.
 export const unconfirmed = (state, s) => Boolean(s.mergeCommandAt && (s.held || !logged(state, s.repo, s.pr)));
 
-// The watch of the default branch, read from GitHub. null when it passed, else the answer.
-function watch({ gh, repo, n, branch, state, now }) {
+// The answer while a merge command nobody confirmed pauses every merge, else null.
+function paused(state) {
   for (const file of prFiles(state)) {
     const other = readState(join(state, file));
     // A state that cannot be read, or that its name does not name, could hide a merge command nobody confirmed.
-    if (!named(file, other)) return { answer: wait(`${file} is unreadable`) };
-    if (unconfirmed(state, other)) return { answer: wait(`the merge of ${other.repo}#${other.pr} is not confirmed`) };
+    if (!named(file, other)) return wait(`${file} is unreadable`);
+    if (unconfirmed(state, other)) return wait(`the merge of ${other.repo}#${other.pr} is not confirmed`);
   }
+  return null;
+}
+
+function tipOf(gh, repo, branch) {
   const tip = JSON.parse(gh('api', `repos/${repo}/branches/${branch}`)).commit.sha;
   if (!COMMIT.test(tip)) throw new Error('GitHub gave no commit for the default branch');
-  let seen = readState(join(state, tipFile(repo)));
+  return tip;
+}
+
+// Writes next over the tip record read, unless another run wrote the file since, so no run replaces a newer tip with an older one. Gives the record written or null.
+const retip = (state, repo, read, next) => change(join(state, tipFile(repo)), (current) => (current?.version === read?.version && current?.sha === read?.sha ? next : null));
+
+// The record of tip, first seen now unless the tip file names it already; null when another run wrote the file meanwhile.
+function sight(state, repo, tip, now) {
+  const seen = readState(join(state, tipFile(repo)));
   // The last passed tip goes into an API path.
   if ((seen?.passed ?? null) !== null && !COMMIT.test(seen.passed)) throw new Error(`${tipFile(repo)} holds no commit as the last passed tip`);
-  if (seen?.sha !== tip || Number.isNaN(Date.parse(seen.firstSeen))) {
-    seen = { sha: tip, firstSeen: now.toISOString(), passed: seen?.passed ?? null };
-    writeState(join(state, tipFile(repo)), seen);
-  }
+  if (seen?.sha === tip && !Number.isNaN(Date.parse(seen.firstSeen))) return seen;
+  return retip(state, repo, seen, { sha: tip, firstSeen: now.toISOString(), passed: seen?.passed ?? null });
+}
+
+// wait for a tip younger than the watch. The first run that waits for a tip arms the repository's wake a minute after the watch ends (wake in the tip file) and names it in tipWake.
+function young(state, repo, seen, reason) {
+  if (!seen) return wait(`${tipFile(repo)} changed while it was read`);
+  if (seen.wake || !retip(state, repo, seen, { ...seen, wake: true })) return wait(reason);
+  return { ...wait(reason), tipWake: { tip: seen.sha, at: iso(Date.parse(seen.firstSeen) + WATCH_MIN + MINUTE) } };
+}
+
+// The watch of the default branch, read from GitHub. null when it passed, else the answer.
+function watch({ gh, repo, n, branch, state, now }) {
+  const stopped = paused(state);
+  if (stopped) return { answer: stopped };
+  const tip = tipOf(gh, repo, branch);
+  const seen = sight(state, repo, tip, now);
+  if (!seen) return { answer: wait(`${tipFile(repo)} changed while the watch was read`) };
   const list = (...filter) => JSON.parse(gh('run', 'list', '-R', repo, '--branch', branch, ...filter, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt'))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // Push runs give the expected workflows and the commits since the last passed tip; the tip's own runs of every event give red and not completed.
@@ -120,7 +148,7 @@ function watch({ gh, repo, n, branch, state, now }) {
     if (report?.sha !== tip || report?.pr !== n) return { answer: redMain(`the default branch is red at ${tip}${report?.sha === tip ? `; its report names #${report.pr ?? 'none'}` : ''}`) };
   }
   const age = ageOf(now, seen.firstSeen);
-  if (age < WATCH_MIN) return { answer: wait(`the tip ${tip} is younger than 10 minutes`) };
+  if (age < WATCH_MIN) return { answer: young(state, repo, seen, `the tip ${tip} is younger than 10 minutes`) };
   const onTip = runs.filter((r) => r.headSha === tip);
   // A run of another event (a schedule, workflow_run) holds the merge as long as an expected workflow without a run does, no longer; one that replaces a cancelled push run holds it as a push run does.
   const open = (r) => r.status !== 'completed';
@@ -130,7 +158,7 @@ function watch({ gh, repo, n, branch, state, now }) {
   const missing = new Set(runs.filter((r) => r.headSha === before).map((r) => r.workflowDatabaseId).filter((id) => !onTip.some((r) => r.workflowDatabaseId === id)));
   if (missing.size && age < WAIT_MAX) return { answer: wait(`${missing.size} expected workflow(s) have no run on the tip ${tip} yet`) };
   // A red tip the answered report names passes for that pull request only, so it is not marked as passed.
-  if (!red.length && seen.passed !== tip) writeState(join(state, tipFile(repo)), { ...seen, passed: tip });
+  if (!red.length && seen.passed !== tip && !retip(state, repo, seen, { ...seen, passed: tip })) return { answer: wait(`${tipFile(repo)} changed while the watch was read`) };
   return { tip, passed: red.length ? seen.passed : tip };
 }
 
@@ -225,7 +253,18 @@ function ownerAnswer(read, item, fields, yes) {
 // The file's name carries the repository and number its state names, so a state copied or rewritten under another name merges nothing.
 const named = (file, s) => Number.isInteger(s?.pr) && typeof s.repo === 'string' && REPO.test(s.repo) && basename(file) === prFile(s.repo, s.pr);
 
-function locked({ stateFile, method, runId, orca, run, now, sleep }) {
+// The lock's holder text, or null while another run holds it. A lock its run left behind is removed only while it is still the one read, then taken once more.
+function take(state, holding, now) {
+  const holder = takeLock(state, holding, now());
+  if (holder) return holder;
+  const lock = inspectLock(state, now());
+  if (lock && !lock.stale) return null;
+  if (lock) removeLock(state, lock.raw);
+  return takeLock(state, holding, now());
+}
+
+// lock.holder is the merge lock's holder text once this run took it; merge() releases it.
+function land({ stateFile, method, runId, orca, run, now, sleep, lock }) {
   const state = dirname(stateFile), home = dirname(state);
   const s = readState(stateFile);
   const n = s?.pr, repo = s?.repo;
@@ -317,9 +356,17 @@ function locked({ stateFile, method, runId, orca, run, now, sleep }) {
     const unanswered = ownerAnswer((args) => run(home, orca, args), s.ownerAsk.item, ownerAsk(s, verdict), (id) => { yes = id; });
     if (unanswered?.reason.startsWith('owner ask:')) change(stateFile, (fresh) => { if (!fresh) return null; const { ownerAsk: _asked, ...rest } = fresh; return rest; });
     if (unanswered) return unanswered;
-    // Spent before the command, so a command that fails or is held never lands a second time on the same yes.
-    if (!append(join(state, 'answered.json'), `${repo}#${n} item-${s.ownerAsk.item} ${yes}`)) return stop('owner answer: the yes was used');
   }
+
+  // The lock covers the merge command and its confirmation only: the reads above run beside another pull request's merge, so the pause and the tip are read again under it.
+  lock.holder = take(state, { pr: n, head: accepted }, now);
+  if (!lock.holder) return { ...wait('the merge lock is held'), wakeAt: iso(now().getTime() + MINUTE) };
+  const stopped = paused(state);
+  if (stopped) return stopped;
+  const tip = tipOf(gh, repo, branch);
+  if (tip !== watched.tip) return young(state, repo, sight(state, repo, tip, now()), `the default branch moved to ${tip} before the merge lock was taken`);
+  // Spent before the command, so a command that fails or is held never lands a second time on the same yes.
+  if (owned && !append(join(state, 'answered.json'), `${repo}#${n} item-${s.ownerAsk.item} ${yes}`)) return stop('owner answer: the yes was used');
 
   // The bot or the owner may have written the state during the checks: a hold or another accepted head written since wins.
   let changed;
@@ -363,34 +410,28 @@ function locked({ stateFile, method, runId, orca, run, now, sleep }) {
   const unreviewed = merged.headRefOid !== accepted;
   appendLog(state, `- ${merged.mergedAt} ${repo} #${n} reviewed ${s.reviewedHead} merged ${merged.headRefOid} commit ${merged.mergeCommit?.oid} review ${s.reviewUrl ?? 'none'} run ${runId}${unreviewed ? ' unreviewed head' : ''}${yes ? ` owner yes item-${s.ownerAsk.item} ${yes}` : ''}`);
   amend((current) => ({ ...current, mergedAt: merged.mergedAt, ...(unreviewed ? { held: 'unreviewed head' } : {}) }));
-  if (COMMIT.test(merged.mergeCommit?.oid ?? '')) writeState(join(state, tipFile(repo)), { sha: merged.mergeCommit.oid, firstSeen: merged.mergedAt, passed: watched.passed });
-  return unreviewed ? stop(`a head nobody reviewed merged: ${merged.headRefOid}`) : { outcome: 'merged', reason: `merged ${accepted} as ${merged.mergeCommit?.oid}` };
+  // The merge commit's watch holds the repository's other pull requests: this run arms their wake.
+  const commit = merged.mergeCommit?.oid;
+  const armed = COMMIT.test(commit ?? '') && change(join(state, tipFile(repo)), () => ({ sha: commit, firstSeen: merged.mergedAt, passed: watched.passed, wake: true }));
+  const woke = armed ? { tipWake: { tip: commit, at: iso(Date.parse(merged.mergedAt) + WATCH_MIN + MINUTE) } } : {};
+  if (unreviewed) return { ...stop(`a head nobody reviewed merged: ${merged.headRefOid}`), ...woke };
+  return { outcome: 'merged', reason: `merged ${accepted} as ${commit}`, ...woke };
 }
 
 // The answer for the pull request of stateFile; runId names the bot's run in the merge log, orca is the Orca executable. run(cwd, cmd, args) gives stdout or throws; now() and sleep(ms) are the clock.
 export function merge(stateFile, { method = 'squash', runId, orca }, { run = sh, now = () => new Date(), sleep = pause } = {}) {
   const file = resolve(stateFile), state = dirname(file);
-  const s = readState(file);
-  if (!named(file, s)) return stop(`${basename(file)} is no readable pull request state`);
-  const holding = { pr: s.pr, head: s.handled?.head ?? null };
-  let holder = takeLock(state, holding, now());
-  if (!holder) {
-    const lock = inspectLock(state, now());
-    if (lock && !lock.stale) return wait('the merge lock is held');
-    // A lock its run left behind is removed only while it is still the one read, then taken once more.
-    if (lock) removeLock(state, lock.raw);
-    holder = takeLock(state, holding, now());
-    if (!holder) return wait('the merge lock is held');
-  }
+  const lock = { holder: null };
   let result;
   try {
-    result = locked({ stateFile: file, method, runId, orca, run, now, sleep });
+    result = land({ stateFile: file, method, runId, orca, run, now, sleep, lock });
   } catch (e) {
     result = { ...stop(firstLine(e.stderr || e.message)), error: true };
   }
+  if (!lock.holder) return result;
   // A failed release never hides what happened before it, a merge least of all.
   try {
-    if (!removeLock(state, holder)) result = { ...result, reason: `${result.reason}; the lock was no longer this run's` };
+    if (!removeLock(state, lock.holder)) result = { ...result, reason: `${result.reason}; the lock was no longer this run's` };
   } catch (e) {
     result = { ...result, reason: `${result.reason}; the lock was not released: ${firstLine(e.message)}` };
   }
