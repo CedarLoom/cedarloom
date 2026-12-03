@@ -374,10 +374,17 @@ const PICK_USAGE = 'usage: node precheck.mjs --prompts <absolute folder of cl-<p
 export function argsOf(argv) {
   const { values, positionals } = parseArgs({ args: argv, options: { prompts: { type: 'string' }, orca: { type: 'string' }, host: { type: 'string' } }, allowPositionals: true });
   const { prompts, orca, host } = values;
-  const home = dirname(prompts ?? ''), project = /^cl-(.+)$/.exec(basename(home))?.[1];
+  const named = projectHome(prompts);
+  if (!named || ![orca, host].every((path) => isAbsolute(path ?? '')) || !positionals.length) throw new Error(PICK_USAGE);
+  return { dirs: positionals, prompts, orca, host, ...named, state: join(named.home, 'state') };
+}
+
+// { home, project } when prompts is the absolute <bot home>/prompts of a project bot cl-<project>, else null.
+function projectHome(prompts) {
+  if (typeof prompts !== 'string' || !isAbsolute(prompts) || basename(prompts) !== 'prompts') return null;
+  const home = dirname(prompts), project = /^cl-(.+)$/.exec(basename(home))?.[1];
   // cleanup is the cleanup bot's name, never a project's.
-  if (![prompts, orca, host].every((path) => isAbsolute(path ?? '')) || basename(prompts) !== 'prompts' || !PROJECT.test(project ?? '') || project === 'cleanup' || !positionals.length) throw new Error(PICK_USAGE);
-  return { dirs: positionals, prompts, orca, host, home, project, state: join(home, 'state') };
+  return PROJECT.test(project ?? '') && project !== 'cleanup' ? { home, project } : null;
 }
 
 // Orca's --precheck-timeout is set above this, so the precheck answers before Orca skips the run.
@@ -430,9 +437,8 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
   try { args = argsOf(argv); } catch (e) {
     const err = [];
     // A home that names its project still records the error, so a broken automation shows in gate.json.
-    const prompts = parseArgs({ args: argv, options: { prompts: { type: 'string' } }, strict: false, allowPositionals: true }).values.prompts;
-    const home = typeof prompts === 'string' && isAbsolute(prompts) ? dirname(prompts) : '';
-    if (PROJECT.test(/^cl-(.+)$/.exec(basename(home))?.[1] ?? '')) try { gate(join(home, 'state'), new Date(now()), 'error', e.message); } catch (w) { err.push(`gate.json not written: ${w.message.split('\n')[0]}`); }
+    const named = projectHome(parseArgs({ args: argv, options: { prompts: { type: 'string' } }, strict: false, allowPositionals: true }).values.prompts);
+    if (named) try { gate(join(named.home, 'state'), new Date(now()), 'error', e.message); } catch (w) { err.push(`gate.json not written: ${w.message.split('\n')[0]}`); }
     return { out: [], err: [...err, escaped(`pick gate error: ${e.message.split('\n')[0]}`)], code: 1 };
   }
   const { dirs, prompts, orca, host, home, project, state } = args;

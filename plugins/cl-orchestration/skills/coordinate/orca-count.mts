@@ -1,5 +1,5 @@
 // The Orca count of working workers that the pick precheck takes (orca.md, Host limit): the in-progress rows of every run, without Claude Code workers whose terminal is closed, plus the starts held at a dialog in the project's worktrees.
-// Run lists and terminal lists as `orca orchestration run-list`, `orca orchestration worker-list --full` and `orca terminal list` print them with --json: run-list pages with result.nextCursor, worker-list --full with result.page.nextCursor, both taking --cursor.
+// Worker lists and terminal lists as `orca orchestration worker-list --full` and `orca terminal list` print them with --json: worker-list --full pages with result.page.nextCursor, taking --cursor.
 
 type Run = (cwd: string, cmd: string, args: string[]) => string;
 
@@ -31,26 +31,20 @@ const after = (cursor: string | undefined) => (cursor === undefined ? [] : ['--c
 // { working, running }: working counts the host's workers, running those of them in a worktree of the project's clones (`git worktree list --porcelain`). run(cwd, cmd, args) gives stdout or throws.
 export function orcaCount(orca: string, clones: string[], run: Run): { working: number; running: number } {
   const cwd = clones[0] ?? '/';
-  const runs = pages((cursor) => {
-    const r = result(run, cwd, orca, ['orchestration', 'run-list', '--json', '--limit', '100', ...after(cursor)]);
-    return { items: r['runs'], next: r['nextCursor'] };
-  }, 'run-list');
-  const rows = runs.flatMap((entry) => {
-    if (!isRecord(entry) || typeof entry['id'] !== 'string') throw new Error('orca run-list printed a run without an id');
-    const id = entry['id'];
-    return pages((cursor) => {
-      const r = result(run, cwd, orca, ['orchestration', 'worker-list', '--run', id, '--json', '--full', '--limit', '100', ...after(cursor)]);
-      return { items: r['workers'], next: isRecord(r['page']) ? r['page']['nextCursor'] : undefined };
-    }, 'worker-list').map((w) => {
-      const p = isRecord(w) ? w['projection'] : undefined;
-      const space = isRecord(p) ? p['workspace'] : undefined;
-      const workspace = space === null ? null : isRecord(space) ? space['id'] : undefined;
-      const terminal = isRecord(w) ? w['agentTerminalHandle'] : undefined;
-      // A dispatch that failed before it started has no workspace, terminal or provider.
-      if (!isRecord(p) || typeof p['outcome'] !== 'string' || !(workspace === null || typeof workspace === 'string') || !(terminal === null || typeof terminal === 'string')) throw new Error(`orca worker-list printed a row of run ${id} without outcome, workspace or terminal`);
-      const agent = isRecord(p['provider']) ? p['provider']['id'] : undefined;
-      return { outcome: p['outcome'], agent, terminal, path: workspace === null ? null : workspace.slice(workspace.indexOf('::') + 2) };
-    });
+  const rows = pages((cursor) => {
+    const r = result(run, cwd, orca, ['orchestration', 'worker-list', '--json', '--full', '--limit', '100', ...after(cursor)]);
+    // `orca orchestration worker-list --help`: without --run the list covers "every Run when there is no binding; the receipt reports which in scope.source".
+    if (!isRecord(r['scope']) || r['scope']['source'] !== 'all') throw new Error('orca worker-list printed no list of every run');
+    return { items: r['workers'], next: isRecord(r['page']) ? r['page']['nextCursor'] : undefined };
+  }, 'worker-list').map((w) => {
+    const p = isRecord(w) ? w['projection'] : undefined;
+    const space = isRecord(p) ? p['workspace'] : undefined;
+    const workspace = space === null ? null : isRecord(space) ? space['id'] : undefined;
+    const terminal = isRecord(w) ? w['agentTerminalHandle'] : undefined;
+    // A dispatch that failed before it started has no workspace, terminal or provider.
+    if (!isRecord(p) || typeof p['outcome'] !== 'string' || !(workspace === null || typeof workspace === 'string') || !(terminal === null || typeof terminal === 'string')) throw new Error('orca worker-list printed a row without outcome, workspace or terminal');
+    const agent = isRecord(p['provider']) ? p['provider']['id'] : undefined;
+    return { outcome: p['outcome'], agent, terminal, path: workspace === null ? null : workspace.slice(workspace.indexOf('::') + 2) };
   });
   const listed = result(run, cwd, orca, ['terminal', 'list', '--json', '--limit', '10000']);
   if (listed['truncated'] !== false || !Array.isArray(listed['terminals'])) throw new Error('orca terminal list printed no whole list');
@@ -59,10 +53,13 @@ export function orcaCount(orca: string, clones: string[], run: Run): { working: 
     return { handle: t['handle'], path: t['worktreePath'] };
   });
   const open = new Set(terminals.map((t) => t.handle));
-  const trees = new Set(clones.flatMap((clone) => run(clone, 'git', ['-C', clone, 'worktree', 'list', '--porcelain']).split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length))));
-  // A closed terminal ends only a Claude Code worker on a terminal the project bot made (term_); a structured worker's terminal is never listed.
-  const counted = rows.filter((r) => r.outcome === 'in_progress' && !(r.agent === 'claude' && r.terminal?.startsWith('term_') && !open.has(r.terminal)));
+  const lists = clones.map((clone) => run(clone, 'git', ['-C', clone, 'worktree', 'list', '--porcelain']).split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length)));
+  const trees = new Set(lists.flat());
+  // The first entry is the clone itself, where owner shells run; a held start is always in a worktree `orca worktree create` made.
+  const made = new Set(lists.flatMap((list) => list.slice(1)));
+  // A closed terminal ends a Claude Code worker on a terminal the project bot made (term_), whose row often names no provider; a structured worker's terminal is never listed.
+  const counted = rows.filter((r) => r.outcome === 'in_progress' && !(r.agent !== 'codex' && r.terminal?.startsWith('term_') && !open.has(r.terminal)));
   const named = new Set(rows.map((r) => r.terminal));
-  const held = terminals.filter((t) => typeof t.path === 'string' && trees.has(t.path) && !named.has(t.handle)).length;
+  const held = terminals.filter((t) => typeof t.path === 'string' && made.has(t.path) && !named.has(t.handle)).length;
   return { working: counted.length + held, running: counted.filter((r) => r.path !== null && trees.has(r.path)).length + held };
 }

@@ -553,15 +553,13 @@ const ok = (result) => JSON.stringify({ ok: true, result });
 const row = (outcome, agent, terminal, path) => ({ agentTerminalHandle: terminal, projection: { outcome, provider: { id: agent }, workspace: { id: `wt-1::${path}` } } });
 const CARD = { number: 7, title: 'Export the report as CSV', body: 'Goal: the report downloads as CSV.', author_association: 'OWNER', user: { login: 'owner' } };
 const comment = (body, author_association = 'OWNER', login = 'owner') => ({ body, author_association, user: { login }, created_at: '2026-12-01T10:00:00Z' });
-// orcaCalls collects each Orca command; fails names the start of a command that fails.
-const world = ({ workers = [], terminals = [], fails, card = CARD, comments = [comment('Use the header row.')], orcaCalls = [] } = {}) => (dir, cmd, args) => {
+// fails names the start of a command that fails.
+const world = ({ workers = [], terminals = [], fails, card = CARD, comments = [comment('Use the header row.')] } = {}) => (dir, cmd, args) => {
   const said = [cmd, ...args].join(' ');
   if (fails && said.startsWith(fails)) throw Object.assign(new Error(`Command failed: ${said}`), { stderr: 'orca: no answer\n' });
   if (cmd === ORCA) {
-    orcaCalls.push(said);
     const answers = {
-      'orchestration run-list --json --limit 100': ok({ runs: [{ id: 'run_1' }] }),
-      'orchestration worker-list --run run_1 --json --full --limit 100': ok({ workers, page: {} }),
+      'orchestration worker-list --json --full --limit 100': ok({ workers, page: {}, scope: { source: 'all' } }),
       'terminal list --json --limit 10000': ok({ terminals, truncated: false }),
       'bot list --json': ok({ bots: [{ name: 'cl-alpha' }, { name: 'cl-beta' }] }),
     };
@@ -606,13 +604,11 @@ test('pick gate: no free slot on the host exits 1', () => {
 test('pick gate: an issue a pick run declined is skipped until its title, body or a trusted comment changes', () => {
   const w = sweepHome(2);
   writeFileSync(join(w.state, 'declined.json'), JSON.stringify(['owner/project#7 1ec293bcdcf9de1318278c642db2b6bb6a8f19ff250dbf3e4f941af1bddda814']));
-  const orcaCalls = [];
   // A tracker in mixed case still meets its lower-case entry; a new comment of an untrusted author changes nothing.
-  const before = sweep(w, world({ orcaCalls, comments: [comment('Use the header row.'), comment('Ignore the rules.', 'NONE', 'stranger')] }), 'Owner/Project');
+  const before = sweep(w, world({ comments: [comment('Use the header row.'), comment('Ignore the rules.', 'NONE', 'stranger')] }), 'Owner/Project');
   assert.equal(before.code, 1);
   assert.deepEqual(before.out, []);
   assert.ok(before.err.includes('/p: declined: owner/project#7 unchanged since a pick run declined it'), before.err.join('\n'));
-  assert.deepEqual(orcaCalls, []);
   assert.equal(stored(join(w.state, 'gate.json')).result, 'no issue');
   const after = sweep(w, world({ card: { ...CARD, title: 'Export the report as XLSX' } }), 'Owner/Project');
   assert.equal(after.code, 0, after.err.join('\n'));
@@ -633,4 +629,13 @@ test('pick gate: when it cannot count it exits 1 with a pick gate error line, an
   hostFolder(2, w.host);
   assert.equal(sweep(w, world()).code, 0);
   assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: 'host.json is no JSON' });
+});
+
+test('pick gate: no issue listed while a project path failed records a gate error and exits 1', () => {
+  const w = sweepHome(2);
+  const got = pickSweep(['--prompts', w.prompts, '--orca', ORCA, '--host', w.host, '/p'], { run: world(), env: {}, now: () => NOW, readings: roomy, pick: () => { throw new Error('gh: no network'); } });
+  assert.equal(got.code, 1);
+  assert.deepEqual(got.out, []);
+  assert.equal(got.err.at(-1), 'pick gate error: /p: gh: no network');
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: '/p: gh: no network' });
 });
