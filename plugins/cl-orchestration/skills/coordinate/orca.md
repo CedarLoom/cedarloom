@@ -102,7 +102,7 @@ ORCA bot item set <item> --status needs-you --comment-file <run folder>/ask-<key
 ORCA bot item comment <item> --text-file <run folder>/<file> --json
 ```
 
-- `list` finds the item; `add` makes it when there is none. The ask, the options and the comment file come from `text.mts question` (bot-project.md); they hold no pull request text.
+- `list` finds the item; `add` makes it when there is none. The ask, the options and the comment file come from `text.mts question` (bot-project.md); their only pull request text is the owner-only paths, at most 20, none with a control or format character.
 - A new ask replaces an earlier one that has no answer. The owner answers with a quick reply, which Orca stores as the label alone, or in their own words.
 - Orca mails the answer to the item's chat, which wakes the project bot. `merge.mjs` and the catch-up sweep read the item with `ORCA bot item show <item> --json`, then `--after <cursor>` for each further page.
 - `<orca>` in `merge.mjs --orca` and in the catch-up precheck is the absolute path of `ORCA`. Resolve it once with `command -v orca` and write the path out: the dispatch guard refuses a word the shell fills in, in a command that names Orca.

@@ -5,7 +5,7 @@ import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { answer, holds, missing, waiting } from '../skills/coordinate/approval.mjs';
+import { answer, holds, missing, ownerAsk, waiting } from '../skills/coordinate/approval.mjs';
 import { fakeGh } from './fake-gh.mjs';
 
 const SKILL = '../skills/coordinate/';
@@ -619,7 +619,7 @@ test('waiting: an issue whose newest owner comment is no answer line keeps the q
   assert.deepEqual([...waiting('acme/app', [asked('Owner answer (2026-11-22): (a).')], [])], []);
 });
 
-test('approval: owner-ask writes the ask fields only for an owner verdict whose every reason the yes lifts and that then merges, and for a state that names its review', () => {
+test('approval: owner-ask writes the ask fields only for an owner verdict whose every reason the yes lifts and that then merges, whose owner-only paths all show as they are, and for a state that links its review on its own pull request', () => {
   const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), 'cl-approval-'));
   mkdirSync(join(dir, '.cedarloom/runs/r1'), { recursive: true });
@@ -640,10 +640,26 @@ test('approval: owner-ask writes the ask fields only for an owner verdict whose 
     ['a head that takes an update after the yes', state, { ...verdict, afterOwner: 'update' }],
     ['a verdict that is not the owner\'s', state, { ...verdict, next: 'merge', ownerReasons: [], afterOwner: null }],
     ['a state without its review URL', { ...state, reviewUrl: null }, verdict],
+    ['a review link of another pull request', { ...state, reviewUrl: 'https://github.com/acme/app/pull/3#pullrequestreview-7' }, verdict],
+    ['a review link of another repository', { ...state, reviewUrl: 'https://github.com/acme/other/pull/31#pullrequestreview-7' }, verdict],
+    ['a link to the pull request, not a review', { ...state, reviewUrl: 'https://github.com/acme/app/pull/31' }, verdict],
+    ['more owner-only paths than an ask shows', state, { ...verdict, ownerOnly: Array.from({ length: 21 }, (_, i) => `.github/workflows/w${i}.yml`) }],
+    ['a format character in an owner-only path', state, { ...verdict, ownerOnly: ['.github/workflows/‮lmy.ic'] }],
   ];
 
   const results = refused.map(([name, s, v]) => [name, ...ask(s, v)]);
 
   assert.deepEqual(ask(state, verdict), [0, true]);
+  assert.deepEqual(ask({ ...state, reviewUrl: 'https://github.com/acme/app/pull/31#issuecomment-9' }, verdict), [0, true]);
   assert.deepEqual(results, refused.map(([name]) => [name, 1, false]));
+});
+
+test('approval: the owner ask for a critical head, which no bot approval covers, states its review with confidence medium; a head below critical with high', () => {
+  const head = 'a'.repeat(40);
+  const state = { repo: 'acme/app', pr: 31, reviewedHead: head, reviewUrl: 'https://github.com/acme/app/pull/31#issuecomment-9', handled: { head, action: 'owner' } };
+  const verdict = { next: 'owner', ownerReasons: ['owner-only'], afterOwner: 'merge', ownerOnly: ['AGENTS.md'] };
+
+  const confidence = ['critical', 'elevated'].map((risk) => ownerAsk(state, { ...verdict, risk }).confidence);
+
+  assert.deepEqual(confidence, ['medium', 'high']);
 });

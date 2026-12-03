@@ -47,7 +47,7 @@ A pull request is the owner's when its verdict's `next` is `owner` ([merge-check
 4. Write its `item.comment` to `<run folder>/ask-<key>.txt` with your edit tools. Find or add the item, then post `item.ask`, the two `item.options` and that file as [Land items](orca.md#land-items) says.
 5. Record `ownerAsk` `{ item, head }`.
 
-Then run `merge.mjs` ([Merge](bot-project.md#merge)). Its owner answers:
+Then run `merge.mjs` ([Merge](bot-project.md#merge)). For a critical head, which no bot approval covers, it first reads the review of record that `reviewUrl` links: that comment or review must be on this pull request at `reviewedHead`, by the `review.reviewer` login, or it stops. Its owner answers:
 
 - `wait`: the owner has not answered. End the run.
 - `stop` with a reason that starts with `owner answer:` (Hold, other text, a later word of the owner, a spent yes): record it as `held`, keep `ownerAsk`, and post the reason on the item with `ORCA bot item comment`. File no approval: the owner answers on the item or lands the pull request by hand.

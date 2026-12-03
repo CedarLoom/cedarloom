@@ -27,25 +27,39 @@ const FILES_SHOWN = 20;
 const LIFTED = ['owner-only', 'class'];
 export const LAND = 'Land it';
 
+// { kind, id } of the review of record that the state's reviewUrl links on its own pull request, https://github.com/<repo>/pull/<n>#pullrequestreview-<id> (approve.mjs)
+// or #issuecomment-<id> (a re-check's Review of record comment, review.md), else null.
+export function reviewLink(state) {
+  const url = typeof state?.reviewUrl === 'string' ? state.reviewUrl : '';
+  const prefix = `https://github.com/${state?.repo}/pull/${state?.pr}#`;
+  const link = url.toLowerCase().startsWith(prefix.toLowerCase()) ? /^(pullrequestreview|issuecomment)-([1-9][0-9]*)$/.exec(url.slice(prefix.length)) : null;
+  return link ? { kind: link[1], id: link[2] } : null;
+}
+
 // The problems that keep a state and its verdict from an owner ask: the ask is for an owner verdict whose every reason the yes lifts and that then merges, and names the accepted head and the review.
+// Every owner-only path shows in the ask as it is: more than FILES_SHOWN, or one with a format character (a right-to-left override), is the owner's by hand.
 export function unaskable(state, verdict) {
   const reasons = Array.isArray(verdict?.ownerReasons) ? verdict.ownerReasons : [];
+  const files = Array.isArray(verdict?.ownerOnly) ? verdict.ownerOnly : [];
   return [
     ...(verdict?.next === 'owner' ? [] : [`the verdict's next is ${verdict?.next}, not owner`]),
     ...reasons.filter((reason) => !LIFTED.includes(reason)).map((reason) => `the verdict's reason ${reason} stays the owner's whatever the answer`),
     ...(verdict?.afterOwner === 'merge' ? [] : [`the verdict's afterOwner is ${verdict?.afterOwner}, not merge`]),
     ...(Array.isArray(verdict?.ownerOnly) && verdict.ownerOnly.every((file) => typeof file === 'string') && typeof verdict.risk === 'string' ? [] : ['the verdict lists no owner-only files or risk class']),
+    ...(files.length > FILES_SHOWN ? [`the verdict lists ${files.length} owner-only files, more than the ${FILES_SHOWN} an ask shows`] : []),
+    ...(files.some((file) => typeof file === 'string' && /\p{Cf}/u.test(file)) ? ['an owner-only path holds a format character, which the ask would not show as it is'] : []),
     ...(typeof state?.repo === 'string' && REPO.test(state.repo) && Number.isInteger(state.pr) ? [] : ['the state names no repository and pull request']),
     ...(SHA.test(state?.handled?.head ?? '') ? [] : ['the state names no accepted head (handled.head)']),
     ...(SHA.test(state?.reviewedHead ?? '') ? [] : ['the state names no reviewed head (reviewedHead)']),
-    ...(/^https:\/\/\S+$/.test(state?.reviewUrl ?? '') ? [] : ['the state names no review URL (reviewUrl)']),
+    ...(reviewLink(state) ? [] : [`the state's reviewUrl links no review or comment on ${state?.repo}#${state?.pr}`]),
   ];
 }
 
 // The fields of the owner's ask for the accepted head of state, from its verdict; unaskable names what keeps them from being asked.
+// approve.mjs approves no critical head: there merge.mjs checks only that the review link is on this pull request at the reviewed head, and the reason says no more.
 export function ownerAsk(state, verdict) {
-  const files = verdict.ownerOnly.slice(0, FILES_SHOWN).join(', ');
-  const more = verdict.ownerOnly.length - FILES_SHOWN;
+  const files = verdict.ownerOnly.join(', ');
+  const critical = verdict.risk === 'critical';
   return {
     where: 'This pull request',
     decision: 'Land it at the head named above?',
@@ -54,17 +68,17 @@ export function ownerAsk(state, verdict) {
     detail: [
       `Pull request: ${state.repo}#${state.pr}`,
       `Head: ${state.handled.head}`,
-      `Owner-only files: ${files || 'none'}${more > 0 ? ` and ${more} more` : ''}`,
+      `Owner-only files: ${files || 'none'}`,
       verdict.ownerOnly.some((file) => file.toLowerCase() === RELEASE_MANIFEST) ? `Release: yes (${RELEASE_MANIFEST})` : 'Release: no',
       `Risk class: ${verdict.risk}`,
       `Review (the project bot's report): ${state.reviewUrl} at ${state.reviewedHead}`,
     ],
     options: [
-      { label: LAND, effect: 'The project bot lands this head once, if its checks still pass.', tradeoff: 'A new push or a word from you cancels it.' },
+      { label: LAND, effect: 'The project bot lands this head once, if its checks still pass.', tradeoff: 'A new push or a word from you on this item cancels it.' },
       { label: 'Hold', effect: 'Nothing lands, and the pull request stays open.', tradeoff: 'You land it by hand or answer a later ask.' },
     ],
-    reason: 'the review of record passed',
-    confidence: 'high',
+    reason: critical ? 'the project bot reports a clean review of record, and landing checks only that its link names the reviewed head on this pull request' : 'the review of record passed',
+    confidence: critical ? 'medium' : 'high',
     source: 'the review link in the facts above',
     whyNow: 'the pull request waits only for this answer.',
     ifNoAnswer: 'it stays open and ready, and nothing lands. A new push or a word from you on this item cancels the yes.',

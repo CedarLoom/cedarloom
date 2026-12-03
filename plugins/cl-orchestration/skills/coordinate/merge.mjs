@@ -1,5 +1,5 @@
 // Usage: node merge.mjs <state file> --run <run id> --orca <orca> [--method squash|merge|rebase], <orca> the absolute path of the Orca executable. The only place a project bot runs gh pr merge. The bot first takes the judgment steps of Merge (merge.md, steps 1 to 5.2) and records the head and verdict it accepted in the state file's handled, the action owner for an owner verdict it asked the owner to land (ownerAsk); this script then merges that pull request or says why not, in one JSON line { outcome, reason }:
-// merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, a check of merge.requiredChecks still runs on the head, or the owner has not answered the ask: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed, or the owner's item holds no ask of these facts, reason "owner ask: ...": the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, for a reviewed head that the policy's review.reviewer login has not approved on GitHub, or for an owner answer that is no yes, reason "owner answer: ..."; exit 1 when an error stopped it, exit 2 for a bad argument).
+// merged; wait (the lock is busy, the watch of the default branch runs, another pull request waits for its checks after an update, a check of merge.requiredChecks still runs on the head, or the owner has not answered the ask: a later sweep retries); redMain (the default branch is red and the answered report names another pull request or none); restart (the head, the verdict, the trial base or the threads changed, or the owner's item holds no ask of these facts, reason "owner ask: ...": the judgment steps run again); stop (the owner's, also for a required check that failed or has no run on the head, for a reviewed head that the policy's review.reviewer login has not approved on GitHub or, for a critical owner verdict, whose review of record GitHub does not show on the pull request at that head, or for an owner answer that is no yes, reason "owner answer: ..."; exit 1 when an error stopped it, exit 2 for a bad argument).
 // An owner verdict merges only at the owner's yes: the answer "Land it" in Orca, by the owner, to the newest ask of the project bot on the item ownerAsk names, whose facts are those ownerAsk() of approval.mjs builds now from the state and verdict, with no owner event after it but Orca's status event of that answer. Each yes lands once: answered.json lists it as <owner/repo>#<n> item-<item> <event id> before the merge command.
 // <state file> is <bot home>/state/pr-<key>.json (state.mjs), and its repository one that <bot home>/repositories.json lists. The squash or merge commit's subject and body come from pr-<key>-subject.txt and pr-<key>-body.md beside it (step 5.1). <bot home>/pre-merge.json, if present, names a command that gets the pull request's text on stdin and must exit 0: { "command": [<program>, <args>...] }.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { askMatches, LAND, ownerAsk, REPO, unaskable } from './approval.mjs';
+import { askMatches, LAND, ownerAsk, REPO, reviewLink, unaskable } from './approval.mjs';
 import { APPROVED } from './approve.mjs';
 import { itemEvents, newestAsk } from './orca-item.mts';
 import { escaped, isMain, json, sh } from './policy.mjs';
@@ -184,6 +184,23 @@ function approval(gh, repo, n, reviewer, reviewed, authored) {
   return node.lastEditedAt === null ? null : `the approval comment by ${reviewer} of the reviewed head ${reviewed} was edited at ${node.lastEditedAt}`;
 }
 
+// null when GitHub shows the review of record that the state's reviewUrl links (reviewLink), a review or a comment, on this pull request, at the reviewed head and by the
+// review.reviewer login, else the reason. approve.mjs approves no critical head, so for one this backs what the owner's ask names; the verdict in it is the bot's own report
+// (review.md, Review of record). One read; a read that fails throws, and nothing merges.
+function recorded(gh, s, reviewer) {
+  if (typeof reviewer !== 'string' || !reviewer) return 'the policy names no approval login (review.reviewer)';
+  // unaskable() refused a state whose reviewUrl is no such link.
+  const link = reviewLink(s);
+  const review = link.kind === 'pullrequestreview';
+  const r = JSON.parse(gh('api', review ? `repos/${s.repo}/pulls/${s.pr}/reviews/${link.id}` : `repos/${s.repo}/issues/comments/${link.id}`));
+  const on = String(review ? r?.pull_request_url : r?.issue_url).toLowerCase();
+  const named = review ? r?.commit_id : /^Head: ([0-9a-f]{40})\r?$/m.exec(String(r?.body ?? ''))?.[1];
+  if (!on.endsWith(`/repos/${s.repo.toLowerCase()}/${review ? 'pulls' : 'issues'}/${s.pr}`)) return `the review of record at ${s.reviewUrl} is not on ${s.repo}#${s.pr}`;
+  if (named !== s.reviewedHead) return `the review of record at ${s.reviewUrl} names ${COMMIT.test(named ?? '') ? named : 'no head'}, not the reviewed head ${s.reviewedHead}`;
+  const login = String(r?.user?.login ?? '');
+  return login.toLowerCase() === reviewer.toLowerCase() ? null : `the review of record at ${s.reviewUrl} is by ${escaped(login) || 'nobody'}, not ${reviewer}`;
+}
+
 // null when the owner answered the ask of fields on the Orca item with the yes, else the answer; yes() gives the yes's event id. read(args) runs Orca.
 // The ask is the newest a bot posted on the item: none, or one with other facts (another head, file list, class or review), restarts, so the bot asks again at this head.
 function ownerAnswer(read, item, fields, yes) {
@@ -286,7 +303,7 @@ function locked({ stateFile, method, runId, orca, run, now, sleep }) {
   if (checked.headRefOid !== accepted) return restart(`the head is ${checked.headRefOid}, not the accepted ${accepted}`);
   const unchecked = required(verdict.requiredChecks, checked.statusCheckRollup);
   if (unchecked) return unchecked;
-  // Last before the command, as a dismissal can follow the review. approve.mjs approves no critical head: there the owner's yes is the approval.
+  // Last before the command, as a dismissal can follow the review. approve.mjs approves no critical head: there the owner's yes is the approval, given on the review of record that recorded() finds.
   if (!(owned && verdict.risk === 'critical')) {
     const unapproved = approval(gh, repo, n, verdict.reviewer, s.reviewedHead, pr.author?.login?.toLowerCase() === verdict.reviewer?.toLowerCase());
     if (unapproved) return stop(unapproved);
@@ -295,6 +312,8 @@ function locked({ stateFile, method, runId, orca, run, now, sleep }) {
   if (owned) {
     const unasked = unaskable(s, verdict);
     if (unasked.length) return stop(`no owner ask: ${unasked.join('; ')}`);
+    const unrecorded = verdict.risk === 'critical' ? recorded(gh, s, verdict.reviewer) : null;
+    if (unrecorded) return stop(unrecorded);
     const unanswered = ownerAnswer((args) => run(home, orca, args), s.ownerAsk.item, ownerAsk(s, verdict), (id) => { yes = id; });
     if (unanswered?.reason.startsWith('owner ask:')) change(stateFile, (fresh) => { if (!fresh) return null; const { ownerAsk: _asked, ...rest } = fresh; return rest; });
     if (unanswered) return unanswered;

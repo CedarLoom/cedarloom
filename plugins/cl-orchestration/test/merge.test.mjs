@@ -78,6 +78,12 @@ else if (a === 'api' && b === 'graphql' && args.some((x) => x.startsWith('id='))
 else if (a === 'api' && b === 'graphql') say([{ data: { repository: { pullRequest: { reviewThreads: { nodes: w.threads } } } } }]);
 else if (a === 'api' && b.includes('/branches/')) say({ commit: { sha: b.startsWith('repos/${'owner/other'}/') ? w.otherTip : w.tip } });
 else if (a === 'api' && b.includes('/compare/')) say({ commits: w.compare.map((sha) => ({ sha })) });
+// One review or comment by its id, as the link of a review of record names it: world.recorded[<API path>], else GitHub's 404.
+else if (a === 'api' && (b.includes('/reviews/') || b.includes('/issues/comments/'))) {
+  const r = (w.recorded ?? {})[b];
+  if (!r) { process.stderr.write('gh: Not Found (HTTP 404)\\n'); process.exit(1); }
+  say(r);
+}
 // The reviews as the --jq filter prints them, one JSON object per line; world.reviews 'unreadable' fails as GitHub can.
 else if (a === 'api' && b.includes('/reviews')) {
   if (w.reviews === 'unreadable') { process.stderr.write('HTTP 502\\n'); process.exit(1); }
@@ -607,19 +613,21 @@ test('merge: an owner verdict lands at the owner\'s Land it to the ask of its he
   assert.match(readFileSync(join(b.state, 'merge-log.md'), 'utf8'), / run run-1 owner yes item-7 e11\n$/);
 });
 
-test('merge: an owner verdict whose ask has no answer waits, and one whose state names no owner ask stops', () => {
+test('merge: an owner verdict whose ask has no answer waits, and one whose state names no owner ask, or one at another head, stops', () => {
   const unanswered = owner({ events: [made, asked('e10')] });
   const unasked = owner({ fields: { ownerAsk: null } });
+  const elsewhere = owner({ fields: { ownerAsk: { item: ITEM, head: OTHER } } });
 
-  const results = [unanswered.call(), unasked.call()];
+  const results = [unanswered.call(), unasked.call(), elsewhere.call()];
 
-  assert.deepEqual(results, [{ outcome: 'wait', reason: 'the owner has not answered' }, { outcome: 'stop', reason: 'the state holds no owner ask at the accepted head' }]);
-  assert.deepEqual([...merges(unanswered.calls()), ...merges(unasked.calls())], []);
+  assert.deepEqual(results, [{ outcome: 'wait', reason: 'the owner has not answered' }, { outcome: 'stop', reason: 'the state holds no owner ask at the accepted head' }, { outcome: 'stop', reason: 'the state holds no owner ask at the accepted head' }]);
+  assert.deepEqual([...merges(unanswered.calls()), ...merges(unasked.calls()), ...merges(elsewhere.calls())], []);
 });
 
-test('merge: Land it from a bot, an answer to another event, or an answered ask that a newer ask replaced is no answer, and the owner\'s is waited for', () => {
+test('merge: Land it from a bot, in an owner event that is no comment, an answer to another event, or an answered ask that a newer ask replaced is no answer, and the owner\'s is waited for', () => {
   const cases = [
     ['Land it from a bot', [made, asked('e10'), answered('e11', 'e10', 'Land it', BOT_ACTOR)]],
+    ['Land it in an owner event that is no comment', [made, asked('e10'), event('e11', 'edited', OWNER_ACTOR, { text: 'Land it', answers: 'e10' })]],
     ['an answer to another event', [made, asked('e10'), answered('e11', 'e9'), resumed('e12')]],
     ['an older ask answered, the newest open', [made, asked('e10'), answered('e11', 'e10'), resumed('e12'), asked('e13')]],
   ];
@@ -650,9 +658,15 @@ test('merge: only the exact quick reply Land it is a yes, any owner word after i
   assert.deepEqual([again, merges(spent.calls()), spent.read('pr-owner+project+2.json').mergeCommandAt], [{ outcome: 'stop', reason: 'owner answer: the yes was used' }, [], undefined]);
 });
 
-test('merge: an ask whose facts name another head, pull request, file list, class or review, or an item with no ask of the bot, restarts with ownerAsk dropped, so the bot asks again', () => {
+test('merge: an ask whose facts name another head, pull request, file list, class or review, whose questions are not the one Land question, or an item with no ask of the bot, restarts with ownerAsk dropped, so the bot asks again', () => {
   const stale = (named) => [made, asked('e10', facts(named)), answered('e11', 'e10'), resumed('e12')];
+  const LAND_QUESTION = { prompt: PROMPT, options: [{ label: 'Land it' }, { label: 'Hold' }], recommended: 0 };
+  // Land it is stored without its prompt, so only an ask with this one question says what it answers.
+  const posed = (questions) => [made, event('e10', 'commented', BOT_ACTOR, { text: PROMPT, ask: { context: facts(), questions } }), answered('e11', 'e10'), resumed('e12')];
   const cases = [
+    ['a second question', posed([LAND_QUESTION, { prompt: 'This pull request: Delete its branch?', options: [{ label: 'Land it' }, { label: 'Hold' }], recommended: 0 }]), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
+    ['another prompt', posed([{ ...LAND_QUESTION, prompt: 'This pull request: Merge it now?' }]), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
+    ['the labels swapped', posed([{ ...LAND_QUESTION, options: [{ label: 'Hold' }, { label: 'Land it' }] }]), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
     ['another head', stale({ head: OTHER }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
     ['another pull request', stale({ n: 3 }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
     ['another file list', stale({ files: 'AGENTS.md, .github/workflows/ci.yml' }), 'owner ask: the newest ask on the item names other facts than this head and verdict'],
@@ -702,11 +716,43 @@ test('merge: every page of the item is read, the yes on the second', () => {
 });
 
 test('merge: at the owner\'s yes a critical head lands without the reviewer login\'s approval, which a head below critical still needs', () => {
-  const critical = owner({ events: [made, asked('e10', facts({ risk: 'critical' })), answered('e11', 'e10'), resumed('e12')], fields: { riskClass: 'critical' }, world: { reviews: [] } });
+  const RECORD = `https://github.com/${REPO}/pull/2#issuecomment-5`;
+  const critical = owner({ events: [made, asked('e10', facts({ risk: 'critical', review: `${RECORD} at ${OWNER_HEAD}` })), answered('e11', 'e10'), resumed('e12')], fields: { riskClass: 'critical', reviewUrl: RECORD }, world: { reviews: [], recorded: { [`repos/${REPO}/issues/comments/5`]: { issue_url: `https://api.github.com/repos/${REPO}/issues/2`, user: { login: 'acme-bot' }, body: `Review of record\nHead: ${OWNER_HEAD}\n` } } } });
   const routine = owner({ world: { reviews: [] } });
 
   const results = [critical.call().outcome, routine.call()];
 
   assert.deepEqual(results, ['merged', { outcome: 'stop', reason: `no review by acme-bot names the reviewed head ${OWNER_HEAD}` }]);
   assert.deepEqual(merges(routine.calls()), []);
+});
+
+test('merge: a critical head lands only on a review of record that GitHub shows at its review link on this pull request, at the reviewed head and by the reviewer login', () => {
+  const COMMENT = `https://github.com/${REPO}/pull/2#issuecomment-5`, REVIEW = `https://github.com/${REPO}/pull/2#pullrequestreview-6`;
+  const comment = (extra) => ({ [`repos/${REPO}/issues/comments/5`]: { issue_url: `https://api.github.com/repos/${REPO}/issues/2`, user: { login: 'acme-bot' }, body: `Review of record\nHead: ${OWNER_HEAD}\n`, ...extra } });
+  const critical = (reviewUrl, recorded) => owner({ events: [made, asked('e10', facts({ risk: 'critical', review: `${reviewUrl} at ${OWNER_HEAD}` })), answered('e11', 'e10'), resumed('e12')], fields: { riskClass: 'critical', reviewUrl }, world: { reviews: [], recorded } });
+  const cases = [
+    ['a review at the reviewed head', critical(REVIEW, { [`repos/${REPO}/pulls/2/reviews/6`]: { pull_request_url: `https://api.github.com/repos/${REPO}/pulls/2`, commit_id: OWNER_HEAD, user: { login: 'acme-bot' } } }), { outcome: 'merged', reason: `merged ${OWNER_HEAD} as ${MERGE_COMMIT}` }],
+    ['a comment of another head', critical(COMMENT, comment({ body: `Review of record\nHead: ${OTHER}\n` })), { outcome: 'stop', reason: `the review of record at ${COMMENT} names ${OTHER}, not the reviewed head ${OWNER_HEAD}` }],
+    ['a comment that names no head', critical(COMMENT, comment({ body: 'Looks good.' })), { outcome: 'stop', reason: `the review of record at ${COMMENT} names no head, not the reviewed head ${OWNER_HEAD}` }],
+    ['a comment on another pull request', critical(COMMENT, comment({ issue_url: `https://api.github.com/repos/${REPO}/issues/3` })), { outcome: 'stop', reason: `the review of record at ${COMMENT} is not on ${REPO}#2` }],
+    ['a comment by another login', critical(COMMENT, comment({ user: { login: 'owner' } })), { outcome: 'stop', reason: `the review of record at ${COMMENT} is by owner, not acme-bot` }],
+    ['no comment at the link', critical(COMMENT, {}), { outcome: 'stop', reason: 'gh: Not Found (HTTP 404)', error: true }],
+    ['a link to another pull request', critical(`https://github.com/${REPO}/pull/23#issuecomment-5`, comment()), { outcome: 'stop', reason: `no owner ask: the state's reviewUrl links no review or comment on ${REPO}#2` }],
+  ];
+
+  const results = cases.map(([name, b]) => [name, b.call(), merges(b.calls()).length]);
+
+  assert.deepEqual(results, cases.map(([name, , outcome]) => [name, outcome, outcome.outcome === 'merged' ? 1 : 0]));
+});
+
+test('merge: the yes is spent before the command, so after a command that fails it lands no more', () => {
+  const b = owner({ world: { merge: 'fail' } });
+
+  const failed = b.call();
+  const listed = b.read('answered.json');
+  // The owner's answer to the hold clears it with the merge command time (bot-catch-up.md, condition 3).
+  writeFileSync(b.file, JSON.stringify({ ...b.read('pr-owner+project+2.json'), held: null, mergeCommandAt: null }));
+  const again = b.call();
+
+  assert.deepEqual([failed, listed, again, merges(b.calls()).length], [{ outcome: 'stop', reason: 'the merge is not confirmed: GraphQL: Head branch was modified' }, ['owner/project#2 item-7 e11'], { outcome: 'stop', reason: 'owner answer: the yes was used' }, 1]);
 });
