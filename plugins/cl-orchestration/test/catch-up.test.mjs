@@ -359,6 +359,9 @@ test('catch-up: a repository with issues off is named and skips its issue reads,
   github({ issues: false, prs: [pr()], lib: {} });
   const ready = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
   assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': ready })), { start: true, condition: 4, reason: 'acme/app#9 is merge-ready', probe: false, issuesOff: ['acme/app'] });
+  // A red tip in the same repository still names it.
+  github({ issues: false, runs: [run('failure')], lib: {} });
+  assert.deepEqual(both(stateWith()), { start: true, condition: 2, reason: `the default branch of acme/app is red at ${TIP} and has no report`, probe: false, issuesOff: ['acme/app'] });
 });
 
 test('catch-up: one state folder holds the pull requests of every clone, and equal numbers in two repositories keep their own state', () => {

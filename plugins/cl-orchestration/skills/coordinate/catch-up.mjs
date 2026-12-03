@@ -85,6 +85,8 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   const gh = (...args) => JSON.parse(run(clone, 'gh', args));
   const stateOf = (n) => states.get(refOf(repo, n));
   const { defaultBranchRef: { name: branch }, hasIssuesEnabled } = gh('repo', 'view', repo, '--json', 'defaultBranchRef,hasIssuesEnabled');
+  // gh lists no issue of a repository with issues off: it is named for the run's report before any condition returns, and its other conditions are still read.
+  if (!hasIssuesEnabled) issuesOff.add(repo);
   const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;
   const onTip = gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt');
   const redMain = stored(redMainFile(repo));
@@ -101,8 +103,6 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   const asker = asks(policy, writes);
   // Only triage rights set the label: without it, an issue counts as a question only when a trusted author wrote it and the answer has the question queue's full form.
   const full = (issue, at) => issue.comments.some((c) => c.createdAt === at && c.body?.startsWith('Owner answer ('));
-  // gh lists no issue of a repository with issues off: it is named for the run's report, and its other conditions are still read.
-  if (!hasIssuesEnabled) issuesOff.add(repo);
   const labeled = hasIssuesEnabled ? listed('--label', 'cl:needs-human') : [];
   for (const issue of hasIssuesEnabled ? [...labeled, ...listed('--search', `updated:>=${since}`)] : []) {
     const known = labeled.includes(issue) || pending.has(refOf(repo, issue.number));
