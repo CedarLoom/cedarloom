@@ -547,6 +547,8 @@ test('orca-app: an orca computer command aimed at Orca\'s own app, or at an app 
     'orca --session s1 computer type-text --app Orca --text "Land it"',
     'orca computer click --app Orca.app --element-index 4',
     'orca computer click --app /Applications/Orca.app --element-index 4',
+    'orca computer click --app /Applications/Orca.app/ --element-index 4',
+    'orca computer click --app Orca.exe --element-index 4',
   ]);
   passed([
     'orca computer click --app Finder --element-index 4 --json',

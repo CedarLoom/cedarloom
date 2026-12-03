@@ -561,7 +561,7 @@ function orcaRules(words, at, refuse) {
     if (value === undefined) return;
     const app = value.trim().toLowerCase();
     if (expands(value) || app.startsWith('pid:')) refuse('orca-app', 'an orca computer command whose app the guard cannot name (a variable, a substitution or pid:N) could aim at Orca, whose window takes the owner\'s answers: name the app by its name or bundle ID');
-    else if (['orca', 'com.stablyai.orca'].includes(app.replace(/^.*\//, '').replace(/\.app$/, ''))) refuse('orca-app', 'orca computer aimed at Orca drives the window where the owner answers items, which merge.mjs lands pull requests on: no session clicks, types or reads there');
+    else if (['orca', 'com.stablyai.orca'].includes(app.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '').replace(/\.(app|exe)$/, ''))) refuse('orca-app', 'orca computer aimed at Orca drives the window where the owner answers items, which merge.mjs lands pull requests on: no session clicks, types or reads there');
   });
   rest.forEach((w, k) => {
     const name = w.split('=')[0];
