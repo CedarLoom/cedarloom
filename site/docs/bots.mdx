@@ -6,7 +6,7 @@ description: What each CedarLoom bot in Orca does, and what it never does.
 
 # Bots
 
-With the optional `cl-orchestration` plugin, a few bots work your GitHub issues for you. Each bot is a Claude Code session that runs on your computer in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions. This page lists each bot, its job and its limits; how an issue moves between them is in [Lifecycle](/lifecycle). `/cl-orchestration:coordinate . setup` creates them; the full setup is in [setup-bots.md](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md).
+With the optional `cl-orchestration` plugin, a few bots work your GitHub issues for you. Each bot is a Claude Code session that runs on your computer in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions. This page lists each bot, its job and its limits; how an issue moves between them is in [Lifecycle](/lifecycle). `/cl-orchestration:coordinate . setup` puts a card in Orca for each missing bot, and you create each bot with Create bot on its card. Run setup again afterwards: it then writes each bot's files and automations. The full setup is in [setup-bots.md](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md).
 
 Each project gets its own project bot; a project is one repository or a group of them. One cleanup bot looks after the computer itself. Each bot's name starts with `cl-`, and each is refused the commands its job does not need.
 
@@ -17,11 +17,11 @@ Each project gets its own project bot; a project is one repository or a group of
 
 ## Build sessions
 
-For each build, the project bot starts a new session of its own (a build chat) with a handoff. A fix continues the session of the pull request's last build or fix while that session is still warm: same model and account, idle for less than an hour, under 100k tokens of context, and never compacted. Otherwise the fix gets a new session.
+For each build, the project bot starts a new session of its own (a build chat) with a handoff. A fix continues the session of the pull request's last build or fix while that session is still warm. Warm means the same model and account, idle for less than an hour, under 100k tokens of context, and never compacted. Otherwise the fix gets a new session.
 
-Each build session writes its report to a file the project bot reads, and sends a short status to the project bot's main chat (its Home chat), which starts no work there.
+Each build session writes its report to a file the project bot reads. It also sends a short status to the project bot's main chat (its Home chat), which starts no work there.
 
-A build session runs under the project bot's settings and role. The guard lets it push only the branch it has checked out, and a merge goes only through `merge.mjs`, which merges only a commit the project bot approved after its review record cleared it. So its settings would let it run `merge.mjs`; its instructions tell it not to merge at all.
+A build session runs under the project bot's settings and role. The guard lets it push only the branch it has checked out. A merge goes only through `merge.mjs`, which merges only a commit the project bot approved after its review record cleared it. So its settings would let it run `merge.mjs`; its instructions tell it not to merge at all.
 
 ## A failing default branch
 

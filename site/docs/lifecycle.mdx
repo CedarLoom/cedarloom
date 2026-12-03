@@ -8,7 +8,7 @@ import {BuildToMerge, Lifecycle} from '@site/src/components/Diagrams';
 
 # Lifecycle
 
-This page follows one GitHub issue from the label you add to the merged pull request. The work is done by the project bot: a Claude Code session that runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions, and works the issues of one project (one or more repositories).
+This page follows one GitHub issue from the label you add to the merged pull request. The project bot does the work. It is a Claude Code session that works the issues of one project (one or more repositories). It runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions.
 
 The project bot is optional and needs the `cl-orchestration` plugin; setup is in [Get started](/reference#let-a-bot-work-your-issues-optional). You choose the work, answer the bot's questions, and do the releases.
 
@@ -23,33 +23,35 @@ Each GitHub issue is one piece of work. A label tells the bot what it may do:
 | `cl:plan` | read the issue, plan it and ask you about it, but not start work |
 | `cl:ready-for-agent` | start the issue. This is the start label `/cl-repo:setup` writes unless you pick another. |
 
-The bot starts nothing until `cedarloom.json`, the settings file `/cl-repo:setup` writes, is on the repository's default branch. An issue whose result cannot be stated as a check is listed for you, not started.
+The bot starts nothing until `cedarloom.json`, the settings file `/cl-repo:setup` writes, is on the repository's default branch. Then run `/cl-repo:setup` again: that run creates the bot's automations. An issue whose result cannot be stated as a check is listed for you, not started.
 
 ## Refine
 
-Refining settles the goal, the scope, the depth and the risk, the steps, and a table of the checks that prove the result (the acceptance table). `/cl-workflow:plan` does this with you before the issue starts. Otherwise the worker does it in its plan step, at standard and deep depth. Deep or critical work waits until you approve its design.
+Refining settles the goal, scope, depth, risk and steps, and a table of the checks that prove the result (the acceptance table). `/cl-workflow:plan` does this with you before the issue starts. Otherwise the worker does it in its plan step, at standard and deep depth. Deep or critical work waits until you approve its design.
 
-Questions reach you as issues labeled `cl:needs-human`, or in a list of files in the bot's folder on your computer when the repository has issues turned off. `/cl-workflow:away off` asks them.
+Questions reach you as issues labeled `cl:needs-human`. When the repository has issues turned off, they go to a list of files in the bot's folder on your computer. `/cl-workflow:away off` asks them.
 
 ## Build to merge
 
 <BuildToMerge />
 
-**Build.** The project bot writes a task brief per issue and hands it to a new session of its own, or to a new worker (another Claude Code session) through Orca. Each computer runs only so many sessions at once, and projects share them fairly. The `cl:in-progress` label keeps an issue from starting twice. The worker follows the workflow at the depth in the brief and opens a draft pull request.
+**Build.** The project bot writes a task brief per issue. It hands the brief to a new session of its own, or to a new worker (another Claude Code session) through Orca. Each computer runs only so many sessions at once, and projects share them fairly. The `cl:in-progress` label keeps an issue from starting twice. The session or worker follows the workflow at the depth in the brief and pushes its branch. The project bot then opens the draft pull request.
 
-**Review.** Before the push, fresh review subagents in the build session check the change. For a routine or elevated change, the project bot checks the review record the session writes and approves exactly that commit, then posts the review of record. A critical change gets no bot approval.
+**Review.** Before the push, fresh review subagents in the build session check the change. For a routine or elevated change, the project bot checks the review record the session writes and approves exactly that commit. It then posts the review of record. On a pull request the bot opened, the approval is a comment: GitHub lets no author approve their own. A critical change gets no bot approval.
 
-**Fix.** The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session: at most 2 passes, and findings left after that come to you. A critical change also gets a re-check by a fresh run and stays yours to land.
+**Fix.** The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session. That makes at most 2 passes, and findings left after that come to you. A critical change also gets a re-check by a fresh run and lands only with your yes.
 
 **Merge.** The draft becomes ready when the last review is clean, the required checks are green and no review thread is open. The project bot then merges, through its script `merge.mjs`, only when `cedarloom.json` allows it:
 
 - `merge.allowed` must be `true`, and `merge.requiredChecks` must list at least one check, each green. With none listed, nothing merges.
 - `review.reviewer` must name the bot's GitHub login: it merges only a commit that login approved.
-- The change's risk class must be at or below `merge.autoMergeMax` (elevated by default). Critical changes are always yours.
-- A pull request that touches an owner-only file (one you listed, or a built-in one such as a container file) stays open for you.
+- The change's risk class must be at or below `merge.autoMergeMax` (elevated by default).
+- The pull request must touch no owner-only file (one you listed, or a built-in one such as a container file).
+
+A critical change, a change above that risk limit or a pull request with an owner-only file waits for your answer on an Orca item. When you answer "Land it", `merge.mjs` lands that exact commit once. Otherwise the pull request stays open for you.
 
 ## Release
 
-Releases and tags are yours. No worker creates one, and the project bot leaves a release pull request to you.
+Releases and tags are yours. No worker or bot creates one. The project bot lands a release pull request only at your yes on its Orca item, and CI then creates the release.
 
 Details: [the project bots](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md), [settings fields](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/policy.md), [questions and labels](/reference/plugins#owner-questions).

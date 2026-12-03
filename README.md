@@ -13,7 +13,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
 [![Release](https://img.shields.io/github/v/release/CedarLoom/cedarloom?sort=semver)](https://github.com/CedarLoom/cedarloom/releases/latest)
 
-CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you, with more checks for a risky task than for a small one. It is for developers who already use Claude Code on GitHub repositories.
+CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you. A risky task gets more checks than a small one. It is for developers who already use Claude Code on GitHub repositories.
 
 It is a set of free plugins. You install them inside Claude Code; there is no separate app to run.
 
@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran, its result, and which 
 The plugins also change two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cl-skills/rules/global.md). One example: make the smallest change that does the whole task.
-- Claude Code can no longer merge pull requests, publish releases, push to your main branch or change repository settings. You do those yourself on GitHub; the one exception is the optional project bot, which merges only through its own script where your settings allow. A hook (a check that runs before each command) enforces this, and a command written to get around it can still pass, so also protect your main branch on GitHub ([details](docs/plugins.md#role-guard)).
+- Claude Code can no longer merge pull requests, publish releases, push to your main branch or change repository settings. You do those yourself on GitHub; the one exception is the optional project bot, which merges only through its own script where your settings allow. A hook (a check that runs before each command) enforces this. A command written to get around it can still pass, so also protect your main branch on GitHub ([details](docs/plugins.md#role-guard)).
 
 ## Useful commands
 
@@ -65,17 +65,18 @@ You can just describe a task. These commands start a specific kind of work:
 
 ## Let a bot work your issues (optional)
 
-The `cl-orchestration` plugin adds a project bot: a Claude Code session that runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions, and works through your GitHub issues on its own. There is one project bot per project, and a project can span several repositories.
+The `cl-orchestration` plugin adds a project bot: a Claude Code session that works through your GitHub issues on its own. It runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions. There is one project bot per project, and a project can span several repositories.
 
 1. Install [Orca](https://github.com/stablyai/orca) 1.4.259 or later.
-2. In your repository, run `/cl-repo:setup`. It writes `cedarloom.json`, the file that says what the bot may do, and offers to create the bots in Orca. Merge it into your default branch. The bot starts nothing until it is there.
-3. Add the label `cl:ready-for-agent` to an issue. That is the label setup writes unless you pick another.
+2. In your repository, run `/cl-repo:setup`. It writes `cedarloom.json`, the file that says what the bot may do, and puts a card in Orca for each bot. Press Create bot on each card.
+3. Merge `cedarloom.json` into your default branch, then run `/cl-repo:setup` again. That run creates the bot's automations. Without them, the bot starts nothing.
+4. Add the label `cl:ready-for-agent` to an issue. That is the label setup writes unless you pick another.
 
-The bot then plans the issue and builds it in a separate session, which has fresh review subagents check the change and fixes what they find. When that review is clean, the bot approves the pull request itself and merges it, only where `cedarloom.json` allows it. A critical change gets an independent re-check and stays yours to land, and releases always stay yours. `/cl-orchestration:coordinate .` shows where things stand.
+The bot then plans the issue and builds it in a separate session. That session has fresh review subagents check the change and fixes what they find. When that review is clean, the bot approves the pull request and merges it, only where `cedarloom.json` allows it. On a pull request the bot opened, its approval is a comment: GitHub lets no author approve their own. A branch rule that requires an approving review then blocks the bot's merges. A critical change gets an independent re-check and lands only with your yes in Orca. Releases always stay yours. `/cl-orchestration:coordinate .` shows where things stand.
 
-When the bot needs you, it opens an issue labeled `cl:needs-human` (or, with issues turned off, keeps a local list), and `/cl-workflow:away off` asks you those questions. Use a private repository: on a public one its questions are public.
+When the bot needs you, it opens an issue labeled `cl:needs-human`. With issues turned off, it keeps a local list instead. `/cl-workflow:away off` asks you those questions. Use a private repository: on a public one its questions are public.
 
-Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
+Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories the bot needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
 
 How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Each bot and its limits: [Bots](https://cedarloom.github.io/cedarloom/bots).
 
@@ -115,7 +116,7 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 
 ### Codex
 
-Codex reads the same plugins, with two limits: the project bots run only in Claude Code, and the `cl-workflow` hooks (away mode and the guard) do not run. Codex installs no dependencies, so add the plugins in this order:
+Codex reads the same plugins, with two limits. The project bots run only in Claude Code, and the `cl-workflow` hooks (away mode and the guard) do not run. Codex installs no dependencies, so add the plugins in this order:
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable

@@ -99,7 +99,6 @@
     "plugins/cl-orchestration/rules/worker.md": 643,
     "plugins/cl-orchestration/skills/coordinate/SKILL.md": 4035,
     "plugins/cl-orchestration/skills/coordinate/SOUL.md": 1090,
-    "plugins/cl-orchestration/skills/coordinate/approval-template.md": 342,
     "plugins/cl-orchestration/skills/coordinate/approvals.md": 2810,
     "plugins/cl-orchestration/skills/coordinate/automatic-start.md": 1836,
     "plugins/cl-orchestration/skills/coordinate/bot-builder.md": 1288,
@@ -164,7 +163,6 @@
     "plugins/cl-workflow/skills/workflow/draft.md": 153,
     "plugins/cl-workflow/skills/workflow/fable.md": 128,
     "plugins/cl-workflow/skills/workflow/models.md": 168,
-    "plugins/cl-workflow/skills/workflow/pull-request-template.md": 248,
     "plugins/cl-workflow/skills/workflow/research.md": 569,
     "plugins/cl-workflow/skills/workflow/risk.md": 483,
     "plugins/cl-workflow/skills/workflow/software.md": 1613

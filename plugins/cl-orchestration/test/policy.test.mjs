@@ -8,12 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { effective, read, sh, validate } from '../skills/coordinate/policy.mjs';
 import { githubOrigin, initRepo } from './git-repo.mjs';
 
-const BUILT_IN = ['.github', 'CODEOWNERS', 'docs/CODEOWNERS', 'cedarloom.json', 'docs/agents/worker-rules.md', 'docs/agents', 'orca.yaml'];
+// The defaults but merge.ownerOnlyPaths, whose built-in list is a constant of policy.mjs: a policy is compared without that key (withoutPaths).
 const DEFAULTS = {
   startLabel: null,
   trustedAuthors: [],
   stallMinutes: 20,
-  merge: { allowed: false, requiredChecks: [], mode: 'strict', autoMergeMax: 'elevated', additivePaths: [], ownerOnlyPaths: BUILT_IN, ownerOnlyNames: ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'] },
+  merge: { allowed: false, requiredChecks: [], mode: 'strict', autoMergeMax: 'elevated', additivePaths: [], ownerOnlyNames: ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'] },
   closeIssue: false,
   deleteMergedBranch: false,
   cleanup: { daysKept: 7, diskFloorGB: 20 },
@@ -25,6 +25,7 @@ const DEFAULTS = {
   minPlugin: null,
 };
 const rules = (errors) => errors.map((e) => [e.rule, e.path]);
+const withoutPaths = (policy) => { const { ownerOnlyPaths, ...merge } = policy.merge; return { ...policy, merge }; };
 // git as the reader runs it: the remote's default branch holds this policy file, or none (null).
 const HEAD = 'c0ffee0000000000000000000000000000000001';
 // The git command without the -c settings before it.
@@ -42,9 +43,10 @@ test('policy: sh kills a command that outlives its timeout, also one that ignore
 });
 
 test('policy: a file without schemaVersion, or of version 3, keeps its fields and gets every default', () => {
-  assert.deepEqual(effective({}, '0.1.0'), { policy: DEFAULTS, errors: [], warnings: [] });
+  const { policy, ...rest } = effective({}, '0.1.0');
+  assert.deepEqual([withoutPaths(policy), rest], [DEFAULTS, { errors: [], warnings: [] }]);
   const file = { schemaVersion: 3, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], stallMinutes: 30, merge: { allowed: true, requiredChecks: ['ci'] }, closeIssue: true };
-  assert.deepEqual(effective(file, '0.1.0').policy, { ...DEFAULTS, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], stallMinutes: 30, merge: { ...DEFAULTS.merge, allowed: true, requiredChecks: ['ci'] }, closeIssue: true });
+  assert.deepEqual(withoutPaths(effective(file, '0.1.0').policy), { ...DEFAULTS, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], stallMinutes: 30, merge: { ...DEFAULTS.merge, allowed: true, requiredChecks: ['ci'] }, closeIssue: true });
 });
 
 test('policy: a value the schema rejects gives no policy, not the default', () => {
@@ -53,10 +55,10 @@ test('policy: a value the schema rejects gives no policy, not the default', () =
   assert.deepEqual(rules(errors), [['enum', 'merge.mode']]);
 });
 
-test('policy: the built-in owner-only paths stay first, whatever the file lists', () => {
-  const paths = (ownerOnlyPaths) => effective({ schemaVersion: 3, merge: { ownerOnlyPaths } }, '0.1.0').policy.merge.ownerOnlyPaths;
-  assert.deepEqual(paths([]), BUILT_IN);
-  assert.deepEqual(paths(['infra', '.github']), [...BUILT_IN, 'infra']);
+test('policy: a policy adds owner-only paths after the built-in ones and lists a built-in one once', () => {
+  const paths = effective({ schemaVersion: 3, merge: { ownerOnlyPaths: ['infra', '.github'] } }, '0.1.0').policy.merge.ownerOnlyPaths;
+
+  assert.deepEqual([paths.filter((path) => path === '.github').length, paths.at(-1)], [1, 'infra']);
 });
 
 test('policy: a key the schema does not name gives no policy, a // comment key passes', () => {
@@ -65,7 +67,7 @@ test('policy: a key the schema does not name gives no policy, a // comment key p
   assert.deepEqual(rules(misspelled.errors), [['unknown-key', 'merge.ownerOnlyPath']]);
   const commented = effective({ '//': 'note', merge: { '//why': 'the owner merges', allowed: true } }, '0.1.0');
   assert.deepEqual(commented.errors, []);
-  assert.deepEqual(commented.policy.merge, { ...DEFAULTS.merge, allowed: true });
+  assert.deepEqual(withoutPaths(commented.policy).merge, { ...DEFAULTS.merge, allowed: true });
 });
 
 for (const label of ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:in-progress', 'cl:follow-up', 'cl:triage', 'CL:Triage']) test(`policy: a startLabel of ${label} is refused with the label named`, () => {
@@ -234,7 +236,8 @@ test('policy: the remote\'s HEAD is fetched into the reader\'s own ref and the f
   assert.equal(moved.policy.merge.allowed, false);
   // A remote that names no commit as its HEAD gives no policy.
   assert.deepEqual(rules(read('/p', (dir, cmd, args) => (args[0] === 'ls-tree' ? 'cedarloom.json\n' : args[0] === 'show' ? '{ "merge": { "allowed": true } }' : '')).errors), [['unreadable', '']]);
-  assert.deepEqual(read('/p', remote(null)), { policy: DEFAULTS, errors: [], warnings: [], commit: HEAD, repo: 'owner/project', absent: true });
+  const { policy: defaults, ...absent } = read('/p', remote(null));
+  assert.deepEqual([withoutPaths(defaults), absent], [DEFAULTS, { errors: [], warnings: [], commit: HEAD, repo: 'owner/project', absent: true }]);
 });
 
 test('policy: a fetch or a show that fails gives no policy: not the defaults, and not the file an older fetch left', () => {

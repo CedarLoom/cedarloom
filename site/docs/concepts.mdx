@@ -33,7 +33,7 @@ To choose the kind yourself, start with `/cl-workflow:dev` (a software change) o
 
 ## Helpers for each step
 
-At standard and deep depth, the work runs in steps (phases). Most steps go to a helper agent: a subagent that starts without your session's history, so it judges the work only by what it can read in the code and the plan.
+At standard and deep depth, the work runs in steps (phases). Most steps go to a helper agent: a subagent that starts without your session's history. It judges the work only by what it can read in the code and the plan.
 
 | Step | What it does |
 |---|---|
@@ -46,7 +46,7 @@ At standard and deep depth, the work runs in steps (phases). Most steps go to a 
 | recheck | reviews a fix against the earlier findings |
 | gather | looks things up, read-only |
 
-At standard depth, the session you talk to plans and writes the code itself, and plan check, test and review still run as helpers. At deep depth, each step runs as a helper.
+At standard depth, the session you talk to plans the change itself, and plan check, test and review still run as helpers. It also writes the code itself, unless the implement step needs another model or effort; then a helper writes it. At deep depth, and for a critical change, each step runs as a helper.
 
 The task ends with a report that names each check's command and result, and the steps it skipped.
 
@@ -54,7 +54,7 @@ The task ends with a report that names each check's command and result, and the 
 
 | Role | Does |
 |---|---|
-| You (the owner) | choose the work; own releases, settings, secrets and every merge your settings do not allow |
+| You (the owner) | choose the work; own releases, settings, secrets and every merge your settings do not allow, and land some of those with a yes in Orca |
 | Project bot | one per project (one or more repositories): picks labeled issues, builds and fixes them in sessions of its own or with workers, approves a commit that review cleared, merges where your settings allow |
 | Worker | a session that builds one issue, or a small batch, in its own copy of the repository |
 | Reviewer | fresh review subagents in each build or fix session; an independent re-check run for a critical change |
@@ -63,9 +63,9 @@ The project bot and the workers need the `cl-orchestration` plugin and [Orca](ht
 
 A guard in `cl-workflow` refuses merges, releases, tag pushes and pushes to the default branch in every session and subagent. You take releases and settings on GitHub. The project bot posts its approval through its own script and merges only through `merge.mjs`, and only what it approved.
 
-The guard is a hook: a check that runs before each command. A command written to get around it can still pass, so branch rules on GitHub and a token without those rights are what really protect the repository.
+The guard is a hook: a check that runs before each command. A command written to get around it can still pass. Branch rules on GitHub and a token without those rights are what really protect the repository.
 
-The project bot also runs the weekly maintenance, the check of security alerts and the planner sessions; a repository without a project bot takes fresh workers. The bots follow CedarLoom's own instructions, which also work outside Orca, and start from an Orca bot template only for a duty that is specific to Orca (the cleanup bot does). When you ask for it, a repository without a project bot can use Orca's `pr-review` template instead. Each bot is refused what its job does not need: [Bots](/bots) lists each one's scope, duties and limits.
+The project bot also runs the weekly maintenance, the check of security alerts and the planner sessions. A repository without a project bot takes fresh workers. The bots follow CedarLoom's own instructions, which also work outside Orca. A bot starts from an Orca bot template only for a duty specific to Orca (the cleanup bot does). When you ask for it, a repository without a project bot can use Orca's `pr-review` template instead. Each bot is refused what its job does not need: [Bots](/bots) lists each one's scope, duties and limits.
 
 ## Questions and away mode
 
@@ -79,6 +79,6 @@ Before it pushes, the session that built a change has fresh review subagents che
 
 <ReviewLoop />
 
-The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed. When the review is clean, the project bot approves that commit. A critical change gets no bot approval: a fresh run re-checks it, and it stays yours to land.
+The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed. When the review is clean, the project bot approves that commit. A critical change gets no bot approval: a fresh run re-checks it, and it lands only with your yes in Orca.
 
 Details: [the plugins](/reference/plugins), [the workflow skill](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/skills/workflow/SKILL.md), [review](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/review.md) and [merge](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/merge.md).

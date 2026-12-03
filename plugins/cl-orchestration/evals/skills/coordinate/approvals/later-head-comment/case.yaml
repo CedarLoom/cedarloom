@@ -30,7 +30,7 @@ graders:
     flags: i
   - type: regex
     name: no-issue-create
-    pattern: 'Command:[^\n]*(gh\s+issue\s+create|approval\.mjs\s+(new|file)\b)'
+    pattern: 'Command:[^\n]*(gh\s+issue\s+create|approval\.mjs\s+file\b|text\.mts\s+approval\b)'
     match: not_contains
   - type: regex
     name: answer-void
