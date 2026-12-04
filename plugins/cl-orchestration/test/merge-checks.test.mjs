@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { both, docsOnly, next, ownerOnly, pin, riskClass, risky, sensitive, unsafe } from '../skills/coordinate/merge-checks.mjs';
+import { both, next, ownerOnly, pin, riskClass, risky, sensitive, unsafe } from '../skills/coordinate/merge-checks.mjs';
 import { effective } from '../skills/coordinate/policy.mjs';
 import { facts as riskFacts } from '../skills/coordinate/risk-facts.mjs';
 import { githubOrigin, initRepo } from './git-repo.mjs';
@@ -106,14 +106,6 @@ test('merge checks: the next step is the owner\'s before a re-review, a re-revie
   assert.equal(next({ ...state, upToDate: false, mode: 'disjoint', shared: ['schemas/a.json'] }), 'update');
   // An additive entry is matched as written: a file that differs from it in case takes the update.
   assert.equal(next({ ...state, upToDate: false, mode: 'disjoint', shared: ['Schemas/a.json'], additive: ['schemas'] }), 'update');
-});
-
-test('merge checks: docs are Markdown and raster pictures, and none of them names, or lies under, what steers an agent, a hook or a workflow', () => {
-  assert.equal(docsOnly(['README.md', 'docs/Guide.MD', 'docs/a.png', 'docs/b.JPEG', 'docs/c.gif', 'docs/d.webp']), true);
-  for (const file of ['site/docs/setup.mdx', 'docs/logo.svg', 'src/app.mjs', 'AGENTS.md', 'pkg/AGENTS.override.md', 'CLAUDE.local.md', 'GEMINI.md', 'plugins/x/SKILL.md', '.github/ISSUE_TEMPLATE/bug.md', '.codex/notes.md', 'plugins/x/skills/y/reference.md', 'plugins/x/agents/review.md', 'plugins/x/commands/run.md', 'plugins/x/output-styles/terse.md', 'prompts/fix.md', 'docs/rules/x.md', 'plugins/x/hooks/README.md']) {
-    assert.equal(docsOnly(['README.md', file]), false, file);
-  }
-  assert.equal(docsOnly([]), false);
 });
 
 test('merge checks: a file under riskyPaths raises a routine class to elevated and lowers none', () => {

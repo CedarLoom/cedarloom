@@ -55,7 +55,6 @@ The build or fix chat, or the worker, reviews its own change before the push, as
 
 - It runs at every depth, quick included, in place of the review before the push.
 - It stops after 2 passes: the review and, after a Blocking or Important finding, one fix and its re-review. Each pass reads a committed head (an automatic worker's pass: its staged change), and nothing is committed or staged after the last.
-- A routine docs-only change (`docsOnly`, [merge-checks.mjs](merge-checks.mjs)) gets one pass, read against the code and docs it must agree with; its findings are fixed unreviewed, and a red check's fix gets no pass: `Review record: none (docs-only)`.
 - It ends with the [Review record](#review-record) in the run's report, `Review record: none (void)` where a pass stays void after its split into parts.
 
 The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, not real or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.

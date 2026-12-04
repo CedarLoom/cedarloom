@@ -344,7 +344,7 @@ function claim(state, folder, limit, now) {
 }
 
 // The event precheck's { start, pr, kind, reason } of kind about ref (none for pr_merged) at now; run(cwd, cmd, args) gives stdout or throws.
-export function event({ kind, ref, clones, state, orca, now = new Date(), run = sh }) {
+function event({ kind, ref, clones, state, orca, now = new Date(), run = sh }) {
   const yes = (pr, reason) => ({ start: true, pr, kind, reason });
   const no = (pr, reason) => ({ start: false, pr, kind, reason });
   if (kind === 'pr_merged') {

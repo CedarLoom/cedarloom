@@ -31,10 +31,6 @@ export const riskClass = (stated, riskyFiles) => (riskyFiles.length && stated ==
 export const both = (files, theirs) => { const changed = new Set(theirs.map(fold)); return files.filter((file) => changed.has(fold(file))); };
 // Paths nobody types into a command: a single quote ends the quotes a path stands in, and a control character or a line break starts another line.
 export const unsafe = (files) => files.filter((file) => /['\p{Cc}\p{Zl}\p{Zp}]/u.test(file));
-// Docs are Markdown and raster pictures (an .svg can carry a script, an .mdx page compiles to code); a file that steers an agent, a hook or a workflow is none, by its name or a folder above it.
-const DOCS = /\.(md|png|jpe?g|gif|webp)$/;
-const STEERING = ['.github', '.claude', '.codex', '.gemini', '.cursor', '.clinerules', '.junie', '.kiro', '.cedarloom', 'skills', 'agents', 'commands', 'prompts', 'output-styles', 'rules', 'hooks', 'agent.md', 'agents.md', 'agents.override.md', 'claude.md', 'claude.local.md', 'gemini.md', 'skill.md'];
-export const docsOnly = (files) => files.length > 0 && files.map(fold).every((file) => DOCS.test(file) && !file.split('/').some((segment) => STEERING.includes(segment)));
 
 // 'reviewed', 'clean-merges' or 'fail'. lines: what `git rev-list --first-parent --reverse --parents <reviewed>..<head>` printed, each split into [commit, ...parents]. facts: { base, ancestor(a, b), cleanTree(first, second), tree(commit) }, base naming the default branch's tip and cleanTree giving null for a conflict.
 export function pin(reviewed, head, lines, facts) {
