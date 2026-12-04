@@ -21,7 +21,7 @@ type Action = {
 type Plan = { id: string; repo: string; actions: Action[] };
 type LogEntry = { plan: string; repo: string; action: string; kind: Kind; issue: number; result: 'done' | 'skipped' | 'failed'; why?: string; updatedAt?: string; at: string };
 type Failure = { at: string; error: string };
-type View = { state: string; stateReason: string | null; updatedAt: string; title: string; body: string; labels: { name: string }[]; milestone: { title: string } | null; comments: { body: string; author: { login: string } | null }[] };
+type View = { state: string; stateReason: string | null; updatedAt: string; title: string; body: string; labels: { name: string }[]; milestone: { title: string } | null; comments: { body: string; createdAt: string; author: { login: string } | null }[] };
 
 const BASE = '.cedarloom/backlog';
 const REPO = /^[\w.-]+\/[\w.-]+$/;
@@ -32,8 +32,12 @@ const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not plan
 const PAGE = 50;
 const RETRIES = 3;
 const WAIT_MS = 60_000;
+// GitHub can set an issue's updatedAt a second after the comment that moved it.
+const NOTE_SLACK_MS = 5_000;
+// Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.
+const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
 // gh's own wording for GitHub's primary and secondary limits; a looser match would catch errors that quote a label or title.
-const RATE = /API rate limit exceeded|secondary rate limit|was submitted too quickly|HTTP 429/i;
+const RATE = /API rate limit (already )?exceeded|secondary rate limit|was submitted too quickly|HTTP 429/i;
 
 class Refused extends Error {}
 class BadInput extends Error {}
@@ -64,7 +68,7 @@ const FIELDS = `number title body state stateReason url createdAt updatedAt clos
   comments(first: 100) { totalCount nodes { author { login } body createdAt url } }
   closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number url state mergedAt } }`;
 const QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
-  repository(owner: $owner, name: $name) { issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
+  repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
     pageInfo { hasNextPage endCursor } nodes { ${FIELDS} } } } }`;
 
 // Every issue of the repository in the state, page by page until GitHub reports no next page. A page that fails ends the fetch with complete false; errors GitHub returns beside data become failures.
@@ -74,6 +78,7 @@ export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: 
   const failures: Failure[] = [];
   let after: string | null = null;
   let complete = false;
+  let viewerPermission: string | null = null;
   for (;;) {
     const args = ['api', 'graphql', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `first=${PAGE}`];
     if (after) args.push('-f', `after=${after}`);
@@ -92,7 +97,9 @@ export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: 
     try { page = JSON.parse(text); } catch { failures.push({ at, error: 'gh printed no JSON' }); break; }
     const doc = isObject(page) ? page : {};
     for (const err of Array.isArray(doc['errors']) ? doc['errors'] : []) failures.push({ at, error: isObject(err) ? String(err['message']) : String(err) });
-    const data = isObject(doc['data']) && isObject(doc['data']['repository']) ? doc['data']['repository']['issues'] : null;
+    const repository = isObject(doc['data']) && isObject(doc['data']['repository']) ? doc['data']['repository'] : null;
+    if (typeof repository?.['viewerPermission'] === 'string') viewerPermission = repository['viewerPermission'];
+    const data = repository ? repository['issues'] : null;
     if (!isObject(data) || !Array.isArray(data['nodes']) || !isObject(data['pageInfo'])) { failures.push({ at, error: 'no issues in the response' }); break; }
     for (const node of data['nodes']) {
       if (!isObject(node)) continue;
@@ -106,7 +113,7 @@ export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: 
     if (typeof info['endCursor'] !== 'string' || info['endCursor'] === after) { failures.push({ at, error: 'a next page without a new cursor' }); break; }
     after = info['endCursor'];
   }
-  return { repo, state, fetchedAt: now().toISOString(), complete, issues, failures };
+  return { repo, state, fetchedAt: now().toISOString(), viewerPermission, complete, issues, failures };
 }
 
 // A plan as the skill writes it (ledger.md, Plan); anything else is bad input, so a malformed plan changes nothing.
@@ -154,7 +161,8 @@ function checkLog(plan: Plan, log: LogEntry[]) {
 
 // The marker every comment of an action carries, so a rerun finds the comment it already posted.
 const markerOf = (plan: Plan, a: Action) => `<!-- backlog:${plan.id}/${a.id} -->`;
-const posted = (view: View, plan: Plan, a: Action, me: string) => view.comments.some((c) => c.author?.login === me && c.body.includes(markerOf(plan, a)));
+const marked = (view: View, plan: Plan, a: Action, me: string) => view.comments.find((c) => c.author?.login === me && c.body.includes(markerOf(plan, a)));
+const posted = (view: View, plan: Plan, a: Action, me: string) => marked(view, plan, a, me) !== undefined;
 const commentOf = (plan: Plan, a: Action, text: string) => ({ args: ['issue', 'comment', String(a.issue), '-R', plan.repo, '--body-file', '-'], input: `${text}\n\n${markerOf(plan, a)}` });
 
 // The gh command of an action and its stdin. A close's or reopen's note is a comment of its own, posted only once the action's checks pass: gh's --comment would post it before the close, and a failed close would leave it standing.
@@ -218,6 +226,9 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
   const pending = runOrder(plan.actions).filter((a) => a.approved === true && !doneIds().has(a.id));
   const me = pending.length ? call(gh, sleep, ['api', 'user', '--jq', '.login']).trim() : '';
+  // Refused before the first write: without triage access a close fails after its note, which stays public.
+  const access = pending.length ? call(gh, sleep, ['repo', 'view', plan.repo, '--json', 'viewerPermission', '--jq', '.viewerPermission']).trim() : '';
+  if (pending.length && !WRITERS.includes(access)) throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
   // An older gh lacks --duplicate-of: refused before the first write, so no canonical edit lands without its close.
   if (pending.some((a) => a.reason === 'duplicate') && !call(gh, sleep, ['issue', 'close', '--help']).includes('--duplicate-of')) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
   let stopped: string | null = null;
@@ -236,8 +247,11 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
       if (a.kind === 'close' && before.state === 'CLOSED') { note(a, 'skipped', { why: `already closed as ${String(before.stateReason)}` }); continue; }
       // This plan's own last write to the issue moved updatedAt; any later change is someone else's.
       const expected = [...entries].reverse().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
+      // This action's own note, posted by a run that failed before it logged the time, moved updatedAt too.
+      const own = a.note !== undefined ? marked(before, plan, a, me)?.createdAt : undefined;
+      const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own) + NOTE_SLACK_MS);
       // Fail closed: an unreadable time compares false and skips the action.
-      if (!(Date.parse(before.updatedAt) <= Date.parse(expected))) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
+      if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
       if (a.note !== undefined && !posted(before, plan, a, me)) {
         const c = commentOf(plan, a, a.note);
         call(gh, sleep, c.args, c.input);
@@ -331,7 +345,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
     const dir = ledgerDir(root);
     const inventory = { ...fetchIssues(rest[0] ?? '', state, realGh, realSleep, now), baseline: { commit: git(root, 'rev-parse', 'HEAD'), branch: git(root, 'rev-parse', '--abbrev-ref', 'HEAD') } };
     writeJson(dir, 'inventory.json', inventory);
-    print(printable({ file: `${BASE}/inventory.json`, issues: inventory.issues.length, complete: inventory.complete, failures: inventory.failures }));
+    print(printable({ file: `${BASE}/inventory.json`, issues: inventory.issues.length, viewerPermission: inventory.viewerPermission, complete: inventory.complete, failures: inventory.failures }));
     return inventory.complete ? 0 : 1;
   }
   if (command === 'apply' && rest.length === 0 && values.plan && !values.state) {

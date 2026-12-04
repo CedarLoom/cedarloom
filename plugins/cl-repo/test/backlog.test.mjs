@@ -6,20 +6,21 @@ const now = () => new Date('2026-12-01T10:00:00Z');
 const noSleep = () => {};
 const PLANNED = '2026-11-30T09:00:00Z';
 
-// A repository's issues behind a fake gh signed in as `me`: issue view reads one, comment, edit, close and reopen change it and move its updatedAt.
-function fakeGitHub(issues) {
+// A repository's issues behind a fake gh signed in as `me` with the access `permission`: issue view reads one, comment, edit, close and reopen change it and move its updatedAt.
+function fakeGitHub(issues, permission = 'TRIAGE') {
   const writes = [];
   let clock = Date.parse('2026-12-01T09:00:00Z');
   const touch = (issue) => { issue.updatedAt = new Date((clock += 1000)).toISOString(); };
   const gh = (args, input) => {
     const [, verb, number] = args;
     if (verb === 'user') return 'me\n';
+    if (args[0] === 'repo') return `${permission}\n`;
     if (args.includes('--help')) return '--duplicate-of string   Mark as duplicate of another issue\n';
     const issue = issues[number];
     if (verb === 'view') return JSON.stringify(issue);
     writes.push(args.slice(0, 3).join(' '));
     const flag = (name) => args[args.indexOf(name) + 1];
-    if (verb === 'comment') issue.comments.push({ body: input, author: { login: 'me' } });
+    if (verb === 'comment') issue.comments.push({ body: input, author: { login: 'me' }, createdAt: new Date(clock + 1000).toISOString() });
     if (verb === 'edit' && args.includes('--title')) issue.title = flag('--title');
     if (verb === 'edit' && args.includes('--body-file')) issue.body = input;
     if (verb === 'edit' && args.includes('--add-label')) issue.labels.push({ name: flag('--add-label') });
@@ -53,7 +54,10 @@ test('backlog fetch: follows the cursor through every page', () => {
 test('backlog fetch: waits out a rate limit a bounded number of times, then records it and stops incomplete', () => {
   const limited = () => { throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit exceeded for user ID 1' }); };
   let left = 2;
-  const flaky = (args) => (left-- > 0 ? limited() : page([1]));
+  const flaky = () => {
+    if (left-- > 0) throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1.' });
+    return page([1]);
+  };
   assert.deepEqual(fetchIssues('acme/app', 'open', flaky, noSleep, now).issues.map((i) => i.number), [1]);
 
   const inventory = fetchIssues('acme/app', 'open', limited, noSleep, now);
@@ -145,6 +149,29 @@ test('backlog apply: a close that failed after its note posts no second note on 
   const second = run(p, gh, first.recorded);
   assert.deepEqual(second.done, ['a1']);
   assert.equal(repo.gh(['issue', 'view', '8']).match(/backlog:p1\/a1/g).length, 1);
+});
+
+test('backlog apply: a close whose read failed after its note closes on the rerun without a second note', () => {
+  const repo = fakeGitHub({ 8: issue() });
+  let viewFails = false;
+  const gh = (args, input) => {
+    if (args[1] === 'view' && viewFails) { viewFails = false; throw Object.assign(new Error('failed'), { stderr: 'HTTP 502: Bad Gateway' }); }
+    const out = repo.gh(args, input);
+    if (args[1] === 'comment') viewFails = true;
+    return out;
+  };
+  const p = plan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]);
+  const first = run(p, gh);
+  assert.deepEqual(first.failed.map((f) => f.id), ['a1']);
+  const second = run(p, gh, first.recorded);
+  assert.deepEqual(second.done, ['a1']);
+  assert.deepEqual(repo.writes, ['issue comment 8', 'issue close 8']);
+});
+
+test('backlog apply: a gh user without triage access is refused before any write', () => {
+  const { gh, writes } = fakeGitHub({ 8: issue() }, 'READ');
+  assert.throws(() => run(plan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]), gh), /READ access to acme\/app; applying needs triage or higher/);
+  assert.deepEqual(writes, []);
 });
 
 test('backlog apply: a marker in another user\'s comment does not count as posted', () => {

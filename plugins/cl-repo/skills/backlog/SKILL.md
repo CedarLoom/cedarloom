@@ -31,14 +31,14 @@ Read the four controls from the target. Ask once, in one question, for the missi
 |---|---|
 | Scope | a repository; several only when each is named; or narrowed by labels, milestone, issue numbers, component, a time or pass budget. Full or incremental |
 | Depth | Quick: every issue in scope, for obvious duplicates, stale references and clearly completed work. Standard: also the relevant code, tests, docs and linked pull requests, basic product value and dependencies. Deep: also the whole backlog against the architecture, semantic duplicates, conflicts, partial work, feasibility, product fit and relevant closed issues. Exhaustive: also every relevant closed issue, release, branch, ADR, roadmap, milestone and project; each exclusion and each source you could not read is listed |
-| Interaction | Minimal: only open product decisions, doubtful closes, scope changes and conflicts are asked. Balanced: product decisions and doubtful features are asked in batches with recommendations; approved routine hygiene runs without asking again. Collaborative: each feature cluster, its scope and direction is discussed. Strict: each mutation is approved one by one, grouped for convenience |
+| Interaction | Minimal: only open product decisions, doubtful closes, scope changes and conflicts are asked one by one; every other action runs only within a delegation recorded in the ledger or after the user approves the whole dry run once ([apply.md](apply.md), Approval). Balanced: product decisions and doubtful features are asked in batches with recommendations; approved routine hygiene runs without asking again. Collaborative: each feature cluster, its scope and direction is discussed. Strict: each mutation is approved one by one, grouped for convenience |
 | Execution | audit-only: report and plan, no write. plan-and-apply: preview, then the approved actions. autonomous: only the categories the user authorized, recorded with their limits. recurring: the issues changed since the last run, at Quick or Standard |
 
-Interaction sets how often you ask, never the evidence bar. Without write access, run audit-only and say so.
+Interaction sets how often you ask, never the evidence bar. When `viewerPermission` in `inventory.json` is not `TRIAGE`, `WRITE`, `MAINTAIN` or `ADMIN`, run audit-only and say so: `bl apply --apply` refuses to write.
 
 Examples:
 
-- `/cl-repo:backlog quick minimal label:bug`: a fast pass over the bug issues; only doubtful closes are asked.
+- `/cl-repo:backlog quick minimal label:bug`: a fast pass over the bug issues; doubtful closes are asked one by one, the rest in one approval of the dry run.
 - `/cl-repo:backlog deep balanced`: the default, the whole open backlog, product decisions asked in batches.
 - `/cl-repo:backlog exhaustive collaborative`: a full reset, closed issues and releases included, each feature cluster discussed.
 - `/cl-repo:backlog standard audit-only`: the report and the plan, nothing written to GitHub.

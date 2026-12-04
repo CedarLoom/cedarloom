@@ -4,7 +4,7 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 
 | File | Written by | Holds |
 |---|---|---|
-| `inventory.json` | `bl fetch` | `repo`, `state`, `fetchedAt`, `baseline` (`commit`, `branch`), `complete`, `issues` (GitHub's fields: labels, milestone, assignees, the first 100 comments, timestamps, closing pull requests), `failures` (pages, rate limits, truncated comments, fields GitHub refused) |
+| `inventory.json` | `bl fetch` | `repo`, `state`, `fetchedAt`, `baseline` (`commit`, `branch`), `viewerPermission` (the gh user's access to the repository), `complete`, `issues` (GitHub's fields: labels, milestone, assignees, the first 100 comments, timestamps, closing pull requests), `failures` (pages, rate limits, truncated comments, fields GitHub refused) |
 | `ledger.json` | you | see below |
 | `plan.json` | you | the plan below |
 | `applied.json` | `bl apply` | one entry per attempted action: `plan`, `repo`, `action`, `kind`, `issue`, `result` (`done`, `skipped`, `failed`), `why`, `updatedAt` after the write, `at` |
@@ -28,7 +28,7 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 ] }
 ```
 
-- `id` (the plan) and each action `id`: letters, digits, dot, dash or underscore. A new plan gets a new `id`, such as the date and time. Keep an action's ID once shown to the user; a changed action gets a new ID. `bl apply` refuses a plan whose IDs the log holds for another repository, issue or kind.
+- `id` (the plan) and each action `id`: letters, digits, dot, dash or underscore. A new plan gets a new `id`, such as the date and time. Keep an action's ID once shown to the user; a changed action gets a new ID, but refreshing only its `updatedAt` keeps the ID, so a rerun finds a note it already posted. `bl apply` refuses a plan whose IDs the log holds for another repository, issue or kind.
 - `updatedAt`: the issue's `updatedAt` you planned against, from the inventory or a fresh read.
 - `approved`: `true` only for an action approved under the execution mode ([apply.md](apply.md)).
 - By `kind`: `comment` needs `body`; `edit` needs `title`, `body` or both, as the full new text; `labels` needs `add`, `remove` or both, names without commas; `milestone` needs a title or `null`; `close` needs `reason` (`completed`, `not planned`, `duplicate`), `duplicateOf` for a duplicate, and may carry `note`, the closing comment; `reopen` needs `note`, its justification. A note is posted only once the close or reopen passes its checks, right before it.
