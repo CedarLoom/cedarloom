@@ -35,7 +35,7 @@ const count = (n: number): string =>
 interface Props {
   /** "owner/name" on GitHub. */
   repo: string
-  /** Release tag, stars and forks read at build time (`scripts/repo-facts.mts`); absent ones are not shown. */
+  /** The release the site root is built from, and stars and forks read at build time (`scripts/repo-facts.mts`); absent ones are not shown. */
   facts?: Facts
   /** Inside the collapsed navbar's menu: a list item with the menu's link style. */
   mobile?: boolean

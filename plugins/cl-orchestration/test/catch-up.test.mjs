@@ -69,7 +69,14 @@ function stateWith(files = {}, counts = { runs: 1, workerStarts: 0, catchUp: 1, 
   return state;
 }
 const CLONE = mkdtempSync(join(tmpdir(), 'cl-catch-up-clone-')), LIB = mkdtempSync(join(tmpdir(), 'cl-catch-up-lib-'));
-const check = (state, { now = NOW, queue = () => [], run = git } = {}) => catchUp({ clones: [CLONE], state, now, run, queue });
+// ORCA is never run: a runner answers for it.
+const ORCA = '/opt/orca/bin/orca';
+const check = (state, { now = NOW, queue = () => [], run = git } = {}) => catchUp({ clones: [CLONE], state, orca: ORCA, now, run, queue });
+// A row of `orca orchestration worker-list --full --json` in the worktree path; every id is made up.
+const row = (path, outcome, verdict = 'live') => ({ dispatchId: 'ctx-0a1', projection: { outcome, liveness: { verdict }, workspace: { id: `repo-0b2::${path}` } } });
+const workers = (rows, source = 'all') => (cwd, cmd, args, timeout) => (cmd === ORCA && args.join(' ') === 'orchestration worker-list --full --json --limit 100'
+  ? JSON.stringify({ ok: true, result: { workers: rows, scope: { source } } })
+  : git(cwd, cmd, args, timeout));
 const holds = (condition, probe = false) => (r) => r.start === true && r.condition === condition && r.probe === probe;
 const NOTHING = { start: false, condition: null, reason: 'nothing pending', probe: false };
 const SPENT = { ...NOTHING, reason: 'nothing pending; at the daily limit of 12 runs: acme/app#9' };
@@ -248,7 +255,9 @@ test('catch-up 7: a dispatch past the stall limit, or a headless job whose resul
   // Pull request 4 is open and no bot pull request, so conditions 5 and 6 pass it.
   github({ prs: [pr({ number: 4, headRefName: 'docs-edit' })] });
   const job = (entry) => stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [entry] } });
-  assert.deepEqual(check(job({ startedAt: ago(21) })), { start: true, condition: 7, reason: 'a dispatch or run of acme/app#4 has no result', probe: false });
+  const STALLED = { start: true, condition: 7, reason: 'a dispatch or run of acme/app#4 has no result', probe: false };
+  assert.deepEqual(check(job({ startedAt: ago(21) }), { run: workers([]) }), STALLED);
+  // Within the limit no worker list is read: the default runner cannot answer one.
   assert.deepEqual(check(job({ startedAt: ago(10) })), NOTHING);
   assert.deepEqual(check(job({ startedAt: ago(30), result: 'merged' })), NOTHING);
   const result = join(mkdtempSync(join(tmpdir(), 'cl-catch-up-job-')), 'result.json');
@@ -257,6 +266,47 @@ test('catch-up 7: a dispatch past the stall limit, or a headless job whose resul
   // A closed pull request's dispatch starts nothing.
   github();
   assert.deepEqual(check(job({ startedAt: ago(21) })), NOTHING);
+});
+
+test('catch-up 7: a result file older than the start is an earlier dispatch\'s', () => {
+  github({ prs: [pr({ number: 4, headRefName: 'docs-edit' })] });
+  const resultFile = join(mkdtempSync(join(tmpdir(), 'cl-catch-up-worktree-')), '.cedarloom-result.md');
+  writeFileSync(resultFile, 'DONE');
+  const state = stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [{ startedAt: ago(10), resultFile }] } });
+  utimesSync(resultFile, new Date(ago(60)), new Date(ago(60)));
+  assert.deepEqual(check(state), NOTHING);
+  utimesSync(resultFile, new Date(ago(1)), new Date(ago(1)));
+  assert.ok(holds(7)(check(state)));
+});
+
+test('catch-up 7: an entry without a start time started when its state file was last written', () => {
+  github({ prs: [pr({ number: 4, headRefName: 'docs-edit' })] });
+  const state = stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [{ startedAt: null, role: 'worker' }] } });
+  const file = join(state, 'pr-acme+app+4.json');
+  utimesSync(file, new Date(ago(5)), new Date(ago(5)));
+  assert.deepEqual(check(state, { run: workers([]) }), NOTHING);
+  utimesSync(file, new Date(ago(25)), new Date(ago(25)));
+  assert.ok(holds(7)(check(state, { run: workers([]) })));
+  // Its result file counts even when a later state write made it look older than that start.
+  const resultFile = join(mkdtempSync(join(tmpdir(), 'cl-catch-up-worktree-')), '.cedarloom-result.md');
+  writeFileSync(resultFile, 'DONE');
+  utimesSync(resultFile, new Date(ago(10)), new Date(ago(10)));
+  const reported = stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [{ startedAt: null, role: 'worker', resultFile }] } });
+  utimesSync(join(reported, 'pr-acme+app+4.json'), new Date(ago(5)), new Date(ago(5)));
+  assert.ok(holds(7)(check(reported)));
+});
+
+test('catch-up 7: a worker past the limit that Orca shows working in its worktree is no stall', () => {
+  github({ prs: [pr({ number: 4, headRefName: 'docs-edit' })] });
+  const worktree = mkdtempSync(join(tmpdir(), 'cl-catch-up-worktree-'));
+  const state = stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [{ startedAt: ago(30), resultFile: join(worktree, '.cedarloom-result.md') }] } });
+  const sweep = (rows, source) => check(state, { run: workers(rows, source) });
+  assert.deepEqual(
+    [sweep([row(worktree, 'in_progress')]), sweep([row('/elsewhere', 'in_progress')]), sweep([row(worktree, 'succeeded')]), sweep([row(worktree, 'in_progress', 'exited')])].map((r) => r.condition),
+    [null, 7, 7, 7],
+  );
+  // A list bound to one Orca run could miss the worker: the sweep fails rather than release it.
+  assert.deepEqual(sweep([row(worktree, 'in_progress')], 'bound'), { start: true, condition: 'failed', reason: "Orca's worker list covers bound, not every run", probe: false });
 });
 
 test('catch-up: the first condition that holds names the run', () => {
@@ -378,8 +428,7 @@ test('catch-up: one state folder holds the pull requests of every clone, and equ
   assert.deepEqual(both(stateWith({ 'pr-acme+lib+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 'failed', reason: 'pr-acme+lib+9.json is unreadable', probe: false });
 });
 
-// The Orca item of a Land ask, as `orca bot item show 7 --json` prints it; every id and text is made up. ORCA is never run: the runner answers for it.
-const ORCA = '/opt/orca/bin/orca';
+// The Orca item of a Land ask, as `orca bot item show 7 --json` prints it; every id and text is made up.
 const BOT = { kind: 'bot', botId: 'bot-0a1', chatId: 'chat-0b2' }, OWNER = { kind: 'owner', device: 'device-0c3' };
 const ASK = { id: 'e10', kind: 'commented', actor: BOT, data: { text: 'Land it?', ask: { context: 'Facts.', questions: [{ prompt: 'Land it?', options: [{ label: 'Land it' }, { label: 'Hold' }], recommended: 0 }] } }, at: ago(30) };
 const YES = { id: 'e11', kind: 'commented', actor: OWNER, data: { text: 'Land it', requestId: 'request-0d4', answers: 'e10' }, at: ago(20) };

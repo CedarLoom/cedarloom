@@ -89,6 +89,15 @@ test('models: a repository file raises a risk row over the defaults and the user
   assert.deepEqual([pick(plan), plan.file], ['sonnet xhigh', 'repository']);
 });
 
+test('models: at elevated and critical risk, a repository file that lowers a task below the defaults and the user file is refused, naming the file and the row', () => {
+  for (const [files, risk, message] of [
+    [{ repository: { models: { tasks: { audit: 'lookup' } } } }, 'critical', /cedarloom\.json: audit at standard depth and critical risk is haiku low from tasks\.audit \(repository\), roles\.lookup \(default\), below opus medium from tasks\.audit \(default\)/],
+    [{ repository: { models: { tasks: { implement: { model: 'opus', effort: 'low' } } } } }, 'elevated', /cedarloom\.json: implement at standard depth and elevated risk is opus low from tasks\.implement \(repository\), below opus medium/],
+    [{ user: { models: { tasks: { audit: { model: 'fable', effort: 'high' } } } }, repository: { models: { tasks: { audit: { model: 'opus', effort: 'max' } } } } }, 'critical', /cedarloom\.json: audit .* from tasks\.audit \(repository\), below fable high from tasks\.audit \(user\)/],
+    [{ user: { models: { tasks: { audit: 'strict' } } }, repository: { models: { roles: { strict: { model: 'haiku', effort: 'low' } } } } }, 'elevated', /tasks\.audit in the user file names the role strict, which only the repository file defines/],
+  ]) assert.throws(() => resolveMap({ ...setup(files), risk }), message);
+});
+
 test('models: implement and fix run only on opus, whatever row or role would move them', () => {
   for (const [user, message] of [
     [{ models: { tasks: { implement: 'light' } } }, /tasks\.implement \(user\), roles\.light \(default\) puts implement on sonnet: implement runs only on opus/],
