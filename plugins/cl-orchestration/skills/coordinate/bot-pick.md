@@ -11,6 +11,7 @@ The rules of the Pick and Start steps of [bot-project.md](bot-project.md), with 
 - An issue whose result you cannot state as a check from its text is an outcome too: report it for the owner and start nothing. One that is clear without naming a test starts.
 - Estimate each issue's depth and decide its risk class ([Risk class](decisions.md#risk-class)). One that is deep or critical is held there, takes no slot, and is skipped while its `design` approval is open ([approvals.md](approvals.md)).
 - An issue is built once: a plan run does not count, a failed build retries once ([Outcomes](outcomes.md)), and a verified no-change issue that stays open without `closeIssue` is not picked again.
+- Record each issue declined with nothing started: one reported for the owner above or at [Start](#start) for its branch name, and a verified no-change issue that stays open, after its evidence comment. Run `state write <state>/declined.json --add '<owner/repo>#<n> <hash>'`, `<hash>` the `sha256` line that `thread.mjs` printed for its thread file; for a no-change issue, run `thread.mjs` again after its evidence comment. The precheck skips it until its title, body or a trusted comment changes. A failed `cl:in-progress` edit and a deep or critical issue held for its design approval are not recorded.
 
 ## Start
 
