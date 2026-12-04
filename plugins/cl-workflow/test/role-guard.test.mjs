@@ -728,7 +728,7 @@ test('role guard: a bot home names the role in env of its .claude/settings.json,
     assert.equal(decision('git push -u origin feat/x', { cwd: feature, env, agent: 'agent_01' }), 'deny');
     // The project bot's prompt reads the same role.
     settings(JSON.stringify({ env: { CEDARLOOM_ROLE: 'project-bot' } }));
-    assert.equal(decision('node approval.mjs apply o/r 12 --card x', { cwd: feature, env }), 'ask');
+    assert.equal(decision('node approval.mjs apply o/r 12 --card x', { cwd: feature, env }), 'deny');
     // An empty value or one that is no string runs nothing.
     for (const value of ['', 5, null]) {
       settings(JSON.stringify({ env: { CEDARLOOM_ROLE: value } }));
@@ -855,9 +855,12 @@ test('role guard: only the project bot runs approve.mjs', () => {
   }
 });
 
-test('role guard: the project bot runs approval.mjs apply --card, the owner\'s OK on a goal card, only after the owner allows it at a prompt', () => {
+test('role guard: the project bot runs approval.mjs apply --card, the owner\'s OK on a goal card, only at a prompt in the session where the owner typed /cl-workflow:away off', () => {
   const card = '2d68450d9a9a8e2c8cd211f9a64f7e6caeee44ede028437027b837642dc38da5';
-  for (const command of [
+  const data = mkdtempSync(join(tmpdir(), 'role-guard-'));
+  const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' };
+  const role = 'project-bot';
+  const commands = [
     `node /plugins/cl-orchestration/skills/coordinate/approval.mjs apply o/r 12 --card ${card} --title "Export the report"`,
     `node approval.mjs apply o/r 12 --card=${card}`,
     `node approval.mjs apply o/r 12 "--card" ${card}`,
@@ -866,12 +869,23 @@ test('role guard: the project bot runs approval.mjs apply --card, the owner\'s O
     `c=card; node approval.mjs apply o/r 12 --$c ${card}`,
     `node approval.mjs apply o/r 12 --\${c} ${card}`,
     `node approval.mjs apply o/r 12 $(printf -- --card) ${card}`,
-  ]) assert.equal(decision(command, { role: 'project-bot' }), 'ask', command);
-  // An answer without a card applies unasked, as a run nobody answers takes it.
-  for (const command of ['node approval.mjs apply o/r 12', 'node approval.mjs card o/r 12', 'node x.mjs --cards 2', 'grep -n card-hash notes.md']) {
-    assert.equal(decision(command, { role: 'project-bot' }), 'none', command);
+  ];
+  try {
+    // An automation run, or a chat where nobody typed the command: a bot run may accept every ask, so the guard refuses.
+    for (const command of commands) assert.equal(decision(command, { role, env }), 'deny', command);
+    const off = spawnSync(process.execPath, [ASK], { input: JSON.stringify({ hook_event_name: 'UserPromptExpansion', command_name: 'cl-workflow:away', command_args: 'off', session_id: 's', cwd: trunk, permission_mode: 'default' }), env: { ...ENV, ...env, CLAUDE_CODE_ENTRYPOINT: 'cli' }, encoding: 'utf8' });
+    assert.equal(off.status, 0, off.stderr);
+    for (const command of commands) assert.equal(decision(command, { role, env }), 'ask', command);
+    // The flag is the process's, so a subagent of that session is refused.
+    assert.equal(decision(commands[1], { role, env, agent: 'agent_01' }), 'deny');
+    // An answer without a card applies unasked, as a run nobody answers takes it.
+    for (const command of ['node approval.mjs apply o/r 12', 'node approval.mjs card o/r 12', 'node x.mjs --cards 2', 'grep -n card-hash notes.md']) {
+      assert.equal(decision(command, { role, env }), 'none', command);
+    }
+    assert.equal(decision(`node approval.mjs apply o/r 12 --card ${card}`), 'none');
+  } finally {
+    rmSync(data, { recursive: true, force: true });
   }
-  assert.equal(decision(`node approval.mjs apply o/r 12 --card ${card}`), 'none');
 });
 
 test('role guard: the project bot sets no gh login, no bot posts or edits a review with gh, and a session without a role is asked', () => {
