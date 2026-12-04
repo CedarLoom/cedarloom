@@ -109,7 +109,7 @@ export function validate(doc) {
 }
 
 // The CedarLoom labels that may not start work: the issue form puts cl:triage on, a filed follow-up cl:follow-up. GitHub matches labels without case.
-const OTHER_LABELS = ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:in-progress', 'cl:follow-up', 'cl:triage'];
+export const OTHER_LABELS = ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:in-progress', 'cl:follow-up', 'cl:triage'];
 // Keys the reader drops with a warning, whatever their value: the machine sets its worker limits (host.json in the host lock folder), and the project bot approves its own pull requests.
 const MOVED = {
   hostWorkerLimit: { rule: 'moved', path: 'hostWorkerLimit', message: 'is ignored: the machine\'s worker limit lives in host.json in the host lock folder (maxWorkers)' },
@@ -163,7 +163,7 @@ export function effective(file, version = pluginVersion()) {
       mode: doc.mode ?? 'supervised',
       riskyPaths: doc.riskyPaths ?? [],
       review: { depth: review.depth ?? 'high', sensitiveDepth: review.sensitiveDepth ?? 'high', sensitivePaths: review.sensitivePaths ?? [], reviewer: review.reviewer ?? null },
-      issues: { labels: issues.labels ?? [] },
+      issues: { labels: issues.labels ?? [], autoStart: issues.autoStart ?? null },
       minPlugin: doc.minPlugin ?? null,
     },
   };

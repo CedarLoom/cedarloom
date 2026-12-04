@@ -7,13 +7,15 @@
 // Usage: node approval.mjs card <owner/name> <number>: { hash, title, body } of the goal card that issue holds, exit 2 with one line on an error.
 // Usage: node approval.mjs apply <owner/name> <number> --card <hash> --title <title> [--label <label>]... [--start-label <label>]: approves the goal card that issue holds (bot-planner.md) when its title is <title> and its title and body still give <hash>, the one the card mode printed. Posts the comment "Approved card: sha256 <hash>", then takes cl:needs-human and cl:deferred off and puts the start label and each --label (the repository's issues.labels, no cl: label) on in one edit; prints { hash, labels } and exits 0, exit 2 with one line on an error, another title or hash, an approval, a question with an Issue line or a closed issue among them. The owner's OK is the permission prompt on this command, which names the title, the hash of the text the owner saw and the labels.
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
+// Usage: node approval.mjs repository <question file>, run from the project home, the file a name in its local queue: clones the repository an approving answer to that `repositories` question names to <project home>/<repo> and adds it to repositories.json (addRepository), printing { repo, clone }; exit 2 with one line on any refusal or failure, the list and the home unchanged.
 // Usage: node approval.mjs owner-ask <state file> <verdict file> <fields file>, the fields file in the run folder: writes the fields of the question kind of text.mts (cl-workflow:workflow skill) for the owner's Orca ask to land the pull request of the state at its accepted head (ownerAsk), from the state file pr-<key>.json and the merge-checks.mjs verdict of that head, and prints the path. Exit 1 prints one line per problem (unaskable) and writes nothing; exit 2 on a usage error or a file it cannot read.
 import { createHash } from 'node:crypto';
-import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { escaped, isMain, json, sh, validate } from './policy.mjs';
+import { effective, escaped, isMain, json, sh, validate } from './policy.mjs';
 import { writers } from './precheck.mjs';
+import { writeState } from './state.mjs';
 import { agentPost } from './thread.mjs';
 
 // owner/name on GitHub; . and .. are no repository name.
@@ -381,18 +383,19 @@ function questions() {
   });
 }
 
-// { file, status, option, text, at } of each question in the queue; option, text and at only for an answered one; { file, error } for a file that is no question.
-export function readQueue() {
-  return questions().map(({ file, body, error }) => {
-    if (error) return { file, error };
-    const status = /^Status: (open|answered|deferred)\r?$/.exec(body.split('\n', 1)[0])?.[1];
-    if (!status) return { file, error: 'the first line is no Status line (open, answered or deferred)' };
-    const issues = namedIssues(body);
-    if (status !== 'answered') return { file, status, ...(issues.length && { issues }) };
-    const found = fullAnswer(body.slice(body.lastIndexOf('\nOwner answer (') + 1));
-    return found ? { file, status, ...(issues.length && { issues }), ...found, held: holds(found.option, body) } : { file, error: 'answered, but no Owner answer line' };
-  });
+// { file, status, option, text, at } of a question file of the queue; option, text and at only for an answered one; { file, error } for a file that is no question.
+function question({ file, body, error }) {
+  if (error) return { file, error };
+  const status = /^Status: (open|answered|deferred)\r?$/.exec(body.split('\n', 1)[0])?.[1];
+  if (!status) return { file, error: 'the first line is no Status line (open, answered or deferred)' };
+  const issues = namedIssues(body);
+  if (status !== 'answered') return { file, status, ...(issues.length && { issues }) };
+  const found = fullAnswer(body.slice(body.lastIndexOf('\nOwner answer (') + 1));
+  return found ? { file, status, ...(issues.length && { issues }), ...found, held: holds(found.option, body) } : { file, error: 'answered, but no Owner answer line' };
 }
+
+// Each question in the queue, as question() reads it.
+export const readQueue = () => questions().map(question);
 
 // The work issues a question holds back from Pick, from its lines `Issue: <owner/repo>#<n>` (approvals.md, Labels and title).
 // Every such line counts, also one inside a comment or code block: naming more only holds more, where reading Markdown as GitHub shows it could miss the real line.
@@ -480,6 +483,46 @@ export function file(text, repo, { title, queue }, exec, run) {
   return { issue: Number(/\/issues\/(\d+)$/.exec(url)?.[1]), url, visibility: view.visibility };
 }
 
+// The folders of a project home, and the names that are the owner's at any depth (policy.mjs): no clone takes them.
+const HOME_NAMES = ['clones', 'checkouts', 'results', 'prompts', 'state', ...effective({}).policy.merge.ownerOnlyNames].map((name) => name.toLowerCase());
+
+// { repo, clone } after adding the repository that the answered queue question file names on its What line, `repositories <owner/repo>: ...`, to the project home,
+// the working directory: clone(repo, dir) clones it into a temporary folder there, renamed to <repo>, then repositories.json lists it. The answer must take an option that is no Hold,
+// the owner be that of the list's first entry, and no list entry, file or folder of the home have its name, in any case: a second add is refused. A failed step leaves the list and the home as they were.
+export function addRepository(file, clone) {
+  let list;
+  try { list = JSON.parse(readFileSync('repositories.json', 'utf8')); } catch (e) { throw new Error(`repositories.json is unreadable: ${e.code ?? e.message}`); }
+  if (!Array.isArray(list) || !list.length || !list.every((entry) => typeof entry === 'string' && REPO.test(entry))) throw new Error('repositories.json holds no list of owner/repo');
+  // A name from the queue, never a path.
+  const found = questions().find((q) => q.file === file);
+  if (!found) throw new Error(`no question ${file} in the local queue`);
+  const asked = question(found);
+  if (asked.error) throw new Error(`the question ${file} ${asked.error}`);
+  if (asked.status !== 'answered' || asked.held) throw new Error(`the question ${file} is ${asked.status === 'answered' ? 'held by its answer' : asked.status}: only an approving answer adds a repository`);
+  const { gate, subject: repo } = filedAs(found.body) ?? {};
+  if (gate !== 'repositories' || repo.includes('#')) throw new Error(`the question ${file} is no repositories question for one repository`);
+  const [owner, name] = repo.split('/');
+  if (owner.toLowerCase() !== list[0].split('/')[0].toLowerCase()) throw new Error(`${repo} is not of ${list[0].split('/')[0]}, the owner of the list's first repository`);
+  if (HOME_NAMES.includes(name.toLowerCase())) throw new Error(`refused: ${name} is the name of a project home's own folder or file`);
+  const taken = [...list.map((entry) => entry.split('/')[1]), ...readdirSync('.')].find((entry) => entry.toLowerCase() === name.toLowerCase());
+  if (taken !== undefined) throw new Error(`refused: the list or the project home has ${taken} already`);
+  const at = resolve(name);
+  const tmp = mkdtempSync(resolve('.repository-'));
+  try {
+    clone(repo, join(tmp, name));
+    renameSync(join(tmp, name), at);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  try {
+    writeState(resolve('repositories.json'), [...list, repo]);
+  } catch (e) {
+    rmSync(at, { recursive: true, force: true });
+    throw e;
+  }
+  return { repo, clone: at };
+}
+
 // { head, named, posted } for the approval issue number of repo on pull request pr: head is the pull request's head, named the one the approval last named
 // (the newest head comment, else its Head line). When they differ and note holds what changed, it adds cl:needs-human, replaces the body with bodyText and the agent line where body is given,
 // then posts the comment "Head: <head>" with the note from a file in dir, which voids the answer: the comment comes last, so a rerun after a failure repeats the rest.
@@ -533,14 +576,14 @@ if (isMain(import.meta.url) && process.argv[2] === 'owner-ask') {
   process.exitCode = 1;
   // "answer" is the mode even without a file, so that the usage error exits 2 and never reads as "no answer yet".
   const argv = process.argv.slice(2);
-  const mode = ['answer', 'apply', 'card', 'file', 'find', 'head', 'queue'].includes(argv[0]) ? argv.shift() : 'check';
+  const mode = ['answer', 'apply', 'card', 'file', 'find', 'head', 'queue', 'repository'].includes(argv[0]) ? argv.shift() : 'check';
   const exec = (cmd, cmdArgs) => sh('.', cmd, cmdArgs);
   try {
     // Only these modes take options: the others read each argument as a path or a name.
     const options = { apply: { 'start-label': { type: 'string' }, card: { type: 'string' }, title: { type: 'string' }, label: { type: 'string', multiple: true } }, file: { title: { type: 'string' }, queue: { type: 'boolean' } }, head: { body: { type: 'string' }, head: { type: 'string' } } }[mode];
     const { values, positionals: args } = options ? parseArgs({ args: argv, options, allowPositionals: true }) : { values: {}, positionals: argv };
-    const counts = { check: [1], answer: [1], apply: [2], card: [2], file: [2], find: [3, 4], head: [3, 4], queue: [0] }[mode];
-    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--card <hash> --title <title> [--label <label>]...] [--start-label <label>], card <owner/name> <number>, owner-ask <state file> <verdict file> <fields file>, or queue');
+    const counts = { check: [1], answer: [1], apply: [2], card: [2], file: [2], find: [3, 4], head: [3, 4], queue: [0], repository: [1] }[mode];
+    if (!counts.includes(args.length)) throw new Error('usage: node approval.mjs [answer] <file>, find <owner/name> <gate> <subject> [<head>], file <file> <owner/name> (--title <title> | --queue), head <owner/name> <issue> <pull request> [<note file> --head <head> [--body <file>]], apply <owner/name> <number> [--card <hash> --title <title> [--label <label>]...] [--start-label <label>], card <owner/name> <number>, owner-ask <state file> <verdict file> <fields file>, repository <question file>, or queue');
     const start = startLabel(values['start-label']);
     const [first, second, third, fourth] = args;
     const number = (value) => /^[1-9]\d*$/.test(value ?? '');
@@ -594,6 +637,10 @@ if (isMain(import.meta.url) && process.argv[2] === 'owner-ask') {
         if (found.length) process.exitCode = 0;
       } else if (mode === 'file') {
         console.log(json(file(text, second, values, exec, exec)));
+        process.exitCode = 0;
+      } else if (mode === 'repository') {
+        // Ten minutes for a large repository; --no-upstream, as a fork's clone would otherwise make its parent gh's default repository there.
+        console.log(json(addRepository(first, (repo, dir) => sh('.', 'gh', ['repo', 'clone', repo, dir, '--no-upstream'], 600_000))));
         process.exitCode = 0;
       } else if (mode === 'head') {
         const note = real[0] && readFileSync(real[0], 'utf8');

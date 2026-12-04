@@ -2,10 +2,18 @@
 
 The rules of the Pick and Start steps of [bot-project.md](bot-project.md), with its names.
 
+## Auto-start
+
+With `issues.autoStart`, the precheck prints `<path>: <owner/repo>#<n> auto-start <hash> <day>` for each issue you may label, at most `autoStarts` ([state.mjs](state.mjs)) a UTC day per project. Label no other issue. It lists no issue with the agent line ([Roles](brief-reference.md#roles)) and no goal card, which its `Triage:` line excludes ([bot-planner.md](bot-planner.md)).
+
+1. **Decide** from its thread file (`issues` in [spec-template.md](spec-template.md)): label only an issue whose result you can state as a check, whose risk class ([Risk class](decisions.md#risk-class)) is at most `issues.autoStart`, that is not deep and whose thread holds no outcome ([Pick](#pick)). Decline the others.
+2. **Label.** `state write <state>/auto-start.json --add '<owner/repo>#<n> <hash> labeled <day>'` with the line's `<hash>` and `<day>`; `added: false` skips it. Then `gh issue comment <n> -R <owner/repo> --body-file <run folder file>`: `Auto-start: <class>. Check: <one line>. Text: sha256 <hash>.` and the agent line. Then `gh issue edit <n> -R <owner/repo> --add-label <startLabel>`. Report a failure.
+3. **Decline.** A labeled issue first loses `startLabel` (`--remove-label`); a failure is reported and ends the step. Then add `'<owner/repo>#<n> <hash> declined <day>'` the same way. The precheck lists it again once its title or body changes.
+
 ## Pick
 
 - Before the run's first start in a repository, run the visibility check of [Where it goes](approvals.md#where-it-goes) on it and give its warning when it is public.
-- The pickable issues are the `<owner/repo>#<n>` the precheck prints, one queue across the project's repositories (its head says what counts), never a listing of your own. An issue it prints in a `several projects:` line starts nowhere: report it for the owner.
+- The pickable issues are the `<owner/repo>#<n>` the precheck prints, one queue across the project's repositories (its head says what counts), never a listing of your own. An `auto-start` line names none. An issue it prints in a `several projects:` line starts nowhere: report it for the owner.
 - For each start, take up to `issuesPerWorker` of its numbers with no start or outcome yet in this run, in [pick order](policy.md#pick-order). Take one only where any of them is a research issue whose map `research` task is on `fable` ([Rules](SOUL.md#rules)), or the project runs automatic. They are one run's batch ([Batches](spec-template.md#batches)), all of one repository.
 - Read the issue's thread file (`issues` in [spec-template.md](spec-template.md)) and milestone before its spec, never its raw comments: one that defers, supersedes, rejects or delivers the work is an outcome, so report the issue for the owner and start nothing.
 - An issue whose result you cannot state as a check from its text is an outcome too: report it for the owner and start nothing. One that is clear without naming a test starts.

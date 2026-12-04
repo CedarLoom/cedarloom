@@ -24,7 +24,7 @@ export function runFolder(path) {
 export const AGENT_LINE = '<!-- cedarloom: agent -->';
 export const agentPost = (text) => `${text.trimEnd()}\n\n${AGENT_LINE}`;
 // A line anywhere counts, so text that moves the line up still reads as agent text.
-const byAgent = (body) => (body ?? '').split(/\r?\n/).some((line) => line.trim() === AGENT_LINE);
+export const byAgent = (body) => (body ?? '').split(/\r?\n/).some((line) => line.trim() === AGENT_LINE);
 
 const quoted = (text) => (text ?? '').split(/\r?\n/).map((line) => `> ${escaped(line.replaceAll('\t', '    '))}`).join('\n');
 const entry = (item, level = '##') => `${level} ${byAgent(item.body) ? 'Agent text, ' : ''}${item.user.login}, ${item.created_at}, ${item.html_url}\n\n${quoted(item.body)}\n`;

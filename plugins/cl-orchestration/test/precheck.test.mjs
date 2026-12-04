@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { argsOf, check, distinct, handOver, hostLimit, lockToken, pickable, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
+import { argsOf, candidates, check, distinct, handOver, hostLimit, lockToken, pickable, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
 import { orcaWith, roomy } from './fixtures/host-limit.mjs';
 
 const POLICY = { startLabel: 'agent-ready', trustedAuthors: ['helper[bot]'] };
@@ -38,9 +38,62 @@ test('precheck: an issue that waits for the owner, that a worker holds or that t
   assert.deepEqual(pickable(POLICY, issues, []), [1]);
 });
 
-test('precheck: the command line takes project paths and a prompts folder only, so another option fails instead of being read as a path', () => {
-  assert.deepEqual(argsOf(['/a', '/b']), { dirs: ['/a', '/b'], prompts: undefined });
-  assert.deepEqual(argsOf(['--prompts', '/home/prompts', '/a']), { dirs: ['/a'], prompts: '/home/prompts' });
+// The sha256 of 'Fix the typo\nThe README says teh.' and of 'Fix the typo\nThe README says teh twice.', as approval.mjs pins a card.
+const TEXT = 'ed52ac31244dddf8d7c913e0182c3ede796e0f792af66d4823fd7820a3d2203d', EDITED = 'b852e36850fc7d28e87ce6b4f786542fd4cbd74ab716bc3adfa1cda3519def93';
+const AUTO = { ...POLICY, issues: { labels: [], autoStart: 'routine' } };
+const plain = (number, extra = {}) => issue(number, { title: 'Fix the typo', body: 'The README says teh.', labels: [], ...extra });
+
+test('precheck: with issues.autoStart an unlabeled issue of the owner or a writer is an auto-start candidate until an entry declines or labels its current text', () => {
+  const ready = [{ name: 'agent-ready' }], edited = 'The README says teh twice.';
+  const issues = [
+    plain(1),
+    plain(2),
+    plain(3, { body: edited }),
+    // Labeled by the bot, then edited: its entry pins other text.
+    plain(4, { labels: ready, body: edited }),
+    plain(5, { labels: ready }),
+    // The owner put the label on after a decline, or without any entry.
+    plain(6, { labels: ready }),
+    plain(17, { labels: ready }),
+    plain(7, { body: 'The README says teh.\n\n<!-- cedarloom: agent -->' }),
+    plain(8, { body: 'Goal: the README spells the word right.\nTriage: owner/project#2' }),
+    plain(9, { labels: [{ name: 'CL:Triage' }] }),
+    plain(10, { author_association: 'NONE', user: { login: 'helper[bot]' } }),
+    plain(11, { author_association: 'NONE', user: { login: 'stranger' } }),
+    plain(12, { author_association: 'MEMBER', user: { login: 'writer' } }),
+    plain(13, { author_association: 'COLLABORATOR', user: { login: 'reader' } }),
+    plain(14),
+    plain(15),
+    plain(16, { pull_request: {} }),
+  ];
+  const entries = [
+    `owner/project#2 ${TEXT} declined 2026-12-01`,
+    `owner/project#3 ${TEXT} declined 2026-12-01`,
+    `owner/project#4 ${TEXT} labeled 2026-12-01`,
+    `owner/project#5 ${TEXT} labeled 2026-12-01`,
+    `owner/project#6 ${TEXT} declined 2026-12-01`,
+    // Another repository's #1 decides nothing here.
+    `owner/other#1 ${TEXT} declined 2026-12-01`,
+  ];
+  const writes = (login) => login === 'writer';
+  assert.deepEqual(candidates(AUTO, 'owner/project', issues, [{ headRefName: 'fix/15-typo' }], writes, new Set([14]), entries), [{ n: 1, hash: TEXT }, { n: 3, hash: EDITED }, { n: 4, hash: EDITED }, { n: 12, hash: TEXT }]);
+  assert.deepEqual(candidates(POLICY, 'owner/project', issues, [], writes, new Set(), entries), []);
+  assert.throws(() => candidates(AUTO, 'owner/project', issues, [], writes, new Set(), ['owner/project#1 c0ffee labeled 2026-12-01']), /auto-start\.json/);
+});
+
+test('precheck: the auto-start candidates follow the queue in pick order, up to the daily cap that the day\'s labeled entries of the project leave', () => {
+  const list = (labeled, numbers = [9]) => ({ tracker: 'owner/project', numbers, auto: [{ n: 3, hash: EDITED }, { n: 5, hash: TEXT }], day: '2026-12-04', labeled, priority: { 5: 'High' }, created: { 3: '2026-11-03T00:00:00Z', 5: '2026-11-05T00:00:00Z', 9: '2026-11-09T00:00:00Z' } });
+  assert.deepEqual(report(['/a'], () => list(0)), { out: ['/a: owner/project#9', `/a: owner/project#5 auto-start ${TEXT} 2026-12-04`, `/a: owner/project#3 auto-start ${EDITED} 2026-12-04`], err: [], code: 0 });
+  assert.deepEqual(report(['/a'], () => list(9, [])), { out: [`/a: owner/project#5 auto-start ${TEXT} 2026-12-04`], err: [], code: 0 });
+  assert.deepEqual(report(['/a'], () => list(10, [])), { out: [], err: [], code: 1 });
+  // The cap is the project's, not each repository's.
+  const lists = { '/app': { ...list(9, []), tracker: 'acme/app' }, '/lib': { ...list(9, []), tracker: 'acme/lib', priority: {} } };
+  assert.deepEqual(report(['/app', '/lib'], (dir) => lists[dir]).out, [`/app: acme/app#5 auto-start ${TEXT} 2026-12-04`]);
+});
+
+test('precheck: the command line takes project paths, a prompts folder and a state folder only, so another option fails instead of being read as a path', () => {
+  assert.deepEqual(argsOf(['/a', '/b']), { dirs: ['/a', '/b'], prompts: undefined, state: undefined });
+  assert.deepEqual(argsOf(['--prompts', '/home/prompts', '--state', '/home/state', '/a']), { dirs: ['/a'], prompts: '/home/prompts', state: '/home/state' });
   for (const argv of [['--extra=owner/project', '/a'], ['--issues-in', 'repo', '/a']]) assert.throws(() => argsOf(argv), /--extra|--issues-in/);
 });
 
@@ -550,4 +603,21 @@ test('precheck: Pick leaves an issue while a question that names it waits for th
   assert.deepEqual(check('/p', viewed(chatter(100), chatter(150)), {}, none), []);
   // Stranger comments on a question about another issue leave #7 pickable.
   assert.deepEqual(check('/p', viewed(chatter(100), chatter(150), 'Issue: owner/project#99\n'), {}, none), [7]);
+});
+
+test('precheck: issues.autoStart needs --state and lists the issues without the start label, and a labeled issue whose labeled entry pins other text waits', () => {
+  const state = mkdtempSync(join(tmpdir(), 'cl-state-'));
+  writeFileSync(join(state, 'auto-start.json'), JSON.stringify([`owner/project#7 ${TEXT} labeled 2026-12-03`, `owner/project#8 ${TEXT} labeled 2026-12-03`]));
+  const issues = [plain(7, { labels: [{ name: 'agent-ready' }] }), plain(8, { labels: [{ name: 'agent-ready' }], body: 'The README says teh twice.' })];
+  const run = (policy) => (dir, cmd, args) => { const out = stub(policy)(dir, cmd, args); return args[0] === 'api' && args[1] === '--paginate' ? JSON.stringify([issues]) : out; };
+  const none = () => [];
+  // Also without issues.autoStart: the bot labeled it, and the text changed since.
+  assert.deepEqual(check('/p', run(POLICY), {}, none, state), [7]);
+  const auto = { ...POLICY, issues: { autoStart: 'routine' } };
+  assert.throws(() => check('/p', run(auto), {}, none), /issues\.autoStart needs --state/);
+  calls.length = 0;
+  assert.deepEqual(check('/p', run(auto), {}, none, state), [7]);
+  assert.ok(calls.includes('gh api --paginate --slurp repos/owner/project/issues?state=open&per_page=100'), calls.join('\n'));
+  writeFileSync(join(state, 'auto-start.json'), '{}');
+  assert.throws(() => check('/p', run(POLICY), {}, none, state), /auto-start\.json/);
 });

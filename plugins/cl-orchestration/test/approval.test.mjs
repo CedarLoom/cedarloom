@@ -663,3 +663,90 @@ test('approval: the owner ask for a critical head, which no bot approval covers,
 
   assert.deepEqual(confidence, ['medium', 'high']);
 });
+
+const ADD = 'What: repositories acme/newapp: add acme/newapp to the project app.';
+
+// A project home with repositories.json (list, or none for null) and the queue question app-1.md, and a gh that logs its calls and,
+// for repo clone, makes the folder it names, then fails while the home holds no-clone. run(file) runs the repository mode there.
+function projectHome({ list = '["acme/app"]', what = ADD, status = 'answered', option = 'a' } = {}) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cl-approval-home-')));
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'cl-approval-bin-')));
+  const log = join(bin, 'calls.jsonl');
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { appendFileSync, existsSync, mkdirSync } = require('node:fs');
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify({ cwd: process.cwd(), args }) + '\\n');
+if (args[0] !== 'repo' || args[1] !== 'clone') process.exit(1);
+mkdirSync(args[3] + '/.git', { recursive: true });
+process.exit(existsSync(${JSON.stringify(join(home, 'no-clone'))}) ? 1 : 0);
+`, { mode: 0o755 });
+  if (list !== null) writeFileSync(join(home, 'repositories.json'), list);
+  mkdirSync(join(home, '.cedarloom/questions'), { recursive: true });
+  writeFileSync(join(home, '.cedarloom/questions/app-1.md'), `Status: ${status}\n\n${swap(WHAT, what)}${status === 'answered' ? `\nOwner answer (2026-12-04): ${option}.\n` : ''}`);
+  const script = fileURLToPath(new URL(`${SKILL}approval.mjs`, import.meta.url));
+  const run = (file = 'app-1.md') => spawnSync(process.execPath, [script, 'repository', file], { cwd: home, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
+  return { home, run, calls };
+}
+
+test('approval: repository clones the repository an approving answer names into the project home, then lists it', () => {
+  const { home, run, calls } = projectHome();
+
+  const added = run();
+
+  assert.equal(added.status, 0, added.stderr);
+  assert.deepEqual(JSON.parse(added.stdout), { repo: 'acme/newapp', clone: join(home, 'newapp') });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'repositories.json'), 'utf8')), ['acme/app', 'acme/newapp']);
+  assert.ok(existsSync(join(home, 'newapp/.git')));
+  const [{ cwd, args }] = calls();
+  assert.equal(cwd, home);
+  assert.deepEqual([...args.slice(0, 3), ...args.slice(4)], ['repo', 'clone', 'acme/newapp', '--no-upstream']);
+  // A temporary folder in the home, renamed into place: a cut clone never stands at the clone's path.
+  assert.match(args[3], new RegExp(`^${home}/\\.[^/]+/newapp$`));
+  assert.deepEqual(readdirSync(home).sort(), ['.cedarloom', 'newapp', 'repositories.json']);
+});
+
+test('approval: repository adds nothing and clones nothing for an open, held or other question, a name the home has or reserves, a failed clone or no list', () => {
+  const refused = [
+    ['an open question', { status: 'open' }],
+    ['a deferred question', { status: 'deferred' }],
+    ['a Hold answer', { option: 'b' }],
+    ['another gate', { what: 'What: merge acme/newapp: add acme/newapp to the project app.' }],
+    ['an issue as the subject', { what: 'What: repositories acme/newapp#3: add acme/newapp to the project app.' }],
+    ['another owner', { what: 'What: repositories other/newapp: add other/newapp to the project app.' }],
+    ['a listed name of another owner', { list: '["acme/app", "zed/NewApp"]' }],
+    ['the listed repository again', { list: '["acme/app", "acme/newapp"]' }],
+    ['a folder of the home with that name', {}, (home) => mkdirSync(join(home, 'NEWAPP'))],
+    ['a file of the home with that name', {}, (home) => writeFileSync(join(home, 'NewApp'), '')],
+    ...['clones', 'checkouts', 'results', 'Prompts', 'STATE', '.cedarloom', '.Claude', '.vscode', '.devcontainer'].map((name) => [`the reserved name ${name}`, { what: `What: repositories acme/${name}: add acme/${name} to the project app.` }]),
+    ['a failed clone', {}, (home) => writeFileSync(join(home, 'no-clone'), '')],
+    ['no repositories.json', { list: null }],
+    ['a repositories.json that is no JSON', { list: '["acme/app"' }],
+    ['a repositories.json that is no list', { list: '{"repo":"acme/app"}' }],
+    ['an empty repositories.json', { list: '[]' }],
+    ['a repositories.json entry that is no owner/repo', { list: '["acme/app", "acme"]' }],
+    ['a question given as a path', {}, () => {}, '.cedarloom/questions/app-1.md'],
+    ['no such question', {}, () => {}, 'app-2.md'],
+  ];
+
+  const results = refused.map(([name, fields, prepare = () => {}, file]) => {
+    const { home, run } = projectHome(fields);
+    prepare(home);
+    const list = existsSync(join(home, 'repositories.json')) ? readFileSync(join(home, 'repositories.json'), 'utf8') : null;
+    const before = readdirSync(home).sort();
+    const r = run(file);
+    return [name, r.status, list === (existsSync(join(home, 'repositories.json')) ? readFileSync(join(home, 'repositories.json'), 'utf8') : null), JSON.stringify(readdirSync(home).sort()) === JSON.stringify(before)];
+  });
+
+  assert.deepEqual(results, refused.map(([name]) => [name, 2, true, true]));
+});
+
+test('approval: repository refuses a second add of the same answer', () => {
+  const { home, run } = projectHome();
+  assert.equal(run().status, 0);
+
+  const again = run();
+
+  assert.equal(again.status, 2);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'repositories.json'), 'utf8')), ['acme/app', 'acme/newapp']);
+});

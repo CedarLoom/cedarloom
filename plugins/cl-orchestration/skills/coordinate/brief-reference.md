@@ -18,7 +18,7 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 
 | Action | Who | Never |
 |---|---|---|
-| Choose the work (`startLabel`), decide to land a pull request with an owner-only file, a release or a critical head (by hand, or by the Orca yes), releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
+| Choose the work (`startLabel`), except the labels of [Auto-start](bot-pick.md#auto-start), decide to land a pull request with an owner-only file, a release or a critical head (by hand, or by the Orca yes), releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
 | Merge any other pull request, and one at the owner's Orca yes | the project bot, through `merge.mjs` only | build chats, re-check and maintain runs, workers |
 | Start a worker, build chat, re-check or maintain run, route a pull request event | the project bot | build chats, re-check and maintain runs |
 | Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
@@ -31,7 +31,7 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 | Reply on and resolve review threads | the project bot: replies with the fix commit a build chat reports, resolves a review bot's thread at the merge once the review record of the reviewed head settled it (`settled`) | re-check runs and build chats, which post nothing on GitHub but a push; an Orca worker replies as `rules/worker.md` says |
 | Maintenance pass | a maintain run of the project bot, skipped while a maintenance pull request is open; its findings wait for the owner's approval | a change before it |
 | Close an issue, file follow-up issues in a private repository, answer a worker's question from written sources | the project bot | build chats, re-check and maintain runs |
-| The state folder, clones and the shared git directory | the project bot; the merge lock `merge.mjs` alone | build chats, re-check and maintain runs |
+| The state folder, clones, `repositories.json` and the shared git directory | the project bot; the merge lock `merge.mjs` alone; `repositories.json` only through `approval.mjs repository` on the owner's answer | build chats, re-check and maintain runs |
 | Model and effort | the model map ([Policy and model map](#policy-and-model-map)) is the ceiling; the project bot names them per run | a run above them |
 
 ## Policy and model map

@@ -53,10 +53,10 @@ Each automation is a schedule or a GitHub event that starts a short run of the p
 
 | Automation | Runs | Does | Settings it reads |
 |---|---|---|---|
-| pick | every 30 minutes, when work is waiting | Starts the next labeled issues, within the machine's limits. | `startLabel`, `issues.labels`, `issuesPerWorker`, `riskyPaths`, `mode` |
+| pick | every 30 minutes, when work is waiting | With `issues.autoStart`, first labels clear routine issues itself. Starts the next labeled issues, within the machine's limits. | `startLabel`, `issues.labels`, `issues.autoStart`, `issuesPerWorker`, `riskyPaths`, `mode` |
 | catch-up | every 15 minutes, and on each failed check | Finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question. In automatic mode it runs the daily probe. | `mode`, `stallMinutes`, `merge` |
 | red main | on a failed check | When the default branch fails, tells you, starts a fix and holds every merge until you name the pull request that fixes it. | none |
-| reconcile | daily, at the time you choose | Compares what the bot recorded with GitHub and reports each difference. It also files the fix issues from the security alert checks. | `stallMinutes`, `startLabel` |
+| reconcile | daily, at the time you choose | Compares what the bot recorded with GitHub and reports each difference, and each issue the bot labeled for itself the day before. It also files the fix issues from the security alert checks, offers the policy file to a repository without one, and asks you once about each new repository of the organization. | `stallMinutes`, `startLabel` |
 | maintain | weekly, per repository, on the weekday and time you choose | Runs the maintenance pass and proposes a batch of issues to close. Nothing changes before you answer. | none |
 | security alert | on each Dependabot alert | Checks the alert. For one with a patched version in a private repository, the next reconcile run files a fix issue with the start label; otherwise you get a report. It never dismisses an alert. | none |
 | cleanup | daily, and a weekly batch you turn on and answer once | Hides and releases finished workspaces, worktrees, clones and merged branches, and reports disk use. It deletes a folder only after your answer. | `cleanup` |

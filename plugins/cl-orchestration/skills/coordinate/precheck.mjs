@@ -1,19 +1,21 @@
-// Usage: node precheck.mjs [--prompts <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), each path a clone of one of the project's repositories: exit 0 when a project has an issue to pick or a builder's build result in <folder> is unread, else 1. It starts and merges nothing.
+// Usage: node precheck.mjs [--prompts <folder>] [--state <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), each path a clone of one of the project's repositories, <state> the project bot's state folder: exit 0 when a project has an issue to pick or to label for an auto-start, or a builder's build result in <folder> is unread, else 1. It starts, labels and merges nothing.
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
+// Then, for a policy with issues.autoStart, which needs --state, the auto-start candidates (candidates below) in the same order, a line "<path>: <owner/repo>#<n> auto-start <sha256> <YYYY-MM-DD>" each, the hash of its title and body and the UTC day for its auto-start.json entry, up to LIMITS.autoStarts per project and UTC day (state.mjs).
 // node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
 // node precheck.mjs --event <owner/repo>#<n> --event-kind <kind> --state <folder> --orca <orca> <clone>, or --event-kind pr_merged without --event over several clones: the precheck of a pull request event rule or wake (catch-up.mjs).
 // node precheck.mjs --host-limit <host lock folder> --orca <orca> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts), <orca> the absolute path of the Orca executable. It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside the worker jobs (the unfinished runs and the Orca worker jobs it counts, workerJobs) and the fair share gives <project> the slot, 1 when not, 2 when it cannot count, hand-overs during 3 counts in a row included. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the number of <project>'s Orca workers, at most the Orca count, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; it counts again while a worker was handed to the Orca count after its count began.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
-// Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
+// Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), with --state not labeled for an auto-start of other text (its newest auto-start.json entry is labeled with another hash than its title and body give now), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
 // Unread: the prompt file of a builder run in round 0 (a build or plan from the spec, before its pull request) in the project bot's prompts folder whose result file holds text; the pick sweep deletes the prompt file once it read the result (bot-project.md, Pick and Start). Each is printed on stderr as "<folder>: <reason>".
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
-import { errorLine, escaped, isMain, json, read, repoOf, sh } from './policy.mjs';
+import { errorLine, escaped, isMain, json, OTHER_LABELS, read, repoOf, sh } from './policy.mjs';
 import { capacity, ISSUE, measure, PROJECT, reserved } from './host-capacity.mts';
-import { unique } from './state.mjs';
+import { LIMITS, refOf, unique } from './state.mjs';
+import { byAgent } from './thread.mjs';
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
 const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];
@@ -63,6 +65,57 @@ export function cardHolds(issue, comments, trusted) {
   return !pinned || CARD.exec(pinned.body.trim())[1] === cardHash(issue.title, issue.body);
 }
 
+// The entries of <state>/auto-start.json (state.mjs), oldest first; a missing file holds none, and one that holds no list throws, so no decision is lost unseen.
+function autoStartEntries(state) {
+  let list;
+  try { list = JSON.parse(readFileSync(join(state, 'auto-start.json'), 'utf8')); } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw new Error(`auto-start.json is unreadable: ${e.message.split('\n')[0]}`);
+  }
+  if (!Array.isArray(list)) throw new Error('auto-start.json holds no list');
+  return list;
+}
+
+// An auto-start.json entry: the <ref> in lower case (state.mjs append), the sha256 of the issue's title and body then (cardHash), the decision and its UTC day.
+const ENTRY = /^([a-z0-9][a-z0-9-]*\/[a-z0-9._-]+#[1-9]\d*) ([0-9a-f]{64}) (labeled|declined) (\d{4}-\d{2}-\d{2})$/;
+// [{ ref, hash, kind, day }] of entries; an entry of another form throws, so nothing is labeled or started on a guess.
+function parsed(entries) {
+  return entries.map((entry) => {
+    const [, ref, hash, kind, day] = ENTRY.exec(typeof entry === 'string' ? entry : '') ?? [];
+    if (!ref) throw new Error(`auto-start.json holds an entry that is no "<ref> <sha256> labeled|declined <YYYY-MM-DD>": ${JSON.stringify(entry)?.slice(0, 200)}`);
+    return { ref, hash, kind, day };
+  });
+}
+// The newest entry of each <ref>.
+const newestOf = (all) => new Map(all.map((e) => [e.ref, e]));
+
+// The numbers of repo's issues the pick sweep labeled for an auto-start whose title and body changed since: their newest entry is labeled with another hash. They wait for the sweep's next decision.
+function relabel(repo, issues, entries) {
+  const newest = newestOf(parsed(entries));
+  return issues.filter((i) => { const e = newest.get(refOf(repo, i.number)); return e?.kind === 'labeled' && e.hash !== cardHash(i.title, i.body); }).map((i) => i.number);
+}
+
+// A goal card links its triage issue in such a line (bot-planner.md): it starts only on the owner's approval.
+const TRIAGE = /^\s*Triage:/m;
+
+// The issues of repo the pick sweep may label for an auto-start (bot-pick.md, Auto-start), [{ n, hash }] with the sha256 of each one's title and body (cardHash), for a policy with issues.autoStart. held: the numbers an open question waits on; entries: auto-start.json's, of which one of another form throws.
+// One qualifies when it is an open issue, carries every issues.labels entry and no other CedarLoom label, no question holds it and no pull request exists for it, its body has no agent line and no Triage line, and its author is the repository owner or a member or collaborator with write access: a trustedAuthors login alone, a review bot among them, chooses no work.
+// And either it lacks startLabel and no entry names its current hash, or it carries startLabel and its newest entry is labeled with another hash. A label the owner put on, after a decline too, is the owner's choice: no candidate.
+export function candidates(policy, repo, issues, pulls, writes = () => false, held = new Set(), entries = []) {
+  const all = parsed(entries), newest = newestOf(all);
+  if (!policy?.startLabel || !policy.issues?.autoStart) return [];
+  const has = (i, label) => i.labels.some((l) => l.name.toLowerCase() === label.toLowerCase());
+  const chooses = trusts({ ...policy, trustedAuthors: [] }, writes);
+  return issues
+    .filter((i) => !i.pull_request && (policy.issues.labels ?? []).every((label) => has(i, label)) && !OTHER_LABELS.some((label) => has(i, label)))
+    .filter((i) => !held.has(i.number) && !pulls.some((p) => p.headRefName.includes(`/${i.number}-`)))
+    .filter((i) => !byAgent(i.body) && !TRIAGE.test(i.body ?? ''))
+    .map((i) => ({ i, ref: refOf(repo, i.number), hash: cardHash(i.title, i.body) }))
+    .filter(({ i, ref, hash }) => (has(i, policy.startLabel) ? newest.get(ref)?.kind === 'labeled' && newest.get(ref).hash !== hash : !all.some((e) => e.ref === ref && e.hash === hash)))
+    .filter(({ i }) => chooses(i))
+    .map(({ i, hash }) => ({ n: i.number, hash }));
+}
+
 // gh resolves a bare `gh pr list` and {owner}/{repo} through an upstream remote or a set default; the policy came from origin, so origin's repository is named.
 const originRepo = (dir, run, env = process.env) => repoOf(run(dir, 'git', ['remote', 'get-url', 'origin']).trim(), env);
 
@@ -96,16 +149,21 @@ export function priorities(repo, numbers, exec) {
 // gh issue list reads at most --limit issues and the first 100 comments of each (comments(first: 100) in https://github.com/cli/cli/blob/trunk/api/query_builder.go); gh issue view reads every comment (preloadIssueComments in https://github.com/cli/cli/blob/trunk/pkg/cmd/issue/view/http.go).
 const ISSUES_LIMIT = 1000, COMMENTS_LIMIT = 100;
 
-// { tracker, numbers, priority, created }: the repository that holds the project's issues, the pickable ones, their Priority field and creation times; no tracker is read without a startLabel.
-function picks(dir, run, env, queue) {
+// { tracker, numbers, auto, day, labeled, priority, created }: the repository that holds the project's issues, the pickable ones, the auto-start candidates, now's UTC day and the count of its labeled entries in auto-start.json, the Priority field and creation times of both; no tracker is read without a startLabel.
+function picks(dir, run, env, queue, state, now = new Date()) {
   // Asked first, so an origin gh cannot list fails in its own words rather than as the reader's refusal of it; the issues are then listed in the repository the policy was read from.
   originRepo(dir, run, env);
   const { policy, errors, warnings = [], repo } = read(dir, run, env);
   // Thrown, so the command line names the project and why nothing starts there, as it does for a failed command.
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   if (!policy.startLabel) return { tracker: null, numbers: [], warnings };
-  const labels = [policy.startLabel, ...policy.issues.labels].map(encodeURIComponent).join(',');
-  const issues = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100&labels=${labels}`])).flat();
+  const { autoStart } = policy.issues;
+  if (autoStart && state === undefined) throw new Error('issues.autoStart needs --state, the project bot\'s state folder');
+  const entries = state === undefined ? [] : autoStartEntries(state);
+  const day = now.toISOString().slice(0, 10), labeled = parsed(entries).filter((e) => e.kind === 'labeled' && e.day === day).length;
+  // With autoStart the candidates lack startLabel, so it is no filter there; pickable checks every label again.
+  const labels = [...(autoStart ? [] : [policy.startLabel]), ...policy.issues.labels].map(encodeURIComponent).join(',');
+  const issues = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100${labels && `&labels=${labels}`}`])).flat();
   const pulls = JSON.parse(run(dir, 'gh', ['pr', 'list', '-R', repo, '--state', 'all', '--limit', '1000', '--json', 'headRefName,state,isCrossRepository']))
     .filter((p) => p.state === 'MERGED' || (p.state !== 'CLOSED' && !p.isCrossRepository));
   const writes = writers(repo, (cmd, args) => run(dir, cmd, args));
@@ -126,14 +184,17 @@ function picks(dir, run, env, queue) {
   // A card edited after its approval waits for a new OK, which posts a new hash; an issue the REST API counts no comments on pins nothing.
   const trusted = trusts(policy, writes);
   const holds = (n) => { const i = issues.find((found) => found.number === n); return i.comments === 0 || cardHolds(i, JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${n}/comments?per_page=100`])).flat(), trusted); };
-  const [numbers, changed] = pickable(policy, issues, pulls, writes, held).reduce(([kept, out], n) => (holds(n) ? [[...kept, n], out] : [kept, [...out, n]]), [[], []]);
+  const waits = new Set([...held, ...relabel(repo, issues, entries)]);
+  const [numbers, changed] = pickable(policy, issues, pulls, writes, waits).reduce(([kept, out], n) => (holds(n) ? [[...kept, n], out] : [kept, [...out, n]]), [[], []]);
   const edited = changed.map((n) => ({ rule: 'card', message: `the card ${repo}#${n} changed after its approval: its title and body no longer give the hash of its Approved card comment, so it waits for a new OK` }));
-  const created = Object.fromEntries(issues.filter((i) => numbers.includes(i.number)).map((i) => [i.number, i.created_at]));
-  return { tracker: repo, numbers, priority: priorities(repo, numbers, (cmd, args) => run(dir, cmd, args)), created, warnings: [...warnings, ...said, ...edited] };
+  const auto = candidates(policy, repo, issues, pulls, writes, held, entries);
+  const shown = [...numbers, ...auto.map(({ n }) => n)];
+  const created = Object.fromEntries(issues.filter((i) => shown.includes(i.number)).map((i) => [i.number, i.created_at]));
+  return { tracker: repo, numbers, auto, day, labeled, priority: priorities(repo, shown, (cmd, args) => run(dir, cmd, args)), created, warnings: [...warnings, ...said, ...edited] };
 }
 
-// queue() lists the local questions as approval.mjs queue does.
-export const check = (dir, run = sh, env = process.env, queue = readQueue) => picks(dir, run, env, queue).numbers;
+// queue() lists the local questions as approval.mjs queue does; state is the --state folder.
+export const check = (dir, run = sh, env = process.env, queue = readQueue, state) => picks(dir, run, env, queue, state).numbers;
 
 // A label per project does not make the labels distinct: an issue listed for two projects would get a worker in each. lists: [{ dir, tracker, numbers }]; shared: [{ tracker, number, dirs }].
 export function distinct(lists) {
@@ -366,7 +427,7 @@ export function hostLimit(argv, now = Date.now, read = undefined, run = sh) {
   return { out: [...got.runs, got.line].map((line) => escaped(line)), err: [], code: got.fits ? 0 : 1 };
 }
 
-// What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, priority, created, warnings } or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
+// What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, auto, day, labeled, priority, created, warnings } (picks) or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
 export function report(dirs, pick, results = []) {
   const found = [], err = [];
   for (const dir of dirs) {
@@ -381,15 +442,23 @@ export function report(dirs, pick, results = []) {
   err.push(...results);
   // One queue across the projects: by Priority, then oldest first; each issue with a level is followed by it from PRIORITIES, never the field's own text.
   const level = (option) => (rank(option) < PRIORITIES.length ? ` (${PRIORITIES[rank(option)]})` : '');
-  const queue = lists.flatMap(({ dir, tracker, numbers, priority = {}, created = {} }) => numbers.map((n) => ({ dir, tracker, n, option: priority[n], at: Date.parse(created[n]) })));
-  const out = queue.sort((a, b) => rank(a.option) - rank(b.option) || a.at - b.at).map(({ dir, tracker, n, option }) => `${dir}: ${tracker}#${n}${level(option)}`);
+  const ordered = (rows) => rows.sort((a, b) => rank(a.option) - rank(b.option) || a.at - b.at);
+  const row = ({ dir, tracker, priority = {}, created = {} }, n) => ({ dir, tracker, n, option: priority[n], at: Date.parse(created[n]) });
+  const queue = ordered(lists.flatMap((list) => list.numbers.map((n) => row(list, n))));
+  const out = queue.map(({ dir, tracker, n, option }) => `${dir}: ${tracker}#${n}${level(option)}`);
+  // The auto-start candidates, one cap for the project across its repositories: what LIMITS.autoStarts leaves after the day's labeled entries, in pick order.
+  const autos = distinct(found.map(({ dir, tracker, auto = [] }) => ({ dir, tracker, numbers: auto.map(({ n }) => n) })));
+  for (const { tracker, number, dirs: listing } of autos.shared) err.push(`several projects: ${tracker}#${number} (${listing.join(', ')})`);
+  const room = Math.max(0, LIMITS.autoStarts - Math.max(0, ...found.map(({ labeled = 0 }) => labeled)));
+  const starts = ordered(autos.lists.flatMap(({ numbers }, i) => (found[i].auto ?? []).filter(({ n }) => numbers.includes(n)).map(({ n, hash }) => ({ ...row(found[i], n), hash, day: found[i].day }))));
+  out.push(...starts.slice(0, room).map(({ dir, tracker, n, hash, day }) => `${dir}: ${tracker}#${n} auto-start ${hash} ${day}`));
   return { out: out.map((line) => escaped(line)), err: err.map((line) => escaped(line)), code: out.length || results.length ? 0 : 1 };
 }
 
-// { dirs, prompts }: the project paths and the prompts folder; another option fails instead of being read as a path.
+// { dirs, prompts, state }: the project paths, the prompts folder and the state folder; another option fails instead of being read as a path.
 export function argsOf(argv) {
-  const { values, positionals } = parseArgs({ args: argv, options: { prompts: { type: 'string' } }, allowPositionals: true });
-  return { dirs: positionals, prompts: values.prompts };
+  const { values, positionals } = parseArgs({ args: argv, options: { prompts: { type: 'string' }, state: { type: 'string' } }, allowPositionals: true });
+  return { dirs: positionals, prompts: values.prompts, state: values.state };
 }
 
 if (isMain(import.meta.url) && process.argv.slice(2).includes('--catch-up')) {
@@ -422,11 +491,11 @@ if (isMain(import.meta.url) && process.argv.slice(2).includes('--catch-up')) {
 } else if (isMain(import.meta.url) && process.argv.slice(2).some((a) => a.startsWith('--hand-over'))) {
   try { handOver(handOverArgs(process.argv.slice(2))); } catch (e) { console.error(escaped(e.message.split('\n')[0])); process.exit(2); }
 } else if (isMain(import.meta.url)) {
-  let dirs, prompts;
-  try { ({ dirs, prompts } = argsOf(process.argv.slice(2))); } catch (e) { console.error(escaped(e.message)); process.exit(1); }
-  if (!dirs.length) { console.error('usage: node precheck.mjs [--prompts <folder>] <project paths...>'); process.exit(1); }
+  let dirs, prompts, state;
+  try { ({ dirs, prompts, state } = argsOf(process.argv.slice(2))); } catch (e) { console.error(escaped(e.message)); process.exit(1); }
+  if (!dirs.length) { console.error('usage: node precheck.mjs [--prompts <folder>] [--state <folder>] <project paths...>'); process.exit(1); }
   const results = prompts === undefined ? [] : unread(prompts).map((reason) => `${prompts}: ${reason}`);
-  const { out, err, code } = report(dirs, (dir) => picks(dir, sh, process.env, readQueue), results);
+  const { out, err, code } = report(dirs, (dir) => picks(dir, sh, process.env, readQueue, state), results);
   for (const line of err) console.error(line);
   for (const line of out) console.log(line);
   process.exit(code);

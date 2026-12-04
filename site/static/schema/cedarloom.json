@@ -128,6 +128,10 @@
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 },
           "description": "Labels an issue must carry besides startLabel. Use them to start only issues you have triaged."
+        },
+        "autoStart": {
+          "enum": ["routine"],
+          "description": "Lets the bot put startLabel itself on a clear issue of risk class routine, written by you or a member or collaborator with write access, at most 10 a day, each with a comment that says why. Without it only you choose the work."
         }
       },
       "description": "Rules for which issues the bot may start."
