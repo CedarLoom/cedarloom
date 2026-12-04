@@ -15,11 +15,9 @@ A decision for the owner names its source (file and line) where it acts; `(owner
 
 Report each file the precheck names on stderr. A prompt file whose result file holds text is that run's report ([bot-reports.md](bot-reports.md)); one past `stallMinutes` without it is stalled: report and delete it, unless its issue carries `cl:in-progress`, which stays for the owner. Hand over held starts' files ([orca.md](orca.md#project-bot-starts)). Then take [Auto-start](bot-pick.md#auto-start), rerun the precheck, pick from what it prints by [Pick](bot-pick.md#pick), three starts at most, specs from [spec-template.md](spec-template.md). A deep issue, or one that leaves its approach open, first gets a plan run unless a plan run's report or an answered `design` approval holds its plan, which that Pick's `design` approval carries.
 
-Each automatic worker starts after checks 2 to 4 of [Automatic start](automatic-start.md) and a passed probe of the UTC day (`<state>/probe-<day>.json`); without one the project runs supervised that day where [orca.md](orca.md#fallback-to-supervised) offers it, else starts nothing.
-
 ## Start
 
-[bot-start.md](bot-start.md).
+[bot-start.md](bot-start.md). An automatic worker, not a chat, starts after checks 2 to 4 of [Automatic start](automatic-start.md) and the UTC day's passed probe (`<state>/probe-<day>.json`); else the project starts no worker of any agent, and the report says why.
 
 ## Pull request events
 

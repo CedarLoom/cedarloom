@@ -31,9 +31,9 @@ The file sits at the root of the repository. The bot reads it from the default b
 | Questions | Every question that needs an answer goes to you. | Only owner-only questions go to you. Any other question takes the safe, reversible default and is named in the report. |
 | Issues per worker | [`issuesPerWorker`](#issuesPerWorker) | always 1 |
 | Before each start | the usual checks | the usual checks, and once a day a probe worker that proves the bounds hold |
-| When a check fails | | A failed read-back of one issue's settings file, or a failed worktree check at a later start: that issue is blocked and no worker starts. A Claude Code version that is too old: no Claude Code worker starts. Any other failure, such as the daily probe or writing a settings file: the project runs supervised, without the automatic bounds, or starts nothing where it cannot. The report names the check. |
+| When a check fails | | A failed read-back of one issue's settings file, or a failed worktree check at a later start: that issue is blocked and no worker starts. Any other failure, such as a Claude Code version that is too old, the daily probe or writing a settings file: no worker of any agent starts in the project for the rest of the run, or of the day after a failed daily check. The report names the check. |
 
-A Codex worker of an automatic project runs supervised. Automatic mode removes the question, not the risk: a shell command a worker runs reaches whatever your account reaches. Run it on a computer you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs.
+An automatic project starts no Codex worker: automatic mode is for Claude Code only. Automatic mode removes the question, not the risk: a shell command a worker runs reaches whatever your account reaches. Run it on a computer you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs.
 
 ## host.json
 
