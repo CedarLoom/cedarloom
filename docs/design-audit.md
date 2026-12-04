@@ -8,7 +8,7 @@ The reference is the design this repository states in [Development](development.
 
 | Element | Reference value |
 |---|---|
-| Build | Docusaurus 3 (classic preset), npm in `site/`; `pages.yml` builds on pull requests and deploys `main` with `actions/deploy-pages` |
+| Build | Docusaurus 3 (classic preset), npm in `site/`; `pages.yml` builds on pull requests and deploys the newest release at the root and `main` under `/next/` with `actions/deploy-pages` |
 | Color scheme | Follows the system, with a toggle |
 | Surface, ink, muted ink (light) | `#f6f5f3`, `#17181a`, `#535659` (`oklch` in `tokens.json`) |
 | Surface, ink, muted ink (dark) | `#121416`, `#f2f2ef`, `#b5b8ba` |
