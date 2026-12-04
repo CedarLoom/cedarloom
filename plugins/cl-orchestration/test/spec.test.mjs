@@ -41,13 +41,14 @@ const batch = { issues: [issue(41, 'export-command'), issue(42, 'export-docs')] 
 
 test('spec: renders each worker kind, a batch and the existing branch form', () => {
   // render() throws when an edit of a kind no longer matches its text exactly once.
-  for (const [fields, numbers] of [
-    [{ ...FIELDS, ...batch, depth: 'deep', closes: false, trustedAuthors: [] }, [41, 42]],
-    [{ ...FIELDS, ...batch, kind: 'supervised', review: { level: 'xhigh', security: true } }, [41, 42]],
-    [{ ...FIELDS, kind: 'automatic', branchForm: 'existing' }, [41]],
-  ]) {
-    assert.doesNotThrow(() => render(fields, texts(numbers)), fields.kind);
-  }
+  assert.doesNotThrow(() => render({ ...FIELDS, ...batch, depth: 'deep', closes: false, trustedAuthors: [] }, texts([41, 42])));
+  const supervised = render({ ...FIELDS, ...batch, kind: 'supervised', review: { level: 'xhigh', security: true } }, texts([41, 42]));
+  assert.match(supervised, /^- Agent: claude, model opus, effort high, permission mode auto\.$/m);
+  assert.match(supervised, /commit its branch/);
+  assert.doesNotMatch(supervised, /push its branch/);
+  assert.match(supervised, /merge origin\/main into your branch/);
+  const automatic = render({ ...FIELDS, kind: 'automatic', branchForm: 'existing' }, texts([41]));
+  assert.match(automatic, /existing: check it out from origin\/feat\/41-export-command;/);
 });
 
 test('spec: maps the trusted authors, the closing line and the agent', () => {
