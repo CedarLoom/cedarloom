@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-skills-v0.6.0...cedarloom-skills-v0.7.0) (2026-12-04)
+
+
+### Miscellaneous Chores
+
+* **cedarloom-skills:** Synchronize cedarloom plugins versions
+
 ## [0.6.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-skills-v0.5.0...cedarloom-skills-v0.6.0) (2026-12-03)
 
 

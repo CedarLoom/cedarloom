@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.6.0...cedarloom-orchestration-v0.7.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-orchestration:** land ready pull requests in parallel and start bot runs on events ([#525](https://github.com/CedarLoom/cedarloom/issues/525))
+* **cl-orchestration:** close the issue when its pull request merges, by default ([#532](https://github.com/CedarLoom/cedarloom/issues/532))
+* **cl-orchestration:** gate the 15-minute pick sweep on the host fair share ([#489](https://github.com/CedarLoom/cedarloom/issues/489))
+* **cl-orchestration:** start no worker after a failed automatic start ([#514](https://github.com/CedarLoom/cedarloom/issues/514))
+
+### Features
+
+* **cl-orchestration:** close the issue when its pull request merges, by default ([#532](https://github.com/CedarLoom/cedarloom/issues/532)) ([1b0101c](https://github.com/CedarLoom/cedarloom/commit/1b0101cff805e830cf2d5d079b5d2a2fa9e276ab))
+* **cl-orchestration:** count every core for the "auto" worker ceiling ([#540](https://github.com/CedarLoom/cedarloom/issues/540)) ([6b6c0ae](https://github.com/CedarLoom/cedarloom/commit/6b6c0ae5b0f0058fed62759d07bd760f416333dc))
+* **cl-orchestration:** gate the 15-minute pick sweep on the host fair share ([#489](https://github.com/CedarLoom/cedarloom/issues/489)) ([d04c39b](https://github.com/CedarLoom/cedarloom/commit/d04c39b55e39b6699f74eef3548963df6bf813c9)), closes [#460](https://github.com/CedarLoom/cedarloom/issues/460)
+* **cl-orchestration:** land ready pull requests in parallel and start bot runs on events ([#525](https://github.com/CedarLoom/cedarloom/issues/525)) ([6fefab5](https://github.com/CedarLoom/cedarloom/commit/6fefab5d181fae5fc0fb93d8121a9e922b08d3fb))
+* **cl-orchestration:** land the owner's pull requests on any plain branch ([#528](https://github.com/CedarLoom/cedarloom/issues/528)) ([0d5dc45](https://github.com/CedarLoom/cedarloom/commit/0d5dc45a1c6c0f430e616ca1ab231d95ad57d941))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** break a host limit lock token only when its holder is gone ([#516](https://github.com/CedarLoom/cedarloom/issues/516)) ([aa7334a](https://github.com/CedarLoom/cedarloom/commit/aa7334ad45cf477225b0b096b2dc3a59ecddafdd))
+* **cl-orchestration:** hold only the pull request whose merge GitHub refused ([#503](https://github.com/CedarLoom/cedarloom/issues/503)) ([e20d921](https://github.com/CedarLoom/cedarloom/commit/e20d9213143220748531e795cb3110f426ca6fc5))
+* **cl-orchestration:** name a stall in catch-up only when the job really stopped ([#523](https://github.com/CedarLoom/cedarloom/issues/523)) ([d1581a4](https://github.com/CedarLoom/cedarloom/commit/d1581a4270e37a258810cd2e7f111af2b0100763))
+* **cl-orchestration:** refuse a bot home with . or .. segments or a link ([#508](https://github.com/CedarLoom/cedarloom/issues/508)) ([e24f877](https://github.com/CedarLoom/cedarloom/commit/e24f877863527fb6254af7c813466745d06d2e06))
+* **cl-orchestration:** skip a listed repository with issues off in the sweeps ([#487](https://github.com/CedarLoom/cedarloom/issues/487)) ([e68704a](https://github.com/CedarLoom/cedarloom/commit/e68704a738cd82b08a159cdac0ff5f88d4d4c336))
+* **cl-orchestration:** skip a stacked pull request in the catch-up sweep ([#519](https://github.com/CedarLoom/cedarloom/issues/519)) ([49a4100](https://github.com/CedarLoom/cedarloom/commit/49a4100a236238cdbfb796a57e179761bf7c5e0c))
+* **cl-orchestration:** start no worker after a failed automatic start ([#514](https://github.com/CedarLoom/cedarloom/issues/514)) ([acce783](https://github.com/CedarLoom/cedarloom/commit/acce78352a3e4493e6b5b67e55d26170ea0eb0f4))
+* **cl-workflow:** fix only review findings with a failure scenario, settle the rest ([#546](https://github.com/CedarLoom/cedarloom/issues/546)) ([ceac546](https://github.com/CedarLoom/cedarloom/commit/ceac546764975b20c60b1c2560f40450d12339ac))
+
 ## [0.6.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.5.0...cedarloom-orchestration-v0.6.0) (2026-12-03)
 
 
