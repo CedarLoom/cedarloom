@@ -50,6 +50,17 @@ test('spec: renders each worker kind, a batch and the existing branch form', () 
   }
 });
 
+test('spec: maps the trusted authors, the closing line and the agent', () => {
+  const spec = render(FIELDS, texts([41]));
+  assert.match(spec, /^Trusted authors: alice, plus the repository owner \(/m);
+  assert.match(spec, /the line `Closes acme\/tool#41` \(text\.mts: `closes`\)[,>]/);
+  assert.match(spec, /^- Agent: claude, model opus, effort high, permission mode the agent's default\.$/m);
+  const related = render({ ...FIELDS, closes: false, trustedAuthors: [] }, texts([41]));
+  assert.match(related, /^Trusted authors: the repository owner \(/m);
+  assert.match(related, /the line `Related: acme\/tool#41` \(text\.mts: `related`\) and no closing keyword/);
+  assert.doesNotMatch(related, /`Closes /);
+});
+
 test('spec: renders the gate form, the agent default and a project without rules', () => {
   const spec = render({ ...FIELDS, defaultBranch: 'release/next', branchForm: 'gate', agent: { name: 'codex', model: null, effort: 'high' } }, texts([41], 'none'));
   assert.match(spec, /^- Branch: feat\/41-export-command, continue on feat\/41-export-command as this worktree has it, its changes included\. Base: release\/next\./m);
