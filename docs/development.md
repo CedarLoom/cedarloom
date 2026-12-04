@@ -57,7 +57,7 @@ The changed-files check of [AGENTS.md](../AGENTS.md) runs, for each changed file
 - `.github/`: actionlint, and the `.github/scripts/` tests of the changed scripts.
 - `docs/skills.md` and skill front matter: the skills page (`node .github/scripts/skills-doc.mjs --check`).
 - Files agents load: the token budget.
-- `site/`, `brand/` and the repository files the site reads (the docs of `referencePages` in `site/repo-links.ts`, skill front matter): the site build of `pages.yml`, `cd site && npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm run build`, which fails while `brand/tokens.css` is stale.
+- The files in the `paths` list of the `pull_request` trigger of `pages.yml`: the site build of `pages.yml`, `cd site && npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm run build`, which fails while `brand/tokens.css` is stale.
 
 Where each runs:
 

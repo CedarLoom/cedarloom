@@ -8,7 +8,7 @@ The plugins (in `plugins/*/`, Node.js alone, no install), in `sh -lc`: `for dir 
 
 The changed-files check:
 - `plugins/`: TypeScript check, then the plugin tests above.
-- Any file: the `checks-core` steps that cover it, and the site build for `site/`, `brand/` and the docs the site serves ([Local checks](docs/development.md#local-checks)).
+- Any file: the `checks-core` steps that cover it, and the site build for the files in the `paths` list of the `pull_request` trigger of `pages.yml` ([Local checks](docs/development.md#local-checks)).
 
 ## Before you push
 
