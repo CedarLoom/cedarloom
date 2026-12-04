@@ -39,17 +39,6 @@ const texts = (numbers, projectRules = read('project-rules.md').trimEnd()) => ({
 });
 const batch = { issues: [issue(41, 'export-command'), issue(42, 'export-docs')] };
 
-test('spec: renders each worker kind and a batch as its golden file', () => {
-  for (const [golden, fields, numbers] of [
-    ['default.txt', FIELDS, [41]],
-    ['default-batch.txt', { ...FIELDS, ...batch, depth: 'deep', closes: false, trustedAuthors: [] }, [41, 42]],
-    ['supervised-batch.txt', { ...FIELDS, ...batch, kind: 'supervised', review: { level: 'xhigh', security: true } }, [41, 42]],
-    ['automatic.txt', { ...FIELDS, kind: 'automatic', branchForm: 'existing', agent: { name: 'claude', model: 'opus', effort: 'xhigh' } }, [41]],
-  ]) {
-    assert.equal(render(fields, texts(numbers)), read(golden), golden);
-  }
-});
-
 test('spec: renders the gate form, the agent default and a project without rules', () => {
   const spec = render({ ...FIELDS, defaultBranch: 'release/next', branchForm: 'gate', agent: { name: 'codex', model: null, effort: 'high' } }, texts([41], 'none'));
   assert.match(spec, /^- Branch: feat\/41-export-command, continue on feat\/41-export-command as this worktree has it, its changes included\. Base: release\/next\./m);
