@@ -242,7 +242,7 @@ async function loop(phase) {
     if (confirmed.length && fixer.role === 'plan') {
       run.plan = await call(label, phase.id, fixer.agent, 'plan', context(`Revise the plan for these ${phase.id} findings and return the whole plan:`, JSON.stringify(confirmed)), step);
     } else if (confirmed.length) {
-      const prompt = context(`Remediation of round ${round}: check each finding first, fix the ones that hold, and answer one you disprove with evidence instead of a change.`, JSON.stringify(confirmed));
+      const prompt = context(`Remediation of round ${round}: fix or answer each finding by review-findings.md of the workflow skill. A finding that needs the user's decision: return stuck with its question.`, JSON.stringify(confirmed));
       report = (await change(fixer, label, prompt, step, found)).report;
     }
     // A separate re-reviewer runs as the map's recheck task, else the phase re-reviews on its own step.

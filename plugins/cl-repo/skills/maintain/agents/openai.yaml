@@ -1,5 +1,5 @@
 interface:
   display_name: "Maintain"
-  short_description: "Repository-wide maintenance pass"
+  short_description: "Optimize and harden a repository in full, incremental or audit-only passes"
 policy:
   allow_implicit_invocation: false
