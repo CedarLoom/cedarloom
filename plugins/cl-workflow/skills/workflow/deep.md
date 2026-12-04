@@ -19,7 +19,7 @@ A routine change whose files are all docs (Markdown or raster pictures, none an 
 
 A round is one remediation and its re-review. A review or re-review with a Blocking or Important finding starts the next round:
 - Risky change, first round (trial): before the fix, a fresh verifier on the `verify` task ([models.md](models.md)) that did not write the code or the review (Claude Code: `cl-workflow:verify`) marks each Blocking and Important finding confirmed or disputed with evidence. A disputed finding goes with its evidence to the re-review unfixed.
-- One remediation pass checks each finding first, fixes the ones that hold, and answers one it disproves with evidence instead of a change.
+- One remediation pass fixes or answers each finding by [review-findings.md](review-findings.md).
 - A scoped re-review by a fresh subagent (Claude Code: `cl-workflow:recheck`) reads only the changed lines and the findings, and keeps or drops each disputed one. It runs on the `recheck` task at the change's risk class.
 
 1. The review has findings: round 1.

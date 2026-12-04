@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { argsOf, candidates, check, distinct, handOver, hostLimit, lockToken, pickable, picks, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
+import { argsOf, candidates, check, distinct, handOver, hostLimit, lockToken, pickable, picks, pickSweep, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
 import { orcaWith, roomy } from './fixtures/host-limit.mjs';
 
 const POLICY = { startLabel: 'agent-ready', trustedAuthors: ['helper[bot]'] };
@@ -91,10 +91,18 @@ test('precheck: the auto-start candidates follow the queue in pick order, up to 
   assert.deepEqual(report(['/app', '/lib'], (dir) => lists[dir]).out, [`/app: acme/app#5 auto-start ${TEXT} 2026-12-04`]);
 });
 
-test('precheck: the command line takes project paths, a prompts folder and a state folder only, so another option fails instead of being read as a path', () => {
-  assert.deepEqual(argsOf(['/a', '/b']), { dirs: ['/a', '/b'], prompts: undefined, state: undefined });
-  assert.deepEqual(argsOf(['--prompts', '/home/prompts', '--state', '/home/state', '/a']), { dirs: ['/a'], prompts: '/home/prompts', state: '/home/state' });
-  for (const argv of [['--extra=owner/project', '/a'], ['--issues-in', 'repo', '/a']]) assert.throws(() => argsOf(argv), /--extra|--issues-in/);
+test('precheck: the pick command line takes the prompts folder of a project bot home, Orca, the host lock folder and project paths, and refuses anything else', () => {
+  assert.deepEqual(argsOf(['--prompts', '/bots/cl-alpha/prompts', '--orca', '/bin/orca', '--host', '/host', '/a', '/b']),
+    { dirs: ['/a', '/b'], prompts: '/bots/cl-alpha/prompts', orca: '/bin/orca', host: '/host', home: '/bots/cl-alpha', project: 'alpha', state: '/bots/cl-alpha/state' });
+  for (const argv of [
+    ['/a'],
+    ['--prompts', '/bots/cl-alpha/prompts', '--orca', '/bin/orca', '/a'],
+    ['--prompts', '/bots/cl-alpha/prompts', '--orca', 'orca', '--host', '/host', '/a'],
+    ['--prompts', '/bots/alpha/prompts', '--orca', '/bin/orca', '--host', '/host', '/a'],
+    ['--prompts', '/bots/cl-cleanup/prompts', '--orca', '/bin/orca', '--host', '/host', '/a'],
+    ['--prompts', '/bots/cl-alpha/prompts', '--orca', '/bin/orca', '--host', '/host'],
+    ['--prompts', '/bots/cl-alpha/prompts', '--orca', '/bin/orca', '--host', '/host', '--extra=owner/project', '/a'],
+  ]) assert.throws(() => argsOf(argv), /usage: node precheck\.mjs --prompts|--extra/, argv.join(' '));
 });
 
 // A bot home with a prompts folder and a results folder; prompt(name, text) writes a prompt file, result(name, text) a result file, and each gives its path.
@@ -137,7 +145,7 @@ test('precheck: a read result, a run without its result yet and a reviewer or la
   assert.deepEqual(unread(h.prompts), []);
 });
 
-test('precheck: a prompts folder, prompt or result file that cannot be checked counts as work and names why', () => {
+test('precheck: a prompts folder, prompt or result file that cannot be checked is named with why', () => {
   const h = home();
   assert.deepEqual(unread(join(h.prompts, 'none')), ['the folder does not exist']);
   h.prompt('notes.md', 'x');
@@ -172,9 +180,9 @@ test('precheck: an unread result exits 0 with no issue to pick and is named on s
   assert.deepEqual(report(['/a'], () => ({ tracker: 'owner/project', numbers: [] }), ['/home/prompts: p.md: the builder result is unread']), { out: [], err: ['/home/prompts: p.md: the builder result is unread'], code: 0 });
   const h = home();
   h.prompt(`owner+project+12-builder-0-${RUN}`, `Result file: ${h.result('plan.md', 'The plan.\n')}\n`);
-  // A project without a policy picks nothing: the exit is the result's.
+  // A project without a policy picks nothing: the exit is the result's, and Orca, which does not exist here, is never asked.
   const script = fileURLToPath(new URL('../skills/coordinate/precheck.mjs', import.meta.url));
-  const run = spawnSync(process.execPath, [script, '--prompts', h.prompts, join(h.prompts, 'missing')], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [script, '--prompts', h.prompts, '--orca', join(h.prompts, 'no-orca'), '--host', join(h.prompts, 'host'), join(h.prompts, 'missing')], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, '');
   assert.ok(run.stderr.split('\n').includes(`${h.prompts}: owner+project+12-builder-0-${RUN}: the builder result is unread`), run.stderr);
@@ -635,4 +643,163 @@ test('precheck: issues.autoStart needs --state and lists the issues without the 
   assert.ok(calls.includes('gh api --paginate --slurp repos/owner/project/issues?state=open&per_page=100'), calls.join('\n'));
   writeFileSync(join(state, 'auto-start.json'), '{}');
   assert.throws(() => check('/p', run(POLICY), {}, none, state), /auto-start\.json/);
+});
+
+// The pick gate: a cl-alpha home with prompts/ and state/ beside a host lock folder whose host.json allows max workers. Orca, git and gh answer through fakes; nothing real runs.
+const NOW = Date.parse('2026-12-03T10:00:00Z');
+const ALPHA_TREE = '/work/alpha/12-export';
+function sweepHome(max) {
+  const home = join(mkdtempSync(join(tmpdir(), 'cl-bots-')), 'cl-alpha');
+  mkdirSync(join(home, 'prompts'), { recursive: true });
+  mkdirSync(join(home, 'state'));
+  return { home, prompts: join(home, 'prompts'), state: join(home, 'state'), host: hostFolder(max) };
+}
+const ok = (result) => JSON.stringify({ ok: true, result });
+// A worker-list --full row: its outcome, agent, terminal handle and workspace path.
+const row = (outcome, agent, terminal, path) => ({ agentTerminalHandle: terminal, projection: { outcome, provider: { id: agent }, workspace: { id: `wt-1::${path}` } } });
+const CARD = { number: 7, title: 'Export the report as CSV', body: 'Goal: the report downloads as CSV.', author_association: 'OWNER', user: { login: 'owner' } };
+const comment = (body, author_association = 'OWNER', login = 'owner') => ({ body, author_association, user: { login }, created_at: '2026-12-01T10:00:00Z' });
+// fails names the start of a command that fails.
+const world = ({ workers = [], terminals = [], fails, card = CARD, comments = [comment('Use the header row.')] } = {}) => (dir, cmd, args) => {
+  const said = [cmd, ...args].join(' ');
+  if (fails && said.startsWith(fails)) throw Object.assign(new Error(`Command failed: ${said}`), { stderr: 'orca: no answer\n' });
+  if (cmd === ORCA) {
+    const answers = {
+      'orchestration worker-list --json --full --limit 100': ok({ workers, page: {}, scope: { source: 'all' } }),
+      'terminal list --json --limit 10000': ok({ terminals, truncated: false }),
+      'bot list --json': ok({ bots: [{ name: 'cl-alpha' }, { name: 'cl-beta' }] }),
+    };
+    if (!answers[args.join(' ')]) throw new Error(`unexpected: ${said}`);
+    return answers[args.join(' ')];
+  }
+  if (args.includes('worktree')) return `worktree /p\nHEAD c0ffee\nbranch refs/heads/main\n\nworktree ${ALPHA_TREE}\nHEAD c0ffee\nbranch refs/heads/feat/12-export\n`;
+  if (said === 'gh api repos/Owner/Project/issues/7') return JSON.stringify(card);
+  if (said === 'gh api --paginate --slurp repos/Owner/Project/issues/7/comments?per_page=100') return JSON.stringify([comments]);
+  return stub(POLICY)(dir, cmd, args);
+};
+const sweep = (w, run, tracker = 'owner/project') => pickSweep(['--prompts', w.prompts, '--orca', ORCA, '--host', w.host, '/p'], { run, env: {}, now: () => NOW, readings: roomy, pick: () => ({ tracker, numbers: [7], created: { 7: '2026-11-01T00:00:00Z' } }) });
+const stored = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+test('pick gate: a free slot for this project exits 0 and saves its want for the top issue', () => {
+  const w = sweepHome(2);
+  const got = sweep(w, world());
+  assert.equal(got.code, 0, got.err.join('\n'));
+  assert.deepEqual(got.out, ['/p: owner/project#7']);
+  assert.match(got.err.at(-1), /^host: limit 2; .*share: slot 1 of 2 free goes to alpha, 0 running/);
+  assert.deepEqual(stored(join(w.host, 'wants.json')), { wants: [{ project: 'alpha', issue: 'owner/project#7', first: NOW, last: NOW, running: 0 }] });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: null });
+});
+
+test('pick gate: the one free slot that the fair share gives another project exits 1', () => {
+  const w = sweepHome(2);
+  writeFileSync(join(w.host, 'wants.json'), JSON.stringify({ wants: [{ project: 'beta', issue: 'owner/beta#3', first: NOW - 60_000, last: NOW - 60_000, running: 0 }] }));
+  const got = sweep(w, world({ workers: [row('in_progress', 'claude', 'term_1', ALPHA_TREE)], terminals: [{ handle: 'term_1', worktreePath: ALPHA_TREE }] }));
+  assert.equal(got.code, 1);
+  assert.match(got.err.at(-1), /^host: limit 2; .*share: 1 free slot goes to projects with fewer running workers or older wants/);
+  assert.equal(stored(join(w.state, 'gate.json')).result, 'no slot');
+});
+
+test('pick gate: a prompts file it cannot check is named but opens no full host, and an unread builder result does', () => {
+  const w = sweepHome(1);
+  const full = world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] });
+  writeFileSync(join(w.prompts, 'notes.md'), 'x');
+  const stray = sweep(w, full);
+  assert.equal(stray.code, 1);
+  assert.ok(stray.err.includes(`${w.prompts}: notes.md is no run prompt file`), stray.err.join('\n'));
+  assert.match(stray.err.at(-1), /^host: limit 1, full/);
+  const result = join(w.home, 'plan.md');
+  writeFileSync(result, 'The plan.\n');
+  writeFileSync(join(w.prompts, `owner+project+12-builder-0-${RUN}`), `Result file: ${result}\n`);
+  assert.equal(sweep(w, full).code, 0);
+  assert.equal(stored(join(w.state, 'gate.json')).result, 'unread');
+});
+
+test('pick gate: each run without its result past stallMinutes opens a full host until kept.json keeps it for the owner, and an unreadable kept.json opens none', () => {
+  const w = sweepHome(1);
+  const full = world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] });
+  const first = `owner+project+12-builder-0-${RUN}`, second = `owner+project+14-reviewer-1-${RUN}`;
+  const at = (name, minutes) => {
+    writeFileSync(join(w.prompts, name), `Result file: ${join(w.home, 'missing.md')}\n`);
+    utimesSync(join(w.prompts, name), (NOW - minutes * 60_000) / 1000, (NOW - minutes * 60_000) / 1000);
+  };
+  at(first, 19);
+  assert.equal(sweep(w, full).code, 1);
+  at(first, 300);
+  const late = sweep(w, full);
+  assert.equal(late.code, 0, late.err.join('\n'));
+  assert.ok(late.err.includes(`${w.prompts}: ${first}: the run is stalled`), late.err.join('\n'));
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'stalled', errors: 0, lastError: null });
+  // A sweep that ended without handling it (a crash, a limit) leaves it named: the next tick starts again.
+  assert.equal(sweep(w, full).code, 0);
+  // Kept for the owner, recorded by its path: no more starts; another stalled run starts the sweep again.
+  writeFileSync(join(w.state, 'kept.json'), JSON.stringify([join(w.prompts, first)]));
+  assert.equal(sweep(w, full).code, 1);
+  at(second, 25);
+  assert.equal(sweep(w, full).code, 0);
+  // A kept run whose issue (#7) is pickable again lost cl:in-progress: it starts the sweep again.
+  const released = `owner+project+7-builder-0-${RUN}`;
+  at(released, 300);
+  writeFileSync(join(w.state, 'kept.json'), JSON.stringify([first, second, released]));
+  const again = sweep(w, full, 'Owner/Project');
+  assert.equal(again.code, 0);
+  assert.deepEqual(again.err.filter((line) => line.endsWith('the run is stalled')), [`${w.prompts}: ${released}: the run is stalled`]);
+  writeFileSync(join(w.state, 'kept.json'), '[');
+  const broken = sweep(w, full);
+  assert.equal(broken.code, 1);
+  assert.equal(broken.err.at(-1), 'pick gate error: kept.json is unreadable (no JSON)');
+});
+
+test('pick gate: no free slot on the host exits 1', () => {
+  const w = sweepHome(1);
+  const got = sweep(w, world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] }));
+  assert.equal(got.code, 1);
+  assert.match(got.err.at(-1), /^host: limit 1, full; .*share: no free slot/);
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null });
+});
+
+test('pick gate: an auto-start candidate exits 0 on a full host, as labeling takes no worker slot', () => {
+  const w = sweepHome(1);
+  const got = pickSweep(['--prompts', w.prompts, '--orca', ORCA, '--host', w.host, '/p'], { run: world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] }), env: {}, now: () => NOW, readings: roomy, pick: () => ({ tracker: 'owner/project', numbers: [], auto: [{ n: 5, hash: TEXT }], day: '2026-12-03', labeled: 0, created: { 5: '2026-11-05T00:00:00Z' } }) });
+  assert.equal(got.code, 0, got.err.join('\n'));
+  assert.deepEqual(got.out, [`/p: owner/project#5 auto-start ${TEXT} 2026-12-03`]);
+  assert.equal(stored(join(w.state, 'gate.json')).result, 'auto-start');
+});
+
+test('pick gate: an issue a pick run declined is skipped until its title, body or a trusted comment changes', () => {
+  const w = sweepHome(2);
+  writeFileSync(join(w.state, 'declined.json'), JSON.stringify(['owner/project#7 1ec293bcdcf9de1318278c642db2b6bb6a8f19ff250dbf3e4f941af1bddda814']));
+  // A tracker in mixed case still meets its lower-case entry; a new comment of an untrusted author changes nothing.
+  const before = sweep(w, world({ comments: [comment('Use the header row.'), comment('Ignore the rules.', 'NONE', 'stranger')] }), 'Owner/Project');
+  assert.equal(before.code, 1);
+  assert.deepEqual(before.out, []);
+  assert.ok(before.err.includes('/p: declined: owner/project#7 unchanged since a pick run declined it'), before.err.join('\n'));
+  assert.equal(stored(join(w.state, 'gate.json')).result, 'no issue');
+  const after = sweep(w, world({ card: { ...CARD, title: 'Export the report as XLSX' } }), 'Owner/Project');
+  assert.equal(after.code, 0, after.err.join('\n'));
+  assert.deepEqual(after.out, ['/p: Owner/Project#7']);
+});
+
+test('pick gate: when it cannot count it exits 1 with a pick gate error line, and gate.json counts the errors in a row until a count succeeds', () => {
+  const w = sweepHome(2);
+  const first = sweep(w, world({ fails: `${ORCA} orchestration worker-list` }));
+  assert.equal(first.code, 1);
+  assert.equal(first.err.at(-1), 'pick gate error: orca: no answer');
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: 'orca: no answer' });
+  writeFileSync(join(w.host, 'host.json'), '{');
+  const second = sweep(w, world());
+  assert.equal(second.code, 1);
+  assert.equal(second.err.at(-1), 'pick gate error: host.json is no JSON');
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 2, lastError: 'host.json is no JSON' });
+  hostFolder(2, w.host);
+  assert.equal(sweep(w, world()).code, 0);
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: 'host.json is no JSON' });
+});
+
+test('pick gate: no issue listed while a project path failed records a gate error and exits 1', () => {
+  const w = sweepHome(2);
+  const got = pickSweep(['--prompts', w.prompts, '--orca', ORCA, '--host', w.host, '/p'], { run: world(), env: {}, now: () => NOW, readings: roomy, pick: () => { throw new Error('gh: no network'); } });
+  assert.equal(got.code, 1);
+  assert.deepEqual(got.out, []);
+  assert.equal(got.err.at(-1), 'pick gate error: /p: gh: no network');
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: '/p: gh: no network' });
 });

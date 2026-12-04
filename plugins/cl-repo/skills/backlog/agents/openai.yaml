@@ -1,0 +1,5 @@
+interface:
+  display_name: "Backlog"
+  short_description: "Evidence-based GitHub issue cleanup"
+policy:
+  allow_implicit_invocation: false

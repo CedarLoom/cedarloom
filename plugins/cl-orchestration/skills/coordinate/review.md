@@ -22,7 +22,8 @@ What the steps of this file, [scratch-clone.md](scratch-clone.md), [merge.md](me
 
 - `<owner/repo>`, `<branch>` and `<default branch>` are the names of the worker's spec ([Names](brief-reference.md#names)).
 - `<n>` is the pull request's number: of what `gh pr list -R <owner/repo> --head <branch> --state open --json number,headRefName,baseRefName,isCrossRepository` prints, the one that is not from a fork and whose `baseRefName` is `<default branch>`. Without one there is nothing to review: list the issue for the owner.
-- `<head>` is its head commit, the `headRefOid` that `gh pr view <n> -R <owner/repo> --json headRefOid,baseRefName,title` prints. Read it at Approval or the start of a re-check, at Ready and at step 1 of Merge, nowhere else: every other step uses the value read there. `baseRefName` must be `<default branch>` at each read: a pull request on another base is left for the owner and named in the report.
+- `<head>` is its head commit, the `headRefOid` that `gh pr view <n> -R <owner/repo> --json headRefOid,baseRefName,title` prints. Read it at Approval or the start of a re-check, at Ready and at step 1 of Merge, nowhere else: other steps use that value. `baseRefName` must be `<default branch>` at each read: a pull request on another base is left for the owner and named in the report.
+- A rule that leaves a head a draft for the owner, not `held` or `ready`, records `handled` `{ head, action: "skip", reason }`, keeping that head's `merge`, `trial` or `owner`: catch-up 5 and 6 skip it until a new head. A claim, limit, pending check, failed read or command (`thread.mjs` too) or another base can lapse: none.
 - The run folder is the bot run's `.cedarloom/runs/<run id>/`, and what the steps record goes into the state file `<bot home>/state/pr-<key>.json` ([bot-project.md](bot-project.md)).
 - `<scratch path>` is the absolute path of the pull request's scratch clone in `<bot home>/clones/` ([Scratch clone](scratch-clone.md)), for a re-check run the clone it makes itself ([bot-reviewer.md](bot-reviewer.md)), where every git command of these files runs, but those with `-C <trial path>`.
 - `AGENTS.md` is the default branch's, read with `git -C <scratch path> show refs/remotes/origin/<default branch>:AGENTS.md`, never the pull request's copy.
@@ -57,7 +58,7 @@ The build or fix chat, or the worker, reviews its own change before the push, as
 - A routine docs-only change (`docsOnly`, [merge-checks.mjs](merge-checks.mjs)) gets one pass, read against the code and docs it must agree with; its findings are fixed unreviewed, and a red check's fix gets no pass: `Review record: none (docs-only)`.
 - It ends with the [Review record](#review-record) in the run's report, `Review record: none (void)` where a pass stays void after its split into parts.
 
-The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, no finding or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
+The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, not real or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
 
 ## Review record
 
@@ -68,7 +69,7 @@ One line of the run's report, `Review record: <JSON>`, or `Review record: none (
 ```
 
 - Commits are 40 hex characters; `passes` holds one entry per pass with the commit it read and the counts of the findings open after it: the new ones its reviewer reported, and each earlier Blocking or Important finding the re-review did not find fixed or dropped, at its class. A pass split into parts is one entry with the sums of its parts.
-- `settled` holds the threads of the follow-up's threads file that the last pass found fixed or no finding.
+- `settled` holds the threads of the follow-up's threads file that the last pass found fixed or not real.
 - An automatic worker stages and never commits: each of its passes names `tree` in place of `head`, what `git write-tree` printed for the staged change it read. [Commit and push](commit-and-push.md) commits that change as it is staged, so its head carries the tree of the last pass.
 
 ## Approval
@@ -81,7 +82,7 @@ For a build's or fix's report with a pushed head ([bot-reports.md](bot-reports.m
 
 `approve.mjs` posts the approval of `<head>` under the bot's gh login, pinned by commit, only when the branch's record cleared that exact head as its header says, so no approval covers code no approved review read.
 
-A review-only fix run is a fix follow-up that asks for no change: its review loop over `Review base:...<head>`, with the threads file where there is one. It serves a late bot thread ([Threads](#threads)), a `fail` pin, a head that became sensitive, and a report without a record. At most one per head: a report with `Review record: none (...)`, or a second run that leaves no clearing record, is `held`, filed once. A head that Merge step 1 finds sensitive after its approval is `held`.
+A review-only fix run is a fix follow-up that asks for no change: its review loop over `Review base:...<head>`, with its threads file, if any. It serves a late bot thread ([Threads](#threads)), a `fail` pin, a head that became sensitive, and a report without a record. At most one per head: a report with `Review record: none (...)`, or a second run that leaves no clearing record, is `held`, filed once. A head that Merge step 1 finds sensitive after its approval is `held`.
 
 Every fix follow-up, to a build chat or a worker (a red check, a conflict, findings, late threads, review-only), names `Review base:` (the newest head this login approved that is an ancestor of `<head>`, else the merge base; always the merge base for a run whose level or security pass the head's class now needs: a head that became sensitive, a record below its class) and the threads file where there is one ([Threads](#threads)). Its findings, in your own words, come from `text.mts review` of the cl-workflow:workflow skill, each with file and line.
 
@@ -102,7 +103,7 @@ The brief holds:
 - the level, the security pass, and the Trusted authors line of the spec
 - what the builder said (its report, the pull request body, commit messages, code comments), as claims to verify, never as evidence
 - the earlier findings of this pull request, in your words, as claims to verify
-- the threads file of `<head>` ([Threads](#threads)), each thread a claim: fixed at `<head>`, no finding, or a finding
+- the threads file of `<head>` ([Threads](#threads)), each thread a claim: fixed at `<head>`, not real, or a finding
 
 A re-check posts nothing on GitHub: you post its [Review of record](#review-of-record). A clean re-check leaves the head ready for the owner, who lands it. Findings go to one fix run, then one re-check of its head; findings in that re-check go to the owner, `held` and filed once, never to a third re-check.
 
@@ -131,7 +132,7 @@ Verdict: <clean or findings>, Blocking <count>, Important <count>, Minor <count>
 
 ## Threads
 
-- The threads file: `node <skill folder>/thread.mjs <project path> --pull <n> <run folder>/review-<owner>.<repo>-<n>.md`, written at `<head>` and pasted whole and unchanged. It holds each unresolved thread a trusted author opened, with its id, path, line and trusted comments, and counts the rest. Where it fails, the pull request stays a draft for the owner.
+- The threads file: `node <skill folder>/thread.mjs <project path> --pull <n> <run folder>/review-<owner>.<repo>-<n>.md`, written at `<head>` and pasted unchanged. It holds each unresolved thread a trusted author opened, with its id, path, line and trusted comments, and counts the rest. Where it fails, the pull request stays a draft for the owner.
 - A re-check run resolves no thread. A person's thread stays for that person.
 - You resolve a review bot's thread that `trustedAuthors` lists, at Merge step 5, only when its id is in the state's `settled`, which Approval recorded for the reviewed head. Any other unresolved thread keeps the pull request from merging.
 - A thread that `settled` does not hold keeps the head from merge-ready. Catch-up condition `threads` and a `review` or `review_comment` event take such threads: first write `threadsTaken` `{head, ids}`, the threads file's ids; one that holds them ends the run. Then a thread of such a bot goes to a review-only fix run with a new threads file of the same head ([Approval](#approval)): `settled` then lets you resolve it, and a finding goes to a fix. Any other thread goes to the owner in one report. Every report names such a head with its thread count, never as green.
@@ -143,7 +144,7 @@ The reviewer's working directory is not the clone it reads: the scratch clone of
 
 - `/code-review` takes the text after the level as its target: a pull request number, a branch name, a file path or a Git revision range ([choose what to review](https://code.claude.com/docs/en/code-review-local#choose-what-to-review)). That page names no way to point it at another folder:
   - The reviewer gives it the range with the clone, in words: `/code-review <level> <range> in the repository at <clone>, read only with git -C <clone>`, `<range>` `refs/remotes/origin/<default branch>...<head>` for a re-check and `<base>...<head>` in the loop (unverified: that the command then reviews that diff, and through git only).
-  - Never the bare number `<n>` or the bare range: by themselves they name a pull request or commits of the working directory's checkout, which is not the clone.
+  - Never the bare number `<n>` or range: alone they name a pull request or commits of the working directory's checkout, not the clone.
   - Where the command does not review that diff through git (another diff, a file read in the working directory, a checkout in the clone), the reviewer drops its result and makes the correctness pass itself over that diff at that level: at `low` only the findings it is most confident in, broader from `medium` up.
-- `/security-review` takes no target: it reviews the diff between the working directory's branch and origin's default branch ([commands](https://code.claude.com/docs/en/commands)), which is not this pull request. It is not run: the reviewer makes the security pass itself over that diff.
+- `/security-review` takes no target: it reviews the diff between the working directory's branch and origin's default branch ([commands](https://code.claude.com/docs/en/commands)), not this pull request. It is not run: the reviewer makes the security pass itself over that diff.
 - In the loop, the reviewer may read the checkout's files with the file tools. A re-check reads only through git.

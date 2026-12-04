@@ -37,6 +37,10 @@ Read the survivors line by line, most populated lines first, and put each in one
 
 A survivor that leaves a check comparing two empty values is a gap in the check itself.
 
+## Speed and flakiness
+
+Before the mutation runs, time the whole suite and list its slowest files or tests from the runner's own timing output. For each slow test find the cause: the real network, a sleep or fixed wait, a database or browser where a unit test would do, setup repeated per test that could run once, independent files run one after another. Run the suite 3 times; a test whose result differs is flaky, and its finding names the cause (time, order, shared state, the network). A fix keeps what the test proves: wait on the event instead of a sleep, share setup but not state, move a test to a cheaper layer only when the same mutants stay killed. Report the suite time before and after.
+
 ## Tests that protect nothing
 
 Candidates: a duplicate of another test, a snapshot of incidental markup, an assertion that copies a constant from the code, a test with no assertion. A test is removed only when the mutation result of every audited module it exercises is unchanged without it (remove it in the scratch copy, rerun those modules, compare killed counts; a module not audited keeps the test) and the reason is recorded; or together with the code it covers. A test that kills a mutant no other test kills stays.

@@ -41,7 +41,7 @@ The machine's own settings, in `host.json` in the folder `$HOME/.cedarloom-host-
 
 | Setting | Type | Default | What it does, and when to change it |
 |---|---|---|---|
-| `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: the performance cores | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
+| `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: every core | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
 | `projects.<project>.maxWorkers` | 1 to 64 | no cap | The most workers of one project at once. Set it so one project cannot hold every slot. |
 | `memory.reservePct` | percent | 10 | Memory kept free. Raise it if the computer swaps while workers run. |
 | `usage.enabled` | `false` or `"auto"` | `"auto"`: on when `cswap` answers | `false` turns the account-usage check off. |
@@ -53,9 +53,8 @@ Each automation is a schedule or a GitHub event that starts a short run of the p
 
 | Automation | Runs | Does | Settings it reads |
 |---|---|---|---|
-| pick | every 30 minutes, when work is waiting | With `issues.autoStart`, first labels clear routine issues itself. Starts the next labeled issues, within the machine's limits. | `startLabel`, `issues.labels`, `issues.autoStart`, `issuesPerWorker`, `riskyPaths`, `mode` |
-| catch-up | every 15 minutes, and on each failed check | Finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question. In automatic mode it runs the daily probe. | `mode`, `stallMinutes`, `merge` |
-| red main | on a failed check | When the default branch fails, tells you, starts a fix and holds every merge until you name the pull request that fixes it. | none |
+| pick | every 15 minutes, when work is waiting and the machine's fair share gives this project a worker slot; also without a slot when a build or plan report waits to be read, and for each session that stalled past `stallMinutes` while work is waiting, until the sweep frees its slot or keeps it for you | With `issues.autoStart`, first labels clear routine issues itself. Starts the next labeled issues, within the machine's limits. Reads waiting reports, and reports stalled sessions and frees their slots, except those it keeps for you. A sweep with none of these starts no session. | `startLabel`, `issues.labels`, `issues.autoStart`, `issuesPerWorker`, `riskyPaths`, `mode`, `stallMinutes` |
+| catch-up | every 15 minutes | Finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question. When the default branch fails, it tells you, starts a fix and holds every merge until you name the pull request that fixes it. In automatic mode it runs the daily probe. | `mode`, `stallMinutes`, `merge` |
 | reconcile | daily, at the time you choose | Compares what the bot recorded with GitHub and reports each difference, and each issue the bot labeled for itself the day before. It also files the fix issues from the security alert checks, offers the policy file to a repository without one, and asks you once about each new repository of the organization. | `stallMinutes`, `startLabel` |
 | maintain | weekly, per repository, on the weekday and time you choose | Runs the maintenance pass and proposes a batch of issues to close. Nothing changes before you answer. | none |
 | security alert | on each Dependabot alert | Checks the alert. For one with a patched version in a private repository, the next reconcile run files a fix issue with the start label; otherwise you get a report. It never dismisses an alert. | none |

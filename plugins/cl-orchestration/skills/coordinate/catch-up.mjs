@@ -12,7 +12,7 @@
 // 5. A bot pull request's head is red (a check failed, timed out, was cancelled, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result, and its result file was written after its start or it has no startedAt (a headless job ended), or it started more than stallMinutes ago and Orca's worker list shows no working worker in the folder of its result file. An entry without startedAt started, for the time limit, when its state file was last written.
-// A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
+// A bot pull request is open, not from a fork, on the default branch as its base, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
 // The event precheck of the project bot's pull request event rules and wakes (bot-reports.md, merge.md Merge runs): `node precheck.mjs --event <owner/repo>#<n> --event-kind <ci_passed|ci_failed|pr_conflicted|review|review_comment|wake> --state <folder> --orca <orca> <clone>`, or `--event-kind pr_merged` without --event over several clones. Exit 0 starts the run, 1 none; one JSON line { start, pr, kind, reason }, pr the <owner/repo>#<n> the run is about. It writes nothing but the review claim; a run claims its other work itself.
 //    Exit 1 for a pull request that is not open, and where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed or was cancelled. A report in handled leaves the comparison of its red runs to the run.
 //    review and review_comment: exit 0 only where the state is not held, its reviewedHead is the head, a review thread that settled does not hold has a first comment by a trustedAuthors entry that ends in [bot], threadsTaken does not name the head with the id of each such thread, and this precheck makes review-claim-<key>-<head> (one older than stallMinutes is made once more).
@@ -74,11 +74,11 @@ function mergeReady(s, pr, policy, threads) {
   return ready && !held && unsettled(threads(), s).length ? 'threads' : ready;
 }
 
-// The default branch's tip of repo, the runs on it and whether its GitHub issues are on; gh(...args) gives the parsed output.
+// The default branch of repo, its tip, the runs on it and whether its GitHub issues are on; gh(...args) gives the parsed output.
 function tipRuns(gh, repo) {
   const { defaultBranchRef: { name: branch }, hasIssuesEnabled } = gh('repo', 'view', repo, '--json', 'defaultBranchRef,hasIssuesEnabled');
   const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;
-  return { tip, hasIssuesEnabled, onTip: gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt') };
+  return { branch, tip, hasIssuesEnabled, onTip: gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt') };
 }
 
 // The parsed file name in state. A missing file is absent; one that cannot be read or parsed, or holds null, fails the precheck, so the run reports or rebuilds it.
@@ -146,7 +146,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   const gh = (...args) => JSON.parse(run(clone, 'gh', args));
   const stateOf = (n) => states.get(refOf(repo, n));
-  const { tip, onTip, hasIssuesEnabled } = tipRuns(gh, repo);
+  const { branch, tip, onTip, hasIssuesEnabled } = tipRuns(gh, repo);
   // gh lists no issue of a repository with issues off: it is named for the run's report before any condition returns, and its other conditions are still read.
   if (!hasIssuesEnabled) issuesOff.add(repo);
   const redMain = stored(redMainFile(repo));
@@ -183,7 +183,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if (found && !acted.has(`${refOf(repo, issue.number)} ${found.at}`)) return { condition: 3, reason: `${repo}#${issue.number} has an answer` };
   }
 
-  const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup')
+  const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,statusCheckRollup')
     .sort((a, b) => a.number - b.number);
   const open = prs.filter((pr) => !spent(refOf(repo, pr.number)) && !stateOf(pr.number)?.held && !stateOf(pr.number)?.mergedAt);
   const seen = stored(tipFile(repo));
@@ -208,11 +208,11 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   }
 
   const trusted = trusts(policy, writes);
-  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request.
+  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request; nor is one on another base, which the run leaves for the owner (review.md, Names).
   const issue = (n) => { try { return gh('api', `repos/${repo}/issues/${n}`); } catch (e) { if (/\(HTTP 4(04|10)\)/.test(e.stderr)) return null; throw e; } };
   const bot = (pr) => {
     const n = BOT_BRANCH.exec(pr.headRefName)?.[1];
-    if (pr.isCrossRepository || n === undefined) return false;
+    if (pr.isCrossRepository || pr.baseRefName !== branch || n === undefined) return false;
     const found = issue(n);
     return found !== null && !found.pull_request && trusted(found);
   };

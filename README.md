@@ -110,7 +110,7 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 | Plugin | What it gives you | Needs |
 |---|---|---|
 | `cl-workflow` | Sizes each task and runs the planning, tests and reviews its depth needs; away mode; the guard against merges, releases and pushes to the main branch. | `cl-skills` |
-| `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code. Each change is a plan item you approve first. | `cl-skills` |
+| `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-skills` |
 | `cl-orchestration` | The project bots, which work your labeled issues through Orca. | `cl-workflow` |
 | `cl-skills` | Small tools you start yourself (`diagnose`, `e2e`, `grill`, `slice`, `zoom-out`) and the working rules for every session. Works alone. | nothing |
 | `cedarloom` | Installs all of the above. It has no commands of its own. | all four |
@@ -141,10 +141,11 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-workflow:away` | Every session on this computer works alone until `off` or for a span. |
 | `/cl-workflow:away off` | Comes back and asks you up to 5 saved questions. |
 | `/cl-repo:setup` | Sets up or updates a repository for agents. |
-| `/cl-repo:maintain` | Runs a maintenance pass over the whole repository. |
+| `/cl-repo:maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
 | `/cl-repo:audit` | Checks agent instructions, docs or code and lists findings. |
 | `/cl-repo:improve` | Turns audit findings into one change each, for you to approve. |
 | `/cl-repo:debloat` | Cuts text that says nothing from agent instructions and docs. |
+| `/cl-repo:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
 | `/cl-orchestration:digest [since <date> \| run <id>]` | Sums up the project bots' work when you ask. |
 | `/cl-skills:diagnose <symptom>` | Finds the cause of a bug, a failing check or a slowdown; fixes it only after you approve. |

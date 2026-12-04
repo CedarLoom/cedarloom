@@ -53,7 +53,7 @@ Every depth:
 5. **Long checks last.**
    - Fast checks (types, lint, the tests of the touched code) after each edit.
    - The full suite, end-to-end and browser tests and builds run once, after the last edit, in a subagent that writes each to a log file and returns only its failures and last lines.
-   - Reviews start then, by the depth's playbook with its remediation rounds.
+   - Reviews start then, by the depth's playbook with its remediation rounds ([review-findings.md](review-findings.md)).
    - Read-only lookups and mechanical reading (file searches, log and CI output, inventories, pull request status) run in a subagent on [map](models.md) task `gather` that edits no file (Claude Code: `cl-workflow:gather`), on `lookup` only for a bounded lookup whose whole input stays under 100,000 tokens.
    - Waiting for pull request checks: watch them in the background (GitHub: `gh pr checks --watch --interval 30`; a host without a watch command: one until-loop Monitor, 30 seconds or slower).
 6. **Report done** as Verify in proportion says, with each check's command and a "steps skipped" line naming the checklist steps not run (or "none"). After a merge or when the next task is unrelated, suggest a new session (`/clear` in Claude Code).
@@ -82,7 +82,7 @@ The check before done, per change type (it names the depth line). Never run a ch
 | Schema migration | expand and contract, migrate a throwaway database |
 | Production data fix | dry run on a copy, the user runs it |
 | Auth, permissions, secrets, input validation | tests for denied paths |
-| Review-thread follow-up on an open pull request | the fix verified, each thread answered |
+| Review-thread follow-up on an open pull request | fixes verified, each thread [answered](review-findings.md) |
 | CI fix | the failing check rerun |
 | Merge conflict | resolved the way the repository's conventions say, checks rerun |
 | Live-system change or incident | backup first, verify live, record in the repository docs |
