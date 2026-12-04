@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GIT, gitEnv } from '../debloat/token-budget.mjs';
+import { GIT, NO_FSMONITOR, gitOptions } from '../debloat/token-budget.mjs';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
@@ -25,13 +25,11 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export class Refused extends Error {}
 export class BadInput extends Error {}
 
-// No fsmonitor, which the repository's configuration could start; a git that hangs is killed after a minute.
-const gitOptions = { env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' };
 const gitArgs = (root, args) => {
   if (!GIT) throw new Error('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files');
-  return [GIT, ['-c', 'core.fsmonitor=false', '-C', root, ...args]];
+  return [GIT, [...NO_FSMONITOR, '-C', root, ...args]];
 };
-const git = (root, ...args) => execFileSync(...gitArgs(root, args), { ...gitOptions, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (root, ...args) => execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 // Reads a regular file without following a link (which could lead out of the repository) or waiting on a FIFO, checked on the open file: { bytes }, or missing, other (no regular file) or large.
@@ -240,7 +238,7 @@ const tempOf = (path) => `${path}.${process.pid}.tmp`;
 // Whether git ignores the file of every kind and its temporary file; check-ignore prints each ignored path and exits 0 when it printed one, 1 when none.
 function allIgnored(root) {
   const paths = KINDS.flatMap((k) => [`${BASE}/${k}.json`, tempOf(`${BASE}/${k}.json`)]);
-  const check = spawnSync(...gitArgs(root, ['check-ignore', '--', ...paths]), { ...gitOptions, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const check = spawnSync(...gitArgs(root, ['check-ignore', '--', ...paths]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (check.status !== 0 && check.status !== 1) throw new Error(`git check-ignore failed: ${check.error?.message ?? check.stderr.trim()}`);
   return check.stdout.split('\n').filter(Boolean).length === paths.length;
 }

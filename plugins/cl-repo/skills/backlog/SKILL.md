@@ -60,7 +60,7 @@ A large scope may split into parallel read-only subagents, one cluster each. Onl
 
 ## Resume
 
-On `resume`, or when the ledger already holds this repository, read the ledger first. Re-verify each verdict whose evidence predates the current commit or whose issue's `updatedAt` moved. Continue from the first unfinished pass. Never repeat an answered question or an applied action.
+On `resume`, or when the ledger already holds this repository, read the ledger first. An `inventory.partial.json` there means the last fetch stopped early: rerun `bl fetch`, or treat `inventory.json` as data from its `fetchedAt`. Re-verify each verdict whose evidence predates the current commit or whose issue's `updatedAt` moved. Continue from the first unfinished pass. Never repeat an answered question or an applied action.
 
 ## Stop
 

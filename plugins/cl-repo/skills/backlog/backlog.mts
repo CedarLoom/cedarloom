@@ -7,7 +7,7 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpath
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { GIT, gitEnv } from '../debloat/token-budget.mjs';
+import { GIT, NO_FSMONITOR, gitOptions } from '../debloat/token-budget.mjs';
 
 type Gh = (args: string[], input?: string) => string;
 type Sleep = (ms: number) => void;
@@ -269,9 +269,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
   return { done: ran.filter((e) => e.result === 'done').map((e) => e.action), skipped: ran.filter((e) => e.result === 'skipped').map((e) => ({ id: e.action, why: e.why })), failed: ran.filter((e) => e.result === 'failed').map((e) => ({ id: e.action, why: e.why })), notApproved, remaining, stopped };
 }
 
-// No fsmonitor, which the repository's configuration could start; a git that hangs is killed after a minute.
-const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' as const });
-const gitArgs = (root: string, args: string[]) => [GIT ?? fail('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files'), ['-c', 'core.fsmonitor=false', '-C', root, ...args]] as const;
+const gitArgs = (root: string, args: string[]) => [GIT ?? fail('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files'), [...NO_FSMONITOR, '-C', root, ...args]] as const;
 const git = (root: string, ...args: string[]) => execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const ignored = (root: string, path: string) => {
   const r = spawnSync(...gitArgs(root, ['check-ignore', '-q', '--', path]), gitOptions());

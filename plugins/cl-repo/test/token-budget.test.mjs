@@ -229,14 +229,18 @@ test('token-budget: git calls keep the GIT_CONFIG_* settings of a caller outside
 });
 
 test('token-budget: a repository whose git fails exits 2 instead of measuring every file', () => {
-  const root = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
-  execFileSync('git', ['init', '-q'], { cwd: root });
-  writeFileSync(join(root, '.git/index'), 'not an index');
+  const corrupt = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
+  execFileSync('git', ['init', '-q'], { cwd: corrupt });
+  writeFileSync(join(corrupt, '.git/index'), 'not an index');
+  // A linked worktree whose main clone moved: its .git file names a gitdir that is gone.
+  const orphan = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
+  writeFileSync(join(orphan, '.git'), `gitdir: ${join(orphan, 'moved/.git/worktrees/wt')}\n`);
   const script = fileURLToPath(new URL('../skills/debloat/token-budget.mjs', import.meta.url));
+  const status = (root) => spawnSync(process.execPath, [script, 'check', '--budget-only', '--root', root], { encoding: 'utf8' }).status;
 
-  const status = spawnSync(process.execPath, [script, 'check', '--budget-only', '--root', root], { encoding: 'utf8' }).status;
+  const statuses = [status(corrupt), status(orphan)];
 
-  assert.equal(status, 2);
+  assert.deepEqual(statuses, [2, 2]);
 });
 
 test('token-budget: a command description is listed unless the model cannot invoke it', () => {

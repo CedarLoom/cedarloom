@@ -83,17 +83,18 @@ export const gitEnv = () => {
 };
 
 // No fsmonitor, which the repository's configuration could start; a git that hangs is killed after a minute.
-const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
-const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
+export const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
+export const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
 
 // Tracked and untracked files that git does not ignore; outside a git repository or without git, every file.
 // Any other git failure (a timeout, dubious ownership) throws: every file would count the ones git ignores.
 function repoFiles(root) {
   if (!GIT) return walk(root);
-  // LC_ALL=C keeps git's message in English, so a folder outside a repository is told apart from a failure.
+  // LC_ALL=C keeps git's message in English, so a folder outside a repository is told apart from a failure,
+  // also from a .git file whose gitdir is gone (`fatal: not a git repository: <gitdir>`).
   const r = spawnSync(GIT, [...NO_FSMONITOR, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { ...gitOptions(), env: { ...gitEnv(), LC_ALL: 'C' }, cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
   if (r.status === 0) return r.stdout.split('\0').filter(Boolean);
-  if (r.status === 128 && /^fatal: not a git repository/m.test(r.stderr)) return walk(root);
+  if (r.status === 128 && /^fatal: not a git repository \(or any /m.test(r.stderr)) return walk(root);
   throw new Error(`git ls-files failed in ${root}: ${r.error?.message ?? r.stderr.trim().split('\n')[0]}`);
 }
 

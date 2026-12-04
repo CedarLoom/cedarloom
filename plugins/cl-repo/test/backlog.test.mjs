@@ -233,9 +233,9 @@ test('backlog fetch: a fetch that stops early keeps the complete inventory and w
 });
 
 test('backlog: an error line escapes control and bidirectional characters before it reaches the terminal', () => {
-  const r = spawnSync(process.execPath, [SCRIPT, '--x\u001b[2J\u009b؜‮'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, '--x\u001b[2J\u009b\u061c\u202e'], { encoding: 'utf8' });
 
   assert.equal(r.status, 2);
-  assert.doesNotMatch(r.stderr, /[\u001b\u009b؜‮]/);
+  assert.doesNotMatch(r.stderr, /[\u001b\u009b\u061c\u202e]/);
   assert.match(r.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e/);
 });
