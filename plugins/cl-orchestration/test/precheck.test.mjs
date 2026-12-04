@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { argsOf, check, distinct, handOver, lockToken, pickable, pickSweep, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
+import { argsOf, check, distinct, handOver, lockToken, pickable, picks, pickSweep, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
 import { roomy } from './fixtures/host-limit.mjs';
 
 const POLICY = { startLabel: 'agent-ready', trustedAuthors: ['helper[bot]'] };
@@ -335,6 +335,7 @@ const stub =(policy, origin = 'git@github.com:owner/project.git') => (dir, cmd, 
   if (args[0] === 'remote') return `${origin}\n`;
   if (args[0] === 'ls-tree') return policy ? 'cedarloom.json\n' : '';
   if (args[0] === 'show') return JSON.stringify(policy);
+  if (args[0] === 'repo') return JSON.stringify({ hasIssuesEnabled: !dir.endsWith('/off') });
   if (args[0] === 'api' && args[1] === 'graphql') return JSON.stringify({ data: { repository: {} } });
   if (args[0] === 'api') return JSON.stringify([7, 8, 9, 10].map((n) => [issue(n)]));
   // 7: a closed pull request and an open one from a fork, which anyone can open; 8: an open one of the project; 9: a merged one from a fork; 10: a merged one.
@@ -352,6 +353,13 @@ test('precheck: a policy that names another repository lists the project\'s own 
   assert.deepEqual(check('/p', stub({ ...POLICY, issues: { repository: 'owner/other' } })), [7]);
   assert.ok(calls.includes('gh api --paginate --slurp repos/owner/project/issues?state=open&per_page=100&labels=agent-ready'));
   assert.ok(!calls.some((c) => c.includes('owner/other')));
+});
+
+test('precheck: a repository with issues off is named once and skipped, and the other projects are still checked', () => {
+  calls.length = 0;
+  const pick = (dir) => picks(dir, stub(POLICY, dir === '/off' ? 'git@github.com:owner/quiet.git' : undefined), process.env, () => []);
+  assert.deepEqual(report(['/off', '/p'], pick), { out: ['/p: owner/project#7'], err: ['/off: issues-off: owner/quiet has issues turned off: none of its issues is read'], code: 0 });
+  assert.ok(!calls.some((c) => c.startsWith('gh') && c.includes('owner/quiet') && !c.startsWith('gh repo view')));
 });
 
 test('precheck: the issues are listed in the repository the policy was read from, whatever origin named a moment before', () => {

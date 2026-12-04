@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -60,4 +60,20 @@ test('bot settings: a path with a pattern character, a cleanup bot without other
     assert.equal(run(args).status, 1);
   }
   assert.equal(existsSync(join(dir, 'b')) || existsSync(join(dir, 'p')) || existsSync(join(dir, 'b*')), false);
+});
+
+test('bot settings: a relative home, a home with a . or .. segment and a home through a link write nothing', () => {
+  const dir = folder(), target = join(dir, 'real'), link = join(dir, 'link');
+  mkdirSync(target);
+  symlinkSync(target, link);
+  for (const [home, reason] of [['p', /not an absolute path/], [`${dir}/./p`, /\. or \.\. segment/], [`${dir}/../${basename(dir)}/p`, /\. or \.\. segment/], [link, /resolves through a link/], [join(link, 'p'), /resolves through a link/]]) {
+    const result = run(['cleanup', home, '--other', join(dir, 'o'), '--lock', join(dir, 'l')]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, reason);
+    const check = run(['--check', 'cleanup', home, '--other', join(dir, 'o'), '--lock', join(dir, 'l')]);
+    assert.equal(check.status, 1);
+    assert.match(check.stderr, reason);
+  }
+  assert.deepEqual(readdirSync(target), []);
+  assert.equal(existsSync(join(dir, 'p')), false);
 });

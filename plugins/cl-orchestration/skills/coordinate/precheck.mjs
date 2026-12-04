@@ -6,6 +6,7 @@
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
 // Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
+// A path whose repository has GitHub issues off (hasIssuesEnabled false) lists none and is printed on stderr, as "<path>: issues-off: <owner/repo> has issues turned off: none of its issues is read"; the other paths go on.
 // Unread: the prompt file of a builder run in round 0 (a build or plan from the spec, before its pull request) in the project bot's prompts folder whose result file holds text, which starts the run with no slot; the pick sweep deletes the prompt file once it read the result (bot-project.md, Pick and Start). Each is printed on stderr as "<folder>: <reason>".
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
@@ -113,13 +114,15 @@ export function priorities(repo, numbers, exec) {
 const ISSUES_LIMIT = 1000, COMMENTS_LIMIT = 100;
 
 // { tracker, numbers, priority, created }: the repository that holds the project's issues, the pickable ones, their Priority field and creation times; no tracker is read without a startLabel.
-function picks(dir, run, env, queue) {
+export function picks(dir, run, env, queue) {
   // Asked first, so an origin gh cannot list fails in its own words rather than as the reader's refusal of it; the issues are then listed in the repository the policy was read from.
   originRepo(dir, run, env);
   const { policy, errors, warnings = [], repo } = read(dir, run, env);
   // Thrown, so the command line names the project and why nothing starts there, as it does for a failed command.
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   if (!policy.startLabel) return { tracker: null, numbers: [], warnings };
+  // gh lists no issue of a repository with issues off: the line names it, and the other projects go on.
+  if (!JSON.parse(run(dir, 'gh', ['repo', 'view', repo, '--json', 'hasIssuesEnabled'])).hasIssuesEnabled) return { tracker: repo, numbers: [], warnings: [...warnings, { rule: 'issues-off', message: `${repo} has issues turned off: none of its issues is read` }] };
   const labels = [policy.startLabel, ...policy.issues.labels].map(encodeURIComponent).join(',');
   const issues = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100&labels=${labels}`])).flat();
   const pulls = JSON.parse(run(dir, 'gh', ['pr', 'list', '-R', repo, '--state', 'all', '--limit', '1000', '--json', 'headRefName,state,isCrossRepository']))

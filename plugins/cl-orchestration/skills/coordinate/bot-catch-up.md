@@ -4,7 +4,7 @@ The procedure of the project bot's catch-up sweep, the backstop that starts a ru
 
 ## The automation
 
-The catch-up line of [Automations](setup-bots.md#automations): every 15 minutes, its precheck `precheck.mjs --catch-up` printing the JSON line `{ start, condition, reason, probe }` ([catch-up.mjs](catch-up.mjs)).
+The catch-up line of [Automations](setup-bots.md#automations): every 15 minutes, its precheck `precheck.mjs --catch-up` printing its JSON line ([catch-up.mjs](catch-up.mjs)).
 
 ## The run
 
@@ -19,4 +19,4 @@ The catch-up line of [Automations](setup-bots.md#automations): every 15 minutes,
    - **4, merge-ready:** [Merge](bot-project.md#merge); an owner word: [its event](bot-project.md#pull-request-events).
    - **5 and 6:** the red, conflicted or unreviewed head, by [Pull request events](bot-project.md#pull-request-events); one without a state file by [Without a state file](merge.md#without-a-state-file).
    - **7, a stalled dispatch or run:** read its result file (the entry's `resultFile`, a fresh worker's in its worktree) into `result` as [Worker reports](outcomes.md#worker-reports) says, then as [bot-reports.md](bot-reports.md) says. Without one past `stallMinutes` (a worker held at a permission dialog has none: answer nothing, the owner's), record `result: "stalled"`, release it as [Clean up](orca-clean-up.md) says, and report it. The second or later stalled run of one `role` and `head` is filed to the owner once, as `held` (`<role> stalled again at <head>`; the result file may be unreadable from this home), and starts nothing. Otherwise clear `handled` where it names that run's head: condition 5 or 6 of a later sweep starts the head again, a reviewer's stale claim replaced as [Pull request events](bot-project.md#pull-request-events) says, within its 12 runs a day.
-4. The report names the condition, what the run did, what it left for the next sweep and each `skipped` entry.
+4. The report names the condition, what the run did, what it left for the next sweep, each `skipped` entry and a warning line per `issuesOff` repository.
