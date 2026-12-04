@@ -1,4 +1,5 @@
-// Usage: node precheck.mjs [--prompts <folder>] <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), each path a clone of one of the project's repositories: exit 0 when a project has an issue to pick or a builder's build result in <folder> is unread, else 1. It starts and merges nothing.
+// Usage: node precheck.mjs --prompts <bot home>/prompts --orca <orca> --host <host lock folder> <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), <bot home> the home of cl-<project>, <orca> the absolute path of the Orca executable, each path a clone of one of the project's repositories. It starts and merges nothing.
+// Exit 0 when a builder's build result in <bot home>/prompts is unread, for each run in <bot home>/prompts stalled while a pickable issue waits that kept.json does not list or whose issue is pickable again (stalled), or when the top pickable issue would get a worker slot: the host limit with the fair share (host-capacity.mts) beside the Orca count (orca-count.mts), without a reservation, which saves the project's want for that issue. Else exit 1, its last stderr line the "host: ..." line, or "pick gate error: <why>" when it cannot count (Orca, the host lock or host.json). Each run writes <bot home>/state/gate.json (state.mjs gate). An issue that declined.json lists with the hash of its trusted thread now (trustedIssue) is skipped and named on stderr.
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
 // node precheck.mjs --catch-up <clones...> --orca <orca> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
 // node precheck.mjs --host-limit <host lock folder> --working <m> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside <m> working Orca workers and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the part of <m> that is <project>'s, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
@@ -6,14 +7,16 @@
 // Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
 // A path whose repository has GitHub issues off (hasIssuesEnabled false) lists none and is printed on stderr, as "<path>: issues-off: <owner/repo> has issues turned off: none of its issues is read"; the other paths go on.
-// Unread: the prompt file of a builder run in round 0 (a build or plan from the spec, before its pull request) in the project bot's prompts folder whose result file holds text; the pick sweep deletes the prompt file once it read the result (bot-project.md, Pick and Start). Each is printed on stderr as "<folder>: <reason>".
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+// Unread: the prompt file of a builder run in round 0 (a build or plan from the spec, before its pull request) in the project bot's prompts folder whose result file holds text, which starts the run with no slot; the pick sweep deletes the prompt file once it read the result (bot-project.md, Pick and Start). Each is printed on stderr as "<folder>: <reason>".
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
 import { errorLine, escaped, isMain, json, read, repoOf, sh } from './policy.mjs';
 import { capacity, ISSUE, measure, PROJECT, reserved } from './host-capacity.mts';
-import { processStart, unique } from './state.mjs';
+import { orcaCount } from './orca-count.mts';
+import { gate, processStart, refOf, unique } from './state.mjs';
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
 const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];
@@ -61,6 +64,20 @@ export function cardHolds(issue, comments, trusted) {
   const pinned = comments.filter((c) => typeof c.body === 'string' && CARD.test(c.body.trim()) && trusted(c))
     .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)).at(-1);
   return !pinned || CARD.exec(pinned.body.trim())[1] === cardHash(issue.title, issue.body);
+}
+
+// { issue, comments, kept, hash } of issue number of repo: kept are the comments trusted(comment) accepts, and hash the sha256 of the title, body and kept comments' text, so an untrusted comment never changes it. An issue that is a pull request, has an untrusted author or a card edited since its approval throws. run(cmd, args) gives stdout or throws.
+export function trustedIssue(repo, number, trusted, run) {
+  const issue = JSON.parse(run('gh', ['api', `repos/${repo}/issues/${number}`]));
+  // The title and body are the issue author's: an untrusted author leaves nothing to start from.
+  if (issue.pull_request) throw new Error(`${repo}#${number} is a pull request`);
+  if (!trusted(issue)) throw new Error(`${repo}#${number} is not by a trusted author`);
+  const comments = JSON.parse(run('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments?per_page=100`])).flat();
+  // The text read is the one approved: a card edited since its approval hands the worker nothing (approval.mjs apply --card).
+  if (!cardHolds(issue, comments, trusted)) throw new Error(`${repo}#${number} is a card whose title and body are not the text its Approved card comment pins: it waits for a new OK`);
+  const kept = comments.filter(trusted);
+  const hash = createHash('sha256').update(JSON.stringify([issue.title, issue.body ?? '', ...kept.map((c) => c.body ?? '')])).digest('hex');
+  return { issue, comments, kept, hash };
 }
 
 // gh resolves a bare `gh pr list` and {owner}/{repo} through an upstream remote or a set default; the policy came from origin, so origin's repository is named.
@@ -154,15 +171,16 @@ export function distinct(lists) {
 const PROMPT = /^[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+(?:[1-9]\d*|maintain)-(builder|reviewer|maintain)-(\d+)-\d{8}T\d{6}Z-[0-9a-f]{6}-[1-9]\d*\.md$/;
 const RESULT_LINE = /^Result file: (.+)$/gm;
 
-// shortcut: a fixed window of two ticks, since stallMinutes is read per project only after the precheck. Past it, a file the precheck cannot check is the sweep's to report, and no longer starts it every tick.
+// shortcut: a fixed window of four ticks, since stallMinutes is read per project only after the precheck. Past it, a file the precheck cannot check is no longer named every tick.
 const CANNOT_CHECK_MS = 60 * 60_000;
+const UNREAD_RESULT = 'the builder result is unread';
 
 // Milliseconds since file changed; one that stat cannot read counts as new, so it stays named.
 function age(file, now) {
   try { return now - statSync(file).mtimeMs; } catch { return 0; }
 }
 
-// The reasons that the round 0 builder runs of folder have an unread result. A missing or unreadable folder counts too, and so does a file that cannot be read or checked while it or its result file changed within CANNOT_CHECK_MS, so a person sees it. An empty result file is a write not done, like a missing one. Reviewer results and the builder's fix rounds are read through their state files (catch-up.mjs, condition 7).
+// The reasons that the round 0 builder runs of folder have an unread result, each ending UNREAD_RESULT. Beside them it names a missing or unreadable folder, and a file that cannot be read or checked while it or its result file changed within CANNOT_CHECK_MS, so a person sees it; only an unread result starts the pick sweep. An empty result file is a write not done, like a missing one. Reviewer results and the builder's fix rounds are read through their state files (catch-up.mjs, condition 7).
 export function unread(folder, now = Date.now()) {
   let names;
   try { names = readdirSync(folder); } catch (e) { return [e.code === 'ENOENT' ? 'the folder does not exist' : `the folder is unreadable (${e.code})`]; }
@@ -178,7 +196,7 @@ export function unread(folder, now = Date.now()) {
     let stat;
     try { stat = statSync(file); } catch (e) { if (e.code !== 'ENOENT') cannot(`${name}: its result file is unreadable (${e.code})`); continue; }
     if (!stat.isFile()) cannot(`${name}: its result file is no file`, file);
-    else if (stat.size) found.push(`${name}: the ${role} result is unread`);
+    else if (stat.size) found.push(`${name}: ${UNREAD_RESULT}`);
   }
   return found;
 }
@@ -193,6 +211,11 @@ export function unfinished(folders) {
     if (!done) found.push(join(folder, name));
   }
   return found;
+}
+
+// The names of the unfinished runs of folder past stallMs: they hold the project's slots until the pick sweep reports and deletes them (bot-project.md, Pick).
+export function stalled(folder, stallMs, now = Date.now()) {
+  return unfinished([folder]).filter((file) => age(file, now) >= stallMs).map((file) => basename(file));
 }
 
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -311,14 +334,20 @@ export function handOver({ prompt, lock }, now = Date.now) {
   });
 }
 
+// { runs, input }: the unfinished runs of folders and the capacity() input of a start beside the Orca count of working and running, which adds those runs, and to running those of own, the project's prompts folder.
+function counted({ host, working, running, project, issue, diskFloor, model, folders, own, wants }) {
+  const runs = unfinished(folders);
+  return { runs, input: { folder: host, working: working + runs.length, diskFloor, model, project, issue, running: running + (own === undefined ? 0 : unfinished([own]).length), wants } };
+}
+
 // { runs, fits, recount, line }: with reserve, the count and the placeholder prompt file (its result line only) are one step under the lock, so starts at the same time never pass the limit; the project bot then writes the prompt into that file, which counts as unfinished meanwhile.
 // The Orca count of working comes from outside the lock: a worker handed over at or after countedAt may be in neither that count nor the folders, so it reserves nothing and asks for a recount.
 // The machine and usage readings take seconds, so they come before the lock (read gives them, host-capacity.mts); capacity() decides and gives the host line, and only a reserved start is charged to memory. The project's running workers are its Orca ones plus the unfinished runs of its own prompts folder, the folder of reserve.
 export function reserveStart({ host, working, running, project, issue, diskFloor, model, folders, countedAt, reserve, lock, result }, now = Date.now, read = undefined) {
   const measured = measure(host, read);
   const count = () => {
-    const runs = unfinished(folders), own = reserve === undefined ? 0 : unfinished([dirname(reserve)]).length;
-    const { fits, line } = capacity({ folder: host, working: working + runs.length, diskFloor, model, project, issue, running: running + own, wants: reserve !== undefined }, measured, now);
+    const { runs, input } = counted({ host, working, running, project, issue, diskFloor, model, folders, own: reserve === undefined ? undefined : dirname(reserve), wants: reserve !== undefined });
+    const { fits, line } = capacity(input, measured, now);
     return { runs, fits, line };
   };
   if (reserve === undefined) return count();
@@ -350,17 +379,152 @@ export function report(dirs, pick, results = []) {
   const { lists, shared } = distinct(found);
   for (const { tracker, number, dirs: listing } of shared) err.push(`several projects: ${tracker}#${number} (${listing.join(', ')})`);
   err.push(...results);
-  // One queue across the projects: by Priority, then oldest first; each issue with a level is followed by it from PRIORITIES, never the field's own text.
+  // Each issue with a level is followed by it from PRIORITIES, never the field's own text.
   const level = (option) => (rank(option) < PRIORITIES.length ? ` (${PRIORITIES[rank(option)]})` : '');
-  const queue = lists.flatMap(({ dir, tracker, numbers, priority = {}, created = {} }) => numbers.map((n) => ({ dir, tracker, n, option: priority[n], at: Date.parse(created[n]) })));
-  const out = queue.sort((a, b) => rank(a.option) - rank(b.option) || a.at - b.at).map(({ dir, tracker, n, option }) => `${dir}: ${tracker}#${n}${level(option)}`);
+  const out = queueOf(lists).map(({ dir, tracker, n, option }) => `${dir}: ${tracker}#${n}${level(option)}`);
   return { out: out.map((line) => escaped(line)), err: err.map((line) => escaped(line)), code: out.length || results.length ? 0 : 1 };
 }
 
-// { dirs, prompts }: the project paths and the prompts folder; another option fails instead of being read as a path.
+// One queue across the projects' lists, [{ dir, tracker, n, option }]: by Priority, then oldest first.
+function queueOf(lists) {
+  const queue = lists.flatMap(({ dir, tracker, numbers, priority = {}, created = {} }) => numbers.map((n) => ({ dir, tracker, n, option: priority[n], at: Date.parse(created[n]) })));
+  return queue.sort((a, b) => rank(a.option) - rank(b.option) || a.at - b.at);
+}
+
+const PICK_USAGE = 'usage: node precheck.mjs --prompts <absolute folder of cl-<project>> --orca <absolute Orca executable> --host <absolute host lock folder> <project paths...>';
+
+// { dirs, prompts, orca, host, home, project, state } of the pick command line: prompts is <bot home>/prompts of the project bot cl-<project>, which names the project; another option, a path that is no absolute one or no project path fails.
 export function argsOf(argv) {
-  const { values, positionals } = parseArgs({ args: argv, options: { prompts: { type: 'string' } }, allowPositionals: true });
-  return { dirs: positionals, prompts: values.prompts };
+  const { values, positionals } = parseArgs({ args: argv, options: { prompts: { type: 'string' }, orca: { type: 'string' }, host: { type: 'string' } }, allowPositionals: true });
+  const { prompts, orca, host } = values;
+  const named = projectHome(prompts);
+  if (!named || ![orca, host].every((path) => isAbsolute(path ?? '')) || !positionals.length) throw new Error(PICK_USAGE);
+  return { dirs: positionals, prompts, orca, host, ...named, state: join(named.home, 'state') };
+}
+
+// { home, project } when prompts is the absolute <bot home>/prompts of a project bot cl-<project>, else null.
+function projectHome(prompts) {
+  if (typeof prompts !== 'string' || !isAbsolute(prompts) || basename(prompts) !== 'prompts') return null;
+  const home = dirname(prompts), project = /^cl-(.+)$/.exec(basename(home))?.[1];
+  // cleanup is the cleanup bot's name, never a project's.
+  return PROJECT.test(project ?? '') && project !== 'cleanup' ? { home, project } : null;
+}
+
+// Orca's --precheck-timeout is set above this, so the precheck answers before Orca skips the run.
+const LIMIT = 90_000, MARGIN = 5_000;
+
+// declined.json as a Map of <ref> to the hashes a pick run declined it at; a missing file declines none, an unreadable one throws.
+function declinedIn(state) {
+  let list;
+  try { list = JSON.parse(readFileSync(join(state, 'declined.json'), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return new Map(); throw new Error(`declined.json is unreadable (${e.code ?? 'no JSON'})`); }
+  if (!Array.isArray(list) || !list.every((entry) => typeof entry === 'string')) throw new Error('declined.json holds no list of lines');
+  const found = new Map();
+  for (const [ref, hash] of list.map((entry) => entry.split(' '))) found.set(ref, new Set([...(found.get(ref) ?? []), hash]));
+  return found;
+}
+
+// kept.json as a Set of the prompt files a pick run keeps for the owner; a missing file keeps none, an unreadable one throws, so a kept run never starts a session every tick.
+// shortcut: a name stays after its prompt file is gone, harmless as names are unique; prune kept.json if it grows to hundreds of lines.
+function keptIn(state) {
+  let list;
+  try { list = JSON.parse(readFileSync(join(state, 'kept.json'), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return new Set(); throw new Error(`kept.json is unreadable (${e.code ?? 'no JSON'})`); }
+  if (!Array.isArray(list) || !list.every((entry) => typeof entry === 'string')) throw new Error('kept.json holds no list of lines');
+  // stalled() gives bare names; an entry recorded as a path still matches.
+  return new Set(list.map((entry) => basename(entry)));
+}
+
+// pick(dir) without the issues a pick run declined whose trusted thread still gives the hash it recorded, each named in a warning. Only a listed number is looked up, with the project's policy read once; a failed lookup keeps the issue and names why.
+function undeclined(pick, declined, run, env) {
+  return (dir) => {
+    const list = pick(dir);
+    const listed = list.tracker ? list.numbers.filter((n) => declined.has(refOf(list.tracker, n))) : [];
+    if (!listed.length) return list;
+    const warnings = [...(list.warnings ?? [])], drop = new Set();
+    const { policy, errors } = read(dir, run, env);
+    const trusted = policy && trusts(policy, writers(list.tracker, (cmd, args) => run(dir, cmd, args)));
+    for (const n of listed) {
+      const ref = refOf(list.tracker, n);
+      try {
+        if (!trusted) throw new Error(errors.map(errorLine).join('; '));
+        if (!declined.get(ref).has(trustedIssue(list.tracker, n, trusted, (cmd, args) => run(dir, cmd, args)).hash)) continue;
+        drop.add(n);
+        warnings.push({ rule: 'declined', message: `${ref} unchanged since a pick run declined it` });
+      } catch (e) { warnings.push({ rule: 'declined', message: `${ref} not checked, so it stays: ${e.message.split('\n')[0]}` }); }
+    }
+    return { ...list, numbers: list.numbers.filter((n) => !drop.has(n)), warnings };
+  };
+}
+
+// The prompts folders of the project bots `orca bot list` names, each <name>/prompts beside home that exists, and the project's own.
+function promptsFolders(orca, home, prompts, run) {
+  const listed = JSON.parse(run(home, orca, ['bot', 'list', '--json']));
+  if (listed?.ok !== true || !Array.isArray(listed.result?.bots) || !listed.result.bots.every((b) => typeof b?.name === 'string')) throw new Error('orca bot list printed no bots');
+  const folders = listed.result.bots.map((b) => b.name).filter((name) => basename(name) === name && PROJECT.test(name)).map((name) => join(dirname(home), name, 'prompts'));
+  return [...new Set([prompts, ...folders.filter((folder) => existsSync(folder))])];
+}
+
+// The pick sweep's precheck: { out, err, code }. out is the issue list (report); exit 0 when a round 0 builder result is unread, for each run stalled past the top issue's stallMinutes while an issue waits that kept.json does not list or whose issue is pickable again, or when the top issue would get a host slot under the fair share (orca.md, Host limit), which saves the project's want for it; else 1. A count that fails ends stderr with "pick gate error: <why>". Each run writes gate.json (state.mjs gate).
+// run(cwd, cmd, args, timeout) gives stdout or throws; pick(dir, run) gives a project's list as picks() does; readings measure the machine (host-capacity.mts).
+export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, readings = undefined, pick = (dir, timed) => picks(dir, timed, env, readQueue) } = {}) {
+  let args;
+  try { args = argsOf(argv); } catch (e) {
+    const err = [];
+    // A home that names its project still records the error, so a broken automation shows in gate.json.
+    const named = projectHome(parseArgs({ args: argv, options: { prompts: { type: 'string' } }, strict: false, allowPositionals: true }).values.prompts);
+    if (named) try { gate(join(named.home, 'state'), new Date(now()), 'error', e.message); } catch (w) { err.push(`gate.json not written: ${w.message.split('\n')[0]}`); }
+    return { out: [], err: [...err, escaped(`pick gate error: ${e.message.split('\n')[0]}`)], code: 1 };
+  }
+  const { dirs, prompts, orca, host, home, project, state } = args;
+  const deadline = now() + LIMIT - MARGIN;
+  const timed = (cwd, cmd, cmdArgs) => {
+    const left = deadline - now();
+    if (left <= 0) throw new Error('the 90-second limit nears');
+    return run(cwd, cmd, cmdArgs, left);
+  };
+  const before = [];
+  let declined = new Map();
+  try { declined = declinedIn(state); } catch (e) { before.push(`${state}: ${e.message}, so no declined issue is skipped`); }
+  const seen = [], failed = [];
+  const listed = undeclined((dir) => pick(dir, timed), declined, timed, env);
+  const named = unread(prompts, now()).map((reason) => `${prompts}: ${reason}`);
+  // A prompt file name holds no ": ", so only an unread result ends with this.
+  const results = named.filter((line) => line.endsWith(`: ${UNREAD_RESULT}`));
+  before.push(...named.filter((line) => !results.includes(line)));
+  const got = report(dirs, (dir) => {
+    try { const list = listed(dir); seen.push({ dir, ...list }); return list; } catch (e) { failed.push(`${dir}: ${e.message.split('\n')[0]}`); throw e; }
+  }, results);
+  const done = (result, code, last, error) => {
+    const err = [...before.map((line) => escaped(line)), ...got.err];
+    try { gate(state, new Date(now()), result, error); } catch (e) { err.push(escaped(`gate.json not written: ${e.message.split('\n')[0]}`)); }
+    return { out: got.out, err: [...err, ...(last === undefined ? [] : [escaped(last)])], code };
+  };
+  if (results.length) return done('unread', 0);
+  const top = queueOf(distinct(seen).lists)[0];
+  if (!top) return failed.length ? done('error', 1, `pick gate error: ${failed[0]}`, failed[0]) : done('no issue', 1);
+  try {
+    const { policy, errors } = read(top.dir, timed, env);
+    if (!policy) throw new Error(errors.map(errorLine).join('; '));
+    // shortcut: the top issue's stallMinutes stands for every run of the project; a run whose repository sets a longer one starts the sweep each tick until it stalls by that; read stallMinutes per run if that recurs.
+    const late = stalled(prompts, policy.stallMinutes * 60_000, now());
+    // A stalled run starts the sweep each tick until the pick run deletes it or keeps it for the owner (cl:in-progress), so a crashed sweep never leaves it holding a slot.
+    const kept = late.length ? keptIn(state) : new Set();
+    // A kept run whose issue is pickable again lost cl:in-progress, so it starts the sweep, which deletes it and frees its slot.
+    // shortcut: a kept run whose issue is closed or never pickable again, and a kept fix or re-check run (named by its pull request), hold their slot until the owner deletes the prompt file (run-files.md, Kept runs); read the issue's labels here if that recurs.
+    const released = new Set(seen.flatMap(({ tracker, numbers }) => (tracker ? numbers.map((n) => `${tracker.toLowerCase().replace('/', '+')}+${n}`) : [])));
+    const fresh = late.filter((name) => !kept.has(name) || released.has(name.match(/^[^+]+\+[^+]+\+\d+/)?.[0]));
+    if (fresh.length) { before.push(...fresh.map((name) => `${prompts}: ${name}: the run is stalled`)); return done('stalled', 0); }
+    const { working, running } = orcaCount(orca, dirs, timed);
+    const folders = promptsFolders(orca, home, prompts, timed);
+    const measured = measure(host, readings);
+    // measure() notes an invalid host.json and goes on with none: the gate cannot count without it.
+    if (measured.config === null) throw new Error(measured.notes[0] ?? 'host.json is invalid');
+    // shortcut: the gate checks usage for the agent's default model, since the spec's model is chosen at pick time; pass the spec model if refused starts recur.
+    const decided = locked(join(host, 'host-limit.lock'), now, () => capacity(counted({ host, working, running, project, issue: `${top.tracker}#${top.n}`, diskFloor: policy.cleanup.diskFloorGB * 2 ** 30, model: null, folders, own: prompts, wants: true }).input, measured, now));
+    return decided.fits ? done('slot', 0, decided.line) : done('no slot', 1, decided.line);
+  } catch (e) {
+    const why = String(e.stderr || e.message).trim().split('\n')[0];
+    return done('error', 1, `pick gate error: ${why}`, why);
+  }
 }
 
 if (isMain(import.meta.url) && process.argv.slice(2).includes('--catch-up')) {
@@ -382,11 +546,7 @@ if (isMain(import.meta.url) && process.argv.slice(2).includes('--catch-up')) {
 } else if (isMain(import.meta.url) && process.argv.slice(2).some((a) => a.startsWith('--hand-over'))) {
   try { handOver(handOverArgs(process.argv.slice(2))); } catch (e) { console.error(escaped(e.message.split('\n')[0])); process.exit(2); }
 } else if (isMain(import.meta.url)) {
-  let dirs, prompts;
-  try { ({ dirs, prompts } = argsOf(process.argv.slice(2))); } catch (e) { console.error(escaped(e.message)); process.exit(1); }
-  if (!dirs.length) { console.error('usage: node precheck.mjs [--prompts <folder>] <project paths...>'); process.exit(1); }
-  const results = prompts === undefined ? [] : unread(prompts).map((reason) => `${prompts}: ${reason}`);
-  const { out, err, code } = report(dirs, (dir) => picks(dir, sh, process.env, readQueue), results);
+  const { out, err, code } = pickSweep(process.argv.slice(2));
   for (const line of err) console.error(line);
   for (const line of out) console.log(line);
   process.exit(code);

@@ -1,25 +1,23 @@
 # Project bot run
 
-The pick sweep and pull request event runs. [SOUL.md](SOUL.md) holds first. `<state>` is `<bot home>/state/`, `<clone>` the bot's checkout of the item's repository, `<key>` its lower-case `<owner>+<repo>+<n>`, `<skill folder>` this folder, `ORCA` as [orca.md](orca.md) says, `state` is `node <skill folder>/state.mjs` (its head lists files and answers). Other files' named steps apply as changed below.
+The pick sweep and pull request event runs. [SOUL.md](SOUL.md) holds first. `<state>` is `<bot home>/state/`, `<clone>` the bot's checkout of the item's repository, `<key>` its lower-case `<owner>+<repo>+<n>`, `<skill folder>` this folder, `ORCA` as [orca.md](orca.md) says, `state` `node <skill folder>/state.mjs` (its head lists files and answers). Other files' named steps apply as changed below.
 
 ## Every run
 
 1. **Run folder.** Run id: the UTC start `YYYYMMDDTHHMMSSZ`, `-`, `openssl rand -hex 3`. `mkdir` without `-p` `<bot home>/.cedarloom/runs/<run id>/` (an existing one takes a new id) for the run's files; delete it at the end but for files a report names.
-2. **Count.** `state count <state>`, `--pr <owner/repo>#<n>` for a run about a pull request. Exit 1 ends the run: report `limit`, a `prRuns` cap only where `report` is true, never in an approval issue. Right before each start of a worker, a builder chat or a re-check or maintain run, `state count <state> --worker`: exit 1 starts none. Exit 2 stops the run: report it.
-3. **State.** With `--pr`: `state read <state>/pr-<key>.json`; exit 1: rebuild it as [SOUL.md](SOUL.md) says. End when `handled` names the event's head with an action that answers it (`fix` a red head or conflict, `report` a red head whose failed runs `reported` lists; `merge`, `trial` or `update` a green one), or the pull request is `held`: [catch-up](bot-catch-up.md#the-run) condition 3 takes the owner's answer.
+2. **Count.** `state count <state>`, `--pr <owner/repo>#<n>` for a run about a pull request. Exit 1 ends the run: report `limit`, a `prRuns` cap only where `report` is true, never in an approval issue. Right before each start of a worker, builder chat, re-check or maintain run, `state count <state> --worker`: exit 1 starts none. Exit 2 stops the run: report it.
+3. **State.** With `--pr`: `state read <state>/pr-<key>.json`; exit 1: rebuild it as [SOUL.md](SOUL.md) says. End when `handled` names the event's head with an action that answers it (`fix` a red head or conflict, `report` a red head whose failed runs `reported` lists; `merge`, `trial` or `update` a green one; `skip` any of them), or the pull request is `held`: [catch-up](bot-catch-up.md#the-run) condition 3 takes the owner's answer.
 4. **Write** each decision right after it: its fields to a file, `pr-<key>.json`'s with the `version` its last `state read` or `state write` printed, then `state write <state file> <fields file>`. Exit 1: another run wrote it since; read and decide again. Reports go to `chat`.
 
 A decision for the owner names its source (file and line) where it acts; `(owner)` marks only the answer `approval.mjs answer` reads.
 
 ## Pick
 
-Report each file the precheck names on stderr. A prompt file whose result file holds text is that run's report ([bot-reports.md](bot-reports.md)); one past `stallMinutes` without it is stalled: report and delete it, unless its issue carries `cl:in-progress`, which stays for the owner. Then rerun the precheck and pick from the issues it prints by [Pick](bot-pick.md#pick), three starts at most, with specs from [spec-template.md](spec-template.md). A deep issue, or one that leaves its approach open, first gets a plan run unless a plan run's report or an answered `design` approval holds its plan, which that Pick's `design` approval carries.
-
-Each automatic worker starts after checks 2 to 4 of [Automatic start](automatic-start.md) and a passed probe of the UTC day (`<state>/probe-<day>.json`); without one the project runs supervised that day where [orca.md](orca.md#fallback-to-supervised) offers it, else starts nothing.
+Report each file the precheck names. One whose result file holds text is that run's report ([bot-reports.md](bot-reports.md)); one past `stallMinutes` without it is stalled: delete it unless its issue carries `cl:in-progress`: `state write <state>/kept.json --add '<file>'` keeps it. Rerun the precheck; exit 1 reports its last line; else pick from the issues it prints by [Pick](bot-pick.md#pick), three starts at most, with specs from [spec-template.md](spec-template.md). A deep issue, or one that leaves its approach open, first gets a plan run unless a plan run's report or an answered `design` approval holds its plan, which that Pick's `design` approval carries.
 
 ## Start
 
-Each start as [bot-start.md](bot-start.md) says.
+Each start as [bot-start.md](bot-start.md) says; an automatic worker's, not a chat's, only after checks 2 to 4 of [Automatic start](automatic-start.md) and a passed probe of the UTC day (`<state>/probe-<day>.json`); without one the project starts no worker, for any agent, and the report says why.
 
 ## Pull request events
 
