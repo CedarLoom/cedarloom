@@ -32,7 +32,7 @@ The template's Friday 4 PM run, off on create, is the weekly batch: setup sets i
 
 Sort, then act on the first two groups, reversibly where Orca allows:
 - `gone`: remove Orca's entry for the missing folder: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a folder project with `ORCA project setup-delete --setup <repoId> --force` (`worktree rm` refuses a project root).
-- `clean`, kind `workspace` or `job`: hide the project in Orca (unverified: the command, in `ORCA project --help`). `worker`: `ORCA orchestration worker-release --dispatch <dispatch id> --json`. `branch`: `node <skill folder>/delete-branch.mjs --repo <owner/repo> --pr <n> --branch <branch> --project <a checkout here>`, which deletes only where the policy's `deleteMergedBranch` is true and the pull request merged at that head.
+- `clean`, kind `workspace` or `job`: hide the project in Orca (unverified: the command, in `ORCA project --help`). `worker`: `ORCA orchestration worker-release --dispatch <dispatch id> --json`. `branch`: `node <skill folder>/delete-branch.mjs --repo <owner/repo> --pr <n> --branch <branch> --project <a checkout here>`, which deletes only where the policy's `deleteMergedBranch` is true and the pull request merged at that head; never the branch of a pull request whose project bot state names no `issue`, the owner's ([Without a state file](merge.md#without-a-state-file)).
 
 The report, as the run's chat result:
 - First a low-disk warning when `<home>`'s free disk space (`df -k`) is under the highest `diskFloorGB`.
