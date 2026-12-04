@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -131,6 +131,19 @@ test('models: the command prints each task with its row and file, and exits 1 on
   const failed = run(refused.project);
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /puts fix on sonnet/);
+});
+
+test('models: the hook refuses a repository cedarloom.json that is a FIFO or an endless file instead of reading it', () => {
+  // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
+  const plant = [(file) => spawnSync('mkfifo', [file]).status === 0, ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : [])];
+  for (const make of plant) {
+    const at = setup();
+    const file = join(at.project, 'cedarloom.json');
+    assert.ok(make(file));
+    const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env }, timeout: 10_000, killSignal: 'SIGKILL' });
+    assert.equal(run.status, 1);
+    assert.ok(run.stderr.includes(file), run.stderr);
+  }
 });
 
 test('models: a user file sets the fresh-read task', () => {

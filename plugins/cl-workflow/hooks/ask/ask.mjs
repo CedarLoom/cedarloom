@@ -64,8 +64,15 @@ const save = (window, path = file) => {
   mkdirSync(dir, { recursive: true });
   // A rename replaces the file whole, so another process never reads a half-written window, which would read as away until off.
   const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(window)}\n`);
-  renameSync(temp, path);
+  try {
+    writeFileSync(temp, `${JSON.stringify(window)}\n`);
+    renameSync(temp, path);
+  } catch (error) {
+    // The start cleanup removes only window and role files, so a temp file left here would stay. The write error is the one
+    // reported, also when the cleanup fails too.
+    try { rmSync(temp, { force: true }); } catch {}
+    throw error;
+  }
 };
 const say = (event, fields) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...fields } }));
 

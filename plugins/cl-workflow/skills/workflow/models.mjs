@@ -1,6 +1,6 @@
 // Usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json]   or   node models.mjs [<project path>] --hook
 // Prints the model and effort of each task at that depth and risk (standard and routine by default), with the row and file that set each: CedarLoom's defaults (models.json beside this file), then the user file, then the repository file: <project path>/cedarloom.json, or the --repository file (- for stdin), and none without either. A file it refuses prints each error and exits 1.
-import { readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,7 @@ const RISK_ROWS = { routine: [], elevated: [], critical: ['critical'] };
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
 
-export class Refused extends Error {}
+class Refused extends Error {}
 
 // The user file by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
 const userFile = (env) => join(env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(env.HOME || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
@@ -54,12 +54,33 @@ function refusals(models, tasks) {
   return found;
 }
 
+// The largest file read; the SessionStart hook reads the repository's file in every session.
+const MAX_FILE = 1_000_000;
+
+// A regular file's text. The open waits on no FIFO, so a FIFO or a link to a device is refused, not read; the read stops past
+// MAX_FILE, as a procfs file reads as a regular file of size 0.
+function readFile(path) {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const refused = new Refused(`${path}: is no regular file of at most ${MAX_FILE} bytes`);
+    if (!fstatSync(fd).isFile()) throw refused;
+    const buffer = Buffer.alloc(MAX_FILE + 1);
+    let size = 0;
+    for (let read = 1; read > 0 && size < buffer.length; size += read) read = readSync(fd, buffer, size, buffer.length - size, null);
+    if (size > MAX_FILE) throw refused;
+    return buffer.toString('utf8', 0, size);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // The parsed file, or undefined when it does not exist; path - is stdin.
 function readJson(path) {
   let text;
   try {
-    text = readFileSync(path === '-' ? 0 : path, 'utf8');
+    text = path === '-' ? readFileSync(0, 'utf8') : readFile(path);
   } catch (error) {
+    if (error instanceof Refused) throw error;
     if (error.code === 'ENOENT') return undefined;
     throw new Refused(`${path}: cannot be read: ${error.code ?? error.message}`);
   }
@@ -71,7 +92,7 @@ function readJson(path) {
 }
 
 // The layers in order, each { file, path, models }; a file that does not exist is left out, and so are the user file without env and the repository file without project or repository. The user file holds models only.
-export function layers({ project, repository: given, env }) {
+function layers({ project, repository: given, env }) {
   const defaults = readJson(DEFAULTS);
   const tasks = Object.keys(defaults.models.tasks);
   const found = [{ file: 'default', path: DEFAULTS, models: defaults.models }];

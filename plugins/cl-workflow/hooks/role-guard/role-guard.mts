@@ -11,7 +11,7 @@
 // after /cl-workflow:away off set the answer flag in that session (ask.mjs: an expansion whose input shows no unattended session;
 // going away drops every session's flag); no session writes the window files that record that or starts a session with that command.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -391,12 +391,18 @@ const TEXT_LINE = new Set([...TEXT_OWNERS, ...CHANGE_DIR]);
 const dropsText = (parsed: Command[], source: string, powershell: boolean) =>
   !(source.includes('\n') && /#|<<|@['"]/.test(source)) && !/\$\(\(|\$\[|\$\{[^}]*[@(!]/.test(source)
   && parsed.every((c) => c.text || c.data || !(c.words.length || c.targets.length) || plain(c, powershell) || TEXT_LINE.has(programOf(c, powershell) ?? ''));
+// Each command is read once per shell, though several checks read it.
+const readingsCache = new Map<string, Command[][]>();
 function readings(source: string, powershell: boolean) {
-  const all = powershell ? [commands(source, true)] : shellReadings(source, false);
-  return all.map((every) => {
-    const parsed = dropsText(every, source, powershell) ? every.filter((c) => !c.text) : every;
-    return source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data);
-  });
+  const key = `${powershell ? 'powershell' : 'sh'}\n${source}`;
+  if (!readingsCache.has(key)) {
+    const all = powershell ? [commands(source, true)] : shellReadings(source, false);
+    readingsCache.set(key, all.map((every) => {
+      const parsed = dropsText(every, source, powershell) ? every.filter((c) => !c.text) : every;
+      return source.includes('\n') || runsText(parsed, source, powershell) || opaque(parsed, powershell) ? parsed : parsed.filter((c) => !c.data);
+    }));
+  }
+  return readingsCache.get(key)!;
 }
 
 // A command substitution or a parameter expansion starts at s[i] (outside single quotes).
@@ -1006,12 +1012,14 @@ function reached(parsed: Command[], cwd: string, powershell: boolean) {
   return { paths: [...seen, ...paths], moved };
 }
 
+// The errors of a path the shell cannot read either: EPERM where macOS privacy protection (TCC) guards a folder.
+const UNREADABLE: (string | undefined)[] = ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'];
 // The names in a folder; none where the shell could list none either.
 const listed = (dir: string) => {
   try {
     return readdirSync(dir);
   } catch (error) {
-    if ((['ENOENT', 'ENOTDIR', 'EACCES'] as (string | undefined)[]).includes((error as NodeJS.ErrnoException).code)) return [];
+    if (UNREADABLE.includes((error as NodeJS.ErrnoException).code)) return [];
     throw error;
   }
 };
@@ -1037,7 +1045,7 @@ function holdsWindow(path: string, powershell: boolean, window: string) {
     try {
       return [p, realpathSync(p)].map((f) => f.toLowerCase());
     } catch (error) {
-      if ((['ENOENT', 'ENOTDIR', 'EACCES'] as (string | undefined)[]).includes((error as NodeJS.ErrnoException).code)) return [p.toLowerCase()];
+      if (UNREADABLE.includes((error as NodeJS.ErrnoException).code)) return [p.toLowerCase()];
       throw error;
     }
   };
@@ -1181,14 +1189,14 @@ function keep(file: string, role: string | undefined): string | undefined {
   mkdirSync(dirname(file), { recursive: true });
   // Written whole and linked into place, so a call that runs at the same time reads no half-written file, and the first kept role wins.
   const part = `${file}.${process.pid}`;
-  writeFileSync(part, JSON.stringify({ role: role ?? null }));
   try {
+    writeFileSync(part, JSON.stringify({ role: role ?? null }));
     linkSync(part, file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     return sessionRole();
   } finally {
-    unlinkSync(part);
+    rmSync(part, { force: true });
   }
   return role;
 }

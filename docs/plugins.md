@@ -218,6 +218,7 @@ node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --reposito
   1. The defaults: `plugins/cl-workflow/skills/workflow/models.json`.
   2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only.
   3. The repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
+- Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
 - The schema of the user file and the repository file is `cedarloom.json`'s.
 - The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup.
 - `models.roles` names `{ model, effort }` pairs; `models.tasks` gives each task a role name or an inline pair.
