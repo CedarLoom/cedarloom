@@ -4,7 +4,7 @@
 // pr-<key>.json: version (one up with each write, from the time of its rebuild in milliseconds: change), repo, pr, owner (true for the owner's pull request, which no worker owns: merge.md, Without a state file), issue, branch, project (the bot's checkout of the repository), dispatches, reviewedHead, settled (the review threads that the review record of the reviewed head settled, Approval in review.md), threadsTaken ({ head, ids }: the head whose unsettled review threads a run took and those threads' ids, Threads in review.md), reviewUrl, riskClass, round, claim, trialBase, updatedAt (the bot's last update of the branch), mergeCommandAt, mergedAt, held (why it waits for the owner), rules (its automation ids, a one-time wake as { id, wakeAt }), clones (scratch clones, the newest last), runs, reruns (the ids of the runs red-runs.md reran as cancelled), handled ({ head, action }: the last head the bot judged and its verdict's next, or owner for an owner verdict it asked the owner to land, or skip for a head a rule left a draft for the owner, with reason naming that rule; a report, red-runs.md, also holds reported: ["<run id>/<attempt>"...]) and ownerAsk ({ item, head }: the Orca item of the owner's ask to land the pull request and the head it asked about).
 // Each entry of dispatches and runs: { startedAt, head, role, resultFile, result }, head the head it started for, role builder for a build chat of the project bot or reviewer for a re-check run in runs, worker, reviewer or fixer for an Orca worker in dispatches, resultFile naming its result file (a fresh worker's in its worktree), result set once the bot read the result.
 // tip-<key>.json: { version, sha, firstSeen, passed, wake }, the repository's default branch's tip, when the bot first saw it, the last tip whose watch passed, and wake true once a run armed the repository's wake for that tip (merge.mjs). red-main-<key>.json: { sha, report, pr }, the red tip, its report and the pull request the answered report named.
-// answered.json: ["<file> <at>", "<ref> <at>" or "<ref> item-<item> <event id>"...], each owner answer the bot acted on, of a local question (approval.mjs queue), of the issue <ref> (approval.mjs answer) or the owner's yes on an Orca item to land the pull request <ref>, which merge.mjs spends. pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. security.json: ["<owner/repo> <kind>-<number>-<action>"...], each security alert key (security.mjs) the bot acted on. auto-start.json: ["<ref> <sha256> labeled|declined <YYYY-MM-DD>"...], each issue the pick sweep labeled for an auto-start or declined, with the hash of its title and body then (approval.mjs cardHash) and the UTC day the precheck printed (bot-pick.md, Auto-start). declined.json: ["<ref> <sha256>"...], each issue a pick run declined, with the hash of the thread it read (thread.mjs). gate.json: { at, result, errors, lastError }, the pick precheck's last run, gate() below. kept.json: ["<prompt file>"...], each stalled run's prompt file a pick run keeps for the owner, as its issue carries cl:in-progress (bot-project.md, Pick); it holds its slot until its issue is pickable again (precheck.mjs pickSweep) or the owner deletes its prompt file. red-main-claims.json: ["<owner/repo> <sha>"...], each red default branch tip a catch-up run claimed before it reports that tip. flaky-<key>.json: { tests: [{ test, firstSeen, count }] }, a repository's flaky list (red-runs.md), noteFlaky() below. claim-<key>-<head>: the folder a review claim makes. merge-claim-<key>-<head>: the folder a merge run makes before it merges that head, live for MERGE_CLAIM_LIMIT. review-claim-<key>-<head>: the folder the review and review_comment event precheck makes (catch-up.mjs), live for stallMinutes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain-<key>.json: a repository's maintain decisions, decide() below.
+// answered.json: ["<file> <at>", "<ref> <at>" or "<ref> item-<item> <event id>"...], each owner answer the bot acted on, of a local question (approval.mjs queue), of the issue <ref> (approval.mjs answer) or the owner's yes on an Orca item to land the pull request <ref>, which merge.mjs spends. pending.json: ["<ref>"...], each issue whose answer a run took on, written before approval.mjs apply changes its labels. security.json: ["<owner/repo> <kind>-<number>-<action>"...], each security alert key (security.mjs) the bot acted on. auto-start.json: ["<ref> <sha256> labeled|declined <YYYY-MM-DD>"...], each issue the pick sweep labeled for an auto-start or declined, with the hash of its title and body then (thread.mjs cardHash) and the UTC day the precheck printed (bot-pick.md, Auto-start). declined.json: ["<ref> <sha256>"...], each issue a pick run declined, with the hash of the thread it read (thread.mjs). gate.json: { at, result, errors, lastError }, the pick precheck's last run, gate() below. kept.json: ["<prompt file>"...], each stalled run's prompt file a pick run keeps for the owner, as its issue carries cl:in-progress (bot-project.md, Pick); it holds its slot until its issue is pickable again (precheck.mjs pickSweep) or the owner deletes its prompt file. red-main-claims.json: ["<owner/repo> <sha>"...], each red default branch tip a catch-up run claimed before it reports that tip. flaky-<key>.json: { tests: [{ test, firstSeen, count }] }, a repository's flaky list (red-runs.md), noteFlaky() below. claim-<key>-<head>: the folder a review claim makes. merge-claim-<key>-<head>: the folder a merge run makes before it merges that head, live for MERGE_CLAIM_LIMIT. review-claim-<key>-<head>: the folder the review and review_comment event precheck makes (catch-up.mjs), live for stallMinutes. counts-<day>.json: count() below. probe-<day>.json and failed-<day>.json: the catch-up run's daily probe and reported precheck failure. maintain-<key>.json: a repository's maintain decisions, decide() below.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,11 +12,11 @@ import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json } from './policy.mjs';
 
-export const LOG = 'merge-log.md';
+const LOG = 'merge-log.md';
 const LOCK = 'lock';
 const HOLDER = 'holder.json';
 // A merge holds the lock for seconds to a few minutes; one older than this was left behind.
-export const LOCK_LIMIT = 15 * 60_000;
+const LOCK_LIMIT = 15 * 60_000;
 
 const REF = /^([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?#)[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 // { repo, n } of a <ref>; anything else throws.
@@ -38,8 +38,8 @@ export const reviewClaimFolder = (repo, n, head) => `review-claim-${keyOf(repo, 
 export const MERGE_CLAIM_LIMIT = 30 * 60_000;
 // Whether the folder in state is younger than limit at now: a claim folder's mtime is when its run made it.
 export const live = (state, folder, limit, now) => { try { return now.getTime() - lstatSync(join(state, folder)).mtimeMs < limit; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
-export const maintainFile = (repo) => `maintain-${keyOf(repo)}.json`;
-export const flakyFile = (repo) => `flaky-${keyOf(repo)}.json`;
+const maintainFile = (repo) => `maintain-${keyOf(repo)}.json`;
+const flakyFile = (repo) => `flaky-${keyOf(repo)}.json`;
 export const isPrFile = (name) => /^pr-[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+[1-9]\d*\.json$/.test(name);
 // Every pull request state file, pr-*.json: a reader takes one that isPrFile rejects as unreadable, so a state it cannot place never lets a merge through.
 export const prFiles = (state) => readdirSync(state).filter((name) => name.startsWith('pr-') && name.endsWith('.json'));
@@ -282,7 +282,7 @@ const holderOf = (raw) => {
   } catch { return null; }
 };
 // Gone: no process has the holder's id, or one with another start time. A process the caller may not see (EPERM) or a start time either side could not read counts as running: the age still ends the lock.
-const gone = (h) => {
+export const gone = (h) => {
   try { process.kill(h.pid, 0); } catch (e) { if (e.code === 'ESRCH') return true; if (e.code !== 'EPERM') throw e; }
   const start = processStart(h.pid);
   return typeof start === 'string' && typeof h.start === 'string' && start !== h.start;

@@ -1,7 +1,7 @@
 // The events of an Orca item as `<orca> bot item show <item> --json` prints them, read by merge.mjs for the owner's yes and by catch-up.mjs for an owner word.
 // An event is { id, kind, actor, data }: actor.kind is bot, owner or orca, and a bot's ask is a commented event with data.ask, which the owner answers with a commented event whose data.answers names the ask's id.
 
-export type ItemEvent = { id: string; kind: string; actor: Record<string, unknown>; data: Record<string, unknown> };
+type ItemEvent = { id: string; kind: string; actor: Record<string, unknown>; data: Record<string, unknown> };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 

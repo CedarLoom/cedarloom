@@ -7,10 +7,10 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { askMatches, LAND, ownerAsk, REPO, reviewLink, unaskable } from './approval.mjs';
+import { askMatches, LAND, ownerAsk, reviewLink, unaskable } from './approval.mjs';
 import { APPROVED } from './approve.mjs';
 import { itemEvents, newestAsk } from './orca-item.mts';
-import { escaped, isMain, json, sh } from './policy.mjs';
+import { escaped, isMain, json, REPO, sh } from './policy.mjs';
 import { append, appendLog, change, inspectLock, isPrFile, keyOf, logged, prFile, prFiles, readState, redMainFile, removeLock, takeLock, tipFile } from './state.mjs';
 import { unresolvedThreads } from './thread.mjs';
 

@@ -42,7 +42,7 @@ export function linkedWorktree(worktree, project, read = (path) => readFileSync(
   }
   return { commonDir, folder };
 }
-export const gitCommonDir = (...args) => linkedWorktree(...args).commonDir;
+const gitCommonDir = (...args) => linkedWorktree(...args).commonDir;
 
 // O_NOFOLLOW refuses a symbolic link only; a hard link shares the file with a name elsewhere.
 function refuseHardLink(fd, file) {
@@ -94,7 +94,7 @@ export function supervisedSettings(rules) {
 }
 
 // In a --settings file a rule path that starts with / counts from the file's folder, so an absolute path takes a second /.
-export function workerSettings(template, rules, worktree, commonDir) {
+function workerSettings(template, rules, worktree, commonDir) {
   for (const path of [worktree, commonDir]) if (!PLAIN.test(path)) throw new Error(`${escaped(path)} is not an absolute path without a pattern character, a bracket or a trailing /`);
   // A function as the replacement, so a $ in a path stays as written.
   const fill = (rule) => rule.replace('(//W/', () => `(/${worktree}/`).replace('(//C/', () => `(/${commonDir}/`);

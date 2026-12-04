@@ -1,7 +1,7 @@
 // What the accounts' usage allows (orca.md, Host limit): reads `cswap list --json`, keeps paired readings in usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit.
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
-export const LOOK_AHEAD_MS = 2 * 3_600_000;
+const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -9,13 +9,13 @@ const WEEK_MS = 7 * 24 * 3_600_000;
 const STOP = 90;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
-export type Window = { pct: number; resetsAt: number | null };
+type Window = { pct: number; resetsAt: number | null };
 // models: the account's per-model windows by lower-case model name.
-export type Account = { number: number; active: boolean; status: string; age: number; five: Window | null; seven: Window | null; models: Record<string, Window> };
+type Account = { number: number; active: boolean; status: string; age: number; five: Window | null; seven: Window | null; models: Record<string, Window> };
 export type Usage = { state: 'off'; why: string } | { state: 'unknown'; why: string } | { state: 'read'; accounts: Account[] };
-export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null }> };
-export type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
-export type UsageSamples = { reading: Snapshot | null; samples: BurnSample[] };
+type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null }> };
+type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
+type UsageSamples = { reading: Snapshot | null; samples: BurnSample[] };
 export type Burn = { b5: number | null; b7: number | null };
 export type UsageTerm = { value: number; by: 'usage-5h' | 'usage-7d' | 'model-window' | 'account'; reason: string };
 

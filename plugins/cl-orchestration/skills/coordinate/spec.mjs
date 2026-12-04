@@ -100,7 +100,7 @@ const BRANCH_FORMS = {
 };
 
 // The lines each worker kind changes: [text of the default spec, its replacement], each text found exactly once.
-export const VARIANTS = {
+const VARIANTS = {
   // Orca's own launch (a Codex worker) or a build chat's prompt.
   default: [],
   // A Claude Code worker on Orca in supervised mode: it commits, and the coordinator pushes and opens the pull request.
@@ -150,7 +150,7 @@ const token = (value) => typeof value === 'string' && TOKEN.test(value);
 const line = (value, name) => check(typeof value === 'string' && LINE.test(value), `${name} must be a non-empty line of text`);
 
 // Checks the fields file where it enters: a value that names the wrong thing would reach the worker as its task.
-export function fieldsError(fields) {
+function fieldsError(fields) {
   try {
     check(fields && typeof fields === 'object' && !Array.isArray(fields), 'must be a JSON object');
     const keys = Object.keys(fields);
@@ -193,7 +193,7 @@ export function fieldsError(fields) {
 const text = (path) => readFileSync(path, 'utf8').replace(/\n+$/, '');
 
 // Every text a spec takes from a file, whole and unchanged: the threads, the plugin's rules and the project's rules.
-export function readTexts(fields) {
+function readTexts(fields) {
   if (!existsSync(PLUGIN_MANIFEST)) throw new Error('rules/worker.md has no plugin manifest beside it: the coordinator needs the cl-orchestration plugin, not a copied skill folder');
   const projectRules = fields.projectRules === null ? '' : text(fields.projectRules);
   return {

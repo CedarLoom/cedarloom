@@ -1,7 +1,6 @@
 // Usage: node security.mjs <owner/repo>: reads the repository's visibility and its open Dependabot, code scanning and secret scanning alerts with gh and prints one JSON line { repo, alerts, unread }: each alert { key, kind, number, url, action }, key "<owner/repo in lower case> <kind>-<number>-<action>", action fix with { ecosystem, package, manifest, version } for a Dependabot alert with a patched version in a PRIVATE repository, else report; unread names each kind gh could not read, with its error line (a feature that is off, no access). A failed visibility read or any other error prints one line and exits 2.
 import { parseArgs } from 'node:util';
-import { REPO } from './approval.mjs';
-import { escaped, isMain, json, sh } from './policy.mjs';
+import { escaped, isMain, json, REPO, sh } from './policy.mjs';
 
 const KINDS = { dependabot: 'dependabot/alerts', 'code-scanning': 'code-scanning/alerts', 'secret-scanning': 'secret-scanning/alerts' };
 

@@ -13,8 +13,7 @@ import { devNull } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gitProgram } from '../../hooks/git-program.mts';
-import { REPO } from './approval.mjs';
-import { escaped, hostOf, isMain, json, OWN, plainSsh, redacted, redirecting, repoOf, settings, sh, sshHostName } from './policy.mjs';
+import { escaped, hostOf, isMain, json, OWN, plainSsh, redacted, redirecting, REPO, repoOf, settings, sh, sshHostName } from './policy.mjs';
 import { linkedWorktree } from './worker-settings.mjs';
 
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\.)(?!.*\.lock$)(?!HEAD$)[A-Za-z0-9._/-]+$/;
@@ -52,7 +51,7 @@ const plainFile = (step, path) => {
 };
 
 // The worktree's folder in the shared .git, after the reads of commit-and-push.md: git would otherwise load configuration, and so commands, that the worker wrote.
-export function checkWorktree(project, worktree) {
+function checkWorktree(project, worktree) {
   const step = 'commondir';
   during(step, () => {
     // The folder git opens, each link followed before a `..` applies: a lexical resolve could read a decoy.

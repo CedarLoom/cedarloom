@@ -9,17 +9,12 @@
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
 // Usage: node approval.mjs repository <question file>, run from the project home, the file a name in its local queue: clones the repository an approving answer to that `repositories` question names to <project home>/<repo> and adds it to repositories.json (addRepository), printing { repo, clone }, also when both are in place already; exit 2 with one line on any refusal or failure, the list and the home unchanged.
 // Usage: node approval.mjs owner-ask <state file> <verdict file> <fields file>, the fields file in the run folder: writes the fields of the question kind of text.mts (cl-workflow:workflow skill) for the owner's Orca ask to land the pull request of the state at its accepted head (ownerAsk), from the state file pr-<key>.json and the merge-checks.mjs verdict of that head, and prints the path. Exit 1 prints one line per problem (unaskable) and writes nothing; exit 2 on a usage error or a file it cannot read.
-import { createHash } from 'node:crypto';
 import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { escaped, isMain, json, OWNER_ONLY_NAMES, sh, validate } from './policy.mjs';
-import { writers } from './precheck.mjs';
+import { escaped, isMain, json, OWNER_ONLY_NAMES, REPO, sh, validate } from './policy.mjs';
 import { writeLocked, writeState } from './state.mjs';
-import { agentPost } from './thread.mjs';
-
-// owner/name on GitHub; . and .. are no repository name.
-export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+import { agentPost, cardHash, writers } from './thread.mjs';
 
 // The owner's ask on an Orca item to land a pull request at one head (merge.md, Owner-only): the fields of the question kind of text.mts, all constants but the facts in detail.
 // merge.mjs builds them again from the state and verdict at the merge and lands only on the owner's yes to an ask whose facts are these (askMatches).
@@ -257,11 +252,6 @@ function settle(repo, issue, exec, start = START, extra = []) {
   return [...labels.filter((name) => !off.includes(name)), ...on];
 }
 
-// The hash an approved card pins: sha256 over its title, a line break and its body, as gh and the REST API print them (an empty body as none). A title is one line, so no other title and body give the same text.
-export const cardHash = (title, body) => createHash('sha256').update(`${title}\n${body ?? ''}`).digest('hex');
-// The comment apply --card posts, the newest of which precheck.mjs compares with the card's text at pickup.
-export const CARD = /^Approved card: sha256 ([0-9a-f]{64})$/;
-
 // The goal card in issue number of repo with its hash, refused where it is no card: a closed issue, an approval or a question naming an issue, whose start label settle would take off.
 function readCard(repo, number, exec) {
   const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'number,state,title,labels,body']));
@@ -271,7 +261,7 @@ function readCard(repo, number, exec) {
 }
 
 // { hash, title, body } of the goal card in issue number of repo, for the owner to read before the approval names that hash.
-export function card(repo, number, exec) {
+function card(repo, number, exec) {
   const { issue, hash } = readCard(repo, number, exec);
   return { hash, title: issue.title, body: issue.body };
 }
@@ -279,7 +269,7 @@ export function card(repo, number, exec) {
 // { hash, labels } after approving the goal card in issue number of repo while its title is title and its text still gives expected, the hash the owner's OK names: an edit after the owner read the card fails here.
 // The title is checked too, so the permission prompt shows the owner words of the card, not only its hash. labels go on with the start label.
 // The hash comment comes before the label edit, so a failed edit leaves no card that starts without a pinned text.
-export function approveCard(repo, number, { expected, title, labels = [] }, exec, start = START) {
+function approveCard(repo, number, { expected, title, labels = [] }, exec, start = START) {
   const { issue, hash } = readCard(repo, number, exec);
   if (issue.title !== title) throw new Error(`the card ${repo}#${number} has the title ${JSON.stringify(issue.title)}, not ${JSON.stringify(title)}: show the owner the card as it is now`);
   if (hash !== expected) throw new Error(`the card ${repo}#${number} gives the hash ${hash}, not ${expected}: it changed since it was read, so show the owner the card as it is now`);
@@ -288,7 +278,7 @@ export function approveCard(repo, number, { expected, title, labels = [] }, exec
 }
 
 // { option, text, at, labels } of the owner's answer on issue number of repo after its label edit, or null with no edit. exec(cmd, args) gives stdout or throws.
-export function apply(repo, number, exec, start = START) {
+function apply(repo, number, exec, start = START) {
   const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'number,labels,comments,author,body']));
   const found = answer(issue, writers(repo, exec));
   return found && { ...found, labels: settle(repo, issue, exec, start) };
@@ -353,7 +343,7 @@ function keepOut(folder, run) {
 }
 
 // Files the approval text as the next question <project>-<n>.md of the queue, never over an existing file, and keeps the queue out of git.
-export function fileQuestion(text, project, run) {
+function fileQuestion(text, project, run) {
   // A project name reads as a repository name does (REPO).
   if (!/^(?!\.\.?$)[A-Za-z0-9._-]+$/.test(project)) throw new Error(`no plain project name: ${project}`);
   // The answer is the last Owner answer line, so the filed text carries none: every such line comes after it.
@@ -451,7 +441,7 @@ const names = (text, gate, subject) => whatOf(text).toLowerCase().startsWith(`${
 
 // { file, status, what } of each local question and { issue, state, what } of each issue of the own account in repo whose What line names that gate and subject;
 // a local question only when it names that head, as a later head files a new question there. Bodies are data: only their What and Head lines are read.
-export function find(repo, gate, subject, head, exec) {
+function find(repo, gate, subject, head, exec) {
   // A file that is no question might be the one: filing again on a guess would ask the owner twice.
   const status = new Map(readQueue().map(({ file, status: found, error }) => { if (error) throw new Error(`the question ${file} ${error}`); return [file, found]; }));
   const queued = questions().filter(({ file, body }) => status.has(file) && names(body, gate, subject) && (head === undefined || headOf(body) === head))
@@ -469,7 +459,7 @@ function ownIssues(repo, exec) {
 }
 
 // Files a checked approval: as an issue of repo with cl:needs-human while its issues are on, its body ending with the agent line, else, with queue, or when gh cannot tell, as the next question of the local queue.
-export function file(text, repo, { title, queue }, exec, run) {
+function file(text, repo, { title, queue }, exec, run) {
   const local = (reason) => ({ file: fileQuestion(text, repo.split('/')[1], run), ...(reason && { reason }) });
   if (queue) return local();
   let view;
@@ -489,7 +479,7 @@ const HOME_NAMES = ['clones', 'checkouts', 'results', 'prompts', 'state', 'memor
 // { repo, clone } after adding the repository that the answered queue question file names on its What line, `repositories <owner/repo>: ...`, to the project home,
 // the working directory: clone(repo, dir) clones it into a temporary folder there, renamed to <repo>, then repositories.json lists it. The answer must take an option that is no Hold,
 // the owner be that of the list's first entry, and no list entry, file or folder of the home have its name, in any case. A rerun after the add, the repository listed and its clone in place, changes nothing and succeeds. A failed step leaves the list and the home as they were.
-export function addRepository(file, clone) {
+function addRepository(file, clone) {
   let list;
   try { list = JSON.parse(readFileSync('repositories.json', 'utf8')); } catch (e) { throw new Error(`repositories.json is unreadable: ${e.code ?? e.message}`); }
   if (!Array.isArray(list) || !list.length || !list.every((entry) => typeof entry === 'string' && REPO.test(entry))) throw new Error('repositories.json holds no list of owner/repo');
@@ -534,7 +524,7 @@ export function addRepository(file, clone) {
 // { head, named, posted } for the approval issue number of repo on pull request pr: head is the pull request's head, named the one the approval last named
 // (the newest head comment, else its Head line). When they differ and note holds what changed, it adds cl:needs-human, replaces the body with bodyText and the agent line where body is given,
 // then posts the comment "Head: <head>" with the note from a file in dir, which voids the answer: the comment comes last, so a rerun after a failure repeats the rest.
-export function head(repo, number, pr, { note, expected, body, bodyText, dir }, exec, writes) {
+function head(repo, number, pr, { note, expected, body, bodyText, dir }, exec, writes) {
   const issue = JSON.parse(exec('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'labels,comments,author,body']));
   const current = JSON.parse(exec('gh', ['pr', 'view', String(pr), '-R', repo, '--json', 'headRefOid'])).headRefOid;
   if (!SHA.test(current ?? '')) throw new Error(`gh printed no head for pull request ${pr}`);

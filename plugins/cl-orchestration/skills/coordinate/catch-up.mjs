@@ -28,14 +28,11 @@ import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { PROJECT } from './host-capacity.mts';
 import { workerRows } from './orca-count.mts';
-import { asks, hostRoom, trusts, writers } from './precheck.mjs';
+import { hostRoom, timedRun } from './precheck.mjs';
 import { claimFolder, count, inspectLock, isPrFile, LIMITS, live, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, parseRef, prFile, prFiles, redMainFile, refOf, reviewClaimFolder, tipFile } from './state.mjs';
-import { rest, unresolvedThreads } from './thread.mjs';
+import { asks, rest, trusts, unresolvedThreads, writers } from './thread.mjs';
 
 const MINUTE = 60_000;
-// Orca's --precheck-timeout is set above this, so the precheck answers before Orca skips the run.
-const LIMIT = 90_000;
-const MARGIN = 5_000;
 const WATCH_MIN = 10 * MINUTE;
 // An answer on an issue without cl:needs-human that no sweep read within this many days is left to the owner.
 const ANSWER_DAYS = 7;
@@ -91,15 +88,6 @@ function storedIn(state, name) {
   return value;
 }
 
-// run(cwd, cmd, args, timeout) bounded by the 90-second limit from now on clock(): a call past it throws, which starts the run.
-function timedRun(run, clock) {
-  const deadline = clock() + LIMIT - MARGIN;
-  return (cwd, cmd, args) => {
-    const left = deadline - clock();
-    if (left <= 0) throw new Error('the 90-second limit nears');
-    return run(cwd, cmd, args, left);
-  };
-}
 
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
 function pending({ clones, state, orca, host, readings, now, run, queue, counts, skipped, issuesOff, unplain }) {

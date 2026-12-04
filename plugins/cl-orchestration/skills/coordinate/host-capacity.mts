@@ -7,16 +7,16 @@ import { delimiter, isAbsolute, join } from 'node:path';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageOf, usageTerms, type Burn, type Usage, type UsageTerm } from './account-usage.mts';
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
-export const HARD_MAX = 64;
+const HARD_MAX = 64;
 // The limit when the machine cannot be read.
-export const FALLBACK = 2;
+const FALLBACK = 2;
 // A new worker's memory before MIN_WORKERS workers were sampled.
-export const SEED = 3 * 2 ** 30;
+const SEED = 3 * 2 ** 30;
 const MIN_WORKERS = 5;
 // Every agent session on the host gives a sample per precheck, so 2000 hold a few dozen prechecks of a busy host.
 const KEPT = 2000;
 // shortcut: a start reserved within RAMP_MS counts one estimate against available memory, since its worker has not grown yet; measure the started workers' own trees if starts still swap.
-export const RAMP_MS = 15 * 60_000;
+const RAMP_MS = 15 * 60_000;
 // The swap growth since a reading that holds every start: more than SWAP_RATE for each minute of the span (at least one) and more than SWAP_BURST plus SWAP_DRIFT for each minute, so a long gap between prechecks neither dilutes a squeeze nor holds slow growth. A busy Mac's swap swings by up to about 3 GiB in a minute and 4.3 GiB over a few, and back.
 export const SWAP_RATE = 4 * 2 ** 30;
 export const SWAP_BURST = 8 * 2 ** 30;
@@ -28,20 +28,20 @@ const AGENTS = ['claude', 'codex'];
 
 // cores: every core, for the "auto" ceiling and the load.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
-export type Machine = { available: number; total: number; pressure: number | null; swapped: number; load: number; cores: number; diskFree: number };
+type Machine = { available: number; total: number; pressure: number | null; swapped: number; load: number; cores: number; diskFree: number };
 // projects: host.json's cap of one project's workers, by project name.
-export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false; weeklyReservePct: number; projects: Record<string, number> };
-export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
+type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false; weeklyReservePct: number; projects: Record<string, number> };
+const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
 // A project's name, the <project> of its bot cl-<project>, read as a repository name is (approval.mjs), and an issue as <owner/repo>#<n>.
 export const PROJECT = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 export const ISSUE = /^[\w.-]+\/[\w.-]+#\d+$/;
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
-export type Sample = { pid: number; bytes: number; at: number };
+type Sample = { pid: number; bytes: number; at: number };
 // swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth. admitted: when each recent start was reserved.
-export type MemorySamples = { swap: { swapped: number; at: number }[]; admitted: number[]; samples: Sample[] };
-export type LimitedBy = 'ceiling' | 'memory' | 'load' | 'disk' | UsageTerm['by'];
+type MemorySamples = { swap: { swapped: number; at: number }[]; admitted: number[]; samples: Sample[] };
+type LimitedBy = 'ceiling' | 'memory' | 'load' | 'disk' | UsageTerm['by'];
 // ownUsage: the usage terms alone, which depend on the start's model and agent, allow no start beside the working workers.
-export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[]; ownUsage: boolean };
+type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[]; ownUsage: boolean };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -131,7 +131,7 @@ export function parseHost(text: string | null): HostConfig {
 }
 
 // worker-memory.json; a missing, empty or corrupt file gives null, so the estimate falls back to the seed.
-export function parseMemorySamples(text: string | null): MemorySamples | null {
+function parseMemorySamples(text: string | null): MemorySamples | null {
   let doc: unknown;
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(doc)) return null;
@@ -186,12 +186,12 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
 }
 
 // A start the host could not take yet: its project (<project>), its issue, when it was first and last asked for, and its project's running workers then.
-export type Want = { project: string; issue: string; first: number; last: number; running: number };
+type Want = { project: string; issue: string; first: number; last: number; running: number };
 // The pick sweep renews its top issue's want every 15 minutes: one not renewed for two missed sweeps plus 5 minutes is gone.
 export const WANT_TTL_MS = 35 * 60_000;
 
 // wants.json; a missing, empty or corrupt file gives no wants.
-export function parseWants(text: string | null): Want[] | null {
+function parseWants(text: string | null): Want[] | null {
   let doc: unknown;
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(doc) || !Array.isArray(doc['wants'])) return null;
@@ -241,8 +241,8 @@ const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and one `cswap list --json` (null when cswap is not installed).
-export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; cswap: () => string | null; total: number; free: number; load: number; parallelism: number; diskFree: number };
-export const readings = (): Readings => {
+type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; cswap: () => string | null; total: number; free: number; load: number; parallelism: number; diskFree: number };
+const readings = (): Readings => {
   const disk = statfsSync(homedir());
   return {
     platform: process.platform,
@@ -261,7 +261,7 @@ export const readings = (): Readings => {
 };
 
 // The machine's state from its readings; throws on any reading it cannot trust.
-export function machineOf(r: Readings): Machine {
+function machineOf(r: Readings): Machine {
   const sane = (n: number, what: string) => { if (!(Number.isFinite(n) && n >= 0)) throw new Error(`${what} unreadable`); return n; };
   const base = { total: sane(r.total, 'total memory'), load: sane(r.load, 'load average'), diskFree: sane(r.diskFree, 'free disk') };
   const cores = Math.max(1, sane(r.parallelism, 'cores'));
@@ -274,7 +274,7 @@ export function machineOf(r: Readings): Machine {
   throw new Error(`no readings on ${r.platform}`);
 }
 
-export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number; codex: boolean }[]; usage: Usage; notes: string[] };
+type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number; codex: boolean }[]; usage: Usage; notes: string[] };
 
 const readText = (file: string, notes: string[]) => {
   try { return readFileSync(file, 'utf8'); } catch (e) {

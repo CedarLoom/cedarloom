@@ -10,41 +10,15 @@
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
 // A path whose repository has GitHub issues off (hasIssuesEnabled false) lists none and is printed on stderr, as "<path>: issues-off: <owner/repo> has issues turned off: none of its issues is read"; the other paths go on.
 // Unread: the prompt file of a builder run in round 0 (a build or plan from the spec, before its pull request) in the project bot's prompts folder whose result file holds text, which starts the run with no slot; the pick sweep deletes the prompt file once it read the result (bot-project.md, Pick and Start). Each is printed on stderr as "<folder>: <reason>".
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
+import { readQueue, waiting } from './approval.mjs';
 import { errorLine, escaped, isMain, json, OTHER_LABELS, read, repoOf, sh } from './policy.mjs';
 import { capacity, ISSUE, measure, PROJECT, reserved } from './host-capacity.mts';
 import { orcaCount } from './orca-count.mts';
-import { gate, LIMITS, processStart, refOf, unique } from './state.mjs';
-import { byAgent } from './thread.mjs';
-
-// MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
-const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];
-
-// writes(login): true when the login has write access to repo, as the REST API's legacy permission (maintain reads as write). exec(cmd, args) gives stdout or throws; a failed lookup throws, so nobody counts on a guess.
-export const writers = (repo, exec) => {
-  const known = new Map();
-  return (login) => {
-    if (typeof login !== 'string' || !/^[A-Za-z0-9_-]+$/.test(login)) return false;
-    if (!known.has(login)) known.set(login, ['admin', 'write'].includes(JSON.parse(exec('gh', ['api', `repos/${repo}/collaborators/${login}/permission`])).permission));
-    return known.get(login);
-  };
-};
-
-// The trust decision for an issue or a comment of the REST API: its author is the repository owner, a trustedAuthors login, or a member or collaborator with write access.
-export const trusts = (policy, writes) => {
-  const trusted = new Set(policy.trustedAuthors ?? []);
-  return (i) => i.author_association === 'OWNER' || trusted.has(i.user?.login) || (ASSOCIATED.includes(i.author_association) && writes(i.user?.login));
-};
-
-// Whether the author of an issue that gh issue list printed may ask a question: a trustedAuthors login or one with write access. gh prints an App as app/<slug>, which trustedAuthors names as <slug>[bot].
-export const asks = (policy, writes) => (i) => {
-  const login = i.author?.login?.replace(/^app\/(.+)$/, '$1[bot]');
-  return (policy.trustedAuthors ?? []).includes(login) || writes(login);
-};
+import { gate, gone, LIMITS, processStart, refOf, unique } from './state.mjs';
+import { asks, byAgent, cardHash, cardHolds, trustedIssue, trusts, writers } from './thread.mjs';
 
 // An issue with one of these waits for the owner, also after it gained the start label, is held by a worker or is parked.
 const HELD = ['cl:needs-human', 'cl:in-progress', 'cl:deferred'];
@@ -60,13 +34,6 @@ export function pickable(policy, issues, pulls, writes = () => false, held = new
     .filter((i) => !pulls.some((p) => p.headRefName.includes(`/${i.number}-`)))
     .filter(trusts(policy, writes))
     .map((i) => i.number);
-}
-
-// Whether issue still holds the text its approval pinned (approval.mjs apply --card): true unless the newest comment "Approved card: sha256 <hex>" of a trusted author names another hash than its title and body give now. Only trusted comments count, so no other commenter holds a card back.
-export function cardHolds(issue, comments, trusted) {
-  const pinned = comments.filter((c) => typeof c.body === 'string' && CARD.test(c.body.trim()) && trusted(c))
-    .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)).at(-1);
-  return !pinned || CARD.exec(pinned.body.trim())[1] === cardHash(issue.title, issue.body);
 }
 
 // The entries of <state>/auto-start.json (state.mjs), oldest first; a missing file holds none, and one that holds no list throws, so no decision is lost unseen.
@@ -118,20 +85,6 @@ export function candidates(policy, repo, issues, pulls, writes = () => false, he
     .filter(({ i, ref, hash }) => (has(i, policy.startLabel) ? newest.get(ref)?.kind === 'labeled' && newest.get(ref).hash !== hash : !all.some((e) => e.ref === ref && e.hash === hash)))
     .filter(({ i }) => chooses(i))
     .map(({ i, hash }) => ({ n: i.number, hash }));
-}
-
-// { issue, comments, kept, hash } of issue number of repo: kept are the comments trusted(comment) accepts, and hash the sha256 of the title, body and kept comments' text, so an untrusted comment never changes it. An issue that is a pull request, has an untrusted author or a card edited since its approval throws. run(cmd, args) gives stdout or throws.
-export function trustedIssue(repo, number, trusted, run) {
-  const issue = JSON.parse(run('gh', ['api', `repos/${repo}/issues/${number}`]));
-  // The title and body are the issue author's: an untrusted author leaves nothing to start from.
-  if (issue.pull_request) throw new Error(`${repo}#${number} is a pull request`);
-  if (!trusted(issue)) throw new Error(`${repo}#${number} is not by a trusted author`);
-  const comments = JSON.parse(run('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments?per_page=100`])).flat();
-  // The text read is the one approved: a card edited since its approval hands the worker nothing (approval.mjs apply --card).
-  if (!cardHolds(issue, comments, trusted)) throw new Error(`${repo}#${number} is a card whose title and body are not the text its Approved card comment pins: it waits for a new OK`);
-  const kept = comments.filter(trusted);
-  const hash = createHash('sha256').update(JSON.stringify([issue.title, issue.body ?? '', ...kept.map((c) => c.body ?? '')])).digest('hex');
-  return { issue, comments, kept, hash };
 }
 
 // gh resolves a bare `gh pr list` and {owner}/{repo} through an upstream remote or a set default; the policy came from origin, so origin's repository is named.
@@ -317,7 +270,7 @@ export function stalled(folder, stallMs, now = Date.now()) {
 }
 
 // { host, orca, running, project, issue, diskFloor, model, folders, reserve, result, lock } of the --host-limit command line; a count that is no whole number, or a host lock folder or Orca executable that is no absolute path, fails, so a typo never lifts the limit.
-export function hostArgs(argv) {
+function hostArgs(argv) {
   const options = { 'host-limit': { type: 'string' }, orca: { type: 'string' }, running: { type: 'string' }, project: { type: 'string' }, issue: { type: 'string' }, 'disk-floor': { type: 'string' }, model: { type: 'string' }, reserve: { type: 'string' }, result: { type: 'string' } };
   const { values, positionals } = parseArgs({ args: argv, options, allowPositionals: true });
   const [running, diskFloor] = [values.running, values['disk-floor']].map((v) => (/^\d+$/.test(v ?? '') ? Number(v) : NaN));
@@ -330,7 +283,7 @@ export function hostArgs(argv) {
 }
 
 // { prompt, lock } of the --hand-over command line.
-export function handOverArgs(argv) {
+function handOverArgs(argv) {
   const { values } = parseArgs({ args: argv, options: { 'hand-over': { type: 'string' }, lock: { type: 'string' } } });
   const { 'hand-over': prompt, lock } = values;
   if (!PROMPT.test(basename(prompt ?? '')) || !isAbsolute(prompt) || !isAbsolute(lock ?? '')) throw new Error('usage: node precheck.mjs --hand-over <absolute prompt file> --lock <absolute folder>');
@@ -354,12 +307,6 @@ const holderIn = (file) => {
   let h;
   try { h = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e instanceof SyntaxError || e.code === 'ENOENT') return null; throw e; }
   return Number.isInteger(h?.pid) && h.pid > 0 && (typeof h.start === 'string' || h.start === null) ? h : null;
-};
-// Gone: no process has the holder's id, or one with another start time; one the caller may not see (EPERM) or whose start time either side could not read is alive, as for state.mjs's write lock.
-const gone = ({ pid, start }) => {
-  try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') return true; if (e.code !== 'EPERM') throw e; }
-  const now = processStart(pid);
-  return typeof now === 'string' && typeof start === 'string' && now !== start;
 };
 
 // One try to take lock with token: true when taken. A token file whose holder is gone was left by a run that died holding the lock, and one without a readable holder counts as that once older than LOCK_STALE_MS: removing that very file empties the folder for the next try, and of two starts that saw it, one removes it and neither touches a lock taken since. A live holder keeps the lock however long it pauses, so no second start counts before its reservation is written.
@@ -527,6 +474,16 @@ function projectHome(prompts) {
 // Orca's --precheck-timeout is set above this, so the precheck answers before Orca skips the run.
 const LIMIT = 90_000, MARGIN = 5_000;
 
+// run(cwd, cmd, args, timeout) bounded by the 90-second limit from now on clock(): a call past it throws.
+export function timedRun(run, clock) {
+  const deadline = clock() + LIMIT - MARGIN;
+  return (cwd, cmd, args) => {
+    const left = deadline - clock();
+    if (left <= 0) throw new Error('the 90-second limit nears');
+    return run(cwd, cmd, args, left);
+  };
+}
+
 // declined.json as a Map of <ref> to the hashes a pick run declined it at; a missing file declines none, an unreadable one throws.
 function declinedIn(state) {
   let list;
@@ -589,12 +546,7 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
     return { out: [], err: [...err, escaped(`pick gate error: ${e.message.split('\n')[0]}`)], code: 1 };
   }
   const { dirs, prompts, orca, host, home, project, state } = args;
-  const deadline = now() + LIMIT - MARGIN;
-  const timed = (cwd, cmd, cmdArgs) => {
-    const left = deadline - now();
-    if (left <= 0) throw new Error('the 90-second limit nears');
-    return run(cwd, cmd, cmdArgs, left);
-  };
+  const timed = timedRun(run, now);
   const before = [];
   let declined = new Map();
   try { declined = declinedIn(state); } catch (e) { before.push(`${state}: ${e.message}, so no declined issue is skipped`); }

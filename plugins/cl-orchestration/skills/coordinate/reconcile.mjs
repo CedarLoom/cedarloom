@@ -7,8 +7,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gitProgram } from '../../hooks/git-program.mts';
-import { REPO } from './approval.mjs';
-import { escaped, isMain, json, redacted, sh } from './policy.mjs';
+import { escaped, isMain, json, redacted, REPO, sh } from './policy.mjs';
 
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 // The base of the next reconciliation of that repository: each tag name with its commit as a JSON object, which no ASCII space splits (a ref name holds none), and two SHA-256 hashes.
@@ -31,7 +30,7 @@ const baseOf = (line) => {
 };
 
 // The last readable `reconciled` line of repo as base (null without one), and unreadable when a later line of repo is in another format.
-export function lastBase(text, repo) {
+function lastBase(text, repo) {
   const mine = text.split('\n').filter((line) => line.split(' ')[0] === 'reconciled' && line.split(' ')[2]?.toLowerCase() === repo.toLowerCase());
   for (let i = mine.length - 1; i >= 0; i--) {
     const base = baseOf(mine[i]);
@@ -57,7 +56,7 @@ const keyed = (lines) => {
   return map;
 };
 // The keys whose values differ, never the values: one can hold a token.
-export const changedKeys = (before, after) => {
+const changedKeys = (before, after) => {
   const a = keyed(before), b = keyed(after);
   return [...new Set([...a.keys(), ...b.keys()])].filter((k) => JSON.stringify(a.get(k)) !== JSON.stringify(b.get(k))).sort();
 };

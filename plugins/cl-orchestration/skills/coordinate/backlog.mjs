@@ -2,8 +2,7 @@
 // Usage: node backlog.mjs close <owner/repo> <proposal file> --issues <n>[,<n>...]: closes each listed issue of the proposal file with a comment naming its reason and link, unless it is closed, held, without an updatedAt at or before the file's at, or changed since that updatedAt; prints { closed, skipped }, a failed read or close among skipped. Any error prints one line and exits 2.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { REPO } from './approval.mjs';
-import { escaped, isMain, json, sh } from './policy.mjs';
+import { escaped, isMain, json, REPO, sh } from './policy.mjs';
 import { agentPost } from './thread.mjs';
 
 const STALE_DAYS = 28;
@@ -48,7 +47,7 @@ export function proposals(repo, { issues, merged, candidates = [], now }) {
 }
 
 // Why an approved proposal stays open, from what gh issue view printed now and the proposal file's at; null closes it. Any edit, comment or label since the proposal moves updatedAt: the owner approved the issue as it was.
-export function keepOpen(view, item, at) {
+function keepOpen(view, item, at) {
   if (view.state !== 'OPEN') return 'not open';
   if (held(view)) return 'held by cl:in-progress or cl:needs-human';
   // Fail closed: a missing or unparsable time compares false, so it keeps the issue open.

@@ -11,7 +11,7 @@ const ROLES = ['cleanup', 'project'];
 const PLUGIN_ID = /^[A-Za-z0-9][\w.-]*@[A-Za-z0-9][\w.-]*$/;
 
 // The settings of one bot from templates (bot-settings.json); paths and plugin ids are checked by the caller.
-export function botSettings(templates, role, { home, others = [], lock, keep = [], off = [] }) {
+function botSettings(templates, role, { home, others = [], lock, keep = [], off = [] }) {
   const template = templates[role];
   // Callbacks insert each path as it is: a replacement string reads $& or $' in it as a pattern.
   const fill = (text) => text.replaceAll('<role>', role).replaceAll('<home>', () => home).replaceAll('<host lock folder>', () => lock);

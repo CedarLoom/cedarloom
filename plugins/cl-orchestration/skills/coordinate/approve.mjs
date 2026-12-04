@@ -5,8 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { gitProgram } from '../../hooks/git-program.mts';
-import { REPO } from './approval.mjs';
-import { escaped, isMain, sh } from './policy.mjs';
+import { escaped, isMain, REPO, sh } from './policy.mjs';
 
 const COMMIT = /^[0-9a-f]{40}$/;
 // The review and, after a Blocking or Important finding, one fix and its re-review (Review loop in review.md).

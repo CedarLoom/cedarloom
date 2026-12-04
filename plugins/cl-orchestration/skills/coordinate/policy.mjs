@@ -235,7 +235,7 @@ export const redacted = (key) => escaped(key.replace(/^([^.]+)\..+\.([^.]+)$/s, 
 const PROMISOR = /^(?:remote\.(.+)\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
 export const partialClone = (found) => found.some(([, key]) => PROMISOR.test(key));
 // The same for another remote than origin: the scratch clone is a blobless clone of origin, whose transport the reader pins, and a lazy fetch asks every promisor.
-export const otherPromisor = (found) => found.some(([, key, value]) => { const named = PROMISOR.exec(key); return named && (named[1] ?? value) !== 'origin'; });
+const otherPromisor = (found) => found.some(([, key, value]) => { const named = PROMISOR.exec(key); return named && (named[1] ?? value) !== 'origin'; });
 export const redirecting = (found) => [...new Set(found.filter(([scope, key, value = '']) => OWN.includes(scope) && (REDIRECTS.test(key) || (/^core\.fsmonitor$/i.test(key) && !BOOLEAN.test(value)))).map(([, key]) => redacted(key)))];
 // Set again for every call after the listing, as a worker could write the config between the check and the call: no hook (the fetch writes a ref, which runs reference-transaction), no ext:: command as the remote, and git's own monitor. core.sshCommand keeps the user's or system's value, else GIT_SSH, which git ranks below any core.sshCommand, quoted for the shell git runs it with.
 const sshCommand = (found) => found.filter(([scope, key]) => !OWN.includes(scope) && /^core\.sshcommand$/i.test(key)).at(-1)?.[2] ?? (process.env.GIT_SSH ? `'${process.env.GIT_SSH.replaceAll("'", String.raw`'\''`)}'` : 'ssh');
@@ -249,9 +249,12 @@ const pinned = (ssh) => {
 // git keeps the first remote.origin.uploadpack it reads, and the repository's config comes before -c: only the option overrides it.
 const UPLOAD_PACK = '--upload-pack=git-upload-pack';
 
+// owner/name on GitHub; . and .. are no repository name.
+export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+
 // The effective policy of the project in dir, the commit it read and repo, the owner/repo origin's URL names. A project without the file gets the defaults, which start and merge nothing, and absent: true. env gives GH_HOST, the host origin must be on. expected, where given, is the project's owner/repo from a source no worker writes: a worker shares the git config and can point origin at another repository on gh's host.
 export function read(dir, run = sh, env = process.env, expected) {
-  if (expected !== undefined && !/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/.test(expected)) return unreadable('the expected repository is no plain owner/repo');
+  if (expected !== undefined && !REPO.test(expected)) return unreadable('the expected repository is no plain owner/repo');
   let found;
   try { found = settings(run(dir, 'git', ['config', '--show-scope', '-z', '--list'])); } catch (e) {
     return unreadable(e.code === 'ENOENT' ? 'the folder does not exist, or git is not installed' : 'git could not list the git config here: a config file it cannot parse, or git older than 2.26');
