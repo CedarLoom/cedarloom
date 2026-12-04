@@ -651,7 +651,7 @@ test('pick gate: each run without its result past stallMinutes opens a full host
   const released = `owner+project+7-builder-0-${RUN}`;
   at(released, 300);
   writeFileSync(join(w.state, 'kept.json'), JSON.stringify([first, second, released]));
-  const again = sweep(w, full);
+  const again = sweep(w, full, 'Owner/Project');
   assert.equal(again.code, 0);
   assert.deepEqual(again.err.filter((line) => line.endsWith('the run is stalled')), [`${w.prompts}: ${released}: the run is stalled`]);
   writeFileSync(join(w.state, 'kept.json'), '[');
