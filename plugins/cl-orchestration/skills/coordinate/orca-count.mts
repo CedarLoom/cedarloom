@@ -1,4 +1,4 @@
-// The Orca count of working workers that the pick precheck takes (orca.md, Host limit): the in-progress rows of every run, without Claude Code workers whose terminal is closed, plus the starts held at a dialog in the project's worktrees.
+// The Orca count of working workers that the pick precheck takes (orca.md, Host limit): the in-progress rows of every run, without Claude Code workers whose terminal is closed. A start held at a dialog counts through its prompt file (precheck.mjs unfinished), never here.
 // Worker lists and terminal lists as `orca orchestration worker-list --full` and `orca terminal list` print them with --json: worker-list --full pages with result.page.nextCursor, taking --cursor.
 
 type Run = (cwd: string, cmd: string, args: string[]) => string;
@@ -48,18 +48,13 @@ export function orcaCount(orca: string, clones: string[], run: Run): { working: 
   });
   const listed = result(run, cwd, orca, ['terminal', 'list', '--json', '--limit', '10000']);
   if (listed['truncated'] !== false || !Array.isArray(listed['terminals'])) throw new Error('orca terminal list printed no whole list');
-  const terminals = (listed['terminals'] as unknown[]).map((t) => {
+  const open = new Set((listed['terminals'] as unknown[]).map((t) => {
     if (!isRecord(t) || typeof t['handle'] !== 'string') throw new Error('orca terminal list printed a terminal without a handle');
-    return { handle: t['handle'], path: t['worktreePath'] };
-  });
-  const open = new Set(terminals.map((t) => t.handle));
+    return t['handle'];
+  }));
   const lists = clones.map((clone) => run(clone, 'git', ['worktree', 'list', '--porcelain']).split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length)));
   const trees = new Set(lists.flat());
-  // The first entry is the clone itself, where owner shells run; a held start is always in a worktree `orca worktree create` made.
-  const made = new Set(lists.flatMap((list) => list.slice(1)));
   // A closed terminal ends a Claude Code worker on a terminal the project bot made (term_), whose row often names no provider; a structured worker's terminal is never listed.
   const counted = rows.filter((r) => r.outcome === 'in_progress' && !(r.agent !== 'codex' && r.terminal?.startsWith('term_') && !open.has(r.terminal)));
-  const named = new Set(rows.map((r) => r.terminal));
-  const held = terminals.filter((t) => typeof t.path === 'string' && made.has(t.path) && !named.has(t.handle)).length;
-  return { working: counted.length + held, running: counted.filter((r) => r.path !== null && trees.has(r.path)).length + held };
+  return { working: counted.length, running: counted.filter((r) => r.path !== null && trees.has(r.path)).length };
 }
