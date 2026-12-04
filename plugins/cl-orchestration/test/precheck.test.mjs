@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -589,7 +589,7 @@ test('pick gate: a free slot for this project exits 0 and saves its want for the
   assert.deepEqual(got.out, ['/p: owner/project#7']);
   assert.match(got.err.at(-1), /^host: limit 2; .*share: slot 1 of 2 free goes to alpha, 0 running/);
   assert.deepEqual(stored(join(w.host, 'wants.json')), { wants: [{ project: 'alpha', issue: 'owner/project#7', first: NOW, last: NOW, running: 0 }] });
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: null });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: null, stalled: [] });
 });
 
 test('pick gate: the one free slot that the fair share gives another project exits 1', () => {
@@ -616,21 +616,31 @@ test('pick gate: a prompts file it cannot check is named but opens no full host,
   assert.equal(stored(join(w.state, 'gate.json')).result, 'unread');
 });
 
-test('pick gate: a run without its result past stallMinutes opens a full host for an hour, so the sweep reports and deletes it', () => {
+test('pick gate: each run without its result past stallMinutes opens a full host once, at any age, so the sweep reports and deletes it', () => {
   const w = sweepHome(1);
   const full = world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] });
-  const prompt = join(w.prompts, `owner+project+12-builder-0-${RUN}`);
-  writeFileSync(prompt, `Result file: ${join(w.home, 'missing.md')}\n`);
-  const at = (minutes) => utimesSync(prompt, (NOW - minutes * 60_000) / 1000, (NOW - minutes * 60_000) / 1000);
-  at(19);
+  const first = `owner+project+12-builder-0-${RUN}`, second = `owner+project+14-reviewer-1-${RUN}`;
+  const at = (name, minutes) => {
+    writeFileSync(join(w.prompts, name), `Result file: ${join(w.home, 'missing.md')}\n`);
+    utimesSync(join(w.prompts, name), (NOW - minutes * 60_000) / 1000, (NOW - minutes * 60_000) / 1000);
+  };
+  at(first, 19);
   assert.equal(sweep(w, full).code, 1);
-  at(21);
+  at(first, 300);
   const late = sweep(w, full);
   assert.equal(late.code, 0, late.err.join('\n'));
-  assert.ok(late.err.includes(`${w.prompts}: owner+project+12-builder-0-${RUN}: the run is stalled`), late.err.join('\n'));
-  assert.equal(stored(join(w.state, 'gate.json')).result, 'stalled');
-  at(81);
+  assert.ok(late.err.includes(`${w.prompts}: ${first}: the run is stalled`), late.err.join('\n'));
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'stalled', errors: 0, lastError: null, stalled: [first] });
+  // Kept for the owner: no second start; another stalled run starts the sweep again.
   assert.equal(sweep(w, full).code, 1);
+  assert.deepEqual(stored(join(w.state, 'gate.json')).stalled, [first]);
+  at(second, 25);
+  assert.equal(sweep(w, full).code, 0);
+  assert.deepEqual(stored(join(w.state, 'gate.json')).stalled, [first, second]);
+  rmSync(join(w.prompts, first));
+  rmSync(join(w.prompts, second));
+  assert.equal(sweep(w, full).code, 1);
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null, stalled: [] });
 });
 
 test('pick gate: no free slot on the host exits 1', () => {
@@ -638,7 +648,7 @@ test('pick gate: no free slot on the host exits 1', () => {
   const got = sweep(w, world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] }));
   assert.equal(got.code, 1);
   assert.match(got.err.at(-1), /^host: limit 1, full; .*share: no free slot/);
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null, stalled: [] });
 });
 
 test('pick gate: an issue a pick run declined is skipped until its title, body or a trusted comment changes', () => {
@@ -660,15 +670,15 @@ test('pick gate: when it cannot count it exits 1 with a pick gate error line, an
   const first = sweep(w, world({ fails: `${ORCA} orchestration worker-list` }));
   assert.equal(first.code, 1);
   assert.equal(first.err.at(-1), 'pick gate error: orca: no answer');
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: 'orca: no answer' });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: 'orca: no answer', stalled: [] });
   writeFileSync(join(w.host, 'host.json'), '{');
   const second = sweep(w, world());
   assert.equal(second.code, 1);
   assert.equal(second.err.at(-1), 'pick gate error: host.json is no JSON');
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 2, lastError: 'host.json is no JSON' });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 2, lastError: 'host.json is no JSON', stalled: [] });
   hostFolder(2, w.host);
   assert.equal(sweep(w, world()).code, 0);
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: 'host.json is no JSON' });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: 'host.json is no JSON', stalled: [] });
 });
 
 test('pick gate: no issue listed while a project path failed records a gate error and exits 1', () => {
@@ -677,5 +687,5 @@ test('pick gate: no issue listed while a project path failed records a gate erro
   assert.equal(got.code, 1);
   assert.deepEqual(got.out, []);
   assert.equal(got.err.at(-1), 'pick gate error: /p: gh: no network');
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: '/p: gh: no network' });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: '/p: gh: no network', stalled: [] });
 });

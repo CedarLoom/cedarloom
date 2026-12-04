@@ -1,5 +1,5 @@
 // Usage: node precheck.mjs --prompts <bot home>/prompts --orca <orca> --host <host lock folder> <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), <bot home> the home of cl-<project>, <orca> the absolute path of the Orca executable, each path a clone of one of the project's repositories. It starts and merges nothing.
-// Exit 0 when a builder's build result in <bot home>/prompts is unread, when a pickable issue waits and a run in <bot home>/prompts is stalled (stalled), or when the top pickable issue would get a worker slot: the host limit with the fair share (host-capacity.mts) beside the Orca count (orca-count.mts), without a reservation, which saves the project's want for that issue. Else exit 1, its last stderr line the "host: ..." line, or "pick gate error: <why>" when it cannot count (Orca, the host lock or host.json). Each run writes <bot home>/state/gate.json (state.mjs gate). An issue that declined.json lists with the hash of its trusted thread now (trustedIssue) is skipped and named on stderr.
+// Exit 0 when a builder's build result in <bot home>/prompts is unread, once for each run in <bot home>/prompts stalled while a pickable issue waits (stalled), or when the top pickable issue would get a worker slot: the host limit with the fair share (host-capacity.mts) beside the Orca count (orca-count.mts), without a reservation, which saves the project's want for that issue. Else exit 1, its last stderr line the "host: ..." line, or "pick gate error: <why>" when it cannot count (Orca, the host lock or host.json). Each run writes <bot home>/state/gate.json (state.mjs gate). An issue that declined.json lists with the hash of its trusted thread now (trustedIssue) is skipped and named on stderr.
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
 // node precheck.mjs --catch-up <clones...> --orca <orca> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
 // node precheck.mjs --host-limit <host lock folder> --working <m> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside <m> working Orca workers and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the part of <m> that is <project>'s, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
@@ -16,7 +16,7 @@ import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
 import { errorLine, escaped, isMain, json, read, repoOf, sh } from './policy.mjs';
 import { capacity, ISSUE, measure, PROJECT, reserved } from './host-capacity.mts';
 import { orcaCount } from './orca-count.mts';
-import { gate, refOf, unique } from './state.mjs';
+import { gate, gateStalled, readState, refOf, unique } from './state.mjs';
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
 const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];
@@ -171,7 +171,7 @@ export function distinct(lists) {
 const PROMPT = /^[a-z0-9][a-z0-9-]*\+[a-z0-9._-]+\+(?:[1-9]\d*|maintain)-(builder|reviewer|maintain)-(\d+)-\d{8}T\d{6}Z-[0-9a-f]{6}-[1-9]\d*\.md$/;
 const RESULT_LINE = /^Result file: (.+)$/gm;
 
-// shortcut: a fixed window of two ticks, since stallMinutes is read per project only after the precheck. Past it, a file the precheck cannot check is no longer named every tick.
+// shortcut: a fixed window of four ticks, since stallMinutes is read per project only after the precheck. Past it, a file the precheck cannot check is no longer named every tick.
 const CANNOT_CHECK_MS = 60 * 60_000;
 const UNREAD_RESULT = 'the builder result is unread';
 
@@ -213,10 +213,9 @@ export function unfinished(folders) {
   return found;
 }
 
-// The unfinished runs of folder past stallMs, each "<name>: the run is stalled": they hold the project's slots until the pick sweep reports and deletes them (bot-project.md, Pick), so each starts it.
-// shortcut: named only within CANNOT_CHECK_MS past stallMs, so a file kept for the owner (cl:in-progress) does not start a session every tick; past it the file waits for a slot or an unread result.
+// The names of the unfinished runs of folder past stallMs: they hold the project's slots until the pick sweep reports and deletes them (bot-project.md, Pick).
 export function stalled(folder, stallMs, now = Date.now()) {
-  return unfinished([folder]).filter((file) => age(file, now) >= stallMs && age(file, now) < stallMs + CANNOT_CHECK_MS).map((file) => `${basename(file)}: the run is stalled`);
+  return unfinished([folder]).filter((file) => age(file, now) >= stallMs).map((file) => basename(file));
 }
 
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -440,7 +439,7 @@ function promptsFolders(orca, home, prompts, run) {
   return [...new Set([prompts, ...folders.filter((folder) => existsSync(folder))])];
 }
 
-// The pick sweep's precheck: { out, err, code }. out is the issue list (report); exit 0 when a round 0 builder result is unread, when an issue waits and a run is stalled past the top issue's stallMinutes, or when the top issue would get a host slot under the fair share (orca.md, Host limit), which saves the project's want for it; else 1. A count that fails ends stderr with "pick gate error: <why>". Each run writes gate.json (state.mjs gate).
+// The pick sweep's precheck: { out, err, code }. out is the issue list (report); exit 0 when a round 0 builder result is unread, once for each run stalled past the top issue's stallMinutes while an issue waits, or when the top issue would get a host slot under the fair share (orca.md, Host limit), which saves the project's want for it; else 1. A count that fails ends stderr with "pick gate error: <why>". Each run writes gate.json (state.mjs gate).
 // run(cwd, cmd, args, timeout) gives stdout or throws; pick(dir, run) gives a project's list as picks() does; readings measure the machine (host-capacity.mts).
 export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, readings = undefined, pick = (dir, timed) => picks(dir, timed, env, readQueue) } = {}) {
   let args;
@@ -470,9 +469,11 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
   const got = report(dirs, (dir) => {
     try { const list = listed(dir); seen.push({ dir, ...list }); return list; } catch (e) { failed.push(`${dir}: ${e.message.split('\n')[0]}`); throw e; }
   }, results);
+  // The stalled runs once checked; until then gate.json keeps the names it holds.
+  let late;
   const done = (result, code, last, error) => {
     const err = [...before.map((line) => escaped(line)), ...got.err];
-    try { gate(state, new Date(now()), result, error); } catch (e) { err.push(escaped(`gate.json not written: ${e.message.split('\n')[0]}`)); }
+    try { gate(state, new Date(now()), result, error, late); } catch (e) { err.push(escaped(`gate.json not written: ${e.message.split('\n')[0]}`)); }
     return { out: got.out, err: [...err, ...(last === undefined ? [] : [escaped(last)])], code };
   };
   if (results.length) return done('unread', 0);
@@ -481,8 +482,11 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
   try {
     const { policy, errors } = read(top.dir, timed, env);
     if (!policy) throw new Error(errors.map(errorLine).join('; '));
-    const late = stalled(prompts, policy.stallMinutes * 60_000, now());
-    if (late.length) { before.push(...late.map((line) => `${prompts}: ${line}`)); return done('stalled', 0); }
+    // shortcut: the top issue's stallMinutes stands for every run of the project; repositories that set it apart may start one sweep early per run.
+    late = stalled(prompts, policy.stallMinutes * 60_000, now());
+    // Each stalled run starts the sweep once, so a run it keeps for the owner (cl:in-progress) starts no session every tick.
+    const fresh = late.filter((name) => !gateStalled(readState(join(state, 'gate.json'))).includes(name));
+    if (fresh.length) { before.push(...fresh.map((name) => `${prompts}: ${name}: the run is stalled`)); return done('stalled', 0); }
     const { working, running } = orcaCount(orca, dirs, timed);
     const folders = promptsFolders(orca, home, prompts, timed);
     const measured = measure(host, readings);

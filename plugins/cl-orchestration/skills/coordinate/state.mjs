@@ -87,12 +87,15 @@ export function writeState(path, value) {
   }
 }
 
-// The pick precheck's run at now in gate.json: its result (slot, no slot, no issue, unread, stalled or error), errors the errors in a row up to this run, and lastError the newest error's message, kept after a run without one. A missing or unreadable file counts no errors.
-export function gate(state, now, result, error) {
+// The pick precheck's run at now in gate.json: its result (slot, no slot, no issue, unread, stalled or error), errors the errors in a row up to this run, and lastError the newest error's message, kept after a run without one. stalled: the prompt files of stalled runs that started the pick sweep and are still stalled, kept after a run that did not check them. A missing or unreadable file counts no errors and names no stalled run.
+export function gate(state, now, result, error, stalled) {
   const before = readState(join(state, 'gate.json'));
   const errors = result === 'error' ? (countable(before?.errors) ? before.errors : 0) + 1 : 0;
-  return writeState(join(state, 'gate.json'), { at: now.toISOString(), result, errors, lastError: error ?? before?.lastError ?? null });
+  return writeState(join(state, 'gate.json'), { at: now.toISOString(), result, errors, lastError: error ?? before?.lastError ?? null, stalled: stalled ?? gateStalled(before) });
 }
+
+// The stalled field of a gate.json read with readState: its names, or none where it holds no list of names.
+export const gateStalled = (got) => (Array.isArray(got?.stalled) && got.stalled.every((name) => typeof name === 'string') ? got.stalled : []);
 
 // A project bot run's start: none at the daily limit of runs or worker starts. Else it counts { runs: 1, pr, catchUp } and starts, but a run about pull request pr that had LIMITS.prRuns runs today stops; report is true for the first such run of the day only, which the pull request's count tells, so the cap is reported once whatever its state file holds. pr is a <ref>.
 export function startRun(state, now, { pr, catchUp = false } = {}) {
