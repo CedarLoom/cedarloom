@@ -49,14 +49,15 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 ### Local checks
 
-The changed-files check of [AGENTS.md](../AGENTS.md) runs, for each changed file, the steps of [checks.yml](../.github/workflows/checks.yml) that cover it:
+The changed-files check of [AGENTS.md](../AGENTS.md) runs, for each changed file, the steps of [checks.yml](../.github/workflows/checks.yml) and, for the site, [pages.yml](../.github/workflows/pages.yml) that cover it:
 
 - Every tracked file: forbidden characters and the Claude Code version (the `git grep` lines of `checks.yml`, with `LC_ALL=C.UTF-8`), and REUSE.
-- `plugins/`: the TypeScript check ([Checks](#checks)) and the plugin tests.
+- `plugins/` and `.github/`: the TypeScript check ([Checks](#checks)) and every `node` step of `checks-core` (skill lint, PR title pattern, plugin boundary, release workflows, skills page, Orca version pins, approval text, token budget).
+- `plugins/`: the plugin tests.
 - `.github/`: actionlint, and the `.github/scripts/` tests of the changed scripts.
 - `docs/skills.md` and skill front matter: the skills page (`node .github/scripts/skills-doc.mjs --check`).
 - Files agents load: the token budget.
-- `site/`, `brand/` and the repository docs the site serves (`referencePages` in `site/repo-links.ts`): the site build, `cd site && npm ci && npm run build`, which fails while `brand/tokens.css` is stale.
+- `site/`, `brand/` and the repository files the site reads (the docs of `referencePages` in `site/repo-links.ts`, skill front matter): the site build of `pages.yml`, `cd site && npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm run build`, which fails while `brand/tokens.css` is stale.
 
 Where each runs:
 
