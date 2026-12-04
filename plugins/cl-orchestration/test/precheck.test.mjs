@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -166,17 +166,19 @@ test('precheck: starts of two repositories at the same time for one free slot: e
 });
 
 const STALE = new Date('2026-01-01T00:00:00Z');
+// Names as a token file's holder a process that has exited.
+const dies = (file) => writeFileSync(file, JSON.stringify({ pid: spawnSync(process.execPath, ['-e', '']).pid, start: null }));
 
 test('precheck: a host limit lock a dead run left is freed by one start, and a lock taken since stays its holder\'s', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cl-lock-')), lock = join(dir, 'host-limit.lock');
   const dead = lockToken(lock);
   assert.equal(tryLock(lock, dead, Date.now), true);
-  utimesSync(join(lock, dead), STALE, STALE);
+  dies(join(lock, dead));
   const first = lockToken(lock), second = lockToken(lock);
-  // The first try removes the dead run's stale token; the next try of another start takes the lock.
+  // The first try removes the dead run's token; the next try of another start takes the lock.
   assert.equal(tryLock(lock, first, Date.now), false);
   assert.equal(tryLock(lock, second, Date.now), true);
-  // The start that saw the stale lock tries again: it waits, and the new holder keeps its lock.
+  // The start that saw the dead run's lock tries again: it waits, and the new holder keeps its lock.
   assert.equal(tryLock(lock, first, Date.now), false);
   assert.deepEqual(readdirSync(lock), [second]);
   unlock(lock, second);
@@ -185,11 +187,11 @@ test('precheck: a host limit lock a dead run left is freed by one start, and a l
   assert.deepEqual(readdirSync(dir), []);
 });
 
-test('precheck: a start whose host limit lock was freed as stale releases it without an error and leaves the next holder\'s lock', () => {
+test('precheck: a start whose host limit lock was freed because its holder was gone releases it without an error and leaves the next holder\'s lock', () => {
   const lock = join(mkdtempSync(join(tmpdir(), 'cl-lock-')), 'host-limit.lock');
   const slow = lockToken(lock);
   assert.equal(tryLock(lock, slow, Date.now), true);
-  utimesSync(join(lock, slow), STALE, STALE);
+  dies(join(lock, slow));
   const next = lockToken(lock);
   assert.equal(tryLock(lock, next, Date.now), false);
   assert.equal(tryLock(lock, next, Date.now), true);
@@ -197,14 +199,21 @@ test('precheck: a start whose host limit lock was freed as stale releases it wit
   assert.deepEqual(readdirSync(lock), [next]);
 });
 
-test('precheck: a start that waited for the host limit lock holds it for the stale age from its take', () => {
-  const lock = join(mkdtempSync(join(tmpdir(), 'cl-lock-')), 'host-limit.lock');
-  const after = (ms) => () => Date.now() + ms;
-  const waited = lockToken(lock), next = lockToken(lock);
-  // Taken 10 s after its token was made; 35 s after that token was made, the lock is 25 s old.
-  assert.equal(tryLock(lock, waited, after(10_000)), true);
-  assert.equal(tryLock(lock, next, after(35_000)), false);
-  assert.deepEqual(readdirSync(lock), [waited]);
+test('precheck: a start that stalls past the stale age while it holds the host limit lock keeps it, so a second start never passes maxWorkers', () => {
+  const alpha = home(), beta = home(), host = hostFolder(1), lock = join(host, 'host-limit.lock'), folders = [alpha.prompts, beta.prompts];
+  const start = (repo, project, now) => reserveStart({ host, working: 0, running: 0, project, issue: `o/${project}#1`, diskFloor: 0, model: 'opus', folders, countedAt: 0, reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, now, roomy);
+  const base = Date.now();
+  let late = 60_000, second;
+  // The second start's clock is a minute ahead and moves a second at each reading, so its wait for the lock ends at once.
+  const later = () => base + (late += 1_000);
+  // The first start stalls at its first clock reading while it holds the lock, after its count of the runs and before its reservation write.
+  const first = () => {
+    if (second === undefined && existsSync(lock)) { try { second = start(beta, 'beta', later); } catch (e) { second = e; } }
+    return base;
+  };
+  assert.equal(start(alpha, 'alpha', first).fits, true);
+  assert.deepEqual([...readdirSync(alpha.prompts), ...readdirSync(beta.prompts)], [`o+r+1-builder-0-${RUN}`]);
+  assert.match(second.message, /the host limit lock .* is held/);
 });
 
 test('precheck: the host limit lock needs no bot home: its folder is made on first use and the lock is released', () => {
