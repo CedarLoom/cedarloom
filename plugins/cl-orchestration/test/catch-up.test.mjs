@@ -287,6 +287,13 @@ test('catch-up 7: an entry without a start time started when its state file was 
   assert.deepEqual(check(state, { run: workers([]) }), NOTHING);
   utimesSync(file, new Date(ago(25)), new Date(ago(25)));
   assert.ok(holds(7)(check(state, { run: workers([]) })));
+  // Its result file counts even when a later state write made it look older than that start.
+  const resultFile = join(mkdtempSync(join(tmpdir(), 'cl-catch-up-worktree-')), '.cedarloom-result.md');
+  writeFileSync(resultFile, 'DONE');
+  utimesSync(resultFile, new Date(ago(10)), new Date(ago(10)));
+  const reported = stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [{ startedAt: null, role: 'worker', resultFile }] } });
+  utimesSync(join(reported, 'pr-acme+app+4.json'), new Date(ago(5)), new Date(ago(5)));
+  assert.ok(holds(7)(check(reported)));
 });
 
 test('catch-up 7: a worker past the limit that Orca shows working in its worktree is no stall', () => {
