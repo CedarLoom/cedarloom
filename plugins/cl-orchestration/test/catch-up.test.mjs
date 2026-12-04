@@ -255,6 +255,8 @@ test('catch-up 5 and 6: the owner\'s pull request counts on any plain branch, wi
   const owned = gitWith('{ "review": { "reviewer": "owner" } }');
   github({ prs: [pr({ author: { login: 'owner' }, headRefName: 'docs-edit' })] });
   assert.deepEqual(check(stateWith(), { run: owned }), { start: true, condition: 6, reason: `acme/app#9 has no review for ${HEAD}`, probe: false });
+  // A login matches in any case.
+  assert.ok(holds(6)(check(stateWith(), { run: gitWith('{ "review": { "reviewer": "Owner" } }') })));
   // Without the policy's reviewer nobody is the owner.
   assert.deepEqual(check(stateWith()), NOTHING);
   // A fork's, or another author's, stays no bot pull request.

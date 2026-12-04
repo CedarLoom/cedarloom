@@ -152,7 +152,8 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   const issue = (n) => { try { return gh('api', `repos/${repo}/issues/${n}`); } catch (e) { if (/\(HTTP 4(04|10)\)/.test(e.stderr)) return null; throw e; } };
   const bot = (pr) => {
     if (pr.isCrossRepository) return false;
-    if (policy.review.reviewer && pr.author?.login === policy.review.reviewer) {
+    // GitHub logins ignore case, as merge.mjs compares them.
+    if (policy.review.reviewer && pr.author?.login?.toLowerCase() === policy.review.reviewer.toLowerCase()) {
       if (BRANCH.test(pr.headRefName)) return true;
       unplain.add(refOf(repo, pr.number));
       return false;
