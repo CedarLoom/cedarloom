@@ -232,6 +232,9 @@ test('catch-up 4: a review thread that settled does not hold keeps a merge-ready
   github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger'), thread('PRRT_2', 'coderabbitai', 'Bot')] });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1'] } } }), { run: trusting }), { start: true, condition: 'threads', reason: `acme/app#9 has 2 unsettled review thread(s) at ${HEAD}`, probe: false });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1', 'PRRT_2'] } } }), { run: trusting }), NOTHING);
+  // So does a person's thread that came after it: that run reports it to the owner.
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger'), thread('PRRT_3', 'stranger')] });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1'] } } })), { start: true, condition: 'threads', reason: `acme/app#9 has 2 unsettled review thread(s) at ${HEAD}`, probe: false });
   github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger')] });
   // A run that a review event started holds the head while its claim is younger than stallMinutes.
   const claimed = stateWith({ 'pr-acme+app+9.json': ready }), claim = join(claimed, `review-claim-acme+app+9-${HEAD}`);

@@ -119,7 +119,7 @@ const holderIn = (file) => { try { const h = JSON.parse(readFileSync(file, 'utf8
 
 // A state file's write lock: the folder <file>.lock holding one file named by its holder's token, which holds { pid, start }. A writer takes it by renaming a folder of its own, holding its token file, onto the path; the rename fails while a token file is there, since it replaces only an empty folder.
 // Only a token whose process is gone is removed, by its own name, so a lock taken since is never touched and a live holder keeps the lock however long it pauses. A lock held through WRITE_TRIES waits throws.
-function writeLocked(path, fn, sleep) {
+export function writeLocked(path, fn, sleep = pause) {
   const lock = `${path}.lock`, token = unique(), own = `${lock}-new-${token}`;
   try {
     mkdirSync(own);

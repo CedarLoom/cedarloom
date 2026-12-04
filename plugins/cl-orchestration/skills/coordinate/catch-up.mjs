@@ -8,7 +8,7 @@
 // 4. A pull request is merge-ready: its state's handled names its head with the verdict merge or trial (merge-checks.mjs) and a reviewed head, its checks are green, or it has none and merge.requiredChecks is empty, the lock is free, no merge-claim-<key>-<head> folder is younger than 30 minutes, no merge command is unconfirmed or held (merge.mjs pauses every merge then), and the tip's watch ended (10 minutes from tip-<key>.json's first sight, no run open) or red-main-<key>.json names the red tip and that pull request.
 //    Or, on the same terms, handled names its head with the action owner and ownerAsk names that head, and the owner's comments on the Orca item ownerAsk names, since the bot's last, answer its newest ask.
 //    Or, on the same terms but at any head and with any checks, a state held by an owner-path stop (owner answer:) has an owner comment there since the bot's last.
-//    The first two need no unresolved review thread (thread.mjs) that the state's settled does not hold. Where only such threads keep a pull request from condition 4, its threadsTaken does not name its head with the id of each such thread of a trusted review bot, and no review-claim-<key>-<head> folder is younger than stallMinutes, condition is 'threads': a run takes them (review.md, Threads).
+//    The first two need no unresolved review thread (thread.mjs) that the state's settled does not hold. Where only such threads keep a pull request from condition 4, its threadsTaken does not name its head with the id of each such thread, and no review-claim-<key>-<head> folder is younger than stallMinutes, condition is 'threads': a run takes them (review.md, Threads).
 // 5. A bot pull request's head is red (a check failed, timed out, was cancelled, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result, and its result file was written after its start or it has no startedAt (a headless job ended), or it started more than stallMinutes ago and Orca's worker list shows no working worker in the folder of its result file. An entry without startedAt started, for the time limit, when its state file was last written.
@@ -60,8 +60,8 @@ const byReviewBot = (policy) => (t) => {
   const login = rest(t.comments.nodes[0] ?? {}).user.login;
   return Boolean(login?.endsWith('[bot]') && (policy.trustedAuthors ?? []).includes(login));
 };
-// Whether a run took the threads at head: the state's threadsTaken names head and the id of each of bots, the unsettled threads of trusted review bots, so a later one starts one more run (review.md, Threads).
-const taken = (s, head, bots) => s?.threadsTaken?.head === head && bots.every((t) => s.threadsTaken.ids?.includes(t.id));
+// Whether a run took the threads at head: the state's threadsTaken names head and the id of each of threads, so a later one starts one more run (review.md, Threads).
+const taken = (s, head, threads) => s?.threadsTaken?.head === head && threads.every((t) => s.threadsTaken.ids?.includes(t.id));
 
 // Condition 4 for pull request pr (a gh pr row) and its state s, but for the lock, the pause, the tip's watch and a merge claim: 'ready' for the verdict merge or trial at its reviewed, passing head; 'word' where only an owner word on its Land item, which the caller reads, makes it ready; 'threads' where only review threads that settled does not hold keep it from either, but for an owner-answer hold, which waits for the owner's word alone; else null. threads() gives the pull request's unresolved review threads, read last as it calls GitHub.
 export function mergeReady(s, pr, policy, threads) {
@@ -197,7 +197,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if (ready === 'ready') return { condition: 4, reason: `${repo}#${pr.number} is merge-ready` };
     // A run takes the threads; one a review event started holds its claim (review.md, Threads).
     if (ready === 'threads') {
-      if (taken(s, pr.headRefOid, unsettled(threads, s).filter(byReviewBot(policy))) || live(state, reviewClaimFolder(repo, pr.number, pr.headRefOid), policy.stallMinutes * MINUTE, now)) continue;
+      if (taken(s, pr.headRefOid, unsettled(threads, s)) || live(state, reviewClaimFolder(repo, pr.number, pr.headRefOid), policy.stallMinutes * MINUTE, now)) continue;
       return { condition: 'threads', reason: `${repo}#${pr.number} has ${unsettled(threads, s).length} unsettled review thread(s) at ${pr.headRefOid}` };
     }
     // The item is read last, as its read is the slowest.

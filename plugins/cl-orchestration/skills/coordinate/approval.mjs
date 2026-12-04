@@ -15,7 +15,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json, OWNER_ONLY_NAMES, sh, validate } from './policy.mjs';
 import { writers } from './precheck.mjs';
-import { writeState } from './state.mjs';
+import { writeLocked, writeState } from './state.mjs';
 import { agentPost } from './thread.mjs';
 
 // owner/name on GitHub; . and .. are no repository name.
@@ -517,7 +517,13 @@ export function addRepository(file, clone) {
     rmSync(tmp, { recursive: true, force: true });
   }
   try {
-    writeState(resolve('repositories.json'), [...list, repo]);
+    // Read again under the list's write lock: another run may have added a repository during the clone.
+    writeLocked(resolve('repositories.json'), () => {
+      const now = JSON.parse(readFileSync('repositories.json', 'utf8'));
+      const same = now.find((entry) => entry.split('/')[1].toLowerCase() === name.toLowerCase());
+      if (same !== undefined) throw new Error(`refused: the list has ${same} already`);
+      writeState(resolve('repositories.json'), [...now, repo]);
+    });
   } catch (e) {
     rmSync(at, { recursive: true, force: true });
     throw e;
