@@ -53,7 +53,7 @@ export function orcaCount(orca: string, clones: string[], run: Run): { working: 
     return { handle: t['handle'], path: t['worktreePath'] };
   });
   const open = new Set(terminals.map((t) => t.handle));
-  const lists = clones.map((clone) => run(clone, 'git', ['-C', clone, 'worktree', 'list', '--porcelain']).split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length)));
+  const lists = clones.map((clone) => run(clone, 'git', ['worktree', 'list', '--porcelain']).split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length)));
   const trees = new Set(lists.flat());
   // The first entry is the clone itself, where owner shells run; a held start is always in a worktree `orca worktree create` made.
   const made = new Set(lists.flatMap((list) => list.slice(1)));

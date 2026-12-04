@@ -7,9 +7,9 @@ const ok = (result) => JSON.stringify({ ok: true, result });
 const row = (outcome, agent, terminal, path) => ({ agentTerminalHandle: terminal, projection: { outcome, provider: { id: agent }, workspace: { id: `wt-1::${path}` } } });
 const TREE = '/work/alpha/12-export', OTHER = '/work/beta/3-fix';
 
-// The workers of every run on two pages; answers by command line, anything else fails.
+// The workers of every run on two pages; answers by command line, git's after the folder it runs in, anything else fails.
 const fake = (answers) => (cwd, cmd, args) => {
-  const said = [cmd, ...args].join(' ');
+  const said = `${cmd === 'git' ? `${cwd}: ` : ''}${[cmd, ...args].join(' ')}`;
   if (!(said in answers)) throw new Error(`unexpected: ${said}`);
   return answers[said];
 };
@@ -39,7 +39,7 @@ const answers = (terminals = ok({ terminals: [
     row('succeeded', 'claude', 'term_e', TREE),
   ], page: {}, scope: { source: 'all' } }),
   [`${ORCA} terminal list --json --limit 10000`]: terminals,
-  ['git -C /p worktree list --porcelain']: `worktree /p\nHEAD c0ffee\nbranch refs/heads/main\n\nworktree ${TREE}\nHEAD c0ffee\nbranch refs/heads/feat/12-export\n`,
+  ['/p: git worktree list --porcelain']: `worktree /p\nHEAD c0ffee\nbranch refs/heads/main\n\nworktree ${TREE}\nHEAD c0ffee\nbranch refs/heads/feat/12-export\n`,
 });
 
 test('orcaCount: counts in-progress rows of every run, held starts in the project worktrees, and leaves out closed Claude Code terminals', () => {

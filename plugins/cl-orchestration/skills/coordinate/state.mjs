@@ -87,7 +87,7 @@ export function writeState(path, value) {
   }
 }
 
-// The pick precheck's run at now in gate.json: its result (slot, no slot, no issue, unread or error), errors the errors in a row up to this run, and lastError the newest error's message, kept after a run without one. A missing or unreadable file counts no errors.
+// The pick precheck's run at now in gate.json: its result (slot, no slot, no issue, unread, stalled or error), errors the errors in a row up to this run, and lastError the newest error's message, kept after a run without one. A missing or unreadable file counts no errors.
 export function gate(state, now, result, error) {
   const before = readState(join(state, 'gate.json'));
   const errors = result === 'error' ? (countable(before?.errors) ? before.errors : 0) + 1 : 0;

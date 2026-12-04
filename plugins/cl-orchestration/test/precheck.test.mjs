@@ -616,6 +616,23 @@ test('pick gate: a prompts file it cannot check is named but opens no full host,
   assert.equal(stored(join(w.state, 'gate.json')).result, 'unread');
 });
 
+test('pick gate: a run without its result past stallMinutes opens a full host for an hour, so the sweep reports and deletes it', () => {
+  const w = sweepHome(1);
+  const full = world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] });
+  const prompt = join(w.prompts, `owner+project+12-builder-0-${RUN}`);
+  writeFileSync(prompt, `Result file: ${join(w.home, 'missing.md')}\n`);
+  const at = (minutes) => utimesSync(prompt, (NOW - minutes * 60_000) / 1000, (NOW - minutes * 60_000) / 1000);
+  at(19);
+  assert.equal(sweep(w, full).code, 1);
+  at(21);
+  const late = sweep(w, full);
+  assert.equal(late.code, 0, late.err.join('\n'));
+  assert.ok(late.err.includes(`${w.prompts}: owner+project+12-builder-0-${RUN}: the run is stalled`), late.err.join('\n'));
+  assert.equal(stored(join(w.state, 'gate.json')).result, 'stalled');
+  at(81);
+  assert.equal(sweep(w, full).code, 1);
+});
+
 test('pick gate: no free slot on the host exits 1', () => {
   const w = sweepHome(1);
   const got = sweep(w, world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] }));
