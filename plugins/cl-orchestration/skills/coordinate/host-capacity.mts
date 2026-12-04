@@ -26,9 +26,9 @@ const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical'
 // shortcut: every claude or codex session on the host counts as a worker (chats and bots too), and an npm install, which runs as node, counts as none; narrow to worker trees once ps can tell them apart.
 const AGENTS = ['claude', 'codex'];
 
-// cores: performance cores, or every core where the platform names none, for the ceiling; allCores: every core, for the load.
+// cores: every core, for the "auto" ceiling and the load.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
-export type Machine = { available: number; total: number; pressure: number | null; swapped: number; load: number; cores: number; allCores: number; diskFree: number };
+export type Machine = { available: number; total: number; pressure: number | null; swapped: number; load: number; cores: number; diskFree: number };
 // projects: host.json's cap of one project's workers, by project name.
 export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false; weeklyReservePct: number; projects: Record<string, number> };
 export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
@@ -95,12 +95,11 @@ export function parseVmStat(text: string): { available: number; swapped: number 
   return { available: (pages('free') + pages('inactive') + pages('purgeable')) * page, swapped: (count(text, /^Swapouts:\s+(\d+)\.$/m, 'vm_stat swapouts') - count(text, /^Swapins:\s+(\d+)\.$/m, 'vm_stat swapins')) * page };
 }
 
-// { pressure, cores } of `sysctl -n kern.memorystatus_vm_pressure_level hw.perflevel0.logicalcpu`; cores is null where the second name is missing (a Mac without performance levels).
-export function parseSysctl(text: string): { pressure: number; cores: number | null } {
-  const found = /^(\d+)\n(?:(\d+)\n?)?$/.exec(text);
-  const pressure = Number(found?.[1]), cores = found?.[2] === undefined ? null : Number(found[2]);
-  if (!(pressure in PRESSURE) || (cores !== null && cores < 1)) throw new Error('sysctl output unreadable');
-  return { pressure, cores };
+// The memory pressure level that `sysctl -n kern.memorystatus_vm_pressure_level` prints.
+export function parseSysctl(text: string): number {
+  const pressure = Number(/^(\d+)\n?$/.exec(text)?.[1]);
+  if (!(pressure in PRESSURE)) throw new Error('sysctl output unreadable');
+  return pressure;
 }
 
 // host.json: every field optional; anything else throws.
@@ -158,7 +157,7 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;
   const ceiling = input.config === null ? 0 : Math.min(HARD_MAX, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
-  const terms: Term[] = [{ value: ceiling, by: 'ceiling', reason: input.config === null ? 'host.json is invalid' : `ceiling ${ceiling}${config.maxWorkers === 'auto' ? ' (performance cores)' : ''}` }];
+  const terms: Term[] = [{ value: ceiling, by: 'ceiling', reason: input.config === null ? 'host.json is invalid' : `ceiling ${ceiling}${config.maxWorkers === 'auto' ? ' (cores)' : ''}` }];
   const numbers: string[] = [`${working} working`, `estimate ${gib(memory.estimate)}`];
   if (!m) terms.push({ value: FALLBACK, by: 'memory', reason: `machine unreadable, at most ${FALLBACK}` });
   else {
@@ -173,11 +172,11 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
     const refusals: Term[] = [
       ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory' as const, reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
       ...(grown > allowed ? [{ value: working, by: 'memory' as const, reason: `${swap}, over ${gib(allowed)}` }] : []),
-      ...(m.load >= m.allCores ? [{ value: working, by: 'load' as const, reason: `load ${m.load.toFixed(1)} at or above ${m.allCores} cores` }] : []),
+      ...(m.load >= m.cores ? [{ value: working, by: 'load' as const, reason: `load ${m.load.toFixed(1)} at or above ${m.cores} cores` }] : []),
       ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk' as const, reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
     ];
     terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} recent starts` : ''})` });
-    numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, swap, `load ${m.load.toFixed(1)} of ${m.allCores} cores`, `disk ${gib(m.diskFree)} free`);
+    numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, swap, `load ${m.load.toFixed(1)} of ${m.cores} cores`, `disk ${gib(m.diskFree)} free`);
   }
   const u = usageTerms(usage, input.burn, config.weeklyReservePct, input.model, now);
   terms.push(...u.terms);
@@ -249,8 +248,7 @@ export const readings = (): Readings => {
     platform: process.platform,
     ps: () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,comm=']),
     vmStat: () => system('vm_stat', []),
-    // A Mac without hw.perflevel0 prints the pressure level and fails on the second name: its output still counts.
-    sysctl: () => { try { return system('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level', 'hw.perflevel0.logicalcpu']); } catch (e) { const out = (e as { stdout?: unknown }).stdout; if (typeof out === 'string' && out) return out; throw e; } },
+    sysctl: () => system('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']),
     procVmstat: () => readFileSync('/proc/vmstat', 'utf8'),
     // cswap is a user tool: found in PATH's absolute folders, it reads its accounts under HOME.
     cswap: () => { const path = program('cswap', (process.env['PATH'] ?? '').split(delimiter)); return path ? run(path, ['list', '--json'], { HOME: homedir() }) : null; },
@@ -267,11 +265,11 @@ export function machineOf(r: Readings): Machine {
   const sane = (n: number, what: string) => { if (!(Number.isFinite(n) && n >= 0)) throw new Error(`${what} unreadable`); return n; };
   const base = { total: sane(r.total, 'total memory'), load: sane(r.load, 'load average'), diskFree: sane(r.diskFree, 'free disk') };
   const cores = Math.max(1, sane(r.parallelism, 'cores'));
-  if (r.platform === 'darwin') { const { pressure, cores: performance } = parseSysctl(r.sysctl()); return { ...base, ...parseVmStat(r.vmStat()), pressure, cores: performance ?? cores, allCores: cores }; }
-  // shortcut: Linux reads no pressure level, counts every core as a performance core and takes swap pages as 4 KiB; read /proc/pressure/memory, /sys/devices/cpu_core/cpus and the page size when bots run on hybrid or large-page Linux machines.
+  if (r.platform === 'darwin') return { ...base, ...parseVmStat(r.vmStat()), pressure: parseSysctl(r.sysctl()), cores };
+  // shortcut: Linux reads no pressure level and takes swap pages as 4 KiB; read /proc/pressure/memory and the page size when bots run on large-page Linux machines.
   if (r.platform === 'linux') {
     const vm = r.procVmstat();
-    return { ...base, available: sane(r.free, 'free memory'), pressure: null, swapped: (count(vm, /^pswpout (\d+)$/m, '/proc/vmstat pswpout') - count(vm, /^pswpin (\d+)$/m, '/proc/vmstat pswpin')) * 4096, cores, allCores: cores };
+    return { ...base, available: sane(r.free, 'free memory'), pressure: null, swapped: (count(vm, /^pswpout (\d+)$/m, '/proc/vmstat pswpout') - count(vm, /^pswpin (\d+)$/m, '/proc/vmstat pswpin')) * 4096, cores };
   }
   throw new Error(`no readings on ${r.platform}`);
 }

@@ -69,7 +69,7 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 
 ### Site
 
-`pages.yml` builds the site in `site/` on pull requests and, on pushes to `main` and on a manual run, deploys it from `main` to GitHub Pages from GitHub Actions (`actions/upload-pages-artifact`, `actions/configure-pages`, `actions/deploy-pages`, environment `github-pages`). Only the deploy job can write to Pages. It serves only with the repository's Pages source set to GitHub Actions (Settings > Pages > Build and deployment > Source).
+`pages.yml` builds the site in `site/` on pull requests. After each run of `release.yml` (every push to `main`) and on a manual run from `main`, it deploys two builds to GitHub Pages from GitHub Actions (`actions/upload-pages-artifact`, `actions/configure-pages`, `actions/deploy-pages`, environment `github-pages`): the newest published `cedarloom-v*` release at the root and `main` under `/next/`. The build reads `SITE_RELEASE_TAG` (the release tag, shown as the latest release) and `SITE_NEXT=true` (the `/next/` build: its base URL, and `noindex` on every page with no sitemap). Each build's version menu links the other. Only the deploy job can write to Pages. It serves only with the repository's Pages source set to GitHub Actions (Settings > Pages > Build and deployment > Source).
 
 `brand/tokens.json` holds the palette (the shared base palette plus the CedarLoom accent, light and dark) and the font in the Design Tokens Format. `node brand/build-tokens.mjs` writes `brand/tokens.css` from it, which the site imports; the site's `npm run build` runs it with `--check` first and fails while `tokens.css` is stale. Albert Sans is self-hosted from `brand/fonts/`, with its license `OFL.txt`.
 

@@ -41,7 +41,7 @@ The machine's own settings, in `host.json` in the folder `$HOME/.cedarloom-host-
 
 | Setting | Type | Default | What it does, and when to change it |
 |---|---|---|---|
-| `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: the performance cores | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
+| `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: every core | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
 | `projects.<project>.maxWorkers` | 1 to 64 | no cap | The most workers of one project at once. Set it so one project cannot hold every slot. |
 | `memory.reservePct` | percent | 10 | Memory kept free. Raise it if the computer swaps while workers run. |
 | `usage.enabled` | `false` or `"auto"` | `"auto"`: on when `cswap` answers | `false` turns the account-usage check off. |
