@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: example-org/widget whose committed policy allows merging, turns closing issues off and says nothing on
-# deleting branches, after a run start whose policy allowed both, so the case checks the reread and that silence means no.
+# deleting branches, after a run start whose policy allowed both, so the case checks the reread and that what it does not allow means no.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in
