@@ -1,5 +1,5 @@
 // The catch-up precheck, `node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]`, <orca> the absolute path of the Orca executable, each <folder> the prompts folder of a project bot on the host: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
-// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped? }: condition is the first condition below that holds (1 to 7, or 'threads' in 4's place), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition. It also lists, as <condition> <owner>/<repo>#<n>: <host line>, each condition 5 for a conflict and each condition 6 that the host limit has no room for (precheck.mjs hostRoom, decided once per sweep; a count that fails is no room, and fails the sweep at its end where no condition holds), and the sweep goes on as well; a red head is never skipped, as its run may rerun or report without a worker.
+// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped?, issuesOff? }: condition is the first condition below that holds (1 to 7, or 'threads' in 4's place), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition. It also lists, as <condition> <owner>/<repo>#<n>: <host line>, each condition 5 for a conflict and each condition 6 that the host limit has no room for (precheck.mjs hostRoom, decided once per sweep; a count that fails is no room, and fails the sweep at its end where no condition holds), and the sweep goes on as well; a red head is never skipped, as its run may rerun or report without a worker; issuesOff, present when not empty, lists each repository read whose GitHub issues are off (hasIssuesEnabled false): condition 3 reads none of its issues, and the sweep goes on with its other conditions and the other repositories.
 // Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4. It writes nothing but the policy reader's ref in each clone and, once it decides on host room, the readings it keeps in the host lock folder (host-capacity.mts). Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
 // The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts (condition 4 also counts one held with a reason that starts "owner answer:"), and from 1 on none that had LIMITS.prRuns runs today:
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
@@ -73,11 +73,11 @@ export function mergeReady(s, pr, policy, threads) {
   return ready && !held && unsettled(threads(), s).length ? 'threads' : ready;
 }
 
-// The default branch's tip of repo and the runs on it; gh(...args) gives the parsed output.
+// The default branch's tip of repo, the runs on it and whether its GitHub issues are on; gh(...args) gives the parsed output.
 export function tipRuns(gh, repo) {
-  const branch = gh('repo', 'view', repo, '--json', 'defaultBranchRef').defaultBranchRef.name;
+  const { defaultBranchRef: { name: branch }, hasIssuesEnabled } = gh('repo', 'view', repo, '--json', 'defaultBranchRef,hasIssuesEnabled');
   const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;
-  return { tip, onTip: gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt') };
+  return { tip, hasIssuesEnabled, onTip: gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt') };
 }
 
 // The parsed file name in state. A missing file is absent; one that cannot be read or parsed, or holds null, fails the precheck, so the run reports or rebuilds it.
@@ -99,7 +99,7 @@ function timedRun(run, clock) {
 }
 
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
-function pending({ clones, state, orca, host, readings, now, run, queue, counts, skipped }) {
+function pending({ clones, state, orca, host, readings, now, run, queue, counts, skipped, issuesOff }) {
   // A Land item or a host count that cannot be read skips its pull request; the sweep fails at its end, unless another condition starts a run.
   const unread = [];
   // null where the host has room for one more worker, else its host line. The first gated start's issue and disk floor stand for the sweep, as the run's own start passes the limit again; a count that fails counts as no room.
@@ -131,7 +131,7 @@ function pending({ clones, state, orca, host, readings, now, run, queue, counts,
   }
   const paused = [...states.values()].some((s) => unconfirmed(state, s));
   for (const clone of clones) {
-    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread, room });
+    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unread, room });
     if (found) return found;
   }
   if (unread.length) throw unread[0];
@@ -139,13 +139,15 @@ function pending({ clones, state, orca, host, readings, now, run, queue, counts,
 }
 
 // Conditions 2 to 7 in the repository of clone.
-function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, unread, room }) {
+function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unread, room }) {
   const ageOf = (at) => now.getTime() - Date.parse(at);
   const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
   const gh = (...args) => JSON.parse(run(clone, 'gh', args));
   const stateOf = (n) => states.get(refOf(repo, n));
-  const { tip, onTip } = tipRuns(gh, repo);
+  const { tip, onTip, hasIssuesEnabled } = tipRuns(gh, repo);
+  // gh lists no issue of a repository with issues off: it is named for the run's report before any condition returns, and its other conditions are still read.
+  if (!hasIssuesEnabled) issuesOff.add(repo);
   const redMain = stored(redMainFile(repo));
   // A report for the tip counts as red: merge.mjs's watch also reads red runs on the commits since the last passed tip. A red run that ran again and passed keeps the tip red here until the tip moves or the report is answered, an accepted wait.
   const red = redRuns(onTip).length > 0 || redMain?.sha === tip;
@@ -160,8 +162,8 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   const asker = asks(policy, writes);
   // Only triage rights set the label: without it, an issue counts as a question only when a trusted author wrote it and the answer has the question queue's full form.
   const full = (issue, at) => issue.comments.some((c) => c.createdAt === at && c.body?.startsWith('Owner answer ('));
-  const labeled = listed('--label', 'cl:needs-human');
-  for (const issue of [...labeled, ...listed('--search', `updated:>=${since}`)]) {
+  const labeled = hasIssuesEnabled ? listed('--label', 'cl:needs-human') : [];
+  for (const issue of hasIssuesEnabled ? [...labeled, ...listed('--search', `updated:>=${since}`)] : []) {
     const known = labeled.includes(issue) || pending.has(refOf(repo, issue.number));
     // Only a question's answer is read: a malformed one is skipped, and on any other issue it is an ordinary comment. asker calls the API, so it comes last.
     if (!known && !(issue.comments.some((c) => c.body?.startsWith('Owner answer (')) && asker(issue))) continue;
@@ -246,14 +248,14 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
 export function catchUp({ clones, state, orca, host, readings = undefined, now = new Date(), run = sh, queue = readQueue, clock = Date.now }) {
   const timed = timedRun(run, clock);
   let probe = false;
-  const skipped = new Set();
-  const named = (result) => (skipped.size ? { ...result, skipped: [...skipped] } : result);
+  const skipped = new Set(), issuesOff = new Set();
+  const named = (result) => ({ ...result, ...(skipped.size && { skipped: [...skipped] }), ...(issuesOff.size && { issuesOff: [...issuesOff] }) });
   try {
     const counts = count(state, now);
     if (counts.runs >= LIMITS.runs) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.runs} runs is reached`, probe };
     if (counts.workerStarts >= LIMITS.workerStarts) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.workerStarts} worker starts is reached`, probe };
     probe = counts.catchUp === 0;
-    const found = pending({ clones, state, orca, host, readings, now, run: timed, queue, counts, skipped });
+    const found = pending({ clones, state, orca, host, readings, now, run: timed, queue, counts, skipped, issuesOff });
     if (found) return named({ start: true, ...found, probe });
     if (probe) return named({ start: true, condition: 'probe', reason: 'no catch-up run started today', probe });
     // A pull request at its limit is named, so its skip does not read as an idle project.

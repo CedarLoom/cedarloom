@@ -28,6 +28,8 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const BRANCH = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+$/;
 const REVIEW_URL = /^https:\/\/\S+$/;
 const RUN_ID =/^[A-Za-z0-9._:-]{1,128}$/;
+// A failed merge command that landed nothing: gh's own check, which sends no merge, or an error GitHub's API gave, but for its time-outs. A network error or a timeout may have merged.
+const REFUSED = /^(?:(?:\S+ )?Pull request \S+ is not mergeable: |GraphQL: (?!.*(?:something went wrong|time-?out|timed out)))/i;
 const CHECKS = fileURLToPath(new URL('./merge-checks.mjs', import.meta.url));
 
 const firstLine = (text) => escaped(String(text ?? '').trim().split('\n')[0] ?? '');
@@ -409,6 +411,16 @@ function land({ stateFile, method, runId, orca, run, now, sleep, lock }) {
       if (failed && merged.state === 'OPEN' && COMMIT.test(merged.headRefOid ?? '') && merged.headRefOid !== accepted) {
         amend(({ mergeCommandAt, ...rest }) => rest);
         return restart(`the head moved to ${merged.headRefOid} and GitHub refused the merge: ${failed}`);
+      }
+      // GitHub refused the command and nothing landed: the hold is this pull request's alone. A state that became unreadable keeps the merge command time, so every merge still pauses.
+      if (REFUSED.test(failed ?? '') && merged.state === 'OPEN' && merged.headRefOid === accepted && !merged.mergedAt && !merged.mergeCommit) {
+        let why = `GitHub refused the merge: ${failed}`;
+        change(stateFile, (current) => {
+          if (!current) return { ...commanded, held: (why = `the merge is not confirmed: ${failed}`) };
+          const { mergeCommandAt: _commanded, ...rest } = current;
+          return { ...rest, held: why };
+        });
+        return stop(why);
       }
       if (failed || merged.state !== 'OPEN' || now().getTime() >= deadline) return held(`the merge is not confirmed${failed ? `: ${failed}` : ''}`);
       sleep(POLL);

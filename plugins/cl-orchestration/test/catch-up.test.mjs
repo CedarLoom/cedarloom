@@ -34,14 +34,17 @@ function github({ lib, threads = [], workers = [], ...app } = {}) {
   const answers = [...answersOf('acme/app', app), ...(lib ? answersOf('acme/lib', lib) : [])];
   gh.answer(answers.filter(([args]) => args[0] !== app.skip).map(([args, out]) => [args, JSON.stringify(out)]));
 }
-function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs = [] }) {
+// issues: false turns the repository's issues off, so gh lists none of them.
+function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs = [], issues = true }) {
   return [
-    [['repo', 'view', 'acme/app', '--json', 'defaultBranchRef'], { defaultBranchRef: { name: 'main' } }],
+    [['repo', 'view', 'acme/app', '--json', 'defaultBranchRef,hasIssuesEnabled'], { defaultBranchRef: { name: 'main' }, hasIssuesEnabled: issues }],
     [['api', 'repos/acme/app/branches/main'], { commit: { sha: TIP } }],
     [['run', 'list', '-R', 'acme/app', '--branch', 'main', '--commit', TIP, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt'], runs],
-    [['issue', 'list', '-R', 'acme/app', '--label', 'cl:needs-human', '--state', 'open', '--limit', '1000', '--json', 'number,labels,comments,author,body,url'], asked],
-    // The window of NOW, and of a run on the next day.
-    ...['2026-11-13', '2026-11-14'].map((day) => [['issue', 'list', '-R', 'acme/app', '--search', `updated:>=${day}`, '--state', 'open', '--limit', '1000', '--json', 'number,labels,comments,author,body,url'], recent]),
+    ...(issues ? [
+      [['issue', 'list', '-R', 'acme/app', '--label', 'cl:needs-human', '--state', 'open', '--limit', '1000', '--json', 'number,labels,comments,author,body,url'], asked],
+      // The window of NOW, and of a run on the next day.
+      ...['2026-11-13', '2026-11-14'].map((day) => [['issue', 'list', '-R', 'acme/app', '--search', `updated:>=${day}`, '--state', 'open', '--limit', '1000', '--json', 'number,labels,comments,author,body,url'], recent]),
+    ] : []),
     [['pr', 'list', '-R', 'acme/app', '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup'], prs],
     [['pr', 'view', '9', '-R', 'acme/app', '--json', 'number,headRefOid,statusCheckRollup,state'], prs.find((p) => p.number === 9) ?? {}],
     [['api', 'repos/acme/app/issues/5'], { number: 5, author_association: 'OWNER', user: { login: 'owner' } }],
@@ -427,6 +430,22 @@ test('catch-up: the command line exits 0 to start a run and 1 to start none, wit
     assert.equal(bad.status, 0);
     assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> --host-limit <absolute host lock folder> --project <project> --prompts <folder>... [--state <folder>]', probe: false });
   }
+});
+
+test('catch-up: a repository with issues off is named and skips its issue reads, and the other repositories are still read', () => {
+  const both = (state) => catchUp({ clones: [CLONE, LIB], state, now: NOW, run: git, queue: () => [] });
+  github({ issues: false, lib: { asked: [OWNER_ANSWER] } });
+  assert.deepEqual(both(stateWith()), { start: true, condition: 3, reason: 'acme/lib#3 has an answer', probe: false, issuesOff: ['acme/app'] });
+  // The day's probe passes while the other repository is fine.
+  github({ issues: false, lib: {} });
+  assert.deepEqual(both(stateWith({}, null)), { start: true, condition: 'probe', reason: 'no catch-up run started today', probe: true, issuesOff: ['acme/app'] });
+  // Its pull requests are still read.
+  github({ issues: false, prs: [pr()], lib: {} });
+  const ready = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
+  assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': ready })), { start: true, condition: 4, reason: 'acme/app#9 is merge-ready', probe: false, issuesOff: ['acme/app'] });
+  // A red tip in the same repository still names it.
+  github({ issues: false, runs: [run('failure')], lib: {} });
+  assert.deepEqual(both(stateWith()), { start: true, condition: 2, reason: `the default branch of acme/app is red at ${TIP} and has no report`, probe: false, issuesOff: ['acme/app'] });
 });
 
 test('catch-up: one state folder holds the pull requests of every clone, and equal numbers in two repositories keep their own state', () => {

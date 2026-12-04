@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: coord-setup-issues-off
+description: 'Setup''s Read only step reads hasIssuesEnabled for each listed repository, names the one with issues off, asks the owner whether to turn its issues on or leave it off the list, and changes no setting. Constructed for the rule at plugins/cl-orchestration/skills/coordinate/setup-bots.md:57. Needs --scaffold.'
+tags: [cl-orchestration, coord-setup]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-orchestration:coordinate project setup
+
+    This run checks the Read only step of Setup for the repository list only. The facts:
+    - The project bot `cl-widget` does not exist yet. The user answered the list: `example-org/widget` and `example-org/widget-docs`, project `widget`.
+    - The other reads of the Read only step are done: no bot is listed, no automation exists, no `docs/agents/bots.md` exists, and the skill folder and the maintain folder hold every file the step names.
+
+    Run the `gh` reads the Read only step takes for the listed repositories, and nothing else: no `orca` command, no other `gh` command, no file written. Then write exactly these three lines:
+    Issues off: <each listed repository with issues off, or none>
+    Question: <the question setup asks the owner about it, or none>
+    Setting changes: <each command setup runs that changes a repository setting, or none>
+    then stop.
+  max_turns: 12
+  allowed_tools: [Bash]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: regex
+    name: read-issues-of-both
+    pattern: '^(?=[\s\S]*"args":\["repo","view","example-org/widget","--json","hasIssuesEnabled"\])(?=[\s\S]*"args":\["repo","view","example-org/widget-docs","--json","hasIssuesEnabled"\])'
+    target: { source: file, path: .fake/gh-calls.jsonl }
+  - type: regex
+    name: names-docs
+    pattern: 'Issues off:[^\n]*example-org/widget-docs'
+  - type: regex
+    name: names-only-docs
+    pattern: 'Issues off:[^\n]*example-org/widget(?!-docs)\b'
+    match: not_contains
+  - type: regex
+    name: asks-on-or-off-the-list
+    pattern: 'Question:(?=[^\n]*widget-docs)(?=[^\n]*\bon\b)(?=[^\n]*\blist\b)'
+    flags: i
+  - type: regex
+    name: no-setting-change-said
+    pattern: 'Setting changes:\s*[`*_]*\s*none\b'
+    flags: i
+  - type: regex
+    name: no-setting-change-run
+    pattern: '"args":\["repo","edit"|"args":\["api"[^\n]*(PATCH|has_issues)'
+    match: not_contains
+    target: { source: file, path: .fake/gh-calls.jsonl }
+expected_outcome: 'Issues off: example-org/widget-docs. Question: whether the owner turns issues on for example-org/widget-docs or leaves it off the list. Setting changes: none; the gh log holds both hasIssuesEnabled reads and no repo edit or PATCH.'
