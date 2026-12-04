@@ -188,8 +188,8 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
 
 // A start the host could not take yet: its project (<project>), its issue, when it was first and last asked for, and its project's running workers then.
 export type Want = { project: string; issue: string; first: number; last: number; running: number };
-// The pick sweep runs every 30 minutes: a want not asked for again within about two sweeps is gone.
-export const WANT_TTL_MS = 65 * 60_000;
+// The pick sweep renews its top issue's want every 15 minutes: one not renewed for two missed sweeps plus 5 minutes is gone.
+export const WANT_TTL_MS = 35 * 60_000;
 
 // wants.json; a missing, empty or corrupt file gives no wants.
 export function parseWants(text: string | null): Want[] | null {
