@@ -3,7 +3,7 @@
 //        node backlog.mts apply --plan <file> [--apply]
 // Exit 0 ok, 1 something was not done (a refused ledger, a failed or skipped action, a run stopped by the rate limit), 2 bad input, 3 any other failure (git, gh, the file system).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -284,10 +284,10 @@ const isLink = (path: string) => {
 
 // The ledger folder, local only: a link in its path, tracked files in it or a .gitignore rule that keeps it are refused; else its line goes into info/exclude.
 function ledgerDir(root: string): string {
-  for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/applied.json`]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
+  for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/inventory.partial.json`, `${BASE}/applied.json`]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
   if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
   // Every file of the ledger and the temporary files writeJson leaves after a failed rename: a rule that ignores only some would leave the rest to `git add .`.
-  const allIgnored = () => ['inventory.json', 'ledger.json', 'plan.json', 'applied.json', `inventory.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
+  const allIgnored = () => ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json', `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
   if (!allIgnored()) {
     // --git-path answers relative to the repository root, or absolute in a linked worktree.
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
@@ -304,10 +304,17 @@ function ledgerDir(root: string): string {
 }
 
 // A new file renamed over the old one, so a crash never leaves half a file and a link at the name is replaced, not written through.
+// A temporary file left by a killed run of the same process ID goes first; rmSync removes a link there without following it.
 const writeJson = (dir: string, name: string, value: unknown) => {
   const temp = join(dir, `${name}.${process.pid}.tmp`);
-  writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-  renameSync(temp, join(dir, name));
+  rmSync(temp, { force: true });
+  try {
+    writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    renameSync(temp, join(dir, name));
+  } catch (e) {
+    rmSync(temp, { force: true });
+    throw e;
+  }
 };
 
 function readLog(dir: string): LogEntry[] {
@@ -319,13 +326,13 @@ function readLog(dir: string): LogEntry[] {
 }
 
 // A program from an absolute folder of PATH, never by its bare name: Windows looks in the working folder, a project, first.
-const programOf = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, process.platform === 'win32' ? `${name}.exe` : name)).find((p) => {
+export const programOf = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, process.platform === 'win32' ? `${name}.exe` : name)).find((p) => {
   try { return statSync(p).isFile(); } catch { return false; }
 });
 const realGh: Gh = (args, input) => execFileSync(programOf('gh') ?? fail('gh is not in an absolute folder of PATH'), args, { input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 1 << 28 });
 const realSleep: Sleep = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
-// Issue text reaches the terminal: JSON escapes control characters, this the bidirectional ones that could reorder a line.
-const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[‎‏‪-‮⁦-⁩]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+// Issue text reaches the terminal: JSON escapes the C0 controls, this DEL, the C1 controls and the bidirectional marks that could reorder a line.
+const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
   const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] | apply --plan <file> [--apply]';
@@ -339,8 +346,11 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
     const root = git(cwd, 'rev-parse', '--show-toplevel');
     const dir = ledgerDir(root);
     const inventory = { ...fetchIssues(rest[0] ?? '', state, realGh, realSleep, now), baseline: { commit: git(root, 'rev-parse', 'HEAD'), branch: git(root, 'rev-parse', '--abbrev-ref', 'HEAD') } };
-    writeJson(dir, 'inventory.json', inventory);
-    print(printable({ file: `${BASE}/inventory.json`, issues: inventory.issues.length, viewerPermission: inventory.viewerPermission, complete: inventory.complete, failures: inventory.failures }));
+    // A fetch that stopped early never replaces a complete inventory; the next complete one removes it.
+    const name = inventory.complete ? 'inventory.json' : 'inventory.partial.json';
+    writeJson(dir, name, inventory);
+    if (inventory.complete) rmSync(join(dir, 'inventory.partial.json'), { force: true });
+    print(printable({ file: `${BASE}/${name}`, issues: inventory.issues.length, viewerPermission: inventory.viewerPermission, complete: inventory.complete, failures: inventory.failures }));
     return inventory.complete ? 0 : 1;
   }
   if (command === 'apply' && rest.length === 0 && values.plan && !values.state) {
@@ -362,7 +372,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   try {
     process.exitCode = run(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {
-    console.error(firstLine(e));
+    console.error(printable(firstLine(e)));
     process.exitCode = e instanceof Refused ? 1 : e instanceof BadInput ? 2 : 3;
   }
 }

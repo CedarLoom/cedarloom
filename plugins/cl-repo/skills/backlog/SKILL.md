@@ -34,7 +34,7 @@ Read the four controls from the target. Ask once, in one question, for the missi
 | Interaction | Minimal: only open product decisions, doubtful closes, scope changes and conflicts are asked one by one; every other action runs only within a delegation recorded in the ledger or after the user approves the whole dry run once ([apply.md](apply.md), Approval). Balanced: product decisions and doubtful features are asked in batches with recommendations; approved routine hygiene runs without asking again. Collaborative: each feature cluster, its scope and direction is discussed. Strict: each mutation is approved one by one, grouped for convenience |
 | Execution | audit-only: report and plan, no write. plan-and-apply: preview, then the approved actions. autonomous: only the categories the user authorized, recorded with their limits. recurring: the issues changed since the last run, at Quick or Standard |
 
-Interaction sets how often you ask, never the evidence bar. When `viewerPermission` in `inventory.json` is not `TRIAGE`, `WRITE`, `MAINTAIN` or `ADMIN`, run audit-only and say so: `bl apply --apply` refuses to write.
+Interaction sets how often you ask, never the evidence bar. When `viewerPermission` in the inventory is not `TRIAGE`, `WRITE`, `MAINTAIN` or `ADMIN`, run audit-only and say so: `bl apply --apply` refuses to write.
 
 Examples:
 
@@ -48,7 +48,7 @@ Examples:
 
 Run them in order and record each result in the ledger as you go ([ledger.md](ledger.md)). A decision reopens the clusters it touches.
 
-0. Baseline: read the product context (README, architecture, goals and non-goals, roadmap, release policy, supported platforms). Run `bl fetch <owner/repo>`, with `--state all` at Exhaustive. Its `failures` narrow what you may claim.
+0. Baseline: read the product context (README, architecture, goals and non-goals, roadmap, release policy, supported platforms). Run `bl fetch <owner/repo>`, with `--state all` at Exhaustive, and read the file it prints: a fetch that stops early writes `inventory.partial.json` and keeps `inventory.json`. Its `failures` narrow what you may claim.
 1. Verify each issue against the code, pull requests and releases: [verify.md](verify.md).
 2. Map duplicates, conflicts and dependencies across the whole scope, before any close: [graph.md](graph.md).
 3. Challenge the features and ask the decisions: [challenge.md](challenge.md).

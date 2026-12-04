@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { check, loadConfig, measure, run } from '../skills/debloat/token-budget.mjs';
 
 // A file of exactly `tokens` estimated tokens (4 bytes each) that starts with `head`.
@@ -225,6 +226,17 @@ test('token-budget: git calls keep the GIT_CONFIG_* settings of a caller outside
   } finally {
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
+});
+
+test('token-budget: a repository whose git fails exits 2 instead of measuring every file', () => {
+  const root = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  writeFileSync(join(root, '.git/index'), 'not an index');
+  const script = fileURLToPath(new URL('../skills/debloat/token-budget.mjs', import.meta.url));
+
+  const status = spawnSync(process.execPath, [script, 'check', '--budget-only', '--root', root], { encoding: 'utf8' }).status;
+
+  assert.equal(status, 2);
 });
 
 test('token-budget: a command description is listed unless the model cannot invoke it', () => {

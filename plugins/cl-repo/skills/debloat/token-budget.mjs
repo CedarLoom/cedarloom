@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Token budget for instruction files and docs: estimated tokens per file, protected spans, cuts by line range, dead references.
-// Usage: node token-budget.mjs <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error)
-import { execFileSync } from 'node:child_process';
+// Usage: node token-budget.mjs <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -82,21 +82,26 @@ export const gitEnv = () => {
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k))));
 };
 
+// No fsmonitor, which the repository's configuration could start; a git that hangs is killed after a minute.
+const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
+const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
+
 // Tracked and untracked files that git does not ignore; outside a git repository or without git, every file.
+// Any other git failure (a timeout, dubious ownership) throws: every file would count the ones git ignores.
 function repoFiles(root) {
   if (!GIT) return walk(root);
-  try {
-    return execFileSync(GIT, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, env: gitEnv(), encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }).split('\0').filter(Boolean);
-  } catch {
-    return walk(root);
-  }
+  // LC_ALL=C keeps git's message in English, so a folder outside a repository is told apart from a failure.
+  const r = spawnSync(GIT, [...NO_FSMONITOR, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { ...gitOptions(), env: { ...gitEnv(), LC_ALL: 'C' }, cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
+  if (r.status === 0) return r.stdout.split('\0').filter(Boolean);
+  if (r.status === 128 && /^fatal: not a git repository/m.test(r.stderr)) return walk(root);
+  throw new Error(`git ls-files failed in ${root}: ${r.error?.message ?? r.stderr.trim().split('\n')[0]}`);
 }
 
 // Whether git ignores `path`; false outside a git repository, without git, or when git cannot check the path (exit 128).
 function ignored(root, path) {
   if (!GIT) return false;
   try {
-    execFileSync(GIT, ['check-ignore', '-q', '--', path], { cwd: root, env: gitEnv(), stdio: 'ignore' });
+    execFileSync(GIT, [...NO_FSMONITOR, 'check-ignore', '-q', '--', path], { ...gitOptions(), cwd: root, stdio: 'ignore' });
     return true;
   } catch {
     return false;

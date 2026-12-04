@@ -4,7 +4,7 @@
 // read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, removed, excluded }. Exit 0 ok, 1 refused (a link in the base's path, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GIT, gitEnv } from '../debloat/token-budget.mjs';
@@ -77,8 +77,8 @@ function headTrees(root, dirs) {
   return new Map(out.split('\0').filter(Boolean).map((line) => [line.slice(line.indexOf('\t') + 1), line.split(' ')[2].split('\t')[0]]));
 }
 
-// HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD.
-const clean = (root) => git(root, 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
+// HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD; --no-optional-locks leaves the index unlocked for a git the user runs meanwhile.
+const clean = (root) => git(root, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
 const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const nonEmpty = (v) => typeof v === 'string' && v.trim() !== '';
 
@@ -287,10 +287,17 @@ export function writeBase(root, input, now) {
     for (const e of list ?? []) { byId.delete(e.id); byId.set(e.id, e); }
     const { entries, dropped } = capped([...byId.values()]);
     // A new file renamed over the old one replaces a link there instead of writing through it.
+    // A temporary file left by a killed run of the same process ID goes first; rmSync removes a link there without following it.
     const path = join(dir, `${kind}.json`);
     const temp = tempOf(path);
-    writeFileSync(temp, serialized(entries), { mode: 0o600, flag: 'wx' });
-    renameSync(temp, path);
+    rmSync(temp, { force: true });
+    try {
+      writeFileSync(temp, serialized(entries), { mode: 0o600, flag: 'wx' });
+      renameSync(temp, path);
+    } catch (e) {
+      rmSync(temp, { force: true });
+      throw e;
+    }
     chmodSync(path, 0o600);
     out.written[kind] = entries.length;
     out.dropped[kind] = dropped;

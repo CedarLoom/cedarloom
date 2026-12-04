@@ -191,6 +191,17 @@ test('write: an ignore rule for one base file still gets the whole base excluded
   assert.equal(readFileSync(join(root, '.git/info/exclude'), 'utf8'), '.cedarloom/knowledge/verdicts.json\n.cedarloom/knowledge/\n');
 });
 
+test('write: a temporary file a killed run of the same process ID left does not block the write', () => {
+  const { root } = repo();
+  mkdirSync(join(root, '.cedarloom/knowledge'), { recursive: true });
+  writeFileSync(join(root, `.cedarloom/knowledge/tools.json.${process.pid}.tmp`), 'half a file');
+
+  writeBase(root, { tools: [{ id: 'knip', tree: true }] }, NOW);
+
+  assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/tools.json'), 'utf8')).entries.map((e) => e.id), ['knip']);
+  assert.equal(existsSync(join(root, `.cedarloom/knowledge/tools.json.${process.pid}.tmp`)), false);
+});
+
 test('write: drops the oldest entries until the file stays within 1 MiB', () => {
   const { root } = repo();
   const old = Array.from({ length: 3 }, (_, i) => ({ id: `q${i}`, text: 'x'.repeat(340 * 1024), commit: 'c'.repeat(40), date: `2026-01-0${i + 1}`, tree: '1'.repeat(40) }));
