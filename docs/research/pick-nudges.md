@@ -29,7 +29,7 @@ Three settings carry the word mode or automation, and none of them feeds another
 
 - None of the 21 policy files of the five project bots' repositories sets `mode`. So every project is supervised, and "Nothing raises it" (`modes.md:7`). A bot that reports "supervised" reads its policy correctly.
 - The owner's automation is the away state and the Orca schedules. Neither one changes a gate, and no procedure reads the away state.
-- "Choose the work" is the owner's in both policy modes (`brief-reference.md:21`). Even `mode: automatic` would leave all 61 issues waiting.
+- "Choose the work" is the owner's in both policy modes (`brief-reference.md:21`). Even `mode: automatic` would leave every unlabeled issue waiting.
 - `docs/agents/bots.md` and the bots' briefs say nothing about modes, so a reader meets two settings named `mode` with no line between them.
 
 Fix 5 (issue): each run report names the policy mode with its source, as in "supervised, the default: cedarloom.json sets no mode". `modes.md` says in one line that away and Orca automations change no gate. Fix 6 (policy) is the owner's: automatic mode lifts the worker-question gate but needs the isolated environment and scoped tokens of `modes.md:40`.
@@ -44,7 +44,7 @@ Fix 5 (issue): each run report names the policy mode with its source, as in "sup
 
 ### 2. Host limit
 
-- **Rule.** The usage terms hold every start while the pool is over its weekly pace or every account is at its stop (`account-usage.mts:121` to `:134`). The weekly reserve is 10 percent by default (`host-capacity.mts:34`). An exit 1 ends the run's starts (`orca.md:90`). A pick keeps a want for about two sweeps (`host-capacity.mts:192`). A start held by its own usage keeps none (`host-capacity.mts:338` to `:339`). Maintain, re-check and fix starts have no want or due record, and a refused weekly maintain run waits a week (`bot-upkeep.md:11`). `SOUL.md:23` lets a run wake the next one by a one-time automation, so bots made their own retries. On one day the five project bots held 19 one-time automations outside the setup plan. Nine of them are named as a retry or a wait for usage room.
+- **Rule.** The usage terms hold every start while the pool is over its weekly pace or every account is at its stop (`account-usage.mts:121` to `:134`). The weekly reserve is 10 percent by default (`host-capacity.mts:34`). An exit 1 ends the run's starts (`orca.md:90`). A pick keeps a want for about two sweeps (`host-capacity.mts:192`). A start held by its own usage keeps none (`host-capacity.mts:338` to `:339`). Maintain, re-check and fix starts have no want or due record, and a refused weekly maintain run waits a week (`bot-upkeep.md:11`). A run could wake the next one by a one-time automation, so bots made their own retries; `SOUL.md` now refuses that retry. On one day the five project bots held 19 one-time automations outside the setup plan. Nine of them are named as a retry or a wait for usage room.
 - **Protects.** Spend, the owner's own room on the accounts, and the machine. Risk class: elevated for the change, as the precheck still decides each start.
 - **Smallest change.** A refused start records a due entry in the state folder (`state.mjs`), and catch-up starts it once the host limit admits it. While a usage term holds the limit at 0, the pick precheck skips new picks. It still exits 0 for an unread builder result, which starts no worker. That saves a bot run every 30 minutes per bot while no result waits. The reserve and the pace stay as they are.
 
@@ -62,7 +62,7 @@ Fix 5 (issue): each run report names the policy mode with its source, as in "sup
 - The policy files on the default branches of the five project bots' 26 repositories (one GraphQL read): 21 files, and 5 repositories without one. Five of the 26 are private and are not named here.
 - The bots' briefs: every `SOUL.md` is the coordinate brief under the bot's purpose line. Three are an older copy of the brief, which differs in the security alert row and the memory rule, and in no rule cited here.
 - Orca's automation list of the day: 64 automations, 19 of them one-time automations outside the setup plan.
-- GitHub: the reviews and timeline of CedarLoom/orca-cswap#17; the branch rules of CedarLoom/cedarloom and CedarLoom/orca-cswap; the review threads of the last 40 pull requests of CedarLoom/cedarloom.
+- GitHub: the reviews and timeline of CedarLoom/orca-cswap#17; the branch rules of CedarLoom/cedarloom and CedarLoom/orca-cswap.
 
 ## Not checked
 
