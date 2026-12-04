@@ -430,6 +430,22 @@ test('catch-up 7: a worker past the limit that Orca shows working in its worktre
   assert.deepEqual(sweep([row(worktree, 'in_progress')], 'bound'), { start: true, condition: 'failed', reason: "Orca's worker list covers bound, not every run", probe: false });
 });
 
+test('catch-up 7: a worker Orca lists on a later page of its worker list is no stall', () => {
+  github({ prs: [pr({ number: 4, headRefName: 'docs-edit' })] });
+  const worktree = mkdtempSync(join(tmpdir(), 'cl-catch-up-worktree-'));
+  const state = stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [{ startedAt: ago(30), resultFile: join(worktree, '.cedarloom-result.md') }] } });
+  // The worker is the only row of page 2; page 1 holds another worktree's.
+  const paged = (source) => (cwd, cmd, args, timeout) => {
+    const pages = {
+      'orchestration worker-list --full --json --limit 100': { workers: [row('/elsewhere', 'in_progress')], scope: { source: 'all' }, page: { nextCursor: 'cursor-2' } },
+      'orchestration worker-list --full --json --limit 100 --cursor cursor-2': { workers: [row(worktree, 'in_progress')], scope: { source }, page: { nextCursor: null } },
+    };
+    return cmd === ORCA && pages[args.join(' ')] ? JSON.stringify({ ok: true, result: pages[args.join(' ')] }) : git(cwd, cmd, args, timeout);
+  };
+  assert.deepEqual(check(state, { run: paged('all') }), NOTHING);
+  assert.deepEqual(check(state, { run: paged('bound') }), { start: true, condition: 'failed', reason: "Orca's worker list covers bound, not every run", probe: false });
+});
+
 test('catch-up: the first condition that holds names the run', () => {
   github({ runs: [run('failure')], asked: [OWNER_ANSWER], prs: [pr({ mergeable: 'CONFLICTING' })] });
   assert.ok(holds(2)(check(stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, runs: [{ startedAt: ago(30) }] } }))));

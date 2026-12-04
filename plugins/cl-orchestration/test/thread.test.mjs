@@ -201,7 +201,7 @@ test('runFolder: accepts a folder in .cedarloom/runs of the working directory an
   }
 });
 
-test('thread: the command line reads the issue from the project\'s repository', () => {
+test('thread: the command line reads the issue from the project\'s repository, and writes through no link planted while it reads', () => {
   const script = fileURLToPath(new URL('../skills/coordinate/thread.mjs', import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), 'cl-thread-cli-'));
   const bin = join(dir, 'bin');
@@ -212,8 +212,13 @@ test('thread: the command line reads the issue from the project\'s repository', 
   writeFileSync(join(bin, 'project.json'), JSON.stringify({ ...ISSUE, title: 'Project issue' }));
   // Stand-ins for git (the policy read and the origin) and gh (the issue 7, without comments).
   writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in\n  *'config --show-scope'*) ;;\n  *ls-remote*) printf 'c0ffee0000000000000000000000000000000001\\tHEAD\\n' ;;\n  *fetch*) ;;\n  *ls-tree*) echo cedarloom.json ;;\n  *'show '*) cat '${bin}/policy.json' ;;\n  *'remote get-url origin'*) echo git@github.com:owner/project.git ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  *issues/7/comments*) echo '[[]]' ;;\n  *repos/owner/project/issues/7) cat '${bin}/project.json' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
-  const done = spawnSync(process.execPath, [script, join(dir, 'project'), '7', '.cedarloom/runs/r1/thread.md'], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_HOST: '' } });
+  // With PLANT set, gh plants a link there while it reads the issue: after the command line checked the file.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  *issues/7/comments*) echo '[[]]' ;;\n  *repos/owner/project/issues/7) [ -z "$PLANT" ] || ln -s '${dir}/kept.md' "$PLANT"; cat '${bin}/project.json' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
+  const run = (file, env = {}) => spawnSync(process.execPath, [script, join(dir, 'project'), '7', file], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_HOST: '', ...env } });
+  const done = run('.cedarloom/runs/r1/thread.md');
   assert.equal(done.status, 0, done.stderr);
   assert.equal(readFileSync(join(dir, '.cedarloom/runs/r1/thread.md'), 'utf8').split('\n')[0], '# owner/project#7: Project issue');
+  writeFileSync(join(dir, 'kept.md'), 'kept');
+  assert.equal(run('.cedarloom/runs/r1/planted.md', { PLANT: join(dir, '.cedarloom/runs/r1/planted.md') }).status, 1);
+  assert.equal(readFileSync(join(dir, 'kept.md'), 'utf8'), 'kept');
 });
