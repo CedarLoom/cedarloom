@@ -68,6 +68,15 @@ test('red-run: a log without an error or whose first error is the runner\'s or t
   assert.equal(sortRun(log('lint-error.log'), { failedElsewhere: true }).kind, 'real');
 });
 
+test('red-run: a run whose failed jobs were all cancelled or timed out is cancelled on its first attempt only', () => {
+  assert.equal(sortRun('', { conclusions: ['cancelled'] }).kind, 'cancelled');
+  assert.equal(sortRun('', { attempt: 2, conclusions: ['cancelled'] }).kind, 'infrastructure');
+  assert.equal(sortRun('##[error]The job has exceeded the maximum execution time of 8m0s\n', { conclusions: ['timed_out', 'cancelled'] }).kind, 'cancelled');
+  // One job that failed otherwise sorts the run as before.
+  assert.equal(sortRun(log('node-test-fail.log'), { conclusions: ['cancelled', 'failure'] }).kind, 'real');
+  assert.equal(main(['/dev/null', '--conclusion', 'timed_out']).kind, 'cancelled');
+});
+
 test('red-run: the command line reads the flaky list, so a listed test gets its one rerun, and the list counts each sighting from its first', () => {
   const state = mkdtempSync(join(tmpdir(), 'cl-red-run-'));
   const file = join(state, 'flaky-acme+app.json');

@@ -8,7 +8,7 @@ const FILE = 'cedarloom.json';
 // Pull requests on these paths are the owner's to land, by hand or at the owner's Orca yes (merge.mjs), and a policy adds to the list and cannot shorten it: what CI runs and who reviews (.github, CODEOWNERS), the coordinator's own rules and what agents are told (cedarloom.json, docs/agents), orca.yaml, whose scripts run on the host, and release-please's manifest, which every release pull request changes.
 const OWNER_ONLY = ['.github', 'CODEOWNERS', 'docs/CODEOWNERS', FILE, 'docs/agents/worker-rules.md', 'docs/agents', 'orca.yaml', '.release-please-manifest.json'];
 // A path with one of these names as a segment is the owner's at any depth: agents load nested instruction files and a .claude folder below the root, editor, hook and container settings run commands on the host, and .cedarloom holds the coordinator's runs and the owner's question queue, in whichever folder the coordinator works.
-const OWNER_ONLY_NAMES = ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'];
+export const OWNER_ONLY_NAMES = ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'];
 // codeowners.txt copies OWNER_ONLY and OWNER_ONLY_NAMES as GitHub code owners: change it with them.
 
 // Text of a file, a path, a remote or a program on its way to the terminal: a control or format character could rewrite the line or cut the message, so each becomes a ?, or what `to` gives.
@@ -109,7 +109,7 @@ export function validate(doc) {
 }
 
 // The CedarLoom labels that may not start work: the issue form puts cl:triage on, a filed follow-up cl:follow-up. GitHub matches labels without case.
-const OTHER_LABELS = ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:in-progress', 'cl:follow-up', 'cl:triage'];
+export const OTHER_LABELS = ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:in-progress', 'cl:follow-up', 'cl:triage'];
 // Keys the reader drops with a warning, whatever their value: the machine sets its worker limits (host.json in the host lock folder), and the project bot approves its own pull requests.
 const MOVED = {
   hostWorkerLimit: { rule: 'moved', path: 'hostWorkerLimit', message: 'is ignored: the machine\'s worker limit lives in host.json in the host lock folder (maxWorkers)' },
@@ -163,7 +163,7 @@ export function effective(file, version = pluginVersion()) {
       mode: doc.mode ?? 'supervised',
       riskyPaths: doc.riskyPaths ?? [],
       review: { depth: review.depth ?? 'high', sensitiveDepth: review.sensitiveDepth ?? 'high', sensitivePaths: review.sensitivePaths ?? [], reviewer: review.reviewer ?? null },
-      issues: { labels: issues.labels ?? [] },
+      issues: { labels: issues.labels ?? [], autoStart: issues.autoStart ?? null },
       minPlugin: doc.minPlugin ?? null,
     },
   };

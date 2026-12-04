@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { argsOf, check, distinct, handOver, lockToken, pickable, picks, pickSweep, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
-import { roomy } from './fixtures/host-limit.mjs';
+import { argsOf, candidates, check, distinct, handOver, hostLimit, lockToken, pickable, picks, pickSweep, priorities, report, reserveStart, tryLock, unfinished, unlock, unread } from '../skills/coordinate/precheck.mjs';
+import { orcaWith, roomy } from './fixtures/host-limit.mjs';
 
 const POLICY = { startLabel: 'agent-ready', trustedAuthors: ['helper[bot]'] };
 const issue = (number, extra = {}) => ({ number, author_association: 'OWNER', user: { login: 'owner' }, labels: [{ name: 'agent-ready' }], ...extra });
@@ -38,6 +38,59 @@ test('precheck: an issue that waits for the owner, that a worker holds or that t
   assert.deepEqual(pickable(POLICY, issues, []), [1]);
 });
 
+// The sha256 of 'Fix the typo\nThe README says teh.' and of 'Fix the typo\nThe README says teh twice.', as approval.mjs pins a card.
+const TEXT = 'ed52ac31244dddf8d7c913e0182c3ede796e0f792af66d4823fd7820a3d2203d', EDITED = 'b852e36850fc7d28e87ce6b4f786542fd4cbd74ab716bc3adfa1cda3519def93';
+const AUTO = { ...POLICY, issues: { labels: [], autoStart: 'routine' } };
+const plain = (number, extra = {}) => issue(number, { title: 'Fix the typo', body: 'The README says teh.', labels: [], ...extra });
+
+test('precheck: with issues.autoStart an unlabeled issue of the owner or a writer is an auto-start candidate until an entry declines or labels its current text', () => {
+  const ready = [{ name: 'agent-ready' }], edited = 'The README says teh twice.';
+  const issues = [
+    plain(1),
+    plain(2),
+    plain(3, { body: edited }),
+    // Labeled by the bot, then edited: its entry pins other text.
+    plain(4, { labels: ready, body: edited }),
+    plain(5, { labels: ready }),
+    // The owner put the label on after a decline, or without any entry.
+    plain(6, { labels: ready }),
+    plain(17, { labels: ready }),
+    plain(7, { body: 'The README says teh.\n\n<!-- cedarloom: agent -->' }),
+    plain(8, { body: 'Goal: the README spells the word right.\nTriage: owner/project#2' }),
+    plain(9, { labels: [{ name: 'CL:Triage' }] }),
+    plain(10, { author_association: 'NONE', user: { login: 'helper[bot]' } }),
+    plain(11, { author_association: 'NONE', user: { login: 'stranger' } }),
+    plain(12, { author_association: 'MEMBER', user: { login: 'writer' } }),
+    plain(13, { author_association: 'COLLABORATOR', user: { login: 'reader' } }),
+    plain(14),
+    plain(15),
+    plain(16, { pull_request: {} }),
+  ];
+  const entries = [
+    `owner/project#2 ${TEXT} declined 2026-12-01`,
+    `owner/project#3 ${TEXT} declined 2026-12-01`,
+    `owner/project#4 ${TEXT} labeled 2026-12-01`,
+    `owner/project#5 ${TEXT} labeled 2026-12-01`,
+    `owner/project#6 ${TEXT} declined 2026-12-01`,
+    // Another repository's #1 decides nothing here.
+    `owner/other#1 ${TEXT} declined 2026-12-01`,
+  ];
+  const writes = (login) => login === 'writer';
+  assert.deepEqual(candidates(AUTO, 'owner/project', issues, [{ headRefName: 'fix/15-typo' }], writes, new Set([14]), entries), [{ n: 1, hash: TEXT }, { n: 3, hash: EDITED }, { n: 4, hash: EDITED }, { n: 12, hash: TEXT }]);
+  assert.deepEqual(candidates(POLICY, 'owner/project', issues, [], writes, new Set(), entries), []);
+  assert.throws(() => candidates(AUTO, 'owner/project', issues, [], writes, new Set(), ['owner/project#1 c0ffee labeled 2026-12-01']), /auto-start\.json/);
+});
+
+test('precheck: the auto-start candidates follow the queue in pick order, up to the daily cap that the day\'s labeled entries of the project leave', () => {
+  const list = (labeled, numbers = [9]) => ({ tracker: 'owner/project', numbers, auto: [{ n: 3, hash: EDITED }, { n: 5, hash: TEXT }], day: '2026-12-04', labeled, priority: { 5: 'High' }, created: { 3: '2026-11-03T00:00:00Z', 5: '2026-11-05T00:00:00Z', 9: '2026-11-09T00:00:00Z' } });
+  assert.deepEqual(report(['/a'], () => list(0)), { out: ['/a: owner/project#9', `/a: owner/project#5 auto-start ${TEXT} 2026-12-04`, `/a: owner/project#3 auto-start ${EDITED} 2026-12-04`], err: [], code: 0 });
+  assert.deepEqual(report(['/a'], () => list(9, [])), { out: [`/a: owner/project#5 auto-start ${TEXT} 2026-12-04`], err: [], code: 0 });
+  assert.deepEqual(report(['/a'], () => list(10, [])), { out: [], err: [], code: 1 });
+  // The cap is the project's, not each repository's.
+  const lists = { '/app': { ...list(9, []), tracker: 'acme/app' }, '/lib': { ...list(9, []), tracker: 'acme/lib', priority: {} } };
+  assert.deepEqual(report(['/app', '/lib'], (dir) => lists[dir]).out, [`/app: acme/app#5 auto-start ${TEXT} 2026-12-04`]);
+});
+
 test('precheck: the pick command line takes the prompts folder of a project bot home, Orca, the host lock folder and project paths, and refuses anything else', () => {
   assert.deepEqual(argsOf(['--prompts', '/bots/cl-alpha/prompts', '--orca', '/bin/orca', '--host', '/host', '/a', '/b']),
     { dirs: ['/a', '/b'], prompts: '/bots/cl-alpha/prompts', orca: '/bin/orca', host: '/host', home: '/bots/cl-alpha', project: 'alpha', state: '/bots/cl-alpha/state' });
@@ -65,6 +118,7 @@ const RUN = '20261124T101500Z-a1b2c3-1.md';
 // A host lock folder whose host.json allows at most max workers; the fixture's machine has room for more, so max, the count and the lock decide.
 const hostFolder = (max, folder = mkdtempSync(join(tmpdir(), 'cl-host-'))) => { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'host.json'), JSON.stringify({ maxWorkers: max })); return folder; };
 const HOST_LIMIT = fileURLToPath(new URL('./fixtures/host-limit.mjs', import.meta.url));
+const ORCA = '/opt/orca/bin/orca';
 
 test('precheck: a builder result of round 0 the pick sweep has not read is work', () => {
   const h = home();
@@ -145,17 +199,29 @@ test('precheck: two project bots share one results folder: each reads only its o
   assert.deepEqual(unread(beta.prompts), [`${name('beta', 12, 'builder')}: the builder result is unread`]);
   assert.deepEqual(unfinished([alpha.prompts, beta.prompts]), [join(alpha.prompts, name('alpha', 12, 'builder'))]);
 
-  const limit = (max, working) => spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', hostFolder(max), '--working', working, '--running', '0', '--project', 'alpha', '--issue', 'owner/alpha#13', '--disk-floor', '1', '--model', 'opus', alpha.prompts, beta.prompts], { encoding: 'utf8' });
-  assert.equal(limit(2, '0').status, 0);
-  assert.equal(limit(2, '1').status, 1);
+  const limit = (max, orca = ORCA) => spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', hostFolder(max), '--orca', orca, '--running', '0', '--project', 'alpha', '--issue', 'owner/alpha#13', '--disk-floor', '1', '--model', 'opus', alpha.prompts, beta.prompts], { encoding: 'utf8' });
+  assert.equal(limit(2).status, 0);
   // A re-check run of the other repository, not started yet, fills the second slot.
   beta.prompt(name('beta', 14, 'reviewer'), `Result file: ${join(shared.results, name('beta', 14, 'reviewer'))}\n`);
-  const full = limit(2, '0');
+  const full = limit(2);
   assert.equal(full.status, 1);
   // The runs, then the host line.
   assert.deepEqual(full.stdout.trim().split('\n').slice(0, -1), [join(alpha.prompts, name('alpha', 12, 'builder')), join(beta.prompts, name('beta', 14, 'reviewer'))]);
-  assert.equal(limit(3, '0').status, 0);
-  assert.equal(limit(3, 'two').status, 2);
+  assert.equal(limit(3).status, 0);
+  // Orca by a bare name or relative path would run whatever the search path finds.
+  assert.equal(limit(3, 'bin/orca').status, 2);
+});
+
+test('precheck: the host limit counts the Orca worker jobs whose terminal is open, not the idle agent sessions on the host', () => {
+  const alpha = home();
+  // Six idle claude sessions beside launchd.
+  const ps = ['1 0 1000 /sbin/launchd', ...[101, 102, 103, 104, 105, 106].map((pid) => `${pid} 1 400000 /usr/local/bin/claude`)].join('\n');
+  const read = () => ({ ...roomy(), ps: () => `${ps}\n` });
+  // Two jobs run in listed terminals; the third's terminal is gone, and a done row holds none.
+  const orca = orcaWith([{ outcome: 'in_progress', terminal: 'term-a1' }, { outcome: 'in_progress', terminal: 'term-b2' }, { outcome: 'in_progress', terminal: 'term-c3' }, { outcome: 'done', terminal: 'term-d4' }], ['term-a1', 'term-b2', 'term-d4']);
+  const { out, code } = hostLimit(['--host-limit', hostFolder(4), '--orca', ORCA, '--running', '0', '--project', 'alpha', '--issue', 'owner/alpha#13', '--disk-floor', '1', '--model', 'opus', alpha.prompts], Date.now, read, orca);
+  assert.equal(code, 0);
+  assert.match(out.at(-1), /^host: limit 4; .*; 2 worker jobs running, .*, 6 agent sessions measured, /);
 });
 
 test('precheck: starts of two repositories at the same time for one free slot: exactly one reserves it', async () => {
@@ -163,7 +229,7 @@ test('precheck: starts of two repositories at the same time for one free slot: e
     const alpha = home(), beta = home(), shared = home();
     alpha.prompt(`owner+alpha+12-builder-0-${RUN}`, `Result file: ${join(shared.results, 'alpha-12.md')}\n`);
     const host = hostFolder(2);
-    const start = (repo, n) => new Promise((done) => spawn(process.execPath, [HOST_LIMIT, '--host-limit', host, '--working', '0', '--running', '0', '--project', repo, '--issue', `owner/${repo}#${n}`, '--disk-floor', '1', '--model', 'opus', '--counted-at', '2026-11-24T10:15:00Z',
+    const start = (repo, n) => new Promise((done) => spawn(process.execPath, [HOST_LIMIT, '--host-limit', host, '--orca', ORCA, '--running', '0', '--project', repo, '--issue', `owner/${repo}#${n}`, '--disk-floor', '1', '--model', 'opus',
       '--reserve', join(repo === 'alpha' ? alpha.prompts : beta.prompts, `owner+${repo}+${n}-builder-0-${RUN}`), '--result', join(shared.results, `${repo}-${n}.md`),
       alpha.prompts, beta.prompts]).on('exit', done));
     const codes = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => start(n % 2 ? 'alpha' : 'beta', n)));
@@ -209,7 +275,7 @@ test('precheck: a start whose host limit lock was freed because its holder was g
 
 test('precheck: a start that stalls past the stale age while it holds the host limit lock keeps it, so a second start never passes maxWorkers', () => {
   const alpha = home(), beta = home(), host = hostFolder(1), lock = join(host, 'host-limit.lock'), folders = [alpha.prompts, beta.prompts];
-  const start = (repo, project, now) => reserveStart({ host, working: 0, running: 0, project, issue: `o/${project}#1`, diskFloor: 0, model: 'opus', folders, countedAt: 0, reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, now, roomy);
+  const start = (repo, project, now) => reserveStart({ host, orca: ORCA, running: 0, project, issue: `o/${project}#1`, diskFloor: 0, model: 'opus', folders, reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, now, roomy, orcaWith());
   const base = Date.now();
   let late = 60_000, second;
   // The second start's clock is a minute ahead and moves a second at each reading, so its wait for the lock ends at once.
@@ -226,38 +292,47 @@ test('precheck: a start that stalls past the stale age while it holds the host l
 
 test('precheck: the host limit lock needs no bot home: its folder is made on first use and the lock is released', () => {
   const alpha = home(), folder = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit');
-  const run = spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', folder, '--working', '0', '--running', '0', '--project', 'alpha', '--issue', 'owner/alpha#3', '--disk-floor', '1', '--model', 'opus', '--counted-at', '2026-11-24T10:15:00Z', '--reserve', join(alpha.prompts, `owner+alpha+3-builder-0-${RUN}`),
+  const run = spawnSync(process.execPath, [HOST_LIMIT, '--host-limit', folder, '--orca', ORCA, '--running', '0', '--project', 'alpha', '--issue', 'owner/alpha#3', '--disk-floor', '1', '--model', 'opus', '--reserve', join(alpha.prompts, `owner+alpha+3-builder-0-${RUN}`),
     '--result', join(alpha.results, 'alpha-3.md'), alpha.prompts], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(readdirSync(alpha.prompts), [`owner+alpha+3-builder-0-${RUN}`]);
   assert.equal(readdirSync(folder).includes('host-limit.lock'), false);
 });
 
-test('precheck: a fresh worker handed to the Orca count after another start began its count refuses that start, so two starts never pass a limit of 1', () => {
+test('precheck: a fresh worker handed to the Orca count during another start\'s count makes that start count again, so two starts never pass a limit of 1', () => {
   const alpha = home(), beta = home(), host = hostFolder(1), lock = join(host, 'host-limit.lock');
-  const at = (time) => () => Date.parse(time), folders = [alpha.prompts, beta.prompts];
-  const start = (repo, countedAt, time) => {
+  let t = Date.parse('2026-11-24T10:00:01Z');
+  const now = () => t, folders = [alpha.prompts, beta.prompts];
+  const start = (repo, run) => {
     const project = repo === alpha ? 'alpha' : 'beta';
-    const { line, ...decision } = reserveStart({ host, working: 0, running: 0, project, issue: `o/${project}#1`, diskFloor: 0, model: 'opus', folders, countedAt: Date.parse(countedAt), reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, at(time), roomy);
+    const { line, ...decision } = reserveStart({ host, orca: ORCA, running: 0, project, issue: `o/${project}#1`, diskFloor: 0, model: 'opus', folders, reserve: join(repo.prompts, `o+r+1-builder-0-${RUN}`), result: join(repo.results, 'r-1.md'), lock }, now, roomy, run);
     return decision;
   };
-  assert.deepEqual(start(alpha, '2026-11-24T10:00:00Z', '2026-11-24T10:00:01Z'), { runs: [], fits: true });
-  // Beta's Orca count begins at 10:00:05 and sees no worker; alpha's worker then shows in the Orca count and its prompt file goes at 10:00:10.
-  handOver({ prompt: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), lock }, at('2026-11-24T10:00:10Z'));
-  assert.deepEqual(start(beta, '2026-11-24T10:00:05Z', '2026-11-24T10:00:12Z'), { runs: [], fits: false, recount: true });
+  // An Orca whose first count, begun at began, sees no worker while alpha's hand-over of prompt n, made at handed, lands; the clock then reads after, and each later count sees alpha's worker.
+  const handing = (began, handed, after, n) => {
+    t = Date.parse(began);
+    let counts = 0;
+    return (cwd, cmd, args) => {
+      if (args[1] === 'run-list' && ++counts === 1) { handOver({ prompt: join(alpha.prompts, `o+r+${n}-builder-0-${RUN}`), lock }, () => Date.parse(handed)); t = Date.parse(after); }
+      return orcaWith(counts === 1 ? [] : [{ outcome: 'in_progress', terminal: 'term-a1' }])(cwd, cmd, args);
+    };
+  };
+  assert.deepEqual(start(alpha, orcaWith()), { runs: [], fits: true });
+  // Beta's count begins at 10:00:05; alpha's worker shows in Orca and its prompt file goes at 10:00:10.
+  assert.deepEqual(start(beta, handing('2026-11-24T10:00:05Z', '2026-11-24T10:00:10Z', '2026-11-24T10:00:12Z', 1)), { runs: [], fits: false });
   assert.deepEqual(readdirSync(beta.prompts), []);
-  // A hand-over that stalled since 10:00:07 lands last: the 10:00:10 one still counts.
-  handOver({ prompt: join(alpha.prompts, `o+r+2-builder-0-${RUN}`), lock }, at('2026-11-24T10:00:07Z'));
-  assert.equal(start(beta, '2026-11-24T10:00:08Z', '2026-11-24T10:00:13Z').recount, true);
-  // A count that began after the hand-over holds alpha's worker, so its working count is taken as it is.
-  assert.equal(start(beta, '2026-11-24T10:00:15Z', '2026-11-24T10:00:16Z').fits, true);
+  // A hand-over that stalled since 10:00:07 lands last, during a count from 10:00:08: the 10:00:10 one still counts.
+  assert.equal(start(beta, handing('2026-11-24T10:00:08Z', '2026-11-24T10:00:07Z', '2026-11-24T10:00:13Z', 2)).fits, false);
+  // A count that began after the last hand-over is taken as it is.
+  t = Date.parse('2026-11-24T10:00:15Z');
+  assert.equal(start(beta, orcaWith()).fits, true);
 });
 
 test('precheck: a start that died before it took the host limit lock leaves its folder only until the stale age', () => {
   const lock = join(mkdtempSync(join(tmpdir(), 'cl-host-')), 'host-limit.lock'), alpha = home();
   const dead = lockToken(lock), waiting = lockToken(lock);
   utimesSync(join(`${lock}-new-${dead}`, dead), STALE, STALE);
-  reserveStart({ host: hostFolder(1), working: 0, running: 0, project: 'alpha', issue: 'o/alpha#1', diskFloor: 0, model: 'opus', folders: [alpha.prompts], countedAt: Date.now(), reserve: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), result: join(alpha.results, 'r-1.md'), lock }, Date.now, roomy);
+  reserveStart({ host: hostFolder(1), orca: ORCA, running: 0, project: 'alpha', issue: 'o/alpha#1', diskFloor: 0, model: 'opus', folders: [alpha.prompts], reserve: join(alpha.prompts, `o+r+1-builder-0-${RUN}`), result: join(alpha.results, 'r-1.md'), lock }, Date.now, roomy, orcaWith());
   assert.deepEqual(readdirSync(join(lock, '..')), [`host-limit.lock-new-${waiting}`]);
 });
 
@@ -555,9 +630,23 @@ test('precheck: Pick leaves an issue while a question that names it waits for th
   assert.deepEqual(check('/p', viewed(chatter(100), chatter(150), 'Issue: owner/project#99\n'), {}, none), [7]);
 });
 
+test('precheck: issues.autoStart needs --state and lists the issues without the start label, and a labeled issue whose labeled entry pins other text waits', () => {
+  const state = mkdtempSync(join(tmpdir(), 'cl-state-'));
+  writeFileSync(join(state, 'auto-start.json'), JSON.stringify([`owner/project#7 ${TEXT} labeled 2026-12-03`, `owner/project#8 ${TEXT} labeled 2026-12-03`]));
+  const issues = [plain(7, { labels: [{ name: 'agent-ready' }] }), plain(8, { labels: [{ name: 'agent-ready' }], body: 'The README says teh twice.' })];
+  const run = (policy) => (dir, cmd, args) => { const out = stub(policy)(dir, cmd, args); return args[0] === 'api' && args[1] === '--paginate' ? JSON.stringify([issues]) : out; };
+  const none = () => [];
+  const auto = { ...POLICY, issues: { autoStart: 'routine' } };
+  assert.throws(() => check('/p', run(auto), {}, none), /issues\.autoStart needs --state/);
+  calls.length = 0;
+  assert.deepEqual(check('/p', run(auto), {}, none, state), [7]);
+  assert.ok(calls.includes('gh api --paginate --slurp repos/owner/project/issues?state=open&per_page=100'), calls.join('\n'));
+  writeFileSync(join(state, 'auto-start.json'), '{}');
+  assert.throws(() => check('/p', run(POLICY), {}, none, state), /auto-start\.json/);
+});
+
 // The pick gate: a cl-alpha home with prompts/ and state/ beside a host lock folder whose host.json allows max workers. Orca, git and gh answer through fakes; nothing real runs.
 const NOW = Date.parse('2026-12-03T10:00:00Z');
-const ORCA = '/opt/orca/bin/orca';
 const ALPHA_TREE = '/work/alpha/12-export';
 function sweepHome(max) {
   const home = join(mkdtempSync(join(tmpdir(), 'cl-bots-')), 'cl-alpha');
@@ -666,6 +755,14 @@ test('pick gate: no free slot on the host exits 1', () => {
   assert.equal(got.code, 1);
   assert.match(got.err.at(-1), /^host: limit 1, full; .*share: no free slot/);
   assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null });
+});
+
+test('pick gate: an auto-start candidate exits 0 on a full host, as labeling takes no worker slot', () => {
+  const w = sweepHome(1);
+  const got = pickSweep(['--prompts', w.prompts, '--orca', ORCA, '--host', w.host, '/p'], { run: world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] }), env: {}, now: () => NOW, readings: roomy, pick: () => ({ tracker: 'owner/project', numbers: [], auto: [{ n: 5, hash: TEXT }], day: '2026-12-03', labeled: 0, created: { 5: '2026-11-05T00:00:00Z' } }) });
+  assert.equal(got.code, 0, got.err.join('\n'));
+  assert.deepEqual(got.out, [`/p: owner/project#5 auto-start ${TEXT} 2026-12-03`]);
+  assert.equal(stored(join(w.state, 'gate.json')).result, 'auto-start');
 });
 
 test('pick gate: an issue a pick run declined is skipped until its title, body or a trusted comment changes', () => {

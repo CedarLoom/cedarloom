@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { catchUp } from '../skills/coordinate/catch-up.mjs';
+import { catchUp, eventLine } from '../skills/coordinate/catch-up.mjs';
 import { sh } from '../skills/coordinate/policy.mjs';
 import { fakeGh } from './fake-gh.mjs';
+import { roomy } from './fixtures/host-limit.mjs';
 
 const gh = fakeGh(mkdtempSync(join(tmpdir(), 'cl-catch-up-gh-')));
 // The fake answers as github.com: a caller's GH_HOST would refuse the origin.
@@ -20,12 +22,16 @@ const TIP = 'a'.repeat(40), HEAD = 'b'.repeat(40);
 const GREEN = [{ status: 'COMPLETED', conclusion: 'SUCCESS' }];
 const run = (conclusion, status = 'completed') => ({ databaseId: 1, headSha: TIP, status, conclusion, workflowDatabaseId: 7, createdAt: ago(30) });
 // Pull request 9 on feat/5-x, issue 5 by the repository owner: a bot pull request.
-const pr = (extra = {}) => ({ number: 9, baseRefName: 'main', headRefName: 'feat/5-x', headRefOid: HEAD, isCrossRepository: false, mergeable: 'MERGEABLE', statusCheckRollup: GREEN, ...extra });
+const pr = (extra = {}) => ({ number: 9, state: 'OPEN', headRefName: 'feat/5-x', headRefOid: HEAD, baseRefName: 'main', isCrossRepository: false, mergeable: 'MERGEABLE', statusCheckRollup: GREEN, ...extra });
 const OWNER_ANSWER = { number: 3, labels: [], body: '', url: 'u', author: { login: 'owner' }, comments: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Owner answer (2026-11-20): Yes.', createdAt: ago(5) }] };
 
 // The GitHub of acme/app: the tip's runs, the open needs-human issues and the open pull requests; skip leaves one read unanswered.
-// recent: the open issues updated in the last 7 days, where an answer through the question queue took cl:needs-human off. lib: the same of acme/lib, the project's second repository.
-function github({ lib, ...app } = {}) {
+// recent: the open issues updated in the last 7 days, where an answer through the question queue took cl:needs-human off. lib: the same of acme/lib, the project's second repository. threads: the review threads of every pull request.
+// workers: the worker rows of the one Orca run, each one's terminal listed.
+let reviewThreads = [], orcaWorkers = [];
+function github({ lib, threads = [], workers = [], ...app } = {}) {
+  reviewThreads = threads;
+  orcaWorkers = workers;
   const answers = [...answersOf('acme/app', app), ...(lib ? answersOf('acme/lib', lib) : [])];
   gh.answer(answers.filter(([args]) => args[0] !== app.skip).map(([args, out]) => [args, JSON.stringify(out)]));
 }
@@ -41,6 +47,8 @@ function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs
       ...['2026-11-13', '2026-11-14'].map((day) => [['issue', 'list', '-R', 'acme/app', '--search', `updated:>=${day}`, '--state', 'open', '--limit', '1000', '--json', 'number,labels,comments,author,body,url'], recent]),
     ] : []),
     [['pr', 'list', '-R', 'acme/app', '--state', 'open', '--limit', '1000', '--json', 'number,author,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup'], prs],
+    [['pr', 'list', '-R', 'acme/app', '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup'], prs],
+    [['pr', 'view', '9', '-R', 'acme/app', '--json', 'number,headRefOid,statusCheckRollup,state'], prs.find((p) => p.number === 9) ?? {}],
     [['api', 'repos/acme/app/issues/5'], { number: 5, author_association: 'OWNER', user: { login: 'owner' } }],
     [['api', 'repos/acme/app/issues/6'], { number: 6, author_association: 'OWNER', user: { login: 'owner' }, pull_request: { url: 'https://api.github.com/repos/acme/app/pulls/6' } }],
     [['api', 'repos/acme/app/issues/8'], { number: 8, author_association: 'NONE', user: { login: 'stranger' } }],
@@ -48,9 +56,24 @@ function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs
   ].map(([args, out]) => [args.map((a) => a.replace('acme/app', repo)), out]);
 }
 
+// ORCA is never run: the runners answer for it, here with one run whose worker rows github() set. Every id is made up.
+const ORCA = '/opt/orca/bin/orca';
+const orcaAnswer = (args) => {
+  const ok = (result) => JSON.stringify({ id: 'call-0a1', ok: true, result });
+  const answers = {
+    'orchestration run-list --json --limit 100': { runs: [{ id: 'run-0b2' }], nextCursor: null },
+    'orchestration worker-list --run run-0b2 --json --limit 100': { workers: orcaWorkers, nextCursor: null },
+    'terminal list --json --limit 1000': { terminals: orcaWorkers.map((w) => ({ handle: w.terminal })), truncated: false },
+  };
+  if (!answers[args.join(' ')]) throw new Error(`not faked: orca ${args.join(' ')}`);
+  return ok(answers[args.join(' ')]);
+};
+
 // git answers as a clone of acme/app, or of acme/lib in LIB, whose default branch holds the policy file text, or none (the defaults: stallMinutes 20); gh runs the fake, and issue 77 does not exist.
 const gitWith = (policy) => (cwd, cmd, args, timeout) => {
+  if (cmd === ORCA) return orcaAnswer(args);
   if (args[1] === 'repos/acme/app/issues/77') throw Object.assign(new Error('Command failed: gh'), { stderr: 'gh: Not Found (HTTP 404)\n' });
+  if (cmd === 'gh' && args[1] === 'graphql') return JSON.stringify([{ data: { repository: { pullRequest: { reviewThreads: { nodes: reviewThreads } } } } }]);
   if (cmd !== 'git') return sh(cwd, cmd, args, timeout);
   const plain = args.filter((a, i) => a !== '-c' && args[i - 1] !== '-c');
   if (plain[0] === 'ls-remote') return `${'c'.repeat(40)}\tHEAD\n`;
@@ -69,9 +92,13 @@ function stateWith(files = {}, counts = { runs: 1, workerStarts: 0, catchUp: 1, 
   return state;
 }
 const CLONE = mkdtempSync(join(tmpdir(), 'cl-catch-up-clone-')), LIB = mkdtempSync(join(tmpdir(), 'cl-catch-up-lib-'));
-// ORCA is never run: a runner answers for it.
-const ORCA = '/opt/orca/bin/orca';
-const check = (state, { now = NOW, queue = () => [], run = git } = {}) => catchUp({ clones: [CLONE], state, orca: ORCA, now, run, queue });
+// The host limit of a machine with room to spare (host-limit.mjs), its host lock folder holding host.json when max is given, and no unfinished run.
+const host = (max) => {
+  const folder = mkdtempSync(join(tmpdir(), 'cl-catch-up-host-'));
+  if (max !== undefined) writeFileSync(join(folder, 'host.json'), JSON.stringify({ maxWorkers: max }));
+  return { folder, project: 'app', prompts: [mkdtempSync(join(tmpdir(), 'cl-catch-up-prompts-'))] };
+};
+const check = (state, { now = NOW, queue = () => [], run = git, max } = {}) => catchUp({ clones: [CLONE], state, orca: ORCA, host: host(max), readings: roomy, now, run, queue });
 // A row of `orca orchestration worker-list --full --json` in the worktree path; every id is made up.
 const row = (path, outcome, verdict = 'live') => ({ dispatchId: 'ctx-0a1', projection: { outcome, liveness: { verdict }, workspace: { id: `repo-0b2::${path}` } } });
 const workers = (rows, source = 'all') => (cwd, cmd, args, timeout) => (cmd === ORCA && args.join(' ') === 'orchestration worker-list --full --json --limit 100'
@@ -175,6 +202,13 @@ test('catch-up 4: a merge-ready pull request starts a run once the lock is free 
   mkdirSync(join(locked, 'lock'));
   writeFileSync(join(locked, 'lock', 'holder.json'), JSON.stringify({ pid: process.pid, start: null, pr: 8, head: TIP, takenAt: ago(1) }));
   assert.deepEqual(check(locked), NOTHING);
+  // A merge run's claim of the head holds it for 30 minutes.
+  const claimed = stateWith({ 'pr-acme+app+9.json': ready }), claim = join(claimed, `merge-claim-acme+app+9-${HEAD}`);
+  mkdirSync(claim);
+  utimesSync(claim, new Date(ago(29)), new Date(ago(29)));
+  assert.deepEqual(check(claimed), NOTHING);
+  utimesSync(claim, new Date(ago(31)), new Date(ago(31)));
+  assert.ok(holds(4)(check(claimed)));
   github({ prs: [pr()], runs: [run(null, 'in_progress')] });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready })), NOTHING);
   // A red tip merges only the pull request the answered report names.
@@ -184,6 +218,37 @@ test('catch-up 4: a merge-ready pull request starts a run once the lock is free 
   // A report for the tip holds it red also where the tip's own runs are green: the watch found red on an earlier commit.
   github({ prs: [pr()] });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready, 'red-main-acme+app.json': { sha: TIP, report: 'r' } })), NOTHING);
+});
+
+// An unresolved review thread whose first comment is by login, a GraphQL Bot or User.
+const thread = (id, login, kind = 'User') => ({ id, isResolved: false, comments: { nodes: [{ author: { __typename: kind, login } }] } });
+
+test('catch-up 4: a review thread that settled does not hold keeps a merge-ready head from merging and starts one threads run for that head', () => {
+  const ready = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger')] });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': ready })), { start: true, condition: 'threads', reason: `acme/app#9 has 1 unsettled review thread(s) at ${HEAD}`, probe: false });
+  // Once a run took the threads of the head, they wait for their author or the owner, and no merge starts.
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1'] } } })), NOTHING);
+  // A trusted review bot's thread that came after that run starts one more, at the same head.
+  const trusting = gitWith('{ "trustedAuthors": ["coderabbitai[bot]"] }');
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger'), thread('PRRT_2', 'coderabbitai', 'Bot')] });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1'] } } }), { run: trusting }), { start: true, condition: 'threads', reason: `acme/app#9 has 2 unsettled review thread(s) at ${HEAD}`, probe: false });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1', 'PRRT_2'] } } }), { run: trusting }), NOTHING);
+  // So does a trusted person's thread that came after it, which that run reports to the owner; a stranger's thread starts none.
+  const owners = { id: 'PRRT_3', isResolved: false, comments: { nodes: [{ author: { __typename: 'User', login: 'acme' }, authorAssociation: 'OWNER' }] } };
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger'), thread('PRRT_4', 'stranger')] });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1'] } } })), NOTHING);
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger'), owners] });
+  assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { ...ready, threadsTaken: { head: HEAD, ids: ['PRRT_1'] } } })), { start: true, condition: 'threads', reason: `acme/app#9 has 2 unsettled review thread(s) at ${HEAD}`, probe: false });
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger')] });
+  // A run that a review event started holds the head while its claim is younger than stallMinutes.
+  const claimed = stateWith({ 'pr-acme+app+9.json': ready }), claim = join(claimed, `review-claim-acme+app+9-${HEAD}`);
+  mkdirSync(claim);
+  utimesSync(claim, new Date(ago(19)), new Date(ago(19)));
+  assert.deepEqual(check(claimed), NOTHING);
+  // Settled and resolved threads leave the head merge-ready.
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'coderabbitai', 'Bot'), { ...thread('PRRT_2', 'stranger'), isResolved: true }] });
+  assert.ok(holds(4)(check(stateWith({ 'pr-acme+app+9.json': { ...ready, settled: ['PRRT_1'] } }))));
 });
 
 test('catch-up 5: a bot pull request whose head is red or in conflict and not handled starts a run', () => {
@@ -213,16 +278,40 @@ test('catch-up 5: a bot pull request whose head is red or in conflict and not ha
   const status = (context, state, startedAt) => ({ __typename: 'StatusContext', context, state, startedAt });
   github({ prs: [pr({ statusCheckRollup: [status('lint', 'ERROR', ago(20)), status('deploy', 'SUCCESS', ago(10))] })] });
   assert.ok(holds(5)(check(stateWith())));
-  // A cancelled or action-required check is no red one: a fix run would find nothing to fix.
-  for (const conclusion of ['CANCELLED', 'ACTION_REQUIRED']) {
-    github({ prs: [pr({ statusCheckRollup: [ci('SUCCESS', ago(20)), ci(conclusion, ago(10))] })] });
-    assert.deepEqual(check(stateWith()), NOTHING);
-  }
+  // A cancelled check is red, as its rerun may pass; an action-required one is no red one: a run would find nothing to fix or rerun.
+  github({ prs: [pr({ statusCheckRollup: [ci('SUCCESS', ago(20)), ci('CANCELLED', ago(10))] })] });
+  assert.ok(holds(5)(check(stateWith())));
+  github({ prs: [pr({ statusCheckRollup: [ci('SUCCESS', ago(20)), ci('ACTION_REQUIRED', ago(10))] })] });
+  assert.deepEqual(check(stateWith()), NOTHING);
   // Of runs that started in the same second, a failed one counts before a cancelled one, in either order.
   for (const rollup of [[ci('CANCELLED', ago(10)), ci('FAILURE', ago(10))], [ci('FAILURE', ago(10)), ci('CANCELLED', ago(10))]]) {
     github({ prs: [pr({ statusCheckRollup: rollup })] });
     assert.ok(holds(5)(check(stateWith())));
   }
+});
+
+test('catch-up 5 and 6: a start the full host has no room for is skipped with the host line, and a red head still starts', () => {
+  // host.json allows 1 worker, and Orca runs one worker job in a listed terminal.
+  const busy = [{ dispatchId: 'dispatch-0c3', outcome: 'in_progress', terminal: 'term-0d4' }];
+  github({ prs: [pr()], workers: busy });
+  const { skipped, ...rest } = check(stateWith(), { max: 1 });
+  assert.deepEqual(rest, NOTHING);
+  assert.equal(skipped.length, 1);
+  assert.match(skipped[0], /^6 acme\/app#9: host: limit 1, full; /);
+  github({ prs: [pr({ mergeable: 'CONFLICTING' })], workers: busy });
+  assert.match(check(stateWith(), { max: 1 }).skipped[0], /^5 acme\/app#9: host: limit 1, full; /);
+  github({ prs: [pr({ statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })], workers: busy });
+  assert.deepEqual(check(stateWith(), { max: 1 }), { start: true, condition: 5, reason: `acme/app#9 is red or in conflict at ${HEAD}`, probe: false });
+  // A worker row whose terminal is gone takes no slot.
+  github({ prs: [pr()], workers: [{ ...busy[0], terminal: 'term-0e5' }] });
+  const closed = (cwd, cmd, args, timeout) => (cmd === ORCA && args[0] === 'terminal' ? JSON.stringify({ ok: true, result: { terminals: [], truncated: false } }) : git(cwd, cmd, args, timeout));
+  assert.ok(holds(6)(check(stateWith(), { max: 1, run: closed })));
+  // A count that fails skips the conflict it was for, and a later red head still starts.
+  github({ prs: [pr({ mergeable: 'CONFLICTING' }), pr({ number: 10, headRefName: 'feat/5-y', headRefOid: 'f'.repeat(40), statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] });
+  const uncounted = (cwd, cmd, args, timeout) => { if (cmd === ORCA) throw new Error('orca is gone'); return git(cwd, cmd, args, timeout); };
+  const { skipped: failed, ...found } = check(stateWith(), { max: 1, run: uncounted });
+  assert.deepEqual(found, { start: true, condition: 5, reason: `acme/app#10 is red or in conflict at ${'f'.repeat(40)}`, probe: false });
+  assert.match(failed[0], /^5 acme\/app#9: host: .*orca is gone/);
 });
 
 test('catch-up 6: a green bot pull request without a review, verdict or recent claim for its head starts a run', () => {
@@ -415,18 +504,19 @@ test('catch-up: the command line exits 0 to start a run and 1 to start none, wit
   const state = mkdtempSync(join(tmpdir(), 'cl-catch-up-cli-'));
   // Today and tomorrow: the child may read its clock after UTC midnight.
   for (const at of [Date.now(), Date.now() + 86_400_000]) writeFileSync(join(state, `counts-${new Date(at).toISOString().slice(0, 10)}.json`), JSON.stringify({ runs: 320, workerStarts: 0, catchUp: 1, prs: {} }));
-  const at = spawnSync(process.execPath, [precheck, '--catch-up', '/p', '--orca', '/opt/orca/bin/orca', '--state', state], { encoding: 'utf8' });
+  const limit = ['--host-limit', '/h', '--project', 'app', '--prompts', '/p/prompts'];
+  const at = spawnSync(process.execPath, [precheck, '--catch-up', '/p', '--orca', '/opt/orca/bin/orca', ...limit, '--state', state], { encoding: 'utf8' });
   assert.equal(at.status, 1);
   assert.deepEqual(JSON.parse(at.stdout), { start: false, condition: null, reason: 'the daily limit of 320 runs is reached', probe: false });
   // --catch-up is read wherever it stands.
-  const later = spawnSync(process.execPath, [precheck, '--state', state, '--orca', '/opt/orca/bin/orca', '--catch-up', '/p'], { encoding: 'utf8' });
+  const later = spawnSync(process.execPath, [precheck, '--state', state, '--orca', '/opt/orca/bin/orca', ...limit, '--catch-up', '/p'], { encoding: 'utf8' });
   assert.equal(later.status, 1);
   assert.deepEqual(JSON.parse(later.stdout), { start: false, condition: null, reason: 'the daily limit of 320 runs is reached', probe: false });
   // No clone, or an Orca executable that is no absolute path: the run starts and reports it.
   for (const args of [['--orca', '/opt/orca/bin/orca'], ['/p'], ['/p', '--orca', 'orca']]) {
-    const bad = spawnSync(process.execPath, [precheck, '--catch-up', ...args], { encoding: 'utf8' });
+    const bad = spawnSync(process.execPath, [precheck, '--catch-up', ...args, ...limit], { encoding: 'utf8' });
     assert.equal(bad.status, 0);
-    assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> [--state <folder>]', probe: false });
+    assert.deepEqual(JSON.parse(bad.stdout), { start: true, condition: 'failed', reason: 'usage: node precheck.mjs --catch-up <clones...> --orca <absolute path of the Orca executable> --host-limit <absolute host lock folder> --project <project> --prompts <folder>... [--state <folder>]', probe: false });
   }
 });
 
@@ -448,7 +538,7 @@ test('catch-up: a repository with issues off is named and skips its issue reads,
 
 test('catch-up: one state folder holds the pull requests of every clone, and equal numbers in two repositories keep their own state', () => {
   github({ prs: [pr()], lib: { prs: [pr()] } });
-  const both = (state) => catchUp({ clones: [CLONE, LIB], state, now: NOW, run: git, queue: () => [] });
+  const both = (state) => catchUp({ clones: [CLONE, LIB], state, orca: ORCA, host: host(), readings: roomy, now: NOW, run: git, queue: () => [] });
   const handled = { pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'update' } };
   // acme/app#9's state answers its head; acme/lib#9 has none of its own, so it still waits for a review.
   assert.deepEqual(both(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 6, reason: `acme/lib#9 has no review for ${HEAD}`, probe: false });
@@ -490,8 +580,11 @@ test('catch-up 4: an owner answer to the newest ask on the Land item of the acce
   // A push after the hold moves the head; the owner's word still ends the hold.
   github({ prs: [pr({ headRefOid: 'f'.repeat(40) })] });
   results.push(sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]));
+  // A review bot's thread on the moved head leaves the held one to its owner word, not to a threads run.
+  github({ prs: [pr({ headRefOid: 'f'.repeat(40) })], threads: [thread('PRRT_1', 'coderabbitai', 'Bot')] });
+  results.push(sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]));
 
-  assert.deepEqual(results, [WORDED, WORDED, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, WORDED]);
+  assert.deepEqual(results, [WORDED, WORDED, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, WORDED, WORDED]);
 });
 
 test('catch-up 4: a Land item that cannot be read leaves the other conditions their run, and fails the sweep only when none holds', () => {
@@ -509,4 +602,85 @@ test('catch-up 4: a Land item that cannot be read leaves the other conditions th
 
   assert.deepEqual(other, { start: true, condition: 5, reason: `acme/app#10 is red or in conflict at ${'f'.repeat(40)}`, probe: false });
   assert.deepEqual(alone, { start: true, condition: 'failed', reason: 'item 7 not found', probe: false });
+});
+
+// The event precheck's JSON line and exit code for kind, about acme/app#9 unless kind is pr_merged.
+function event(kind, state, run = git) {
+  const { line, code } = eventLine([...(kind === 'pr_merged' ? [] : ['--event', 'acme/app#9']), '--event-kind', kind, '--state', state, '--orca', ORCA, CLONE], { run, now: NOW });
+  return { ...JSON.parse(line), code };
+}
+const READY = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };
+
+test('event precheck: ci_passed, ci_failed and pr_conflicted start a run only where step 3 of Every run would not end it', () => {
+  github({ prs: [pr()] });
+  // A held state ends every run of the pull request.
+  assert.deepEqual(event('ci_passed', stateWith({ 'pr-acme+app+9.json': { ...READY, held: 'two verdicts for the head' } })), { start: false, pr: 'acme/app#9', kind: 'ci_passed', reason: 'acme/app#9 is held', code: 1 });
+  // A review before CI, and a merge that waited for the checks, land on the green event.
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, reviewedHead: HEAD } })).code, 0);
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': READY })).code, 0);
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': { ...READY, handled: { head: HEAD, action: 'update' } } })).code, 1);
+  assert.equal(event('ci_passed', stateWith({ 'pr-acme+app+9.json': READY, 'pr-acme+app+8.json': { repo: 'acme/app', pr: 8, mergeCommandAt: ago(60) } })).code, 1);
+  // A failed event without a failed check, or with its fix started, starts nothing.
+  assert.equal(event('ci_failed', stateWith()).code, 1);
+  github({ prs: [pr({ statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] });
+  assert.equal(event('ci_failed', stateWith()).code, 0);
+  assert.equal(event('ci_failed', stateWith({ 'pr-acme+app+9.json': { ...READY, handled: { head: HEAD, action: 'fix' } } })).code, 1);
+  assert.equal(event('pr_conflicted', stateWith({ 'pr-acme+app+9.json': { ...READY, handled: { head: HEAD, action: 'fix' } } })).code, 1);
+  assert.equal(event('pr_conflicted', stateWith({ 'pr-acme+app+9.json': READY })).code, 0);
+  // A read that fails starts the run.
+  gh.answer([]);
+  assert.deepEqual(event('ci_passed', stateWith()), { start: true, pr: 'acme/app#9', kind: 'ci_passed', reason: 'precheck error: not faked: pr view 9 -R acme/app --json number,headRefOid,statusCheckRollup,state', code: 0 });
+});
+
+test('event precheck: a wake or a merged pull request starts a run only for a merge-ready pull request whose tip watch ended', () => {
+  github({ prs: [pr({ number: 8, headRefOid: 'e'.repeat(40) }), pr()] });
+  const files = { 'pr-acme+app+8.json': { repo: 'acme/app', pr: 8, reviewedHead: 'e'.repeat(40) }, 'pr-acme+app+9.json': READY, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } };
+  assert.deepEqual(event('pr_merged', stateWith(files)), { start: true, pr: 'acme/app#9', kind: 'pr_merged', reason: 'acme/app#9 is merge-ready', code: 0 });
+  assert.equal(event('wake', stateWith(files)).code, 0);
+  // A tip the tip file does not name yet is young.
+  assert.deepEqual(event('pr_merged', stateWith({ ...files, 'tip-acme+app.json': { sha: 'e'.repeat(40), firstSeen: ago(30) } })), { start: false, pr: null, kind: 'pr_merged', reason: `the watch of the tip ${TIP} of acme/app has not ended`, code: 1 });
+  assert.equal(event('wake', stateWith({ ...files, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(5) } })).code, 1);
+  // A merge run's claim of the head holds it.
+  const claimed = stateWith(files);
+  mkdirSync(join(claimed, `merge-claim-acme+app+9-${HEAD}`));
+  assert.deepEqual(event('pr_merged', claimed), { start: false, pr: null, kind: 'pr_merged', reason: 'no pull request of acme/app is merge-ready', code: 1 });
+  // An unsettled review thread keeps the head from merge-ready.
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'stranger')] });
+  assert.equal(event('wake', stateWith(files)).code, 1);
+});
+
+test('event precheck: a review or review comment starts one run for the unsettled threads of a trusted review bot at the reviewed head', () => {
+  const trusting = gitWith('{ "trustedAuthors": ["coderabbitai[bot]"] }');
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'coderabbitai', 'Bot')] });
+  const state = stateWith({ 'pr-acme+app+9.json': READY });
+  assert.deepEqual(event('review', state, trusting), { start: true, pr: 'acme/app#9', kind: 'review', reason: `1 unsettled review thread(s) of a trusted review bot at ${HEAD}`, code: 0 });
+  // Its claim holds the head, so the comments of one review start one run.
+  assert.deepEqual(event('review_comment', state, trusting), { start: false, pr: 'acme/app#9', kind: 'review_comment', reason: `a run took the review threads at ${HEAD}`, code: 1 });
+  // A claim older than stallMinutes is replaced.
+  utimesSync(join(state, `review-claim-acme+app+9-${HEAD}`), new Date(ago(21)), new Date(ago(21)));
+  assert.equal(event('review', state, trusting).code, 0);
+  // Threads a run took at the head, a head not reviewed, a settled thread and a thread of anyone else start none; a bot thread after that run does.
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, threadsTaken: { head: HEAD, ids: ['PRRT_1'] } } }), trusting).code, 1);
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, threadsTaken: { head: HEAD, ids: ['PRRT_0'] } } }), trusting).code, 0);
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, reviewedHead: 'e'.repeat(40) } }), trusting).code, 1);
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, settled: ['PRRT_1'] } }), trusting).code, 1);
+  assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': READY })).code, 1);
+});
+
+test('event precheck: of two prechecks that find one stale review claim, only the one whose rename moves it aside starts a run', () => {
+  const trusting = gitWith('{ "trustedAuthors": ["coderabbitai[bot]"] }');
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'coderabbitai', 'Bot')] });
+  const state = stateWith({ 'pr-acme+app+9.json': READY }), claim = join(state, `review-claim-acme+app+9-${HEAD}`);
+  mkdirSync(claim);
+  utimesSync(claim, new Date(ago(21)), new Date(ago(21)));
+  // The other precheck renames the stale claim away just before this one does.
+  const rename = fs.renameSync;
+  fs.renameSync = (from, to) => { if (from === claim) rename(claim, `${claim}.other`); return rename(from, to); };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(event('review', state, trusting), { start: false, pr: 'acme/app#9', kind: 'review', reason: `a run took the review threads at ${HEAD}`, code: 1 });
+  } finally {
+    fs.renameSync = rename;
+    syncBuiltinESMExports();
+  }
 });

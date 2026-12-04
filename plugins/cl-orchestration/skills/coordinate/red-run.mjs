@@ -1,4 +1,4 @@
-// Usage: USAGE below. Sorts one red job of a run as red-runs.md says, from its log (gh run view --log-failed) and the evidence the run gathered, and prints one JSON line { kind, firstError, test, reason }: kind real, flaky or infrastructure.
+// Usage: USAGE below. Sorts one red job of a run as red-runs.md says, from its log (gh run view --log-failed) and the evidence the run gathered, and prints one JSON line { kind, firstError, test, reason }: kind real, flaky, infrastructure or cancelled.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { escaped, isMain, json } from './policy.mjs';
@@ -21,8 +21,11 @@ const TEST_NAME = [/^not ok \d+ - (.+)$/, /^\u2716 (.+?)(?: \([\d.]+m?s\))?$/, /
 // A log line without the job and step columns of --log-failed, its timestamp and color codes.
 const textOf = (line) => line.split('\t').at(-1).replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').replace(/\x1b\[[\d;]*m/g, '').trim();
 
-// attempt: the job's attempt on its head; retryPassed: an attempt of the job on the same head passed; failedElsewhere: the job failed with the same first error in a push run whose head does not hold the first failing commit; flaky: the repository's flaky list (state.mjs noteFlaky).
-export function sortRun(log, { attempt = 1, retryPassed = false, failedElsewhere = false, flaky = [] } = {}) {
+// GitHub ended the job, not the project: one rerun is all such a run needs.
+const STOPPED = ['cancelled', 'timed_out'];
+
+// attempt: the job's attempt on its head; conclusions: those of the run's failed jobs (gh run view --json jobs); retryPassed: an attempt of the job on the same head passed; failedElsewhere: the job failed with the same first error in a push run whose head does not hold the first failing commit; flaky: the repository's flaky list (state.mjs noteFlaky).
+export function sortRun(log, { attempt = 1, conclusions = [], retryPassed = false, failedElsewhere = false, flaky = [] } = {}) {
   const lines = log.split('\n').map(textOf).filter(Boolean);
   const failedTest = lines.find((line) => FAILED_TEST.test(line));
   const started = failedTest !== undefined || lines.some((line) => TESTS_STARTED.test(line));
@@ -30,6 +33,7 @@ export function sortRun(log, { attempt = 1, retryPassed = false, failedElsewhere
   const named = firstError && TEST_NAME.map((pattern) => pattern.exec(firstError)?.[1]).find(Boolean);
   const test = named ?? firstError;
   const sorted = (kind, reason) => ({ kind, firstError, test, reason });
+  if (attempt === 1 && conclusions.length && conclusions.every((c) => STOPPED.includes(c))) return sorted('cancelled', 'every failed job of the run was cancelled or timed out');
   if (!firstError) return sorted('infrastructure', 'the log ends without an error');
   // A failed test outranks any runner or network error, also one its title names.
   if (!failedTest && (RUNNER.test(firstError) || (!started && NETWORK.test(firstError)))) return sorted('infrastructure', 'the first error is a runner or network error');
@@ -40,15 +44,15 @@ export function sortRun(log, { attempt = 1, retryPassed = false, failedElsewhere
   return sorted('real', started ? 'the tests ran and no evidence shows a flaky test' : 'the log ends before the tests start, on an error of the project');
 }
 
-const USAGE = 'usage: node red-run.mjs <log file> [--attempt <n>] [--retry-passed] [--failed-elsewhere] [--flaky <state>/flaky-<key>.json]';
+const USAGE = 'usage: node red-run.mjs <log file> [--attempt <n>] [--conclusion <conclusion>...] [--retry-passed] [--failed-elsewhere] [--flaky <state>/flaky-<key>.json]';
 
 export function main(argv) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { attempt: { type: 'string' }, 'retry-passed': { type: 'boolean' }, 'failed-elsewhere': { type: 'boolean' }, flaky: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { attempt: { type: 'string' }, conclusion: { type: 'string', multiple: true }, 'retry-passed': { type: 'boolean' }, 'failed-elsewhere': { type: 'boolean' }, flaky: { type: 'string' } } });
   const attempt = Number(values.attempt ?? 1);
   if (positionals.length !== 1 || !Number.isInteger(attempt) || attempt < 1) throw new Error(USAGE);
   // A missing or unreadable list names no test: the failure then sorts as real, never skipped.
   const flaky = values.flaky === undefined ? [] : readState(values.flaky)?.tests ?? [];
-  return sortRun(readFileSync(positionals[0], 'utf8'), { attempt, retryPassed: values['retry-passed'], failedElsewhere: values['failed-elsewhere'], flaky: Array.isArray(flaky) ? flaky : [] });
+  return sortRun(readFileSync(positionals[0], 'utf8'), { attempt, conclusions: values.conclusion, retryPassed: values['retry-passed'], failedElsewhere: values['failed-elsewhere'], flaky: Array.isArray(flaky) ? flaky : [] });
 }
 
 if (isMain(import.meta.url)) {

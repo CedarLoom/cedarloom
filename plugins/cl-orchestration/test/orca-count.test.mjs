@@ -18,7 +18,7 @@ const answers = (terminals = ok({ terminals: [
   { handle: 'term_e', worktreePath: TREE },
   { handle: 'term_f', worktreePath: TREE },
   { handle: 'term_g', worktreePath: OTHER },
-  // An owner shell in the clone itself: no held start.
+  // An owner shell in the clone itself.
   { handle: 'term_h', worktreePath: '/p' },
 ], truncated: false })) => ({
   [`${ORCA} orchestration worker-list --json --full --limit 100`]: ok({ workers: [
@@ -35,16 +35,16 @@ const answers = (terminals = ok({ terminals: [
   ], page: { nextCursor: 'w2' }, scope: { source: 'all' } }),
   [`${ORCA} orchestration worker-list --json --full --limit 100 --cursor w2`]: ok({ workers: [
     row('in_progress', 'codex', 'term_d', OTHER),
-    // Done, its terminal kept open: not working, and its terminal is no held start.
+    // Done, its terminal kept open: not working.
     row('succeeded', 'claude', 'term_e', TREE),
   ], page: {}, scope: { source: 'all' } }),
   [`${ORCA} terminal list --json --limit 10000`]: terminals,
   ['/p: git worktree list --porcelain']: `worktree /p\nHEAD c0ffee\nbranch refs/heads/main\n\nworktree ${TREE}\nHEAD c0ffee\nbranch refs/heads/feat/12-export\n`,
 });
 
-test('orcaCount: counts in-progress rows of every run, held starts in the project worktrees, and leaves out closed Claude Code terminals', () => {
-  // term_a, structworker_c, term_d and the held term_f work; term_a and term_f are the project's; term_b, term_i and the clone's term_h do not count.
-  assert.deepEqual(orcaCount(ORCA, ['/p'], fake(answers())), { working: 4, running: 2 });
+test('orcaCount: counts in-progress rows of every run and leaves out closed Claude Code terminals and terminals no row names', () => {
+  // term_a, structworker_c and term_d work; term_a is the project's; term_b and term_i are closed; term_f, a start held at a dialog, counts through its prompt file instead.
+  assert.deepEqual(orcaCount(ORCA, ['/p'], fake(answers())), { working: 3, running: 1 });
 });
 
 test('orcaCount: a terminal list that is cut short, a failed command or output of another shape throws', () => {

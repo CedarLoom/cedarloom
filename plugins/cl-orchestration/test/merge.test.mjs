@@ -159,15 +159,18 @@ function bot({ n = 1, oid = HEAD, branch = 'feat/1-x', action = 'merge', world =
   return { home, state, file, call, calls, read };
 }
 const merges = (calls) => calls.filter(([a, b]) => a === 'pr' && b === 'merge');
+// The repository's wake that a merge arms: a minute after the watch of the merge commit, merged at 12:00:30, ends.
+const LANDED = { tip: MERGE_COMMIT, at: '2026-11-20T12:11:30+00:00' };
 
 test('merge: a pull request whose checks pass merges with one gh pr merge pinned to the accepted head, then the log, the state and the tip record it', () => {
   const b = bot();
-  assert.deepEqual(b.call(), { outcome: 'merged', reason: `merged ${HEAD} as ${MERGE_COMMIT}` });
+  assert.deepEqual(b.call(), { outcome: 'merged', reason: `merged ${HEAD} as ${MERGE_COMMIT}`, tipWake: LANDED });
   assert.deepEqual(merges(b.calls()), [['pr', 'merge', '1', '-R', REPO, '--squash', '--match-head-commit', HEAD, '--subject', 'feat: add x (#1)', '--body-file', join(b.state, 'pr-owner+project+1-body.md')]]);
   assert.equal(readFileSync(join(b.state, 'merge-log.md'), 'utf8'), `- 2026-11-20T12:00:30Z ${REPO} #1 reviewed ${HEAD} merged ${HEAD} commit ${MERGE_COMMIT} review https://github.com/${REPO}/pull/1#pullrequestreview-1 run run-1\n`);
   const s = b.read('pr-owner+project+1.json');
   assert.deepEqual([s.mergeCommandAt, s.mergedAt, s.held], ['2026-11-20T12:00:00.000Z', '2026-11-20T12:00:30Z', undefined]);
-  assert.deepEqual(b.read('tip-owner+project.json'), { sha: MERGE_COMMIT, firstSeen: '2026-11-20T12:00:30Z', passed: TIP });
+  // The second versioned write: the watch wrote the tip as passed first.
+  assert.deepEqual(b.read('tip-owner+project.json'), { sha: MERGE_COMMIT, firstSeen: '2026-11-20T12:00:30Z', passed: TIP, wake: true, version: 2 });
 });
 
 test('merge: a rebase passes no subject or body', () => {
@@ -176,17 +179,57 @@ test('merge: a rebase passes no subject or body', () => {
   assert.deepEqual(merges(b.calls()), [['pr', 'merge', '1', '-R', REPO, '--rebase', '--match-head-commit', HEAD]]);
 });
 
-test('merge: a lock another run holds answers wait and stays, and nothing is read from GitHub', () => {
+// A run in place of the real commands that calls at(what) before the verdict, the reviews read (the last read before the lock) and the merge command.
+const watching = (at) => (cwd, cmd, args) => {
+  if (args[0]?.endsWith('merge-checks.mjs')) at('verdict');
+  else if (cmd === 'gh' && args[0] === 'api' && args[1].endsWith('/reviews?per_page=100')) at('reviews');
+  else if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'merge') at('merge');
+  return sh(cwd, cmd, args);
+};
+
+test('merge: the merge lock is held for the merge command only, not while the verdict and the approval are read', () => {
   const b = bot();
-  mkdirSync(join(b.state, 'lock'));
-  // The command line runs on the real clock.
-  const holder = JSON.stringify({ pid: process.pid, start: null, pr: 2, head: OTHER, takenAt: new Date().toISOString() });
-  writeFileSync(join(b.state, 'lock', 'holder.json'), holder);
+  const held = [];
+
+  assert.equal(b.call('squash', watching((what) => held.push([what, existsSync(join(b.state, 'lock'))]))).outcome, 'merged');
+
+  assert.deepEqual(held, [['verdict', false], ['reviews', false], ['merge', true]]);
+});
+
+test('merge: a merge commit whose wake another run armed keeps that wake and arms none', () => {
+  const b = bot();
+  const armed = { sha: MERGE_COMMIT, firstSeen: '2026-11-20T12:00:40Z', passed: TIP, wake: true, version: 5 };
+  const result = b.call('squash', watching((what) => { if (what === 'merge') writeFileSync(join(b.state, 'tip-owner+project.json'), JSON.stringify(armed)); }));
+  assert.deepEqual([result, b.read('tip-owner+project.json')], [{ outcome: 'merged', reason: `merged ${HEAD} as ${MERGE_COMMIT}` }, armed]);
+});
+
+test('merge: a lock another run took while the checks were read answers wait with a wake a minute on, leaves the lock and merges nothing', () => {
+  const b = bot();
+  const holder = JSON.stringify({ pid: process.pid, start: null, pr: 2, head: OTHER, takenAt: NOW.toISOString() });
+  const taken = (what) => { if (what === 'reviews') { mkdirSync(join(b.state, 'lock')); writeFileSync(join(b.state, 'lock', 'holder.json'), holder); } };
   process.env.FAKE_GH = join(b.home, 'gh');
-  const r = spawnSync(process.execPath, [SCRIPT, b.file, '--run', 'run-1', '--orca', ORCA], { encoding: 'utf8' });
-  assert.deepEqual([r.status, JSON.parse(r.stdout)], [0, { outcome: 'wait', reason: 'the merge lock is held' }]);
+
+  const result = merge(b.file, { method: 'squash', runId: 'run-1', orca: ORCA }, { run: watching(taken), now: () => NOW });
+
+  assert.deepEqual(result, { outcome: 'wait', reason: 'the merge lock is held', wakeAt: '2026-11-20T12:01:00+00:00' });
   assert.equal(readFileSync(join(b.state, 'lock', 'holder.json'), 'utf8'), holder);
-  assert.deepEqual(b.calls(), []);
+  assert.deepEqual([merges(b.calls()), b.read('pr-owner+project+1.json').mergeCommandAt], [[], undefined]);
+});
+
+test('merge: of two pull requests green in the same minute, the one whose tip the other\'s merge moved waits for the new tip\'s watch, which that merge armed, and spends no yes', () => {
+  const b = owner();
+  // The other pull request lands between this run's reads and its lock: GitHub's tip and the tip file then name its merge commit.
+  const landed = (what) => {
+    if (what !== 'reviews') return;
+    const world = join(b.home, 'gh', 'world.json');
+    writeFileSync(world, JSON.stringify({ ...JSON.parse(readFileSync(world, 'utf8')), tip: MERGE_COMMIT }));
+    writeFileSync(join(b.state, 'tip-owner+project.json'), JSON.stringify({ sha: MERGE_COMMIT, firstSeen: '2026-11-20T11:59:30Z', passed: TIP, wake: true, version: 3 }));
+  };
+
+  const result = b.call('squash', watching(landed));
+
+  assert.deepEqual(result, { outcome: 'wait', reason: `the default branch moved to ${MERGE_COMMIT} before the merge lock was taken` });
+  assert.deepEqual([merges(b.calls()), existsSync(join(b.state, 'answered.json'))], [[], false]);
 });
 
 test('merge: a lock over 15 minutes old is removed and taken', () => {
@@ -199,7 +242,13 @@ test('merge: a lock over 15 minutes old is removed and taken', () => {
 test('merge: the watch waits for a young tip, a run on the tip, an expected workflow and an unconfirmed merge command', () => {
   const young = bot();
   writeFileSync(join(young.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(9), passed: null }));
+  // The first wait for the tip arms the repository's wake a minute after its watch ends; the next finds it armed.
+  assert.deepEqual(young.call(), { outcome: 'wait', reason: `the tip ${TIP} is younger than 10 minutes`, tipWake: { tip: TIP, at: '2026-11-20T12:02:00+00:00' } });
   assert.deepEqual(young.call(), { outcome: 'wait', reason: `the tip ${TIP} is younger than 10 minutes` });
+  // Where the previous commit's push runs took longer than the watch, the wake comes a minute after that time.
+  const slow = bot({ world: { runs: [GREEN[0], { ...GREEN[1], updatedAt: '2026-11-20T11:20:00Z' }] } });
+  writeFileSync(join(slow.state, 'tip-owner+project.json'), JSON.stringify({ sha: TIP, firstSeen: minutesAgo(9), passed: null }));
+  assert.deepEqual(slow.call(), { outcome: 'wait', reason: `the tip ${TIP} is younger than 10 minutes`, tipWake: { tip: TIP, at: '2026-11-20T12:12:00+00:00' } });
 
   const running = bot({ world: { runs: [run(TIP, 'in_progress', null, 10, '2026-11-20T11:49:00Z'), ...GREEN.slice(1)] } });
   assert.deepEqual(running.call(), { outcome: 'wait', reason: `a run on the tip ${TIP} has not completed` });
@@ -577,7 +626,7 @@ test('merge: a state file unreadable after the command keeps its merge command t
   assert.deepEqual([t.mergeCommandAt, t.held], ['2026-11-20T12:00:00.000Z', 'the merge is not confirmed']);
 
   const unreviewed = bot({ world: { mergedHead: OTHER } });
-  assert.deepEqual(unreviewed.call(), { outcome: 'stop', reason: `a head nobody reviewed merged: ${OTHER}` });
+  assert.deepEqual(unreviewed.call(), { outcome: 'stop', reason: `a head nobody reviewed merged: ${OTHER}`, tipWake: LANDED });
   assert.equal(readFileSync(join(unreviewed.state, 'merge-log.md'), 'utf8'), `- 2026-11-20T12:00:30Z ${REPO} #1 reviewed ${HEAD} merged ${OTHER} commit ${MERGE_COMMIT} review https://github.com/${REPO}/pull/1#pullrequestreview-1 run run-1 unreviewed head\n`);
   assert.equal(unreviewed.read('pr-owner+project+1.json').held, 'unreviewed head');
 });
@@ -650,7 +699,7 @@ test('merge: an owner verdict lands at the owner\'s Land it to the ask of its he
 
   const result = b.call();
 
-  assert.deepEqual(result, { outcome: 'merged', reason: `merged ${OWNER_HEAD} as ${MERGE_COMMIT}` });
+  assert.deepEqual(result, { outcome: 'merged', reason: `merged ${OWNER_HEAD} as ${MERGE_COMMIT}`, tipWake: LANDED });
   assert.deepEqual(merges(b.calls()).map((args) => args.slice(0, 8)), [['pr', 'merge', '2', '-R', REPO, '--squash', '--match-head-commit', OWNER_HEAD]]);
   assert.deepEqual(b.read('answered.json'), ['owner/project#2 item-7 e11']);
   assert.match(readFileSync(join(b.state, 'merge-log.md'), 'utf8'), / run run-1 owner yes item-7 e11\n$/);
@@ -774,7 +823,7 @@ test('merge: a critical head lands only on a review of record that GitHub shows 
   const comment = (extra) => ({ [`repos/${REPO}/issues/comments/5`]: { issue_url: `https://api.github.com/repos/${REPO}/issues/2`, user: { login: 'acme-bot' }, body: `Review of record\nHead: ${OWNER_HEAD}\n`, ...extra } });
   const critical = (reviewUrl, recorded) => owner({ events: [made, asked('e10', facts({ risk: 'critical', review: `${reviewUrl} at ${OWNER_HEAD}` })), answered('e11', 'e10'), resumed('e12')], fields: { riskClass: 'critical', reviewUrl }, world: { reviews: [], recorded } });
   const cases = [
-    ['a review at the reviewed head', critical(REVIEW, { [`repos/${REPO}/pulls/2/reviews/6`]: { pull_request_url: `https://api.github.com/repos/${REPO}/pulls/2`, commit_id: OWNER_HEAD, user: { login: 'acme-bot' } } }), { outcome: 'merged', reason: `merged ${OWNER_HEAD} as ${MERGE_COMMIT}` }],
+    ['a review at the reviewed head', critical(REVIEW, { [`repos/${REPO}/pulls/2/reviews/6`]: { pull_request_url: `https://api.github.com/repos/${REPO}/pulls/2`, commit_id: OWNER_HEAD, user: { login: 'acme-bot' } } }), { outcome: 'merged', reason: `merged ${OWNER_HEAD} as ${MERGE_COMMIT}`, tipWake: LANDED }],
     ['a comment of another head', critical(COMMENT, comment({ body: `Review of record\nHead: ${OTHER}\n` })), { outcome: 'stop', reason: `the review of record at ${COMMENT} names ${OTHER}, not the reviewed head ${OWNER_HEAD}` }],
     ['a comment that names no head', critical(COMMENT, comment({ body: 'Looks good.' })), { outcome: 'stop', reason: `the review of record at ${COMMENT} names no head, not the reviewed head ${OWNER_HEAD}` }],
     ['a comment on another pull request', critical(COMMENT, comment({ issue_url: `https://api.github.com/repos/${REPO}/issues/3` })), { outcome: 'stop', reason: `the review of record at ${COMMENT} is not on ${REPO}#2` }],

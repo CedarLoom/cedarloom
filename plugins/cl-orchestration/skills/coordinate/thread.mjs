@@ -24,7 +24,7 @@ export function runFolder(path) {
 export const AGENT_LINE = '<!-- cedarloom: agent -->';
 export const agentPost = (text) => `${text.trimEnd()}\n\n${AGENT_LINE}`;
 // A line anywhere counts, so text that moves the line up still reads as agent text.
-const byAgent = (body) => (body ?? '').split(/\r?\n/).some((line) => line.trim() === AGENT_LINE);
+export const byAgent = (body) => (body ?? '').split(/\r?\n/).some((line) => line.trim() === AGENT_LINE);
 
 const quoted = (text) => (text ?? '').split(/\r?\n/).map((line) => `> ${escaped(line.replaceAll('\t', '    '))}`).join('\n');
 const entry = (item, level = '##') => `${level} ${byAgent(item.body) ? 'Agent text, ' : ''}${item.user.login}, ${item.created_at}, ${item.html_url}\n\n${quoted(item.body)}\n`;
@@ -50,7 +50,7 @@ export const thread = (dir, number, run = sh, env = process.env) => issueThread(
 const QUERY = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 100) { totalCount nodes { author { __typename login } authorAssociation body createdAt url } } } } } } }';
 
 // A GraphQL comment in the REST shape trusts() reads: GraphQL gives a bot's login without the [bot] suffix that REST and trustedAuthors carry.
-const rest = (c) => ({ user: { login: c.author && (c.author.__typename === 'Bot' ? `${c.author.login}[bot]` : c.author.login) }, author_association: c.authorAssociation, body: c.body, created_at: c.createdAt, html_url: c.url });
+export const rest = (c) => ({ user: { login: c.author && (c.author.__typename === 'Bot' ? `${c.author.login}[bot]` : c.author.login) }, author_association: c.authorAssociation, body: c.body, created_at: c.createdAt, html_url: c.url });
 
 // gh exits 1 on a GraphQL error and leaves the answer on stdout: a NOT_FOUND at the pull request means the number names none.
 function noPull(stdout) {

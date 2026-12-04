@@ -144,7 +144,7 @@ test('host capacity: the "auto" ceiling is every core, on a Mac with efficiency 
 test('host capacity: a reserved start is charged to memory, a start that only fit is not', () => {
   const dir = folder({ 'worker-memory.json': SAMPLED });
   assert.equal(check(dir, reader({ room: 1 })).fits, true);
-  // A recount or a count without a reservation leaves the room free.
+  // A count without a reservation leaves the room free.
   assert.equal(check(dir, reader({ room: 1 })).fits, true);
   reserved(dir, Date.now(), 'alpha', 'o/alpha#1');
   assert.equal(check(dir, reader({ room: 1 })).fits, false);

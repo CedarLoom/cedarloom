@@ -1,10 +1,12 @@
 // Usage: node precheck.mjs --prompts <bot home>/prompts --orca <orca> --host <host lock folder> <project paths...>. The precheck of the project bot's pick sweep (setup-bots.md), <bot home> the home of cl-<project>, <orca> the absolute path of the Orca executable, each path a clone of one of the project's repositories. It starts and merges nothing.
-// Exit 0 when a builder's build result in <bot home>/prompts is unread, for each run in <bot home>/prompts stalled while a pickable issue waits that kept.json does not list or whose issue is pickable again (stalled), or when the top pickable issue would get a worker slot: the host limit with the fair share (host-capacity.mts) beside the Orca count (orca-count.mts), without a reservation, which saves the project's want for that issue. Else exit 1, its last stderr line the "host: ..." line, or "pick gate error: <why>" when it cannot count (Orca, the host lock or host.json). Each run writes <bot home>/state/gate.json (state.mjs gate). An issue that declined.json lists with the hash of its trusted thread now (trustedIssue) is skipped and named on stderr.
+// Exit 0 when a builder's build result in <bot home>/prompts is unread, for each run in <bot home>/prompts stalled while a pickable issue waits that kept.json does not list or whose issue is pickable again (stalled), for an issue to label for an auto-start, or when the top pickable issue would get a worker slot: the host limit with the fair share (host-capacity.mts) beside the Orca count (orca-count.mts), without a reservation, which saves the project's want for that issue. Else exit 1, its last stderr line the "host: ..." line, or "pick gate error: <why>" when it cannot count (Orca, the host lock or host.json). Each run writes <bot home>/state/gate.json (state.mjs gate). An issue that declined.json lists with the hash of its trusted thread now (trustedIssue) is skipped and named on stderr.
 // It prints the pickable issues of all the paths as one list, a line "<path>: <owner/repo>#<n>" each, then " (<level>)" for a Priority issue field: by Priority (urgent, high, medium, low, then none), then oldest first by creation time.
-// node precheck.mjs --catch-up <clones...> --orca <orca> [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
-// node precheck.mjs --host-limit <host lock folder> --working <m> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts). It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside <m> working Orca workers and the fair share gives <project> the slot, 1 when not, 2 when it cannot count. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the part of <m> that is <project>'s, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; a worker handed to the Orca count at or after --counted-at, when the count of <m> began, prints "recount" and exits 1.
+// Then, for a policy with issues.autoStart, the auto-start candidates (candidates below) in the same order, a line "<path>: <owner/repo>#<n> auto-start <sha256> <YYYY-MM-DD>" each, the hash of its title and body and the UTC day for its auto-start.json entry, up to LIMITS.autoStarts per project and UTC day (state.mjs).
+// node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]: the project bot's catch-up precheck (catch-up.mjs), <orca> the absolute path of the Orca executable.
+// node precheck.mjs --event <owner/repo>#<n> --event-kind <kind> --state <folder> --orca <orca> <clone>, or --event-kind pr_merged without --event over several clones: the precheck of a pull request event rule or wake (catch-up.mjs).
+// node precheck.mjs --host-limit <host lock folder> --orca <orca> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--reserve <prompt file> --result <result file>] <prompts folders...>: the host limit before a project bot start (orca.md, Project bot starts), <orca> the absolute path of the Orca executable. It prints each unfinished run in the folders, of every project bot on the host, then a line "host: ..." with the limit, the fair share and the numbers behind them, and exits 0 when one more start fits beside the worker jobs (the unfinished runs and the Orca worker jobs it counts, workerJobs) and the fair share gives <project> the slot, 1 when not, 2 when it cannot count, hand-overs during 3 counts in a row included. The limit is measured (host-capacity.mts): the machine, the accounts' usage and host.json in the host lock folder decide it; <r> is the number of <project>'s Orca workers, at most the Orca count, <GB> the free disk floor, <model> the start's model, or codex for a Codex start. With --reserve it counts and, when the start fits, creates the prompt file, both while it holds the lock <host lock folder>/host-limit.lock, which every project bot on the host names alike; it counts again while a worker was handed to the Orca count after its count began.
 // node precheck.mjs --hand-over <prompt file> --lock <folder>: deletes a fresh worker's prompt file under the lock once the Orca count shows that worker, and records when.
-// Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
+// Pickable: open, carries startLabel and every issues.labels entry, not labeled cl:needs-human (an owner question), cl:in-progress (a worker holds it) or cl:deferred (the owner parked it), named by no question that waits for the owner (approval.mjs waiting), its title and body still the text the newest Approved card comment of a trusted author pins where it has one (cardHolds; a changed card is named on stderr), written by a trusted author (the repository owner, a trustedAuthors login, or a member or collaborator with write access), not labeled for an auto-start of other text (its newest auto-start.json entry is labeled with another hash than its title and body give now), and no pull request for it: none merged or open in the repository with a head branch <type>/<number>-<slug> (an open one from a fork does not count, since anyone can open it).
 // An issue that several of the given projects list starts in none of them: it is printed once on stderr, as "several projects: <owner/repo>#<number> (<paths>)".
 // A path whose repository has GitHub issues off (hasIssuesEnabled false) lists none and is printed on stderr, as "<path>: issues-off: <owner/repo> has issues turned off: none of its issues is read"; the other paths go on.
 // Unread: the prompt file of a builder run in round 0 (a build or plan from the spec, before its pull request) in the project bot's prompts folder whose result file holds text, which starts the run with no slot; the pick sweep deletes the prompt file once it read the result (bot-project.md, Pick and Start). Each is printed on stderr as "<folder>: <reason>".
@@ -13,10 +15,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
-import { errorLine, escaped, isMain, json, read, repoOf, sh } from './policy.mjs';
+import { errorLine, escaped, isMain, json, OTHER_LABELS, read, repoOf, sh } from './policy.mjs';
 import { capacity, ISSUE, measure, PROJECT, reserved } from './host-capacity.mts';
 import { orcaCount } from './orca-count.mts';
-import { gate, processStart, refOf, unique } from './state.mjs';
+import { gate, LIMITS, processStart, refOf, unique } from './state.mjs';
+import { byAgent } from './thread.mjs';
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
 const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];
@@ -66,6 +69,57 @@ export function cardHolds(issue, comments, trusted) {
   return !pinned || CARD.exec(pinned.body.trim())[1] === cardHash(issue.title, issue.body);
 }
 
+// The entries of <state>/auto-start.json (state.mjs), oldest first; a missing file holds none, and one that holds no list throws, so no decision is lost unseen.
+function autoStartEntries(state) {
+  let list;
+  try { list = JSON.parse(readFileSync(join(state, 'auto-start.json'), 'utf8')); } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw new Error(`auto-start.json is unreadable: ${e.message.split('\n')[0]}`);
+  }
+  if (!Array.isArray(list)) throw new Error('auto-start.json holds no list');
+  return list;
+}
+
+// An auto-start.json entry: the <ref> in lower case (state.mjs append), the sha256 of the issue's title and body then (cardHash), the decision and its UTC day.
+const ENTRY = /^([a-z0-9][a-z0-9-]*\/[a-z0-9._-]+#[1-9]\d*) ([0-9a-f]{64}) (labeled|declined) (\d{4}-\d{2}-\d{2})$/;
+// [{ ref, hash, kind, day }] of entries; an entry of another form throws, so nothing is labeled or started on a guess.
+function parsed(entries) {
+  return entries.map((entry) => {
+    const [, ref, hash, kind, day] = ENTRY.exec(typeof entry === 'string' ? entry : '') ?? [];
+    if (!ref) throw new Error(`auto-start.json holds an entry that is no "<ref> <sha256> labeled|declined <YYYY-MM-DD>": ${JSON.stringify(entry)?.slice(0, 200)}`);
+    return { ref, hash, kind, day };
+  });
+}
+// The newest entry of each <ref>.
+const newestOf = (all) => new Map(all.map((e) => [e.ref, e]));
+
+// The numbers of repo's issues the pick sweep labeled for an auto-start whose title and body changed since: their newest entry is labeled with another hash. With issues.autoStart they wait for the sweep's next decision.
+function relabel(repo, issues, entries) {
+  const newest = newestOf(parsed(entries));
+  return issues.filter((i) => { const e = newest.get(refOf(repo, i.number)); return e?.kind === 'labeled' && e.hash !== cardHash(i.title, i.body); }).map((i) => i.number);
+}
+
+// A goal card links its triage issue in such a line (bot-planner.md): it starts only on the owner's approval.
+const TRIAGE = /^\s*Triage:/m;
+
+// The issues of repo the pick sweep may label for an auto-start (bot-pick.md, Auto-start), [{ n, hash }] with the sha256 of each one's title and body (cardHash), for a policy with issues.autoStart. held: the numbers an open question waits on; entries: auto-start.json's, of which one of another form throws.
+// One qualifies when it is an open issue, carries every issues.labels entry and no other CedarLoom label, no question holds it and no pull request exists for it, its body has no agent line and no Triage line, and its author is the repository owner or a member or collaborator with write access: a trustedAuthors login alone, a review bot among them, chooses no work.
+// And either it lacks startLabel and no entry names its current hash, or it carries startLabel and its newest entry is labeled with another hash. A label the owner put on, after a decline too, is the owner's choice: no candidate.
+export function candidates(policy, repo, issues, pulls, writes = () => false, held = new Set(), entries = []) {
+  const all = parsed(entries), newest = newestOf(all);
+  if (!policy?.startLabel || !policy.issues?.autoStart) return [];
+  const has = (i, label) => i.labels.some((l) => l.name.toLowerCase() === label.toLowerCase());
+  const chooses = trusts({ ...policy, trustedAuthors: [] }, writes);
+  return issues
+    .filter((i) => !i.pull_request && (policy.issues.labels ?? []).every((label) => has(i, label)) && !OTHER_LABELS.some((label) => has(i, label)))
+    .filter((i) => !held.has(i.number) && !pulls.some((p) => p.headRefName.includes(`/${i.number}-`)))
+    .filter((i) => !byAgent(i.body) && !TRIAGE.test(i.body ?? ''))
+    .map((i) => ({ i, ref: refOf(repo, i.number), hash: cardHash(i.title, i.body) }))
+    .filter(({ i, ref, hash }) => (has(i, policy.startLabel) ? newest.get(ref)?.kind === 'labeled' && newest.get(ref).hash !== hash : !all.some((e) => e.ref === ref && e.hash === hash)))
+    .filter(({ i }) => chooses(i))
+    .map(({ i, hash }) => ({ n: i.number, hash }));
+}
+
 // { issue, comments, kept, hash } of issue number of repo: kept are the comments trusted(comment) accepts, and hash the sha256 of the title, body and kept comments' text, so an untrusted comment never changes it. An issue that is a pull request, has an untrusted author or a card edited since its approval throws. run(cmd, args) gives stdout or throws.
 export function trustedIssue(repo, number, trusted, run) {
   const issue = JSON.parse(run('gh', ['api', `repos/${repo}/issues/${number}`]));
@@ -113,8 +167,8 @@ export function priorities(repo, numbers, exec) {
 // gh issue list reads at most --limit issues and the first 100 comments of each (comments(first: 100) in https://github.com/cli/cli/blob/trunk/api/query_builder.go); gh issue view reads every comment (preloadIssueComments in https://github.com/cli/cli/blob/trunk/pkg/cmd/issue/view/http.go).
 const ISSUES_LIMIT = 1000, COMMENTS_LIMIT = 100;
 
-// { tracker, numbers, priority, created }: the repository that holds the project's issues, the pickable ones, their Priority field and creation times; no tracker is read without a startLabel.
-export function picks(dir, run, env, queue) {
+// { tracker, numbers, auto, day, labeled, priority, created }: the repository that holds the project's issues, the pickable ones, the auto-start candidates, now's UTC day and the count of its labeled entries in auto-start.json, the Priority field and creation times of both; no tracker is read without a startLabel.
+export function picks(dir, run, env, queue, state, now = new Date()) {
   // Asked first, so an origin gh cannot list fails in its own words rather than as the reader's refusal of it; the issues are then listed in the repository the policy was read from.
   originRepo(dir, run, env);
   const { policy, errors, warnings = [], repo } = read(dir, run, env);
@@ -123,8 +177,13 @@ export function picks(dir, run, env, queue) {
   if (!policy.startLabel) return { tracker: null, numbers: [], warnings };
   // gh lists no issue of a repository with issues off: the line names it, and the other projects go on.
   if (!JSON.parse(run(dir, 'gh', ['repo', 'view', repo, '--json', 'hasIssuesEnabled'])).hasIssuesEnabled) return { tracker: repo, numbers: [], warnings: [...warnings, { rule: 'issues-off', message: `${repo} has issues turned off: none of its issues is read` }] };
-  const labels = [policy.startLabel, ...policy.issues.labels].map(encodeURIComponent).join(',');
-  const issues = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100&labels=${labels}`])).flat();
+  const { autoStart } = policy.issues;
+  if (autoStart && state === undefined) throw new Error('issues.autoStart needs --state, the project bot\'s state folder');
+  const entries = state === undefined ? [] : autoStartEntries(state);
+  const day = now.toISOString().slice(0, 10), labeled = parsed(entries).filter((e) => e.kind === 'labeled' && e.day === day).length;
+  // With autoStart the candidates lack startLabel, so it is no filter there; pickable checks every label again.
+  const labels = [...(autoStart ? [] : [policy.startLabel]), ...policy.issues.labels].map(encodeURIComponent).join(',');
+  const issues = JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100${labels && `&labels=${labels}`}`])).flat();
   const pulls = JSON.parse(run(dir, 'gh', ['pr', 'list', '-R', repo, '--state', 'all', '--limit', '1000', '--json', 'headRefName,state,isCrossRepository']))
     .filter((p) => p.state === 'MERGED' || (p.state !== 'CLOSED' && !p.isCrossRepository));
   const writes = writers(repo, (cmd, args) => run(dir, cmd, args));
@@ -145,14 +204,17 @@ export function picks(dir, run, env, queue) {
   // A card edited after its approval waits for a new OK, which posts a new hash; an issue the REST API counts no comments on pins nothing.
   const trusted = trusts(policy, writes);
   const holds = (n) => { const i = issues.find((found) => found.number === n); return i.comments === 0 || cardHolds(i, JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${n}/comments?per_page=100`])).flat(), trusted); };
-  const [numbers, changed] = pickable(policy, issues, pulls, writes, held).reduce(([kept, out], n) => (holds(n) ? [[...kept, n], out] : [kept, [...out, n]]), [[], []]);
+  const waits = new Set([...held, ...(autoStart ? relabel(repo, issues, entries) : [])]);
+  const [numbers, changed] = pickable(policy, issues, pulls, writes, waits).reduce(([kept, out], n) => (holds(n) ? [[...kept, n], out] : [kept, [...out, n]]), [[], []]);
   const edited = changed.map((n) => ({ rule: 'card', message: `the card ${repo}#${n} changed after its approval: its title and body no longer give the hash of its Approved card comment, so it waits for a new OK` }));
-  const created = Object.fromEntries(issues.filter((i) => numbers.includes(i.number)).map((i) => [i.number, i.created_at]));
-  return { tracker: repo, numbers, priority: priorities(repo, numbers, (cmd, args) => run(dir, cmd, args)), created, warnings: [...warnings, ...said, ...edited] };
+  const auto = candidates(policy, repo, issues, pulls, writes, held, entries);
+  const shown = [...numbers, ...auto.map(({ n }) => n)];
+  const created = Object.fromEntries(issues.filter((i) => shown.includes(i.number)).map((i) => [i.number, i.created_at]));
+  return { tracker: repo, numbers, auto, day, labeled, priority: priorities(repo, shown, (cmd, args) => run(dir, cmd, args)), created, warnings: [...warnings, ...said, ...edited] };
 }
 
-// queue() lists the local questions as approval.mjs queue does.
-export const check = (dir, run = sh, env = process.env, queue = readQueue) => picks(dir, run, env, queue).numbers;
+// queue() lists the local questions as approval.mjs queue does; state is the --state folder.
+export const check = (dir, run = sh, env = process.env, queue = readQueue, state) => picks(dir, run, env, queue, state).numbers;
 
 // A label per project does not make the labels distinct: an issue listed for two projects would get a worker in each. lists: [{ dir, tracker, numbers }]; shared: [{ tracker, number, dirs }].
 export function distinct(lists) {
@@ -213,23 +275,58 @@ export function unfinished(folders) {
   return found;
 }
 
+// shortcut: one worker-list call per run, grows with the run count; upgrade when Orca lists in-progress workers across runs in one call.
+// The worker jobs Orca runs on the host (orca.md, Host limit): the rows of every run whose outcome is in_progress and whose terminal one `terminal list` lists, as a released worker's terminal is closed. Agent sessions without such a row take no slot.
+// orca(args) runs Orca with args and gives what it printed, or throws. Output of another form, a cursor read before or a terminal list Orca cut throws: nothing is counted from a part.
+export function workerJobs(orca) {
+  const result = (args, key) => {
+    const page = JSON.parse(orca(args));
+    const found = page?.ok === true ? page.result : undefined;
+    if (!Array.isArray(found?.[key])) throw new Error(`orca ${args.slice(0, 2).join(' ')} printed no ${key}`);
+    return found;
+  };
+  const all = (args, key) => {
+    const rows = [], cursors = new Set();
+    for (let cursor; ;) {
+      const found = result([...args, '--json', '--limit', '100', ...(cursor === undefined ? [] : ['--cursor', cursor])], key);
+      rows.push(...found[key]);
+      if (found.nextCursor === undefined || found.nextCursor === null) return rows;
+      if (typeof found.nextCursor !== 'string' || cursors.has(found.nextCursor)) throw new Error(`orca ${args.slice(0, 2).join(' ')} printed no next cursor that was not read before`);
+      cursors.add(cursor = found.nextCursor);
+    }
+  };
+  const runs = all(['orchestration', 'run-list'], 'runs');
+  if (!runs.every((r) => typeof r?.id === 'string')) throw new Error('orca orchestration run-list printed a run without an id');
+  const rows = runs.flatMap((r) => all(['orchestration', 'worker-list', '--run', r.id], 'workers')).filter((w) => w?.outcome === 'in_progress' && typeof w.terminal === 'string');
+  // Read after the rows, so a terminal closed meanwhile leaves its worker uncounted, as released.
+  const listed = result(['terminal', 'list', '--json', '--limit', '1000'], 'terminals');
+  if (listed.truncated !== false) throw new Error('orca terminal list printed part of the terminals');
+  const handles = new Set(listed.terminals.map((t) => t?.handle));
+  return rows.filter((w) => handles.has(w.terminal)).length;
+}
+
+// { fits, line } of the host limit for project's issue without a reservation, as the catch-up sweep asks before a run that starts a worker (catch-up.mjs): working counts the unfinished runs of prompts and the worker jobs orca(args) reads, running none, as the run's own start passes the limit with its reservation. read gives the machine readings (host-capacity.mts).
+export function hostRoom({ folder, project, prompts, issue, diskFloor, orca }, read = undefined) {
+  const measured = measure(folder, read);
+  return capacity({ folder, working: unfinished(prompts).length + workerJobs(orca), diskFloor, model: null, project, issue, running: 0, wants: false }, measured);
+}
+
 // The names of the unfinished runs of folder past stallMs: they hold the project's slots until the pick sweep reports and deletes them (bot-project.md, Pick).
 export function stalled(folder, stallMs, now = Date.now()) {
   return unfinished([folder]).filter((file) => age(file, now) >= stallMs).map((file) => basename(file));
 }
 
-const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-// { host, working, running, project, issue, diskFloor, model, folders, countedAt, reserve, result, lock } of the --host-limit command line; a count that is no whole number, or a host lock folder that is no absolute path, fails, so a typo never lifts the limit.
+// { host, orca, running, project, issue, diskFloor, model, folders, reserve, result, lock } of the --host-limit command line; a count that is no whole number, or a host lock folder or Orca executable that is no absolute path, fails, so a typo never lifts the limit.
 export function hostArgs(argv) {
-  const options = { 'host-limit': { type: 'string' }, working: { type: 'string' }, running: { type: 'string' }, project: { type: 'string' }, issue: { type: 'string' }, 'disk-floor': { type: 'string' }, model: { type: 'string' }, 'counted-at': { type: 'string' }, reserve: { type: 'string' }, result: { type: 'string' } };
+  const options = { 'host-limit': { type: 'string' }, orca: { type: 'string' }, running: { type: 'string' }, project: { type: 'string' }, issue: { type: 'string' }, 'disk-floor': { type: 'string' }, model: { type: 'string' }, reserve: { type: 'string' }, result: { type: 'string' } };
   const { values, positionals } = parseArgs({ args: argv, options, allowPositionals: true });
-  const [working, running, diskFloor] = [values.working, values.running, values['disk-floor']].map((v) => (/^\d+$/.test(v ?? '') ? Number(v) : NaN));
-  const { 'host-limit': host, project, issue, model, 'counted-at': counted, reserve, result } = values;
-  const given = [counted, reserve, result].filter((v) => v !== undefined).length;
-  if (!isAbsolute(host ?? '') || Number.isNaN(working) || Number.isNaN(running) || running > working || !PROJECT.test(project ?? '') || !ISSUE.test(issue ?? '') || Number.isNaN(diskFloor) || !(model === undefined || /^[a-z][a-z0-9.-]*$/.test(model)) || (given && given < 3)) throw new Error('usage: node precheck.mjs --host-limit <absolute host lock folder> --working <m> --running <r, at most m> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--counted-at <UTC time> --reserve <prompt file> --result <result file>] <prompts folders...>');
+  const [running, diskFloor] = [values.running, values['disk-floor']].map((v) => (/^\d+$/.test(v ?? '') ? Number(v) : NaN));
+  const { 'host-limit': host, orca, project, issue, model, reserve, result } = values;
+  const given = [reserve, result].filter((v) => v !== undefined).length;
+  // By its file, never a bare name (docs/agents/git-and-processes.md).
+  if (!isAbsolute(host ?? '') || !isAbsolute(orca ?? '') || Number.isNaN(running) || !PROJECT.test(project ?? '') || !ISSUE.test(issue ?? '') || Number.isNaN(diskFloor) || !(model === undefined || /^[a-z][a-z0-9.-]*$/.test(model)) || given === 1) throw new Error('usage: node precheck.mjs --host-limit <absolute host lock folder> --orca <absolute path of the Orca executable> --running <r> --project <project> --issue <owner/repo>#<n> --disk-floor <GB> [--model <model>] [--reserve <prompt file> --result <result file>] <prompts folders...>');
   if (given && (!PROMPT.test(basename(reserve)) || !positionals.some((f) => resolve(f) === resolve(dirname(reserve))) || !isAbsolute(result))) throw new Error('--reserve names no run prompt file in a given folder, or --result no absolute path');
-  if (given && !(UTC_TIME.test(counted) && !Number.isNaN(Date.parse(counted)))) throw new Error('--counted-at names no UTC time YYYY-MM-DDTHH:MM:SSZ');
-  return { host, working, running, project, issue, diskFloor: diskFloor * 2 ** 30, model: model ?? null, folders: positionals, countedAt: given ? Date.parse(counted) : undefined, reserve, result, lock: join(host, 'host-limit.lock') };
+  return { host, orca, running, project, issue, diskFloor: diskFloor * 2 ** 30, model: model ?? null, folders: positionals, reserve, result, lock: join(host, 'host-limit.lock') };
 }
 
 // { prompt, lock } of the --hand-over command line.
@@ -324,7 +421,7 @@ function handed(lock) {
 // The newest hand-over time, null before the first.
 const handedAt = (lock) => handed(lock).reduce((newest, { at }) => Math.max(newest ?? at, at), null);
 
-// A fresh worker's prompt file counts it until the Orca count shows it: the time is recorded before the file goes, both under the lock, so a start whose Orca count began before is refused (reserveStart). Older records go.
+// A fresh worker's prompt file counts it until the Orca count shows it: the time is recorded before the file goes, both under the lock, so a start whose Orca count began before counts again (reserveStart). Older records go.
 export function handOver({ prompt, lock }, now = Date.now) {
   return locked(lock, now, () => {
     const dir = dirname(lock), at = now();
@@ -334,39 +431,49 @@ export function handOver({ prompt, lock }, now = Date.now) {
   });
 }
 
+// The counts a start tries before it gives up while hand-overs keep landing during its Orca count.
+const COUNTS = 3;
+
 // { runs, input }: the unfinished runs of folders and the capacity() input of a start beside the Orca count of working and running, which adds those runs, and to running those of own, the project's prompts folder.
 function counted({ host, working, running, project, issue, diskFloor, model, folders, own, wants }) {
   const runs = unfinished(folders);
   return { runs, input: { folder: host, working: working + runs.length, diskFloor, model, project, issue, running: running + (own === undefined ? 0 : unfinished([own]).length), wants } };
 }
 
-// { runs, fits, recount, line }: with reserve, the count and the placeholder prompt file (its result line only) are one step under the lock, so starts at the same time never pass the limit; the project bot then writes the prompt into that file, which counts as unfinished meanwhile.
-// The Orca count of working comes from outside the lock: a worker handed over at or after countedAt may be in neither that count nor the folders, so it reserves nothing and asks for a recount.
-// The machine and usage readings take seconds, so they come before the lock (read gives them, host-capacity.mts); capacity() decides and gives the host line, and only a reserved start is charged to memory. The project's running workers are its Orca ones plus the unfinished runs of its own prompts folder, the folder of reserve.
-export function reserveStart({ host, working, running, project, issue, diskFloor, model, folders, countedAt, reserve, lock, result }, now = Date.now, read = undefined) {
+// { runs, fits, line }: with reserve, the count and the placeholder prompt file (its result line only) are one step under the lock, so starts at the same time never pass the limit; the project bot then writes the prompt into that file, which counts as unfinished meanwhile.
+// The Orca count takes seconds, so it comes before the lock: a worker handed over since that count began may be in neither that count nor the folders, so the start counts again, and fails after COUNTS counts.
+// The machine and usage readings take seconds too, so they come before the lock (read gives them, host-capacity.mts); capacity() decides and gives the host line, and only a reserved start is charged to memory. The project's running workers are its Orca ones, at most the Orca count, plus the unfinished runs of its own prompts folder, the folder of reserve. run(cwd, cmd, args) runs Orca and gives what it printed, or throws.
+export function reserveStart({ host, orca, running, project, issue, diskFloor, model, folders, reserve, lock, result }, now = Date.now, read = undefined, run = sh) {
   const measured = measure(host, read);
-  const count = () => {
-    const { runs, input } = counted({ host, working, running, project, issue, diskFloor, model, folders, own: reserve === undefined ? undefined : dirname(reserve), wants: reserve !== undefined });
+  const jobs = () => workerJobs((args) => run(undefined, orca, args));
+  const count = (orcaJobs) => {
+    const { runs, input } = counted({ host, working: orcaJobs, running: Math.min(running, orcaJobs), project, issue, diskFloor, model, folders, own: reserve === undefined ? undefined : dirname(reserve), wants: reserve !== undefined });
     const { fits, line } = capacity(input, measured, now);
     return { runs, fits, line };
   };
-  if (reserve === undefined) return count();
-  return locked(lock, now, () => {
-    const got = count(), at = handedAt(lock);
-    if (at !== null && at >= countedAt) return { ...got, fits: false, recount: true };
-    if (got.fits) { writeFileSync(reserve, `Result file: ${result}\n`, { flag: 'wx' }); reserved(host, now(), project, issue); }
-    return got;
-  });
+  if (reserve === undefined) return count(jobs());
+  for (let tries = 0; tries < COUNTS; tries++) {
+    const began = now(), orcaJobs = jobs();
+    const got = locked(lock, now, () => {
+      const at = handedAt(lock);
+      if (at !== null && at >= began) return null;
+      const counted = count(orcaJobs);
+      if (counted.fits) { writeFileSync(reserve, `Result file: ${result}\n`, { flag: 'wx' }); reserved(host, now(), project, issue); }
+      return counted;
+    });
+    if (got) return got;
+  }
+  throw new Error(`a worker was handed to the Orca count during each of ${COUNTS} counts`);
 }
 
-// What the --host-limit command line prints and its exit code: { out, err, code }.
-export function hostLimit(argv, now = Date.now, read = undefined) {
+// What the --host-limit command line prints and its exit code: { out, err, code }. run runs Orca as reserveStart says.
+export function hostLimit(argv, now = Date.now, read = undefined, run = sh) {
   let got;
-  try { got = reserveStart(hostArgs(argv), now, read); } catch (e) { return { out: [], err: [escaped(e.message.split('\n')[0])], code: 2 }; }
-  return { out: [...got.runs, ...(got.recount ? ['recount'] : []), got.line].map((line) => escaped(line)), err: [], code: got.fits ? 0 : 1 };
+  try { got = reserveStart(hostArgs(argv), now, read, run); } catch (e) { return { out: [], err: [escaped(e.message.split('\n')[0])], code: 2 }; }
+  return { out: [...got.runs, got.line].map((line) => escaped(line)), err: [], code: got.fits ? 0 : 1 };
 }
 
-// What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, priority, created, warnings } or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
+// What the command line prints and its exit code: { out, err, code }. pick(dir) gives a project's { tracker, numbers, auto, day, labeled, priority, created, warnings } (picks) or throws why nothing starts there; results are the lines on unread results, each of which starts the run.
 export function report(dirs, pick, results = []) {
   const found = [], err = [];
   for (const dir of dirs) {
@@ -382,14 +489,21 @@ export function report(dirs, pick, results = []) {
   // Each issue with a level is followed by it from PRIORITIES, never the field's own text.
   const level = (option) => (rank(option) < PRIORITIES.length ? ` (${PRIORITIES[rank(option)]})` : '');
   const out = queueOf(lists).map(({ dir, tracker, n, option }) => `${dir}: ${tracker}#${n}${level(option)}`);
+  // The auto-start candidates, one cap for the project across its repositories: what LIMITS.autoStarts leaves after the day's labeled entries, in pick order.
+  const autos = distinct(found.map(({ dir, tracker, auto = [] }) => ({ dir, tracker, numbers: auto.map(({ n }) => n) })));
+  for (const { tracker, number, dirs: listing } of autos.shared) err.push(`several projects: ${tracker}#${number} (${listing.join(', ')})`);
+  const room = Math.max(0, LIMITS.autoStarts - Math.max(0, ...found.map(({ labeled = 0 }) => labeled)));
+  const starts = byQueue(autos.lists.flatMap(({ numbers }, i) => (found[i].auto ?? []).filter(({ n }) => numbers.includes(n)).map(({ n, hash }) => ({ ...row(found[i], n), hash, day: found[i].day }))));
+  out.push(...starts.slice(0, room).map(({ dir, tracker, n, hash, day }) => `${dir}: ${tracker}#${n} auto-start ${hash} ${day}`));
   return { out: out.map((line) => escaped(line)), err: err.map((line) => escaped(line)), code: out.length || results.length ? 0 : 1 };
 }
 
 // One queue across the projects' lists, [{ dir, tracker, n, option }]: by Priority, then oldest first.
 function queueOf(lists) {
-  const queue = lists.flatMap(({ dir, tracker, numbers, priority = {}, created = {} }) => numbers.map((n) => ({ dir, tracker, n, option: priority[n], at: Date.parse(created[n]) })));
-  return queue.sort((a, b) => rank(a.option) - rank(b.option) || a.at - b.at);
+  return byQueue(lists.flatMap((list) => list.numbers.map((n) => row(list, n))));
 }
+const row = ({ dir, tracker, priority = {}, created = {} }, n) => ({ dir, tracker, n, option: priority[n], at: Date.parse(created[n]) });
+const byQueue = (rows) => rows.sort((a, b) => rank(a.option) - rank(b.option) || a.at - b.at);
 
 const PICK_USAGE = 'usage: node precheck.mjs --prompts <absolute folder of cl-<project>> --orca <absolute Orca executable> --host <absolute host lock folder> <project paths...>';
 
@@ -465,7 +579,7 @@ function promptsFolders(orca, home, prompts, run) {
 
 // The pick sweep's precheck: { out, err, code }. out is the issue list (report); exit 0 when a round 0 builder result is unread, for each run stalled past the top issue's stallMinutes while an issue waits that kept.json does not list or whose issue is pickable again, or when the top issue would get a host slot under the fair share (orca.md, Host limit), which saves the project's want for it; else 1. A count that fails ends stderr with "pick gate error: <why>". Each run writes gate.json (state.mjs gate).
 // run(cwd, cmd, args, timeout) gives stdout or throws; pick(dir, run) gives a project's list as picks() does; readings measure the machine (host-capacity.mts).
-export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, readings = undefined, pick = (dir, timed) => picks(dir, timed, env, readQueue) } = {}) {
+export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, readings = undefined, pick = (dir, timed, state) => picks(dir, timed, env, readQueue, state) } = {}) {
   let args;
   try { args = argsOf(argv); } catch (e) {
     const err = [];
@@ -485,7 +599,7 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
   let declined = new Map();
   try { declined = declinedIn(state); } catch (e) { before.push(`${state}: ${e.message}, so no declined issue is skipped`); }
   const seen = [], failed = [];
-  const listed = undeclined((dir) => pick(dir, timed), declined, timed, env);
+  const listed = undeclined((dir) => pick(dir, timed, state), declined, timed, env);
   const named = unread(prompts, now()).map((reason) => `${prompts}: ${reason}`);
   // A prompt file name holds no ": ", so only an unread result ends with this.
   const results = named.filter((line) => line.endsWith(`: ${UNREAD_RESULT}`));
@@ -499,6 +613,8 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
     return { out: got.out, err: [...err, ...(last === undefined ? [] : [escaped(last)])], code };
   };
   if (results.length) return done('unread', 0);
+  // Labeling for an auto-start takes no worker slot.
+  if (got.out.some((line) => / auto-start [0-9a-f]{64} /.test(line))) return done('auto-start', 0);
   const top = queueOf(distinct(seen).lists)[0];
   if (!top) return failed.length ? done('error', 1, `pick gate error: ${failed[0]}`, failed[0]) : done('no issue', 1);
   try {
@@ -536,6 +652,17 @@ if (isMain(import.meta.url) && process.argv.slice(2).includes('--catch-up')) {
   }, (e) => {
     // A catch-up precheck that fails starts the run, which reports it.
     console.log(json({ start: true, condition: 'failed', reason: e.message.split('\n')[0], probe: false }));
+    process.exit(0);
+  });
+} else if (isMain(import.meta.url) && process.argv.slice(2).some((a) => a.startsWith('--event-kind'))) {
+  // catch-up.mjs imports this file, as above.
+  import('./catch-up.mjs').then(({ eventLine }) => {
+    const { line, code } = eventLine(process.argv.slice(2));
+    console.log(line);
+    process.exit(code);
+  }, (e) => {
+    // An event precheck that fails starts the run, so no event is dropped.
+    console.log(json({ start: true, pr: null, kind: null, reason: `precheck error: ${e.message.split('\n')[0]}` }));
     process.exit(0);
   });
 } else if (isMain(import.meta.url) && process.argv.slice(2).some((a) => a.startsWith('--host-limit'))) {

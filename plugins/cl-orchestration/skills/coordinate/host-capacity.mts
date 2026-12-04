@@ -23,7 +23,7 @@ export const SWAP_BURST = 8 * 2 ** 30;
 export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
 const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
-// shortcut: every claude or codex session on the host counts as a worker (chats and bots too), and an npm install, which runs as node, counts as none; narrow to worker trees once ps can tell them apart.
+// shortcut: every claude or codex session on the host is sampled for the memory estimate (chats and bots too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the worker jobs do (precheck.mjs workerJobs).
 const AGENTS = ['claude', 'codex'];
 
 // cores: every core, for the "auto" ceiling and the load.
@@ -152,13 +152,13 @@ export function estimate(samples: Sample[]): { bytes: number; workers: number; f
 
 type Term = { value: number; by: LimitedBy; reason: string };
 
-// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. model: the start's model, codex for a Codex start, or null for the agent's default.
 export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; model: string | null; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;
   const ceiling = input.config === null ? 0 : Math.min(HARD_MAX, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
   const terms: Term[] = [{ value: ceiling, by: 'ceiling', reason: input.config === null ? 'host.json is invalid' : `ceiling ${ceiling}${config.maxWorkers === 'auto' ? ' (cores)' : ''}` }];
-  const numbers: string[] = [`${working} working`, `estimate ${gib(memory.estimate)}`];
+  const numbers: string[] = [`${working} worker jobs running`, `estimate ${gib(memory.estimate)}`];
   if (!m) terms.push({ value: FALLBACK, by: 'memory', reason: `machine unreadable, at most ${FALLBACK}` });
   else {
     const reserve = (config.reservePct / 100) * m.total;
@@ -339,7 +339,7 @@ export function capacity(input: { folder: string; working: number; diskFloor: nu
   const dealt = own ? { fits: false, wants: others, reason: 'no want, as this start\'s own usage holds it' } : share({ wants: keptWants ?? [], project, issue, running, free: decision.limit - working, caps: (config ?? DEFAULTS).projects, now: at });
   if (input.wants) save(wantsFile, { wants: dealt.wants }, notes);
   const fits = dealt.fits;
-  const line = `host: limit ${decision.limit}${working < decision.limit ? '' : ', full'}; ${decision.reason}; share: ${dealt.reason}; ${decision.numbers.join(', ')}, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
+  const line = `host: limit ${decision.limit}${working < decision.limit ? '' : ', full'}; ${decision.reason}; share: ${dealt.reason}; ${decision.numbers.join(', ')}, ${taken.length} agent sessions measured, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
   return { limit: decision.limit, fits, limitedBy: decision.limitedBy, line };
 }
 

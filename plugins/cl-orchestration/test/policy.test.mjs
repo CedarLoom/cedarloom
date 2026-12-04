@@ -21,7 +21,7 @@ const DEFAULTS = {
   mode: 'supervised',
   riskyPaths: [],
   review: { depth: 'high', sensitiveDepth: 'high', sensitivePaths: [], reviewer: null },
-  issues: { labels: [] },
+  issues: { labels: [], autoStart: null },
   minPlugin: null,
 };
 const rules = (errors) => errors.map((e) => [e.rule, e.path]);
@@ -98,11 +98,16 @@ test('policy: review.soloOwner is ignored with one warning, the rest of review i
 test('policy: a file that names another repository is refused and keeps the project repository', () => {
   const named = effective({ startLabel: 'go', issues: { repository: 'owner/tracker', labels: ['project-a'] } }, '0.1.0');
   assert.deepEqual(named.errors, []);
-  assert.deepEqual(named.policy.issues, { labels: ['project-a'] });
+  assert.deepEqual(named.policy.issues, { labels: ['project-a'], autoStart: null });
   assert.deepEqual(rules(named.warnings), [['refused', 'issues.repository']]);
   assert.match(named.warnings[0].message, /names no other repository; the tracker is the project repository/);
   // An unknown key beside it is still named.
   assert.deepEqual(rules(effective({ issues: { repository: 'owner/tracker', extra: 'value' } }, '0.1.0').errors), [['unknown-key', 'issues.extra']]);
+});
+
+test('policy: issues.autoStart takes routine only', () => {
+  assert.equal(effective({ issues: { autoStart: 'routine' } }, '0.1.0').policy.issues.autoStart, 'routine');
+  assert.deepEqual(rules(effective({ issues: { autoStart: 'elevated' } }, '0.1.0').errors), [['enum', 'issues.autoStart']]);
 });
 
 test('policy: mode is supervised unless the file sets automatic', () => {
