@@ -509,7 +509,7 @@ export function pickSweep(argv, { run = sh, env = process.env, now = Date.now, r
     // A stalled run starts the sweep each tick until the pick run deletes it or keeps it for the owner (cl:in-progress), so a crashed sweep never leaves it holding a slot.
     const kept = late.length ? keptIn(state) : new Set();
     // A kept run whose issue is pickable again lost cl:in-progress, so it starts the sweep, which deletes it and frees its slot.
-    // shortcut: a kept run whose issue is closed or never pickable again holds its slot until the owner deletes its prompt file; read the issue's labels here if that recurs.
+    // shortcut: a kept run whose issue is closed or never pickable again, and a kept fix or re-check run (named by its pull request), hold their slot until the owner deletes the prompt file (run-files.md, Kept runs); read the issue's labels here if that recurs.
     const released = new Set(seen.flatMap(({ tracker, numbers }) => (tracker ? numbers.map((n) => `${tracker.toLowerCase().replace('/', '+')}+${n}`) : [])));
     const fresh = late.filter((name) => !kept.has(name) || released.has(name.match(/^[^+]+\+[^+]+\+\d+/)?.[0]));
     if (fresh.length) { before.push(...fresh.map((name) => `${prompts}: ${name}: the run is stalled`)); return done('stalled', 0); }

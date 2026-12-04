@@ -4,6 +4,10 @@
 
 Filled specs, prompts, approvals, collected follow-ups and scratch clones go in `.cedarloom/runs/<run id>/` of the project bot's working directory, the run folder. Where a command takes it, such as a settings file's path, write it as an absolute path. Confirm it is ignored (`git check-ignore -q .cedarloom/runs`) before the first write; when it is not, add it to `.git/info/exclude`. A working directory outside git has neither: say so in the report and go on. Delete the folder when the run closes, but for what [Clean up](orca-clean-up.md) keeps there, and list in the report any file that could not be deleted. The merge log and the config listings of the Reconciliation lie in the state folder, not in this one.
 
+## Kept runs
+
+A stalled run that a pick run keeps for the owner ([bot-project.md](bot-project.md#pick)) is listed in `<state>/kept.json` and holds a worker slot as long as its prompt file is in `<bot home>/prompts`. The status step reports each entry (compared by file name) whose prompt file is still there, with the item its name starts with: `<owner>+<repo>+<n>` names issue `<n>` for a build or plan run (round 0), and pull request `<n>` for a fix (builder round 1 or later) or re-check (reviewer) run. It adds whether `gh api repos/<owner>/<repo>/issues/<n> --jq .state` prints `closed`, which covers issues and pull requests alike. Only deleting the prompt file frees the slot. The one exception is a build or plan run whose issue is pickable again: the pick sweep then deletes it itself.
+
 ## Clean up
 
 A worker whose terminal a person typed in gets none of these steps ([Clean up](orca-clean-up.md)).
