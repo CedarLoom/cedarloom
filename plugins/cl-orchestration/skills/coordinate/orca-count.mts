@@ -28,15 +28,20 @@ function pages(read: (cursor: string | undefined) => { items: unknown; next: unk
 
 const after = (cursor: string | undefined) => (cursor === undefined ? [] : ['--cursor', cursor]);
 
-// { working, running }: working counts the host's workers, running those of them in a worktree of the project's clones (`git worktree list --porcelain`). run(cwd, cmd, args) gives stdout or throws.
-export function orcaCount(orca: string, clones: string[], run: Run): { working: number; running: number } {
-  const cwd = clones[0] ?? '/';
-  const rows = pages((cursor) => {
+// Every row of `orca orchestration worker-list --full` read in cwd, of every Orca run: a list bound to one run could miss a live worker of another, so it throws.
+export function workerRows(orca: string, cwd: string, run: Run): unknown[] {
+  return pages((cursor) => {
     const r = result(run, cwd, orca, ['orchestration', 'worker-list', '--json', '--full', '--limit', '100', ...after(cursor)]);
     // `orca orchestration worker-list --help`: without --run the list covers "every Run when there is no binding; the receipt reports which in scope.source".
     if (!isRecord(r['scope']) || r['scope']['source'] !== 'all') throw new Error('orca worker-list printed no list of every run');
     return { items: r['workers'], next: isRecord(r['page']) ? r['page']['nextCursor'] : undefined };
-  }, 'worker-list').map((w) => {
+  }, 'worker-list');
+}
+
+// { working, running }: working counts the host's workers, running those of them in a worktree of the project's clones (`git worktree list --porcelain`). run(cwd, cmd, args) gives stdout or throws.
+export function orcaCount(orca: string, clones: string[], run: Run): { working: number; running: number } {
+  const cwd = clones[0] ?? '/';
+  const rows = workerRows(orca, cwd, run).map((w) => {
     const p = isRecord(w) ? w['projection'] : undefined;
     const space = isRecord(p) ? p['workspace'] : undefined;
     const workspace = space === null ? null : isRecord(space) ? space['id'] : undefined;

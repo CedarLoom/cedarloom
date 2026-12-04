@@ -27,6 +27,7 @@ import { checkStates, FAILED, paused, redRuns, unconfirmed } from './merge.mjs';
 import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { PROJECT } from './host-capacity.mts';
+import { workerRows } from './orca-count.mts';
 import { asks, hostRoom, trusts, writers } from './precheck.mjs';
 import { claimFolder, count, inspectLock, isPrFile, LIMITS, live, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, parseRef, prFile, prFiles, redMainFile, refOf, reviewClaimFolder, tipFile } from './state.mjs';
 import { rest, unresolvedThreads } from './thread.mjs';
@@ -245,24 +246,11 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   }
 
   // The worktrees of Orca's working workers, read only for an entry past the stall limit. Working as orca.md's Host limit counts it; a row whose agent exited no longer works.
-  // Every page, newest rows first: a live worker older than the first page would else count as stalled. --full prints the cursor in result.page (orca-count.mts).
+  // Every page (orca-count.mts): a live worker older than the first page would else count as stalled.
   let working;
   const works = (e) => {
     if (typeof e.resultFile !== 'string') return false;
-    if (!working) {
-      const found = new Set(), cursors = new Set();
-      for (let cursor; ;) {
-        const { result } = JSON.parse(run(clone, orca, ['orchestration', 'worker-list', '--full', '--json', '--limit', '100', ...(cursor === undefined ? [] : ['--cursor', cursor])]));
-        // A list bound to one Orca run could miss a live worker of another one and release it.
-        if (result.scope?.source !== 'all') throw new Error(`Orca's worker list covers ${result.scope?.source ?? 'an unknown scope'}, not every run`);
-        for (const w of result.workers.filter((w) => w.projection?.outcome === 'in_progress' && w.projection.liveness?.verdict !== 'exited')) found.add(w.projection.workspace?.id?.replace(/^[^:]*::/, ''));
-        const next = result.page?.nextCursor;
-        if (next === undefined || next === null) break;
-        if (typeof next !== 'string' || cursors.has(next)) throw new Error('orca orchestration worker-list printed no next cursor that was not read before');
-        cursors.add(cursor = next);
-      }
-      working = found;
-    }
+    working ??= new Set(workerRows(orca, clone, run).filter((w) => w.projection?.outcome === 'in_progress' && w.projection.liveness?.verdict !== 'exited').map((w) => w.projection.workspace?.id?.replace(/^[^:]*::/, '')));
     return working.has(dirname(e.resultFile));
   };
   for (const s of open.map((pr) => stateOf(pr.number)).filter(Boolean)) {
