@@ -39,6 +39,17 @@ const texts = (numbers, projectRules = read('project-rules.md').trimEnd()) => ({
 });
 const batch = { issues: [issue(41, 'export-command'), issue(42, 'export-docs')] };
 
+test('spec: renders each worker kind, a batch and the existing branch form', () => {
+  // render() throws when an edit of a kind no longer matches its text exactly once.
+  for (const [fields, numbers] of [
+    [{ ...FIELDS, ...batch, depth: 'deep', closes: false, trustedAuthors: [] }, [41, 42]],
+    [{ ...FIELDS, ...batch, kind: 'supervised', review: { level: 'xhigh', security: true } }, [41, 42]],
+    [{ ...FIELDS, kind: 'automatic', branchForm: 'existing' }, [41]],
+  ]) {
+    assert.doesNotThrow(() => render(fields, texts(numbers)), fields.kind);
+  }
+});
+
 test('spec: renders the gate form, the agent default and a project without rules', () => {
   const spec = render({ ...FIELDS, defaultBranch: 'release/next', branchForm: 'gate', agent: { name: 'codex', model: null, effort: 'high' } }, texts([41], 'none'));
   assert.match(spec, /^- Branch: feat\/41-export-command, continue on feat\/41-export-command as this worktree has it, its changes included\. Base: release\/next\./m);
