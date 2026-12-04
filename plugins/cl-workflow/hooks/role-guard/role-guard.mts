@@ -1226,6 +1226,8 @@ else {
     else if (why) line = `CedarLoom role guard: ${why} is no step of a session without a bot role.${why === 'gh pr merge' || /\/pulls\/[^/]+\/merge\b/.test(why)
       ? ' The project bot lands pull requests through merge.mjs: its catch-up sweep takes an open pull request whose checks pass, not from a fork, in a repository the bot serves, when the owner login it runs under opened it against the default branch on a plain branch name, or its branch is <type>/<issue>-<slug> (the type in lower-case letters) of an issue a trusted author opened. Leave the pull request to it, or to the owner where no project bot takes it, and name it in your report.'
       : " Merges go through the project bot's merge.mjs. Releases, tags, pushes to the default branch, repository settings and the gh login are the owner's, on GitHub or in a shell outside Claude Code. Leave the step out, or take it in the form the reason names, and name it in your report."} Text that only mentions such a command goes in a file (-F, --body-file).`;
+    // A bot run may accept every ask, and its hook input looks like a chat's, so only the answer flag shows a person answers here.
+    else if (role === 'project-bot' && cardApply(input) && (input.agent_id || !answerFlag(windowFile()))) line = 'CedarLoom role guard: approval.mjs apply --card is the owner\'s OK on a goal card, and nobody answers its prompt in this session: it asks only in the main session where the owner typed /cl-workflow:away off, which the ask hook refuses in a session it reads as unattended, so never in an automation run or a subagent. Leave the step out and name the card in your report.';
   } catch (error) {
     refuse(`the guard failed (${error})`);
   }
