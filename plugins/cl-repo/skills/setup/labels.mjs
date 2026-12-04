@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { programOf } from '../backlog/backlog.mts';
 
 const START = 'cl:ready-for-agent';
 
@@ -43,7 +44,8 @@ export function create(repo, names, start, gh) {
   if (unknown.length) throw new Error(`not a CedarLoom label: ${unknown.join(', ')}`);
   const failed = [];
   for (const { name, description } of set.filter((label) => names.includes(label.name))) {
-    const args = ['label', 'create', name, '-R', repo, '--description', description];
+    // After --, gh reads a name that starts with - as the name, not a flag.
+    const args = ['label', 'create', '-R', repo, '--description', description, '--', name];
     try {
       gh(args);
     } catch {
@@ -61,7 +63,9 @@ function run(argv) {
     return 0;
   }
   if (command === 'create' && rest.length > 1) {
-    const gh = (args) => execFileSync('gh', args, { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
+    const program = programOf('gh');
+    if (!program) throw new Error('gh is not in an absolute folder of PATH');
+    const gh = (args) => execFileSync(program, args, { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
     const failed = create(rest[0], rest.slice(1), values.start, gh);
     for (const line of failed) console.log(`not created: ${line}`);
     return failed.length ? 1 : 0;

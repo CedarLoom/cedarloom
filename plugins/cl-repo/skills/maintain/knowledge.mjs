@@ -4,10 +4,10 @@
 // read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, removed, excluded }. Exit 0 ok, 1 refused (a link in the base's path, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GIT, gitEnv } from '../debloat/token-budget.mjs';
+import { GIT, NO_FSMONITOR, gitOptions } from '../debloat/token-budget.mjs';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
@@ -25,13 +25,11 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export class Refused extends Error {}
 export class BadInput extends Error {}
 
-// No fsmonitor, which the repository's configuration could start; a git that hangs is killed after a minute.
-const gitOptions = { env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' };
 const gitArgs = (root, args) => {
   if (!GIT) throw new Error('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files');
-  return [GIT, ['-c', 'core.fsmonitor=false', '-C', root, ...args]];
+  return [GIT, [...NO_FSMONITOR, '-C', root, ...args]];
 };
-const git = (root, ...args) => execFileSync(...gitArgs(root, args), { ...gitOptions, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (root, ...args) => execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 // Reads a regular file without following a link (which could lead out of the repository) or waiting on a FIFO, checked on the open file: { bytes }, or missing, other (no regular file) or large.
@@ -77,8 +75,8 @@ function headTrees(root, dirs) {
   return new Map(out.split('\0').filter(Boolean).map((line) => [line.slice(line.indexOf('\t') + 1), line.split(' ')[2].split('\t')[0]]));
 }
 
-// HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD.
-const clean = (root) => git(root, 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
+// HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD; --no-optional-locks leaves the index unlocked for a git the user runs meanwhile.
+const clean = (root) => git(root, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
 const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const nonEmpty = (v) => typeof v === 'string' && v.trim() !== '';
 
@@ -240,7 +238,7 @@ const tempOf = (path) => `${path}.${process.pid}.tmp`;
 // Whether git ignores the file of every kind and its temporary file; check-ignore prints each ignored path and exits 0 when it printed one, 1 when none.
 function allIgnored(root) {
   const paths = KINDS.flatMap((k) => [`${BASE}/${k}.json`, tempOf(`${BASE}/${k}.json`)]);
-  const check = spawnSync(...gitArgs(root, ['check-ignore', '--', ...paths]), { ...gitOptions, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const check = spawnSync(...gitArgs(root, ['check-ignore', '--', ...paths]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (check.status !== 0 && check.status !== 1) throw new Error(`git check-ignore failed: ${check.error?.message ?? check.stderr.trim()}`);
   return check.stdout.split('\n').filter(Boolean).length === paths.length;
 }
@@ -287,10 +285,17 @@ export function writeBase(root, input, now) {
     for (const e of list ?? []) { byId.delete(e.id); byId.set(e.id, e); }
     const { entries, dropped } = capped([...byId.values()]);
     // A new file renamed over the old one replaces a link there instead of writing through it.
+    // A temporary file left by a killed run of the same process ID goes first; rmSync removes a link there without following it.
     const path = join(dir, `${kind}.json`);
     const temp = tempOf(path);
-    writeFileSync(temp, serialized(entries), { mode: 0o600, flag: 'wx' });
-    renameSync(temp, path);
+    rmSync(temp, { force: true });
+    try {
+      writeFileSync(temp, serialized(entries), { mode: 0o600, flag: 'wx' });
+      renameSync(temp, path);
+    } catch (e) {
+      rmSync(temp, { force: true });
+      throw e;
+    }
     chmodSync(path, 0o600);
     out.written[kind] = entries.length;
     out.dropped[kind] = dropped;

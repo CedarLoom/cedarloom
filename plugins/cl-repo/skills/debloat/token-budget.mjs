@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Token budget for instruction files and docs: estimated tokens per file, protected spans, cuts by line range, dead references.
-// Usage: node token-budget.mjs <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error)
-import { execFileSync } from 'node:child_process';
+// Usage: node token-budget.mjs <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -77,26 +77,33 @@ export const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applica
 // outside a hook the GIT_CONFIG_* ones are the caller's own settings (safe.directory of a checkout another user owns) and reach git.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/i;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/i;
-export const gitEnv = () => {
+const gitEnv = () => {
   const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k))));
 };
 
-// Tracked and untracked files that git does not ignore; outside a git repository or without git, every file.
+// No fsmonitor, which the repository's configuration could start; a git that hangs is killed after a minute.
+export const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
+export const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
+
+// Whether `dir` or a folder above it holds a .git entry, intact or not.
+const gitAtOrAbove = (dir) => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && gitAtOrAbove(dirname(dir)));
+
+// Tracked and untracked files that git does not ignore; outside a git repository (no .git in root or above) or without git, every file.
+// Any other git failure (a timeout, dubious ownership, a damaged .git) throws: every file would count the ones git ignores.
 function repoFiles(root) {
   if (!GIT) return walk(root);
-  try {
-    return execFileSync(GIT, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, env: gitEnv(), encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }).split('\0').filter(Boolean);
-  } catch {
-    return walk(root);
-  }
+  const r = spawnSync(GIT, [...NO_FSMONITOR, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { ...gitOptions(), cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
+  if (r.status === 0) return r.stdout.split('\0').filter(Boolean);
+  if (r.status === 128 && !gitAtOrAbove(resolve(root))) return walk(root);
+  throw new Error(`git ls-files failed in ${root}: ${r.error?.message ?? r.stderr.trim().split('\n')[0]}`);
 }
 
 // Whether git ignores `path`; false outside a git repository, without git, or when git cannot check the path (exit 128).
 function ignored(root, path) {
   if (!GIT) return false;
   try {
-    execFileSync(GIT, ['check-ignore', '-q', '--', path], { cwd: root, env: gitEnv(), stdio: 'ignore' });
+    execFileSync(GIT, [...NO_FSMONITOR, 'check-ignore', '-q', '--', path], { ...gitOptions(), cwd: root, stdio: 'ignore' });
     return true;
   } catch {
     return false;
@@ -658,7 +665,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {
-    console.error(error.message);
+    // The message can carry git's text or a path: a control or format character there could rewrite the terminal line.
+    console.error(error.message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
     process.exitCode = 2;
   }
 }

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { applyPlan, fetchIssues, parsePlan, preview } from '../skills/backlog/backlog.mts';
+import { GIT } from '../skills/debloat/token-budget.mjs';
+
+const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
 
 const now = () => new Date('2026-12-01T10:00:00Z');
 const noSleep = () => {};
@@ -204,4 +212,30 @@ test('backlog apply: a rate limit that outlasts the retries stops the run and le
   assert.match(result.stopped, /rate limit/);
   assert.deepEqual(result.remaining, ['a1', 'a2']);
   assert.deepEqual(result.recorded.map((e) => [e.action, e.result]), [['a1', 'failed']]);
+});
+
+test('backlog fetch: a fetch that stops early keeps the complete inventory and writes the partial one beside it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'backlog-'));
+  execFileSync(GIT, ['-C', root, 'init', '-q']);
+  execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  // A gh that prints the page in PAGE, or fails as a server error when PAGE is empty.
+  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ -n "$PAGE" ]; then cat "$PAGE"; else echo "HTTP 502: Bad Gateway" >&2; exit 1; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'page.json'), page([1, 2]));
+  const fetch = (env) => spawnSync(process.execPath, [SCRIPT, 'fetch', 'acme/app'], { cwd: root, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env }, encoding: 'utf8' }).status;
+  const inventory = (name) => JSON.parse(readFileSync(join(root, '.cedarloom/backlog', name), 'utf8'));
+
+  const statuses = [fetch({ PAGE: join(bin, 'page.json') }), fetch({ PAGE: '' })];
+
+  assert.deepEqual(statuses, [0, 1]);
+  assert.deepEqual([inventory('inventory.json').complete, inventory('inventory.json').issues.map((i) => i.number)], [true, [1, 2]]);
+  assert.deepEqual([inventory('inventory.partial.json').complete, inventory('inventory.partial.json').issues], [false, []]);
+});
+
+test('backlog: an error line escapes control and bidirectional characters before it reaches the terminal', () => {
+  const r = spawnSync(process.execPath, [SCRIPT, '--x\u001b[2J\u009b\u061c\u202e'], { encoding: 'utf8' });
+
+  assert.equal(r.status, 2);
+  assert.doesNotMatch(r.stderr, /[\u001b\u009b\u061c\u202e]/);
+  assert.match(r.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e/);
 });

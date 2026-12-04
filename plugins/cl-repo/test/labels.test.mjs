@@ -27,16 +27,16 @@ test('labels: a start label equal to another CedarLoom label is refused, a case 
 test('labels: create runs gh for each approved label and returns the commands that failed', () => {
   const ran = [];
   const gh = (args) => {
-    ran.push(args.slice(0, 6));
-    if (args[2] === 'cl:deferred') throw new Error('HTTP 403');
+    ran.push([...args.slice(0, 5), ...args.slice(6)]);
+    if (args.at(-1) === 'cl:deferred') throw new Error('HTTP 403');
   };
-  const failed = create('acme/app', ['cl:deferred', 'agent:go'], 'agent:go', gh);
+  const failed = create('acme/app', ['cl:deferred', '-go'], '-go', gh);
   assert.deepEqual(ran, [
-    ['label', 'create', 'agent:go', '-R', 'acme/app', '--description'],
-    ['label', 'create', 'cl:deferred', '-R', 'acme/app', '--description'],
+    ['label', 'create', '-R', 'acme/app', '--description', '--', '-go'],
+    ['label', 'create', '-R', 'acme/app', '--description', '--', 'cl:deferred'],
   ]);
   assert.equal(failed.length, 1);
-  assert.match(failed[0], /^gh label create cl:deferred -R acme\/app --description "[^"]+"$/);
+  assert.match(failed[0], /^gh label create -R acme\/app --description "[^"]+" -- cl:deferred$/);
 });
 
 test('labels: create refuses a label outside the set before running gh', () => {

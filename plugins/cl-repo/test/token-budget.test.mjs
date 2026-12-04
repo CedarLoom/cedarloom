@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { check, loadConfig, measure, run } from '../skills/debloat/token-budget.mjs';
 
 // A file of exactly `tokens` estimated tokens (4 bytes each) that starts with `head`.
@@ -225,6 +226,38 @@ test('token-budget: git calls keep the GIT_CONFIG_* settings of a caller outside
   } finally {
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
+});
+
+test('token-budget: a repository whose git fails exits 2 instead of measuring every file', () => {
+  const corrupt = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
+  execFileSync('git', ['init', '-q'], { cwd: corrupt });
+  writeFileSync(join(corrupt, '.git/index'), 'not an index');
+  // A linked worktree whose main clone moved: its .git file names a gitdir that is gone.
+  const orphan = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
+  writeFileSync(join(orphan, '.git'), `gitdir: ${join(orphan, 'moved/.git/worktrees/wt')}\n`);
+  // A .git folder without HEAD, which git takes for no repository at all.
+  const headless = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
+  execFileSync('git', ['init', '-q'], { cwd: headless });
+  rmSync(join(headless, '.git/HEAD'));
+  const script = fileURLToPath(new URL('../skills/debloat/token-budget.mjs', import.meta.url));
+  const status = (root) => spawnSync(process.execPath, [script, 'check', '--budget-only', '--root', root], { encoding: 'utf8' }).status;
+
+  const statuses = [status(corrupt), status(orphan), status(headless)];
+
+  assert.deepEqual(statuses, [2, 2, 2]);
+});
+
+test('token-budget: the error line of a failed git escapes control characters in its path', () => {
+  const root = join(repo(), 'x\u001b[2J');
+  mkdirSync(root);
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  writeFileSync(join(root, '.git/index'), 'not an index');
+  const script = fileURLToPath(new URL('../skills/debloat/token-budget.mjs', import.meta.url));
+
+  const r = spawnSync(process.execPath, [script, 'check', '--root', root], { encoding: 'utf8' });
+
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /x\?\[2J/);
 });
 
 test('token-budget: a command description is listed unless the model cannot invoke it', () => {
