@@ -60,8 +60,8 @@ The changed-files check of [AGENTS.md](../AGENTS.md) runs, for each changed file
 
 Where each runs:
 
-- In the dev container: Node.js, npm and `git grep`.
-- On the host: git, gh, and actionlint and REUSE, as the `docker run` lines of `checks.yml` (`podman run` takes the same arguments).
+- In the dev container: Node.js, npm and git commands that only read, such as `git grep`.
+- On the host: git fetch, commit and push, gh, and actionlint and REUSE, as the `docker run` lines of `checks.yml` (`podman run` takes the same arguments).
 - Only in CI: zizmor, through `zizmor-action`.
 
 ### Token budget
