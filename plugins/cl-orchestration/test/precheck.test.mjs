@@ -647,6 +647,13 @@ test('pick gate: each run without its result past stallMinutes opens a full host
   assert.equal(sweep(w, full).code, 1);
   at(second, 25);
   assert.equal(sweep(w, full).code, 0);
+  // A kept run whose issue (#7) is pickable again lost cl:in-progress: it starts the sweep again.
+  const released = `owner+project+7-builder-0-${RUN}`;
+  at(released, 300);
+  writeFileSync(join(w.state, 'kept.json'), JSON.stringify([first, second, released]));
+  const again = sweep(w, full);
+  assert.equal(again.code, 0);
+  assert.deepEqual(again.err.filter((line) => line.endsWith('the run is stalled')), [`${w.prompts}: ${released}: the run is stalled`]);
   writeFileSync(join(w.state, 'kept.json'), '[');
   const broken = sweep(w, full);
   assert.equal(broken.code, 1);
