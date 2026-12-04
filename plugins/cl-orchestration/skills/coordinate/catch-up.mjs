@@ -88,7 +88,6 @@ function storedIn(state, name) {
   return value;
 }
 
-
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
 function pending({ clones, state, orca, host, readings, now, run, queue, counts, skipped, issuesOff, unplain }) {
   // A Land item or a host count that cannot be read skips its pull request; the sweep fails at its end, unless another condition starts a run.

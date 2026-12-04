@@ -226,7 +226,7 @@ function published(step, git, remote, { defaultBranch, owned }, sha) {
 }
 
 // The supervised paragraph: the reported commit is the branch's, and every file any of its commits touches is owned.
-export function supervised(options, exec = ghOutside(options)) {
+function supervised(options, exec = ghOutside(options)) {
   const { project, worktree, repo, branch, commit: reported } = options;
   const step = 'supervised';
   checkWorktree(project, worktree);

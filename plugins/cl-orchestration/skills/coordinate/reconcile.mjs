@@ -40,7 +40,7 @@ function lastBase(text, repo) {
 }
 
 // A merge log line names the repository and the merge commit, as a word of its own.
-export const logged = (text, repo, oid) => {
+const logged = (text, repo, oid) => {
   const word = new RegExp(`(^|[^0-9a-fA-F])${oid}([^0-9a-fA-F]|$)`);
   return text.split('\n').some((line) => !line.startsWith('reconciled ') && line.toLowerCase().includes(repo.toLowerCase()) && word.test(line));
 };
@@ -118,7 +118,7 @@ export function reconcile({ project, repo, defaultBranch, log, settings, now, ex
 
 const FLAGS = { project: { type: 'string' }, repo: { type: 'string' }, 'default-branch': { type: 'string' }, log: { type: 'string' }, settings: { type: 'string' } };
 
-export function optionsOf(argv) {
+function optionsOf(argv) {
   const { values } = parseArgs({ args: argv, options: FLAGS, strict: true });
   for (const k of ['project', 'repo', 'default-branch', 'log']) if (values[k] === undefined) throw new Error(`usage: --${k} is missing`);
   for (const k of ['project', 'log', 'settings']) if (values[k] !== undefined && !isAbsolute(values[k])) throw new Error(`usage: --${k} must be an absolute path`);

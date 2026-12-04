@@ -32,7 +32,7 @@ type Machine = { available: number; total: number; pressure: number | null; swap
 // projects: host.json's cap of one project's workers, by project name.
 type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false; weeklyReservePct: number; projects: Record<string, number> };
 const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
-// A project's name, the <project> of its bot cl-<project>, read as a repository name is (approval.mjs), and an issue as <owner/repo>#<n>.
+// A project's name, the <project> of its bot cl-<project>, read as a repository name is (policy.mjs REPO), and an issue as <owner/repo>#<n>.
 export const PROJECT = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 export const ISSUE = /^[\w.-]+\/[\w.-]+#\d+$/;
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.

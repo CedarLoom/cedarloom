@@ -281,7 +281,7 @@ const holderOf = (raw) => {
     return Number.isInteger(h.pid) && h.pid > 0 && (typeof h.start === 'string' || h.start === null) && !Number.isNaN(Date.parse(h.takenAt)) ? h : null;
   } catch { return null; }
 };
-// Gone: no process has the holder's id, or one with another start time. A process the caller may not see (EPERM) or a start time either side could not read counts as running: the age still ends the lock.
+// Gone: no process has the holder's id, or one with another start time. A process the caller may not see (EPERM) or a start time either side could not read counts as running; inspectLock still ends a state lock by its age.
 export const gone = (h) => {
   try { process.kill(h.pid, 0); } catch (e) { if (e.code === 'ESRCH') return true; if (e.code !== 'EPERM') throw e; }
   const start = processStart(h.pid);

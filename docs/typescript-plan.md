@@ -149,7 +149,7 @@ Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,0
 ```
 
 - No suppression file and no per-file override: a finding is fixed in the code. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
-- `import/no-cycle` refuses the import cycle of `approval`, `precheck`, `thread`, `catch-up` and `merge` in `cl-orchestration/skills/coordinate`, so the pull request that converts them breaks the cycle.
+- `import/no-cycle` refuses the import cycle of `precheck` and `catch-up` in `cl-orchestration/skills/coordinate`, which runs through the dynamic import of `catch-up` that `precheck --catch-up` and `--event-kind` start, so the pull request that converts them breaks the cycle.
 
 ## Checks
 
@@ -177,7 +177,7 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 | 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; a `plugin-tests` job on Node.js 22.18.0; README requirement Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, with the error below it and the `node_modules` line | 0 | 0 | 0 |
 | 3 | Oxlint: config, packages and CI step; the seven PR 1 sources refactored to the lint | 0 | 1,353 | 0 |
 | 4 | CedarLoom/cedarloom#386 rebased, cl-orchestration guard and merge checks: `dispatch-guard/shell-commands`, `dispatch-guard`, `policy`, `merge-checks`, `state` | 5 | 1,492 | 407 |
-| 5 | cl-orchestration merge path, the cycle: `approval`, `precheck`, `thread`, `catch-up`, `merge` | 5 | 1,546 | 568 |
+| 5 | cl-orchestration merge path, the `precheck` and `catch-up` cycle: `approval`, `precheck`, `thread`, `catch-up`, `merge` | 5 | 1,546 | 568 |
 | 6 | cl-orchestration remaining coordinate scripts: `worker-settings`, `bot-settings`, `start-checks`, `handoff`, `commit-push`, `delete-branch`, `cleanup`, `approve`, `backlog`, `reconcile`, `red-run`, `risk-facts`, `security`, `spec` | 14 | 2,037 | 594 |
 | 7 | cl-workflow remaining: `ask/questions-log`, `ask/ask`, `skills/workflow/models`, `generator/generate` | 4 | 750 | 208 |
 | 8 | cl-repo: `debloat/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |

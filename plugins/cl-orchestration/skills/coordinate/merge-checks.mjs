@@ -50,7 +50,7 @@ export function pin(reviewed, head, lines, facts) {
 }
 
 // Why the head is the owner's: 'owner-only' (an owner-only file), 'class' (a class above autoMergeMax, and critical always) and 'unsafe-path'.
-export function ownerReasons({ ownerOnlyFiles, unsafePaths = [], risk, autoMergeMax }) {
+function ownerReasons({ ownerOnlyFiles, unsafePaths = [], risk, autoMergeMax }) {
   // Named cases, so a missing or unknown class or limit leaves the head for the owner.
   const below = risk === 'routine' || (risk === 'elevated' && autoMergeMax === 'elevated');
   return [...(ownerOnlyFiles.length ? ['owner-only'] : []), ...(below ? [] : ['class']), ...(unsafePaths.length ? ['unsafe-path'] : [])];
