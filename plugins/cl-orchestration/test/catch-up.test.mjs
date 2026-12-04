@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -631,4 +632,22 @@ test('event precheck: a review or review comment starts one run for the unsettle
   assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, reviewedHead: 'e'.repeat(40) } }), trusting).code, 1);
   assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': { ...READY, settled: ['PRRT_1'] } }), trusting).code, 1);
   assert.equal(event('review', stateWith({ 'pr-acme+app+9.json': READY })).code, 1);
+});
+
+test('event precheck: of two prechecks that find one stale review claim, only the one whose rename moves it aside starts a run', () => {
+  const trusting = gitWith('{ "trustedAuthors": ["coderabbitai[bot]"] }');
+  github({ prs: [pr()], threads: [thread('PRRT_1', 'coderabbitai', 'Bot')] });
+  const state = stateWith({ 'pr-acme+app+9.json': READY }), claim = join(state, `review-claim-acme+app+9-${HEAD}`);
+  mkdirSync(claim);
+  utimesSync(claim, new Date(ago(21)), new Date(ago(21)));
+  // The other precheck renames the stale claim away just before this one does.
+  const rename = fs.renameSync;
+  fs.renameSync = (from, to) => { if (from === claim) rename(claim, `${claim}.other`); return rename(from, to); };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(event('review', state, trusting), { start: false, pr: 'acme/app#9', kind: 'review', reason: `a run took the review threads at ${HEAD}`, code: 1 });
+  } finally {
+    fs.renameSync = rename;
+    syncBuiltinESMExports();
+  }
 });

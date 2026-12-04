@@ -90,7 +90,7 @@ function parsed(entries) {
 // The newest entry of each <ref>.
 const newestOf = (all) => new Map(all.map((e) => [e.ref, e]));
 
-// The numbers of repo's issues the pick sweep labeled for an auto-start whose title and body changed since: their newest entry is labeled with another hash. They wait for the sweep's next decision.
+// The numbers of repo's issues the pick sweep labeled for an auto-start whose title and body changed since: their newest entry is labeled with another hash. With issues.autoStart they wait for the sweep's next decision.
 function relabel(repo, issues, entries) {
   const newest = newestOf(parsed(entries));
   return issues.filter((i) => { const e = newest.get(refOf(repo, i.number)); return e?.kind === 'labeled' && e.hash !== cardHash(i.title, i.body); }).map((i) => i.number);
@@ -187,7 +187,7 @@ export function picks(dir, run, env, queue, state, now = new Date()) {
   // A card edited after its approval waits for a new OK, which posts a new hash; an issue the REST API counts no comments on pins nothing.
   const trusted = trusts(policy, writes);
   const holds = (n) => { const i = issues.find((found) => found.number === n); return i.comments === 0 || cardHolds(i, JSON.parse(run(dir, 'gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${n}/comments?per_page=100`])).flat(), trusted); };
-  const waits = new Set([...held, ...relabel(repo, issues, entries)]);
+  const waits = new Set([...held, ...(autoStart ? relabel(repo, issues, entries) : [])]);
   const [numbers, changed] = pickable(policy, issues, pulls, writes, waits).reduce(([kept, out], n) => (holds(n) ? [[...kept, n], out] : [kept, [...out, n]]), [[], []]);
   const edited = changed.map((n) => ({ rule: 'card', message: `the card ${repo}#${n} changed after its approval: its title and body no longer give the hash of its Approved card comment, so it waits for a new OK` }));
   const auto = candidates(policy, repo, issues, pulls, writes, held, entries);

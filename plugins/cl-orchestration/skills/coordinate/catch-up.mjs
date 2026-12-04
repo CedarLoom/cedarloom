@@ -17,7 +17,8 @@
 //    Exit 1 for a pull request that is not open, and where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed or was cancelled. A report in handled leaves the comparison of its red runs to the run.
 //    review and review_comment: exit 0 only where the state is not held, its reviewedHead is the head, a review thread that settled does not hold has a first comment by a trustedAuthors entry that ends in [bot], threadsTaken does not name the head with the id of each such thread, and this precheck makes review-claim-<key>-<head> (one older than stallMinutes is made once more).
 //    wake, and pr_merged over the open pull requests of every clone's repository: exit 0 only for one that condition 4 counts merge-ready, but for the lock, which a merge holds through its confirm loop, and with a tip the tip file does not name counted as young. A failed read, an unreadable state file or a read past the 90-second limit starts the run (reason "precheck error: ..."), so an outage never drops an event.
-import { lstatSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
@@ -41,7 +42,7 @@ const BOT_BRANCH = /^[a-z]+\/([1-9]\d*)-./;
 // The conclusions of a red check that a run acts on: a failed one gets a fix, a cancelled or timed-out one its rerun (red-runs.md).
 const RED = [...FAILED, 'CANCELLED'];
 // 'none', 'red', 'pending' or 'green' of a statusCheckRollup, from the newest run of each check. Any other red check (action required, stale) counts as pending: a run finds nothing to fix or rerun there (bot-project.md, Pull request events).
-export function checks(rollup) {
+function checks(rollup) {
   const states = checkStates(rollup).map((c) => (c.state === 'red' && !RED.includes(c.conclusion) ? 'pending' : c.state));
   if (!states.length) return 'none';
   if (states.includes('red')) return 'red';
@@ -51,7 +52,7 @@ export function checks(rollup) {
 // A head without checks passes while no check is required (review.md, Re-check); the run itself waits for checks that appear late.
 const passes = (pr, policy) => checks(pr.statusCheckRollup) === 'green' || (checks(pr.statusCheckRollup) === 'none' && !policy.merge.requiredChecks.length);
 // An owner-path stop holds the pull request until the owner writes on its Land item again (bot-project.md, Merge).
-export const ownerHeld = (s) => typeof s?.held === 'string' && s.held.startsWith('owner answer:');
+const ownerHeld = (s) => typeof s?.held === 'string' && s.held.startsWith('owner answer:');
 
 // The unresolved review threads (thread.mjs) that the state s's settled does not hold.
 const unsettled = (threads, s) => threads.filter((t) => !(s?.settled ?? []).includes(t.id));
@@ -64,7 +65,7 @@ const byReviewBot = (policy) => (t) => {
 const taken = (s, head, threads) => s?.threadsTaken?.head === head && threads.every((t) => s.threadsTaken.ids?.includes(t.id));
 
 // Condition 4 for pull request pr (a gh pr row) and its state s, but for the lock, the pause, the tip's watch and a merge claim: 'ready' for the verdict merge or trial at its reviewed, passing head; 'word' where only an owner word on its Land item, which the caller reads, makes it ready; 'threads' where only review threads that settled does not hold keep it from either, but for an owner-answer hold, which waits for the owner's word alone; else null. threads() gives the pull request's unresolved review threads, read last as it calls GitHub.
-export function mergeReady(s, pr, policy, threads) {
+function mergeReady(s, pr, policy, threads) {
   // A push after an owner-answer hold leaves the hold to the owner's next word, so that word counts at any head.
   const held = ownerHeld(s);
   if (!held && !(s?.handled?.head === pr.headRefOid && s.reviewedHead && passes(pr, policy))) return null;
@@ -74,7 +75,7 @@ export function mergeReady(s, pr, policy, threads) {
 }
 
 // The default branch's tip of repo, the runs on it and whether its GitHub issues are on; gh(...args) gives the parsed output.
-export function tipRuns(gh, repo) {
+function tipRuns(gh, repo) {
   const { defaultBranchRef: { name: branch }, hasIssuesEnabled } = gh('repo', 'view', repo, '--json', 'defaultBranchRef,hasIssuesEnabled');
   const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;
   return { tip, hasIssuesEnabled, onTip: gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt') };
@@ -329,12 +330,16 @@ function landable({ clone, repo, policy, prs, state, orca, now, run }) {
   return { reason: watched || red ? `no pull request of ${repo} is merge-ready` : `the watch of the tip ${tip} of ${repo} has not ended` };
 }
 
-// Whether this call made the claim folder in state; one older than limit was left behind and is made once more.
+// Whether this call made the claim folder in state. One older than limit was left behind: only the caller whose rename moves it aside makes it once more, so two callers never both win it.
 function claim(state, folder, limit, now) {
   const make = () => { try { mkdirSync(join(state, folder)); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } };
   if (make()) return true;
   if (live(state, folder, limit, now)) return false;
-  try { rmdirSync(join(state, folder)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const aside = `${folder}.stale-${randomUUID()}`;
+  try { renameSync(join(state, folder), join(state, aside)); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+  // A claim another caller made between the age check and the rename goes back to it.
+  if (live(state, aside, limit, now)) { renameSync(join(state, aside), join(state, folder)); return false; }
+  rmdirSync(join(state, aside));
   return make();
 }
 

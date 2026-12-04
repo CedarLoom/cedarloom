@@ -628,8 +628,6 @@ test('precheck: issues.autoStart needs --state and lists the issues without the 
   const issues = [plain(7, { labels: [{ name: 'agent-ready' }] }), plain(8, { labels: [{ name: 'agent-ready' }], body: 'The README says teh twice.' })];
   const run = (policy) => (dir, cmd, args) => { const out = stub(policy)(dir, cmd, args); return args[0] === 'api' && args[1] === '--paginate' ? JSON.stringify([issues]) : out; };
   const none = () => [];
-  // Also without issues.autoStart: the bot labeled it, and the text changed since.
-  assert.deepEqual(check('/p', run(POLICY), {}, none, state), [7]);
   const auto = { ...POLICY, issues: { autoStart: 'routine' } };
   assert.throws(() => check('/p', run(auto), {}, none), /issues\.autoStart needs --state/);
   calls.length = 0;

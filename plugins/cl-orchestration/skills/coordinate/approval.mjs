@@ -484,7 +484,7 @@ export function file(text, repo, { title, queue }, exec, run) {
 }
 
 // The folders of a project home, and the names that are the owner's at any depth (policy.mjs): no clone takes them.
-const HOME_NAMES = ['clones', 'checkouts', 'results', 'prompts', 'state', ...OWNER_ONLY_NAMES].map((name) => name.toLowerCase());
+const HOME_NAMES = ['clones', 'checkouts', 'results', 'prompts', 'state', 'memory', ...OWNER_ONLY_NAMES].map((name) => name.toLowerCase());
 
 // { repo, clone } after adding the repository that the answered queue question file names on its What line, `repositories <owner/repo>: ...`, to the project home,
 // the working directory: clone(repo, dir) clones it into a temporary folder there, renamed to <repo>, then repositories.json lists it. The answer must take an option that is no Hold,
