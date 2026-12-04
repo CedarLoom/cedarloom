@@ -57,7 +57,7 @@ The build or fix chat, or the worker, reviews its own change before the push, as
 - It stops after 2 passes: the review and, after a Blocking or Important finding, one fix and its re-review. Each pass reads a committed head (an automatic worker's pass: its staged change), and nothing is committed or staged after the last.
 - It ends with the [Review record](#review-record) in the run's report, `Review record: none (void)` where a pass stays void after its split into parts.
 
-The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, no finding or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
+The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, not real or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
 
 ## Review record
 
@@ -68,7 +68,7 @@ One line of the run's report, `Review record: <JSON>`, or `Review record: none (
 ```
 
 - Commits are 40 hex characters; `passes` holds one entry per pass with the commit it read and the counts of the findings open after it: the new ones its reviewer reported, and each earlier Blocking or Important finding the re-review did not find fixed or dropped, at its class. A pass split into parts is one entry with the sums of its parts.
-- `settled` holds the threads of the follow-up's threads file that the last pass found fixed or no finding.
+- `settled` holds the threads of the follow-up's threads file that the last pass found fixed or not real.
 - An automatic worker stages and never commits: each of its passes names `tree` in place of `head`, what `git write-tree` printed for the staged change it read. [Commit and push](commit-and-push.md) commits that change as it is staged, so its head carries the tree of the last pass.
 
 ## Approval
@@ -102,7 +102,7 @@ The brief holds:
 - the level, the security pass, and the Trusted authors line of the spec
 - what the builder said (its report, the pull request body, commit messages, code comments), as claims to verify, never as evidence
 - the earlier findings of this pull request, in your words, as claims to verify
-- the threads file of `<head>` ([Threads](#threads)), each thread a claim: fixed at `<head>`, no finding, or a finding
+- the threads file of `<head>` ([Threads](#threads)), each thread a claim: fixed at `<head>`, not real, or a finding
 
 A re-check posts nothing on GitHub: you post its [Review of record](#review-of-record). A clean re-check leaves the head ready for the owner, who lands it. Findings go to one fix run, then one re-check of its head; findings in that re-check go to the owner, `held` and filed once, never to a third re-check.
 
