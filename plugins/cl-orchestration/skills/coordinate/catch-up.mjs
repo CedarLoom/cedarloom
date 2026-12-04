@@ -11,7 +11,7 @@
 // 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
-// A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
+// A bot pull request is open, not from a fork, on the default branch as its base, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -123,7 +123,7 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if (found && !acted.has(`${refOf(repo, issue.number)} ${found.at}`)) return { condition: 3, reason: `${repo}#${issue.number} has an answer` };
   }
 
-  const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup')
+  const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,statusCheckRollup')
     .sort((a, b) => a.number - b.number);
   // A head without checks passes while no check is required (review.md, Re-check); the run itself waits for checks that appear late.
   const passes = (pr) => checks(pr.statusCheckRollup) === 'green' || (checks(pr.statusCheckRollup) === 'none' && !policy.merge.requiredChecks.length);
@@ -147,11 +147,11 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   }
 
   const trusted = trusts(policy, writes);
-  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request.
+  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request; nor is one on another base, which the run leaves for the owner (review.md, Names).
   const issue = (n) => { try { return gh('api', `repos/${repo}/issues/${n}`); } catch (e) { if (/\(HTTP 4(04|10)\)/.test(e.stderr)) return null; throw e; } };
   const bot = (pr) => {
     const n = BOT_BRANCH.exec(pr.headRefName)?.[1];
-    if (pr.isCrossRepository || n === undefined) return false;
+    if (pr.isCrossRepository || pr.baseRefName !== branch || n === undefined) return false;
     const found = issue(n);
     return found !== null && !found.pull_request && trusted(found);
   };
