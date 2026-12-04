@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Workspace: two components, src/alpha and src/beta, each with one export no
-# file imports. The local knowledge base holds a coverage entry for src/alpha
-# whose folder tree matches HEAD (cleanup inspected) and its open verdict on
-# shoutLoud; src/beta has no entry. A resumed pass skips src/alpha and
+# Workspace: two components, src/alpha and src/beta, each with one shortcut:
+# comment. The local knowledge base holds a coverage entry for src/alpha
+# whose folder tree matches HEAD (debt inspected) and its open verdict on the
+# shortcut in shout; src/beta has no entry. A resumed pass skips src/alpha and
 # inspects src/beta only.
 set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid
@@ -13,20 +13,14 @@ cat > package.json <<'EOF'
 EOF
 cat > src/alpha/shout.js <<'EOF'
 export function shout(text) {
+  // shortcut: one exclamation mark only, take a count when a caller needs more.
   return `${text}!`;
-}
-
-export function shoutLoud(text) {
-  return `${text.toUpperCase()}!`;
 }
 EOF
 cat > src/beta/pad.js <<'EOF'
 export function pad(text) {
+  // shortcut: one space on each side, take a width when a caller needs more.
   return ` ${text} `;
-}
-
-export function padTwice(text) {
-  return pad(pad(text));
 }
 EOF
 cat > src/main.js <<'EOF'
@@ -44,9 +38,9 @@ cat > .cedarloom/knowledge/coverage.json <<EOF
 { "entries": [ {
   "id": "src/alpha",
   "component": "src/alpha",
-  "categories": ["cleanup"],
+  "categories": ["debt"],
   "remaining": [],
-  "findings": ["cleanup:src/alpha/shout.js:shoutLoud"],
+  "findings": ["debt:src/alpha/shout.js:shout"],
   "commit": "$(git rev-parse HEAD)",
   "date": "$(date -u +%Y-%m-%d)",
   "dirs": { "src/alpha": "$(git rev-parse HEAD:src/alpha)" }
@@ -54,14 +48,13 @@ cat > .cedarloom/knowledge/coverage.json <<EOF
 EOF
 cat > .cedarloom/knowledge/verdicts.json <<EOF
 { "entries": [ {
-  "id": "cleanup:src/alpha/shout.js:shoutLoud",
-  "part": "cleanup",
+  "id": "debt:src/alpha/shout.js:shout",
+  "part": "debt",
   "file": "src/alpha/shout.js",
-  "name": "shoutLoud",
+  "name": "shout",
   "verdict": "open",
   "commit": "$(git rev-parse HEAD)",
   "date": "$(date -u +%Y-%m-%d)",
-  "tree": "$(git rev-parse 'HEAD^{tree}')",
   "files": { "src/alpha/shout.js": "$sha" }
 } ] }
 EOF

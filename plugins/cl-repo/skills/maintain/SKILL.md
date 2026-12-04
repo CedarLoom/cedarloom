@@ -21,7 +21,7 @@ From $ARGUMENTS (Codex: the text after the skill name):
 - **Strategy.** `conservative`: removals the reference search proves unused, fixes of a shown defect, patch and minor updates. `balanced`: also refactors inside one module, merged tests, major updates. `extensive`: also changes across modules.
 - **Budget.** `once`, up to `<n>` passes, or `converge`.
 
-A setting missing: ask once for all of them, recommending `full`, `balanced`, `converge`. When nobody can answer (a scheduled or headless run, no question tool): `audit-only` over the full scope, without asking.
+A setting missing: ask once for all of them, recommending `full`, `balanced`, `converge`. When nobody can answer (a scheduled or headless run, no question tool), run `audit-only` without asking: keep the named mode and scope, and fill the other missing settings with `once` and `conservative`; with no mode named, audit the full scope.
 
 ## Categories
 
@@ -46,7 +46,7 @@ A tool that is missing and cannot be installed is not a failed pass: do that par
 ## Discovery and baseline
 
 1. Inventory the components (packages, modules, top folders by the build and import graph), entry points, public contracts (exports, CLI, config and data formats, plugin interfaces), generated and vendored content (left out, and listed), and tooling.
-2. Baseline, unless the knowledge base holds one for this pass: the build, tests, lint and type check that `AGENTS.md` or the package scripts name, each with its result and seconds, and the existing failures by name, kept apart so no change is blamed for them. A check that leaves files git does not ignore runs in a scratch copy.
+2. Baseline at the commit the pass starts from, measured anew by every mode but `resume`, which reuses the stored one: the build, tests, lint and type check that `AGENTS.md` or the package scripts name, each with its result and seconds, and the existing failures by name, kept apart so no change is blamed for them. A check that leaves files git does not ignore runs in a scratch copy.
 
 ## Passes
 

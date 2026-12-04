@@ -32,7 +32,7 @@ The table comes from each skill's front matter; CI fails when this page differs 
 
 ## Maintenance passes
 
-`/cl-repo:maintain` reads the repository and lists findings; it changes code only for the findings you approve, each through `workflow`. Its arguments set the mode, the strategy (`conservative`, `balanced` or `extensive`) and the budget (`once`, `<n> passes` or `converge`). Without them it asks once and recommends `full balanced converge`; a scheduled or headless run audits the whole repository without asking.
+`/cl-repo:maintain` reads the repository and lists findings; it changes code only for the findings you approve, each through `workflow`. Its arguments set the mode, the strategy (`conservative`, `balanced` or `extensive`) and the budget (`once`, `<n> passes` or `converge`). Without them it asks once and recommends `full balanced converge`; a scheduled or headless run audits only, without asking: it keeps the named mode, fills the other settings with `once` and `conservative`, and covers the whole repository when no mode is named.
 
 | Example | What it does |
 |---|---|

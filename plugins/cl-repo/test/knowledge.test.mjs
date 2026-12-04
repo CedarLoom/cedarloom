@@ -124,8 +124,8 @@ test('coverage by folder: reused while the folder is unchanged at HEAD, re-check
   git('commit', '-qm', 'components');
   const one = git('rev-parse', 'HEAD:src/one');
   writeBase(root, { coverage: [
-    { id: 'src/one', component: 'src/one', categories: ['cleanup'], dirs: ['src/one'] },
-    { id: 'src/two', component: 'src/two', categories: ['cleanup'], dirs: ['src/two'] },
+    { id: 'src/one', component: 'src/one', categories: ['debt'], dirs: ['src/one'] },
+    { id: 'src/two', component: 'src/two', categories: ['debt'], dirs: ['src/two'] },
   ] }, NOW);
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/coverage.json'), 'utf8')).entries[0].dirs, { 'src/one': one });
   assert.deepEqual(readBase(root, NOW).reuse.coverage.map((e) => e.id), ['src/one', 'src/two']);
@@ -141,18 +141,25 @@ test('coverage by folder: reused while the folder is unchanged at HEAD, re-check
   assert.deepEqual(out.reuse.coverage.map((e) => e.id), ['src/one']);
   assert.deepEqual(out.recheck.coverage, [{ id: 'src/two', why: 'src/two changed' }]);
 
+  // An ignored build folder keeps src/two on disk after git removes it.
+  writeFileSync(join(root, '.git/info/exclude'), 'dist/\n', { flag: 'a' });
+  mkdirSync(join(root, 'src/two/dist'));
+  writeFileSync(join(root, 'src/two/dist/x.js'), '1\n');
   git('rm', '-rq', 'src/two');
   git('commit', '-qm', 'drop two');
   assert.deepEqual(writeBase(root, { tools: [{ id: 'knip', tree: true }] }, NOW).removed.coverage, 1);
   assert.throws(() => writeBase(root, { coverage: [{ id: 'f', dirs: ['a.js'] }] }, NOW), BadInput);
   assert.throws(() => writeBase(root, { coverage: [{ id: 'up', dirs: ['../src'] }] }, NOW), BadInput);
+  assert.throws(() => writeBase(root, { coverage: [{ id: 'slash', dirs: ['src/one/'] }] }, NOW), /without a trailing \//);
+  assert.throws(() => writeBase(root, { coverage: [{ id: 'dot', dirs: ['.'] }] }, NOW), /the whole repository is tree/);
+  assert.throws(() => writeBase(root, { coverage: [{ id: 'wide', categories: ['debt', 'cleanup'], dirs: ['src/one'] }] }, NOW), /cleanup, architecture, dependencies need tree/);
 });
 
 test('baseline: needs tree and stays reusable after a later commit; approved is a verdict', () => {
   const { root, git } = repo();
   assert.throws(() => writeBase(root, { baseline: [{ id: 'tests', files: ['a.js'] }] }, NOW), BadInput);
   writeBase(root, {
-    baseline: [{ id: 'tests', command: 'npm test', result: 'fail', seconds: 12, failures: ['b.test.js'], tree: true }],
+    baseline: [{ id: 'tests', check: 'unit tests', result: 'fail', seconds: 12, failures: ['b.test.js'], tree: true }],
     verdicts: [{ id: 'v', part: 'cleanup', file: 'a.js', name: 'a', verdict: 'approved', files: ['a.js'] }],
   }, NOW);
   writeFileSync(join(root, 'b.js'), 'export const b = 3;\n');

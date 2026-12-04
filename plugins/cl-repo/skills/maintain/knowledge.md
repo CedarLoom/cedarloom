@@ -26,7 +26,7 @@ After each batch of components and after the report, pipe the entries to `kb wri
 | `tools` | tool, version, counts and finding ids, not the raw output | `tree` |
 | `questions` | what the pass could not decide and the owner has not answered | `files` |
 | `coverage` | `component`; `categories` inspected; `remaining` categories; finding ids | `dirs`: the component's folders (`files` for a single file, `tree` for the repository-wide categories) |
-| `baseline` | check, command, result, seconds, `failures` (the existing failures by name); a record of its commit that later commits leave reusable | `tree` |
+| `baseline` | check (its name, not its command line), result, seconds, `failures` (the existing failures by name); the record of the commit its pass started from, which `resume` reuses | `tree` |
 
 Keep out secrets, file contents beyond a 120-character excerpt that identifies a finding, and anything the repository does not show.
 

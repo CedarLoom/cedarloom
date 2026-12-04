@@ -11,6 +11,8 @@ import { GIT, gitEnv } from '../debloat/token-budget.mjs';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
+// Categories inspected over the whole tree, so no folder or file can prove their coverage.
+const REPO_WIDE = ['cleanup', 'architecture', 'dependencies'];
 const BASE = '.cedarloom/knowledge';
 const MAX_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 500;
@@ -80,8 +82,8 @@ const clean = (root) => git(root, 'status', '--porcelain', '--untracked-files=al
 const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const nonEmpty = (v) => typeof v === 'string' && v.trim() !== '';
 
-// A stored path names a file inside the repository: relative, with / separators and no .. segment.
-const insidePath = (p) => nonEmpty(p) && !p.startsWith('/') && !p.includes('\\') && !p.split('/').includes('..') && posix.normalize(p) === p;
+// A stored path names a file or folder inside the repository: relative, with / separators, no .. segment, no trailing / and not . (the whole repository is tree).
+const insidePath = (p) => nonEmpty(p) && p !== '.' && !p.startsWith('/') && !p.endsWith('/') && !p.includes('\\') && !p.split('/').includes('..') && posix.normalize(p) === p;
 
 // A link in the base's path would let a write or a later delete of the folder leave the repository.
 function refuseLinks(root) {
@@ -109,6 +111,7 @@ function storedProblem(kind, e) {
   if (e.files !== undefined && !(isPlainObject(e.files) && Object.entries(e.files).every(([p, h]) => insidePath(p) && SHA256.test(h)))) return 'files is not path to sha256';
   if (e.dirs !== undefined && !(isPlainObject(e.dirs) && Object.entries(e.dirs).every(([p, t]) => insidePath(p) && OBJECT.test(t)))) return 'dirs is not path to tree object';
   if (e.tree !== undefined && !OBJECT.test(e.tree)) return 'tree is no object name';
+  if (kind === 'coverage' && e.tree === undefined && Array.isArray(e.categories) && e.categories.some((c) => REPO_WIDE.includes(c))) return `${REPO_WIDE.join(', ')} need tree`;
   return kind === 'verdicts' ? verdictProblem(e) : '';
 }
 
@@ -167,21 +170,22 @@ export function readBase(root, now) {
   return out;
 }
 
-// A stored entry whose proof file or folder is gone: the finding went with it, and no write can prove the entry again. lstat reads no contents and keeps a link there.
-const proofGone = (root, e) => [e.files, e.dirs].filter(isPlainObject).flatMap(Object.keys).some((p) => {
-  if (!insidePath(p)) return false;
-  const path = proofPath(root, p);
-  if (!path) return true;
-  // ENOTDIR: a folder in the path is a file now.
-  try { lstatSync(path); return false; } catch (err) { if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return true; throw err; }
-});
+// A stored entry whose proof file or folder is gone: the finding went with it, and no write can prove the entry again. A folder is gone when trees (HEAD, which its proof reads) lacks it, even if ignored files keep it on disk; for a file, lstat reads no contents and keeps a link there.
+const proofGone = (root, e, trees) => (isPlainObject(e.dirs) && Object.keys(e.dirs).some((p) => insidePath(p) && !trees.has(p)))
+  || (isPlainObject(e.files) && Object.keys(e.files).some((p) => {
+    if (!insidePath(p)) return false;
+    const path = proofPath(root, p);
+    if (!path) return true;
+    // ENOTDIR: a folder in the path is a file now.
+    try { lstatSync(path); return false; } catch (err) { if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return true; throw err; }
+  }));
 
 // One input entry as stored: files hashed now, tree recorded when asked for, commit and date of this pass.
 function stored(root, kind, e, context) {
   if (!isPlainObject(e) || !nonEmpty(e.id)) throw new BadInput(`${kind}: an entry has no id`);
   const where = `${kind} ${e.id}`;
   if (e.files !== undefined && !(Array.isArray(e.files) && e.files.every(insidePath))) throw new BadInput(`${where}: files must list paths inside the repository`);
-  if (e.dirs !== undefined && !(Array.isArray(e.dirs) && e.dirs.every(insidePath))) throw new BadInput(`${where}: dirs must list folders inside the repository`);
+  if (e.dirs !== undefined && !(Array.isArray(e.dirs) && e.dirs.every(insidePath))) throw new BadInput(`${where}: dirs must list folders inside the repository, without a trailing /; the whole repository is tree`);
   if (e.tree !== undefined && e.tree !== true) throw new BadInput(`${where}: tree must be true or left out`);
   if (!e.files?.length && !e.dirs?.length && e.tree !== true) throw new BadInput(`${where}: needs files, dirs or tree, else nothing shows it is still current`);
   if ((e.tree === true || e.dirs?.length) && !context.isClean) throw new BadInput(`${where}: tree and dirs need a working tree that matches HEAD; commit or stash the changes, or give files`);
@@ -203,10 +207,8 @@ function stored(root, kind, e, context) {
   if (files) entry.files = files;
   if (dirs) entry.dirs = dirs;
   if (e.tree === true) entry.tree = context.tree;
-  if (kind === 'verdicts') {
-    const problem = verdictProblem(entry);
-    if (problem) throw new BadInput(`${where}: ${problem}`);
-  }
+  const problem = storedProblem(kind, entry);
+  if (problem) throw new BadInput(`${where}: ${problem}`);
   // capped() would drop every stored entry and then this one.
   if (FRAME + entryBytes(entry) > MAX_BYTES) throw new BadInput(`${where}: larger than the 1 MiB a file may hold`);
   return entry;
@@ -278,7 +280,8 @@ export function writeBase(root, input, now) {
   for (const kind of KINDS) {
     const list = incoming[kind];
     const all = (load(root, kind).entries ?? []).filter((e) => isPlainObject(e) && nonEmpty(e.id));
-    const current = all.filter((e) => !proofGone(root, e));
+    const trees = headTrees(root, [...new Set(all.flatMap((e) => (isPlainObject(e.dirs) ? Object.keys(e.dirs).filter(insidePath) : [])))]);
+    const current = all.filter((e) => !proofGone(root, e, trees));
     if (!list && current.length === all.length) continue;
     const byId = new Map(current.map((e) => [e.id, e]));
     for (const e of list ?? []) { byId.delete(e.id); byId.set(e.id, e); }
