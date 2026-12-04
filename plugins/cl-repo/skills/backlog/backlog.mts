@@ -32,8 +32,6 @@ const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not plan
 const PAGE = 50;
 const RETRIES = 3;
 const WAIT_MS = 60_000;
-// GitHub can set an issue's updatedAt a second after the comment that moved it.
-const NOTE_SLACK_MS = 5_000;
 // Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
 // gh's own wording for GitHub's primary and secondary limits; a looser match would catch errors that quote a label or title.
@@ -247,9 +245,9 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
       if (a.kind === 'close' && before.state === 'CLOSED') { note(a, 'skipped', { why: `already closed as ${String(before.stateReason)}` }); continue; }
       // This plan's own last write to the issue moved updatedAt; any later change is someone else's.
       const expected = [...entries].reverse().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
-      // This action's own note, posted by a run that failed before it logged the time, moved updatedAt too.
+      // This action's own note, posted by a run that failed before it logged the time, moved updatedAt too. No slack past the note's time: a later updatedAt may be someone else's edit, so it skips for a refreshed approval.
       const own = a.note !== undefined ? marked(before, plan, a, me)?.createdAt : undefined;
-      const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own) + NOTE_SLACK_MS);
+      const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own));
       // Fail closed: an unreadable time compares false and skips the action.
       if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
       if (a.note !== undefined && !posted(before, plan, a, me)) {
@@ -291,8 +289,8 @@ const isLink = (path: string) => {
 function ledgerDir(root: string): string {
   for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/applied.json`]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
   if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
-  // Every file of the ledger and a temporary file: a rule that ignores only some would leave the rest to `git add .`.
-  const allIgnored = () => ['inventory.json', 'ledger.json', 'plan.json', 'applied.json', `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
+  // Every file of the ledger and the temporary files writeJson leaves after a failed rename: a rule that ignores only some would leave the rest to `git add .`.
+  const allIgnored = () => ['inventory.json', 'ledger.json', 'plan.json', 'applied.json', `inventory.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
   if (!allIgnored()) {
     // --git-path answers relative to the repository root, or absolute in a linked worktree.
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));

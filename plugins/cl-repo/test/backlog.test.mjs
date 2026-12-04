@@ -168,6 +168,25 @@ test('backlog apply: a close whose read failed after its note closes on the reru
   assert.deepEqual(repo.writes, ['issue comment 8', 'issue close 8']);
 });
 
+test('backlog apply: a close whose read failed after its note is skipped on the rerun when someone edited the issue after the note', () => {
+  const issues = { 8: issue() };
+  const repo = fakeGitHub(issues);
+  let viewFails = false;
+  const gh = (args, input) => {
+    if (args[1] === 'view' && viewFails) { viewFails = false; throw Object.assign(new Error('failed'), { stderr: 'HTTP 502: Bad Gateway' }); }
+    const out = repo.gh(args, input);
+    if (args[1] === 'comment') viewFails = true;
+    return out;
+  };
+  const p = plan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]);
+  const first = run(p, gh);
+  // The note is from 09:00:01; someone else edits the issue three seconds later.
+  Object.assign(issues[8], { title: 'Not fixed yet', updatedAt: '2026-12-01T09:00:04.000Z' });
+  const second = run(p, gh, first.recorded);
+  assert.deepEqual(repo.writes, ['issue comment 8']);
+  assert.match(second.skipped[0].why, /changed since the plan/);
+});
+
 test('backlog apply: a gh user without triage access is refused before any write', () => {
   const { gh, writes } = fakeGitHub({ 8: issue() }, 'READ');
   assert.throws(() => run(plan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]), gh), /READ access to acme\/app; applying needs triage or higher/);
