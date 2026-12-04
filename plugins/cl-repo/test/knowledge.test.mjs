@@ -62,7 +62,7 @@ test('read: reuses only entries whose files and tree still match, re-checks the 
     { id: 'rejected-long-ago', why: 'rejected more than 30 days ago' },
     { id: 'no-revisit', why: 'invalid: a kept verdict needs reason and revisit' },
     { id: 'outside', why: 'invalid: files is not path to sha256' },
-    { id: 'no-proof', why: 'invalid: neither files nor tree' },
+    { id: 'no-proof', why: 'invalid: neither files, dirs nor tree' },
     { id: null, why: 'invalid: no id' },
   ]);
   assert.deepEqual(out.ignored, ['tests.json does not parse', 'architecture.json is larger than 1 MiB', 'tools.json has no entries list']);
@@ -112,6 +112,54 @@ test('write: drops stored entries whose proof file is gone, also of a kind the i
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/questions.json'), 'utf8')).entries, []);
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/verdicts.json'), 'utf8')).entries.map((e) => e.id), ['on-a']);
   assert.deepEqual(readBase(root, NOW).recheck.verdicts, []);
+});
+
+test('coverage by folder: reused while the folder is unchanged at HEAD, re-checked once a file in it changes, dropped once it is gone', () => {
+  const { root, git } = repo();
+  for (const dir of ['src/one', 'src/two']) {
+    mkdirSync(join(root, dir), { recursive: true });
+    writeFileSync(join(root, dir, 'x.js'), `export const x = '${dir}';\n`);
+  }
+  git('add', 'src');
+  git('commit', '-qm', 'components');
+  const one = git('rev-parse', 'HEAD:src/one');
+  writeBase(root, { coverage: [
+    { id: 'src/one', component: 'src/one', categories: ['cleanup'], dirs: ['src/one'] },
+    { id: 'src/two', component: 'src/two', categories: ['cleanup'], dirs: ['src/two'] },
+  ] }, NOW);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/coverage.json'), 'utf8')).entries[0].dirs, { 'src/one': one });
+  assert.deepEqual(readBase(root, NOW).reuse.coverage.map((e) => e.id), ['src/one', 'src/two']);
+
+  writeFileSync(join(root, 'src/two/y.js'), 'export const y = 1;\n');
+  assert.deepEqual(readBase(root, NOW).recheck.coverage, [
+    { id: 'src/one', why: 'the working tree differs from HEAD' },
+    { id: 'src/two', why: 'the working tree differs from HEAD' },
+  ]);
+  git('add', 'src/two/y.js');
+  git('commit', '-qm', 'grow two');
+  const out = readBase(root, NOW);
+  assert.deepEqual(out.reuse.coverage.map((e) => e.id), ['src/one']);
+  assert.deepEqual(out.recheck.coverage, [{ id: 'src/two', why: 'src/two changed' }]);
+
+  git('rm', '-rq', 'src/two');
+  git('commit', '-qm', 'drop two');
+  assert.deepEqual(writeBase(root, { tools: [{ id: 'knip', tree: true }] }, NOW).removed.coverage, 1);
+  assert.throws(() => writeBase(root, { coverage: [{ id: 'f', dirs: ['a.js'] }] }, NOW), BadInput);
+  assert.throws(() => writeBase(root, { coverage: [{ id: 'up', dirs: ['../src'] }] }, NOW), BadInput);
+});
+
+test('baseline: needs tree and stays reusable after a later commit; approved is a verdict', () => {
+  const { root, git } = repo();
+  assert.throws(() => writeBase(root, { baseline: [{ id: 'tests', files: ['a.js'] }] }, NOW), BadInput);
+  writeBase(root, {
+    baseline: [{ id: 'tests', command: 'npm test', result: 'fail', seconds: 12, failures: ['b.test.js'], tree: true }],
+    verdicts: [{ id: 'v', part: 'cleanup', file: 'a.js', name: 'a', verdict: 'approved', files: ['a.js'] }],
+  }, NOW);
+  writeFileSync(join(root, 'b.js'), 'export const b = 3;\n');
+  git('commit', '-qam', 'change b');
+  const out = readBase(root, NOW);
+  assert.deepEqual(out.reuse.baseline.map((e) => [e.id, e.failures]), [['tests', ['b.test.js']]]);
+  assert.deepEqual(out.reuse.verdicts.map((e) => e.verdict), ['approved']);
 });
 
 test('write: an ignore rule for one base file still gets the whole base excluded', () => {

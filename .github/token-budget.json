@@ -38,7 +38,7 @@
         "max": 1100
       },
       "plugins/cl-repo/skills/maintain/SKILL.md": {
-        "max": 1600,
+        "max": 3200,
         "readFirst": [
           "plugins/cl-repo/skills/maintain/knowledge.md"
         ]

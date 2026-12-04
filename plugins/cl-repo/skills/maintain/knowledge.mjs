@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The maintain pass's local knowledge base in .cedarloom/knowledge/ (knowledge.md): `read` sorts the stored entries into reuse and re-check, `write` stores new ones and drops those whose proof file is gone.
+// The maintain pass's local knowledge base in .cedarloom/knowledge/ (knowledge.md): `read` sorts the stored entries into reuse and re-check, `write` stores new ones and drops those whose proof file or folder is gone.
 // Usage, from the repository: node knowledge.mjs read | node knowledge.mjs write < entries.json
 // read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, removed, excluded }. Exit 0 ok, 1 refused (a link in the base's path, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -9,8 +9,8 @@ import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GIT, gitEnv } from '../debloat/token-budget.mjs';
 
-const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions'];
-const VERDICTS = ['open', 'fixed', 'kept', 'rejected', 'issue'];
+const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
+const VERDICTS = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
 const BASE = '.cedarloom/knowledge';
 const MAX_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 500;
@@ -67,6 +67,14 @@ function readProof(root, p) {
   return path ? readRegular(path) : { missing: true };
 }
 
+// The tree object at HEAD of each folder in dirs that HEAD holds, by path; --literal-pathspecs keeps a stored path from acting as pathspec magic.
+function headTrees(root, dirs) {
+  if (!dirs.length) return new Map();
+  const out = git(root, '--literal-pathspecs', 'ls-tree', '-d', '-z', 'HEAD', '--', ...dirs);
+  // Each record: <mode> tree <object>, a tab, the path.
+  return new Map(out.split('\0').filter(Boolean).map((line) => [line.slice(line.indexOf('\t') + 1), line.split(' ')[2].split('\t')[0]]));
+}
+
 // HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD.
 const clean = (root) => git(root, 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
 const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -97,8 +105,9 @@ function verdictProblem(e) {
 function storedProblem(kind, e) {
   if (!isPlainObject(e) || !nonEmpty(e.id)) return 'no id';
   if (!OBJECT.test(e.commit ?? '') || !DATE.test(e.date ?? '')) return 'no commit or date';
-  if (e.tree === undefined && !(isPlainObject(e.files) && Object.keys(e.files).length)) return 'neither files nor tree';
+  if (e.tree === undefined && !(isPlainObject(e.files) && Object.keys(e.files).length) && !(isPlainObject(e.dirs) && Object.keys(e.dirs).length)) return 'neither files, dirs nor tree';
   if (e.files !== undefined && !(isPlainObject(e.files) && Object.entries(e.files).every(([p, h]) => insidePath(p) && SHA256.test(h)))) return 'files is not path to sha256';
+  if (e.dirs !== undefined && !(isPlainObject(e.dirs) && Object.entries(e.dirs).every(([p, t]) => insidePath(p) && OBJECT.test(t)))) return 'dirs is not path to tree object';
   if (e.tree !== undefined && !OBJECT.test(e.tree)) return 'tree is no object name';
   return kind === 'verdicts' ? verdictProblem(e) : '';
 }
@@ -115,10 +124,11 @@ function load(root, kind) {
   return { entries: data.entries };
 }
 
-// Why a stored entry must be re-checked against the repository now, or '' when it can be reused.
+// Why a stored entry must be re-checked against the repository now, or '' when it can be reused. A baseline records its commit, so a later commit leaves it reusable.
 function staleness(root, kind, e, tree, isClean, now) {
   const problem = storedProblem(kind, e);
   if (problem) return `invalid: ${problem}`;
+  if (kind === 'baseline') return '';
   if (e.verdict === 'rejected' && now.getTime() - Date.parse(e.date) > REJECTED_DAYS * DAY_MS) return `rejected more than ${REJECTED_DAYS} days ago`;
   if (e.tree !== undefined && e.tree !== tree) return 'the tree changed';
   if (e.tree !== undefined && !isClean) return 'the working tree differs from HEAD';
@@ -126,6 +136,14 @@ function staleness(root, kind, e, tree, isClean, now) {
     const { bytes } = readProof(root, p);
     if (!bytes) return `${p} is missing or no regular file`;
     if (sha256(bytes) !== hash) return `${p} changed`;
+  }
+  if (e.dirs !== undefined) {
+    if (!isClean) return 'the working tree differs from HEAD';
+    const trees = headTrees(root, Object.keys(e.dirs));
+    for (const [p, object] of Object.entries(e.dirs)) {
+      if (!trees.has(p)) return `${p} is no folder at HEAD`;
+      if (trees.get(p) !== object) return `${p} changed`;
+    }
   }
   return '';
 }
@@ -149,8 +167,8 @@ export function readBase(root, now) {
   return out;
 }
 
-// A stored entry whose proof file is gone: the finding went with the file, and no write can prove the entry again. lstat reads no contents and keeps a link there.
-const proofGone = (root, e) => isPlainObject(e.files) && Object.keys(e.files).some((p) => {
+// A stored entry whose proof file or folder is gone: the finding went with it, and no write can prove the entry again. lstat reads no contents and keeps a link there.
+const proofGone = (root, e) => [e.files, e.dirs].filter(isPlainObject).flatMap(Object.keys).some((p) => {
   if (!insidePath(p)) return false;
   const path = proofPath(root, p);
   if (!path) return true;
@@ -163,18 +181,27 @@ function stored(root, kind, e, context) {
   if (!isPlainObject(e) || !nonEmpty(e.id)) throw new BadInput(`${kind}: an entry has no id`);
   const where = `${kind} ${e.id}`;
   if (e.files !== undefined && !(Array.isArray(e.files) && e.files.every(insidePath))) throw new BadInput(`${where}: files must list paths inside the repository`);
+  if (e.dirs !== undefined && !(Array.isArray(e.dirs) && e.dirs.every(insidePath))) throw new BadInput(`${where}: dirs must list folders inside the repository`);
   if (e.tree !== undefined && e.tree !== true) throw new BadInput(`${where}: tree must be true or left out`);
-  if (!e.files?.length && e.tree !== true) throw new BadInput(`${where}: needs files or tree, else nothing shows it is still current`);
-  if (e.tree === true && !context.isClean) throw new BadInput(`${where}: tree needs a working tree that matches HEAD; commit or stash the changes, or give files`);
+  if (!e.files?.length && !e.dirs?.length && e.tree !== true) throw new BadInput(`${where}: needs files, dirs or tree, else nothing shows it is still current`);
+  if ((e.tree === true || e.dirs?.length) && !context.isClean) throw new BadInput(`${where}: tree and dirs need a working tree that matches HEAD; commit or stash the changes, or give files`);
+  if (kind === 'baseline' && e.tree !== true) throw new BadInput(`${where}: a baseline needs tree, the state it measured`);
   const files = e.files?.length ? Object.fromEntries(e.files.map((p) => {
     const { bytes } = readProof(root, p);
     if (!bytes) throw new BadInput(`${where}: ${p} is no regular file`);
     return [p, sha256(bytes)];
   })) : undefined;
+  const trees = headTrees(root, e.dirs ?? []);
+  const dirs = e.dirs?.length ? Object.fromEntries(e.dirs.map((p) => {
+    if (!trees.has(p)) throw new BadInput(`${where}: ${p} is no folder at HEAD`);
+    return [p, trees.get(p)];
+  })) : undefined;
   const entry = { ...e, commit: context.commit, date: context.date };
   delete entry.files;
+  delete entry.dirs;
   delete entry.tree;
   if (files) entry.files = files;
+  if (dirs) entry.dirs = dirs;
   if (e.tree === true) entry.tree = context.tree;
   if (kind === 'verdicts') {
     const problem = verdictProblem(entry);
