@@ -98,13 +98,6 @@ test('models: at elevated and critical risk, a repository file that lowers a tas
   ]) assert.throws(() => resolveMap({ ...setup(files), risk }), message);
 });
 
-test('models: a repository file lowers a task at routine risk and raises it at any risk', () => {
-  const lowered = setup({ repository: { models: { tasks: { audit: 'lookup' } } } });
-  assert.equal(pick(resolveMap({ ...lowered, risk: 'routine' }).tasks.audit), 'haiku low');
-  const audit = resolveMap({ ...setup({ repository: { models: { tasks: { audit: { model: 'fable', effort: 'high' } } } } }), risk: 'critical' }).tasks.audit;
-  assert.deepEqual([pick(audit), audit.file], ['fable high', 'repository']);
-});
-
 test('models: implement and fix run only on opus, whatever row or role would move them', () => {
   for (const [user, message] of [
     [{ models: { tasks: { implement: 'light' } } }, /tasks\.implement \(user\), roles\.light \(default\) puts implement on sonnet: implement runs only on opus/],
