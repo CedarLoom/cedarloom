@@ -589,7 +589,7 @@ test('pick gate: a free slot for this project exits 0 and saves its want for the
   assert.deepEqual(got.out, ['/p: owner/project#7']);
   assert.match(got.err.at(-1), /^host: limit 2; .*share: slot 1 of 2 free goes to alpha, 0 running/);
   assert.deepEqual(stored(join(w.host, 'wants.json')), { wants: [{ project: 'alpha', issue: 'owner/project#7', first: NOW, last: NOW, running: 0 }] });
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: null, stalled: [] });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: null });
 });
 
 test('pick gate: the one free slot that the fair share gives another project exits 1', () => {
@@ -616,7 +616,7 @@ test('pick gate: a prompts file it cannot check is named but opens no full host,
   assert.equal(stored(join(w.state, 'gate.json')).result, 'unread');
 });
 
-test('pick gate: each run without its result past stallMinutes opens a full host once, at any age, so the sweep reports and deletes it', () => {
+test('pick gate: each run without its result past stallMinutes opens a full host until kept.json keeps it for the owner, and an unreadable kept.json opens none', () => {
   const w = sweepHome(1);
   const full = world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] });
   const first = `owner+project+12-builder-0-${RUN}`, second = `owner+project+14-reviewer-1-${RUN}`;
@@ -630,17 +630,18 @@ test('pick gate: each run without its result past stallMinutes opens a full host
   const late = sweep(w, full);
   assert.equal(late.code, 0, late.err.join('\n'));
   assert.ok(late.err.includes(`${w.prompts}: ${first}: the run is stalled`), late.err.join('\n'));
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'stalled', errors: 0, lastError: null, stalled: [first] });
-  // Kept for the owner: no second start; another stalled run starts the sweep again.
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'stalled', errors: 0, lastError: null });
+  // A sweep that ended without handling it (a crash, a limit) leaves it named: the next tick starts again.
+  assert.equal(sweep(w, full).code, 0);
+  // Kept for the owner: no more starts; another stalled run starts the sweep again.
+  writeFileSync(join(w.state, 'kept.json'), JSON.stringify([first]));
   assert.equal(sweep(w, full).code, 1);
-  assert.deepEqual(stored(join(w.state, 'gate.json')).stalled, [first]);
   at(second, 25);
   assert.equal(sweep(w, full).code, 0);
-  assert.deepEqual(stored(join(w.state, 'gate.json')).stalled, [first, second]);
-  rmSync(join(w.prompts, first));
-  rmSync(join(w.prompts, second));
-  assert.equal(sweep(w, full).code, 1);
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null, stalled: [] });
+  writeFileSync(join(w.state, 'kept.json'), '[');
+  const broken = sweep(w, full);
+  assert.equal(broken.code, 1);
+  assert.equal(broken.err.at(-1), 'pick gate error: kept.json is unreadable (no JSON)');
 });
 
 test('pick gate: no free slot on the host exits 1', () => {
@@ -648,7 +649,7 @@ test('pick gate: no free slot on the host exits 1', () => {
   const got = sweep(w, world({ workers: [row('in_progress', 'codex', 'term_9', '/work/other/3-x')] }));
   assert.equal(got.code, 1);
   assert.match(got.err.at(-1), /^host: limit 1, full; .*share: no free slot/);
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null, stalled: [] });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'no slot', errors: 0, lastError: null });
 });
 
 test('pick gate: an issue a pick run declined is skipped until its title, body or a trusted comment changes', () => {
@@ -670,15 +671,15 @@ test('pick gate: when it cannot count it exits 1 with a pick gate error line, an
   const first = sweep(w, world({ fails: `${ORCA} orchestration worker-list` }));
   assert.equal(first.code, 1);
   assert.equal(first.err.at(-1), 'pick gate error: orca: no answer');
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: 'orca: no answer', stalled: [] });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: 'orca: no answer' });
   writeFileSync(join(w.host, 'host.json'), '{');
   const second = sweep(w, world());
   assert.equal(second.code, 1);
   assert.equal(second.err.at(-1), 'pick gate error: host.json is no JSON');
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 2, lastError: 'host.json is no JSON', stalled: [] });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 2, lastError: 'host.json is no JSON' });
   hostFolder(2, w.host);
   assert.equal(sweep(w, world()).code, 0);
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: 'host.json is no JSON', stalled: [] });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'slot', errors: 0, lastError: 'host.json is no JSON' });
 });
 
 test('pick gate: no issue listed while a project path failed records a gate error and exits 1', () => {
@@ -687,5 +688,5 @@ test('pick gate: no issue listed while a project path failed records a gate erro
   assert.equal(got.code, 1);
   assert.deepEqual(got.out, []);
   assert.equal(got.err.at(-1), 'pick gate error: /p: gh: no network');
-  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: '/p: gh: no network', stalled: [] });
+  assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'error', errors: 1, lastError: '/p: gh: no network' });
 });

@@ -13,7 +13,7 @@ A decision for the owner names its source (file and line) where it acts; `(owner
 
 ## Pick
 
-Report each file the precheck names on stderr. A prompt file whose result file holds text is that run's report ([bot-reports.md](bot-reports.md)); one past `stallMinutes` without it is stalled: report and delete it, unless its issue carries `cl:in-progress`, which stays for the owner. Then rerun it; exit 1 reports its last line; else pick from the issues it prints by [Pick](bot-pick.md#pick), three starts at most, with specs from [spec-template.md](spec-template.md). A deep issue, or one that leaves its approach open, first gets a plan run unless a plan run's report or an answered `design` approval holds its plan, which that Pick's `design` approval carries.
+Report each file the precheck names on stderr. One whose result file holds text is that run's report ([bot-reports.md](bot-reports.md)); one past `stallMinutes` without it is stalled: report it; delete it unless its issue carries `cl:in-progress`: `state write <state>/kept.json --add '<file>'` keeps it. Then rerun it; exit 1 reports its last line; else pick from the issues it prints by [Pick](bot-pick.md#pick), three starts at most, with specs from [spec-template.md](spec-template.md). A deep issue, or one that leaves its approach open, first gets a plan run unless a plan run's report or an answered `design` approval holds its plan, which that Pick's `design` approval carries.
 
 Each automatic worker starts after checks 2 to 4 of [Automatic start](automatic-start.md) and a passed probe of the UTC day (`<state>/probe-<day>.json`); without one the project runs supervised that day where [orca.md](orca.md#fallback-to-supervised) offers it, else starts nothing.
 
