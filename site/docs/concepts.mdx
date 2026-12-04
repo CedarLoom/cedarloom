@@ -65,7 +65,7 @@ A guard in `cl-workflow` refuses merges, releases, tag pushes and pushes to the 
 
 The guard is a hook: a check that runs before each command. A command written to get around it can still pass. Branch rules on GitHub and a token without those rights are what really protect the repository.
 
-The project bot also runs the weekly maintenance, the check of security alerts and the planner sessions. A repository without a project bot takes fresh workers. The bots follow CedarLoom's own instructions, which also work outside Orca. A bot starts from an Orca bot template only for a duty specific to Orca (the cleanup bot does). When you ask for it, a repository without a project bot can use Orca's `pr-review` template instead. Each bot is refused what its job does not need: [Bots](/bots) lists each one's scope, duties and limits.
+The project bot also runs the weekly maintenance, the check of security alerts and the planner sessions. Where a repository's `docs/agents/bots.md` names fresh workers for a role, the project bot starts a fresh worker for that role. The bots follow CedarLoom's own instructions, which also work outside Orca. A bot starts from an Orca bot template only for a duty specific to Orca (the cleanup bot does). When you ask for it, a repository without a project bot can use Orca's `pr-review` template instead. Each bot is refused what its job does not need: [Bots](/bots) lists each one's scope, duties and limits.
 
 ## Questions and away mode
 

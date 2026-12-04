@@ -2,13 +2,13 @@
 
 ## Commands
 
-Every command runs in the dev container: start it with `devcontainer up --docker-path podman --workspace-folder .`, then run `devcontainer exec --docker-path podman --workspace-folder . <command>`, compound commands as `... sh -lc '<commands>'`. Git (fetch, commit, push) runs on the host: the container mounts the git metadata read-only.
+Every command runs in the dev container: start it with `devcontainer up --docker-path podman --workspace-folder .`, then run `devcontainer exec --docker-path podman --workspace-folder . <command>`, compound commands as `... sh -lc '<commands>'`. Git, gh and the image-based checks run on the host: the container mounts the git metadata read-only.
 
 The plugins (in `plugins/*/`, Node.js alone, no install), in `sh -lc`: `for dir in plugins/*/test; do node --import ./.github/scripts/plugin-test-env.mjs --test "$dir"/*.test.mjs || exit 1; done`.
 
-The changed-files check, for each area the change touches:
-- `plugins/`: TypeScript check ([Checks](docs/development.md#checks)), then the plugin tests above.
-- `plugins/` and `.github/`: the scripts of the `checks-core` job in [checks.yml](.github/workflows/checks.yml) that cover the changed files.
+The changed-files check:
+- `plugins/`: TypeScript check, then the plugin tests above.
+- Any file: the `checks-core` steps that cover it, and the site build for `site/`, `brand/` and the docs the site serves ([Local checks](docs/development.md#local-checks)).
 
 ## Before you push
 

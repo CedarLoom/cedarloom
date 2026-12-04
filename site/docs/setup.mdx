@@ -86,7 +86,7 @@ A reviewed pull request of routine risk lands once its required checks are green
 - [`merge.allowed`](/settings#merge-allowed) `true` with [`merge.autoMergeMax`](/settings#merge-autoMergeMax) `routine` lets the bot merge routine changes only.
 - [`merge.requiredChecks`](/settings#merge-requiredChecks): the checks that must be green, named as GitHub shows them. List only checks that run on pull requests.
 - [`review.reviewer`](/settings#review-reviewer): the GitHub login the project bot runs under. The bot posts its approval of a reviewed commit from it and merges only a commit this login approved, so without it nothing merges. Leave GitHub's required approving reviews off on the default branch: GitHub lets no author approve their own pull request. [Lifecycle](/lifecycle#build-to-merge) shows where the review sits.
-- [`minPlugin`](/settings#minPlugin): setup writes `0.5.0` where the file sets `mode`, `riskyPaths`, `merge.autoMergeMax`, `review.reviewer` or `models`, the first plugin version whose `review.reviewer` is the login the project bot approves its own pull requests under, and never lowers or removes it. An older plugin refuses the file.
+- [`minPlugin`](/settings#minPlugin): setup writes `0.7.0` where the file sets `issues.autoStart`, the first plugin version with that key, else `0.5.0` where it sets `mode`, `riskyPaths`, `merge.autoMergeMax`, `review.reviewer` or `models`, the first plugin version whose `review.reviewer` is the login the project bot approves its own pull requests under. It never lowers or removes it. An older plugin refuses the file.
 - Workers run supervised, as in Careful.
 
 ### Hands-off: everything the policy allows, automatic mode
@@ -142,7 +142,7 @@ Whatever you set, the bot leaves these to you:
 
 - **Critical changes.** A change that touches login, permissions, secrets, input checks, production data or deploy settings, or cannot be undone, is never merged by the bot. Its design also waits for your approval before work starts.
 - **Releases, tags and repository settings.** A guard refuses them in every session. See [Releases](#releases).
-- **Owner-only files.** A pull request that touches one stays open. Built in: `.github`, `CODEOWNERS`, `cedarloom.json`, `docs/agents`, `orca.yaml`, and at any depth `AGENTS.md`, `CLAUDE.md`, `.claude`, `.claude-plugin`, `.codex`, `.cursor`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml`, `.devcontainer`, `.devcontainer.json`, `.mcp.json` and `.cedarloom`. [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) adds to the list and never shortens it.
+- **Owner-only files.** A pull request that touches one stays open. Built in: `.github`, `CODEOWNERS`, `docs/CODEOWNERS`, `cedarloom.json`, `.release-please-manifest.json`, `docs/agents`, `orca.yaml`, and at any depth `AGENTS.md`, `CLAUDE.md`, `.claude`, `.claude-plugin`, `.codex`, `.cursor`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml`, `.devcontainer`, `.devcontainer.json`, `.mcp.json` and `.cedarloom`. [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) adds to the list and never shortens it.
 - **Owner-only questions:** spend, legal questions, anything public, hard-to-undo deletes, secrets and access, and accepting a security risk. The bot files each as an issue labeled `cl:needs-human`, or in a local list, and holds only that issue.
 
 ## What it can set up for you
