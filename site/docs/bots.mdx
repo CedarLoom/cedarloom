@@ -13,14 +13,14 @@ Each project gets its own project bot; a project is one repository or a group of
 | Bot | Works on | Does | Never |
 |---|---|---|---|
 | `cl-<project>` (the project bot) | one project | picks labeled issues; builds, plans and fixes each one in a session of its own, which has fresh review subagents check its change; opens draft pull requests; approves a commit that review cleared and starts an independent re-check of a critical one; merges through `merge.mjs` where `cedarloom.json` allows; also runs the weekly maintenance pass, the check of each security alert and the planner sessions, which turn one `cl:triage` issue into a goal card (at most 8 lines that state the goal) with you | pushes a branch other than its own, pushes to the default branch or a tag, force-pushes, or deletes a branch by push; approves a commit its review did not clear, or a critical one; merges a commit it has not approved; merges while the default branch is failing, except the fix you named ([below](#a-failing-default-branch)); starts work from a goal card: only your OK adds the start label |
-| your general assistant (any name that does not start with `cl-`) | all your bots | runs setup and posts the card for each missing bot; reads the bots, their chats and their items to answer you; hands project work to the project bot that owns it instead of building it; puts your decisions on items | builds or merges project code; changes another bot's settings or `SOUL.md` outside setup; posts outside on its own |
+| your general assistant (any name that does not start with `cl-`) | all your bots | runs setup and posts the card for each missing bot; reads the bots, their chats and their items to answer you; hands project work to the project bot that owns it instead of building it; records your decisions on the GitHub approval issues that ask for them | builds or merges project code; changes another bot's settings or `SOUL.md` outside setup; posts outside on its own |
 | `cl-cleanup` | the whole computer | a daily pass over workspaces, worktrees, clones, workers, bot sessions, merged branches and stopped containers: hides and releases what is done and clean, and reports disk use; once a week, a batch of folders to delete that you answer once | touches work that exists only locally or is not done, deletes a folder without your answer, removes a container, pushes, acts outside its computer |
 
 ## The general assistant
 
-The general assistant is your own top-level bot in Orca, the one where setup runs. It keeps track of the whole fleet for you. Keeping it after setup is optional.
+The general assistant is your own top-level bot in Orca, the one where setup runs. It keeps track of the whole fleet for you. Keeping it after setup is optional, but a later setup that adds a bot needs it again.
 
-It runs under your normal Claude Code settings: setup writes settings only for the project bot and the cleanup bot.
+It runs under your normal Claude Code settings: setup writes settings only for the project bot and the cleanup bot. So no setting enforces the limits in its row. An answer on an Orca item counts only when you give it there yourself.
 
 ## Build sessions
 
