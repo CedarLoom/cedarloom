@@ -12,7 +12,7 @@ The brief names the findings or the file, the diff range or the task, and how to
 
 Review findings (Blocking and Important, before anyone fixes them):
 1. Per finding, try to disprove it: read the cited file and line and the code around it, and run a read-only command where one settles the point.
-2. Mark it **confirmed** or **disputed**. Disputed needs evidence: a command and its output, or a file and line that contradicts the finding. A finding without a [failure scenario](${CLAUDE_PLUGIN_ROOT}/skills/workflow/review-findings.md) is disputed, with that as its evidence. A finding you cannot settle stays confirmed.
+2. Mark it **confirmed** or **disputed**. Disputed needs evidence: a command and its output, or a file and line that contradicts the finding. Check a stated [failure scenario](${CLAUDE_PLUGIN_ROOT}/skills/workflow/review-findings.md) against the code. Dispute a finding with no stated scenario only when you cannot show one from the code; never dispute a Blocking finding for its wording alone. A finding you cannot settle stays confirmed.
 3. Drop nothing and add no finding: only the reviewer or the user drops a disputed finding.
 
 A plan, research answer or docs decision list:
