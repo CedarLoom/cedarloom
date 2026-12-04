@@ -67,7 +67,7 @@ export function next(facts) {
   return mode !== 'disjoint' || shared.some((file) => !additive.some((entry) => under(file, entry))) ? 'update' : 'trial';
 }
 
-const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
+export const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 
 function verdict(project, repo, scratch, branch, reviewed, head, stated) {

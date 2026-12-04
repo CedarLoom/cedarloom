@@ -6,7 +6,7 @@
 - `<owner/repo>` and `<default branch>` are what `gh repo view --json nameWithOwner,defaultBranchRef` prints in the bot's checkout (for the `coordinate` entry, the repository path it was given), used only when both are plain (letters, digits, `.`, `_`, `/`, `-`; no `-` at the start, no `..`) and `nameWithOwner` is the repository of that checkout's `git remote get-url origin` (case and a `.git` suffix ignored). Otherwise nothing starts there: report it.
 - Every other `gh` command names its repository with `-R` or in the API path.
 - A project's work items (`startLabel` issues), follow-up issues and questions live in `<owner/repo>`; a policy names no other repository (the reader drops an `issues.repository` with a warning).
-- A branch is `<type>/<number>-<slug>`, type and slug in lower-case letters, digits and hyphens. A branch name goes into a command only when it is plain as `merge-checks.mjs` requires.
+- A bot's branch is `<type>/<number>-<slug>`, type and slug in lower-case letters, digits and hyphens; the owner's pull request may come from any branch with a plain name ([Without a state file](merge.md#without-a-state-file)). A branch name goes into a command only when it is plain as `merge-checks.mjs` requires.
 - Numbers and commit ids come from `gh` and `git` output; names from the state file or the spec the project bot wrote.
 - Per pull request: the state file `pr-<key>.json` (`<key>` as `state.mjs` names it), the event automations `<owner/repo>#<n> <event>`, the clones `<bot home>/clones/<repo>-<n>-<counter>`, the build chat's checkouts `<bot home>/checkouts/<repo>-<n>-<counter>`.
 

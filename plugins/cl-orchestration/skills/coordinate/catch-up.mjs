@@ -1,5 +1,5 @@
 // The catch-up precheck, `node precheck.mjs --catch-up <clones...> --orca <orca> [--state <folder>]`, <orca> the absolute path of the Orca executable: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
-// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped?, issuesOff? }: condition is the first condition below that holds (1 to 7), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition; issuesOff, present when not empty, lists each repository read whose GitHub issues are off (hasIssuesEnabled false): condition 3 reads none of its issues, and the sweep goes on with its other conditions and the other repositories.
+// Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped?, issuesOff?, unplain? }: condition is the first condition below that holds (1 to 7), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition; issuesOff, present when not empty, lists each repository read whose GitHub issues are off (hasIssuesEnabled false): condition 3 reads none of its issues, and the sweep goes on with its other conditions and the other repositories; unplain, present when not empty, lists each open owner's pull request, as <owner>/<repo>#<n>, in a repository read, whose head branch is no plain name (merge-checks.mjs), so conditions 5 and 6 pass it: it is the owner's to rename or land.
 // Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4 and the worker list of condition 7. It writes nothing but the policy reader's ref in each clone. Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
 // The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts (condition 4 also counts one held with a reason that starts "owner answer:"), and from 1 on none that had LIMITS.prRuns runs today:
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
@@ -11,11 +11,12 @@
 // 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result, and its result file was written after its start or it has no startedAt (a headless job ended), or it started more than stallMinutes ago and Orca's worker list shows no working worker in the folder of its result file. An entry without startedAt started, for the time limit, when its state file was last written.
-// A bot pull request is open, not from a fork, on the default branch as its base, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
+// A bot pull request is open and not from a fork, and either the owner's, opened by the policy's review.reviewer (the owner's login the project bot runs under) against the default branch on any head branch that is a plain name (merge-checks.mjs), with no issue needed even where its branch names one, or on the default branch as its base and a head branch <type>/<n>-<slug> where issue n exists, is no pull request and has a trusted author (precheck.mjs).
 import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
+import { BRANCH } from './merge-checks.mjs';
 import { checkStates, FAILED, redRuns, unconfirmed } from './merge.mjs';
 import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
@@ -40,7 +41,7 @@ function checks(rollup) {
 }
 
 // { condition, reason } of the first condition that holds, or null. run(cwd, cmd, args) gives stdout or throws; queue() lists the local questions as approval.mjs queue does.
-function pending({ clones, state, orca, now, run, queue, counts, skipped, issuesOff }) {
+function pending({ clones, state, orca, now, run, queue, counts, skipped, issuesOff, unplain }) {
   const lock = inspectLock(state, now);
   if (lock?.stale) return { condition: 1, reason: 'the merge lock is stale' };
 
@@ -70,7 +71,7 @@ function pending({ clones, state, orca, now, run, queue, counts, skipped, issues
   // A Land item that cannot be read (deleted, or a wrong --orca) skips its pull request; the sweep fails at its end, unless another condition starts a run.
   const unread = [];
   for (const clone of clones) {
-    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unread });
+    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unplain, unread });
     if (found) return found;
   }
   if (unread.length) throw unread[0];
@@ -78,7 +79,7 @@ function pending({ clones, state, orca, now, run, queue, counts, skipped, issues
 }
 
 // Conditions 2 to 7 in the repository of clone.
-function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unread }) {
+function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unplain, unread }) {
   const ageOf = (at) => now.getTime() - Date.parse(at);
   const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));
@@ -87,6 +88,12 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   const { defaultBranchRef: { name: branch }, hasIssuesEnabled } = gh('repo', 'view', repo, '--json', 'defaultBranchRef,hasIssuesEnabled');
   // gh lists no issue of a repository with issues off: it is named for the run's report before any condition returns, and its other conditions are still read.
   if (!hasIssuesEnabled) issuesOff.add(repo);
+  const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,author,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup')
+    .sort((a, b) => a.number - b.number);
+  // GitHub logins ignore case, as merge.mjs compares them.
+  const owner = (pr) => !pr.isCrossRepository && !!policy.review.reviewer && pr.author?.login?.toLowerCase() === policy.review.reviewer.toLowerCase();
+  // Named for the run's report before any condition returns, as issuesOff is.
+  for (const pr of prs) if (owner(pr) && !BRANCH.test(pr.headRefName)) unplain.add(refOf(repo, pr.number));
   const tip = gh('api', `repos/${repo}/branches/${branch}`).commit.sha;
   const onTip = gh('run', 'list', '-R', repo, '--branch', branch, '--commit', tip, '--limit', '100', '--json', 'databaseId,headSha,status,conclusion,workflowDatabaseId,createdAt');
   const redMain = stored(redMainFile(repo));
@@ -123,8 +130,6 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if (found && !acted.has(`${refOf(repo, issue.number)} ${found.at}`)) return { condition: 3, reason: `${repo}#${issue.number} has an answer` };
   }
 
-  const prs = gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,statusCheckRollup')
-    .sort((a, b) => a.number - b.number);
   // A head without checks passes while no check is required (review.md, Re-check); the run itself waits for checks that appear late.
   const passes = (pr) => checks(pr.statusCheckRollup) === 'green' || (checks(pr.statusCheckRollup) === 'none' && !policy.merge.requiredChecks.length);
   const open = prs.filter((pr) => !spent(refOf(repo, pr.number)) && !stateOf(pr.number)?.held && !stateOf(pr.number)?.mergedAt);
@@ -147,9 +152,11 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   }
 
   const trusted = trusts(policy, writes);
-  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request; nor is one on another base, which the run leaves for the owner (review.md, Names).
+  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request, unless the owner opened it; nor is one on another base, which the run leaves for the owner (review.md, Names).
   const issue = (n) => { try { return gh('api', `repos/${repo}/issues/${n}`); } catch (e) { if (/\(HTTP 4(04|10)\)/.test(e.stderr)) return null; throw e; } };
   const bot = (pr) => {
+    // The owner's counts without an issue, whatever its branch names; a stacked one waits until it targets the default branch.
+    if (owner(pr)) return pr.baseRefName === branch && BRANCH.test(pr.headRefName);
     const n = BOT_BRANCH.exec(pr.headRefName)?.[1];
     if (pr.isCrossRepository || pr.baseRefName !== branch || n === undefined) return false;
     const found = issue(n);
@@ -207,14 +214,14 @@ export function catchUp({ clones, state, orca, now = new Date(), run = sh, queue
     return run(cwd, cmd, args, left);
   };
   let probe = false;
-  const skipped = new Set(), issuesOff = new Set();
-  const named = (result) => ({ ...result, ...(skipped.size && { skipped: [...skipped] }), ...(issuesOff.size && { issuesOff: [...issuesOff] }) });
+  const skipped = new Set(), issuesOff = new Set(), unplain = new Set();
+  const named = (result) => ({ ...result, ...(skipped.size && { skipped: [...skipped] }), ...(issuesOff.size && { issuesOff: [...issuesOff] }), ...(unplain.size && { unplain: [...unplain] }) });
   try {
     const counts = count(state, now);
     if (counts.runs >= LIMITS.runs) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.runs} runs is reached`, probe };
     if (counts.workerStarts >= LIMITS.workerStarts) return { start: false, condition: null, reason: `the daily limit of ${LIMITS.workerStarts} worker starts is reached`, probe };
     probe = counts.catchUp === 0;
-    const found = pending({ clones, state, orca, now, run: timed, queue, counts, skipped, issuesOff });
+    const found = pending({ clones, state, orca, now, run: timed, queue, counts, skipped, issuesOff, unplain });
     if (found) return named({ start: true, ...found, probe });
     if (probe) return named({ start: true, condition: 'probe', reason: 'no catch-up run started today', probe });
     // A pull request at its limit is named, so its skip does not read as an idle project.
