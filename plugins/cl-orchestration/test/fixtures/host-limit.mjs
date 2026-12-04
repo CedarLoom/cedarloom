@@ -7,7 +7,7 @@ export const roomy = () => ({
   platform: 'darwin',
   ps: () => '1 0 1000 /sbin/launchd\n',
   vmStat: () => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${64 * 65536}.\nPages inactive: 0.\nPages purgeable: 0.\nSwapins: 0.\nSwapouts: 0.\n`,
-  sysctl: () => '1\n16\n',
+  sysctl: () => '1\n',
   procVmstat: () => '',
   cswap: () => null,
   total: 128 * GiB,
