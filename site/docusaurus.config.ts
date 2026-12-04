@@ -8,6 +8,11 @@ import {repoFacts} from './scripts/repo-facts.mts';
 const slug = 'CedarLoom/cedarloom';
 const repo = `https://github.com/${slug}`;
 const root = resolve(__dirname, '..');
+const site = 'https://cedarloom.github.io/cedarloom/';
+// Set by pages.yml: the newest cedarloom-v* release tag, which the site root is built from, and SITE_NEXT=true for the
+// build of main served under /next/.
+const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
+const next = process.env.SITE_NEXT === 'true';
 // The other CedarLoom sites, linked from the navbar and the footer.
 const moreProjects = [
   {label: 'App', href: 'https://cedarloom.github.io/app/'},
@@ -21,7 +26,9 @@ export default async (): Promise<Config> => ({
   favicon: 'cedarloom-icon.svg',
   future: {v4: true},
   url: 'https://cedarloom.github.io',
-  baseUrl: '/cedarloom/',
+  baseUrl: next ? '/cedarloom/next/' : '/cedarloom/',
+  // noindex on every page of /next/, and no sitemap there: search engines index the release.
+  noIndex: next,
   organizationName: 'CedarLoom',
   projectName: 'cedarloom',
   trailingSlash: false,
@@ -79,8 +86,18 @@ export default async (): Promise<Config> => ({
         {to: '/setup', label: 'Set up', position: 'left'},
         {type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left'},
         {type: 'dropdown', label: 'More', position: 'left', items: moreProjects},
-        // read once per build, the browser makes no request to GitHub
-        {type: 'custom-repo', repo: slug, facts: await repoFacts(slug), position: 'right'},
+        // The two builds link each other. Plain links: each build is a separate site to the router.
+        {
+          type: 'dropdown',
+          label: next ? 'next' : (releaseTag ?? 'release'),
+          position: 'right',
+          items: [
+            {type: 'html', value: `<a class="dropdown__link" href="${site}">Latest release${releaseTag ? ` (${releaseTag})` : ''}</a>`},
+            {type: 'html', value: `<a class="dropdown__link" href="${site}next/">Next (main, unreleased)</a>`},
+          ],
+        },
+        // read once per build, the browser makes no request to GitHub; the release is the tag the root is built from
+        {type: 'custom-repo', repo: slug, facts: {...(await repoFacts(slug)), tag: releaseTag}, position: 'right'},
       ],
     },
     footer: {

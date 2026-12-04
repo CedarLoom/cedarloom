@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { CARD, cardHash, readQueue, waiting } from './approval.mjs';
 import { errorLine, escaped, isMain, json, OTHER_LABELS, read, repoOf, sh } from './policy.mjs';
 import { capacity, ISSUE, measure, PROJECT, reserved } from './host-capacity.mts';
-import { LIMITS, refOf, unique } from './state.mjs';
+import { LIMITS, processStart, refOf, unique } from './state.mjs';
 import { byAgent } from './thread.mjs';
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
@@ -314,7 +314,7 @@ export function handOverArgs(argv) {
   return { prompt, lock };
 }
 
-// The host-wide lock of the count and the reservation, so one start at a time counts and creates its prompt file: a folder that holds one empty file named by its holder's token. A start takes it by renaming a folder of its own onto the path, which fails while a holder's folder is there, since a rename replaces only an empty folder. Nothing moves a holder's folder, so the path is never free while the lock is held.
+// The host-wide lock of the count and the reservation, so one start at a time counts and creates its prompt file: a folder that holds one file named by its holder's token, which holds the holder's { pid, start }. A start takes it by renaming a folder of its own onto the path, which fails while a holder's folder is there, since a rename replaces only an empty folder. Nothing moves a holder's folder, so the path is never free while the lock is held.
 const LOCK_STALE_MS = 30_000, LOCK_WAIT_MS = 10_000;
 const own = (lock, token) => `${lock}-new-${token}`;
 
@@ -322,25 +322,39 @@ const own = (lock, token) => `${lock}-new-${token}`;
 export function lockToken(lock) {
   const token = unique();
   mkdirSync(own(lock, token), { recursive: true });
-  writeFileSync(join(own(lock, token), token), '');
+  writeFileSync(join(own(lock, token), token), JSON.stringify({ pid: process.pid, start: processStart(process.pid) ?? null }));
   return token;
 }
 
-// One try to take lock with token: true when taken. A token file older than LOCK_STALE_MS was left by a run that died holding the lock: removing that very file empties the folder for the next try, and of two starts that saw it, one removes it and neither touches a lock taken since.
+// A token file's holder, or null when it is gone or holds none; another read error throws, so it never frees a live holder's lock.
+const holderIn = (file) => {
+  let h;
+  try { h = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e instanceof SyntaxError || e.code === 'ENOENT') return null; throw e; }
+  return Number.isInteger(h?.pid) && h.pid > 0 && (typeof h.start === 'string' || h.start === null) ? h : null;
+};
+// Gone: no process has the holder's id, or one with another start time; one the caller may not see (EPERM) or whose start time either side could not read is alive, as for state.mjs's write lock.
+const gone = ({ pid, start }) => {
+  try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') return true; if (e.code !== 'EPERM') throw e; }
+  const now = processStart(pid);
+  return typeof now === 'string' && typeof start === 'string' && now !== start;
+};
+
+// One try to take lock with token: true when taken. A token file whose holder is gone was left by a run that died holding the lock, and one without a readable holder counts as that once older than LOCK_STALE_MS: removing that very file empties the folder for the next try, and of two starts that saw it, one removes it and neither touches a lock taken since. A live holder keeps the lock however long it pauses, so no second start counts before its reservation is written.
 export function tryLock(lock, token, now) {
-  // The token file ages from this try, not from its making: a wait before a take would else count toward LOCK_STALE_MS.
+  // A waiting start renews its token file at each try, so sweep() removes only a dead start's folder.
   const at = new Date(now());
   utimesSync(join(own(lock, token), token), at, at);
   try { renameSync(own(lock, token), lock); return true; } catch (e) { if (e.code !== 'ENOTEMPTY' && e.code !== 'EEXIST') throw e; }
   let names = [];
   try { names = readdirSync(lock); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   for (const name of names) {
-    try { if (now() - statSync(join(lock, name)).mtimeMs > LOCK_STALE_MS) unlinkSync(join(lock, name)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    const file = join(lock, name), holder = holderIn(file);
+    try { if (holder ? gone(holder) : now() - statSync(file).mtimeMs > LOCK_STALE_MS) unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   return false;
 }
 
-// Frees the lock taken with token: its token file, then the folder, which stays when another start took the lock after a stale check removed that file.
+// Frees the lock taken with token: its token file, then the folder, which stays when another start took the lock after its token file was removed.
 export function unlock(lock, token) {
   try { unlinkSync(join(lock, token)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   try { rmdirSync(lock); } catch (e) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) throw e; }
@@ -372,7 +386,7 @@ function locked(lock, now, fn) {
   } finally { unlock(lock, token); }
 }
 
-// Each hand-over leaves an empty file beside the lock named by its time, <lock>-handed-<ms>-<token>, before its prompt file goes. A record is only made or removed for an older one, never replaced, so the newest time never moves back, also where a holder stalled past LOCK_STALE_MS and lost the lock.
+// Each hand-over leaves an empty file beside the lock named by its time, <lock>-handed-<ms>-<token>, before its prompt file goes. A record is only made or removed for an older one, never replaced, so the newest time never moves back.
 function handed(lock) {
   const prefix = `${basename(lock)}-handed-`;
   return readdirSync(dirname(lock)).filter((n) => n.startsWith(prefix)).map((name) => {

@@ -1,5 +1,6 @@
-/** The facts the navbar's repository widget shows. Each is absent when GitHub did not give it. */
+/** The facts the navbar's repository widget shows. Each is absent when unknown. */
 export interface RepoFacts {
+  /** The release the site root is built from, which the build passes in. */
   tag?: string
   stars?: number
   forks?: number
@@ -9,10 +10,9 @@ export interface RepoFacts {
 type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
 /**
- * Stars, forks and the latest release tag (else the newest tag) of a GitHub repository, read at
- * build time so the site makes no request to GitHub from the browser. Any failure (offline, rate
- * limit, timeout) leaves that fact out and never fails the build. `token` lifts the anonymous
- * rate limit.
+ * Stars and forks of a GitHub repository, read at build time so the site makes no request to
+ * GitHub from the browser. Any failure (offline, rate limit, timeout) leaves them out and never
+ * fails the build. `token` lifts the anonymous rate limit.
  */
 export async function repoFacts(
   repo: string,
@@ -20,30 +20,16 @@ export async function repoFacts(
   request: Fetch = fetch,
 ): Promise<RepoFacts> {
   // `any`: the few fields read below are checked by type
-  const get = async (path: string): Promise<any> => {
-    const response = await request(`https://api.github.com/repos/${repo}${path}`, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
-      signal: AbortSignal.timeout(5000),
-    })
-    if (!response.ok) throw new Error(`${path}: ${response.status}`)
-    return response.json()
-  }
-  const latestTag = async (): Promise<unknown> => {
-    try {
-      return (await get('/releases/latest')).tag_name
-    } catch {
-      return (await get('/tags'))[0]?.name
-    }
-  }
-  const [info, tag] = await Promise.all([
-    get('').catch(() => undefined),
-    latestTag().catch(() => undefined),
-  ])
+  const info: any = await request(`https://api.github.com/repos/${repo}`, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    signal: AbortSignal.timeout(5000),
+  })
+    .then((response) => (response.ok ? response.json() : undefined))
+    .catch(() => undefined)
   const facts: RepoFacts = {}
-  if (typeof tag === 'string') facts.tag = tag
   if (typeof info?.stargazers_count === 'number') facts.stars = info.stargazers_count
   if (typeof info?.forks_count === 'number') facts.forks = info.forks_count
   return facts

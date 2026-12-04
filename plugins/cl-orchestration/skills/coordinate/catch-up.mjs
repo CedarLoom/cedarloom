@@ -1,6 +1,6 @@
 // The catch-up precheck, `node precheck.mjs --catch-up <clones...> --orca <orca> --host-limit <host lock folder> --project <project> --prompts <folder>... [--state <folder>]`, <orca> the absolute path of the Orca executable, each <folder> the prompts folder of a project bot on the host: the backstop of a project bot that starts a run when an event that should have started one was lost, within the daily limits (state.mjs LIMITS).
 // Exit 0 starts the run and exit 1 starts none, as Orca reads a precheck. One JSON line { start, condition, reason, probe, skipped?, issuesOff? }: condition is the first condition below that holds (1 to 7, or 'threads' in 4's place), 'probe', 'failed' (a read failed or the 90-second limit neared: the run reports it), or null for no run; probe is true while no catch-up run started in the current UTC day, so the run takes the daily automatic-start probe; skipped, present when not empty, lists each owner comment of an issue that starts with "Owner answer (" but is no answer line, as <owner>/<repo>#<n> <at>: it is never an answer, and the sweep goes on to the next condition. It also lists, as <condition> <owner>/<repo>#<n>: <host line>, each condition 5 for a conflict and each condition 6 that the host limit has no room for (precheck.mjs hostRoom, decided once per sweep; a count that fails is no room, and fails the sweep at its end where no condition holds), and the sweep goes on as well; a red head is never skipped, as its run may rerun or report without a worker; issuesOff, present when not empty, lists each repository read whose GitHub issues are off (hasIssuesEnabled false): condition 3 reads none of its issues, and the sweep goes on with its other conditions and the other repositories.
-// Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4. It writes nothing but the policy reader's ref in each clone and, once it decides on host room, the readings it keeps in the host lock folder (host-capacity.mts). Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
+// Each <clone> is the bot's checkout of one of the project's repositories, <folder> the one state folder of them all (default: state in the working folder); the local question queue is read in the working folder, and Orca only for the items of condition 4 and the worker list of condition 7. It writes nothing but the policy reader's ref in each clone and, once it decides on host room, the readings it keeps in the host lock folder (host-capacity.mts). Conditions 1 and 3's local questions hold for the project; the others are read per repository, in the clones' order, the first that holds in one repository before the next is read. A pull request or issue is named <owner>/<repo>#<n>, its state file pr-<key>.json (state.mjs).
 // The conditions, in this order; from 4 on only an open pull request whose state is neither held nor merged counts (condition 4 also counts one held with a reason that starts "owner answer:"), and from 1 on none that had LIMITS.prRuns runs today:
 // 1. The merge lock is stale, or, while no merge holds the lock, a pull request state that is not held holds a merge command time and the merge log no line for it.
 // 2. The default branch's tip has a red run, or red-main-<key>.json names the tip, and it names no report for that tip.
@@ -11,14 +11,14 @@
 //    The first two need no unresolved review thread (thread.mjs) that the state's settled does not hold. Where only such threads keep a pull request from condition 4, its threadsTaken does not name its head with the id of each such thread of a trusted review bot, and no review-claim-<key>-<head> folder is younger than stallMinutes, condition is 'threads': a run takes them (review.md, Threads).
 // 5. A bot pull request's head is red (a check failed, timed out, was cancelled, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
-// 7. An entry of a pull request state's dispatches or runs has no result and its result file exists (a headless job ended) or it started more than stallMinutes ago.
+// 7. An entry of a pull request state's dispatches or runs has no result, and its result file was written after its start or it has no startedAt (a headless job ended), or it started more than stallMinutes ago and Orca's worker list shows no working worker in the folder of its result file. An entry without startedAt started, for the time limit, when its state file was last written.
 // A bot pull request is open, not from a fork, on a head branch <type>/<n>-<slug>, and issue n exists, is no pull request and has a trusted author (precheck.mjs).
 // The event precheck of the project bot's pull request event rules and wakes (bot-reports.md, merge.md Merge runs): `node precheck.mjs --event <owner/repo>#<n> --event-kind <ci_passed|ci_failed|pr_conflicted|review|review_comment|wake> --state <folder> --orca <orca> <clone>`, or `--event-kind pr_merged` without --event over several clones. Exit 0 starts the run, 1 none; one JSON line { start, pr, kind, reason }, pr the <owner/repo>#<n> the run is about. It writes nothing but the review claim; a run claims its other work itself.
 //    Exit 1 for a pull request that is not open, and where step 3 of Every run (bot-project.md) would end the run: ci_passed, ci_failed and pr_conflicted on a held state; ci_passed where handled answers the head with update or merges are paused (merge.mjs); ci_failed and pr_conflicted where handled answers the head with fix, and ci_failed where no check failed or was cancelled. A report in handled leaves the comparison of its red runs to the run.
 //    review and review_comment: exit 0 only where the state is not held, its reviewedHead is the head, a review thread that settled does not hold has a first comment by a trustedAuthors entry that ends in [bot], threadsTaken does not name the head with the id of each such thread, and this precheck makes review-claim-<key>-<head> (one older than stallMinutes is made once more).
 //    wake, and pr_merged over the open pull requests of every clone's repository: exit 0 only for one that condition 4 counts merge-ready, but for the lock, which a merge holds through its confirm loop, and with a tip the tip file does not name counted as young. A failed read, an unreadable state file or a read past the 90-second limit starts the run (reason "precheck error: ..."), so an outage never drops an event.
-import { existsSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { lstatSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { answer, readQueue, UnparsedAnswer } from './approval.mjs';
 import { checkStates, FAILED, paused, redRuns, unconfirmed } from './merge.mjs';
@@ -236,9 +236,29 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
     if ((!handled(pr) || fixed(pr)) && stateOf(pr.number)?.reviewedHead !== pr.headRefOid && passes(pr, policy) && !claimed(pr) && bot(pr) && !hostFull(6, pr)) return { condition: 6, reason: `${repo}#${pr.number} has no review for ${pr.headRefOid}` };
   }
 
+  // The worktrees of Orca's working workers, read only for an entry past the stall limit. Working as orca.md's Host limit counts it; a row whose agent exited no longer works.
+  // shortcut: the 100 newest dispatches only, so a live worker older than them counts as stalled. Page with --cursor when one is missed.
+  let working;
+  const works = (e) => {
+    if (typeof e.resultFile !== 'string') return false;
+    if (!working) {
+      const { result } = JSON.parse(run(clone, orca, ['orchestration', 'worker-list', '--full', '--json', '--limit', '100']));
+      // A list bound to one Orca run could miss a live worker of another one and release it.
+      if (result.scope?.source !== 'all') throw new Error(`Orca's worker list covers ${result.scope?.source ?? 'an unknown scope'}, not every run`);
+      working = new Set(result.workers.filter((w) => w.projection?.outcome === 'in_progress' && w.projection.liveness?.verdict !== 'exited').map((w) => w.projection.workspace?.id?.replace(/^[^:]*::/, '')));
+    }
+    return working.has(dirname(e.resultFile));
+  };
   for (const s of open.map((pr) => stateOf(pr.number)).filter(Boolean)) {
-    // A start time that cannot be read counts as past the stall limit.
-    const stalled = [...(s.dispatches ?? []), ...(s.runs ?? [])].find((e) => !e.result && ((e.resultFile && existsSync(e.resultFile)) || !(ageOf(e.startedAt) <= stall)));
+    const stalled = [...(s.dispatches ?? []), ...(s.runs ?? [])].find((e) => {
+      if (e.result) return false;
+      // An earlier dispatch in the same worktree leaves its own result file there; an entry without a start time takes any, as its fallback start moves with each state write.
+      const written = typeof e.resultFile === 'string' && e.resultFile ? lstatSync(e.resultFile, { throwIfNoEntry: false })?.mtimeMs : undefined;
+      if (written > (e.startedAt == null ? -Infinity : Date.parse(e.startedAt))) return true;
+      // A start time that cannot be read counts as past the stall limit; a missing one is the state file's last write.
+      const start = e.startedAt == null ? lstatSync(join(state, prFile(s.repo, s.pr))).mtimeMs : Date.parse(e.startedAt);
+      return !(now.getTime() - start <= stall) && !works(e);
+    });
     if (stalled) return { condition: 7, reason: `a dispatch or run of ${repo}#${s.pr} has no result` };
   }
   return null;
