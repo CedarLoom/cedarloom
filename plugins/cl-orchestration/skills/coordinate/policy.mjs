@@ -156,7 +156,7 @@ export function effective(file, version = pluginVersion()) {
         ownerOnlyPaths: [...new Set([...OWNER_ONLY, ...(merge.ownerOnlyPaths ?? [])])],
         ownerOnlyNames: OWNER_ONLY_NAMES,
       },
-      closeIssue: doc.closeIssue ?? false,
+      closeIssue: doc.closeIssue ?? true,
       deleteMergedBranch: doc.deleteMergedBranch ?? false,
       cleanup: { daysKept: cleanup.daysKept ?? kept.daysKept.default, diskFloorGB: cleanup.diskFloorGB ?? kept.diskFloorGB.default },
       issuesPerWorker: doc.issuesPerWorker ?? 1,
