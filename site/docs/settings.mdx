@@ -31,9 +31,9 @@ The file sits at the root of the repository. The bot reads it from the default b
 | Questions | Every question that needs an answer goes to you. | Only owner-only questions go to you. Any other question takes the safe, reversible default and is named in the report. |
 | Issues per worker | [`issuesPerWorker`](#issuesPerWorker) | always 1 |
 | Before each start | the usual checks | the usual checks, and once a day a probe worker that proves the bounds hold |
-| When a check fails | | A failed read-back of one issue's settings file, or a failed worktree check at a later start: that issue is blocked and no worker starts. A Claude Code version that is too old: no Claude Code worker starts. Any other failure, such as the daily probe or writing a settings file: the project runs supervised, without the automatic bounds, or starts nothing where it cannot. The report names the check. |
+| When a check fails | | A failed read-back of one issue's settings file, or a failed worktree check at a later start: that issue is blocked and no worker starts. Any other failure, such as a Claude Code version that is too old, the daily probe or writing a settings file: no worker of any agent starts in the project for the rest of the run, or of the day after a failed daily check. The report names the check. |
 
-A Codex worker of an automatic project runs supervised. Automatic mode removes the question, not the risk: a shell command a worker runs reaches whatever your account reaches. Run it on a computer you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs.
+An automatic project starts no Codex worker: automatic mode is for Claude Code only. Automatic mode removes the question, not the risk: a shell command a worker runs reaches whatever your account reaches. Run it on a computer you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs.
 
 ## host.json
 
@@ -53,9 +53,8 @@ Each automation is a schedule or a GitHub event that starts a short run of the p
 
 | Automation | Runs | Does | Settings it reads |
 |---|---|---|---|
-| pick | every 30 minutes, when work is waiting | Starts the next labeled issues, within the machine's limits. | `startLabel`, `issues.labels`, `issuesPerWorker`, `riskyPaths`, `mode` |
-| catch-up | every 15 minutes, and on each failed check | Finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question. In automatic mode it runs the daily probe. | `mode`, `stallMinutes`, `merge` |
-| red main | on a failed check | When the default branch fails, tells you, starts a fix and holds every merge until you name the pull request that fixes it. | none |
+| pick | every 15 minutes, when work is waiting and the machine's fair share gives this project a worker slot; also without a slot when a build or plan report waits to be read, and for each session that stalled past `stallMinutes` while work is waiting, until the sweep frees its slot or keeps it for you | Starts the next labeled issues, within the machine's limits. Reads waiting reports, and reports stalled sessions and frees their slots, except those it keeps for you. A sweep with none of these starts no session. | `startLabel`, `issues.labels`, `issuesPerWorker`, `riskyPaths`, `mode`, `stallMinutes` |
+| catch-up | every 15 minutes | Finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question. When the default branch fails, it tells you, starts a fix and holds every merge until you name the pull request that fixes it. In automatic mode it runs the daily probe. | `mode`, `stallMinutes`, `merge` |
 | reconcile | daily, at the time you choose | Compares what the bot recorded with GitHub and reports each difference. It also files the fix issues from the security alert checks. | `stallMinutes`, `startLabel` |
 | maintain | weekly, per repository, on the weekday and time you choose | Runs the maintenance pass and proposes a batch of issues to close. Nothing changes before you answer. | none |
 | security alert | on each Dependabot alert | Checks the alert. For one with a patched version in a private repository, the next reconcile run files a fix issue with the start label; otherwise you get a report. It never dismisses an alert. | none |
