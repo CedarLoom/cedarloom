@@ -32,7 +32,7 @@ The template's Friday 4 PM run, off on create, is the weekly batch: setup sets i
 
 Sort, then act on the first two groups, reversibly where Orca allows:
 - `gone`: remove Orca's entry for the missing folder: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a folder project with `ORCA project setup-delete --setup <repoId> --force` (`worktree rm` refuses a project root).
-- `clean`, kind `workspace` or `job`: hide the project in Orca (unverified: the command, in `ORCA project --help`). `worker`: `ORCA orchestration worker-release --dispatch <dispatch id> --json`. `branch`: `node <skill folder>/delete-branch.mjs --repo <owner/repo> --pr <n> --branch <branch> --project <a checkout here>`, which deletes only where policy `deleteMergedBranch` is true and the pull request merged at that head; never one whose project bot state names no `issue`, as the owner's ([Without a state file](merge.md#without-a-state-file)).
+- `clean`, kind `workspace` or `job`: hide the project in Orca (unverified: the command, in `ORCA project --help`). `worker`: `ORCA orchestration worker-release --dispatch <dispatch id> --json`. `branch`: `node <skill folder>/delete-branch.mjs --repo <owner/repo> --pr <n> --branch <branch> --project <a checkout here>`, which deletes only where policy `deleteMergedBranch` is true and the pull request merged at that head; never one whose project bot state has `owner` true ([Without a state file](merge.md#without-a-state-file)).
 
 The report, as the run's chat result:
 - First a low-disk warning when `<home>`'s free space (`df -k`) is under the highest `diskFloorGB`.
@@ -44,7 +44,7 @@ The report, as the run's chat result:
 
 While `<home>/state/batch.json` exists, it files no new batch and reports the open one. Else sort, then number each `clean` item with `due` true of kind `worktree`, `job` or `clone`, with its size; workspaces stay hidden. Write `<home>/state/batch.json`: its id, its UTC write time, and per number the item's id, kind, path, pull request numbers and heads. Post it as the run's chat result, asking for one answer naming that batch id: all, the listed numbers, or none. Nothing is deleted in this run.
 
-The owner answers in this bot's chat, naming the batch id; another id deletes nothing. Per answered item, one at a time: sort again, delete it only while still `clean` with `due` true and unchanged from `batch.json`, then remove its number from `batch.json`: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` (unverified: that it removes the folder; one left that still sorts clean and unchanged takes `rm -r -- '<path>'`), a run clone with `rm -r -- '<path>'`; a path holding a quote stays. Items kept go in the report. Then delete `<home>/state/batch.json`.
+The owner answers in this bot's chat, naming the batch id; another id deletes nothing. Per answered item, one at a time: sort again, delete it only while still `clean` with `due` true and unchanged from `batch.json`, then remove its number from `batch.json`: a worktree with `ORCA worktree rm --worktree path:<path> --json`, a job folder with `ORCA project setup-delete --setup <repoId> --force` and, while the folder is still there (`test -e '<path>'`), `rm -r -- '<path>'`, a run clone with `rm -r -- '<path>'`; a path holding a quote stays. Items kept go in the report. Then delete `<home>/state/batch.json`.
 
 ## On request
 
