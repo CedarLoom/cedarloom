@@ -26,11 +26,11 @@ Report each file the precheck names. One whose result file holds text is that ru
 - **Red head or conflict** that `handled` does not answer (step 3): on `ci_failed`, `gh pr checks <n> -R <owner/repo> --json state` without a red state ([Sort](red-runs.md#sort)) starts nothing. A conflict gets one fix run. A red head is first sorted as [red-runs.md](red-runs.md) says: a real one gets one fix run, an infrastructure one its report, any other its rerun and nothing in `handled`. Record `handled` `{ head, action }`: `fix` for a fix run; `report` for a report, with `reported` listing `<run id>/<attempt>` of each red run.
 - **Green accepted head** ([Ready](merge.md#ready), the review read only at `reviewUrl`): Ready, then Merge. Verdict `update`: `gh pr update-branch <n> -R <owner/repo>`, record `updatedAt` and `handled` `{ head, action: "update" }`, end.
 - **Owner word on a Land item** (Orca's mail, catch-up condition 4): a `held` starting `owner answer:` is written `null` with `ownerAsk` before step 3; then Ready and Merge.
-- **(Tip) wake**, **merged**: [merge.md](merge.md#merge-runs). **Review (comment)**: [Threads](review.md#threads).
+- **(Tip) wake**, **merged**: [merge-runs.md](merge-runs.md). **Review (comment)**: [Threads](review.md#threads).
 
 ## Merge
 
-With [Merge runs](merge.md#merge-runs): steps 1 to 5.2 of [Merge](merge.md#merge), and [The owner's yes](merge.md#the-owners-yes), in the newest clone, subject and body in `<state>/pr-<key>-subject.txt` and `pr-<key>-body.md`, a trial's base as `trialBase`. Record `handled` (head, the verdict's `next`), the clone last in `clones` and the review's `riskClass`, then `node <skill folder>/merge.mjs <state>/pr-<key>.json --run <run id> --orca <orca>` once (`--method` only as `AGENTS.md` names; `<orca>`: [Land items](orca.md#land-items)):
+With [Merge runs](merge-runs.md): steps 1 to 5.2 of [Merge](merge.md#merge), and [The owner's yes](merge.md#the-owners-yes), in the newest clone, subject and body in `<state>/pr-<key>-subject.txt` and `pr-<key>-body.md`, a trial's base as `trialBase`. Record `handled` (head, the verdict's `next`), the clone last in `clones` and the review's `riskClass`, then `node <skill folder>/merge.mjs <state>/pr-<key>.json --run <run id> --orca <orca>` once (`--method` only as `AGENTS.md` names; `<orca>`: [Land items](orca.md#land-items)):
 
 - `merged`: delete the event rules, clones and branch ([Clean up](run-files.md#clean-up)), take `cl:in-progress` off the issue ([Start](bot-pick.md#start)); with `closeIssue`, check it closed ([Outcomes](outcomes.md)).
 - `wait`, `redMain`: end.

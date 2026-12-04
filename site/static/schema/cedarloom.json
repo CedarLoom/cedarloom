@@ -231,7 +231,7 @@
     },
     "closeIssue": {
       "type": "boolean",
-      "description": "A worker's pull request closes its issue when it merges, whoever merges it, and the bot closes one left open. Turn it off to close issues yourself."
+      "description": "A worker's pull request closes its issue when it merges, whoever merges it, and the bot closes one left open. On by default: set it to false to close issues yourself."
     },
     "deleteMergedBranch": { "type": "boolean", "description": "Lets the bot delete a branch once its pull request is merged. Turn it on to keep old branches from piling up." },
     "cleanup": {

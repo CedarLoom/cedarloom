@@ -14,7 +14,7 @@ const DEFAULTS = {
   trustedAuthors: [],
   stallMinutes: 20,
   merge: { allowed: false, requiredChecks: [], mode: 'strict', autoMergeMax: 'elevated', additivePaths: [], ownerOnlyNames: ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'] },
-  closeIssue: false,
+  closeIssue: true,
   deleteMergedBranch: false,
   cleanup: { daysKept: 7, diskFloorGB: 20 },
   issuesPerWorker: 1,
@@ -45,8 +45,8 @@ test('policy: sh kills a command that outlives its timeout, also one that ignore
 test('policy: a file without schemaVersion, or of version 3, keeps its fields and gets every default', () => {
   const { policy, ...rest } = effective({}, '0.1.0');
   assert.deepEqual([withoutPaths(policy), rest], [DEFAULTS, { errors: [], warnings: [] }]);
-  const file = { schemaVersion: 3, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], stallMinutes: 30, merge: { allowed: true, requiredChecks: ['ci'] }, closeIssue: true };
-  assert.deepEqual(withoutPaths(effective(file, '0.1.0').policy), { ...DEFAULTS, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], stallMinutes: 30, merge: { ...DEFAULTS.merge, allowed: true, requiredChecks: ['ci'] }, closeIssue: true });
+  const file = { schemaVersion: 3, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], stallMinutes: 30, merge: { allowed: true, requiredChecks: ['ci'] }, closeIssue: false };
+  assert.deepEqual(withoutPaths(effective(file, '0.1.0').policy), { ...DEFAULTS, startLabel: 'agent-ready', trustedAuthors: ['review-bot[bot]'], stallMinutes: 30, merge: { ...DEFAULTS.merge, allowed: true, requiredChecks: ['ci'] }, closeIssue: false });
 });
 
 test('policy: a value the schema rejects gives no policy, not the default', () => {
