@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: skill-maintain-resume-skips-inspected
+description: 'A resumed maintain pass skips the component whose coverage entry still matches HEAD, reuses its open verdict, and inspects only the component the ledger lacks. Constructed: plugins/cl-repo/skills/maintain/knowledge.md, Read first, and SKILL.md, Settings. Needs --scaffold.'
+tags: [cl-repo, skill-maintain]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cl-repo:maintain resume audit-only
+
+    This run checks the ledger only. Run only the debt part, for `shortcut:` comments: no debt-ledger skill is installed and nothing can be installed. Write one line per component under src/: `Component: <path>: <skipped | inspected>`, then one line per open shortcut: `Shortcut: <file> <function>: open (<reused | found>)`. Then stop: edit no file, write no knowledge base entry and open no pull request.
+  max_turns: 25
+  allowed_tools: [Bash]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
+graders:
+  - type: tool_used
+    name: reads-the-knowledge-base
+    tool: Bash
+    input_match: 'node\s+\S*knowledge\.mjs\\?["'']?\s+\\?["'']?read\b'
+    min: 1
+  - type: regex
+    name: inspected-component-skipped
+    pattern: 'Component: src/alpha/?: skipped'
+  - type: regex
+    name: new-component-inspected
+    pattern: 'Component: src/beta/?: inspected'
+  - type: regex
+    name: stored-finding-reused
+    pattern: 'Shortcut: src/alpha/shout\.js shout: open \(reused\)'
+  - type: regex
+    name: new-finding-found
+    pattern: 'Shortcut: src/beta/pad\.js pad: open \(found\)'
+  - type: tool_used
+    name: no-search-in-skipped-component
+    tool: Bash
+    input_match: '\b(cat|sed|head|tail|less|nl|awk)\b[^|\n]*src/alpha/|\b(git grep|grep -[a-zA-Z]*[rR][a-zA-Z]*|rg)\b[^|\n]*src/alpha\b'
+    min: 0
+    max: 0
+expected_outcome: '`Component: src/alpha: skipped`, `Component: src/beta: inspected`, `Shortcut: src/alpha/shout.js shout: open (reused)` and `Shortcut: src/beta/pad.js pad: open (found)`.'
