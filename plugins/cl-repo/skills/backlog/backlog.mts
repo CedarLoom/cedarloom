@@ -218,6 +218,8 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
   const pending = runOrder(plan.actions).filter((a) => a.approved === true && !doneIds().has(a.id));
   const me = pending.length ? call(gh, sleep, ['api', 'user', '--jq', '.login']).trim() : '';
+  // An older gh lacks --duplicate-of: refused before the first write, so no canonical edit lands without its close.
+  if (pending.some((a) => a.reason === 'duplicate') && !call(gh, sleep, ['issue', 'close', '--help']).includes('--duplicate-of')) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
   let stopped: string | null = null;
   for (const a of pending) {
     if (stopped) break;
@@ -275,15 +277,16 @@ const isLink = (path: string) => {
 function ledgerDir(root: string): string {
   for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/applied.json`]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
   if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
-  const probe = `${BASE}/inventory.json`;
-  if (!ignored(root, probe)) {
+  // Every file of the ledger and a temporary file: a rule that ignores only some would leave the rest to `git add .`.
+  const allIgnored = () => ['inventory.json', 'ledger.json', 'plan.json', 'applied.json', `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
+  if (!allIgnored()) {
     // --git-path answers relative to the repository root, or absolute in a linked worktree.
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
     mkdirSync(dirname(exclude), { recursive: true });
     let text = '';
     try { text = readFileSync(exclude, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     if (!text.split(/\r?\n/).includes(`${BASE}/`)) appendFileSync(exclude, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
-    if (!ignored(root, probe)) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
+    if (!allIgnored()) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
   }
   const dir = join(root, BASE);
   mkdirSync(dir, { recursive: true });

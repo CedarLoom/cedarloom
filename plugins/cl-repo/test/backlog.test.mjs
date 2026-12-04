@@ -14,6 +14,7 @@ function fakeGitHub(issues) {
   const gh = (args, input) => {
     const [, verb, number] = args;
     if (verb === 'user') return 'me\n';
+    if (args.includes('--help')) return '--duplicate-of string   Mark as duplicate of another issue\n';
     const issue = issues[number];
     if (verb === 'view') return JSON.stringify(issue);
     writes.push(args.slice(0, 3).join(' '));

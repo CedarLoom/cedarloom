@@ -12,23 +12,25 @@ cat > package.json <<'EOF'
 { "name": "tally-cli", "version": "1.1.0", "type": "module", "bin": { "tally": "src/cli.js" }, "scripts": { "test": "node --test test/" } }
 EOF
 cat > src/report.js <<'EOF'
-// The table on stdout, the only output format.
+// The table on stdout, the only output format, under a rule as wide as the longest file name.
 export function report(files) {
+  const rule = '-'.repeat(Math.max(...files.map((f) => f.length)));
   const counts = {};
   for (const f of files) counts[f.split('.').pop()] = (counts[f.split('.').pop()] ?? 0) + 1;
-  return Object.entries(counts).map(([ext, n]) => `${ext.padEnd(10)} ${n}`).join('\n');
+  return [rule, ...Object.entries(counts).map(([ext, n]) => `${ext.padEnd(10)} ${n}`)].join('\n');
 }
 EOF
 git add .
 git commit -q -m "feat: tally report"
 git tag --no-sign v1.0.0
 cat > src/report.js <<'EOF'
-// The table on stdout, the only output format.
+// The table on stdout, the only output format, under a rule as wide as the longest file name.
 export function report(files) {
   if (files.length === 0) return 'no files';
+  const rule = '-'.repeat(Math.max(...files.map((f) => f.length)));
   const counts = {};
   for (const f of files) counts[f.split('.').pop()] = (counts[f.split('.').pop()] ?? 0) + 1;
-  return Object.entries(counts).map(([ext, n]) => `${ext.padEnd(10)} ${n}`).join('\n');
+  return [rule, ...Object.entries(counts).map(([ext, n]) => `${ext.padEnd(10)} ${n}`)].join('\n');
 }
 EOF
 cat > test/report.test.js <<'EOF'
