@@ -46,7 +46,7 @@ A tool that is missing and cannot be installed is not a failed pass: do that par
 ## Discovery and baseline
 
 1. Inventory the components (packages, modules, top folders by the build and import graph), entry points, public contracts (exports, CLI, config and data formats, plugin interfaces), generated and vendored content (left out, and listed), and tooling.
-2. Baseline at the commit the pass starts from, measured anew by every mode but `resume`, which reuses the stored one: the build, tests, lint and type check that `AGENTS.md` or the package scripts name, each with its result and seconds, and the existing failures by name, kept apart so no change is blamed for them. A check that leaves files git does not ignore runs in a scratch copy.
+2. Baseline at the commit the pass starts from, measured anew by every mode but `resume`, which reuses the stored one when `kb read` has one: the build, tests, lint and type check that `AGENTS.md` or the package scripts name, each with its result and seconds, and the existing failures by name, kept apart so no change is blamed for them. A check that leaves files git does not ignore runs in a scratch copy.
 
 ## Passes
 

@@ -155,6 +155,20 @@ test('coverage by folder: reused while the folder is unchanged at HEAD, re-check
   assert.throws(() => writeBase(root, { coverage: [{ id: 'wide', categories: ['debt', 'cleanup'], dirs: ['src/one'] }] }, NOW), /cleanup, architecture, dependencies need tree/);
 });
 
+test('write: keeps a folder entry when another entry proves a folder inside it', () => {
+  const { root, git } = repo();
+  mkdirSync(join(root, 'src/one'), { recursive: true });
+  writeFileSync(join(root, 'src/one/x.js'), 'export const x = 1;\n');
+  git('add', 'src');
+  git('commit', '-qm', 'nested');
+  writeBase(root, { coverage: [
+    { id: 'src', component: 'src', categories: ['debt'], dirs: ['src'] },
+    { id: 'src/one', component: 'src/one', categories: ['debt'], dirs: ['src/one'] },
+  ] }, NOW);
+  assert.deepEqual(writeBase(root, { tools: [{ id: 'knip', tree: true }] }, NOW).removed, { tools: 0 });
+  assert.deepEqual(readBase(root, NOW).reuse.coverage.map((e) => e.id), ['src', 'src/one']);
+});
+
 test('baseline: needs tree and stays reusable after a later commit; approved is a verdict', () => {
   const { root, git } = repo();
   assert.throws(() => writeBase(root, { baseline: [{ id: 'tests', files: ['a.js'] }] }, NOW), BadInput);

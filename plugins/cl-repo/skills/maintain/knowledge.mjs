@@ -69,10 +69,10 @@ function readProof(root, p) {
   return path ? readRegular(path) : { missing: true };
 }
 
-// The tree object at HEAD of each folder in dirs that HEAD holds, by path; --literal-pathspecs keeps a stored path from acting as pathspec magic.
+// The tree object at HEAD of each folder in dirs that HEAD holds, by path; --literal-pathspecs keeps a stored path from acting as pathspec magic, and -t keeps a folder git descends into for a path inside it.
 function headTrees(root, dirs) {
   if (!dirs.length) return new Map();
-  const out = git(root, '--literal-pathspecs', 'ls-tree', '-d', '-z', 'HEAD', '--', ...dirs);
+  const out = git(root, '--literal-pathspecs', 'ls-tree', '-d', '-t', '-z', 'HEAD', '--', ...dirs);
   // Each record: <mode> tree <object>, a tab, the path.
   return new Map(out.split('\0').filter(Boolean).map((line) => [line.slice(line.indexOf('\t') + 1), line.split(' ')[2].split('\t')[0]]));
 }

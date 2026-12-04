@@ -12,7 +12,7 @@ Before the parts run, `kb read` prints `reuse` (entries per kind), `recheck` (id
 - Re-check each `recheck` entry; the report names each `ignored` file. An entry whose proof file or folder is gone needs no new entry: `kb write` drops it.
 - A reused `kept` verdict stands until its `revisit` condition holds; then re-check it.
 - A reused test result skips its mutation run.
-- The ledger: a reused `coverage` entry is a component already inspected for its `categories`; skip them there. Its `remaining` categories, the `recheck` coverage entries, the components without an entry and the `open` and `approved` verdicts are the work left. So is a coverage entry whose `findings` name a verdict `kb read` does not reuse.
+- The ledger: a reused `coverage` entry is a component already inspected for its `categories`; skip them there. Its `remaining` categories, the `recheck` coverage entries, the components without an entry and the `open` and `approved` verdicts are the work left. So is a coverage entry whose `findings` name a verdict `kb read` does not reuse. Outside `resume`, `dependencies`, `pins`, `issues` and `hygiene` run again: they read state no proof covers (advisories, releases, the tracker).
 
 ## Write
 
