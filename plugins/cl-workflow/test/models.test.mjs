@@ -133,6 +133,15 @@ test('models: the command prints each task with its row and file, and exits 1 on
   assert.match(failed.stderr, /puts fix on sonnet/);
 });
 
+test('models: the hook refuses a repository cedarloom.json that is a FIFO instead of waiting on it', () => {
+  const at = setup();
+  const file = join(at.project, 'cedarloom.json');
+  assert.equal(spawnSync('mkfifo', [file]).status, 0);
+  const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env }, timeout: 10_000, killSignal: 'SIGKILL' });
+  assert.equal(run.status, 1);
+  assert.ok(run.stderr.includes(file), run.stderr);
+});
+
 test('models: a user file sets the fresh-read task', () => {
   const at = setup({ user: { models: { tasks: { 'fresh-read': { model: 'fable', effort: 'high' } } } } });
   assert.deepEqual(resolveMap(at).tasks['fresh-read'], { model: 'fable', effort: 'high', row: 'tasks.fresh-read', file: 'user' });
