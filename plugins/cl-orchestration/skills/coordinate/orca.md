@@ -72,7 +72,7 @@ The machine sets the limit, never a project's policy. The precheck ([Project bot
 
 | Setting | Meaning | Without it |
 |---|---|---|
-| `maxWorkers` | the most workers at once, `"auto"` or 1 to 64 | `"auto"`: the performance cores |
+| `maxWorkers` | the most workers at once, `"auto"` or 1 to 64 | `"auto"`: every core |
 | `memory.reservePct` | percent of memory kept free | 10 |
 | `usage.enabled` | `false` turns the usage check off | `"auto"`: on when cswap answers |
 | `usage.weeklyReservePct` | percent of each account's week kept for sessions that are not workers | 10 |
