@@ -4,7 +4,7 @@ How the project bot sorts the red runs of a pull request head ([Pull request eve
 
 ## Sort
 
-A red job or check has the state `FAILURE`, `TIMED_OUT`, `CANCELLED`, `STARTUP_FAILURE` or `ERROR`. For each red job, its run and job id from the `link` of `gh pr checks <n> -R <owner/repo> --json name,state,link` (a pull request) or from `gh run list -R <owner/repo> --commit <tip> --json databaseId,conclusion` and `gh run view <run id> -R <owner/repo> --json jobs` (the tip):
+A red job or check has the state `FAILURE`, `TIMED_OUT`, `CANCELLED`, `STARTUP_FAILURE` or `ERROR`, which `gh run view --json jobs` gives as a lower-case `conclusion`. For each red job, its run and job id from the `link` of `gh pr checks <n> -R <owner/repo> --json name,state,link` (a pull request) or from `gh run list -R <owner/repo> --commit <tip> --json databaseId,conclusion` and `gh run view <run id> -R <owner/repo> --json jobs` (the tip):
 
 1. **Log.** `gh run view <run id> -R <owner/repo> --job <job id> --log-failed > <run folder>/<job id>.log`, and the run's `attempt`, `workflowName` and `jobs` from `gh run view <run id> -R <owner/repo> --json attempt,workflowName,jobs`; a run that `reruns` in `pr-<key>.json` lists sorts as attempt 2 at least, so a refused rerun is reported.
 2. **First failing commit.** On the default branch: the oldest commit of `git -C <clone> rev-list --reverse <passed>..<tip>`, `passed` from `tip-<repo key>.json` (none: the tip), whose run of that workflow failed (`gh run list -R <owner/repo> --workflow <workflow> --commit <sha> --json conclusion`); on a pull request, its oldest commit, the first of `git -C <clone> rev-list --reverse origin/<default branch>..<head>`, so a branch without the change holds none of its commits.

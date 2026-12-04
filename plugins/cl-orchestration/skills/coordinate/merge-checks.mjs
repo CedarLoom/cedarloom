@@ -31,19 +31,13 @@ export const riskClass = (stated, riskyFiles) => (riskyFiles.length && stated ==
 export const both = (files, theirs) => { const changed = new Set(theirs.map(fold)); return files.filter((file) => changed.has(fold(file))); };
 // Paths nobody types into a command: a single quote ends the quotes a path stands in, and a control character or a line break starts another line.
 export const unsafe = (files) => files.filter((file) => /['\p{Cc}\p{Zl}\p{Zp}]/u.test(file));
-// Docs are Markdown, MDX and raster pictures (an .svg can carry a script); a file that steers an agent, a hook or a workflow is none, by its name or a folder above it.
-const DOCS = /\.(md|mdx|png|jpe?g|gif|webp)$/;
-const STEERING = ['.github', '.claude', 'skills', 'agents', 'rules', 'hooks', 'agents.md', 'claude.md', 'skill.md'];
+// Docs are Markdown and raster pictures (an .svg can carry a script, an .mdx page compiles to code); a file that steers an agent, a hook or a workflow is none, by its name or a folder above it.
+const DOCS = /\.(md|png|jpe?g|gif|webp)$/;
+const STEERING = ['.github', '.claude', '.codex', '.gemini', '.cursor', 'skills', 'agents', 'commands', 'prompts', 'output-styles', 'rules', 'hooks', 'agents.md', 'agents.override.md', 'claude.md', 'claude.local.md', 'gemini.md', 'skill.md'];
 export const docsOnly = (files) => files.length > 0 && files.map(fold).every((file) => DOCS.test(file) && !file.split('/').some((segment) => STEERING.includes(segment)));
 
-// 'reviewed', 'clean-merges', 'docs-only' or 'fail'. lines: what `git rev-list --first-parent --reverse --parents <reviewed>..<head>` printed, each split into [commit, ...parents]. facts: { base, docs, ancestor(a, b), cleanTree(first, second), tree(commit) }, base naming the default branch's tip, docs true for a routine pull request whose files are all docs, and cleanTree giving null for a conflict.
+// 'reviewed', 'clean-merges' or 'fail'. lines: what `git rev-list --first-parent --reverse --parents <reviewed>..<head>` printed, each split into [commit, ...parents]. facts: { base, ancestor(a, b), cleanTree(first, second), tree(commit) }, base naming the default branch's tip and cleanTree giving null for a conflict.
 export function pin(reviewed, head, lines, facts) {
-  const pinned = merges(reviewed, head, lines, facts);
-  // A routine docs-only pull request had its one review pass: what follows lands on green checks (Review loop in review.md).
-  return pinned === 'fail' && facts.docs && facts.ancestor(reviewed, head) ? 'docs-only' : pinned;
-}
-
-function merges(reviewed, head, lines, facts) {
   if (head === reviewed) return 'reviewed';
   // A branch pushed back to an older commit is no descendant of the reviewed head.
   if (!facts.ancestor(reviewed, head) || !lines.length) return 'fail';
@@ -70,7 +64,7 @@ export function ownerReasons({ ownerOnlyFiles, unsafePaths = [], risk, autoMerge
 export function next(facts) {
   const { pin: pinned, allowed, upToDate, mode, shared = [], additive = [] } = facts;
   if (ownerReasons(facts).length) return 'owner';
-  if (!['reviewed', 'clean-merges', 'docs-only'].includes(pinned)) return 're-review';
+  if (pinned !== 'reviewed' && pinned !== 'clean-merges') return 're-review';
   if (allowed !== true) return 'ready';
   if (upToDate) return 'merge';
   // Not folded: an additive entry widens what merges without an update, so a file that differs from it in case or form takes the update.
@@ -108,10 +102,8 @@ function verdict(project, repo, scratch, branch, reviewed, head, stated) {
   // --no-renames: a moved file counts at its old and at its new path. -z: git prints every path as it is, so no path reaches the tests in a quoted form.
   const changed = (range) => git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', range).split('\0').filter(Boolean);
   const files = changed(`${base}...${head}`);
-  const riskyFiles = risky(policy, files), risk = riskClass(stated, riskyFiles);
   const facts = {
     base,
-    docs: risk === 'routine' && docsOnly(files),
     ancestor: (a, b) => passes('merge-base', '--is-ancestor', a, b) !== null,
     cleanTree: (first, second) => passes('merge-tree', '--write-tree', first, second)?.split('\n')[0] ?? null,
     tree: (commit) => git('rev-parse', `${commit}^{tree}`).trim(),
@@ -121,6 +113,7 @@ function verdict(project, repo, scratch, branch, reviewed, head, stated) {
   const upToDate = facts.ancestor(base, head);
   const shared = both(files, policy.merge.mode === 'disjoint' ? changed(`${head}...${base}`) : []);
   const owners = ownerOnly(policy, files), unsafePaths = unsafe(files), { allowed, autoMergeMax, requiredChecks } = policy.merge;
+  const riskyFiles = risky(policy, files), risk = riskClass(stated, riskyFiles);
   const judged = { ownerOnlyFiles: owners, unsafePaths, risk, autoMergeMax, pin: pinned, allowed: allowed && requiredChecks.length > 0, upToDate, mode: policy.merge.mode, shared, additive: policy.merge.additivePaths };
   const step = next(judged);
   // In strict mode, so an owner verdict never reaches a trial merge (Container files in trial-merge.md).
