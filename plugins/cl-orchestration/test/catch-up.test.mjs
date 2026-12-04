@@ -20,7 +20,7 @@ const TIP = 'a'.repeat(40), HEAD = 'b'.repeat(40);
 const GREEN = [{ status: 'COMPLETED', conclusion: 'SUCCESS' }];
 const run = (conclusion, status = 'completed') => ({ databaseId: 1, headSha: TIP, status, conclusion, workflowDatabaseId: 7, createdAt: ago(30) });
 // Pull request 9 on feat/5-x, issue 5 by the repository owner: a bot pull request.
-const pr = (extra = {}) => ({ number: 9, headRefName: 'feat/5-x', headRefOid: HEAD, isCrossRepository: false, mergeable: 'MERGEABLE', statusCheckRollup: GREEN, ...extra });
+const pr = (extra = {}) => ({ number: 9, baseRefName: 'main', headRefName: 'feat/5-x', headRefOid: HEAD, isCrossRepository: false, mergeable: 'MERGEABLE', statusCheckRollup: GREEN, ...extra });
 const OWNER_ANSWER = { number: 3, labels: [], body: '', url: 'u', author: { login: 'owner' }, comments: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Owner answer (2026-11-20): Yes.', createdAt: ago(5) }] };
 
 // The GitHub of acme/app: the tip's runs, the open needs-human issues and the open pull requests; skip leaves one read unanswered.
@@ -40,7 +40,7 @@ function answersOf(repo, { runs = [run('success')], asked = [], recent = [], prs
       // The window of NOW, and of a run on the next day.
       ...['2026-11-13', '2026-11-14'].map((day) => [['issue', 'list', '-R', 'acme/app', '--search', `updated:>=${day}`, '--state', 'open', '--limit', '1000', '--json', 'number,labels,comments,author,body,url'], recent]),
     ] : []),
-    [['pr', 'list', '-R', 'acme/app', '--state', 'open', '--limit', '1000', '--json', 'number,author,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup'], prs],
+    [['pr', 'list', '-R', 'acme/app', '--state', 'open', '--limit', '1000', '--json', 'number,author,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup'], prs],
     [['api', 'repos/acme/app/issues/5'], { number: 5, author_association: 'OWNER', user: { login: 'owner' } }],
     [['api', 'repos/acme/app/issues/6'], { number: 6, author_association: 'OWNER', user: { login: 'owner' }, pull_request: { url: 'https://api.github.com/repos/acme/app/pulls/6' } }],
     [['api', 'repos/acme/app/issues/8'], { number: 8, author_association: 'NONE', user: { login: 'stranger' } }],
@@ -264,9 +264,16 @@ test('catch-up 5 and 6: the owner\'s pull request counts on any plain branch, wi
   assert.deepEqual(check(stateWith(), { run: owned }), NOTHING);
   github({ prs: [pr({ author: { login: 'stranger' }, headRefName: 'docs-edit' })] });
   assert.deepEqual(check(stateWith(), { run: owned }), NOTHING);
-  // A branch that is no plain name is named for the owner.
+  // A branch that names a missing issue needs none; a stacked one waits for the default branch.
+  github({ prs: [pr({ author: { login: 'owner' }, headRefName: 'feat/77-x' })] });
+  assert.ok(holds(6)(check(stateWith(), { run: owned })));
+  github({ prs: [pr({ author: { login: 'owner' }, headRefName: 'docs-edit', baseRefName: 'feat/5-x' })] });
+  assert.deepEqual(check(stateWith(), { run: owned }), NOTHING);
+  // A branch that is no plain name is named for the owner, also when an earlier condition returns.
   github({ prs: [pr({ author: { login: 'owner' }, headRefName: 'docs..edit', mergeable: 'CONFLICTING' })] });
   assert.deepEqual(check(stateWith(), { run: owned }), { ...NOTHING, unplain: ['acme/app#9'] });
+  github({ runs: [run('failure')], prs: [pr({ author: { login: 'owner' }, headRefName: 'docs..edit' })] });
+  assert.deepEqual(check(stateWith(), { run: owned }), { start: true, condition: 2, reason: `the default branch of acme/app is red at ${TIP} and has no report`, probe: false, unplain: ['acme/app#9'] });
 });
 
 test('catch-up 7: a dispatch past the stall limit, or a headless job whose result nobody read, starts a run', () => {
@@ -338,7 +345,7 @@ test('catch-up: the first condition that holds names the run', () => {
 
 test('catch-up: a failed read starts a run that reports it', () => {
   github({ skip: 'pr' });
-  assert.deepEqual(check(stateWith()), { start: true, condition: 'failed', reason: 'not faked: pr list -R acme/app --state open --limit 1000 --json number,author,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup', probe: false });
+  assert.deepEqual(check(stateWith()), { start: true, condition: 'failed', reason: 'not faked: pr list -R acme/app --state open --limit 1000 --json number,author,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,statusCheckRollup', probe: false });
   github();
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': 'cut' })), { start: true, condition: 'failed', reason: 'pr-acme+app+9.json is unreadable', probe: false });
   // A state whose name names no repository could hold a merge command nobody confirmed.
