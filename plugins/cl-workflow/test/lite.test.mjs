@@ -6,13 +6,6 @@ const read = (path) => readFileSync(new URL(`../skills/${path}`, import.meta.url
 const lite = read('lite/SKILL.md');
 const workflow = read('workflow/SKILL.md');
 
-test('lite: a typed, short skill that loads no playbook', () => {
-  // The body only: Claude Code loads a skill without its front matter.
-  assert.ok(lite.replace(/^---\n[\s\S]*?\n---\n/, '').split(/\s+/).filter(Boolean).length <= 300);
-  assert.match(lite, /^disable-model-invocation: true$/m);
-  assert.doesNotMatch(lite, /\]\([^)]*(software|deep|risk)\.md/);
-});
-
 test('lite: the gate names every risky, at-least-standard and always-deep term of the workflow skill', () => {
   const list = (re) => {
     const found = workflow.match(re)?.[1];

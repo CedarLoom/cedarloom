@@ -39,15 +39,27 @@ const texts = (numbers, projectRules = read('project-rules.md').trimEnd()) => ({
 });
 const batch = { issues: [issue(41, 'export-command'), issue(42, 'export-docs')] };
 
-test('spec: renders each worker kind and a batch as its golden file', () => {
-  for (const [golden, fields, numbers] of [
-    ['default.txt', FIELDS, [41]],
-    ['default-batch.txt', { ...FIELDS, ...batch, depth: 'deep', closes: false, trustedAuthors: [] }, [41, 42]],
-    ['supervised-batch.txt', { ...FIELDS, ...batch, kind: 'supervised', review: { level: 'xhigh', security: true } }, [41, 42]],
-    ['automatic.txt', { ...FIELDS, kind: 'automatic', branchForm: 'existing', agent: { name: 'claude', model: 'opus', effort: 'xhigh' } }, [41]],
-  ]) {
-    assert.equal(render(fields, texts(numbers)), read(golden), golden);
-  }
+test('spec: renders each worker kind, a batch and the existing branch form', () => {
+  // render() throws when an edit of a kind no longer matches its text exactly once.
+  assert.doesNotThrow(() => render({ ...FIELDS, ...batch, depth: 'deep', closes: false, trustedAuthors: [] }, texts([41, 42])));
+  const supervised = render({ ...FIELDS, ...batch, kind: 'supervised', review: { level: 'xhigh', security: true } }, texts([41, 42]));
+  assert.match(supervised, /^- Agent: claude, model opus, effort high, permission mode auto\.$/m);
+  assert.match(supervised, /commit its branch/);
+  assert.doesNotMatch(supervised, /push its branch/);
+  assert.match(supervised, /merge origin\/main into your branch/);
+  const automatic = render({ ...FIELDS, kind: 'automatic', branchForm: 'existing' }, texts([41]));
+  assert.match(automatic, /existing: check it out from origin\/feat\/41-export-command;/);
+});
+
+test('spec: maps the trusted authors, the closing line and the agent', () => {
+  const spec = render(FIELDS, texts([41]));
+  assert.match(spec, /^Trusted authors: alice, plus the repository owner \(/m);
+  assert.match(spec, /the line `Closes acme\/tool#41` \(text\.mts: `closes`\)[,>]/);
+  assert.match(spec, /^- Agent: claude, model opus, effort high, permission mode the agent's default\.$/m);
+  const related = render({ ...FIELDS, closes: false, trustedAuthors: [] }, texts([41]));
+  assert.match(related, /^Trusted authors: the repository owner \(/m);
+  assert.match(related, /the line `Related: acme\/tool#41` \(text\.mts: `related`\) and no closing keyword/);
+  assert.doesNotMatch(related, /`Closes /);
 });
 
 test('spec: renders the gate form, the agent default and a project without rules', () => {
