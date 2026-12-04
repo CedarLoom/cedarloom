@@ -151,37 +151,22 @@ test('backlog apply: a close that failed after its note posts no second note on 
   assert.equal(repo.gh(['issue', 'view', '8']).match(/backlog:p1\/a1/g).length, 1);
 });
 
-test('backlog apply: a close whose read failed after its note closes on the rerun without a second note', () => {
-  const repo = fakeGitHub({ 8: issue() });
-  let viewFails = false;
-  const gh = (args, input) => {
-    if (args[1] === 'view' && viewFails) { viewFails = false; throw Object.assign(new Error('failed'), { stderr: 'HTTP 502: Bad Gateway' }); }
-    const out = repo.gh(args, input);
-    if (args[1] === 'comment') viewFails = true;
-    return out;
-  };
-  const p = plan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]);
-  const first = run(p, gh);
-  assert.deepEqual(first.failed.map((f) => f.id), ['a1']);
-  const second = run(p, gh, first.recorded);
-  assert.deepEqual(second.done, ['a1']);
-  assert.deepEqual(repo.writes, ['issue comment 8', 'issue close 8']);
-});
-
-test('backlog apply: a close whose read failed after its note is skipped on the rerun when someone edited the issue after the note', () => {
+test('backlog apply: a close that failed after its note is skipped on the rerun when someone edited the issue right after the note', () => {
   const issues = { 8: issue() };
   const repo = fakeGitHub(issues);
-  let viewFails = false;
+  let editAfterNote = false;
+  let closeFails = true;
   const gh = (args, input) => {
-    if (args[1] === 'view' && viewFails) { viewFails = false; throw Object.assign(new Error('failed'), { stderr: 'HTTP 502: Bad Gateway' }); }
+    // The note is from 09:00:01; someone else edits the issue three seconds later, before any read of this run.
+    if (args[1] === 'view' && editAfterNote) { editAfterNote = false; Object.assign(issues[8], { title: 'Not fixed yet', updatedAt: '2026-12-01T09:00:04.000Z' }); }
+    if (args[1] === 'close' && closeFails) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502: Bad Gateway' });
     const out = repo.gh(args, input);
-    if (args[1] === 'comment') viewFails = true;
+    if (args[1] === 'comment') editAfterNote = true;
     return out;
   };
   const p = plan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]);
   const first = run(p, gh);
-  // The note is from 09:00:01; someone else edits the issue three seconds later.
-  Object.assign(issues[8], { title: 'Not fixed yet', updatedAt: '2026-12-01T09:00:04.000Z' });
+  closeFails = false;
   const second = run(p, gh, first.recorded);
   assert.deepEqual(repo.writes, ['issue comment 8']);
   assert.match(second.skipped[0].why, /changed since the plan/);

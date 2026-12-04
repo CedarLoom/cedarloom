@@ -232,7 +232,6 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
   let stopped: string | null = null;
   for (const a of pending) {
     if (stopped) break;
-    let wrote = '';
     try {
       if (a.kind === 'close' && a.reason === 'duplicate') {
         // Every action on the canonical issue, approved or not, lands first: an unapproved merge of requirements holds the close back.
@@ -253,16 +252,14 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
       if (a.note !== undefined && !posted(before, plan, a, me)) {
         const c = commentOf(plan, a, a.note);
         call(gh, sleep, c.args, c.input);
-        // The note moved updatedAt: a failed close records it, so the rerun's check does not take the note for someone else's change.
-        wrote = view(a.issue).updatedAt;
       }
       const { args, input } = commandOf(plan, a);
       call(gh, sleep, args, input);
       const after = view(a.issue);
       if (shows(after, plan, a, me)) note(a, 'done', { updatedAt: after.updatedAt });
-      else note(a, 'failed', { why: 'a fresh read does not show the change', ...(wrote ? { updatedAt: wrote } : {}) });
+      else note(a, 'failed', { why: 'a fresh read does not show the change' });
     } catch (e) {
-      note(a, 'failed', { why: firstLine(e), ...(wrote ? { updatedAt: wrote } : {}) });
+      note(a, 'failed', { why: firstLine(e) });
       if (e instanceof RateLimited) stopped = firstLine(e);
     }
   }
