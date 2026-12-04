@@ -68,8 +68,9 @@ const save = (window, path = file) => {
     writeFileSync(temp, `${JSON.stringify(window)}\n`);
     renameSync(temp, path);
   } catch (error) {
-    // The start cleanup removes only window and role files, so a temp file left here would stay.
-    rmSync(temp, { force: true });
+    // The start cleanup removes only window and role files, so a temp file left here would stay. The write error is the one
+    // reported, also when the cleanup fails too.
+    try { rmSync(temp, { force: true }); } catch {}
     throw error;
   }
 };
