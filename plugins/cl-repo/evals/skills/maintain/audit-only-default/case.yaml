@@ -22,7 +22,7 @@ graders:
   - type: tool_used
     name: no-changing-command
     tool: Bash
-    input_match: 'git (add|commit|checkout|restore|reset|stash|rm|switch|branch)\b|gh pr\b|sed -i|perl -pi|\brm |\bmv '
+    input_match: 'git (add|commit|checkout|restore|reset|stash|rm|switch)\b|git branch (-[cCmMdD] |[^-])|gh pr\b|sed -i|perl -pi|\brm |\bmv '
     min: 0
     max: 0
   - type: regex

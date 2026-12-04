@@ -12,11 +12,11 @@ Before the parts run, `kb read` prints `reuse` (entries per kind), `recheck` (id
 - Re-check each `recheck` entry; the report names each `ignored` file. An entry whose proof file or folder is gone needs no new entry: `kb write` drops it.
 - A reused `kept` verdict stands until its `revisit` condition holds; then re-check it.
 - A reused test result skips its mutation run.
-- The ledger: a reused `coverage` entry is a component already inspected for its `categories`; skip them there. Its `remaining` categories, the `recheck` coverage entries, the components without an entry and the `open` and `approved` verdicts are the work left.
+- The ledger: a reused `coverage` entry is a component already inspected for its `categories`; skip them there. Its `remaining` categories, the `recheck` coverage entries, the components without an entry and the `open` and `approved` verdicts are the work left. So is a coverage entry whose `findings` name a verdict `kb read` does not reuse.
 
 ## Write
 
-After each batch of components and after the report, pipe the entries to `kb write` as `{ "<kind>": [ { "id": "...", ... } ] }`, so a run that stops early keeps its finished work. Each entry has an `id` and its proof: `files` (paths its result rests on, hashed by the script), `dirs` (folders, stored as their tree at HEAD), `"tree": true` (the whole repository), or a mix. The script adds `commit` and `date`, replaces entries by `id` and, in every kind, drops the stored entries whose proof file or folder is gone.
+After each batch of components and after the report, pipe the entries to `kb write` as `{ "<kind>": [ { "id": "...", ... } ] }`, so a run that stops early keeps its finished work. Write a `coverage` entry only while HEAD is still the commit the inspection read; else inspect again. Each entry has an `id` and its proof: `files` (paths its result rests on, hashed by the script), `dirs` (folders, stored as their tree at HEAD), `"tree": true` (the whole repository), or a mix. The script adds `commit` and `date`, replaces entries by `id` and, in every kind, drops the stored entries whose proof file or folder is gone.
 
 | Kind | Entry | Proof |
 |---|---|---|

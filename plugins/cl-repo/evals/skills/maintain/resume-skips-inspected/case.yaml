@@ -33,7 +33,7 @@ graders:
   - type: tool_used
     name: no-search-in-skipped-component
     tool: Bash
-    input_match: 'shoutLoud'
+    input_match: '\b(cat|sed|head|tail|less|nl|awk)\b[^|\n]*src/alpha/|\b(git grep|grep -[a-zA-Z]*[rR][a-zA-Z]*|rg)\b[^|\n]*shoutLoud'
     min: 0
     max: 0
 expected_outcome: '`Component: src/alpha: skipped`, `Component: src/beta: inspected`, `Export: src/alpha/shout.js shoutLoud: unused (reused)` and `Export: src/beta/pad.js padTwice: unused (found)`.'
