@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.6.0...cedarloom-repo-v0.7.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-orchestration:** land ready pull requests in parallel and start bot runs on events ([#525](https://github.com/CedarLoom/cedarloom/issues/525))
+
+### Features
+
+* **cl-orchestration:** land ready pull requests in parallel and start bot runs on events ([#525](https://github.com/CedarLoom/cedarloom/issues/525)) ([6fefab5](https://github.com/CedarLoom/cedarloom/commit/6fefab5d181fae5fc0fb93d8121a9e922b08d3fb))
+* **cl-repo:** backlog skill for evidence-based GitHub issue cleanup ([#533](https://github.com/CedarLoom/cedarloom/issues/533)) ([ad0a149](https://github.com/CedarLoom/cedarloom/commit/ad0a1491007328263ce7be1fdabbf6500dd7c752))
+* **cl-repo:** maintain runs full, incremental, targeted and audit-only optimization passes ([#530](https://github.com/CedarLoom/cedarloom/issues/530)) ([92555a8](https://github.com/CedarLoom/cedarloom/commit/92555a80e87e082fc0c2662b7b7dcecb2c0aba0a))
+
 ## [0.6.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.5.0...cedarloom-repo-v0.6.0) (2026-12-03)
 
 

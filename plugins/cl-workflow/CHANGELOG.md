@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.6.0...cedarloom-workflow-v0.7.0) (2026-12-04)
+
+
+### Features
+
+* **cl-orchestration:** land the owner's pull requests on any plain branch ([#528](https://github.com/CedarLoom/cedarloom/issues/528)) ([0d5dc45](https://github.com/CedarLoom/cedarloom/commit/0d5dc45a1c6c0f430e616ca1ab231d95ad57d941))
+
+
+### Bug Fixes
+
+* **cl-workflow:** fix only review findings with a failure scenario, settle the rest ([#546](https://github.com/CedarLoom/cedarloom/issues/546)) ([ceac546](https://github.com/CedarLoom/cedarloom/commit/ceac546764975b20c60b1c2560f40450d12339ac))
+* **cl-workflow:** floor every task at elevated and critical risk ([#517](https://github.com/CedarLoom/cedarloom/issues/517)) ([ec6725d](https://github.com/CedarLoom/cedarloom/commit/ec6725d944af74df6c62818e32e9230fe549e1ad))
+
 ## [0.6.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.5.0...cedarloom-workflow-v0.6.0) (2026-12-03)
 
 
