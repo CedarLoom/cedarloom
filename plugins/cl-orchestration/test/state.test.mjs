@@ -110,6 +110,17 @@ test('state: count refuses to add what is no count, and writes nothing', () => {
   assert.deepEqual(count(dir, NOW), { runs: 320, workerStarts: 0, catchUp: 0, prs: { 'o/r#9': 320 } });
 });
 
+test('state: count adds under the counts file\'s write lock, so a live writer holding it makes the count throw and write nothing', () => {
+  const dir = folder(), file = join(dir, 'counts-2026-11-20.json');
+  writeState(file, { runs: 3, workerStarts: 1, catchUp: 0, prs: {} });
+  mkdirSync(`${file}.lock`);
+  writeFileSync(join(`${file}.lock`, 'token'), JSON.stringify({ pid: process.pid, start: processStart(process.pid) ?? null }));
+  assert.throws(() => count(dir, NOW, { runs: 1 }, { sleep: () => {} }), /counts-2026-11-20\.json is locked by another write/);
+  assert.deepEqual(readState(file), { runs: 3, workerStarts: 1, catchUp: 0, prs: {} });
+  // A read takes no lock.
+  assert.deepEqual(count(dir, NOW), { runs: 3, workerStarts: 1, catchUp: 0, prs: {} });
+});
+
 test('state: a Hold decides no maintain finding, so each stays open; another answer decides each, keeping a filed issue number', () => {
   const dir = folder();
   const path = join(dir, 'maintain-o+r.json');

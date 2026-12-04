@@ -1,8 +1,8 @@
 // Usage: node thread.mjs <project path> <issue number> <file>. Writes the issue's trusted thread to <file>: its title, body and the comments whose author precheck.mjs trusts, oldest first, from the project's repository, then the count of the comments left out, never their text. A body or comment with the agent line is headed as agent text. It prints "sha256 <hex>", the hash of the title, body and trusted comments, which a pick run that declines the issue records (bot-pick.md).
 // node thread.mjs <project path> --pull <pull request number> <file> writes the pull request's unresolved review threads the same way: a thread only when its first comment's author is trusted, in it only trusted comments, then the counts left out.
-// <file> lies in .cedarloom/runs/ of the working directory (the run folder); any other path, or one through a link, exits 2.
+// <file> lies in .cedarloom/runs/ of the working directory (the run folder); any other path, or one through a link, exits 2, and a link planted at <file> after that check fails the write, exit 1.
 // The coordinator pastes these files into the spec, the reviewer's brief and the follow-up: workers and reviewers never read comments themselves.
-import { lstatSync, realpathSync, writeFileSync } from 'node:fs';
+import { constants, lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorLine, escaped, isMain, read, sh } from './policy.mjs';
@@ -103,11 +103,13 @@ if (isMain(import.meta.url)) {
     process.exit(2);
   }
   const [dir, number] = positionals;
+  // A link planted at the file after the check above is not followed.
+  const flag = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
   try {
-    if (values.pull) writeFileSync(file, reviewThreads(dir, number));
+    if (values.pull) writeFileSync(file, reviewThreads(dir, number), { flag });
     else {
       const { text, hash } = issueThread(dir, number, sh, process.env);
-      writeFileSync(file, text);
+      writeFileSync(file, text, { flag });
       console.log(`sha256 ${hash}`);
     }
   } catch (e) {

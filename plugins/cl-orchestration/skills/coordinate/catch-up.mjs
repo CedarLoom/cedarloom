@@ -27,6 +27,7 @@ import { checkStates, FAILED, paused, redRuns, unconfirmed } from './merge.mjs';
 import { itemEvents, ownerWord } from './orca-item.mts';
 import { errorLine, json, read, sh } from './policy.mjs';
 import { PROJECT } from './host-capacity.mts';
+import { workerRows } from './orca-count.mts';
 import { asks, hostRoom, trusts, writers } from './precheck.mjs';
 import { claimFolder, count, inspectLock, isPrFile, LIMITS, live, logged, MERGE_CLAIM_LIMIT, mergeClaimFolder, parseRef, prFile, prFiles, redMainFile, refOf, reviewClaimFolder, tipFile } from './state.mjs';
 import { rest, unresolvedThreads } from './thread.mjs';
@@ -245,16 +246,11 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   }
 
   // The worktrees of Orca's working workers, read only for an entry past the stall limit. Working as orca.md's Host limit counts it; a row whose agent exited no longer works.
-  // shortcut: the 100 newest dispatches only, so a live worker older than them counts as stalled. Page with --cursor when one is missed.
+  // Every page (orca-count.mts): a live worker older than the first page would else count as stalled.
   let working;
   const works = (e) => {
     if (typeof e.resultFile !== 'string') return false;
-    if (!working) {
-      const { result } = JSON.parse(run(clone, orca, ['orchestration', 'worker-list', '--full', '--json', '--limit', '100']));
-      // A list bound to one Orca run could miss a live worker of another one and release it.
-      if (result.scope?.source !== 'all') throw new Error(`Orca's worker list covers ${result.scope?.source ?? 'an unknown scope'}, not every run`);
-      working = new Set(result.workers.filter((w) => w.projection?.outcome === 'in_progress' && w.projection.liveness?.verdict !== 'exited').map((w) => w.projection.workspace?.id?.replace(/^[^:]*::/, '')));
-    }
+    working ??= new Set(workerRows(orca, clone, run).filter((w) => w.projection?.outcome === 'in_progress' && w.projection.liveness?.verdict !== 'exited').map((w) => w.projection.workspace?.id?.replace(/^[^:]*::/, '')));
     return working.has(dirname(e.resultFile));
   };
   for (const s of open.map((pr) => stateOf(pr.number)).filter(Boolean)) {

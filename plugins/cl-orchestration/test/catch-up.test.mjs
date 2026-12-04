@@ -101,7 +101,7 @@ const host = (max) => {
 const check = (state, { now = NOW, queue = () => [], run = git, max } = {}) => catchUp({ clones: [CLONE], state, orca: ORCA, host: host(max), readings: roomy, now, run, queue });
 // A row of `orca orchestration worker-list --full --json` in the worktree path; every id is made up.
 const row = (path, outcome, verdict = 'live') => ({ dispatchId: 'ctx-0a1', projection: { outcome, liveness: { verdict }, workspace: { id: `repo-0b2::${path}` } } });
-const workers = (rows, source = 'all') => (cwd, cmd, args, timeout) => (cmd === ORCA && args.join(' ') === 'orchestration worker-list --full --json --limit 100'
+const workers = (rows, source = 'all') => (cwd, cmd, args, timeout) => (cmd === ORCA && args.join(' ') === 'orchestration worker-list --json --full --limit 100'
   ? JSON.stringify({ ok: true, result: { workers: rows, scope: { source } } })
   : git(cwd, cmd, args, timeout));
 const holds = (condition, probe = false) => (r) => r.start === true && r.condition === condition && r.probe === probe;
@@ -427,7 +427,23 @@ test('catch-up 7: a worker past the limit that Orca shows working in its worktre
     [null, 7, 7, 7],
   );
   // A list bound to one Orca run could miss the worker: the sweep fails rather than release it.
-  assert.deepEqual(sweep([row(worktree, 'in_progress')], 'bound'), { start: true, condition: 'failed', reason: "Orca's worker list covers bound, not every run", probe: false });
+  assert.deepEqual(sweep([row(worktree, 'in_progress')], 'bound'), { start: true, condition: 'failed', reason: 'orca worker-list printed no list of every run', probe: false });
+});
+
+test('catch-up 7: a worker Orca lists on a later page of its worker list is no stall', () => {
+  github({ prs: [pr({ number: 4, headRefName: 'docs-edit' })] });
+  const worktree = mkdtempSync(join(tmpdir(), 'cl-catch-up-worktree-'));
+  const state = stateWith({ 'pr-acme+app+4.json': { repo: 'acme/app', pr: 4, dispatches: [{ startedAt: ago(30), resultFile: join(worktree, '.cedarloom-result.md') }] } });
+  // The worker is the only row of page 2; page 1 holds another worktree's.
+  const paged = (source) => (cwd, cmd, args, timeout) => {
+    const pages = {
+      'orchestration worker-list --json --full --limit 100': { workers: [row('/elsewhere', 'in_progress')], scope: { source: 'all' }, page: { nextCursor: 'cursor-2' } },
+      'orchestration worker-list --json --full --limit 100 --cursor cursor-2': { workers: [row(worktree, 'in_progress')], scope: { source }, page: { nextCursor: null } },
+    };
+    return cmd === ORCA && pages[args.join(' ')] ? JSON.stringify({ ok: true, result: pages[args.join(' ')] }) : git(cwd, cmd, args, timeout);
+  };
+  assert.deepEqual(check(state, { run: paged('all') }), NOTHING);
+  assert.deepEqual(check(state, { run: paged('bound') }), { start: true, condition: 'failed', reason: 'orca worker-list printed no list of every run', probe: false });
 });
 
 test('catch-up: the first condition that holds names the run', () => {

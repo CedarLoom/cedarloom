@@ -65,20 +65,26 @@ export const LIMITS = { runs: 320, workerStarts: 120, prRuns: 12, autoStarts: 10
 const COUNTED = ['runs', 'workerStarts', 'catchUp'];
 const countable = (n) => Number.isInteger(n) && n >= 0;
 // The counts of now's UTC day, counts-<YYYY-MM-DD>.json: { runs, workerStarts, catchUp (catch-up runs), prs: { <ref>: runs } }; a day without a file counts zero. add's counts, its runs also for add.pr, are added and written first; counts that are no non-negative integers, or a pr that is no <ref> in lower case, throw and write nothing.
-// An unreadable or malformed file throws, so a limit never resets unseen.
-// shortcut: two runs that count at the same moment can lose one count (read, then rename); count under the lock if runs ever overlap often.
-export function count(state, now, add = {}) {
+// An unreadable or malformed file throws, so a limit never resets unseen. An add reads and writes under the file's write lock (writeLocked), so two runs that count at once both count; unless(counts) is asked there first, and true gives the counts read and writes nothing.
+export function count(state, now, add = {}, { sleep = pause, unless = () => false } = {}) {
   if (!COUNTED.every((k) => add[k] === undefined || countable(add[k])) || !(add.pr === undefined || (REF.test(add.pr) && add.pr === add.pr.toLowerCase()))) throw new Error('count: add holds no counts');
   const file = join(state, `counts-${now.toISOString().slice(0, 10)}.json`);
-  let counts = { runs: 0, workerStarts: 0, catchUp: 0, prs: {} };
-  try { counts = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`${basename(file)} is unreadable`); }
-  if (!COUNTED.every((k) => countable(counts?.[k])) || typeof counts.prs !== 'object' || !counts.prs || Array.isArray(counts.prs) || !Object.values(counts.prs).every(countable)) throw new Error(`${basename(file)} holds no counts`);
-  if (!Object.keys(add).length) return counts;
-  const added = { ...counts, prs: { ...counts.prs } };
-  for (const k of COUNTED) added[k] += add[k] ?? 0;
-  if (add.pr) added.prs[add.pr] = (added.prs[add.pr] ?? 0) + (add.runs ?? 0);
-  writeState(file, added);
-  return added;
+  const read = () => {
+    let counts = { runs: 0, workerStarts: 0, catchUp: 0, prs: {} };
+    try { counts = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`${basename(file)} is unreadable`); }
+    if (!COUNTED.every((k) => countable(counts?.[k])) || typeof counts.prs !== 'object' || !counts.prs || Array.isArray(counts.prs) || !Object.values(counts.prs).every(countable)) throw new Error(`${basename(file)} holds no counts`);
+    return counts;
+  };
+  if (!Object.keys(add).length) return read();
+  return writeLocked(file, () => {
+    const counts = read();
+    if (unless(counts)) return counts;
+    const added = { ...counts, prs: { ...counts.prs } };
+    for (const k of COUNTED) added[k] += add[k] ?? 0;
+    if (add.pr) added.prs[add.pr] = (added.prs[add.pr] ?? 0) + (add.runs ?? 0);
+    writeState(file, added);
+    return added;
+  }, sleep);
 }
 
 // A temporary file in the same folder, then a rename: a reader finds the old file or the new one, never a part of either. Gives the text written.
@@ -102,20 +108,22 @@ export function gate(state, now, result, error) {
 }
 
 // A project bot run's start: none at the daily limit of runs or worker starts. Else it counts { runs: 1, pr, catchUp } and starts, but a run about pull request pr that had LIMITS.prRuns runs today stops; report is true for the first such run of the day only, which the pull request's count tells, so the cap is reported once whatever its state file holds. pr is a <ref>.
+// The limits are checked on the counts the add reads under the lock, so two runs that start at once never both pass one.
 export function startRun(state, now, { pr, catchUp = false } = {}) {
-  const counts = count(state, now);
-  if (counts.runs >= LIMITS.runs) return { go: false, limit: 'runs' };
-  if (counts.workerStarts >= LIMITS.workerStarts) return { go: false, limit: 'workerStarts' };
-  count(state, now, { runs: 1, ...(catchUp && { catchUp: 1 }), ...(pr !== undefined && { pr }) });
-  const before = pr === undefined ? 0 : counts.prs[pr] ?? 0;
+  let limit = null;
+  const counted = count(state, now, { runs: 1, ...(catchUp && { catchUp: 1 }), ...(pr !== undefined && { pr }) }, {
+    unless: (c) => (limit = c.runs >= LIMITS.runs ? 'runs' : c.workerStarts >= LIMITS.workerStarts ? 'workerStarts' : null) !== null,
+  });
+  if (limit) return { go: false, limit };
+  const before = pr === undefined ? 0 : counted.prs[pr] - 1;
   return before < LIMITS.prRuns ? { go: true } : { go: false, limit: 'prRuns', report: before === LIMITS.prRuns };
 }
 
-// One worker start, re-check or maintain run: none at LIMITS.workerStarts today, else it counts { workerStarts: 1 }.
+// One worker start, re-check or maintain run: none at LIMITS.workerStarts today, else it counts { workerStarts: 1 }, checked under the lock as startRun checks.
 export function startWorker(state, now) {
-  if (count(state, now).workerStarts >= LIMITS.workerStarts) return { go: false, limit: 'workerStarts' };
-  count(state, now, { workerStarts: 1 });
-  return { go: true };
+  let full = false;
+  count(state, now, { workerStarts: 1 }, { unless: (c) => (full = c.workerStarts >= LIMITS.workerStarts) });
+  return full ? { go: false, limit: 'workerStarts' } : { go: true };
 }
 
 const WRITE_TRIES = 200;
