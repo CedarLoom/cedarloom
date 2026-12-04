@@ -116,8 +116,8 @@ test('backlog apply: a duplicate closes only after the canonical issue took its 
     if (args[1] === 'edit') throw Object.assign(new Error('failed'), { stderr: 'HTTP 502' });
     return failingEdit.gh(args, input);
   };
-  // The close comes first in the plan; it still runs after the edit, and the failed edit holds it back.
-  const p = plan([{ id: 'a2', issue: 7, kind: 'close', reason: 'duplicate', duplicateOf: 3 }, { id: 'a1', issue: 3, kind: 'edit', body: 'Merged requirements' }]);
+  // The close comes first in the plan; it still runs after the edit, and the failed edit holds it back with its note unposted.
+  const p = plan([{ id: 'a2', issue: 7, kind: 'close', reason: 'duplicate', duplicateOf: 3, note: 'Duplicate of #3.' }, { id: 'a1', issue: 3, kind: 'edit', body: 'Merged requirements' }]);
   const result = run(p, gh);
   assert.deepEqual(failingEdit.writes, []);
   assert.deepEqual(result.failed.map((f) => f.id), ['a1']);
@@ -137,12 +137,12 @@ test('backlog apply: a close that failed after its note posts no second note on 
     if (args[1] === 'close' && closeFails) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502: Bad Gateway' });
     return repo.gh(args, input);
   };
-  const p = plan([{ id: 'a1', issue: 8, kind: 'comment', body: 'Done in #9.' }, { id: 'a2', issue: 8, kind: 'close', reason: 'completed' }]);
+  const p = plan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]);
   const first = run(p, gh);
-  assert.deepEqual(first.failed.map((f) => f.id), ['a2']);
+  assert.deepEqual(first.failed.map((f) => f.id), ['a1']);
   closeFails = false;
   const second = run(p, gh, first.recorded);
-  assert.deepEqual(second.done, ['a2']);
+  assert.deepEqual(second.done, ['a1']);
   assert.equal(repo.gh(['issue', 'view', '8']).match(/backlog:p1\/a1/g).length, 1);
 });
 

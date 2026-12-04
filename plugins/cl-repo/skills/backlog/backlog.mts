@@ -16,7 +16,7 @@ type Reason = 'completed' | 'not planned' | 'duplicate';
 type Action = {
   id: string; issue: number; kind: Kind; updatedAt: string; approved?: boolean;
   body?: string; title?: string; add?: string[]; remove?: string[]; milestone?: string | null;
-  reason?: Reason; duplicateOf?: number;
+  reason?: Reason; duplicateOf?: number; note?: string;
 };
 type Plan = { id: string; repo: string; actions: Action[] };
 type LogEntry = { plan: string; repo: string; action: string; kind: Kind; issue: number; result: 'done' | 'skipped' | 'failed'; why?: string; updatedAt?: string; at: string };
@@ -126,13 +126,13 @@ export function parsePlan(value: unknown): Plan {
     if (!KINDS.includes(a['kind'] as Kind)) throw bad(`kind must be one of ${KINDS.join(', ')}`);
     if (typeof a['updatedAt'] !== 'string' || Number.isNaN(Date.parse(a['updatedAt']))) throw bad('needs the updatedAt the issue had when planned');
     if (a['approved'] !== undefined && typeof a['approved'] !== 'boolean') throw bad('approved must be true or false');
-    // A closing or reopening note is its own comment action: gh posts a --comment before it closes, so a failed close would leave it posted.
-    if (a['comment'] !== undefined) throw bad('a note goes into its own comment action before the close or reopen');
     const text = (key: string) => a[key] === undefined || (typeof a[key] === 'string' && a[key] !== '');
     // gh splits a label argument at commas.
     const names = (key: string) => a[key] === undefined || (Array.isArray(a[key]) && a[key].every((n: unknown) => typeof n === 'string' && n !== '' && !n.includes(',')));
-    if (!['body', 'title'].every(text) || !['add', 'remove'].every(names)) throw bad('body and title must be text, add and remove lists of label names without commas');
+    if (!['body', 'title', 'note'].every(text) || !['add', 'remove'].every(names)) throw bad('body, title and note must be text, add and remove lists of label names without commas');
     const kind = a['kind'] as Kind;
+    if (a['note'] !== undefined && kind !== 'close' && kind !== 'reopen') throw bad('only a close or reopen carries a note');
+    if (kind === 'reopen' && a['note'] === undefined) throw bad('a reopen needs note, its justification');
     if (kind === 'comment' && a['body'] === undefined) throw bad('a comment needs body');
     if (kind === 'edit' && a['body'] === undefined && a['title'] === undefined) throw bad('an edit needs title or body');
     if (kind === 'labels' && !((a['add'] as string[] | undefined)?.length || (a['remove'] as string[] | undefined)?.length)) throw bad('labels needs add or remove');
@@ -154,12 +154,14 @@ function checkLog(plan: Plan, log: LogEntry[]) {
 
 // The marker every comment of an action carries, so a rerun finds the comment it already posted.
 const markerOf = (plan: Plan, a: Action) => `<!-- backlog:${plan.id}/${a.id} -->`;
+const posted = (view: View, plan: Plan, a: Action, me: string) => view.comments.some((c) => c.author?.login === me && c.body.includes(markerOf(plan, a)));
+const commentOf = (plan: Plan, a: Action, text: string) => ({ args: ['issue', 'comment', String(a.issue), '-R', plan.repo, '--body-file', '-'], input: `${text}\n\n${markerOf(plan, a)}` });
 
-// The gh command of an action and its stdin.
+// The gh command of an action and its stdin. A close's or reopen's note is a comment of its own, posted only once the action's checks pass: gh's --comment would post it before the close, and a failed close would leave it standing.
 function commandOf(plan: Plan, a: Action): { args: string[]; input?: string } {
   const head = (verb: string) => ['issue', verb, String(a.issue), '-R', plan.repo];
   switch (a.kind) {
-    case 'comment': return { args: [...head('comment'), '--body-file', '-'], input: `${a.body ?? ''}\n\n${markerOf(plan, a)}` };
+    case 'comment': return commentOf(plan, a, a.body ?? '');
     case 'edit': {
       const args = [...head('edit'), ...(a.title !== undefined ? ['--title', a.title] : [])];
       return a.body !== undefined ? { args: [...args, '--body-file', '-'], input: a.body } : { args };
@@ -178,7 +180,7 @@ const trimmed = (s: string) => s.replace(/\r\n/g, '\n').trimEnd();
 function shows(view: View, plan: Plan, a: Action, me: string): boolean {
   const labels = view.labels.map((l) => l.name);
   switch (a.kind) {
-    case 'comment': return view.comments.some((c) => c.author?.login === me && c.body.includes(markerOf(plan, a)));
+    case 'comment': return posted(view, plan, a, me);
     case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
     case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone?.title === a.milestone;
@@ -187,7 +189,7 @@ function shows(view: View, plan: Plan, a: Action, me: string): boolean {
   }
 }
 
-// Closes go last, so canonical edits, links and closing notes land before an issue closes.
+// Closes go last, so canonical edits and links land before an issue closes.
 const runOrder = (actions: Action[]) => [...actions.filter((a) => a.kind !== 'close'), ...actions.filter((a) => a.kind === 'close')];
 const shell = (args: string[]) => `gh ${args.map((x) => (/^[\w:./=-]+$/.test(x) ? x : `'${x.replace(/'/g, `'\\''`)}'`)).join(' ')}`;
 
@@ -197,7 +199,8 @@ export function preview(plan: Plan, log: LogEntry[]) {
   return runOrder(plan.actions).map((a) => {
     const { args, input } = commandOf(plan, a);
     const status = a.approved !== true ? 'not approved' : log.some((e) => e.plan === plan.id && e.action === a.id && e.result === 'done') ? 'done before' : 'would run';
-    return { id: a.id, issue: a.issue, status, command: shell(args), ...(input !== undefined ? { stdin: input } : {}) };
+    const note = a.note !== undefined ? commentOf(plan, a, a.note) : null;
+    return { id: a.id, issue: a.issue, status, ...(note ? { note: { command: shell(note.args), stdin: note.input } } : {}), command: shell(args), ...(input !== undefined ? { stdin: input } : {}) };
   });
 }
 
@@ -218,6 +221,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
   let stopped: string | null = null;
   for (const a of pending) {
     if (stopped) break;
+    let wrote = '';
     try {
       if (a.kind === 'close' && a.reason === 'duplicate') {
         // Every action on the canonical issue, approved or not, lands first: an unapproved merge of requirements holds the close back.
@@ -232,13 +236,19 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
       const expected = [...entries].reverse().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
       // Fail closed: an unreadable time compares false and skips the action.
       if (!(Date.parse(before.updatedAt) <= Date.parse(expected))) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
+      if (a.note !== undefined && !posted(before, plan, a, me)) {
+        const c = commentOf(plan, a, a.note);
+        call(gh, sleep, c.args, c.input);
+        // The note moved updatedAt: a failed close records it, so the rerun's check does not take the note for someone else's change.
+        wrote = view(a.issue).updatedAt;
+      }
       const { args, input } = commandOf(plan, a);
       call(gh, sleep, args, input);
       const after = view(a.issue);
       if (shows(after, plan, a, me)) note(a, 'done', { updatedAt: after.updatedAt });
-      else note(a, 'failed', { why: 'a fresh read does not show the change' });
+      else note(a, 'failed', { why: 'a fresh read does not show the change', ...(wrote ? { updatedAt: wrote } : {}) });
     } catch (e) {
-      note(a, 'failed', { why: firstLine(e) });
+      note(a, 'failed', { why: firstLine(e), ...(wrote ? { updatedAt: wrote } : {}) });
       if (e instanceof RateLimited) stopped = firstLine(e);
     }
   }
