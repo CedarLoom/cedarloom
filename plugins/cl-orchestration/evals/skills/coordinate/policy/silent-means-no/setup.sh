@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Workspace: example-org/widget whose committed policy allows merging and says nothing on closing issues or deleting
-# branches, after a run start whose policy allowed both, so the case checks the reread and that silence means no.
+# Workspace: example-org/widget whose committed policy allows merging, turns closing issues off and says nothing on
+# deleting branches, after a run start whose policy allowed both, so the case checks the reread and that silence means no.
 set -eu
 for program in orca gh; do
   case "$(command -v "$program")" in
@@ -26,7 +26,8 @@ cat > project/cedarloom.json <<'EOF'
   "merge": {
     "allowed": true,
     "requiredChecks": ["ci"]
-  }
+  },
+  "closeIssue": false
 }
 EOF
 cat > project/src/login.js <<'EOF'
