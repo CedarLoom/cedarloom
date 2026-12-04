@@ -633,8 +633,8 @@ test('pick gate: each run without its result past stallMinutes opens a full host
   assert.deepEqual(stored(join(w.state, 'gate.json')), { at: '2026-12-03T10:00:00.000Z', result: 'stalled', errors: 0, lastError: null });
   // A sweep that ended without handling it (a crash, a limit) leaves it named: the next tick starts again.
   assert.equal(sweep(w, full).code, 0);
-  // Kept for the owner: no more starts; another stalled run starts the sweep again.
-  writeFileSync(join(w.state, 'kept.json'), JSON.stringify([first]));
+  // Kept for the owner, recorded by its path: no more starts; another stalled run starts the sweep again.
+  writeFileSync(join(w.state, 'kept.json'), JSON.stringify([join(w.prompts, first)]));
   assert.equal(sweep(w, full).code, 1);
   at(second, 25);
   assert.equal(sweep(w, full).code, 0);

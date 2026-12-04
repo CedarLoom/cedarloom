@@ -415,7 +415,8 @@ function keptIn(state) {
   let list;
   try { list = JSON.parse(readFileSync(join(state, 'kept.json'), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return new Set(); throw new Error(`kept.json is unreadable (${e.code ?? 'no JSON'})`); }
   if (!Array.isArray(list) || !list.every((entry) => typeof entry === 'string')) throw new Error('kept.json holds no list of lines');
-  return new Set(list);
+  // stalled() gives bare names; an entry recorded as a path still matches.
+  return new Set(list.map((entry) => basename(entry)));
 }
 
 // pick(dir) without the issues a pick run declined whose trusted thread still gives the hash it recorded, each named in a warning. Only a listed number is looked up, with the project's policy read once; a failed lookup keeps the issue and names why.
