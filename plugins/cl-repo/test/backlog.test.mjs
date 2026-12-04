@@ -6,24 +6,24 @@ const now = () => new Date('2026-12-01T10:00:00Z');
 const noSleep = () => {};
 const PLANNED = '2026-11-30T09:00:00Z';
 
-// A repository's issues behind a fake gh: issue view reads one, comment, edit, close and reopen change it and move its updatedAt.
+// A repository's issues behind a fake gh signed in as `me`: issue view reads one, comment, edit, close and reopen change it and move its updatedAt.
 function fakeGitHub(issues) {
   const writes = [];
   let clock = Date.parse('2026-12-01T09:00:00Z');
   const touch = (issue) => { issue.updatedAt = new Date((clock += 1000)).toISOString(); };
   const gh = (args, input) => {
     const [, verb, number] = args;
+    if (verb === 'user') return 'me\n';
     const issue = issues[number];
     if (verb === 'view') return JSON.stringify(issue);
     writes.push(args.slice(0, 3).join(' '));
     const flag = (name) => args[args.indexOf(name) + 1];
-    if (verb === 'comment') issue.comments.push({ body: input });
+    if (verb === 'comment') issue.comments.push({ body: input, author: { login: 'me' } });
     if (verb === 'edit' && args.includes('--title')) issue.title = flag('--title');
     if (verb === 'edit' && args.includes('--body-file')) issue.body = input;
     if (verb === 'edit' && args.includes('--add-label')) issue.labels.push({ name: flag('--add-label') });
     if (verb === 'close') Object.assign(issue, { state: 'CLOSED', stateReason: args.includes('--duplicate-of') ? 'DUPLICATE' : flag('--reason') === 'not planned' ? 'NOT_PLANNED' : 'COMPLETED' });
     if (verb === 'reopen') Object.assign(issue, { state: 'OPEN', stateReason: 'REOPENED' });
-    if (args.includes('--comment')) issue.comments.push({ body: flag('--comment') });
     touch(issue);
     return '';
   };
@@ -103,7 +103,7 @@ test('backlog apply: a rerun posts no second comment and leaves a closed issue a
 
 test('backlog apply: a rerun with the log skips the actions it applied and runs the rest', () => {
   const { gh, writes } = fakeGitHub({ 7: issue(), 8: issue() });
-  const log = [{ plan: 'p1', action: 'a1', issue: 7, result: 'done', at: '2026-12-01T09:30:00Z' }];
+  const log = [{ plan: 'p1', repo: 'acme/app', action: 'a1', kind: 'comment', issue: 7, result: 'done', at: '2026-12-01T09:30:00Z' }];
   const result = run(plan([{ id: 'a1', issue: 7, kind: 'comment', body: 'x' }, { id: 'a2', issue: 8, kind: 'comment', body: 'y' }]), gh, log);
   assert.deepEqual(writes, ['issue comment 8']);
   assert.deepEqual(result.done, ['a2']);
@@ -121,7 +121,45 @@ test('backlog apply: a duplicate closes only after the canonical issue took its 
   const result = run(p, gh);
   assert.deepEqual(failingEdit.writes, []);
   assert.deepEqual(result.failed.map((f) => f.id), ['a1']);
-  assert.match(result.skipped[0].why, /actions on #3 are not all done/);
+  assert.match(result.skipped[0].why, /actions on #3 not done: a1/);
+
+  // An edit of the canonical issue left unapproved holds the close back too.
+  const unapproved = fakeGitHub({ 3: issue(), 7: issue() });
+  const held = run(plan([{ id: 'a1', issue: 3, kind: 'edit', body: 'Merged requirements', approved: false }, { id: 'a2', issue: 7, kind: 'close', reason: 'duplicate', duplicateOf: 3 }]), unapproved.gh);
+  assert.deepEqual(unapproved.writes, []);
+  assert.match(held.skipped[0].why, /actions on #3 not done: a1/);
+});
+
+test('backlog apply: a close that failed after its note posts no second note on the rerun', () => {
+  const repo = fakeGitHub({ 8: issue() });
+  let closeFails = true;
+  const gh = (args, input) => {
+    if (args[1] === 'close' && closeFails) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502: Bad Gateway' });
+    return repo.gh(args, input);
+  };
+  const p = plan([{ id: 'a1', issue: 8, kind: 'comment', body: 'Done in #9.' }, { id: 'a2', issue: 8, kind: 'close', reason: 'completed' }]);
+  const first = run(p, gh);
+  assert.deepEqual(first.failed.map((f) => f.id), ['a2']);
+  closeFails = false;
+  const second = run(p, gh, first.recorded);
+  assert.deepEqual(second.done, ['a2']);
+  assert.equal(repo.gh(['issue', 'view', '8']).match(/backlog:p1\/a1/g).length, 1);
+});
+
+test('backlog apply: a marker in another user\'s comment does not count as posted', () => {
+  const { gh, writes } = fakeGitHub({ 7: issue({ comments: [{ body: '<!-- backlog:p1/a1 -->', author: { login: 'mallory' } }] }) });
+  const result = run(plan([{ id: 'a1', issue: 7, kind: 'comment', body: 'x' }]), gh);
+  assert.deepEqual(writes, ['issue comment 7']);
+  assert.deepEqual(result.done, ['a1']);
+});
+
+test('backlog apply: a plan id the log holds for other actions is refused before anything runs', () => {
+  const { gh, writes } = fakeGitHub({ 30: issue() });
+  const log = [{ plan: 'p1', repo: 'acme/app', action: 'a1', kind: 'comment', issue: 12, result: 'done', at: '2026-12-01T09:30:00Z' }];
+  const p = plan([{ id: 'a1', issue: 30, kind: 'close', reason: 'not planned' }]);
+  assert.throws(() => run(p, gh, log), /log holds action a1 of plan p1 for acme\/app #12/);
+  assert.throws(() => preview(p, log), /log holds action a1/);
+  assert.deepEqual(writes, []);
 });
 
 test('backlog apply: a rate limit that outlasts the retries stops the run and leaves the rest remaining', () => {

@@ -7,7 +7,7 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 | `inventory.json` | `bl fetch` | `repo`, `state`, `fetchedAt`, `baseline` (`commit`, `branch`), `complete`, `issues` (GitHub's fields: labels, milestone, assignees, the first 100 comments, timestamps, closing pull requests), `failures` (pages, rate limits, truncated comments, fields GitHub refused) |
 | `ledger.json` | you | see below |
 | `plan.json` | you | the plan below |
-| `applied.json` | `bl apply` | one entry per attempted action: `plan`, `action`, `issue`, `result` (`done`, `skipped`, `failed`), `why`, `updatedAt` after the write, `at` |
+| `applied.json` | `bl apply` | one entry per attempted action: `plan`, `repo`, `action`, `kind`, `issue`, `result` (`done`, `skipped`, `failed`), `why`, `updatedAt` after the write, `at` |
 
 `ledger.json` holds:
 
@@ -22,14 +22,14 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 ## Plan
 
 ```json
-{ "id": "2026-12-04", "repo": "owner/name", "actions": [
+{ "id": "2026-12-04T0930", "repo": "owner/name", "actions": [
   { "id": "A1", "issue": 12, "kind": "edit", "updatedAt": "2026-11-30T09:00:00Z", "approved": false, "body": "...",
     "evidence": ["src/config.ts:40 loadConfig"], "confidence": "high", "risk": "low", "dependsOn": [] }
 ] }
 ```
 
-- `id` (the plan) and each action `id`: letters, digits, dot, dash or underscore. Keep an action's ID once shown to the user; a changed action gets a new ID.
+- `id` (the plan) and each action `id`: letters, digits, dot, dash or underscore. A new plan gets a new `id`, such as the date and time. Keep an action's ID once shown to the user; a changed action gets a new ID. `bl apply` refuses a plan whose IDs the log holds for another repository, issue or kind.
 - `updatedAt`: the issue's `updatedAt` you planned against, from the inventory or a fresh read.
 - `approved`: `true` only for an action approved under the execution mode ([apply.md](apply.md)).
-- By `kind`: `comment` needs `body`; `edit` needs `title`, `body` or both, as the full new text; `labels` needs `add`, `remove` or both; `milestone` needs a title or `null`; `close` needs `reason` (`completed`, `not planned`, `duplicate`), `duplicateOf` for a duplicate, and may carry `comment`; `reopen` needs `comment`, its justification.
+- By `kind`: `comment` needs `body`; `edit` needs `title`, `body` or both, as the full new text; `labels` needs `add`, `remove` or both, names without commas; `milestone` needs a title or `null`; `close` needs `reason` (`completed`, `not planned`, `duplicate`) and `duplicateOf` for a duplicate; `reopen` needs nothing more. A closing or reopening note is a `comment` action of its own, planned before the close or reopen.
 - `evidence`, `confidence`, `risk`, `dependsOn` and other fields are for the report; `bl` ignores them.
