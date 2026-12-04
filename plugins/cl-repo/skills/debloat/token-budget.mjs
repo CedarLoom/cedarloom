@@ -86,15 +86,16 @@ const gitEnv = () => {
 export const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
 export const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
 
-// Tracked and untracked files that git does not ignore; outside a git repository or without git, every file.
-// Any other git failure (a timeout, dubious ownership) throws: every file would count the ones git ignores.
+// Whether `dir` or a folder above it holds a .git entry, intact or not.
+const gitAtOrAbove = (dir) => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && gitAtOrAbove(dirname(dir)));
+
+// Tracked and untracked files that git does not ignore; outside a git repository (no .git in root or above) or without git, every file.
+// Any other git failure (a timeout, dubious ownership, a damaged .git) throws: every file would count the ones git ignores.
 function repoFiles(root) {
   if (!GIT) return walk(root);
-  // LC_ALL=C keeps git's message in English, so a folder outside a repository is told apart from a failure,
-  // also from a .git file whose gitdir is gone (`fatal: not a git repository: <gitdir>`).
-  const r = spawnSync(GIT, [...NO_FSMONITOR, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { ...gitOptions(), env: { ...gitEnv(), LC_ALL: 'C' }, cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = spawnSync(GIT, [...NO_FSMONITOR, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { ...gitOptions(), cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
   if (r.status === 0) return r.stdout.split('\0').filter(Boolean);
-  if (r.status === 128 && /^fatal: not a git repository \(or any /m.test(r.stderr)) return walk(root);
+  if (r.status === 128 && !gitAtOrAbove(resolve(root))) return walk(root);
   throw new Error(`git ls-files failed in ${root}: ${r.error?.message ?? r.stderr.trim().split('\n')[0]}`);
 }
 
@@ -664,7 +665,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {
-    console.error(error.message);
+    // The message can carry git's text or a path: a control or format character there could rewrite the terminal line.
+    console.error(error.message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
     process.exitCode = 2;
   }
 }
