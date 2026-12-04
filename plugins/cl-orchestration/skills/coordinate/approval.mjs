@@ -7,13 +7,13 @@
 // Usage: node approval.mjs card <owner/name> <number>: { hash, title, body } of the goal card that issue holds, exit 2 with one line on an error.
 // Usage: node approval.mjs apply <owner/name> <number> --card <hash> --title <title> [--label <label>]... [--start-label <label>]: approves the goal card that issue holds (bot-planner.md) when its title is <title> and its title and body still give <hash>, the one the card mode printed. Posts the comment "Approved card: sha256 <hash>", then takes cl:needs-human and cl:deferred off and puts the start label and each --label (the repository's issues.labels, no cl: label) on in one edit; prints { hash, labels } and exits 0, exit 2 with one line on an error, another title or hash, an approval, a question with an Issue line or a closed issue among them. The owner's OK is the permission prompt on this command, which names the title, the hash of the text the owner saw and the labels.
 // Usage: node approval.mjs queue: { file, status, issues, option, text, at, held } of each question in the local queue as JSON (issues where Issue lines name some; held: whether the answer keeps those issues back, holds), or exit 2 with one line.
-// Usage: node approval.mjs repository <question file>, run from the project home, the file a name in its local queue: clones the repository an approving answer to that `repositories` question names to <project home>/<repo> and adds it to repositories.json (addRepository), printing { repo, clone }; exit 2 with one line on any refusal or failure, the list and the home unchanged.
+// Usage: node approval.mjs repository <question file>, run from the project home, the file a name in its local queue: clones the repository an approving answer to that `repositories` question names to <project home>/<repo> and adds it to repositories.json (addRepository), printing { repo, clone }, also when both are in place already; exit 2 with one line on any refusal or failure, the list and the home unchanged.
 // Usage: node approval.mjs owner-ask <state file> <verdict file> <fields file>, the fields file in the run folder: writes the fields of the question kind of text.mts (cl-workflow:workflow skill) for the owner's Orca ask to land the pull request of the state at its accepted head (ownerAsk), from the state file pr-<key>.json and the merge-checks.mjs verdict of that head, and prints the path. Exit 1 prints one line per problem (unaskable) and writes nothing; exit 2 on a usage error or a file it cannot read.
 import { createHash } from 'node:crypto';
 import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { effective, escaped, isMain, json, sh, validate } from './policy.mjs';
+import { escaped, isMain, json, OWNER_ONLY_NAMES, sh, validate } from './policy.mjs';
 import { writers } from './precheck.mjs';
 import { writeState } from './state.mjs';
 import { agentPost } from './thread.mjs';
@@ -484,11 +484,11 @@ export function file(text, repo, { title, queue }, exec, run) {
 }
 
 // The folders of a project home, and the names that are the owner's at any depth (policy.mjs): no clone takes them.
-const HOME_NAMES = ['clones', 'checkouts', 'results', 'prompts', 'state', ...effective({}).policy.merge.ownerOnlyNames].map((name) => name.toLowerCase());
+const HOME_NAMES = ['clones', 'checkouts', 'results', 'prompts', 'state', ...OWNER_ONLY_NAMES].map((name) => name.toLowerCase());
 
 // { repo, clone } after adding the repository that the answered queue question file names on its What line, `repositories <owner/repo>: ...`, to the project home,
 // the working directory: clone(repo, dir) clones it into a temporary folder there, renamed to <repo>, then repositories.json lists it. The answer must take an option that is no Hold,
-// the owner be that of the list's first entry, and no list entry, file or folder of the home have its name, in any case: a second add is refused. A failed step leaves the list and the home as they were.
+// the owner be that of the list's first entry, and no list entry, file or folder of the home have its name, in any case. A rerun after the add, the repository listed and its clone in place, changes nothing and succeeds. A failed step leaves the list and the home as they were.
 export function addRepository(file, clone) {
   let list;
   try { list = JSON.parse(readFileSync('repositories.json', 'utf8')); } catch (e) { throw new Error(`repositories.json is unreadable: ${e.code ?? e.message}`); }
@@ -504,9 +504,11 @@ export function addRepository(file, clone) {
   const [owner, name] = repo.split('/');
   if (owner.toLowerCase() !== list[0].split('/')[0].toLowerCase()) throw new Error(`${repo} is not of ${list[0].split('/')[0]}, the owner of the list's first repository`);
   if (HOME_NAMES.includes(name.toLowerCase())) throw new Error(`refused: ${name} is the name of a project home's own folder or file`);
+  const at = resolve(name);
+  const listed = list.find((entry) => entry.toLowerCase() === repo.toLowerCase());
+  if (listed && existsSync(join(at, '.git'))) return { repo: listed, clone: at };
   const taken = [...list.map((entry) => entry.split('/')[1]), ...readdirSync('.')].find((entry) => entry.toLowerCase() === name.toLowerCase());
   if (taken !== undefined) throw new Error(`refused: the list or the project home has ${taken} already`);
-  const at = resolve(name);
   const tmp = mkdtempSync(resolve('.repository-'));
   try {
     clone(repo, join(tmp, name));

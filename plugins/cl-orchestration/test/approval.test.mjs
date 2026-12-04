@@ -741,12 +741,14 @@ test('approval: repository adds nothing and clones nothing for an open, held or 
   assert.deepEqual(results, refused.map(([name]) => [name, 2, true, true]));
 });
 
-test('approval: repository refuses a second add of the same answer', () => {
+test('approval: repository run again after the add changes nothing and succeeds', () => {
   const { home, run } = projectHome();
   assert.equal(run().status, 0);
 
   const again = run();
 
-  assert.equal(again.status, 2);
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(JSON.parse(again.stdout), { repo: 'acme/newapp', clone: join(home, 'newapp') });
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'repositories.json'), 'utf8')), ['acme/app', 'acme/newapp']);
+  assert.deepEqual(readdirSync(home).sort(), ['.cedarloom', 'newapp', 'repositories.json']);
 });
