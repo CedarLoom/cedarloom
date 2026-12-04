@@ -1,6 +1,6 @@
 // Usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json]   or   node models.mjs [<project path>] --hook
 // Prints the model and effort of each task at that depth and risk (standard and routine by default), with the row and file that set each: CedarLoom's defaults (models.json beside this file), then the user file, then the repository file: <project path>/cedarloom.json, or the --repository file (- for stdin), and none without either. A file it refuses prints each error and exits 1.
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,13 +57,18 @@ function refusals(models, tasks) {
 // The largest file read; the SessionStart hook reads the repository's file in every session.
 const MAX_FILE = 1_000_000;
 
-// A regular file's text. The open waits on no FIFO, so a FIFO or a link to a device is refused, not read.
+// A regular file's text. The open waits on no FIFO, so a FIFO or a link to a device is refused, not read; the read stops past
+// MAX_FILE, as a procfs file reads as a regular file of size 0.
 function readFile(path) {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_FILE) throw new Refused(`${path}: is no regular file of at most ${MAX_FILE} bytes`);
-    return readFileSync(fd, 'utf8');
+    const refused = new Refused(`${path}: is no regular file of at most ${MAX_FILE} bytes`);
+    if (!fstatSync(fd).isFile()) throw refused;
+    const buffer = Buffer.alloc(MAX_FILE + 1);
+    let size = 0;
+    for (let read = 1; read > 0 && size < buffer.length; size += read) read = readSync(fd, buffer, size, buffer.length - size, null);
+    if (size > MAX_FILE) throw refused;
+    return buffer.toString('utf8', 0, size);
   } finally {
     closeSync(fd);
   }
