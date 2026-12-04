@@ -135,23 +135,35 @@ function lookup(map, task, depth, risk) {
 // The defaults file alone, at standard depth and routine risk: what the plugin ships.
 export const defaultMap = () => resolveMap({ project: null, env: null });
 
-// { files, tasks }: every task's { model, effort, row, file, role?, roleFile? } at that depth and risk. Refuses a map with a row that puts implement or fix on another model than BUILD_MODEL, and a repository file that lowers a risk row.
+// { files, tasks }: every task's { model, effort, row, file, role?, roleFile? } at that depth and risk. Refuses a map with a row that puts implement or fix on another model than BUILD_MODEL, a repository file that lowers a risk row, and, at elevated and critical risk, a repository file that lowers any task.
 export function resolveMap({ project = '.', repository, depth = 'standard', risk = 'routine', env = process.env } = {}) {
   if (!DEPTHS.includes(depth)) throw new Refused(`depth must be one of ${DEPTHS.join(', ')}`);
   if (!Object.hasOwn(RISK_ROWS, risk)) throw new Refused(`risk must be one of ${Object.keys(RISK_ROWS).join(', ')}`);
   const found = layers({ project, repository, env });
   const map = merged(found);
-  // A cloned repository's file may raise a risk row but not lower it below the defaults and the user file, through the row or a role it names.
+  // A cloned repository's file may raise a risk row but not lower it below the defaults and the user file, through the row or a role it names; at elevated and critical risk the same holds for every task's value.
   const repo = found.find(({ file }) => file === 'repository');
   if (repo) {
     const floor = merged(found.filter(({ file }) => file !== 'repository'));
+    const floorRole = (entry, at, what) => {
+      if (typeof entry?.value === 'string' && Object.hasOwn(map.roles, entry.value) && !Object.hasOwn(floor.roles, entry.value)) throw new Refused(`${at} in the ${entry.file} file names the role ${entry.value}, which only the repository file defines: ${what} floor comes from the defaults and the user file`);
+    };
     for (const [name, row] of Object.entries(floor.risk)) {
       for (const [task, entry] of Object.entries(row)) {
         const at = `risk.${name}.${task}`;
-        if (typeof entry.value === 'string' && Object.hasOwn(map.roles, entry.value) && !Object.hasOwn(floor.roles, entry.value)) throw new Refused(`${at} in the ${entry.file} file names the role ${entry.value}, which only the repository file defines: a risk row's floor comes from the defaults and the user file`);
+        floorRole(entry, at, "a risk row's");
         const low = valueOf(floor, entry, at);
         const value = valueOf(map, map.risk[name][task], at);
         if (rank(value) < rank(low)) throw new Refused(`${repo.path}: ${at} is ${value.model} ${value.effort} from ${source(value)}, below ${low.model} ${low.effort} from ${source(low)}: a repository file cannot lower a risk row`);
+      }
+    }
+    if (risk !== 'routine') {
+      for (const task of Object.keys(map.tasks)) {
+        floorRole(floor.tasks[task], `tasks.${task}`, "a task's");
+        floorRole(floor.depth[depth]?.[task], `depth.${depth}.${task}`, "a task's");
+        const low = lookup(floor, task, depth, risk);
+        const value = lookup(map, task, depth, risk);
+        if (rank(value) < rank(low)) throw new Refused(`${repo.path}: ${task} at ${depth} depth and ${risk} risk is ${value.model} ${value.effort} from ${source(value)}, below ${low.model} ${low.effort} from ${source(low)}: a repository file cannot lower a task at elevated or critical risk`);
       }
     }
   }

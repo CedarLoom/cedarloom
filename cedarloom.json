@@ -5,6 +5,7 @@
   "workersPerProject": 2,
   "hostWorkerLimit": 5,
   "startLabel": "cl:ready-for-agent",
+  "trustedAuthors": ["coderabbitai[bot]"],
   "review": {
     "reviewer": "eikelandin"
   },
