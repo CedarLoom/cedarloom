@@ -9,15 +9,15 @@ const GiB = 2 ** 30;
 const OFF = { state: 'off', why: 'cswap not installed' };
 const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
-const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 6, allCores: 8, diskFree: 50 * GiB, ...fields });
+const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
 const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, model: null, diskFloor: 20 * GiB, now: 0, ...fields });
 
-test('host capacity: little available memory starts fewer workers, plenty starts more up to the performance cores', () => {
+test('host capacity: little available memory starts fewer workers, plenty starts more up to the cores', () => {
   assert.equal(decide().limit, 2);
   assert.equal(decide({ machine: machine({ available: 1.5 * GiB }) }).limit, 1);
-  assert.deepEqual([decide({ machine: machine({ available: 40 * GiB }) }).limit, decide({ machine: machine({ available: 40 * GiB }) }).limitedBy], [6, 'ceiling']);
+  assert.deepEqual([decide({ machine: machine({ available: 40 * GiB }) }).limit, decide({ machine: machine({ available: 40 * GiB }) }).limitedBy], [8, 'ceiling']);
   assert.equal(decide({ machine: machine({ available: 40 * GiB }), config: { ...CONFIG, maxWorkers: 3 } }).limit, 3);
-  assert.equal(decide({ machine: machine({ available: 400 * GiB, total: 400 * GiB, cores: 128, allCores: 128, load: 0 }) }).limit, 64);
+  assert.equal(decide({ machine: machine({ available: 400 * GiB, total: 400 * GiB, cores: 128, load: 0 }) }).limit, 64);
 });
 
 test('host capacity: memory exactly at the reserve plus the estimate admits one more, a byte less none', () => {
@@ -101,20 +101,18 @@ test('host capacity: ps gives one sample per outermost agent session, summing it
   assert.throws(() => parsePs(''));
 });
 
-test('host capacity: vm_stat and sysctl give available memory, swap, pressure and performance cores, and refuse anything else', () => {
+test('host capacity: vm_stat and sysctl give available memory, swap and pressure, and refuse anything else', () => {
   const vm = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                     7352.\nPages active:                                 411965.\nPages inactive:                               408998.\nPages purgeable:                                   2.\nSwapins:                                  3180000000.\nSwapouts:                                 3199343323.\n';
   assert.deepEqual(parseVmStat(vm), { available: (7352 + 408998 + 2) * 16384, swapped: 19343323 * 16384 });
   assert.throws(() => parseVmStat(vm.replace('page size of 16384 bytes', '')));
-  assert.deepEqual(parseSysctl('2\n6\n'), { pressure: 2, cores: 6 });
-  // A Mac without performance levels prints the pressure level alone.
-  assert.deepEqual(parseSysctl('1\n'), { pressure: 1, cores: null });
-  for (const text of ['3\n6\n', '1\n0\n', '', 'sysctl: unknown oid']) assert.throws(() => parseSysctl(text), Error, text);
+  assert.equal(parseSysctl('2\n'), 2);
+  for (const text of ['3\n', '1\n6\n', '', 'sysctl: unknown oid']) assert.throws(() => parseSysctl(text), Error, text);
 });
 
 // The readings of a macOS machine with 10 GiB of memory, a 1 GiB reserve, room for the given number of 1 GiB workers and no cswap.
 const VM = (gib, swapouts) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: 0.\nPages purgeable: 0.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
 const reader = ({ room = 1, swapouts = 100, vmStat, cswap = () => null } = {}) => () => ({
-  platform: 'darwin', ps: () => '1 0 1000 /sbin/launchd\n', vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n6\n', procVmstat: () => '', cswap, total: 10 * GiB, free: 0, load: 1, parallelism: 6, diskFree: 50 * GiB,
+  platform: 'darwin', ps: () => '1 0 1000 /sbin/launchd\n', vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', cswap, total: 10 * GiB, free: 0, load: 1, parallelism: 6, diskFree: 50 * GiB,
 });
 const folder = (files = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'cl-host-'));
@@ -130,6 +128,16 @@ test('host capacity: an empty or corrupt memory samples file measures with the s
   for (const text of ['', '{corrupt', '{"swap":[],"admitted":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 2 })).fits, false, text);
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 3 })).fits, true, text);
+  }
+});
+
+test('host capacity: the "auto" ceiling is every core, on a Mac with efficiency cores and on Linux', () => {
+  // A Mac with 6 performance and 12 efficiency cores, and a Linux machine with 4 cores, each with room for 40 workers.
+  const mac = () => ({ ...reader({ room: 40 })(), parallelism: 18 });
+  const linux = () => ({ ...reader()(), platform: 'linux', procVmstat: () => 'pswpin 0\npswpout 0\n', free: 41 * GiB, parallelism: 4 });
+  for (const [read, limit] of [[mac, 18], [linux, 4]]) {
+    const { limit: got, limitedBy } = check(folder({ 'worker-memory.json': SAMPLED }), read);
+    assert.deepEqual([got, limitedBy], [limit, 'ceiling']);
   }
 });
 

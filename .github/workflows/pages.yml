@@ -1,25 +1,11 @@
 name: Pages
 
-# Builds the site in site/ on pull requests and, from main, deploys it to GitHub Pages from GitHub Actions. The Skills
-# page reads the skill front matter through .github/scripts, so those files are in the paths too.
+# Builds the site in site/ on pull requests. Deploys two builds to GitHub Pages from GitHub Actions: the newest published
+# cedarloom-v* release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
+# runs on every push to main and publishes the releases: a Release created with GITHUB_TOKEN starts no `release` run,
+# and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
+# matter through .github/scripts, so those files are in the paths too.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'site/**'
-      - 'brand/**'
-      - 'README.md'
-      - 'SECURITY.md'
-      - 'docs/**'
-      - 'plugins/**'
-      - '.claude-plugin/**'
-      - 'LICENSE'
-      - 'LICENSES/**'
-      - 'REUSE.toml'
-      - '.github/scripts/skills-doc.mjs'
-      - '.github/scripts/skill-lint.mjs'
-      - '.github/scripts/main.mjs'
-      - '.github/workflows/pages.yml'
   pull_request:
     paths:
       - 'site/**'
@@ -36,11 +22,16 @@ on:
       - '.github/scripts/skill-lint.mjs'
       - '.github/scripts/main.mjs'
       - '.github/workflows/pages.yml'
+  # The run builds main and a release tag it looks up itself, and reads nothing of the Release run.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions: {}
 
-# A deploy on main is never cancelled by the next push; it waits.
+# One deploy at a time: a deploy is never cancelled by the next run; it waits, and a newer waiting run replaces an older
+# one, which built the same refs or older ones.
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -49,31 +40,73 @@ jobs:
   build:
     if: github.repository == 'CedarLoom/cedarloom'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: site
+    env:
+      DEPLOY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          path: next
+      - id: release
+        if: env.DEPLOY == 'true'
+        name: Newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | test("^cedarloom-v[0-9]+[.][0-9]+[.][0-9]+$"))] | sort_by(.publishedAt) | last | .tagName // empty')
+          if [ -z "$tag" ]; then
+            echo "::error::no published cedarloom-v<x.y.z> release"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: env.DEPLOY == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          path: release
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.4
       # No install scripts: the site needs none.
       - name: Install
+        working-directory: next/site
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Types
+        working-directory: next/site
         run: npm run typecheck
-      # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails the build.
+      # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails each build. A pull
+      # request builds the root mode, which the release tag builds later and no push can fix.
       - name: Build
+        working-directory: next/site
+        env:
+          SITE_NEXT: ${{ env.DEPLOY }}
+          SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: npm run build
-      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      - if: env.DEPLOY == 'true'
+        name: Install the release
+        working-directory: release/site
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - if: env.DEPLOY == 'true'
+        name: Build the release
+        working-directory: release/site
+        env:
+          SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: npm run build
+      - if: env.DEPLOY == 'true'
+        name: Put main under /next/
+        run: |
+          test ! -e release/site/build/next
+          cp -R next/site/build release/site/build/next
+      - if: env.DEPLOY == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: site/build
+          path: release/site/build
 
   deploy:
     if: github.repository == 'CedarLoom/cedarloom' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

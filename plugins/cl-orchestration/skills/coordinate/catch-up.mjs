@@ -11,7 +11,7 @@
 // 5. A bot pull request's head is red (a check failed, timed out, failed to start or errored) or in conflict and handled does not name that head.
 // 6. A bot pull request's head is green, or has no checks and merge.requiredChecks is empty, the reviewed head does not name that head, handled does not name it or names it with the action fix or report while it is not in conflict and every dispatch and run for it has a result, and no claim-<key>-<head> folder is younger than stallMinutes.
 // 7. An entry of a pull request state's dispatches or runs has no result, and its result file was written after its start or it has no startedAt (a headless job ended), or it started more than stallMinutes ago and Orca's worker list shows no working worker in the folder of its result file. An entry without startedAt started, for the time limit, when its state file was last written.
-// A bot pull request is open and not from a fork, and either the owner's, opened by the policy's review.reviewer (the owner's login the project bot runs under) against the default branch on any head branch that is a plain name (merge-checks.mjs), with no issue needed even where its branch names one, or on a head branch <type>/<n>-<slug> where issue n exists, is no pull request and has a trusted author (precheck.mjs).
+// A bot pull request is open and not from a fork, and either the owner's, opened by the policy's review.reviewer (the owner's login the project bot runs under) against the default branch on any head branch that is a plain name (merge-checks.mjs), with no issue needed even where its branch names one, or on the default branch as its base and a head branch <type>/<n>-<slug> where issue n exists, is no pull request and has a trusted author (precheck.mjs).
 import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -152,13 +152,13 @@ function inRepository({ clone, state, orca, now, run, stored, states, spent, act
   }
 
   const trusted = trusts(policy, writes);
-  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request, unless the owner opened it.
+  // A branch named after an issue that does not exist, was deleted, or is a pull request is no bot pull request, unless the owner opened it; nor is one on another base, which the run leaves for the owner (review.md, Names).
   const issue = (n) => { try { return gh('api', `repos/${repo}/issues/${n}`); } catch (e) { if (/\(HTTP 4(04|10)\)/.test(e.stderr)) return null; throw e; } };
   const bot = (pr) => {
     // The owner's counts without an issue, whatever its branch names; a stacked one waits until it targets the default branch.
     if (owner(pr)) return pr.baseRefName === branch && BRANCH.test(pr.headRefName);
     const n = BOT_BRANCH.exec(pr.headRefName)?.[1];
-    if (pr.isCrossRepository || n === undefined) return false;
+    if (pr.isCrossRepository || pr.baseRefName !== branch || n === undefined) return false;
     const found = issue(n);
     return found !== null && !found.pull_request && trusted(found);
   };

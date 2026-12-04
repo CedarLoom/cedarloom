@@ -195,6 +195,9 @@ test('catch-up 5: a bot pull request whose head is red or in conflict and not ha
   // A fork's pull request is no bot pull request.
   github({ prs: [pr({ mergeable: 'CONFLICTING', isCrossRepository: true })] });
   assert.deepEqual(check(stateWith()), NOTHING);
+  // Nor is one stacked on another branch.
+  github({ prs: [pr({ mergeable: 'CONFLICTING', baseRefName: 'feat/4-base' })] });
+  assert.deepEqual(check(stateWith()), NOTHING);
   // Nor is one whose branch names an issue that does not exist, a pull request, or an issue of an untrusted author.
   for (const headRefName of ['fix/77-typo', 'fix/6-x', 'fix/8-x']) {
     github({ prs: [pr({ mergeable: 'CONFLICTING', headRefName })] });
@@ -225,6 +228,10 @@ test('catch-up 5: a bot pull request whose head is red or in conflict and not ha
 test('catch-up 6: a green bot pull request without a review, verdict or recent claim for its head starts a run', () => {
   github({ prs: [pr()] });
   assert.deepEqual(check(stateWith()), { start: true, condition: 6, reason: `acme/app#9 has no review for ${HEAD}`, probe: false });
+  // A pull request stacked on another branch is no bot pull request.
+  github({ prs: [pr({ baseRefName: 'feat/4-base' })] });
+  assert.deepEqual(check(stateWith()), NOTHING);
+  github({ prs: [pr()] });
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, reviewedHead: HEAD } })), NOTHING);
   assert.deepEqual(check(stateWith({ 'pr-acme+app+9.json': { repo: 'acme/app', pr: 9, handled: { head: HEAD, action: 'update' } } })), NOTHING);
   const claimed = stateWith(), claim = join(claimed, `claim-acme+app+9-${HEAD}`);
