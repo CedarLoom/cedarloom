@@ -31,4 +31,5 @@ The changed-files check, for each area the change touches:
 
 ## Pointers
 
+- [docs/agents/](docs/agents/): [bots](docs/agents/bots.md).
 - [Development](docs/development.md): workflows and checks. [Releasing](docs/releasing.md).
