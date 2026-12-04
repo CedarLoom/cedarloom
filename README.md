@@ -145,6 +145,7 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-repo:audit` | Checks agent instructions, docs or code and lists findings. |
 | `/cl-repo:improve` | Turns audit findings into one change each, for you to approve. |
 | `/cl-repo:debloat` | Cuts text that says nothing from agent instructions and docs. |
+| `/cl-repo:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
 | `/cl-orchestration:digest [since <date> \| run <id>]` | Sums up the project bots' work when you ask. |
 | `/cl-skills:diagnose <symptom>` | Finds the cause of a bug, a failing check or a slowdown; fixes it only after you approve. |
