@@ -125,7 +125,7 @@ function pending({ clones, state, orca, host, readings, now, run, queue, counts,
   }
   const paused = [...states.values()].some((s) => unconfirmed(state, s));
   for (const clone of clones) {
-    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unplain, unread, room });
+    const found = inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unplain, room });
     if (found) return found;
   }
   if (unread.length) throw unread[0];
@@ -133,7 +133,7 @@ function pending({ clones, state, orca, host, readings, now, run, queue, counts,
 }
 
 // Conditions 2 to 7 in the repository of clone.
-function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unplain, unread, room }) {
+function inRepository({ clone, state, orca, now, run, stored, states, spent, acted, lock, paused, skipped, issuesOff, unplain, room }) {
   const ageOf = (at) => now.getTime() - Date.parse(at);
   const { policy, errors, repo } = read(clone, run);
   if (!policy) throw new Error(errors.map(errorLine).join('; '));

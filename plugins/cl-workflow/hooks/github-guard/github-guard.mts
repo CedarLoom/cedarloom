@@ -1,19 +1,21 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
-// merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, a command it cannot
-// read passes, and an error of its own lets the call through. It stops a mistaken session, not one that works around it.
+// merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, and an error of its
+// own lets the call through. It stops a mistaken session, not one that works around it.
 import { text } from 'node:stream/consumers';
 
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell']);
 // Programs that run the command after their own options; the options listed take a value as the next word.
 const WRAPPERS = new Map(Object.entries({
   env: new Set(['-u', '--unset', '-C', '--chdir']),
   command: new Set(),
-  exec: new Set(),
+  exec: new Set(['-a']),
   builtin: new Set(),
   nohup: new Set(),
-  time: new Set(),
+  time: new Set(['-f', '-o']),
   nice: new Set(['-n']),
-  sudo: new Set(['-u', '-g', '-C', '-D']),
+  stdbuf: new Set(['-i', '-o', '-e']),
+  watch: new Set(['-n']),
+  sudo: new Set(['-u', '-g', '-C', '-D', '-p']),
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
   xargs: new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a']),
 }));
@@ -26,17 +28,34 @@ const RELEASE = 'a release';
 const ADMIN = 'a GitHub admin operation';
 const TOKEN = 'a command that prints or changes the gh token';
 
-const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|dismissPullRequestReview)\b/;
-const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
-// The repository's settings below repos/<owner>/<repo>/ that a write changes.
-const ADMIN_PARTS = new Set(['transfer', 'protection', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'secrets', 'variables', 'permissions', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
+// A mutation field: its name after the word mutation, followed by its arguments.
+const MERGE_MUTATIONS = /\bmutation\b[\s\S]*\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|dismissPullRequestReview)\s*\(/;
+const ADMIN_MUTATIONS = /\bmutation\b[\s\S]*\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\s*\(/;
+// The settings directly below repos/<owner>/<repo>/ that a write changes.
+const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
 const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions']);
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
 const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
 
-// The simple commands of a shell line as word lists, split at ; & | ( ) newlines, backticks and $(. Throws on an unclosed quote.
-function commands(line: string): string[][] {
+// The line without here-document bodies, which are data: each line after a <<WORD up to WORD goes.
+function withoutHeredocs(line: string) {
+  const kept: string[] = [];
+  let end: string | null = null;
+  for (const row of line.split('\n')) {
+    if (end !== null) {
+      if (row.replace(/^\t+/, '') === end) end = null;
+      continue;
+    }
+    kept.push(row);
+    end = /(?<!<)<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/.exec(row)?.[2] ?? null;
+  }
+  return kept.join('\n');
+}
+
+// The simple commands of a shell line as word lists, split at ; & | ( ) newlines, backticks and $(. The text of each substitution
+// inside double quotes, which the shell runs too, goes into subs. An unclosed quote takes the rest of the line as its word.
+function commands(line: string, subs: string[]): string[][] {
   const out: string[][] = [];
   let words: string[] = [];
   let word = '';
@@ -55,22 +74,35 @@ function commands(line: string): string[][] {
     const c = line[i];
     if (c === "'") {
       const close = line.indexOf("'", i + 1);
-      if (close < 0) throw new Error('unclosed quote');
-      word += line.slice(i + 1, close);
+      const stop = close < 0 ? line.length : close;
+      word += line.slice(i + 1, stop);
       quoted = true;
-      i = close;
+      i = stop;
     } else if (c === '"') {
       let j = i + 1;
       for (; j < line.length && line[j] !== '"'; j++) {
         if (line[j] === '\\' && '"\\$`'.includes(line[j + 1] ?? '')) j++;
+        else if (line[j] === '$' && line[j + 1] === '(') {
+          let depth = 0;
+          let k = j + 1;
+          for (; k < line.length; k++) {
+            if (line[k] === '(') depth++;
+            else if (line[k] === ')' && --depth === 0) break;
+          }
+          subs.push(line.slice(j + 2, k));
+        } else if (line[j] === '`') {
+          const close = line.indexOf('`', j + 1);
+          subs.push(line.slice(j + 1, close < 0 ? line.length : close));
+        }
         word += line[j];
       }
-      if (j >= line.length) throw new Error('unclosed quote');
       quoted = true;
       i = j;
     } else if (c === '\\') {
       if (line[i + 1] !== '\n') word += line[i + 1] ?? '';
       i++;
+    } else if (c === '$' && (line[i + 1] === "'" || line[i + 1] === '"')) {
+      // $'...' and $"..." read as their quote.
     } else if (c === '$' && line[i + 1] === '(') {
       cut();
       i++;
@@ -90,17 +122,20 @@ function commands(line: string): string[][] {
 
 const program = (word: string) => (word.split(/[/\\]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 
-// The words of a gh call after its wrappers and assignments, the text of sh -c or eval read again; [] for any other program.
+// The words of a gh call after its redirections, keywords, wrappers and assignments, the text of sh -c, env -S or eval read again;
+// [] for any other program.
 function ghCalls(words: string[], depth: number): string[][] {
   let i = 0;
   while (i < words.length) {
     const word = words[i] ?? '';
     const name = program(word);
     const takes = WRAPPERS.get(name);
-    if (ASSIGNMENT.test(word) || KEYWORDS.has(word)) i++;
+    if (/^(\d*|&)[<>]+&?$/.test(word)) i += 2;
+    else if (ASSIGNMENT.test(word) || KEYWORDS.has(word) || /^(\d*|&)[<>]/.test(word)) i++;
     else if (takes) {
       i++;
       while (i < words.length && ((words[i] ?? '').startsWith('-') || (name === 'env' && ASSIGNMENT.test(words[i] ?? '')) || (name === 'timeout' && /^\d/.test(words[i] ?? '')))) {
+        if (name === 'env' && ['-S', '--split-string'].includes(words[i] ?? '')) return guardLine(words[i + 1] ?? '', depth + 1);
         if (takes.has(words[i] ?? '')) i++;
         i++;
       }
@@ -108,16 +143,20 @@ function ghCalls(words: string[], depth: number): string[][] {
   }
   const rest = words.slice(i);
   const name = program(rest[0] ?? '');
-  if (depth > 3) return [];
   if (name === 'eval') return guardLine(rest.slice(1).join(' '), depth + 1);
   if (SHELLS.has(name)) {
-    const flag = rest.findIndex((w, k) => k > 0 && /^-[a-z]*c[a-z]*$/.test(w));
+    const flag = rest.findIndex((w, k) => k > 0 && (/^-[a-z]*c[a-z]*$/i.test(w) || /^-command$/i.test(w)));
     return flag > 0 && rest[flag + 1] !== undefined ? guardLine(rest[flag + 1] ?? '', depth + 1) : [];
   }
   return name === 'gh' ? [rest] : [];
 }
 
-const guardLine = (line: string, depth: number): string[][] => commands(line).flatMap((words) => ghCalls(words, depth));
+function guardLine(line: string, depth: number): string[][] {
+  if (depth > 3) return [];
+  const subs: string[] = [];
+  const calls = commands(withoutHeredocs(line), subs).flatMap((words) => ghCalls(words, depth));
+  return [...calls, ...subs.flatMap((sub) => guardLine(sub, depth + 1))];
+}
 
 // The positional words of a gh group command, without its -R/--repo value and options.
 function positionals(args: string[]) {
@@ -152,11 +191,11 @@ function api(args: string[], whole: string) {
   if (parts[0] === 'api' && parts[1] === 'v3') parts.splice(0, 2);
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
   if (parts[0] !== 'repos') return null;
-  const rest = parts.slice(3);
-  if (rest[0] === 'contents') return null;
-  if ((rest[0] === 'pulls' && rest[2] === 'merge') || rest[0] === 'merges' || rest.includes('dismissals')) return MERGE;
-  if (rest[0] === 'releases' || rest.includes('dispatches')) return RELEASE;
-  return !rest.length || rest.some((p) => ADMIN_PARTS.has(p)) ? ADMIN : null;
+  const [first, second, third] = parts.slice(3);
+  if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
+  if ((first === 'releases' && second !== 'generate-notes') || parts.includes('dispatches')) return RELEASE;
+  const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
+  return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
 }
 
 // The category of one gh call (its words after gh), or null.
@@ -167,15 +206,13 @@ function category(args: string[], whole: string) {
   if ((group === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
-  if (group === 'auth' && ['token', 'login', 'refresh'].includes(sub ?? '')) return TOKEN;
+  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && args.some((a) => a === '-t' || a === '--show-token')))) return TOKEN;
   return null;
 }
 
 // The refusal for a tool command, or null.
 function refusal(command: string) {
-  // A substitution inside double quotes runs too, so its text is read as a command line of its own.
-  const substitutions = [...command.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? '');
-  for (const words of [command, ...substitutions].flatMap((line) => guardLine(line, 0))) {
+  for (const words of guardLine(command, 0)) {
     const found = category(words.slice(1), command);
     if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').slice(0, 120)}\`. The owner does this on GitHub.`;
   }
@@ -188,5 +225,5 @@ try {
   const reason = typeof command === 'string' ? refusal(command) : null;
   if (reason) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
 } catch {
-  // Fails open: a command or input the guard cannot read passes.
+  // Fails open: input the guard cannot read passes.
 }

@@ -200,7 +200,7 @@ export function card(repo, number, exec) {
 }
 
 // { hash, labels } after approving the goal card in issue number of repo while its title is title and its text still gives expected, the hash the owner's OK names: an edit after the owner read the card fails here.
-// The title is checked too, so the permission prompt shows the owner words of the card, not only its hash. labels go on with the start label.
+// The title is checked too, so the command names the words of the card the owner said OK to in chat, not only its hash. labels go on with the start label.
 // The hash comment comes before the label edit, so a failed edit leaves no card that starts without a pinned text.
 export function approveCard(repo, number, { expected, title, labels = [] }, exec, start = START) {
   const { issue, hash } = readCard(repo, number, exec);
@@ -528,7 +528,7 @@ if (isMain(import.meta.url)) {
     if (!lacks.length) {
       if (mode === 'card' || (mode === 'apply' && values.card !== undefined)) {
         if (mode === 'apply' && !/^[0-9a-f]{64}$/.test(values.card)) throw new Error(`--card takes the 64-character hash the card mode printed: ${values.card}`);
-        if (mode === 'apply' && values.title === undefined) throw new Error('--card takes --title <the title the card mode printed> too, so the prompt shows it');
+        if (mode === 'apply' && values.title === undefined) throw new Error('--card takes --title <the title the card mode printed> too, so the command names it');
         // A cl: label would start, hold or plan the card where the owner's OK names only the start label.
         const named = (values.label ?? []).find((label) => !label || /^cl:/i.test(label));
         if (named !== undefined) throw new Error(`--label takes an issues.labels entry of the repository, no cl: label: ${JSON.stringify(named)}`);
