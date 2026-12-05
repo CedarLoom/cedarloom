@@ -31,7 +31,7 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
-// The hours a coordinator of the watcher runs before the watcher stops it.
+// The hours a coordinator or weekly run of the watcher runs before the watcher stops it.
 const COORDINATOR_HOURS = 8;
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
 const MAX_WORKERS = 64;

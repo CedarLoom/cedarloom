@@ -2,7 +2,7 @@
 // (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and, at
 // level c, weekly runs through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`. No agent runs until a worker starts.
-// Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts [--cl-repo <cl-repo folder>] | stop
+// Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -10,7 +10,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program, startTime } from '../adapter/plain.mts';
-import { command } from '../adapter/runtime.mts';
+import { command, pluginFolder } from '../adapter/runtime.mts';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
 import { capacity, measure, reserved } from '../skills/coordinate/host-capacity.mts';
 import { checkStates } from '../skills/coordinate/merge.mjs';
@@ -27,7 +27,7 @@ import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER,
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; stopped: `stop` ended it; runtime: the runtime it started in,
 // which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up yet; ready: its repository's readyLabel;
-// outOfTime: the watcher stopped the coordinator after coordinatorHours; schedule: the weekly run it is.
+// outOfTime: the watcher stopped the coordinator or weekly run after coordinatorHours; schedule: the weekly run it is.
 type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
@@ -45,6 +45,8 @@ const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
 const SELF = fileURLToPath(import.meta.url);
 const COORDINATE = fileURLToPath(new URL('../skills/coordinate/SKILL.md', import.meta.url));
+// The plugin whose skills the weekly runs follow.
+const CL_REPO = 'cl-repo@cedarloom';
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
@@ -300,8 +302,8 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   }
   return logins;
 }
-// waiting: the workers that wait for an answer, by pull request; clRepo: the cl-repo folder of the weekly runs' skills, from --cl-repo.
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; clRepo: string | undefined };
+// waiting: the workers that wait for an answer, by pull request.
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job> };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
 const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
@@ -564,8 +566,10 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
       continue;
     }
     if (!due({ level: cfg.level, when: cfg.schedules[run], last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
-    const skill = poll.clRepo && join(poll.clRepo, 'skills', run, 'SKILL.md');
-    if (!skill || !existsSync(skill)) { note(poll, at, `due, but ${skill ? `${skill} is gone: start the watcher again with the current cl-repo folder` : 'the watcher was started without --cl-repo'}`); continue; }
+    // The skill of the user-scope install of cl-repo, looked up at each start: an update moves it.
+    const folder = pluginFolder(CL_REPO);
+    const skill = folder && join(folder, 'skills', run, 'SKILL.md');
+    if (!skill || !existsSync(skill)) { note(poll, at, `due, but the plugin ${CL_REPO} is not installed for the user: install it with \`claude plugin install ${CL_REPO}\``); continue; }
     const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
     // The cap's issue key is a number (host-capacity.mts ISSUE): 0 stands for a weekly run.
@@ -681,7 +685,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 
-function cycle(loaderPath: string, memory: Memory, clRepo: string | undefined) {
+function cycle(loaderPath: string, memory: Memory) {
   const cfg = loader(loaderPath, []);
   const jobs = readJson<Job[]>(JOBS, []);
   const running = new Set<string>();
@@ -689,19 +693,20 @@ function cycle(loaderPath: string, memory: Memory, clRepo: string | undefined) {
   for (const job of jobs) {
     try {
       countJob(job, jobs);
-      // A coordinator past coordinatorHours is stopped and ends below as out of time, also when its status or its stop fails (both
-      // logged), so a hung one never holds slots or ready issues.
+      // A coordinator or weekly run past coordinatorHours is stopped and ends below as out of time, also when its status or its stop
+      // fails (both logged), so a hung one never holds slots, ready issues or next week's run.
       // Once out of time it stays ended, so an end that fails part-way is retried as one, whatever its status says.
-      const late = job.issues !== undefined && !job.handled && !job.stopped && Date.now() - Date.parse(job.started) >= cfg.coordinatorHours * HOUR;
+      const what = job.schedule ? `${job.schedule} run` : 'coordinator';
+      const late = (job.issues !== undefined || job.schedule !== undefined) && !job.handled && !job.stopped && Date.now() - Date.parse(job.started) >= cfg.coordinatorHours * HOUR;
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
         if (!late) throw e;
-        log(`${job.repo}: coordinator ${job.job}: status not read: ${message(e)}`);
+        log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`);
         s = { status: 'running', result: null };
       }
       if (late && (job.outOfTime || ['running', 'needs-you'].includes(s.status))) {
         if (!job.outOfTime) {
-          try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: coordinator ${job.job} not stopped: ${message(e)}`); }
+          try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`); }
           job.outOfTime = true;
           writeJson(JOBS, jobs);
         }
@@ -729,7 +734,7 @@ function cycle(loaderPath: string, memory: Memory, clRepo: string | undefined) {
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`); } }
         job.handled = true;
         writeJson(JOBS, jobs);
-        log(`${job.repo}: ${job.schedule} run ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : ''}: ${endRun(job as Job & { schedule: Run }, s)}`);
+        log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after coordinatorHours (${cfg.coordinatorHours})` : ''}: ${endRun(job as Job & { schedule: Run }, s)}`);
         continue;
       }
       if (job.issues !== undefined) {
@@ -785,7 +790,7 @@ function cycle(loaderPath: string, memory: Memory, clRepo: string | undefined) {
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting, clRepo };
+  const poll: Poll = { ...memory, cfg, jobs, running, waiting };
   const repos = watched(cfg, memory);
   for (const [repo, path] of repos) {
     try {
@@ -859,14 +864,14 @@ function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
   log('cleanup done');
 }
 
-async function run(loaderPath: string, clRepo: string | undefined) {
+async function run(loaderPath: string) {
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   log('started');
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
   for (;;) {
     try {
-      const { cfg, repos } = cycle(loaderPath, memory, clRepo);
+      const { cfg, repos } = cycle(loaderPath, memory);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
@@ -880,9 +885,8 @@ async function run(loaderPath: string, clRepo: string | undefined) {
 type Watcher = { pid: number; started: string };
 const alive = (w: Watcher | null) => w !== null && startTime(w.pid) === w.started;
 
-function start(loaderPath: string, clRepo: string | undefined) {
+function start(loaderPath: string) {
   if (!isAbsolute(loaderPath)) throw new Error('usage: --loader must be the absolute path of config.mts');
-  if (clRepo !== undefined && !(isAbsolute(clRepo) && Object.keys(RUNS).every((run) => existsSync(join(clRepo, 'skills', run, 'SKILL.md'))))) throw new Error(`usage: --cl-repo must be the absolute path of the cl-repo plugin's folder, with skills/${Object.keys(RUNS).join(' and skills/')}`);
   // Reads the machine config once, so a bad config or loader fails here and not in the log.
   loader(loaderPath, []);
   mkdirSync(DIR, { recursive: true });
@@ -890,7 +894,7 @@ function start(loaderPath: string, clRepo: string | undefined) {
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   if (alive(w)) throw new Error(`a watcher runs already (process ${w?.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
-  const child = spawn(process.execPath, [SELF, 'run', '--loader', loaderPath, ...(clRepo === undefined ? [] : ['--cl-repo', clRepo])], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  const child = spawn(process.execPath, [SELF, 'run', '--loader', loaderPath], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
@@ -963,9 +967,9 @@ const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === real
 if (isMain()) {
   const [command, ...rest] = process.argv.slice(2);
   try {
-    const argsOf = () => parseArgs({ args: rest, options: { loader: { type: 'string' }, 'cl-repo': { type: 'string' } }, strict: true }).values;
-    if (command === 'run') await run(argsOf().loader ?? '', argsOf()['cl-repo']);
-    else console.log(JSON.stringify(command === 'start' ? start(argsOf().loader ?? '', argsOf()['cl-repo']) : command === 'stop' ? stop() : (() => { throw new Error('usage: cedarloom.mts start --loader <config.mts> [--cl-repo <cl-repo folder>] | stop'); })()));
+    const loaderOf = () => parseArgs({ args: rest, options: { loader: { type: 'string' } }, strict: true }).values.loader ?? '';
+    if (command === 'run') await run(loaderOf());
+    else console.log(JSON.stringify(command === 'start' ? start(loaderOf()) : command === 'stop' ? stop() : (() => { throw new Error('usage: cedarloom.mts start --loader <config.mts> | stop'); })()));
   } catch (e) {
     console.error(message(e));
     process.exitCode = 2;

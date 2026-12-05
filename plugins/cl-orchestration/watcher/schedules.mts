@@ -27,7 +27,7 @@ export function due({ level, when, last, now }: { level: string; when: string | 
   return level === 'c' && when !== false && last !== undefined && last < lastSlot(when, now);
 }
 
-// The run's brief: the skill (its SKILL.md in cl-repo's folder) on the worker's own worktree, audit only.
+// The run's brief: the skill (its SKILL.md in the installed cl-repo plugin) on the worker's own worktree, audit only.
 export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: string }): string {
   return [
     `# CedarLoom weekly run: ${run} on ${repo}`,

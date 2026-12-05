@@ -140,7 +140,7 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-repo:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/cl-orchestration:coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/cl-monitor:review` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
-| `node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <config.mts> [--cl-repo <cl-repo folder>] \| stop` | Starts or stops the [watcher](docs/watcher.md) and its workers. |
+| `node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <config.mts> \| stop` | Starts or stops the [watcher](docs/watcher.md) and its workers. |
 
 A command also runs by its short name, such as `/research`, unless another command has that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).
 
