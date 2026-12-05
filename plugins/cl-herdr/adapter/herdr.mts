@@ -2,7 +2,7 @@
 // Usage: node herdr.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -47,36 +47,47 @@ const run = (cmd: string, args: string[], env: NodeJS.ProcessEnv) =>
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref, ext:: transport or lazy fetch it configured runs here.
 const PROMISOR = /^(?:remote\..+\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
 // Settings of the repository's own config (local or worktree scope, which the worker can write) that run a command in status, checkout or fetch, or send origin's fetch elsewhere.
-const RUNS = /^(?:url\..*\.(?:insteadof|pushinsteadof)|remote\.origin\.(?:uploadpack|receivepack|proxy)|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|include(?:if)?\..*|filter\..*\.(?:clean|smudge|process))$/is;
+const RUNS = /^(?:url\..*\.(?:insteadof|pushinsteadof)|remote\.origin\.(?:uploadpack|receivepack|proxy|vcs)|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|include(?:if)?\..*|filter\..*\.(?:clean|smudge|process))$/is;
+// An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
+const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
 const git = (dir: string, ...args: string[]) => {
   const pinned = (more: string[]) => run(program('git'), ['--no-replace-objects', '-C', dir, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', ...more], gitEnv());
   // Listed before each call: the config can change between two of them. -z prints the scope, then the key, a line break and the value of each setting.
-  const listed = pinned(['config', '--show-scope', '-z', '--list']).split('\0').flatMap((entry, i, all) => (i % 2 ? [[all[i - 1] ?? '', entry.split('\n')[0] ?? '']] : []));
+  const listed = pinned(['config', '--show-scope', '-z', '--list']).split('\0').flatMap((entry, i, all) => {
+    const cut = entry.indexOf('\n');
+    return i % 2 ? [[all[i - 1] ?? '', cut < 0 ? entry : entry.slice(0, cut), cut < 0 ? '' : entry.slice(cut + 1)]] : [];
+  });
   const keys = listed.map(([, key]) => key ?? '');
   if (keys.some((k) => PROMISOR.test(k))) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');
   // A subsection can hold a URL with a token in it, so only the section and the name are shown.
   const runs = [...new Set(listed.filter(([scope, key]) => (scope === 'local' || scope === 'worktree') && RUNS.test(key ?? '')).map(([, key]) => (key ?? '').replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2')))];
   if (runs.length) throw new Error(`the repository's git config sets ${runs.join(', ')}, which can make git run a command or fetch from elsewhere`);
+  if (listed.some(([, key, value]) => key === 'remote.origin.url' && HELPER.test(value ?? ''))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   const hooks = [...new Set(keys.map((k) => /^hook\.(.+)\.[^.]+$/is.exec(k)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
+  // status runs git in each checked-out submodule, under that repository's own config, which the listing above does not read.
+  if (args[0] === 'status') {
+    const nested = pinned(['ls-files', '--stage', '-z']).split('\0').filter((entry) => entry.startsWith('160000 ')).map((entry) => entry.slice(entry.indexOf('\t') + 1)).find((path) => existsSync(join(dir, path, '.git')));
+    if (nested !== undefined) throw new Error(`the worktree holds the submodule ${nested}, whose own git config git status would use`);
+  }
   return pinned([...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...args]).trim();
 };
 
-// One herdr call: its JSON result on success. Herdr prints {"error": {code, message}} on stderr and exits 1; the code goes on the thrown error.
-const herdr = (herdrEnv: Record<string, string>, ...args: string[]): Record<string, unknown> => {
+// One herdr call: its stdout on success. Herdr prints {"error": {code, message}} on stderr and exits 1; the code goes on the thrown error.
+const herdrOut = (herdrEnv: Record<string, string>, ...args: string[]) => {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !HERDR_VARS.includes(k))), ...herdrEnv };
-  let out: string;
   try {
-    out = run(program('herdr'), args, env);
+    return run(program('herdr'), args, env);
   } catch (e) {
     const stderr = String((e as { stderr?: unknown }).stderr ?? '').trim();
     let body: { code?: unknown; message?: unknown } | undefined;
     try { body = (JSON.parse(stderr) as { error?: typeof body }).error; } catch { body = undefined; }
     throw Object.assign(new Error(`herdr ${args.slice(0, 2).join(' ')}: ${String(body?.message ?? (stderr || (e as Error).message))}`), { code: body?.code });
   }
-  return (JSON.parse(out) as { result: Record<string, unknown> }).result;
 };
+// Most herdr commands print {"result": ...}; pane read prints the screen text itself.
+const herdr = (herdrEnv: Record<string, string>, ...args: string[]) => (JSON.parse(herdrOut(herdrEnv, ...args)) as { result: Record<string, unknown> }).result;
 
 const readJob = (id: string): Job => {
   if (!JOB_ID.test(id)) throw new Error('usage: the job id is no job id start printed');
@@ -133,15 +144,24 @@ function readResult(worktree: string): Result | null {
 function exclude(worktree: string, line: string) {
   const path = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
   let excluded = '';
+  // The worker shares this git directory: a FIFO in its place must not make the read wait, nor a link make the append follow it.
+  let read: number | undefined;
   try {
-    excluded = readFileSync(path, 'utf8');
+    read = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }
+  if (read !== undefined) {
+    try {
+      if (!fstatSync(read).isFile()) throw new Error(`${path} is no regular file`);
+      excluded = readFileSync(read, 'utf8');
+    } finally {
+      closeSync(read);
+    }
+  }
   if (excluded.split(/\r?\n/).includes(line)) return;
   mkdirSync(dirname(path), { recursive: true });
-  // No link in its place is followed: the worker shares this git directory.
-  const fd = openSync(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW);
+  const fd = openSync(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}${line}\n`);
   } finally {
@@ -177,24 +197,35 @@ function start(argv: string[]) {
     // Keeps the brief and the result file out of the worker's commits and out of cleanup's count of untracked files.
     exclude(worktree, `/${BRIEF}`);
     exclude(worktree, `/${RESULT}`);
-    // mkdir fails on a tracked .cedarloom, file or link, and the exclusive open on an existing brief: nothing outside the worktree is written.
-    mkdirSync(join(worktree, '.cedarloom'));
+    // A tracked .cedarloom folder is used; a file or link there fails, as the exclusive open on an existing brief does: nothing outside the worktree is written.
+    try {
+      mkdirSync(join(worktree, '.cedarloom'));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || !lstatSync(join(worktree, '.cedarloom')).isDirectory()) throw e;
+    }
     const fd = openSync(join(worktree, BRIEF), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW);
     try { writeFileSync(fd, brief); } finally { closeSync(fd); }
 
     const created = herdr(herdrEnv, 'workspace', 'create', '--cwd', worktree, '--label', branch);
     workspace = (created['workspace'] as { workspace_id: string }).workspace_id;
     const pane = (created['root_pane'] as { pane_id: string }).pane_id;
+    // Recorded before the agent starts, so status, stop and cleanup reach a worker whose start fails below.
+    writeJob({ job, repo, worktree, branch, herdrEnv });
     // Names match [a-z][a-z0-9_-]{0,31} and are unique among live agents.
     const agent = `cl-${job.replaceAll('-', '').slice(0, 29)}`;
     // Herdr passes the arguments after -- to claude.
     herdr(herdrEnv, 'agent', 'start', agent, '--kind', 'claude', '--pane', pane, ...(mode === undefined ? [] : ['--', '--permission-mode', mode]));
     // --wait returns once Herdr saw the turn start (or end), so status never reads the idle agent before it as waiting.
     herdr(herdrEnv, 'agent', 'prompt', agent, PROMPT, '--wait', '--until', 'working', '--until', 'blocked', '--until', 'idle', '--until', 'done', '--timeout', '60000');
-    writeJob({ job, repo, worktree, branch, herdrEnv });
   } catch (e) {
-    // No job.json means no later call can reach this job: undo it here.
-    if (workspace !== undefined) try { herdr(herdrEnv, 'workspace', 'close', workspace); } catch { /* the error below says what failed */ }
+    // Undone here, as the caller gets no job id. A workspace that does not close may still run the agent: its job stays, for stop and cleanup.
+    if (workspace !== undefined) {
+      try {
+        herdr(herdrEnv, 'workspace', 'close', workspace);
+      } catch (close) {
+        if ((close as { code?: unknown }).code !== 'workspace_not_found') throw new Error(`${(e as Error).message}; closing Herdr workspace ${workspace} failed too (${(close as Error).message}): run stop and cleanup for job ${job}`);
+      }
+    }
     git(repo, 'worktree', 'remove', '--force', worktree);
     rmSync(dir, { recursive: true, force: true });
     if ((e as { code?: unknown }).code === 'agent_not_ready') throw new Error(`${(e as Error).message}; claude asked for input at startup, often the folder trust dialog: trust ${jobsDir()} in Claude Code once`);
@@ -207,7 +238,9 @@ function start(argv: string[]) {
 function jobStatus(job: Job, found: Pane[]) {
   const out = (status: string, result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, ...(reason === undefined ? {} : { reason }) });
   const states = found.filter((p) => p.agent).map((p) => p.agent_status);
-  if (states.includes('blocked')) return out('needs-you', null, 'Herdr shows an approval or a question in the worker');
+  const blocked = found.find((p) => p.agent && p.agent_status === 'blocked');
+  // The screen's last lines hold the approval or the question; the watcher posts the reason as what the worker asks.
+  if (blocked) return out('needs-you', null, `Herdr shows an approval or a question in the worker:\n${herdrOut(job.herdrEnv, 'pane', 'read', blocked.pane_id, '--source', 'visible', '--lines', '40').trim()}`);
   // unknown, and a state this adapter does not know, count as running.
   if (states.some((s) => s !== 'idle' && s !== 'done')) return out('running', null);
   let result: Result | null;
@@ -232,9 +265,11 @@ function stop(id: string) {
   const found = panes(job);
   const agents = found.filter((p) => p.agent);
   if (!agents.length) return { job: id, stopped: false, reason: 'the worker is not running' };
-  writeJob({ ...job, stopped: true });
+  // A worker that wrote its result keeps it: its open session closes, and it does not count as stopped.
+  const ended = ['done', 'failed'].includes(jobStatus(job, found).status);
+  if (!ended) writeJob({ ...job, stopped: true });
   closePanes(job, agents);
-  return { job: id, stopped: true };
+  return ended ? { job: id, stopped: false, reason: 'the worker had ended; its session is closed' } : { job: id, stopped: true };
 }
 
 function cleanup(id: string) {
@@ -244,12 +279,19 @@ function cleanup(id: string) {
   const { status: current } = jobStatus(job, found);
   if (current === 'running' || current === 'needs-you') return refuse(`the worker is ${current}; stop it first`);
   if (existsSync(job.worktree)) {
-    const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
-    if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
-    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
-    const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
-    if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
+    const unsaved = () => {
+      const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
+      if (changed) return `uncommitted changes in ${changed.split('\n').length} paths`;
+      // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
+      const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
+      return unpushed ? `${unpushed} commits that no origin branch holds` : undefined;
+    };
+    // Checked before the panes close, so a refusal leaves the worker open, and again after, for a commit an idle worker made in between.
+    const before = unsaved();
+    if (before) return refuse(before);
     closePanes(job, found);
+    const after = unsaved();
+    if (after) return refuse(after);
     git(job.repo, 'worktree', 'remove', job.worktree);
   } else {
     closePanes(job, found);

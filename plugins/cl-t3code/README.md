@@ -24,7 +24,7 @@ Each subcommand prints one JSON object on stdout. A refused `cleanup` exits 1. A
 
 ### `start`
 
-Starts a worker on a new branch (`--base`) or an existing one (no `--base`). It passes the brief to the thread on stdin and waits up to 5 minutes for T3 Code to report the worktree. If that wait fails, the error names the job, and `status`, `stop` and `cleanup` work on it.
+Starts a worker on a new branch (`--base`) or an existing one (no `--base`). It passes the brief to the thread on stdin and waits for T3 Code to report the worktree, until 100 seconds after the command started, inside the watcher's two-minute limit. Past that, it prints the job with an empty `worktree` and a stderr line; `status` reports the worktree once T3 Code does. If the thread ends first or cannot be read, the error names the job, and `status`, `stop` and `cleanup` work on it.
 
 ```sh
 node adapter/t3code.mts start --repo /path/to/repo --base main --branch feat/login --brief-file brief.md
@@ -57,7 +57,7 @@ For a running worker it exits 2 and names the thread to stop in T3 Code.
 
 ### `cleanup`
 
-Refuses a running worker, one that waits for an answer, and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. Otherwise it removes:
+Refuses a running worker, one that waits for an answer, and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. It reads the thread again right before it removes the worktree, and refuses a thread that resumed since the first read. Otherwise it removes:
 
 - the worktree,
 - T3 Code's throwaway branch, once `origin` holds all its commits (a branch with an upstream stays),
@@ -105,5 +105,5 @@ Sources:
 - **The thread stays in T3 Code.** The `t3` command cannot archive or delete a thread. After `cleanup`, archive or delete it in T3 Code, and send it no more messages: workers are one-shot.
 - **Delete threads only after `cleanup`.** Every subcommand but `start` reads the thread through `t3 thread show`. Once the thread is deleted in T3 Code, `status`, `stop` and `cleanup` fail for that job.
 - T3 Code fetches all of `origin` when it creates a worktree from `origin/<branch>`, with the project setting **new worktrees start from origin** (on by default).
-- **Repository config that runs a command is refused.** A worker shares the repository's git config, and the adapter's git runs outside the worker's sandbox. So `start` and `cleanup` exit 2 when the repository's own config sets a filter driver, a diff command, a URL rewrite, an upload or receive pack, an ssh command, a credential helper, a protocol allowance or an include. The error names the setting to remove.
+- **Repository config that runs a command is refused.** A worker shares the repository's git config, and the adapter's git runs outside the worker's sandbox. So `start` and `cleanup` exit 2 when the repository's own config sets a filter driver, a diff command, a URL rewrite, an upload or receive pack, an ssh command, a credential helper, a protocol allowance or an include, and when `remote.origin.url` names a remote helper (`<transport>::<address>`, or a scheme other than http, https, ftp, ftps, ssh, git and file). The error names the setting to remove.
 - Linux and macOS. Windows is untested.

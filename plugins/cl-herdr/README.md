@@ -13,7 +13,7 @@ Install the plugin with `/plugin install cl-herdr@cedarloom`, then set the machi
 - A running Herdr server (`herdr`, or `herdr server` for a headless one), version 0.9.5 or later. `start` reaches the server that `HERDR_SESSION`, `HERDR_SOCKET_PATH`, `XDG_CONFIG_HOME` and `HOME` pick; later calls for that job keep those values.
 - `claude` on the PATH of the Herdr server's panes, and its folder trust given once for `~/.local/state/cedarloom/herdr-adapter` (or `$XDG_STATE_HOME/cedarloom/herdr-adapter`), where the worktrees go. Otherwise Claude Code asks at startup and `start` fails.
 - `git` and `herdr` in an absolute folder of the PATH of the command.
-- A repository whose own git config (local or worktree scope) sets no filter command, credential helper, `core.sshCommand`, `core.gitProxy`, `core.askPass`, `core.alternateRefsCommand`, `url.*.insteadOf`, origin upload or receive pack, origin proxy or include. The worker shares that config and could make the adapter's git calls run a command through any of them, so the adapter refuses such a repository.
+- A repository whose own git config (local or worktree scope) sets no filter command, credential helper, `core.sshCommand`, `core.gitProxy`, `core.askPass`, `core.alternateRefsCommand`, `url.*.insteadOf`, origin upload or receive pack, origin proxy, origin `vcs` or include, and an origin URL that names a remote helper (`<transport>::<address>`, or a scheme other than http, https, ftp, ftps, ssh, git and file). The worker shares that config and could make the adapter's git calls run a command through any of them, so the adapter refuses such a repository.
 - Linux or macOS.
 
 ## Commands
@@ -27,7 +27,7 @@ node adapter/herdr.mts start --repo /work/app --base main --branch feat/login --
 {"job":"3f2c…","worktree":"/home/me/.local/state/cedarloom/herdr-adapter/3f2c…/worktree","branch":"feat/login"}
 ```
 
-It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head. The brief goes to `.cedarloom/brief.md` in the worktree. A new Herdr workspace opens on the worktree, labelled with the branch, and Claude Code starts in it with a prompt to follow that brief. `--permission-mode <mode>` starts Claude Code in that [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2. Without it, Claude Code starts in the mode its settings give. The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`.
+It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Herdr workspace opens on the worktree, labelled with the branch, and Claude Code starts in it with a prompt to follow that brief. `--permission-mode <mode>` starts Claude Code in that [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2. Without it, Claude Code starts in the mode its settings give. The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. When `start` fails after the workspace opened and Herdr cannot close it, the error names the workspace and the job, and `stop` and `cleanup` reach that job.
 
 ### status
 
@@ -39,7 +39,7 @@ node adapter/herdr.mts status 3f2c…
 | Herdr reports for the agent in the worktree | `status` |
 |---|---|
 | `working` or `unknown` | `running` |
-| `blocked` (an approval or a question on screen) | `needs-you` |
+| `blocked` (an approval or a question on screen) | `needs-you`, with the last 40 lines of the pane's screen in `reason` |
 | `idle` or `done`, with a result file | `done`, or `failed` when the result has a `reason` |
 | `idle` or `done`, without a result file | `needs-you`: it waits at its prompt |
 | no agent left, with a result file | `done` or `failed`, as above |
@@ -54,7 +54,7 @@ node adapter/herdr.mts stop 3f2c…
 {"job":"3f2c…","stopped":true}
 ```
 
-It closes the panes where an agent runs in the worktree, which ends the agent; a workspace closes with its last pane, and the user's other panes stay. With no agent left it prints `{"job", "stopped": false, "reason"}`.
+It closes the panes where an agent runs in the worktree, which ends the agent; a workspace closes with its last pane, and the user's other panes stay. With no agent left it prints `{"job", "stopped": false, "reason"}`. For a worker that wrote its result, it closes the panes and prints `"stopped": false` with a `reason`, so the result still counts.
 
 ### cleanup
 
@@ -63,7 +63,7 @@ node adapter/herdr.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree, removes the worktree and the job's state and prints `{"job", "removed": true}`.
+It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree, checks the worktree again for what the worker did before its pane closed, removes the worktree and the job's state and prints `{"job", "removed": true}`. It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use.
 
 ## How it uses Herdr
 
@@ -76,7 +76,8 @@ From the Herdr 0.9.5 docs and source, not yet run against a real Herdr:
 | give it the brief | `herdr agent prompt <name> <text> --wait --until working --until blocked --until idle --until done --timeout 60000` | exit status |
 | read its state | `herdr pane list` | `.result.panes[]`: `pane_id`, `cwd`, `foreground_cwd`, `agent`, `agent_status` |
 | end it | `herdr pane close <pane>` | error code `pane_not_found` |
-| undo a failed `start` | `herdr workspace close <workspace>` | none |
+| read a blocked agent's screen | `herdr pane read <pane> --source visible --lines 40` | the text it prints |
+| undo a failed `start` | `herdr workspace close <workspace>` | error code `workspace_not_found` |
 
 Sources: [CLI reference](https://herdr.dev/docs/cli-reference/), [Agent automation](https://herdr.dev/docs/agent-automation/), [Session state](https://herdr.dev/docs/session-state/), and the API schema in [docs/next/api/herdr-api.schema.json](https://github.com/herdrdev/herdr/blob/master/docs/next/api/herdr-api.schema.json). Herdr prints errors as `{"id", "error": {"code", "message"}}` on stderr with exit status 1.
 

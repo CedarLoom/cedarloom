@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -99,4 +99,14 @@ test('start refuses an unknown permission mode and starts the thread with a know
   assert.deepEqual(readdirSync(adapter.env.FAKE_T3_DIR), []);
   assert.equal(start('acceptEdits'), 0);
   assert.notDeepEqual(readdirSync(adapter.env.FAKE_T3_DIR), []);
+});
+
+test('start refuses a FIFO in place of info/exclude instead of waiting on it', () => {
+  const { repo, brief, git, adapter } = setup();
+  const exclude = join(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
+  rmSync(exclude, { force: true });
+  execFileSync('mkfifo', [exclude]);
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief], { env: adapter.env, encoding: 'utf8', timeout: 20_000 });
+  assert.deepEqual([r.status, r.stderr], [2, `${exclude} is no regular file\n`]);
+  assert.deepEqual(readdirSync(adapter.env.FAKE_T3_DIR), []);
 });

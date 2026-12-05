@@ -91,6 +91,12 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
   assert.equal(status().status, 'failed');
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":3}');
   assert.equal(status().reason, '.cedarloom/result.json: summary is no string');
+
+  // A finished worker's open session closes on stop, which keeps its result.
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"did it"}');
+  assert.deepEqual(adapter('stop', job).out, { job, stopped: false, reason: 'the worker had ended; its session is closed' });
+  assert.deepEqual(orca().log.at(-1), ['terminal', 'close', '--terminal=term_bb156068', '--environment=local', '--json']);
+  assert.equal(status().status, 'done');
 });
 
 test('orca adapter: cleanup refuses a live worker, unpushed work and command-running git config, then removes the worktree', () => {

@@ -46,27 +46,33 @@ const childEnv = (): NodeJS.ProcessEnv => {
   const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
   return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' };
 };
-// No shell; two minutes, then SIGKILL, so a hung child does not hold the caller.
+// No shell; two minutes (or timeout), then SIGKILL, so a hung child does not hold the caller.
 // input: a file descriptor for stdin, or text.
-const run = (cwd: string, file: string, args: string[], input?: number | string) =>
-  execFileSync(file, args, { cwd, env: childEnv(), encoding: 'utf8', stdio: [typeof input === 'number' ? input : 'pipe', 'pipe', 'pipe'], input: typeof input === 'string' ? input : '', maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+const run = (cwd: string, file: string, args: string[], input?: number | string, timeout = 120_000) =>
+  execFileSync(file, args, { cwd, env: childEnv(), encoding: 'utf8', stdio: [typeof input === 'number' ? input : 'pipe', 'pipe', 'pipe'], input: typeof input === 'string' ? input : '', maxBuffer: 64 << 20, timeout, killSignal: 'SIGKILL', windowsHide: true });
 
 // The worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
 // core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 const PROMISOR = /^(?:remote\.(.+)\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
 // Settings of the repository's own config that run a command or send a fetch elsewhere: a worker can write them, and git here runs outside its sandbox.
+// An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
+const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
 const RUNS_COMMAND = /^(filter\..*\.(clean|smudge|process)|diff\.external|diff\..*\.(textconv|command)|url\..*\.(insteadof|pushinsteadof)|remote\..*\.(uploadpack|receivepack|proxy|vcs)|protocol\..*allow|core\.(sshcommand|gitproxy|pager|askpass|alternaterefscommand)|credential\..*|include(if)?\..*)$/is;
 const gitWith = (input: string, dir: string, ...args: string[]) => {
   const base = ['--no-replace-objects', '-C', dir, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never'];
   const gitFile = program('git');
   // -z prints the scope, then the key, a line break and the value of each setting.
   const listed = run(dir, gitFile, [...base, 'config', '--show-scope', '-z', '--list']).split('\0');
-  const settings = listed.flatMap((entry, i) => (i % 2 ? [{ scope: listed[i - 1] ?? '', key: entry.split('\n')[0] ?? '' }] : []));
+  const settings = listed.flatMap((entry, i) => {
+    const cut = entry.indexOf('\n');
+    return i % 2 ? [{ scope: listed[i - 1] ?? '', key: cut < 0 ? entry : entry.slice(0, cut), value: cut < 0 ? '' : entry.slice(cut + 1) }] : [];
+  });
   const keys = settings.map(({ key }) => key);
   if (keys.some((key) => PROMISOR.test(key))) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');
   const own = settings.find(({ scope, key }) => (scope === 'local' || scope === 'worktree') && RUNS_COMMAND.test(key));
   // Only the section and the name: a subsection can hold a URL with a token in it.
   if (own) throw new Error(`the repository's git config sets ${own.key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2')}, which can run a command; remove it to go on`);
+  if (settings.some(({ key, value }) => key === 'remote.origin.url' && HELPER.test(value))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   const hooks = [...new Set(keys.map((key) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
@@ -74,8 +80,8 @@ const gitWith = (input: string, dir: string, ...args: string[]) => {
 };
 const git = (dir: string, ...args: string[]) => gitWith('', dir, ...args);
 
-const t3 = (cwd: string, args: string[], input?: number) => JSON.parse(run(cwd, program('t3'), args, input)) as unknown;
-const show = (job: Job) => t3(job.repo, ['thread', 'show', job.thread, '--messages', '0', '--json']) as Show;
+const t3 = (cwd: string, args: string[], input?: number, timeout?: number) => JSON.parse(run(cwd, program('t3'), args, input, timeout)) as unknown;
+const show = (job: Job, timeout?: number) => t3(job.repo, ['thread', 'show', job.thread, '--messages', '0', '--json'], undefined, timeout) as Show;
 
 const readJob = (id: string): Job => {
   if (!JOB_ID.test(id)) throw new Error('usage: the job id is no job id start printed');
@@ -140,19 +146,28 @@ function start(argv: string[]) {
   const brief = openSync(briefFile, 'r');
   try {
     // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
-    git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
+    git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
     // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
     let excluded = '';
+    // The worker shares this git directory: a FIFO in its place must not make the read wait, nor a link make the append follow it.
+    let read: number | undefined;
     try {
-      excluded = readFileSync(exclude, 'utf8');
+      read = openSync(exclude, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
     }
+    if (read !== undefined) {
+      try {
+        if (!fstatSync(read).isFile()) throw new Error(`${exclude} is no regular file`);
+        excluded = readFileSync(read, 'utf8');
+      } finally {
+        closeSync(read);
+      }
+    }
     if (!excluded.split(/\r?\n/).includes(`/${RESULT}`)) {
       mkdirSync(dirname(exclude), { recursive: true });
-      // No link in its place is followed: the worker shares this git directory.
-      const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0));
+      const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
       try {
         appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
       } finally {
@@ -173,14 +188,18 @@ function start(argv: string[]) {
     } catch (e) {
       throw new Error(`T3 Code thread ${job.thread} started, but its job could not be recorded: ${(e as Error).message}`);
     }
-    // T3 Code adds the worktree after the launch returns and reports its path once the checkout is done.
+    // T3 Code adds the worktree after the launch returns and reports its path once the checkout is done. The wait ends 100 seconds after
+    // this process started (performance.now counts from there), inside the watcher's two-minute limit on a start: past it, start returns
+    // the job without its worktree, which status reports once T3 Code does.
     const wait = new Int32Array(new SharedArrayBuffer(4));
-    const deadline = performance.now() + 300_000;
+    const deadline = 100_000;
     while (!job.worktree && performance.now() < deadline) {
       let shown: Show;
       try {
-        shown = show(job);
+        shown = show(job, Math.max(1, Math.ceil(deadline - performance.now())));
       } catch (e) {
+        // A read the deadline cut short ends the wait, as a read with no worktree would.
+        if (performance.now() >= deadline) break;
         throw failed(`could not be read: ${(e as Error).message}`);
       }
       job.worktree = worktreeOf(job, shown);
@@ -188,7 +207,7 @@ function start(argv: string[]) {
       if (!job.worktree && state(shown) === 'ended') throw failed(`ended before its worktree was ready${shown.error ? `: ${shown.error}` : ''}`);
       if (!job.worktree) Atomics.wait(wait, 0, 0, 1000);
     }
-    if (!job.worktree) throw failed('reported no worktree within 5 minutes');
+    if (!job.worktree) console.error(`T3 Code thread ${job.thread} reported no worktree yet: status reports it once T3 Code does`);
     writeJob(job);
     return { job: job.job, worktree: job.worktree, branch };
   } finally {
@@ -239,6 +258,8 @@ function cleanup(id: string) {
     const inSubmodules = git(worktree, 'submodule', 'foreach', '--quiet', '--recursive', 'git rev-list --count HEAD --branches --not --remotes=origin').split('\n').reduce((sum, n) => sum + Number(n), 0);
     // A submodule's git directory goes with the worktree, so its other local branches count too.
     if (inSubmodules) return refuse(`${inSubmodules} commits in submodules that their origin does not hold`);
+    // A message sent since the first check can resume the thread in this worktree: it is checked again right before the removal.
+    if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
     // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
     git(job.repo, 'worktree', 'remove', '--force', worktree);
   } else {

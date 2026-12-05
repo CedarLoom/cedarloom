@@ -47,20 +47,31 @@ const run = (cmd: string, args: string[], env: NodeJS.ProcessEnv) =>
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref, ext:: transport or lazy fetch it configured runs here. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 const PROMISOR = /^(?:remote\..+\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
 // Settings of the repository's own config (local or worktree scope, which the worker can write) that run a command in status, fetch or worktree remove, or send origin's fetch elsewhere.
-const RUNS = /^(?:url\..*\.(?:insteadof|pushinsteadof)|remote\.origin\.(?:uploadpack|receivepack|proxy)|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|include(?:if)?\..*|filter\..*\.(?:clean|smudge|process))$/is;
+const RUNS = /^(?:url\..*\.(?:insteadof|pushinsteadof)|remote\.origin\.(?:uploadpack|receivepack|proxy|vcs)|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|include(?:if)?\..*|filter\..*\.(?:clean|smudge|process))$/is;
+// An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
+const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
 const git = (dir: string, ...args: string[]) => {
   const env = { ...childEnv(), GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', LC_ALL: 'C' };
   const pinned = (more: string[]) => run(program('git'), ['--no-replace-objects', '-C', dir, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', ...more], env);
   // Listed before each call: the config can change between two of them. -z prints the scope, then the key, a line break and the value of each setting.
-  const listed = pinned(['config', '--show-scope', '-z', '--list']).split('\0').flatMap((entry, i, all) => (i % 2 ? [[all[i - 1] ?? '', entry.split('\n')[0] ?? '']] : []));
+  const listed = pinned(['config', '--show-scope', '-z', '--list']).split('\0').flatMap((entry, i, all) => {
+    const cut = entry.indexOf('\n');
+    return i % 2 ? [[all[i - 1] ?? '', cut < 0 ? entry : entry.slice(0, cut), cut < 0 ? '' : entry.slice(cut + 1)]] : [];
+  });
   const keys = listed.map(([, key]) => key ?? '');
   if (keys.some((key) => PROMISOR.test(key))) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');
   // A subsection can hold a URL with a token in it, so only the section and the name are shown.
   const runs = [...new Set(listed.filter(([scope, key]) => (scope === 'local' || scope === 'worktree') && RUNS.test(key ?? '')).map(([, key]) => (key ?? '').replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2')))];
   if (runs.length) throw new Error(`the repository's git config sets ${runs.join(', ')}, which can make git run a command or fetch from elsewhere`);
+  if (listed.some(([, key, value]) => key === 'remote.origin.url' && HELPER.test(value ?? ''))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   const hooks = [...new Set(keys.map((key) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
+  // status runs git in each checked-out submodule, under that repository's own config, which the listing above does not read.
+  if (args[0] === 'status') {
+    const nested = pinned(['ls-files', '--stage', '-z']).split('\0').filter((entry) => entry.startsWith('160000 ')).map((entry) => entry.slice(entry.indexOf('\t') + 1)).find((path) => existsSync(join(dir, path, '.git')));
+    if (nested !== undefined) throw new Error(`the worktree holds the submodule ${nested}, whose own git config git status would use`);
+  }
   return pinned([...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...args]).trim();
 };
 
@@ -165,15 +176,24 @@ function readResult(worktree: string): Result | null {
 function excludeResult(repo: string) {
   const exclude = resolve(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
   let excluded = '';
+  // The workers share this git directory: a FIFO in its place must not make the read wait, nor a link make the append follow it.
+  let read: number | undefined;
   try {
-    excluded = readFileSync(exclude, 'utf8');
+    read = openSync(exclude, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }
+  if (read !== undefined) {
+    try {
+      if (!fstatSync(read).isFile()) throw new Error(`${exclude} is no regular file`);
+      excluded = readFileSync(read, 'utf8');
+    } finally {
+      closeSync(read);
+    }
+  }
   if (excluded.split(/\r?\n/).includes(`/${RESULT}`)) return;
   mkdirSync(dirname(exclude), { recursive: true });
-  // No link in its place is followed: the workers share this git directory.
-  const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0));
+  const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
   } finally {
@@ -203,7 +223,7 @@ function start(argv: string[]) {
     orca('repo', 'add', `--path=${repo}`);
   }
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
-  git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
+  git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   excludeResult(repo);
 
   const job = randomUUID();
@@ -215,19 +235,20 @@ function start(argv: string[]) {
     created = orca<Created>('worktree', 'create', `--repo=path:${repo}`, `--name=${job}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent',
       '--agent=claude', '--surface=terminal', `--prompt=${brief}`);
     const { outcome, receipt, prompt } = created.launch ?? {};
+    // Recorded before the checks below, so a worktree whose removal fails keeps a job that stop and cleanup reach.
+    writeJob({ job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, paneKey: outcome?.paneKey ?? '', branch, stopped: false });
     // A terminal, so that stop can close it; Orca may fall back from a chat, never to one.
     if (outcome?.kind !== 'terminal' || !outcome.paneKey) throw new Error(`Orca started no terminal agent: ${receipt?.detail ?? 'its reply has no launch'}`);
     if (prompt?.outcome !== 'handed-to-terminal' && prompt?.outcome !== 'journaled') throw new Error(`Orca did not hand the brief to the worker: ${prompt?.outcome ?? 'no prompt outcome'}`);
-    writeJob({ job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, paneKey: outcome.paneKey, branch, stopped: false });
   } catch (e) {
-    // No job.json means no later call can reach this job: undo it here. Removing the worktree stops its terminals. A create whose reply was lost or refused may still have made one: it is found by its name.
+    // Undone here, as the caller gets no job id. Removing the worktree stops its terminals. A create whose reply was lost or refused may still have made one: it is found by its name.
     try {
       orca('worktree', 'rm', created ? `--worktree=id:${created.worktree.id}` : `--worktree=name:${job}`, '--force', '--delete-branch');
     } catch (undo) {
-      if (created || !gone(undo)) throw new Error(`${(e as Error).message}; removing its worktree failed too: ${(undo as Error).message}`);
-    } finally {
-      rmSync(join(jobsDir(), job), { recursive: true, force: true });
+      if (created) throw new Error(`${(e as Error).message}; removing its worktree failed too (${(undo as Error).message}): run stop and cleanup for job ${job}`);
+      if (!gone(undo)) throw new Error(`${(e as Error).message}; removing its worktree failed too (${(undo as Error).message}): remove the Orca worktree named ${job} by hand`);
     }
+    rmSync(join(jobsDir(), job), { recursive: true, force: true });
     throw e;
   }
   return { job, worktree: created.worktree.path, branch };
@@ -238,9 +259,12 @@ const status = (id: string) => jobStatus(readJob(id));
 function stop(id: string) {
   const job = readJob(id);
   const { status: now } = jobStatus(job);
-  const terminal = now === 'running' || now === 'needs-you' ? workerTerminal(job) : undefined;
-  if (!terminal) return { job: id, stopped: false, reason: 'the worker is not running' };
+  // A worker that wrote its result keeps it: its open Claude Code session closes, and it does not count as stopped.
+  const ended = now !== 'running' && now !== 'needs-you';
+  const terminal = workerTerminal(job);
+  if (!terminal || (ended && !terminal.agentIdentity)) return { job: id, stopped: false, reason: 'the worker is not running' };
   orca('terminal', 'close', `--terminal=${terminal.handle}`);
+  if (ended) return { job: id, stopped: false, reason: 'the worker had ended; its session is closed' };
   writeJob({ ...job, stopped: true });
   return { job: id, stopped: true };
 }

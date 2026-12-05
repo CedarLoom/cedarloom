@@ -17,7 +17,7 @@ Install the plugin with `/plugin install cl-orca@cedarloom`, then set the machin
 
 Each prints one JSON object. A usage, git or Orca error prints a message on stderr and exits 2.
 
-`start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch) and starts Claude Code in it with the brief as its first prompt. It prints the job id and the worktree path Orca chose. It checks a `--permission-mode` value (`default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2), then ignores it with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)).
+`start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch) and starts Claude Code in it with the brief as its first prompt. It prints the job id and the worktree path Orca chose. When the start fails after Orca made the worktree and the worktree does not come off again, the error names the job, and `stop` and `cleanup` reach it. It checks a `--permission-mode` value (`default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2), then ignores it with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)).
 
 ```sh
 $ node adapter/orca.mts start --repo /work/app --base main --branch fix/login --brief-file brief.md
@@ -31,14 +31,14 @@ $ node adapter/orca.mts status 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 {"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/4d73a13f-...","branch":"fix/login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"question":null,"reason":null}}
 ```
 
-`stop` closes the worker's terminal, which ends Claude Code and what it runs.
+`stop` closes the worker's terminal, which ends Claude Code and what it runs. For a worker that wrote its result and whose Claude Code is still open, it closes the terminal and prints `"stopped": false` with a `reason`, so the result still counts.
 
 ```sh
 $ node adapter/orca.mts stop 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 {"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","stopped":true}
 ```
 
-`cleanup` refuses a worker that is `running` or `needs-you`, and a worktree with uncommitted changes, untracked files or commits no `origin` branch holds (exit 1). Otherwise it removes the worktree and its local branch through Orca, and the job's state. When Orca no longer knows the worktree, git removes what is left of it and the local branch stays.
+`cleanup` refuses a worker that is `running` or `needs-you`, and a worktree with uncommitted changes, untracked files or commits no `origin` branch holds (exit 1). It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use. Otherwise it removes the worktree and its local branch through Orca, and the job's state. When Orca no longer knows the worktree, git removes what is left of it and the local branch stays.
 
 ```sh
 $ node adapter/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
@@ -63,7 +63,7 @@ The worker is found by its terminal's pane key, which survives an Orca restart, 
 - **The brief is on a command line.** Orca passes it to Claude Code as an argument, so other users of the machine can read it in the process list, and a brief longer than the system's argument limit (about 1 MB on macOS) fails to start.
 - **Processes left behind.** A process the worker starts and that outlives its Claude Code, such as a command still running when Claude Code crashed, is not tracked; `stop` ends what runs in the worker's terminal.
 - **A worker ends its turn, not its process.** Claude Code stays at its prompt after it finished; `status` reads that as ended. A worker whose workspace Orca put to sleep mid-turn, or that Orca lost in a restart, reads as `failed` when it left no result file.
-- **Orca's own git.** Orca runs git in the worker's worktree (to create and remove it, and for its source control view) with the repository's config, which the worker can change, such as `core.fsmonitor`. The adapter's own git calls turn hooks, fsmonitor and the `ext::` transport off, and refuse to run while the repository's own config sets a command or redirect (filter drivers, `core.sshCommand`, credential helpers, `url.*.insteadOf`, includes); Orca's git cannot be told to.
+- **Orca's own git.** Orca runs git in the worker's worktree (to create and remove it, and for its source control view) with the repository's config, which the worker can change, such as `core.fsmonitor`. The adapter's own git calls turn hooks, fsmonitor and the `ext::` transport off, and refuse to run while the repository's own config sets a command or redirect (filter drivers, `core.sshCommand`, credential helpers, `url.*.insteadOf`, `remote.origin.vcs`, includes) or `remote.origin.url` names a remote helper (`<transport>::<address>`, or a scheme other than http, https, ftp, ftps, ssh, git and file); Orca's git cannot be told to.
 - **One machine.** Every Orca command runs with `--environment=local`; paired Orca servers and SSH workspaces are not supported, as git checks the worktree locally.
 - `cleanup` counts commits against the `origin` branches as the clone last saw them; a push updates that view.
 

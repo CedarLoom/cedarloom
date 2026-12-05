@@ -73,14 +73,19 @@ test('status maps the agent states of herdr pane list', () => {
   assert.deepEqual(status(), ['running', null]);
   pane({ agent_status: 'unknown' });
   assert.deepEqual(status(), ['running', null]);
-  pane({ agent_status: 'blocked' });
-  assert.deepEqual(status(), ['needs-you', 'Herdr shows an approval or a question in the worker']);
+  pane({ agent_status: 'blocked', screen: 'Do you want to run git push?\n> 1. Yes' });
+  assert.deepEqual(status(), ['needs-you', 'Herdr shows an approval or a question in the worker:\nDo you want to run git push?\n> 1. Yes']);
   pane({ agent_status: 'idle' });
   assert.deepEqual(status(), ['needs-you', 'the worker waits at its prompt without .cedarloom/result.json']);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"s","question":"q"}');
   pane({ agent_status: 'done' });
   assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], question: 'q', reason: null });
   assert.deepEqual(status(), ['done', null]);
+  // A finished worker's session closes on stop, which does not mark it stopped: without its result it reads as failed below.
+  const open = panes()[0];
+  assert.deepEqual(adapter('stop', job).out, { job, stopped: false, reason: 'the worker had ended; its session is closed' });
+  assert.deepEqual(panes(), []);
+  writeFileSync(herdrState, JSON.stringify({ next: 2, panes: [open] }));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"r"}');
   assert.deepEqual(status(), ['failed', null]);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"followUps":"x"}');
@@ -132,4 +137,19 @@ test('start refuses an unknown permission mode and starts claude in a given one'
   assert.equal(existsSync(env.FAKE_HERDR_STATE), false);
   assert.equal(adapter(...start('dontAsk')).code, 0);
   assert.deepEqual(panes()[0].argv, ['claude', '--permission-mode', 'dontAsk']);
+});
+
+test('start uses a tracked .cedarloom folder and refuses an origin URL that names a remote helper', () => {
+  const { repo, git, adapter, brief, env } = setup('folder');
+  const origin = join(repo, '..', 'origin');
+  mkdirSync(join(origin, '.cedarloom'));
+  writeFileSync(join(origin, '.cedarloom/settings.json'), '{}\n');
+  git(origin, 'add', '-A');
+  git(origin, '-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', 'settings');
+  const { worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')).out;
+  assert.equal(readFileSync(join(worktree, '.cedarloom/brief.md'), 'utf8'), 'work');
+
+  git(repo, 'config', 'remote.origin.url', 'evil::x');
+  const refused = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')], { env, encoding: 'utf8' });
+  assert.deepEqual([refused.status, refused.stderr], [2, 'remote.origin.url names a remote helper, which git runs as a command\n']);
 });
