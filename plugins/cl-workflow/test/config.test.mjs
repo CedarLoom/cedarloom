@@ -123,6 +123,31 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
+test('config: level is b only where the owner sets b and no layer sets a; readyLabel comes from the last layer that sets it', () => {
+  const resolved = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' });
+  const local = (settings) => ({ repos: { 'owner/repo': settings } });
+  for (const [machine, committed, level] of [
+    [undefined, undefined, 'a'],
+    [{ level: 'b' }, undefined, 'b'],
+    [local({ level: 'b' }), undefined, 'b'],
+    [undefined, { level: 'b' }, 'a'],
+    [{ level: 'b' }, { level: 'b' }, 'b'],
+    [{ level: 'b' }, { level: 'a' }, 'a'],
+    [{ level: 'b', ...local({ level: 'a' }) }, undefined, 'a'],
+    [{ level: 'a', ...local({ level: 'b' }) }, undefined, 'a'],
+  ]) assert.equal(resolved(machine, committed).level, level, JSON.stringify({ machine, committed }));
+  assert.equal(resolved({ readyLabel: 'ready', ...local({ readyLabel: 'agent: go' }) }, undefined).readyLabel, 'agent: go');
+  assert.equal(resolved({ readyLabel: 'ready' }, { readyLabel: 'build me' }).readyLabel, 'build me');
+  for (const [files, message] of [
+    [{ committed: { level: 'c' } }, /cedarloom\.json: level: must be one of a, b/],
+    [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
+    [{ machine: local({ coordinatorHours: 4 }) }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
+    ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
+    [{ machine: local({ level: 2 }) }, /repos\["owner\/repo"\]\.level: must be one of a, b/],
+    ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyLabel: label } }, /readyLabel: must be a label name of 1 to 50 characters/]),
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
   for (const [url, repo, host] of [
     ['https://github.com/owner/repo.git', 'owner/repo'],

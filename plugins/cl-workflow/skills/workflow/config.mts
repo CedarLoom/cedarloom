@@ -18,10 +18,10 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const ROLES = ['build', 'review', 'light'] as const;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept'];
+const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
-const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'watch'];
+const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'coordinatorHours', 'watch'];
 // daysKept decides what this machine deletes: a committed file, which any merged pull request can change, may not set it.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept'];
 // The machine config's keys; `monitor` belongs to the cl-monitor plugin, which reads and checks it alone.
@@ -31,6 +31,8 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
+// The hours a coordinator of the watcher runs before the watcher stops it.
+const COORDINATOR_HOURS = 8;
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
 const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
@@ -41,6 +43,12 @@ const RUNTIME_NAME = /^[a-z][a-z0-9-]*$/;
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+// The unattended levels the watcher knows, strictest first: a (pull requests and alerts), b (also ready issues).
+const LEVELS = ['a', 'b'];
+const READY_LABEL = 'cl:ready';
+// A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
+// read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
+const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
 
 type Role = (typeof ROLES)[number];
 type Pair = { model: string; effort: string };
@@ -60,7 +68,10 @@ type Resolved = {
   workerPermissionMode: string;
   runtime: string;
   terminalCommand: string[] | null;
+  coordinatorHours: number;
   resumeOnReply: boolean;
+  level: string;
+  readyLabel: string;
   watch: Watch;
 };
 type Env = Record<string, string | undefined>;
@@ -141,6 +152,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
+  if (section['level'] !== undefined && !LEVELS.includes(section['level'] as string)) found.push(`${prefix}level: must be one of ${LEVELS.join(', ')}`);
+  if (section['readyLabel'] !== undefined && !(typeof section['readyLabel'] === 'string' && LABEL.test(section['readyLabel']))) found.push(`${prefix}readyLabel: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
   if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
   if (layer === 'committed') for (const key of NOT_COMMITTED) if (section[key] !== undefined) found.push(`${key}: ${MACHINE_ONLY.includes(key) ? 'machine-only, set it in the machine config' : 'set it in the machine config or its repos section'}`);
   return found;
@@ -161,6 +174,8 @@ function machineErrors(doc: unknown): string[] {
   // runtime's caller reports it.
   if (runtime !== undefined && !(typeof runtime === 'string' && (RUNTIME_NAME.test(runtime) || isAbsolute(runtime)))) found.push('runtime: must be "plain", "terminal", an adapter plugin\'s name (a lower-case letter, then lower-case letters, digits and hyphens) or the absolute path of an adapter command');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
+  const hours = doc['coordinatorHours'];
+  if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push('coordinatorHours: must be a whole number from 1 to 168');
   const watch = doc['watch'];
   if (watch !== undefined) {
     const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'cleanupTime']);
@@ -317,12 +332,13 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
 
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
-// resumeOnReply, watch }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
+// { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours,
+// resumeOnReply, level, readyLabel, watch }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
 // (local or committed) may raise a role above the layers before it, never lower it: a cloned repository must not weaken a check or a
 // worker, nor a committed file what the owner set for the repository on this machine. For the same reason merge is on only where the
-// machine or local layer turns it on and no layer turns it off, sensitivePaths adds up over the layers, and alerts and resumeOnReply
-// are on only while no layer turns them off. trustedAuthors and daysKept come from the last layer that sets them.
+// machine or local layer turns it on and no layer turns it off, and level is b only where the machine or local layer sets b and no
+// layer sets a; sensitivePaths adds up over the layers, and alerts and resumeOnReply are on only while no layer turns them off.
+// trustedAuthors, daysKept and readyLabel come from the last layer that sets them.
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted });
   const models: Partial<Resolved['models']> = {};
@@ -348,6 +364,9 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && (layer === 'machine' || layer === 'local')) && merges.every(({ on }) => on);
+  const levels = found.flatMap(({ layer, settings }) => (typeof settings['level'] === 'string' ? [{ layer, level: settings['level'] }] : []));
+  const level = levels.some(({ layer, level }) => level === 'b' && (layer === 'machine' || layer === 'local')) && levels.every(({ level }) => level === 'b') ? 'b' : 'a';
+  const readyLabel = (found.findLast(({ settings }) => settings['readyLabel'] !== undefined)?.settings['readyLabel'] as string | undefined) ?? READY_LABEL;
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const trustedAuthors = (found.findLast(({ settings }) => settings['trustedAuthors'] !== undefined)?.settings['trustedAuthors'] as string[] | undefined) ?? [];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
@@ -367,7 +386,10 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     runtime: (machine['runtime'] as string | undefined) ?? 'plain',
     terminalCommand: (machine['terminalCommand'] as string[] | undefined) ?? null,
+    coordinatorHours: (machine['coordinatorHours'] as number | undefined) ?? COORDINATOR_HOURS,
     resumeOnReply,
+    level,
+    readyLabel,
     watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
   };
 }
@@ -418,7 +440,10 @@ function main() {
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`runtime: ${shown(result.runtime)}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
+  console.log(`coordinatorHours: ${result.coordinatorHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
+  console.log(`level: ${result.level}`);
+  console.log(`readyLabel: ${shown(result.readyLabel)}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
   console.log(`watch.owners: ${list(result.watch.owners)}`);
