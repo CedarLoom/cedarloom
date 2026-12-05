@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-rules-v0.13.0...cedarloom-rules-v0.14.0) (2026-12-05)
+
+
+### Miscellaneous Chores
+
+* **cedarloom-rules:** Synchronize cedarloom plugins versions
+
 ## [0.13.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-rules-v0.12.0...cedarloom-rules-v0.13.0) (2026-12-05)
 
 
