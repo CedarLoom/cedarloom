@@ -5,6 +5,7 @@ import { ownerOnly, unsafe } from '../skills/coordinate/merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../skills/coordinate/policy.mjs';
 import { trusts } from '../skills/coordinate/precheck.mjs';
 import { AGENT_LINE, byAgent } from '../skills/coordinate/thread.mjs';
+import { PUBLIC } from './alerts.mts';
 
 const MAX_FOLLOW_UPS = 2;
 export const SESSION = 'cl:session';
@@ -159,6 +160,7 @@ export function brief({ repo, pr, n, reasons, failed, texts }: { repo: string; p
     `- Run the project's checks, commit, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
     '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end; the watcher posts it on the pull request. A reason you gave up goes in `reason`.',
+    `- ${PUBLIC}`,
     ...(texts.length ? ['', '## Trusted text', '', ...texts.flatMap((t) => [`${t.kind} by ${t.author}, ${t.at}${t.state ? `, ${t.state}` : ''}:`, '', quoted(t.body), ''])] : []),
   ].join('\n');
 }

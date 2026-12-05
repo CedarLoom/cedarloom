@@ -16,17 +16,16 @@ import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
-import { alertBrief, issueText, KINDS, todo, triage, type Alert, type FailedFix, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
+import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type FailedFix, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { brief, codeOwners, countLine, decide, NEEDS_OWNER, outsider, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
-// pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; started: when the watcher
-// started it (ISO); count: its count comment while not yet posted; handled: its end was dealt with.
-type Job = { job: string; repo: string; pr?: number; alerts?: string[]; branch: string; started: string; count?: string; handled?: boolean };
+// pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
+// failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
+// handled: its end was dealt with; stopped: `stop` ended it.
+type Job = { job: string; repo: string; pr?: number; alerts?: string[]; issue?: number; branch: string; started: string; count?: string; handled?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
-// What the watcher did per alert key: the fix worker it started, or the owner issue it opened or found.
-type Handled = Record<string, { job?: string; issue?: number }>;
 
 const POLL = 3 * 60_000;
 const ALERT_POLL = 10 * 60_000;
@@ -161,14 +160,18 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
 
-// The owner issue of an alert, or of a failed fix job by its first alert: found by its exact title among the watcher's own issues,
-// else opened, labelled needs-owner. An open one gets the current text and the label again; one the owner closed stays closed.
-// Returns its number.
-function ownerIssue(repo: string, key: string, failed?: FailedFix): number {
+const issueState = (repo: string, n: number) => (JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', 'state')) as { state: string }).state;
+
+// The owner issue of an alert, or of a failed fix job by its first alert: the issue the job retries (known), else the one found by its
+// exact title among the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label
+// again. One the owner closed stays closed, but a failed fix job reopens it: closing it asked for the fix again. Returns its number.
+function ownerIssue(repo: string, key: string, failed?: FailedFix, known?: number): number {
   const { title, body } = issueText(repo, key, failed);
   // Search drops punctuation, so the exact title is picked out here.
-  const found = (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
-  if (found?.state === 'OPEN') exec(program('gh'), ['issue', 'edit', String(found.number), '-R', repo, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
+  const found = known !== undefined ? { number: known, state: issueState(repo, known) }
+    : (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
+  if (found && found.state !== 'OPEN' && failed) gh('issue', 'reopen', String(found.number), '-R', repo);
+  if (found && (found.state === 'OPEN' || failed)) exec(program('gh'), ['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
   if (found) return found.number;
   const url = exec(program('gh'), ['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
@@ -177,7 +180,8 @@ function ownerIssue(repo: string, key: string, failed?: FailedFix): number {
 }
 
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
-// for each other one. An alert key in alerts.json or in a job is handled and gets nothing again. open: the open pull requests.
+// for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
+// its failed fix job (retry). open: the open pull requests.
 function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], poll: Poll) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
@@ -187,8 +191,15 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`); }
   }
   const handled = readJson<Handled>(ALERTS, {});
-  const inJobs = new Set(poll.jobs.flatMap((j) => j.alerts ?? []));
-  const { fixes, covered, reports } = todo(triage(repo, read), (k) => Object.hasOwn(handled, k) || inJobs.has(k), open);
+  const alerts = triage(repo, read);
+  const closed = (n: number) => {
+    try { return issueState(repo, n) === 'CLOSED'; } catch (e) { note(poll, `${repo} owner issue #${n}`, `state not read: ${message(e)}`); return false; }
+  };
+  const again = retry(alerts, handled, closed);
+  if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get a new fix job`); }
+  // A fix job that ended without a pull request, failed or stopped, holds no alert: alerts.json says whether it gets a new one.
+  const inJobs = new Set(poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []));
+  const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inJobs.has(k), open);
   for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
   const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; writeJson(ALERTS, handled); };
   for (const group of fixes) {
@@ -199,10 +210,11 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       const room = admitted(poll.cfg, poll.running.size, repo, first.number);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
-      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key) }, base, `${repo}#${first.number}`, poll);
+      const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
+      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, `${repo}#${first.number}`, poll);
       done(group, { job: job.job });
       poll.running.add(live(job));
-      note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}`);
+      note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
     } catch (e) { note(poll, at, `fix not started: ${message(e)}`); }
   }
   for (const [i, a] of reports.entries()) {
@@ -417,19 +429,28 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll);
 }
 
-// The end of a fix worker that has no pull request yet: its pull request, looked up by its branch, from now on stands for it; without
-// one, the job gets one owner issue that names all its alerts and quotes the worker's question or reason. Never takes the worker's
-// result.pr, which could name any pull request. A worker that waits for an answer with no pull request to ask on is stopped: nobody
-// would answer it.
-function endFix(job: Job & { alerts: string[] }, s: Status): string {
-  const { status } = s;
+// The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
+// which could name any pull request. True when there is one.
+function prOf(job: Job): boolean {
   const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository')) as { number: number; headRefName: string; isCrossRepository: boolean }[];
   const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository);
-  if (opened) { job.pr = opened.number; return `opened #${opened.number}`; }
+  if (opened) job.pr = opened.number;
+  return opened !== undefined;
+}
+
+// The end of a fix worker that has no pull request yet: without one, the job gets one owner issue that names all its alerts and quotes
+// the worker's question or reason, and alerts.json records the issue on each alert, so closing it retries them. A worker that waits for
+// an answer with no pull request to ask on is stopped: nobody would answer it.
+function endFix(job: Job & { alerts: string[] }, s: Status): string {
+  const { status } = s;
+  if (prOf(job)) return `opened #${job.pr}`;
   if (status === 'needs-you') adapter('stop', job.job);
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request.
   const question = s.result?.question || (status === 'needs-you' ? s.reason || null : null);
-  const issue = ownerIssue(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason: s.result?.reason || s.reason || null });
+  const issue = ownerIssue(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason: s.result?.reason || s.reason || null }, job.issue);
+  const handled = readJson<Handled>(ALERTS, {});
+  for (const k of job.alerts) handled[k] = { job: job.job, issue };
+  writeJson(ALERTS, handled);
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}, owner issue #${issue}`;
 }
 
@@ -445,6 +466,19 @@ function cycle(loaderPath: string, memory: Memory) {
       // A worker that waits for an answer still lives: no second worker beside it, and a merge or close stops it.
       if (s.status === 'needs-you') running.add(live(job));
       if (job.handled) continue;
+      // `stop` is the owner's: no comment and no issue. A fix job without a pull request frees its alerts for a new fix job.
+      if (job.stopped) {
+        const freed = job.alerts !== undefined && job.pr === undefined && !prOf(job);
+        if (freed) {
+          const handled = readJson<Handled>(ALERTS, {});
+          // A stopped retry keeps its issue for the next one.
+          for (const k of job.alerts ?? []) if (handled[k]?.job === job.job) { if (job.issue === undefined) delete handled[k]; else handled[k] = { retry: job.issue }; }
+          writeJson(ALERTS, handled);
+        }
+        job.handled = true;
+        log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped by cedarloom stop${freed ? ', its alerts get a new fix job' : ''}`);
+        continue;
+      }
       if (job.pr === undefined && job.alerts) {
         const line = endFix(job as Job & { alerts: string[] }, s);
         if (job.pr === undefined) {
@@ -597,8 +631,14 @@ function stop() {
   }
   // An adapter that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
   const notStopped: { job: string; repo: string; pr?: number; message: string }[] = [];
-  const workers = readJson<Job[]>(JOBS, []).map((job) => {
-    try { return { ...job, ...adapter('stop', job.job) }; } catch (e) {
+  const jobs = readJson<Job[]>(JOBS, []);
+  const workers = jobs.map((job) => {
+    try {
+      const out = adapter('stop', job.job) as { stopped?: boolean };
+      // The next start hands a stopped job over without a comment or issue (cycle).
+      if (out.stopped) job.stopped = true;
+      return { ...job, ...out };
+    } catch (e) {
       let said: unknown;
       try { said = (JSON.parse((e as { stdout?: string }).stdout ?? '') as { reason?: unknown }).reason; } catch { /* no JSON on stdout: stderr says it */ }
       const text = typeof said === 'string' && said ? escaped(said) : message(e);
@@ -606,6 +646,7 @@ function stop() {
       return { ...job, error: text };
     }
   });
+  if (jobs.length) writeJson(JOBS, jobs);
   if (notStopped.length) process.exitCode = 1;
   return { watcher, workers, notStopped };
 }

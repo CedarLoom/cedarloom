@@ -10,6 +10,9 @@ export type Fix = { ecosystem: string; package: string; manifest: string; versio
 export type Alert = { key: string; kind: Kind; number: number; url: string; severity: string; fix?: Fix };
 // An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
 export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
+// What the watcher did per alert key (alerts.json): the fix worker it started, the owner issue it opened or found (with job: the issue
+// of that failed fix job), or retry: the closed issue of a failed fix job, whose alert gets a new fix job.
+export type Handled = Record<string, { job?: string; issue?: number; retry?: number }>;
 // The fields read from GitHub's alert objects; every other field is ignored.
 export type RawAlert = {
   number?: unknown;
@@ -26,6 +29,8 @@ const PACKAGE = /^[A-Za-z0-9@_][A-Za-z0-9@._/:+-]{0,213}$/;
 const MANIFEST = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
+// The brief line of both watcher workers, follow-up (watch.mts) and fix.
+export const PUBLIC = 'The `question`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);
 
 // Each open alert with its key "<owner/repo in lower case> <kind>-<number>-<fix|report>": the action is part of it, so an alert first
@@ -82,6 +87,20 @@ export function todo(alerts: Alert[], handled: (key: string) => boolean, open: O
   return { fixes, covered, reports: fresh.filter((a) => !a.fix) };
 }
 
+// Marks for a new fix job each open alert whose failed fix job's owner issue is closed (asking closed once per issue) and returns them.
+// A report's issue (no job) and an open issue retry nothing; GitHub lists a dismissed or fixed alert as not open, so it never retries.
+export function retry(alerts: Alert[], handled: Handled, closed: (issue: number) => boolean): Alert[] {
+  const asked = new Map<number, boolean>();
+  return alerts.filter((a) => {
+    const { job, issue } = handled[a.key] ?? {};
+    if (job === undefined || issue === undefined) return false;
+    if (!asked.has(issue)) asked.set(issue, closed(issue));
+    if (!asked.get(issue)) return false;
+    handled[a.key] = { retry: issue };
+    return true;
+  });
+}
+
 // The fix worker's brief, from the structured fields of one group only.
 export function alertBrief({ repo, base, branch, group }: { repo: string; base: string; branch: string; group: Alert[] }): string {
   const fix = group[0]?.fix;
@@ -106,6 +125,7 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
+    `- ${PUBLIC}`,
   ].join('\n');
 }
 
@@ -130,6 +150,6 @@ export function issueText(repo: string, key: string, failed?: FailedFix): { titl
   const said = failed.question ? ['', 'Its question:', '', quote(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
   return {
     title: `Security alert: ${kind} #${number}: fix not done`,
-    body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said].join('\n'),
+    body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said, '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),
   };
 }
