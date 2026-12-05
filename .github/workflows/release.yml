@@ -2,11 +2,11 @@ name: Release
 
 # Nothing releases until the owner merges the release pull request
 # (docs/releasing.md). release-please keeps one release
-# pull request open from the Conventional Commits on main (release-please-config.json: the plugins under plugins/, one
-# version for all, set in each .claude-plugin/plugin.json). It creates no tag or Release: after the merge the job
-# `release` tags each plugin, creates a Release per plugin, the bundle's cedarloom-v<x.y.z> last, moves the branch
-# stable (the ref users add the marketplace at) to the commit that tag names. The job release-please runs after the job
-# release, so on that merge it finds the new tags and opens the next release pull request from the commits after them.
+# pull request open from the Conventional Commits on main (release-please-config.json: one version for all plugins under
+# plugins/, set in each plugin.json, one CHANGELOG.md). It creates no tag or Release: after the merge the job `release`
+# creates the one Release, CedarLoom v<x.y.z> on the tag cedarloom-v<x.y.z>, and moves the branch stable (the ref users
+# add the marketplace at) to the commit that tag names. The job release-please runs after the job release, so on that
+# merge it finds the new tag and opens the next release pull request from the commits after it.
 #
 # The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
 # approval (a pull request changed with GITHUB_TOKEN starts no runs until someone approves them). Without one the job
@@ -53,7 +53,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           skip-github-release: true
 
-  # The merge of the release pull request: each plugin releases at the version of its .claude-plugin/plugin.json.
+  # The merge of the release pull request: the version of .release-please-manifest.json releases.
   # Every step skips what a previous run did, so rerunning the job after a failure continues where it stopped.
   release:
     if: github.repository == 'CedarLoom/cedarloom'
@@ -85,37 +85,18 @@ jobs:
         if: ${{ steps.pr.outputs.number != '' }}
         name: Version to release
         run: |
-          bundle=$(jq -r '.packages | to_entries[] | select(.value.component == "cedarloom") | .key' release-please-config.json)
-          version=$(jq -r .version "$bundle/.claude-plugin/plugin.json")
+          version=$(jq -er '."."' .release-please-manifest.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      # release-please finds a component's last release by the tag <component>-v<x.y.z>, so every plugin gets its tag.
-      # Each plugin's Release holds its changelog section; the bundle's, cedarloom-v<x.y.z>, holds all of them.
+      # release-please finds the last release by the tag cedarloom-v<x.y.z>, which the Release creates on the merge commit.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
-          # The section of version $2: the first one, and only when its heading names that version. A new package has
-          # no changelog until its first release, and that release has no previous tag to link: `## x.y.z (date)`.
-          notes() { [ -f "$1" ] || return 0; awk -v v="$2" '/^## /{if (f || !(index($0, "[" v "]") || $0 == "## " v || index($0, "## " v " ") == 1)) exit; f=1; next} f' "$1"; }
-          # An assignment, not a process substitution, so that a jq failure stops the step.
-          plugins=$(jq -r '.packages | to_entries[] | select(.key | startswith("plugins/")) | "\(.key) \(.value.component)"' release-please-config.json)
-          body=
-          # Each plugin at the version of its plugin.json: a plugin outside this release keeps its last tag.
-          while read -r path component; do
-            v=$(jq -r .version "$path/.claude-plugin/plugin.json")
-            gh api "repos/$REPO/git/ref/tags/$component-v$v" >/dev/null 2>&1 ||
-              gh api "repos/$REPO/git/refs" -f "ref=refs/tags/$component-v$v" -f "sha=$SHA" >/dev/null
-            section=$(notes "$path/CHANGELOG.md" "$VERSION")
-            if [ -n "$section" ]; then body+="## ${path#plugins/}"$'\n'"$section"$'\n\n'; fi
-            # Every other plugin in this release gets a Release of its own; the bundle's Release below stays the latest.
-            if [ "$component" != cedarloom ] && [ "$v" = "$VERSION" ]; then
-              gh release view "$component-v$v" --repo "$REPO" >/dev/null 2>&1 ||
-                gh release create "$component-v$v" --repo "$REPO" --verify-tag --title "$component v$v" --notes "$section" --latest=false
-            fi
-          done <<<"$plugins"
+          # The notes: the first section of CHANGELOG.md, and only when its heading names this version.
+          notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
           gh release view "cedarloom-v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
-            gh release create "cedarloom-v$VERSION" --repo "$REPO" --target "$SHA" --title "cedarloom v$VERSION" --notes "$body" --latest
+            gh release create "cedarloom-v$VERSION" --repo "$REPO" --target "$SHA" --title "CedarLoom v$VERSION" --notes "$notes" --latest
       # stable only moves forward: main is linear, so this fast-forwards, and a rerun finds it in place.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Move stable to the release tag
