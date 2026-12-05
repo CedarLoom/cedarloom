@@ -15,11 +15,11 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 ## Working rules
 
-- cl-skills adds the working rules in [rules/global.md](../plugins/cl-skills/rules/global.md) to the context of each session and subagent.
-- Events: `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy), and `SubagentStart` for every agent type but the built-in `Explore`, `Plan` and `web-fetch`, which also start without `CLAUDE.md` ([hooks reference](https://code.claude.com/docs/en/hooks#subagentstart)).
-- cl-workflow and cl-repo depend on cl-skills ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)): cl-workflow's skills and agents name a working-rules section where they need the rule instead of repeating it, and the cl-repo rules block in `AGENTS.md` holds only what the working rules leave to the project.
+- cl-skills adds the working rules in [rules/global.md](../plugins/cl-skills/rules/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
+- Subagents get no copy and work from their brief and agent definition.
+- cl-workflow and cl-repo depend on cl-skills ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)): cl-workflow's skills name a working-rules section where they need the rule instead of repeating it, and the cl-repo rules block in `AGENTS.md` holds only what the working rules leave to the project.
 - The option `rules` set to `false` turns them off in Claude Code. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. cl-workflow then runs without the rules its texts name, the risk classes among them.
-- An agent that reads the cl-repo block without cl-skills, or with `rules` off, gets the block without the working rules.
+- A subagent, and a session without cl-skills or with `rules` off, reads the cl-repo block without the working rules.
 - Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); Codex has no plugin options, so leaving the hook untrusted turns the rules off there.
 
 ## Terminal questions

@@ -32,13 +32,3 @@ test('working rules hook: a missing rules file adds nothing, warns the user and 
   assert.deepEqual(JSON.parse(r.stdout), { systemMessage: warning });
   assert.equal(r.stderr, `${warning}\n`);
 });
-
-test('working rules hook: a general-purpose subagent gets the rules under SubagentStart', () => {
-  const out = run({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type: 'general-purpose' });
-  assert.equal(out.hookEventName, 'SubagentStart');
-  assert.ok(out.additionalContext.trim());
-});
-
-test('working rules hook: an Explore subagent gets nothing', () => {
-  assert.equal(run({ hook_event_name: 'SubagentStart', agent_id: 'agent-2', agent_type: 'Explore' }), null);
-});
