@@ -19,7 +19,7 @@
     "listed": 400,
     "files": {
       "plugins/cl-repo/rules/project.md": 600,
-      "plugins/cl-skills/rules/global.md": 2500
+      "plugins/cl-skills/rules/global.md": 1800
     },
     "skills": {
       "default": {

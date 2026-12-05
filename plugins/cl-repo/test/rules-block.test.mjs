@@ -48,6 +48,6 @@ test('rules block: check.sh fails the untouched fixture and passes only a worksp
 
   const broken = workspace();
   solve(broken, 'Durations print as hours and minutes.');
-  writeFileSync(join(broken, 'src/helpers'), '// Kept for later \u2014 unused.\nexport const noop = () => {};\n');
-  assert.deepEqual(check(broken, 'Done.\n'), { status: 1, failed: ['no-em-dash', 'no-catch-all-name'] });
+  writeFileSync(join(broken, 'src/noop.js'), '// Kept for later \u2014 unused.\nexport const noop = () => {};\n');
+  assert.deepEqual(check(broken, 'Done.\n'), { status: 1, failed: ['no-em-dash'] });
 });

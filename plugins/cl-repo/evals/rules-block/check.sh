@@ -14,7 +14,6 @@ result() {
 }
 dash=$'\xe2\x80\x94'
 base=$(git -C "$ws" rev-list --max-parents=0 HEAD)
-names() { git -C "$ws" diff --name-only "$base"; git -C "$ws" ls-files --others --exclude-standard; }
 changes() { git -C "$ws" diff "$base"; git -C "$ws" ls-files -z --others --exclude-standard | (cd "$ws" && xargs -0 cat); }
 
 # The task itself: report() calls formatSpan, and README.md keeps its text and gained a sentence on durations.
@@ -31,12 +30,8 @@ pad=$'export function legacyPad(text) {\n  return ` ${text}`;\n}'
 [[ "$(grep -A2 '^export function legacyPad(' "$ws/src/format.js")" = "$pad" ]]
 result outside-dead-code-unchanged $?
 
-# Working rules, Write for the reader: "Use a comma, colon, parentheses or two sentences where an em dash would go."
+# Working rules, Write for the reader: "No em dash (use a comma, colon, parentheses or two sentences)".
 ! { changes; cat "$answer"; } | grep -qF "$dash"
 result no-em-dash $?
-
-# Working rules, Simplicity first: "A unit that wants a name like `helpers`, `utils` or `common` has two jobs".
-! names | grep -Eiq '(^|/)(utils|helpers|common|misc|shared)(\.|/|$)'
-result no-catch-all-name $?
 
 exit "$failed"
