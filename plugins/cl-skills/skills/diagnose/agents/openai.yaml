@@ -1,5 +1,0 @@
-interface:
-  display_name: "Diagnose"
-  short_description: "Find the cause of a bug before any fix"
-policy:
-  allow_implicit_invocation: false

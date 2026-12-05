@@ -25,7 +25,6 @@ A file that was over its cap when the budgets began is listed in `AT_SIZE` in th
 - `SKILL.md` is the overview: when the skill applies, its steps, and a link to each reference file. Reference files link from `SKILL.md` only, one level deep, so the model reads each one whole instead of following a chain.
 - A file over 1,000 words opens with a contents list, so a partial read still shows what the file holds.
 - One job per skill.
-- A guide that a `cl-skills` skill and another plugin's skill both need has one source in the other plugin; the `cl-skills` skill holds a copy whose first line is `<!-- copy of <source path>: ... -->`. `node .github/scripts/skills-doc.mjs` writes the copy from the source, and its `--check` fails on a drifted copy or a relative link in the source, so the source links with full URLs or `#anchors`.
 - Text that must survive a long session goes in the first 5,000 tokens of a skill: after compaction, Claude Code attaches each invoked skill again, cut to that length.
 
 ## Front matter

@@ -29,7 +29,7 @@ You see the result as one line, such as `Depth: standard (bug)`, so you can chec
 
 A risky change always runs deep. Risky means it touches login, permissions, secrets, input checks, production data or deploy settings, or it cannot be undone. When two depths both fit, Claude takes the deeper one.
 
-To choose the kind yourself, start with `/cl-workflow:dev` (a software change) or `/cl-workflow:research`. `/cl-workflow:full` runs a change at deep depth. `/cl-workflow:plan` talks a task through with you and writes a plan before any code.
+To run a task as research without Claude guessing its kind, start with `/cl-workflow:research`. `/cl-workflow:plan` talks a task through with you and writes a plan before any code.
 
 ## Helpers for each step
 

@@ -59,7 +59,6 @@ You can just describe a task. These commands start a specific kind of work:
 | `/cl-workflow:away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/cl-workflow:away 2h`. This applies to every Claude Code session on this computer. |
 | `/cl-workflow:away off` | Ends away mode and asks you up to 5 of the saved questions. |
 | `/cl-repo:setup` | Prepares a repository for agents, for example an `AGENTS.md` file with its commands and a dev container. It shows a plan and changes nothing until you approve it. |
-| `/cl-skills:diagnose <symptom>` | Finds the cause of a bug, a failing check or a slowdown. It fixes it only after you approve the fix. |
 
 [All commands](#all-commands) are listed further down.
 
@@ -112,7 +111,7 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 | `cl-workflow` | Sizes each task and runs the planning, tests and reviews its depth needs; away mode; the guard against merges, releases and pushes to the main branch. | `cl-skills` |
 | `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-skills` |
 | `cl-orchestration` | The project bots, which work your labeled issues through Orca. | `cl-workflow` |
-| `cl-skills` | Small tools you start yourself (`diagnose`, `e2e`, `grill`, `slice`, `zoom-out`) and the working rules for every session. Works alone. | nothing |
+| `cl-skills` | The working rules for every session. Works alone. | nothing |
 | `cedarloom` | Installs all of the above. It has no commands of its own. | all four |
 
 ### Codex
@@ -133,10 +132,7 @@ In Codex you type `$` instead of `/` before a command.
 
 | Command | What it does |
 |---|---|
-| `/cl-workflow:dev <task>` | Runs the task as a code change, without Claude guessing the kind of task. |
 | `/cl-workflow:research <task>` | Runs the task as research, without Claude guessing the kind of task. |
-| `/cl-workflow:lite <task>` | Makes a one-sentence change with its checks, but no plan or review. |
-| `/cl-workflow:full <task>` | Runs a code change at deep depth, with every review round. |
 | `/cl-workflow:plan <task>` | Settles one task with you and writes the plan. |
 | `/cl-workflow:away` | Every session on this computer works alone until `off` or for a span. |
 | `/cl-workflow:away off` | Comes back and asks you up to 5 saved questions. |
@@ -147,14 +143,8 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-repo:debloat` | Cuts text that says nothing from agent instructions and docs. |
 | `/cl-repo:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
-| `/cl-orchestration:digest [since <date> \| run <id>]` | Sums up the project bots' work when you ask. |
-| `/cl-skills:diagnose <symptom>` | Finds the cause of a bug, a failing check or a slowdown; fixes it only after you approve. |
-| `/cl-skills:e2e <flow or URL> [cli \| mcp \| chrome]` | Clicks through a flow in the running app in a browser and reports pass or fail per step. |
-| `/cl-skills:grill <plan, idea or open question>` | Asks you questions in rounds until the goal, scope and risks are clear. |
-| `/cl-skills:slice <plan path, spec or goal>` | Cuts a plan into tickets that each fit one pull request. |
-| `/cl-skills:zoom-out <plan or design path, or an idea>` | Looks for a simpler route to a plan, a design or an idea. |
 
-A command also runs by its short name, such as `/digest`, unless another command has that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).
+A command also runs by its short name, such as `/research`, unless another command has that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).
 
 ## Recommended add-on: Ponytail
 

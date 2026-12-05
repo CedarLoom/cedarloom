@@ -1,9 +1,48 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+// A scripted two-stage definition: plan with its plan check, then build with test, review, audit and the pull request.
+const definition = {
+  schemaVersion: 2,
+  name: 'demo',
+  description: 'A demo flow.',
+  work: 'software',
+  depth: 'deep',
+  script: true,
+  stages: [
+    {
+      id: 'plan',
+      phases: [
+        { id: 'settle', run: 'session', step: 'settle' },
+        { id: 'plan', run: 'agent', agent: 'cl-workflow:plan', task: 'plan' },
+        { id: 'plan-check', run: 'agent', agent: 'cl-workflow:verify', task: 'verify', loop: { fix: 'plan', maxRounds: 1, escalate: false } },
+      ],
+    },
+    {
+      id: 'build',
+      phases: [
+        { id: 'settle-plan', run: 'session', step: 'settle' },
+        { id: 'implement', run: 'agent', agent: 'cl-workflow:implement', task: 'implement' },
+        { id: 'test', run: 'agent', agent: 'cl-workflow:test', task: 'test' },
+        { id: 'review', run: 'agent', agent: 'cl-workflow:review', task: 'review', loop: { fix: 'implement', recheck: 'cl-workflow:recheck', maxRounds: 2, escalate: true } },
+        { id: 'audit', run: 'agent', agent: 'cl-workflow:review', task: 'audit', with: 'review', brief: 'Security pass only.' },
+        { id: 'pull-request', run: 'session', step: 'pull-request' },
+      ],
+    },
+  ],
+};
 
 // The generated script ends in a top-level return: its body runs as an async function over stubbed workflow globals.
-const source = readFileSync(new URL('../workflows/full.js', import.meta.url), 'utf8');
+const out = mkdtempSync(join(tmpdir(), 'workflow-script-'));
+const file = join(out, 'demo.json');
+writeFileSync(file, JSON.stringify(definition));
+execFileSync(process.execPath, [fileURLToPath(new URL('../generator/generate.mjs', import.meta.url)), file, '--prefix', '', '--out', out]);
+const source = readFileSync(join(out, 'workflows/demo.js'), 'utf8');
 const body = source.replace(/^export const meta = /m, 'const meta = ');
 const AsyncFunction = (async () => {}).constructor;
 
@@ -23,7 +62,7 @@ const DEFAULT = {
   'cl-workflow:recheck': CLEAN,
 };
 
-// args.models as the resolver prints it for the tasks of the full workflow.
+// args.models as the resolver prints it for the tasks of the script.
 const MAP = {
   plan: { model: 'opus', effort: 'high' },
   verify: { model: 'opus', effort: 'high' },
@@ -66,7 +105,7 @@ const done = (more) => ({ status: 'done', findings: [], minor: [], rounds: 0, ph
 
 const MEDIUM = { model: 'opus', effort: 'medium' };
 
-test('full build: findings after every re-review end the stage after the third remediation, the last one at a higher effort on opus', async () => {
+test('script build: findings after every re-review end the stage after the third remediation, the last one at a higher effort on opus', async () => {
   const { calls, result } = await run(build({ models: { ...MAP, fix: MEDIUM } }), { 'cl-workflow:review': FOUND, 'cl-workflow:recheck': FOUND });
   assert.deepEqual(calls, [
     ...start,
@@ -86,7 +125,7 @@ test('full build: findings after every re-review end the stage after the third r
   });
 });
 
-test('full build: Minor findings of the review or the audit start no fix and come back in minor', async () => {
+test('script build: Minor findings of the review or the audit start no fix and come back in minor', async () => {
   for (const label of ['review', 'audit']) {
     const { calls, result } = await run(build(), { [label]: { findings: [MINOR] } });
     assert.deepEqual(calls, start, label);
@@ -94,13 +133,13 @@ test('full build: Minor findings of the review or the audit start no fix and com
   }
 });
 
-test("full build: the audit's Important finding starts one remediation and one re-review", async () => {
+test("script build: the audit's Important finding starts one remediation and one re-review", async () => {
   const { calls, result } = await run(build(), { audit: FOUND });
   assert.deepEqual(calls, [...start, ['cl-workflow:implement', 'opus'], ['cl-workflow:recheck', 'opus']]);
   assert.deepEqual(result, done({ rounds: 1, phases: ['implement', 'test', 'review', 'audit', 'implement round 1', 'review recheck 1'] }));
 });
 
-test("full build: a review override reaches the audit, and the recheck model override the re-reviews", async () => {
+test("script build: a review override reaches the audit, and the recheck model override the re-reviews", async () => {
   const fable = await run(build({ overrides: { review: { model: 'fable' } } }));
   assert.deepEqual(fable.calls, [...start.slice(0, 2), ['cl-workflow:review', 'fable'], ['cl-workflow:review', 'fable']]);
   assert.deepEqual(fable.result, done());
@@ -118,7 +157,7 @@ test("full build: a review override reaches the audit, and the recheck model ove
   assert.deepEqual(rechecked.result, done({ rounds: 2, phases: ['implement', 'test', 'review', 'audit', 'implement round 1', 'review recheck 1', 'implement round 2', 'review recheck 2'] }));
 });
 
-test('full build: the trial verifies before the first fix, and a disputed finding goes to the re-review unfixed', async () => {
+test('script build: the trial verifies before the first fix, and a disputed finding goes to the re-review unfixed', async () => {
   const trial = ['cl-workflow:verify', 'opus'];
   const confirmed = await run(build({ trial: true }), { review: FOUND, 'review recheck 1': FOUND, trial: { verdicts: [{ finding: 0, verdict: 'confirmed', evidence: 'holds' }] } });
   assert.deepEqual(confirmed.calls, [...start, trial, ['cl-workflow:implement', 'opus'], ['cl-workflow:recheck', 'opus'], ['cl-workflow:implement', 'opus'], ['cl-workflow:recheck', 'opus']]);
@@ -129,7 +168,7 @@ test('full build: the trial verifies before the first fix, and a disputed findin
   assert.deepEqual(disputed.result, done({ rounds: 1, phases: ['implement', 'test', 'review', 'audit', 'trial', 'review recheck 1'] }));
 });
 
-test('full build: a fix on opus at high has no stronger step, so findings after round 2 end the stage', async () => {
+test('script build: a fix on opus at high has no stronger step, so findings after round 2 end the stage', async () => {
   const { calls, result } = await run(build(), { 'cl-workflow:review': FOUND, 'cl-workflow:recheck': FOUND });
   assert.deepEqual(calls, [...start, ['cl-workflow:implement', 'opus'], ['cl-workflow:recheck', 'opus'], ['cl-workflow:implement', 'opus'], ['cl-workflow:recheck', 'opus']]);
   assert.deepEqual(result, {
@@ -141,7 +180,7 @@ test('full build: a fix on opus at high has no stronger step, so findings after 
   });
 });
 
-test('full build: an implement call stuck twice ends the stage after one rerun at a higher effort on opus, and at high after none', async () => {
+test('script build: an implement call stuck twice ends the stage after one rerun at a higher effort on opus, and at high after none', async () => {
   const medium = await run(build({ models: { ...MAP, implement: MEDIUM } }), { 'cl-workflow:implement': STUCK });
   assert.deepEqual(medium.calls, [
     ['cl-workflow:implement', 'opus', 'medium'],
@@ -153,7 +192,7 @@ test('full build: an implement call stuck twice ends the stage after one rerun a
   assert.deepEqual(high.result, { status: 'stopped', findings: [], minor: [], rounds: 0, phases: ['implement'], result: STUCK });
 });
 
-test('full build: a stuck remediation reruns once one step up, and the next remediation is back on its own effort', async () => {
+test('script build: a stuck remediation reruns once one step up, and the next remediation is back on its own effort', async () => {
   const { calls, result } = await run(build({ models: { ...MAP, fix: MEDIUM } }), { review: FOUND, 'review recheck 1': FOUND, 'implement round 1': STUCK });
   assert.deepEqual(calls, [
     ...start,
@@ -169,7 +208,7 @@ test('full build: a stuck remediation reruns once one step up, and the next reme
   );
 });
 
-test('full build: from restarts at a phase before the loop and refuses the loop phase', async () => {
+test('script build: from restarts at a phase before the loop and refuses the loop phase', async () => {
   const fromTest = await run(build({ from: 'test' }));
   assert.deepEqual(fromTest.calls, start.slice(1));
   assert.deepEqual(fromTest.result, done({ phases: ['test', 'review', 'audit'] }));
@@ -179,7 +218,7 @@ test('full build: from restarts at a phase before the loop and refuses the loop 
   assert.deepEqual(fromReview.result, { status: 'stopped', findings: [], minor: [], rounds: 0, phases: [] });
 });
 
-test('full plan: plan check findings end the stage after one revision, or at once on a brought plan', async () => {
+test('script plan: plan check findings end the stage after one revision, or at once on a brought plan', async () => {
   const planned = await run({ stage: 'plan', task: 'add a guard' }, { 'cl-workflow:verify': FOUND });
   assert.deepEqual(planned.calls, [
     ['cl-workflow:plan', 'opus'],
@@ -194,7 +233,7 @@ test('full plan: plan check findings end the stage after one revision, or at onc
   assert.deepEqual(brought.result, { status: 'stopped', findings: [IMPORTANT], minor: [], rounds: 0, phases: ['plan-check'] });
 });
 
-test('full: a run without a known stage starts no agent', async () => {
+test('script: a run without a known stage starts no agent', async () => {
   for (const args of [{ task: 'add a guard' }, { stage: 'ship', task: 'add a guard' }]) {
     const { calls, result } = await run(args);
     assert.deepEqual(calls, []);
@@ -202,13 +241,13 @@ test('full: a run without a known stage starts no agent', async () => {
   }
 });
 
-test('full build: the map gives each phase its task, the remediation its fix task and the re-review its recheck task', async () => {
+test('script build: the map gives each phase its task, the remediation its fix task and the re-review its recheck task', async () => {
   const models = { ...MAP, implement: { model: 'opus', effort: 'medium' }, fix: { model: 'opus', effort: 'low' }, recheck: { model: 'sonnet', effort: 'high' }, audit: { model: 'sonnet', effort: 'high' } };
   const { calls } = await run(build({ models }), { review: FOUND });
   assert.deepEqual(calls, [['cl-workflow:implement', 'opus', 'medium'], ...start.slice(1, 3), ['cl-workflow:review', 'sonnet'], ['cl-workflow:implement', 'opus', 'low'], ['cl-workflow:recheck', 'sonnet']]);
 });
 
-test('full build: a call that fails reruns once on opus, and a failure on opus ends the stage', async () => {
+test('script build: a call that fails reruns once on opus, and a failure on opus ends the stage', async () => {
   const refused = new Error('model not available');
   const rerun = await run(build({ models: { ...MAP, test: { model: 'haiku', effort: 'low' } } }), { test: refused });
   assert.deepEqual(rerun.calls, [['cl-workflow:implement', 'opus'], ['cl-workflow:test', 'haiku', 'low'], ['cl-workflow:test', 'opus', 'low'], ['cl-workflow:review', 'opus'], ['cl-workflow:review', 'opus']]);
@@ -219,14 +258,14 @@ test('full build: a call that fails reruns once on opus, and a failure on opus e
   assert.deepEqual(stopped.result, { status: 'stopped', findings: [], minor: [], rounds: 0, phases: ['implement', 'test', 'test rerun on opus'] });
 });
 
-test('full: a run whose args.models lacks a task of the workflow starts no agent', async () => {
+test('script: a run whose args.models lacks a task of the workflow starts no agent', async () => {
   const { fix, ...models } = MAP;
   const { calls, result } = await run(build({ models }));
   assert.deepEqual(calls, []);
   assert.deepEqual(result, { status: 'stopped', findings: [], minor: [], rounds: 0, phases: [] });
 });
 
-test('full: a run without a task, or a build without a plan file, starts no agent', async () => {
+test('script: a run without a task, or a build without a plan file, starts no agent', async () => {
   const stopped = { status: 'stopped', findings: [], minor: [], rounds: 0, phases: [] };
   for (const args of [{ stage: 'plan' }, { stage: 'plan', task: ' ' }, build({ task: undefined }), build({ planPath: undefined }), build({ planPath: '' })]) {
     const { calls, result } = await run(args);
@@ -235,20 +274,20 @@ test('full: a run without a task, or a build without a plan file, starts no agen
   }
 });
 
-test('full build: failed tests end the stage with their result and start no review', async () => {
+test('script build: failed tests end the stage with their result and start no review', async () => {
   const failed = { status: 'fail', failures: ['guard.test.mjs: empty input'], keyLines: ['not ok 1'] };
   const { calls, result } = await run(build(), { test: failed });
   assert.deepEqual(calls, start.slice(0, 2));
   assert.deepEqual(result, { status: 'stopped', findings: [], minor: [], rounds: 0, phases: ['implement', 'test'], result: failed });
 });
 
-test('full build: an agent call without a result ends the stage', async () => {
+test('script build: an agent call without a result ends the stage', async () => {
   const { calls, result } = await run(build(), { implement: null });
   assert.deepEqual(calls, start.slice(0, 1));
   assert.deepEqual(result, { status: 'stopped', findings: [], minor: [], rounds: 0, phases: ['implement'] });
 });
 
-test('full build: every prompt names the task and the plan file, the fix gets the confirmed finding and the re-review the disputed one with its evidence', async () => {
+test('script build: every prompt names the task and the plan file, the fix gets the confirmed finding and the re-review the disputed one with its evidence', async () => {
   const OTHER = { class: 'Important', text: 'the error is swallowed', file: 'src/b.js', line: 4, evidence: 'b.js:4' };
   const { prompts } = await run(build({ trial: true }), {
     review: { findings: [IMPORTANT, OTHER] },
@@ -270,7 +309,7 @@ test('full build: every prompt names the task and the plan file, the fix gets th
   assert.ok(recheck.includes('guard added at src/a.js:3'));
 });
 
-test('full plan: the plan check reads the plan, and a plan override reaches the plan check', async () => {
+test('script plan: the plan check reads the plan, and a plan override reaches the plan check', async () => {
   const { calls, prompts, result } = await run({ stage: 'plan', task: 'add a guard', overrides: { plan: { model: 'fable' } } });
   assert.deepEqual(calls, [
     ['cl-workflow:plan', 'fable'],

@@ -52,7 +52,7 @@ const names = readdirSync(join(plugin, 'definitions')).map((file) => file.replac
 // A copy of the plugin folder the generator writes into, and a run of its generator over the shipped definitions.
 function pluginCopy() {
   const copy = mkdtempSync(join(tmpdir(), 'plugin-'));
-  for (const folder of ['generator', 'definitions', 'workflows', 'agents', 'skills/workflow', ...names.map((name) => `skills/${name}`)]) cpSync(join(plugin, folder), join(copy, folder), { recursive: true });
+  for (const folder of ['generator', 'definitions', 'agents', 'skills/workflow', ...names.map((name) => `skills/${name}`)]) cpSync(join(plugin, folder), join(copy, folder), { recursive: true });
   const run = (...args) => spawnSync(process.execPath, [join(copy, 'generator/generate.mjs'), ...names.map((name) => join(copy, `definitions/${name}.json`)), ...args], { encoding: 'utf8' });
   return { copy, run };
 }
@@ -66,7 +66,7 @@ test("generator: --check passes on the shipped definitions and fails after a one
   writeFileSync(verify, agent.replace(/^model: .*$/m, 'model: sonnet'));
   assert.equal(check(), 1);
   writeFileSync(verify, agent);
-  appendFileSync(join(copy, 'workflows/full.js'), ' ');
+  appendFileSync(join(copy, 'skills/research/SKILL.md'), ' ');
   assert.equal(check(), 1);
 });
 
@@ -74,15 +74,14 @@ test('generator: in the plugin folder, a generated file that no definition produ
   const { copy, run } = pluginCopy();
   // A file among the skill folders, such as the one macOS Finder leaves.
   writeFileSync(join(copy, 'skills/.DS_Store'), '');
-  const full = join(copy, 'definitions/full.json');
-  const { stages, ...unscripted } = JSON.parse(readFileSync(full, 'utf8'));
-  writeFileSync(full, JSON.stringify({ ...unscripted, script: false }));
+  // A generated skill whose definition was removed.
+  cpSync(join(copy, 'skills/research'), join(copy, 'skills/old'), { recursive: true });
   const written = run('--json');
-  assert.deepEqual(JSON.parse(written.stdout), [{ file: 'workflows/full.js', field: '', rule: 'was generated, but no valid definition produces it' }]);
+  const rule = 'was generated, but no valid definition produces it';
+  assert.deepEqual(JSON.parse(written.stdout), [{ file: 'skills/old/SKILL.md', field: '', rule }, { file: 'skills/old/agents/openai.yaml', field: '', rule }]);
   assert.equal(written.status, 1);
   assert.equal(run('--check').status, 1);
-  // Deleting its only script leaves no workflows folder in a checkout.
-  rmSync(join(copy, 'workflows'), { recursive: true });
+  rmSync(join(copy, 'skills/old'), { recursive: true });
   assert.equal(run().status, 0);
   assert.equal(run('--check').status, 0);
 });
@@ -102,11 +101,11 @@ test('generator: an agent file it cannot set is a refusal, also under --json', (
 
 test('generator: a skill it did not write is never replaced', () => {
   const out = mkdtempSync(join(tmpdir(), 'project-'));
-  mkdirSync(join(out, 'skills/dev'), { recursive: true });
-  writeFileSync(join(out, 'skills/dev/SKILL.md'), 'own skill\n');
-  const run = generate([join(plugin, 'definitions/dev.json'), '--prefix', '', '--out', out]);
+  mkdirSync(join(out, 'skills/research'), { recursive: true });
+  writeFileSync(join(out, 'skills/research/SKILL.md'), 'own skill\n');
+  const run = generate([join(plugin, 'definitions/research.json'), '--prefix', '', '--out', out]);
   assert.equal(run.status, 1);
-  assert.equal(readFileSync(join(out, 'skills/dev/SKILL.md'), 'utf8'), 'own skill\n');
+  assert.equal(readFileSync(join(out, 'skills/research/SKILL.md'), 'utf8'), 'own skill\n');
 });
 
 test('generator: each refusal names the file, the field and the rule, and exits 1', () => {
@@ -114,7 +113,7 @@ test('generator: each refusal names the file, the field and the rule, and exits 
   const cases = [
     [(d) => (d.schemaVersion = 1), 'schemaVersion', 'must be 2'],
     [(d) => (d.extra = true), 'extra', 'unknown field'],
-    [(d) => (d.stages[1].phases[0].task = 'deploy'), 'stages[1].phases[0].task', 'one of "coordinate", "plan", "review", "recheck", "verify", "zoom-out", "fresh-read", "audit", "research", "implement", "fix", "test", "docs", "triage", "cleanup", "digest", "merge", "gather", "lookup"'],
+    [(d) => (d.stages[1].phases[0].task = 'deploy'), 'stages[1].phases[0].task', 'one of "coordinate", "plan", "review", "recheck", "verify", "fresh-read", "audit", "research", "implement", "fix", "test", "docs", "triage", "cleanup", "merge", "gather", "lookup"'],
     // Inherited object keys are unknown fields too.
     [(d) => (d.constructor = true), 'constructor', 'unknown field'],
     [(d) => (d.stages[1].phases[1].loop.toString = 'x'), 'stages[1].phases[1].loop.toString', 'unknown field'],
@@ -147,9 +146,9 @@ test('generator: each refusal names the file, the field and the rule, and exits 
 
 test("generator: --prefix '' names the bare command and the project's definition", () => {
   const out = mkdtempSync(join(tmpdir(), 'project-'));
-  assert.equal(generate([join(plugin, 'definitions/dev.json'), '--prefix', '', '--out', out]).status, 0);
-  const skill = readFileSync(join(out, 'skills/dev/SKILL.md'), 'utf8');
-  assert.match(skill, /Typed as `\/dev <task>`/);
-  assert.doesNotMatch(skill, /\/cl-workflow:dev/);
-  assert.match(skill, /Generated from \.cedarloom\/workflows\/dev\.json /);
+  assert.equal(generate([join(plugin, 'definitions/research.json'), '--prefix', '', '--out', out]).status, 0);
+  const skill = readFileSync(join(out, 'skills/research/SKILL.md'), 'utf8');
+  assert.match(skill, /Typed as `\/research <task>`/);
+  assert.doesNotMatch(skill, /\/cl-workflow:research/);
+  assert.match(skill, /Generated from \.cedarloom\/workflows\/research\.json /);
 });

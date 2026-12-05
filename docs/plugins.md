@@ -207,7 +207,7 @@ The hook reads command text only: a script, an interpreter's own code or text ty
 
 ## Model map
 
-Every CedarLoom caller takes a session's or subagent's model and effort from one map: the bot runs, the workflow phases and the `full` workflow script.
+Every CedarLoom caller takes a session's or subagent's model and effort from one map: the bot runs, the workflow phases and the generated workflow scripts.
 
 ```sh
 node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json]
@@ -249,7 +249,6 @@ The defaults' efforts come from an effort sweep over the eval suites. Each task 
 | recheck | high | 2 | 6 | 5/6 | 1.78 | opus high |
 | verify | medium | 1 | 3 | 0/3 | 0.70 | opus high |
 | verify | high | 1 | 3 | 1/3 | 0.68 | opus high |
-| zoom-out | none | 0 | 0 | - | - | opus high (`deep`) |
 | research | none | 0 | 0 | - | - | opus high |
 | test | medium | 2 | 6 | 3/6 | 1.28 | sonnet high |
 | test | high | 2 | 6 | 6/6 | 1.33 | sonnet high |
@@ -257,8 +256,6 @@ The defaults' efforts come from an effort sweep over the eval suites. Each task 
 | gather | high | 1 | 3 | 0/3 | 0.46 | sonnet medium |
 | audit | medium | 1 | 3 | 2/3 | 0.49 | opus medium |
 | audit | high | 1 | 3 | 1/3 | 0.53 | opus medium |
-| digest | medium | 2 | 6 | 1/6 | 0.37 | sonnet medium |
-| digest | high | 2 | 6 | 0/6 | 0.35 | sonnet medium |
 | merge | medium | 2 | 6 | 0/6 | 0.49 | sonnet medium |
 | merge | high | 2 | 6 | 0/6 | 0.51 | sonnet medium |
 | coordinate (project bot) | medium | 36 | 108 | 6/108 | 14.45 | opus medium |
@@ -269,9 +266,9 @@ Implement, review, merge and gather passed no run at any arm, and coordinate pas
 Method:
 
 - Run: commit `96a96ff`, judge `haiku` (the eval default), 3 runs per case and arm.
-- Model: `claude-opus-5-5` (digest and merge with `--model sonnet`, test and gather on their agents' `sonnet`), the main session at Opus 5.5's default effort, `medium`.
+- Model: `claude-opus-5-5` (merge with `--model sonnet`, test and gather on their agents' `sonnet`), the main session at Opus 5.5's default effort, `medium`.
 - Headroom: a case that passed one `medium` run left the sweep, and the rest ran 3 times per arm.
-- Baseline: `opus high` for every task except test, digest and merge (`sonnet high`) and gather (`sonnet medium`), with no depth rows.
+- Baseline: `opus high` for every task except test and merge (`sonnet high`) and gather (`sonnet medium`), with no depth rows.
 - Rule: a higher arm becomes the default when it passes at least 2 more runs than the baseline, a lower arm when it passes at least as many; a task without headroom keeps its baseline.
 - Size: 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
 
@@ -302,7 +299,7 @@ node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]
 
 ## Workflows
 
-A typed entry such as `/cl-workflow:dev` is generated from one JSON definition in `plugins/cl-workflow/definitions/<name>.json`: edit the definition, then run the generator. The generator is the only validator of the format and imports Node.js built-ins and the model map's resolver only.
+A typed entry such as `/cl-workflow:research` is generated from one JSON definition in `plugins/cl-workflow/definitions/<name>.json`: edit the definition, then run the generator. The generator is the only validator of the format and imports Node.js built-ins and the model map's resolver only.
 
 | Field | Value |
 |---|---|
@@ -319,7 +316,6 @@ A typed entry such as `/cl-workflow:dev` is generated from one JSON definition i
 - An agent phase has `agent` (a name such as `cl-workflow:review`, never a path), `task` (a task of the [model map](#model-map), whose model and effort the phase runs on), and optionally `loop` and `with` (a phase of the same stage that has a loop, run beside it once).
 - A `loop` has `fix` (an earlier agent phase of the same stage), `maxRounds` (1 or 2; 1 where `fix` is the `cl-workflow:plan` agent), `escalate` (boolean; one more round on a stronger step where the model map leaves one, so `false` where `fix` is the `cl-workflow:plan` agent) and an optional `recheck` agent.
 - A scripted definition starts only the agents `cl-workflow:plan`, `implement`, `test`, `verify`, `review` and `recheck`; a phase with `loop` or `with` and a `recheck` are `verify`, `review` or `recheck`, a `verify`, `review` or `recheck` phase has a `loop` or `with`, `fix` is a `plan` or `implement` phase, and a `test` phase stands before the loop phase of its stage (a failed test restarts the stage before that phase).
-- The design check (`cl-workflow:zoom-out`, task `zoom-out`) is a step of the software playbook's plan check for deep or risky work, not a phase: `/cl-workflow:full` has no zoom-out phase, and `/cl-skills:zoom-out` runs the same check on a plan on request.
 - The test phase (`cl-workflow:test`) runs each test the change adds or changes on the base commit, in a scratch clone, and reports per test `fails on base`, `passes on base` or `not run on base` (blocked by a build or load error from code only other tests use). A test that passes on base is flagged as not proving the change; it fails the phase only when the change claims to fix a bug that test covers.
 
 ```sh
@@ -349,11 +345,10 @@ Every switch except one environment variable is a Claude Code setting: in `.clau
 
 - The plugin: `"cl-workflow@cedarloom": false` under `enabledPlugins` removes all `cl-workflow` skills and agents in the project ([`enabledPlugins`](https://code.claude.com/docs/en/settings-reference)). `cl-orchestration` and the bundle `cedarloom` depend on it, so they do not load either and report the dependency as disabled; `cl-repo` keeps working. `"cl-skills@cedarloom": false` does the same to `cl-workflow`, `cl-repo` and everything that depends on them ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)).
 - A copy loaded with `--plugin-dir` has its own key, `cl-workflow@inline`, which the `@cedarloom` key does not reach. With only `"cl-workflow@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
-- The `workflow` skill: `Skill(cl-workflow:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only `cl-workflow` skill the model can call on its own. `/cl-workflow:dev`, `full` and `research` load it first and stop when that load is refused.
-- The typed entries `away`, `dev`, `full`, `lite`, `plan` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`; the `workflow` skill deny stops `dev`, `full` and `research`, and `lite` only for a task its gate sends to that skill, not `away` and `plan`.
-- One phase agent: `Agent(cl-workflow:<agent>)`, with the agents `gather`, `implement`, `plan`, `recheck`, `research`, `review`, `test`, `verify` and `zoom-out` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
-- One workflow script: `Workflow(cl-workflow:full-run)` blocks the script, also where an allow rule or `--allowedTools Workflow` allows the Workflow tool ([Workflows](https://code.claude.com/docs/en/workflows)). Until the workspace is trusted, the project file's allow rules are ignored and its deny rules apply ([Project allow rules and workspace trust](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)).
-- Every workflow script: `"disableWorkflows": true` removes the Workflow tool and the plugin's scripts in any settings file, the project's included ([`disableWorkflows`](https://code.claude.com/docs/en/settings-reference#disableworkflows)); the environment variable `CLAUDE_CODE_DISABLE_WORKFLOWS=1` does the same for one session ([Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off)). `/cl-workflow:full` then runs its phases as prose.
+- The `workflow` skill: `Skill(cl-workflow:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only `cl-workflow` skill the model can call on its own. `/cl-workflow:research` loads it first and stops when that load is refused.
+- The typed entries `away`, `plan` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`; the `workflow` skill deny stops `research`, not `away` and `plan`.
+- One phase agent: `Agent(cl-workflow:<agent>)`, with the agents `gather`, `implement`, `plan`, `recheck`, `research`, `review`, `test` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
+- Every workflow script: `"disableWorkflows": true` removes the Workflow tool and a project's generated scripts in any settings file, the project's included ([`disableWorkflows`](https://code.claude.com/docs/en/settings-reference#disableworkflows)); the environment variable `CLAUDE_CODE_DISABLE_WORKFLOWS=1` does the same for one session ([Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off)). A project's entry then runs its phases as prose.
 
 ## Code Mode (optional)
 
