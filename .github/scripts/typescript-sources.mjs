@@ -37,7 +37,6 @@ const UNCONVERTED = [
   'plugins/cl-repo/skills/setup/labels.mjs',
   'plugins/cl-skills/hooks/working-rules.mjs',
   'plugins/cl-workflow/hooks/ask/ask.mjs',
-  'plugins/cl-workflow/skills/workflow/models.mjs',
 ];
 
 const tracked = new Set(execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean));
