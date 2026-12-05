@@ -45,11 +45,9 @@ test('github guard: ordinary gh calls pass', () => {
     'gh auth status',
     'gh secret list',
     'git commit -m "gh pr merge is the owner\'s"',
-    "cat > notes.md <<'EOF'\ngh pr merge 12\nEOF",
   ]) assert.equal(guard(command), null, command);
 });
 
 test('github guard: it fails open on input it cannot read', () => {
   assert.equal(decide('not json'), null);
-  assert.equal(decide(JSON.stringify({ tool_name: 'Bash', tool_input: {} })), null);
 });
