@@ -547,22 +547,25 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
 }
 
 // At level c: each weekly run that is due (schedules.mts due) starts as one job, within the cap, while no earlier run of it still runs.
-// schedules.json keeps when each last started, or when the watcher first saw it at level c, so a restart starts nothing twice and a
-// first run waits for its time. A start that fails is logged and counts as this week's run.
+// schedules.json keeps when each last started, or when the watcher saw it turned on at level c, so a restart starts nothing twice and
+// a run turned on waits for its time; a run turned off or below level c leaves it. A start that fails is logged and counts as this
+// week's run.
 function pollSchedules(repo: string, clone: () => string, base: string, cfg: Config, poll: Poll) {
   const last = readJson<Record<string, string>>(SCHEDULES, {});
   const now = Date.now();
   for (const run of Object.keys(RUNS) as Run[]) {
     const at = `${repo} ${run} run`;
     const k = `${repo.toLowerCase()} ${run}`;
-    const when = cfg.schedules[run];
-    if (cfg.level === 'c' && when !== false && last[k] === undefined) {
-      last[k] = new Date(now).toISOString();
+    const on = cfg.level === 'c' && cfg.schedules[run] !== false;
+    if (on === (last[k] === undefined)) {
+      if (on) last[k] = new Date(now).toISOString();
+      else delete last[k];
       writeJson(SCHEDULES, last);
       continue;
     }
-    if (!due({ level: cfg.level, when, last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
-    if (!poll.clRepo) { note(poll, at, 'due, but the watcher was started without --cl-repo'); continue; }
+    if (!due({ level: cfg.level, when: cfg.schedules[run], last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
+    const skill = poll.clRepo && join(poll.clRepo, 'skills', run, 'SKILL.md');
+    if (!skill || !existsSync(skill)) { note(poll, at, `due, but ${skill ? `${skill} is gone: start the watcher again with the current cl-repo folder` : 'the watcher was started without --cl-repo'}`); continue; }
     const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
     // The cap's issue key is a number (host-capacity.mts ISSUE): 0 stands for a weekly run.
@@ -571,7 +574,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);
     try {
-      const job = startWorker(clone(), runBrief({ repo, run, skill: join(poll.clRepo, 'skills', run, 'SKILL.md') }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, `${repo}#0`, poll);
+      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, `${repo}#0`, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job}`);
     } catch (e) { note(poll, at, `not started, runs again next week: ${message(e)}`); }

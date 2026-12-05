@@ -113,7 +113,7 @@
       "maxLength": 50,
       "pattern": "^(?![\\s-])(?!.*\\s$)(?![Cc][Ll]:[Ss][Ee][Ss][Ss][Ii][Oo][Nn]$)(?![Nn][Ee][Ee][Dd][Ss]-[Oo][Ww][Nn][Ee][Rr]$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
       "default": "cl:ready",
-      "description": "The label that marks an issue as ready for the watcher's coordinator at level b. The watcher creates it, takes it off an issue it picks and puts cl:session on instead. The last config layer that sets it wins."
+      "description": "The label that marks an issue as ready for the watcher's coordinator at level b or c. The watcher creates it, takes it off an issue it picks and puts cl:session on instead. The last config layer that sets it wins."
     },
     "schedules": {
       "type": "object",
