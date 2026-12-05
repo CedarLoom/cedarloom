@@ -4,7 +4,7 @@
 // `stop`. No agent runs until a worker starts.
 // Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -533,41 +533,41 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   note(poll, at, `coordinator ${job.job} started for ${picked.map((n) => `#${n}`).join(', ')}${unclaimed.length ? `; ${unclaimed.length} not labelled` : ''}`);
 }
 
-const LINKED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state } } } } }';
-// Whether issue n is open with no open or merged pull request that closes it (a worker's `Closes` line links one). A deleted or moved
-// issue is not.
+const LINKED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state } } } } }';
+// Whether issue n is open with no open or merged pull request that closes it (a worker's `Closes` line links one) and not yet labelled
+// needs-owner. A deleted or moved issue is not.
 function unfinished(repo: string, n: number): boolean {
   const [owner = '', name = ''] = repo.split('/');
   try {
-    const { issue } = (JSON.parse(gh('api', 'graphql', '-f', `query=${LINKED}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: { issue: { state: string; closedByPullRequestsReferences: { nodes: { state: string }[] } } | null } } }).data.repository;
-    return issue !== null && issue.state === 'OPEN' && !issue.closedByPullRequestsReferences.nodes.some((pr) => pr.state !== 'CLOSED');
+    const { issue } = (JSON.parse(gh('api', 'graphql', '-f', `query=${LINKED}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: { issue: { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: { state: string }[] } } | null } } }).data.repository;
+    return issue !== null && issue.state === 'OPEN' && !issue.labels.nodes.some((l) => l.name.toLowerCase() === NEEDS_OWNER) && !issue.closedByPullRequestsReferences.nodes.some((pr) => pr.state !== 'CLOSED');
   } catch (e) {
     if (/Could not resolve to an issue/i.test(String((e as { stderr?: string }).stderr ?? ''))) return false;
     throw e;
   }
 }
 
-// The end of a coordinator: each of its issues loses the claim (cl:session, and readyLabel where the claim left it). One it left
-// unfinished goes back: after `stop` with readyLabel, so the next start picks it again; after any other end without its result
-// (failed, stopped in its runtime) with one comment and needs-owner, so a failing coordinator is not started again and again. A
-// done coordinator answered for each issue itself. Each issue dealt with leaves job.issues, so a failed call retries only the rest.
+// The end of a coordinator: its workers join jobs.json, handled, so the cap counts those that still run and stop and the daily cleanup
+// reach them. Each of its issues loses the claim (cl:session, and readyLabel where the claim left it). One it left unfinished (above)
+// goes to the owner with needs-owner, never back to readyLabel, so neither a failing coordinator nor a worker that outlived it starts
+// again: after `stop` silently, after any other end with one comment. Each issue dealt with leaves job.issues, so a failed call
+// retries only the rest. A finished session in an interactive runtime is stopped, so none stays open.
 function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Job[], status: string): string {
   const back: string[] = [];
   for (const n of [...job.issues]) {
+    for (const worker of coordinated(job, n)) if (!jobs.some((j) => j.job === worker.job)) jobs.push({ ...worker, handled: true });
     dropLabel(job.repo, n, SESSION);
     dropLabel(job.repo, n, job.ready);
-    if (status !== 'done' && unfinished(job.repo, n)) {
-      if (job.stopped) addLabel(job.repo, n, job.ready);
-      else {
-        label(job.repo, n);
-        exec(program('gh'), ['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ended (${status}) before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\` and add \`${job.ready}\` again.`));
-      }
+    if (unfinished(job.repo, n)) {
+      label(job.repo, n);
+      if (!job.stopped) exec(program('gh'), ['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ended (${status}) before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\` and add \`${job.ready}\` again.`));
       back.push(`#${n}`);
     }
     job.issues = job.issues.filter((i) => i !== n);
     writeJson(JOBS, jobs);
   }
-  return back.length ? `${back.join(', ')} given back with ${job.stopped ? job.ready : NEEDS_OWNER}` : 'claims removed';
+  if (status === 'done') adapter(job.runtime, 'stop', job.job);
+  return back.length ? `${back.join(', ')} labelled ${NEEDS_OWNER}` : 'claims removed';
 }
 
 // The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
@@ -788,16 +788,18 @@ function start(loaderPath: string) {
   return { pid: child.pid, log: join(DIR, 'watcher.log') };
 }
 
-// The worker a coordinator (job) started for issue n, from the .job file the coordinate skill writes, in the coordinator's runtime:
-// the file's own runtime, an agent's text, is never run. None when there is no such file.
+// The worker a coordinator (job) started for issue n, from the .job file the coordinate skill writes after the coordinator started (an
+// older one is another run's), in the coordinator's runtime: the file's own runtime, an agent's text, is never run. None without one.
 function coordinated(job: Job, n: number): Job[] {
   const name = `${job.repo.replace('/', '-')}-${n}.job`.toLowerCase();
   let files: string[];
   try { files = readdirSync(COORDINATED); } catch { return []; }
   return files.filter((f) => f.toLowerCase() === name).flatMap((f) => {
     try {
+      if (statSync(join(COORDINATED, f)).mtimeMs < Date.parse(job.started)) return [];
       const { job: id } = JSON.parse(readFileSync(join(COORDINATED, f), 'utf8')) as { job?: unknown };
-      return typeof id === 'string' ? [{ job: id, runtime: job.runtime, repo: job.repo, branch: '', started: '' }] : [];
+      // The branch only names its cap slot.
+      return typeof id === 'string' ? [{ job: id, runtime: job.runtime, repo: job.repo, branch: `issue-${n}`, started: job.started }] : [];
     } catch { return []; }
   });
 }

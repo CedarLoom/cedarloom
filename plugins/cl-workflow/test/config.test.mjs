@@ -142,7 +142,7 @@ test('config: level is b only where the owner sets b and no layer sets a; readyL
   for (const [files, message] of [
     [{ committed: { level: 'c' } }, /cedarloom\.json: level: must be one of a, b/],
     [{ machine: local({ level: 2 }) }, /repos\["owner\/repo"\]\.level: must be one of a, b/],
-    ...['', 'a,b', ' ready', 'ready ', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyLabel: label } }, /readyLabel: must be a label name of 1 to 50 characters/]),
+    ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyLabel: label } }, /readyLabel: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 

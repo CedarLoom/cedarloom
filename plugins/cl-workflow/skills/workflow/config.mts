@@ -44,9 +44,9 @@ const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 // The unattended levels the watcher knows, strictest first: a (pull requests and alerts), b (also ready issues).
 const LEVELS = ['a', 'b'];
 const READY_LABEL = 'cl:ready';
-// A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no control or format
-// character, and none of the watcher's own labels, which its claim sets and removes.
-const LABEL = /^(?!\s)(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
+// A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
+// read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
+const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
 
 type Role = (typeof ROLES)[number];
 type Pair = { model: string; effort: string };
@@ -150,7 +150,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
   if (section['level'] !== undefined && !LEVELS.includes(section['level'] as string)) found.push(`${prefix}level: must be one of ${LEVELS.join(', ')}`);
-  if (section['readyLabel'] !== undefined && !(typeof section['readyLabel'] === 'string' && LABEL.test(section['readyLabel']))) found.push(`${prefix}readyLabel: must be a label name of 1 to 50 characters, without a comma, a control character or a space at either end, other than cl:session and needs-owner`);
+  if (section['readyLabel'] !== undefined && !(typeof section['readyLabel'] === 'string' && LABEL.test(section['readyLabel']))) found.push(`${prefix}readyLabel: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
   if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
   if (layer === 'committed') for (const key of NOT_COMMITTED) if (section[key] !== undefined) found.push(`${key}: ${MACHINE_ONLY.includes(key) ? 'machine-only, set it in the machine config' : 'set it in the machine config or its repos section'}`);
   return found;
