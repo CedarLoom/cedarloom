@@ -1,4 +1,4 @@
-// Usage: node merge-checks.mjs <project path> <owner/repo> <scratch path> <default branch> <reviewed head> <head> <risk class>. Decides steps 1 to 3 of Merge (merge.md) for one pull request head in its scratch clone and prints { next, ownerReasons, afterOwner, allowed, requiredChecks, reviewer, ownerOnly, unsafePaths, sensitive, risky, risk, pin, upToDate, shared } as JSON, exit 0. ownerReasons lists why next is owner, each of owner-only, class (the risk class above merge.autoMergeMax) and unsafe-path, else it is empty; afterOwner is the next step once the owner's Orca yes lifts owner-only and class (merge.mjs): re-review, ready, merge, update, or owner while unsafe-path holds, never trial; null unless next is owner. requiredChecks is the policy's merge.requiredChecks, which merge.mjs requires green on the head, and with none listed the head is ready, not merged: CI is the landing gate; reviewer is the policy's review.reviewer, the login whose approval of the reviewed head merge.mjs requires, or null.
+// Usage: node merge-checks.mjs <project path> <owner/repo> <scratch path> <default branch> <reviewed head> <head> <risk class>. Decides steps 1 to 3 of Merge (merge.md) for one pull request head in its scratch clone and prints { next, allowed, requiredChecks, reviewer, ownerOnly, unsafePaths, sensitive, risky, risk, pin, upToDate, shared } as JSON, exit 0. requiredChecks is the policy's merge.requiredChecks, which merge.mjs requires green on the head, and with none listed the head is ready, not merged: CI is the landing gate; reviewer is the policy's review.reviewer, the login whose approval of the reviewed head merge.mjs requires, or null.
 // Exit 2 with one line on stderr is no verdict (a refused policy, an origin that names another repository than <owner/repo>, a failed git command, a bad argument, a scratch path that is no clone of its own, a head with several merge bases): nothing merges. It runs no fetch of the default branch, so fetch in the clone first: a clone whose default branch differs from the remote's gets no verdict. It changes no working file and no ref but the policy reader's refs/cedarloom/policy in the clone.
 import { realpathSync } from 'node:fs';
 import { errorLine, escaped, isMain, json, read, sh } from './policy.mjs';
@@ -50,7 +50,7 @@ export function pin(reviewed, head, lines, facts) {
 }
 
 // Why the head is the owner's: 'owner-only' (an owner-only file), 'class' (a class above autoMergeMax, and critical always) and 'unsafe-path'.
-export function ownerReasons({ ownerOnlyFiles, unsafePaths = [], risk, autoMergeMax }) {
+function ownerReasons({ ownerOnlyFiles, unsafePaths = [], risk, autoMergeMax }) {
   // Named cases, so a missing or unknown class or limit leaves the head for the owner.
   const below = risk === 'routine' || (risk === 'elevated' && autoMergeMax === 'elevated');
   return [...(ownerOnlyFiles.length ? ['owner-only'] : []), ...(below ? [] : ['class']), ...(unsafePaths.length ? ['unsafe-path'] : [])];
@@ -111,10 +111,7 @@ function verdict(project, repo, scratch, branch, reviewed, head, stated) {
   const owners = ownerOnly(policy, files), unsafePaths = unsafe(files), { allowed, autoMergeMax, requiredChecks } = policy.merge;
   const riskyFiles = risky(policy, files), risk = riskClass(stated, riskyFiles);
   const judged = { ownerOnlyFiles: owners, unsafePaths, risk, autoMergeMax, pin: pinned, allowed: allowed && requiredChecks.length > 0, upToDate, mode: policy.merge.mode, shared, additive: policy.merge.additivePaths };
-  const step = next(judged);
-  // In strict mode, so an owner verdict never reaches a trial merge (Container files in trial-merge.md).
-  const afterOwner = step === 'owner' ? next({ ...judged, ownerOnlyFiles: [], risk: 'routine', mode: 'strict' }) : null;
-  return { next: step, ownerReasons: ownerReasons(judged), afterOwner, allowed, requiredChecks, reviewer: policy.review.reviewer, ownerOnly: owners, unsafePaths, sensitive: sensitive(policy, files), risky: riskyFiles, risk, pin: pinned, upToDate, shared };
+  return { next: next(judged), allowed, requiredChecks, reviewer: policy.review.reviewer, ownerOnly: owners, unsafePaths, sensitive: sensitive(policy, files), risky: riskyFiles, risk, pin: pinned, upToDate, shared };
 }
 
 if (isMain(import.meta.url)) {

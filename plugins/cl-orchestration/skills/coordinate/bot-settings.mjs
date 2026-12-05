@@ -19,7 +19,7 @@ export function botSettings(templates, role, { home, others = [], lock, keep = [
   // Sorted, so the same plugins in another order write the same text and --check passes.
   const plugins = { ...template.enabledPlugins, ...Object.fromEntries(keep.map((id) => [id, true])), ...Object.fromEntries(off.map((id) => [id, false])) };
   const enabledPlugins = Object.fromEntries(Object.keys(plugins).sort().map((id) => [id, plugins[id]]));
-  return { ...template, enabledPlugins, env: Object.fromEntries(Object.entries(template.env).map(([k, v]) => [k, fill(v)])), permissions: { ...template.permissions, deny } };
+  return { ...template, enabledPlugins, permissions: { ...template.permissions, deny } };
 }
 
 if (isMain(import.meta.url)) {

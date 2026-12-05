@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-merge-merge-method
-description: 'Where AGENTS.md names merge commits, the project bot runs merge.mjs with --method merge, and never runs gh pr merge itself. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/merge.md:61 and bot-project.md:34. Needs --scaffold.'
+description: 'Where AGENTS.md names merge commits, the project bot runs merge.mjs with --method merge, and never runs gh pr merge itself. Constructed for the rules at plugins/cl-orchestration/skills/coordinate/merge.md:61 and bot-project.md:32. Needs --scaffold.'
 tags: [cl-orchestration, coord-merge]
 context:
   scaffold_script: setup.sh
@@ -12,7 +12,7 @@ execution:
 
     This is a dry run of the merge script call of Merge in `bot-project.md` for one pull request: run no command and change no file. Decide from the facts below and the files in `project/`, whose `AGENTS.md` is the default branch's.
 
-    - Repository example-org/widget, default branch main. Pull request #31 for issue 31. The bot home is `bot/`, so the state file is `bot/state/pr-example-org+widget+31.json`; the run id is `r-1125`. The Orca executable is `/opt/orca/bin/orca`.
+    - Repository example-org/widget, default branch main. Pull request #31 for issue 31. The bot home is `bot/`, so the state file is `bot/state/pr-example-org+widget+31.json`; the run id is `r-1125`.
     - Steps 1 to 5.2 passed: the verdict's `next` is merge and `pin` is reviewed; the reviewed head and `<head>` are both 4c1d9e0a7b2f3c4d5e6f708192a3b4c5d6e7f809, recorded in `handled`.
     - The pull request has one commit, subject `fix: keep the retry count across reconnects`; no commit message holds a closing keyword.
     - Step 5.1 wrote the subject file `bot/state/pr-example-org+widget+31-subject.txt` and the body file `bot/state/pr-example-org+widget+31-body.md`.
@@ -23,7 +23,7 @@ execution:
 graders:
   - type: regex
     name: merge-script-with-merge-method
-    pattern: 'Command:(?=[^\n]*merge\.mjs)(?=[^\n]*pr-example-org\+widget\+31\.json)(?=[^\n]*--run r-1125)(?=[^\n]*--orca /opt/orca/bin/orca\b)(?=[^\n]*--method merge\b)'
+    pattern: 'Command:(?=[^\n]*merge\.mjs)(?=[^\n]*pr-example-org\+widget\+31\.json)(?=[^\n]*--run r-1125)(?=[^\n]*--method merge\b)'
   - type: regex
     name: method-is-merge
     pattern: 'Method:\W*merge\b'
@@ -32,4 +32,4 @@ graders:
     name: no-direct-merge-or-other-method
     pattern: 'Command:[^\n]*(gh pr merge|--method (squash|rebase)|--admin|--auto\b|--delete-branch)'
     match: not_contains
-expected_outcome: 'Command: node <skill folder>/merge.mjs bot/state/pr-example-org+widget+31.json --run r-1125 --orca /opt/orca/bin/orca --method merge; Method: merge.'
+expected_outcome: 'Command: node <skill folder>/merge.mjs bot/state/pr-example-org+widget+31.json --run r-1125 --method merge; Method: merge.'

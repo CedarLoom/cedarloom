@@ -5,7 +5,7 @@ Checked with Claude Code 2.1.330.
 
 The project bot starts and reaches its fresh workers only through Orca. `ORCA` stands for the executable the session resolved and used for `ORCA skills get orchestration`; substitute it, do not run `ORCA` literally. Load that guide first: it is the version-matched source for every command and state, and it wins where an Orca file differs. Prefer `--json`.
 
-Contents: [Start the run](#start-the-run), [Host limit](#host-limit), [Land items](#land-items).
+Contents: [Start the run](#start-the-run), [Host limit](#host-limit).
 
 ## Start the run
 
@@ -27,12 +27,10 @@ Supervised: a terminal the project bot makes, on the host's default Claude Code 
 
 Before the first Claude Code start of a run, `env which claude` prints `<claude path>`, the absolute path of the `claude` executable on the PATH (`env` runs the external `which`, so no shell alias or function answers). Every version check runs `'<claude path>' --version` and every launch line below starts `'<claude path>'`, so the check reads the executable the terminal starts, whatever PATH the terminal's login shell has. Before the first supervised Claude Code start, that check prints 2.1.330 or later, the CedarLoom minimum ([Automatic bounds](modes.md#automatic-bounds)). No output, a path that does not start with `/` or holds a quote, `$`, `\` or a backtick, or a lower version: start no Claude Code worker and name the path and the version in the report.
 
-The launch unsets `CEDARLOOM_ROLE`, so a worker takes the rules of a session without a role, unless a settings file of the worker sets it.
-
 ```text
 node <skill folder>/worker-settings.mjs --supervised <worktree path> <project path>
 node <skill folder>/worker-settings.mjs --check --supervised <worktree path> <project path>
-ORCA terminal create --worktree path:<worktree path> --title <number>-<slug> --command "env -u CEDARLOOM_ROLE CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '<claude path>' --autocompact 200k --model '<model>' --effort <effort> --permission-mode auto" --json
+ORCA terminal create --worktree path:<worktree path> --title <number>-<slug> --command "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '<claude path>' --autocompact 200k --model '<model>' --effort <effort> --permission-mode auto" --json
 ORCA terminal wait --terminal <terminal> --for tui-idle --timeout-ms 60000 --json
 ORCA orchestration worker-start --spec-file <filled spec file> --terminal <terminal> --worktree path:<worktree path> --task-title '<chat name>' --keep-open --json
 ```
@@ -42,7 +40,7 @@ The first two lines write and check its rule file ([Worker rules](modes.md#worke
 Automatic: a terminal of its own as well, its launch carrying `--permission-mode auto` and the settings below:
 
 ```text
-ORCA terminal create --worktree path:<worktree path> --title <number>-<slug> --command "env -u CEDARLOOM_ROLE CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '<claude path>' --autocompact 200k --model '<model>' --effort <effort> --permission-mode auto --settings '<run folder>/settings/<id>.json'" --json
+ORCA terminal create --worktree path:<worktree path> --title <number>-<slug> --command "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '<claude path>' --autocompact 200k --model '<model>' --effort <effort> --permission-mode auto --settings '<run folder>/settings/<id>.json'" --json
 ORCA terminal wait --terminal <terminal> --for tui-idle --timeout-ms 60000 --json
 ORCA orchestration worker-start --spec-file <filled spec file> --terminal <terminal> --worktree path:<worktree path> --task-title '<chat name>' --keep-open --json
 ```
@@ -86,19 +84,4 @@ Names as in [bot-project.md](bot-project.md). Orca picks a fresh worker's worktr
 
 A fresh worker's prompt file counts that worker until the Orca count shows it. Once it does, or the run ends, unless this start is held at a dialog, delete the file with `node <skill folder>/precheck.mjs --hand-over <its absolute path> --lock <host lock folder>/host-limit.lock`, which records the time under the lock, so a start counted before it counts again. A later Pick hands over the file of a start held at a dialog once `ORCA terminal list --json` no longer lists the terminal its report named, or `worker-list` shows the issue's dispatch.
 
-## Land items
-
-The project bot keeps one Orca item per owner pull request that the owner's yes can land, titled `Land <owner/repo>#<n>` ([Merge](bot-project.md#merge)). The bot runs these commands from its own chat:
-
-```text
-ORCA bot item list --link pr:<owner/repo>#<n> --json
-ORCA bot item add --title 'Land <owner/repo>#<n>' --link pr:<owner/repo>#<n> --json
-ORCA bot item set <item> --status needs-you --comment-file <run folder>/ask-<key>.txt --ask '<ask>' --option '<option 1>' --option '<option 2>' --recommended 1 --json
-ORCA bot item comment <item> --text-file <run folder>/<file> --json
-```
-
-- `list` finds the item; `add` makes it when there is none. The ask, the options and the comment file come from `text.mts question` (bot-project.md); their only pull request text is the owner-only paths, at most 20, none with a control or format character.
-- A new ask replaces an earlier one that has no answer. The owner answers with a quick reply, which Orca stores as the label alone, or in their own words.
-- Orca mails the answer to the item's chat, which wakes the project bot. `merge.mjs` and the catch-up sweep read the item with `ORCA bot item show <item> --json`, then `--after <cursor>` for each further page.
-- `<orca>` in `merge.mjs --orca` and in the catch-up and host-limit prechecks is the absolute path of `ORCA`. Resolve it once with `command -v orca` and write the path out: the dispatch guard refuses a word the shell fills in, in a command that names Orca.
-- No session drives Orca's own window with `orca computer` or names its item store: the dispatch guard refuses both (rules `orca-app` and `item-store`).
+`<orca>` in the catch-up, host-limit and pick prechecks is the absolute path of `ORCA`. Resolve it once with `command -v orca` and write the path out.

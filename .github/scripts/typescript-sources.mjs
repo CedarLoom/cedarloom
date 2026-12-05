@@ -10,8 +10,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 // The plugin scripts that are still written in JavaScript (docs/typescript-plan.md, Conversion order).
 const UNCONVERTED = [
-  'plugins/cl-orchestration/hooks/dispatch-guard/dispatch-guard.mjs',
-  'plugins/cl-orchestration/hooks/dispatch-guard/shell-commands.mjs',
   'plugins/cl-orchestration/skills/coordinate/approval.mjs',
   'plugins/cl-orchestration/skills/coordinate/approve.mjs',
   'plugins/cl-orchestration/skills/coordinate/backlog.mjs',
@@ -40,7 +38,6 @@ const UNCONVERTED = [
   'plugins/cl-skills/hooks/working-rules.mjs',
   'plugins/cl-workflow/generator/generate.mjs',
   'plugins/cl-workflow/hooks/ask/ask.mjs',
-  'plugins/cl-workflow/hooks/ask/questions-log.mjs',
   'plugins/cl-workflow/skills/workflow/models.mjs',
 ];
 

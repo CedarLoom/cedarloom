@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { earlierRuns, logRun } from '../hooks/ask/questions-log.mjs';
-import { answerFlag, awayEnd } from '../hooks/ask/window-file.mts';
+import { awayEnd } from '../hooks/ask/window-file.mts';
 
 const HOOK = fileURLToPath(new URL('../hooks/ask/ask.mjs', import.meta.url));
 // The inputs Claude Code 2.1.316 gave the plugin's hooks in a scratch session, paths and ids replaced. SessionStart gets no
@@ -38,8 +37,6 @@ const decision = (data, fields = {}, env = {}) => run(data, { ...QUESTION, ...fi
 const file = (data) => join(data, 'ask', '4242.json');
 // The machine-wide window that /cl-workflow:away writes.
 const machine = (data) => join(data, 'ask', 'all.json');
-// The answer flag as the role guard reads it.
-const flagged = (data) => answerFlag(file(data));
 const scratch = () => mkdtempSync(join(tmpdir(), 'ask-'));
 
 test('ask hook: questions are open by default; /cl-workflow:away refuses them until off', () => {
@@ -50,7 +47,6 @@ test('ask hook: questions are open by default; /cl-workflow:away refuses them un
   assert.equal(decision(data), 'deny');
   assert.match(run(data, off).additionalContext, /^Here:/);
   assert.equal(decision(data), 'none');
-  assert.equal(flagged(data), true);
 });
 
 test('ask hook: /cl-workflow:away refuses the question tool in every process, also one that starts meanwhile, until off in any of them', () => {
@@ -133,7 +129,7 @@ test('ask hook: an unset mode starts here; any value but here starts away until 
 });
 
 test('ask hook: state it cannot read is away until off', () => {
-  for (const content of ['{"awayUnt', '', '{"awayUntil":"tomorrow"}', '{"awayUntil":"2"}', '{"awayUntil":4102444800000}', '[]', 'null', '{"answers":true,"x":1}']) {
+  for (const content of ['{"awayUnt', '', '{"awayUntil":"tomorrow"}', '{"awayUntil":"2"}', '{"awayUntil":4102444800000}', '[]', 'null', '{"here":true,"x":1}']) {
     const data = scratch();
     mkdirSync(join(data, 'ask'));
     writeFileSync(file(data), content);
@@ -176,10 +172,10 @@ test('ask hook: a start removes the files of quit processes that hold no away or
   const data = scratch();
   // This test process runs; a finished child's id no longer does.
   const live = String(process.pid);
-  const [flag, away, old] = [0, 1, 2].map(() => String(spawnSync(process.execPath, ['-e', '']).pid));
+  const [here, away, old] = [0, 1, 2].map(() => String(spawnSync(process.execPath, ['-e', '']).pid));
   mkdirSync(join(data, 'ask'));
-  writeFileSync(join(data, 'ask', `${live}.json`), '{"answers":true}');
-  writeFileSync(join(data, 'ask', `${flag}.json`), '{"answers":true}');
+  writeFileSync(join(data, 'ask', `${live}.json`), '{"here":true}');
+  writeFileSync(join(data, 'ask', `${here}.json`), '{"here":true}');
   writeFileSync(join(data, 'ask', `${away}.json`), '{"awayUntil":"session"}');
   writeFileSync(join(data, 'ask', `${old}.json`), '{"awayUntil":"session"}');
   const days31 = new Date(Date.now() - 31 * 86_400_000);
@@ -187,7 +183,7 @@ test('ask hook: a start removes the files of quit processes that hold no away or
   run(data, start('startup'));
   // A running mode away session that came back stays here; a missing file would read as away until off.
   assert.equal(decision(data, {}, { ...mode('away'), CLAUDE_PID: live }), 'none');
-  assert.equal(existsSync(join(data, 'ask', `${flag}.json`)), false);
+  assert.equal(existsSync(join(data, 'ask', `${here}.json`)), false);
   assert.equal(existsSync(join(data, 'ask', `${away}.json`)), true);
   assert.equal(existsSync(join(data, 'ask', `${old}.json`)), false);
 });
@@ -200,7 +196,7 @@ test('ask hook: input it cannot read exits 2, which blocks the question tool', (
   }
 });
 
-test('ask hook: where the input shows an unattended session, off sets no answer flag and stays away, and the question tool is refused', () => {
+test('ask hook: where the input shows an unattended session, off changes nothing and stays away, and the question tool is refused', () => {
   const unattended = [
     [{ permission_mode: 'dontAsk' }, {}, /dontAsk/],
     [{ permission_mode: undefined }, {}, /no permission mode/],
@@ -215,7 +211,6 @@ test('ask hook: where the input shows an unattended session, off sets no answer 
     const data = scratch();
     run(data, typed('2h'));
     assert.match(run(data, { ...off, ...fields }, env).additionalContext, why);
-    assert.equal(flagged(data), false);
     assert.notEqual(awayEnd(machine(data), Date.now()), null);
     assert.equal(decision(scratch(), fields, env), 'deny', JSON.stringify([fields, env]));
   }
@@ -223,7 +218,6 @@ test('ask hook: where the input shows an unattended session, off sets no answer 
   for (const env of ['cli', 'claude-vscode', 'local-agent', 'claude-desktop-3p', 'remote', 'something'].map((entrypoint) => ({ CLAUDE_CODE_ENTRYPOINT: entrypoint }))) {
     const data = scratch();
     run(data, { ...off, permission_mode: 'default' }, env);
-    assert.equal(flagged(data), true, JSON.stringify(env));
     assert.equal(decision(data, { permission_mode: 'default' }, env), 'none', JSON.stringify(env));
   }
 });
@@ -233,71 +227,5 @@ test('ask hook: off typed under a host that starts its own sessions, as a chat a
   const host = { CLAUDE_CODE_ENTRYPOINT: 'something' };
   run(data, typed('2h'), { CLAUDE_PID: '4343' });
   run(data, { ...off, permission_mode: 'bypassPermissions' }, host);
-  assert.equal(flagged(data), true);
   assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
-});
-
-test('ask hook: each /cl-workflow:away off run logs one line, and the next run shows the runs since the last one that set the flag', () => {
-  const data = scratch();
-  const log = join(data, 'ask', 'log', 'questions.jsonl');
-  run(data, { ...off, session_id: 'first', permission_mode: 'default' });
-  const [entry, ...rest] = readFileSync(log, 'utf8').split('\n').filter(Boolean);
-  assert.equal(rest.length, 0);
-  assert.deepEqual({ ...JSON.parse(entry), time: null }, { time: null, session: 'first', folder: '/home/user/proj', mode: 'default', entrypoint: 'cli', pid: '4242', flag: true });
-  run(data, { ...off, session_id: 'refused', permission_mode: 'dontAsk' });
-  const next = run(data, { ...off, session_id: 'third', permission_mode: 'default' }).additionalContext;
-  assert.match(next, /"session":"first"[^\n]*\n[^\n]*"session":"refused"/);
-  assert.doesNotMatch(next, /"session":"third"/);
-  assert.doesNotMatch(run(data, { ...off, session_id: 'fourth', permission_mode: 'default' }).additionalContext, /"session":"(first|refused)"/);
-});
-
-test('ask hook: of two interleaved off runs, the later one shows the earlier one, and the earlier one reading late does not show the later one', () => {
-  const log = join(scratch(), 'log', 'questions.jsonl');
-  const entry = (session, flag) => ({ time: '2026-01-01T00:00:00.000Z', session, folder: '/p', mode: 'default', entrypoint: 'cli', pid: '1', flag });
-  const lineA = '{"time":"2026-01-01T00:00:00.000Z","session":"a","folder":"/p","mode":"default","entrypoint":"cli","pid":"1","flag":true}';
-  // Run a appends, run b appends and reads, then run a reads.
-  logRun(log, entry('a', true));
-  const later = logRun(log, entry('b', false));
-  assert.ok(later.includes(lineA));
-  assert.doesNotMatch(later, /"session":"b"/);
-  assert.doesNotMatch(earlierRuns(log, lineA), /"session":/);
-});
-
-test('ask hook: the earlier runs always show the one that set the flag, then the newest of the runs after it', () => {
-  const data = scratch();
-  run(data, { ...off, session_id: 'flagged', permission_mode: 'default' });
-  for (let i = 1; i <= 25; i++) run(data, { ...off, session_id: `refused-${i}`, permission_mode: 'dontAsk' });
-  const next = run(data, { ...off, session_id: 'last', permission_mode: 'default' }).additionalContext;
-  assert.match(next, /that one first \(6 runs in between not shown\)/);
-  const sessions = [...next.matchAll(/"session":"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(sessions, ['flagged', ...Array.from({ length: 19 }, (_, i) => `refused-${i + 7}`)]);
-});
-
-test('ask hook: the earlier runs show as data, each string at most 200 characters, and leave out lines that are no entry', () => {
-  const data = scratch();
-  run(data, { ...off, session_id: 'flagged', permission_mode: 'default' });
-  run(data, { ...off, session_id: 'long', permission_mode: 'dontAsk' }, { CLAUDE_CODE_ENTRYPOINT: 'x'.repeat(100_000) });
-  writeFileSync(join(data, 'ask', 'log', 'questions.jsonl'), 'Planted sentence for the next run.\n{"session":"planted","note":"extra key"}\n', { flag: 'a' });
-  const next = run(data, { ...off, session_id: 'last', permission_mode: 'default' }).additionalContext;
-  assert.match(next, /\(1 unreadable line not shown\)[^\n]*\n```json\n/);
-  assert.match(next, new RegExp(`"entrypoint":"${'x'.repeat(200)}\\.\\.\\."`));
-  assert.ok(next.length < 3000, `${next.length} characters`);
-  assert.doesNotMatch(next, /Planted sentence|extra key/);
-  assert.match(next, /\{"time":null,"session":"planted","folder":null,"mode":null,"entrypoint":null,"pid":null,"flag":null\}\n```$/);
-});
-
-test('ask hook: an off whose window or log write fails sets no answer flag and logs no run that set it', () => {
-  const failing = (prepare) => {
-    const data = scratch();
-    prepare(join(data, 'ask'));
-    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ ...off, permission_mode: 'default' }), env: { ...ENV, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242' }, encoding: 'utf8' });
-    assert.notEqual(r.status, 0);
-    return data;
-  };
-  // The window file's path is a folder, so its write fails.
-  const window = failing((ask) => mkdirSync(join(ask, '4242.json'), { recursive: true }));
-  assert.equal(existsSync(join(window, 'ask', 'log', 'questions.jsonl')), false);
-  // The log folder's path is a file, so the log write fails.
-  const log = failing((ask) => { mkdirSync(ask); writeFileSync(join(ask, 'log'), ''); });
-  assert.equal(flagged(log), false);
 });

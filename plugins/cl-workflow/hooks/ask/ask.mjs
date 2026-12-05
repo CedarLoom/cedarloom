@@ -4,8 +4,7 @@ import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } f
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mts';
-import { answerFlag, awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, roleFile, startsAway, windowDir, windowFile } from './window-file.mts';
-import { logFile, logRun } from './questions-log.mjs';
+import { awayEnd, machineBy, machineEnd, machineFile, optionMode, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 
 const dir = windowDir();
 const file = windowFile();
@@ -68,7 +67,7 @@ const save = (window, path = file) => {
     writeFileSync(temp, `${JSON.stringify(window)}\n`);
     renameSync(temp, path);
   } catch (error) {
-    // The start cleanup removes only window and role files, so a temp file left here would stay. The write error is the one
+    // The start cleanup removes only window files, so a temp file left here would stay. The write error is the one
     // reported, also when the cleanup fails too.
     try { rmSync(temp, { force: true }); } catch {}
     throw error;
@@ -94,15 +93,13 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
   if (input.source === 'startup' || input.source === 'resume') {
     if (dir) {
       rmSync(file, { force: true });
-      // The role guard reads the role again in this process, so a process id another process used before keeps none of its role.
-      rmSync(roleFile(), { force: true });
       let entries = [];
       try { entries = readdirSync(dir, { withFileTypes: true }); } catch { /* no window was ever written */ }
-      // Window and role files only: rmSync without recursive throws on a folder. A quit process's role file goes at once.
+      // Window files only: rmSync without recursive throws on a folder.
       for (const entry of entries) {
-        const [, kept, pid] = /^(role-)?(\d+)\.json$/.exec(entry.name) ?? [];
+        const [, pid] = /^(\d+)\.json$/.exec(entry.name) ?? [];
         const path = join(dir, entry.name);
-        if (entry.isFile() && pid && quit(Number(pid)) && (kept || awayEnd(path, now) === null || stale(path, now))) rmSync(path, { force: true });
+        if (entry.isFile() && pid && quit(Number(pid)) && (awayEnd(path, now) === null || stale(path, now))) rmSync(path, { force: true });
       }
     }
     // A start that cannot write the state still ends away: with no file, awayEnd reads a mode other than here as away.
@@ -129,38 +126,21 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     if (current !== null && end < current) {
       say(event, { additionalContext: `/cl-workflow:away ${args.trim()} would end before the current away, so nothing changed. ${awayLine(now)}` });
     } else {
-      // Going away first drops every session's answer flag, so only an off typed after it grants one, in the session it is typed in.
-      mkdirSync(dir, { recursive: true });
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = join(dir, entry.name);
-        if (entry.isFile() && /^\d+\.json$/.test(entry.name) && answerFlag(path)) rmSync(path, { force: true });
-      }
       save({ awayUntil: end === Infinity ? SESSION : new Date(end).toISOString(), by: `${input.cwd ?? '?'}, process ${processId()}` }, machine);
       say(event, { additionalContext: awayLine(now) });
     }
   } else {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
-    // them apart. So off changes nothing where the input shows an unattended session, role-guard.mts refuses a launch that names it,
-    // and the log shows each run to the next one. A session a host types prompts into, a bot's or a worker's, reads as attended.
+    // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, a bot's
+    // or a worker's, reads as attended.
     const refused = unattended(input);
-    const log = (flag) => logRun(logFile(dir), { time: new Date(now).toISOString(), session: input.session_id ?? null, folder: input.cwd ?? null, mode: input.permission_mode ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null, pid: processId(), flag });
     if (refused) {
-      log(false);
-      say(event, { additionalContext: `/cl-workflow:away off set no answer flag and changed nothing: ${refused}. Typed into an interactive terminal session, it can set the flag. ${refusal(input, now)}` });
+      say(event, { additionalContext: `/cl-workflow:away off changed nothing: ${refused}. Typed into an interactive terminal session, it ends the away. ${refusal(input, now)}` });
     } else {
-      // An attended off ends the away of every session. The flag lets this session, and no other, write answers into the local
-      // question queue (role-guard.mts).
+      // An attended off ends the away of every session, and the away the mode started this one in.
       rmSync(machine, { force: true });
-      save({ answers: true });
-      // A run logs as one that set the flag only once the flag is written; where the log cannot be written, the flag goes again.
-      let earlier;
-      try {
-        earlier = log(true);
-      } catch (error) {
-        rmSync(file, { force: true });
-        throw error;
-      }
-      say(event, { additionalContext: `${HERE}\n${QUEUE_LINE}\n${earlier}` });
+      save({ here: true });
+      say(event, { additionalContext: `${HERE}\n${QUEUE_LINE}` });
     }
   }
 }

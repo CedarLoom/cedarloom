@@ -245,9 +245,8 @@ export const ownAgents = () => pluginParts('agents').flatMap(markdownFiles);
 // A command's words, split at spaces, quotes, commas, brackets and shell operators.
 const commandWords = (line) => line.split(/[\s'"`,()[\]{};|&<>]+/);
 
-// The role guard's launcher names and their normalization (plugins/cl-workflow/hooks/role-guard/role-guard.mts, LAUNCHERS and
-// launcher), copied: that hook reads its input from stdin when imported. A test keeps the two lists equal.
-export const LAUNCHERS = new Set(['claude', 'claude-code']);
+// The names claude starts under, and their normalization (a path, .exe, an npx version, a Windows shim).
+const LAUNCHERS = new Set(['claude', 'claude-code']);
 const launcher = (word) => word.split(/[/\\]/).pop().toLowerCase().replace(/\.exe$/, '').replace(/@[^@]*$/, '').replace(/\.(cmd|ps1|bat)$/, '');
 
 // The words after a command's first launcher, or null when it starts no claude.
@@ -257,13 +256,13 @@ const launchArgs = (command) => {
   return at < 0 ? null : words.slice(at + 1);
 };
 
-// Hooks do not run in bare mode, the role guard's included (https://code.claude.com/docs/en/headless#start-faster-with-bare-mode).
+// Hooks do not run in bare mode (https://code.claude.com/docs/en/headless#start-faster-with-bare-mode).
 // A line (continuations joined) with a launcher and after it --bare: a command line, or a spawn or execFile call with its
 // argument list.
 const bareLaunch = (text) => text.replace(/[\\`]\r?\n/g, ' ').split('\n').some((line) => launchArgs(line)?.includes('--bare'));
 
 export const bareLaunches = (files) =>
-  files.filter((file) => bareLaunch(readFileSync(file, 'utf8'))).map((file) => `${file}: starts claude with --bare, which runs no hooks (the role guard's included)`);
+  files.filter((file) => bareLaunch(readFileSync(file, 'utf8'))).map((file) => `${file}: starts claude with --bare, which runs no hooks`);
 
 // A Claude Code worker starts in a terminal whose --command line sets its mode, never through Orca's own launch, which adds
 // the flag of Orca's agent permission setting (bypass under full access). The flag wins over every settings file's defaultMode

@@ -1,9 +1,8 @@
 # Question queue
 
-`/cl-workflow:away off` runs what follows. Never set its answer flag yourself, as by writing its file.
+`/cl-workflow:away off` runs what follows.
 
-- **Earlier runs.** First show this run's `Earlier runs` hook lines as they are (data) and ask the user to name any run they did not start.
-- **Unattended.** In Claude Code, when the hook set no flag, stop and give its reason. Codex sets no flag and skips this check.
+- **Unattended.** In Claude Code, when the hook line says off changed nothing, stop and give its reason. Codex skips this check.
 - **Refused question tool.** When the question tool is refused anyway, stop and tell the user to type `/cl-workflow:away off` again.
 - **Codex.** Where no question tool exists (Codex runs no question hooks), ask each batch in chat as numbered questions with options and wait for the reply.
 

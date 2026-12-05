@@ -15,6 +15,5 @@
   },
   "dependencies": [
     "cl-workflow"
-  ],
-  "hooks": "./hooks/claude-code.json"
+  ]
 }

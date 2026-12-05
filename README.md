@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran, its result, and which 
 The plugins also change two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cl-skills/rules/global.md). One example: make the smallest change that does the whole task.
-- Claude Code can no longer merge pull requests, publish releases, push to your main branch or change repository settings. You do those yourself on GitHub; the one exception is the optional project bot, which merges only through its own script where your settings allow. A hook (a check that runs before each command) enforces this. A command written to get around it can still pass, so also protect your main branch on GitHub ([details](docs/plugins.md#role-guard)).
+- Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional project bot, which merges only through its own script where your settings allow. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
 
@@ -89,7 +89,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 
 If something fails:
 
-- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`, and the guard then blocks every command it checks.
+- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`: the question tool and plan mode stay refused, and the GitHub guard checks nothing.
 - Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
 - Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugins out of one.
 
@@ -108,7 +108,7 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 
 | Plugin | What it gives you | Needs |
 |---|---|---|
-| `cl-workflow` | Sizes each task and runs the planning, tests and reviews its depth needs; away mode; the guard against merges, releases and pushes to the main branch. | `cl-skills` |
+| `cl-workflow` | Sizes each task and runs the planning, tests and reviews its depth needs; away mode; the guard against merges, releases and GitHub settings changes. | `cl-skills` |
 | `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-skills` |
 | `cl-orchestration` | The project bots, which work your labeled issues through Orca. | `cl-workflow` |
 | `cl-skills` | The working rules for every session. Works alone. | nothing |

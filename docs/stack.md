@@ -30,8 +30,8 @@ Each path with what it holds and how it reaches a session.
   - Linked as Claude Code plugin agents `cl-workflow:<role>`; Codex uses general subagents.
 - [plugins/cl-workflow/hooks/ask](../plugins/cl-workflow/hooks/ask/ask.mjs): refuses the question tool and plan mode while `/cl-workflow:away` or the plugin option `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
-- [plugins/cl-workflow/hooks/role-guard](../plugins/cl-workflow/hooks/role-guard/role-guard.mts): denies merge, release, default-branch push, repository settings, account and config commands in every session and subagent; the project bot lands pull requests through `merge.mjs` ([plugins](plugins.md#role-guard)).
-  - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled; the bot roles add their own rules ([plugins](plugins.md#bot-roles)).
+- [plugins/cl-workflow/hooks/github-guard](../plugins/cl-workflow/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, and fails open ([plugins](plugins.md#github-guard)).
+  - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cl-orchestration/adapter/plain.mts](../plugins/cl-orchestration/adapter/plain.mts): the plain runtime adapter, which runs headless `claude -p` workers in git worktrees ([Runtime adapters](runtime-adapters.md)).
   - Not linked; a caller runs it with `node`.
 - [plugins/cl-repo/skills/debloat/token-budget.mjs](../plugins/cl-repo/skills/debloat/token-budget.mjs): measures tokens and checks a cut plan for `debloat`.
