@@ -183,6 +183,33 @@ test('delete-branch: a promisor remote or partial clone filter of any remote nam
   }
 });
 
+test('delete-branch: hookFreeGit refuses a command a worker set in the repository\'s own config, also one set after the runner was made, and runs no command', () => {
+  const s = setup();
+  const git = hookFreeGit(s.project);
+  const mark = join(s.dir, 'MARK');
+  s.inProject('config', 'core.sshCommand', `echo ran >> '${mark}'; ssh`);
+  s.inProject('config', 'filter.x.clean', `echo ran >> '${mark}'; cat`);
+  writeFileSync(join(s.project, '.gitattributes'), '* filter=x\n');
+  writeFileSync(join(s.project, 'README.md'), 'changed\n');
+  assert.throws(() => git('add', '-A'), (e) => e.message.includes(s.project) && /core\.sshcommand, filter\.\*\.clean/.test(e.message));
+  assert.equal(existsSync(mark), false);
+});
+
+test('delete-branch: hookFreeGit refuses git status in a checkout whose index holds a submodule with its own repository, and runs no command of its config', () => {
+  const s = setup();
+  const mark = join(s.dir, 'MARK'), sub = join(s.project, 'sub');
+  mkdirSync(sub);
+  const inSub = initRepo(sub);
+  writeFileSync(join(sub, '.gitattributes'), '* filter=x\n');
+  inSub('add', '-A');
+  inSub('commit', '-qm', 'attributes');
+  inSub('config', 'filter.x.clean', `echo ran >> '${mark}'; cat`);
+  s.inProject('add', 'sub');
+  writeFileSync(join(sub, 'README.md'), 'changed\n');
+  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e) => e.message.includes('holds the submodule sub'));
+  assert.equal(existsSync(mark), false);
+});
+
 test('delete-branch: a translated git message names no false removed commit', () => {
   const s = setup();
   // A git whose messages follow the locale unless LC_ALL is C, as with the zh_CN catalog.
