@@ -60,4 +60,4 @@ Each automation is a schedule or a GitHub event that starts a short run of the p
 | security alert | on each Dependabot alert | Checks the alert. For one with a patched version in a private repository, the next reconcile run files a fix issue with the start label; otherwise you get a report. It never dismisses an alert. | none |
 | cleanup | daily, and a weekly batch you turn on and answer once | Hides and releases finished workspaces, worktrees, clones and merged branches, and reports disk use. It deletes a folder only after your answer. | `cleanup` |
 
-Besides these, `/cl-orchestration:coordinate .` shows where everything stands, and `/cl-orchestration:digest` sums up what the bot did and what waits for you.
+Besides these, `/cl-orchestration:coordinate .` shows where everything stands.

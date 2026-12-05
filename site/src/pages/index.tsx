@@ -33,8 +33,8 @@ const plugins: PluginCard[] = [
   {
     name: 'cl-skills',
     icon: 'tag',
-    text: 'Commands you start yourself, such as finding the cause of a bug or testing a flow in the browser. Each works on its own. The bundle installs it too.',
-    commands: ['/cl-skills:diagnose', '/cl-skills:e2e', '/cl-skills:grill', '/cl-skills:slice', '/cl-skills:zoom-out'],
+    text: 'Adds the working rules to every session. Works on its own. The bundle installs it too.',
+    commands: [],
   },
 ];
 

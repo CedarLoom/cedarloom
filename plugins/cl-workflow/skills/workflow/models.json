@@ -14,7 +14,6 @@
       "review": { "model": "opus", "effort": "medium" },
       "recheck": "deep",
       "verify": "deep",
-      "zoom-out": "deep",
       "fresh-read": "deep",
       "audit": { "model": "opus", "effort": "medium" },
       "research": "deep",
@@ -24,7 +23,6 @@
       "docs": "light",
       "triage": "light",
       "cleanup": "light",
-      "digest": { "model": "sonnet", "effort": "medium" },
       "merge": { "model": "sonnet", "effort": "medium" },
       "gather": "read",
       "lookup": "lookup"

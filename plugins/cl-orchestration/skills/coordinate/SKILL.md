@@ -32,4 +32,4 @@ Arguments: $ARGUMENTS, a repository path, then at most one verb. Any other argum
    - No `cl-<project>` in `ORCA bot list`, or no automation of that name: create nothing, report what is missing and point to `setup`.
 6. **Rules.** This session types no `gh pr merge`, `approval.mjs answer` or `state.mjs write`, and no command takes text from an issue, a pull request or a bot's report. Answers to approvals go where [approvals.md](approvals.md#where-it-goes) says, the local queue's with `/cl-workflow:away off`. Report each step with what was skipped or not checked.
 
-First time: `/cl-orchestration:coordinate . setup`. Then label issues; `/cl-orchestration:coordinate .` shows where things stand, and `pick` or `catch-up` runs a sweep without waiting for its schedule. `/cl-orchestration:digest` sums up what waits for the owner, what is blocked and what merged.
+First time: `/cl-orchestration:coordinate . setup`. Then label issues; `/cl-orchestration:coordinate .` shows where things stand, and `pick` or `catch-up` runs a sweep without waiting for its schedule.

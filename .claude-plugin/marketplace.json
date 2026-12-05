@@ -30,7 +30,7 @@
     {
       "name": "cl-skills",
       "source": "./plugins/cl-skills",
-      "description": "Single-purpose skills you start yourself; each works with no other CedarLoom plugin installed. Also adds the working rules to each session; cl-workflow and cl-repo depend on it.",
+      "description": "Adds the working rules to each session; works with no other CedarLoom plugin installed. cl-workflow and cl-repo depend on it.",
       "category": "development"
     }
   ]

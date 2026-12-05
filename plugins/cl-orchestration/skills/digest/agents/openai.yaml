@@ -1,5 +1,0 @@
-interface:
-  display_name: "Digest"
-  short_description: "Sum up a repository's project bot work on request"
-policy:
-  allow_implicit_invocation: false

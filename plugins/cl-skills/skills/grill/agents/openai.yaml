@@ -1,5 +1,0 @@
-interface:
-  display_name: "Grill"
-  short_description: "Settle a plan, an idea or an open question in rounds of questions"
-policy:
-  allow_implicit_invocation: false

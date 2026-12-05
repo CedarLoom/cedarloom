@@ -49,25 +49,6 @@
       "plugins/cl-workflow/skills/away/SKILL.md": {
         "max": 400
       },
-      "plugins/cl-workflow/skills/dev/SKILL.md": {
-        "max": 3400,
-        "readFirst": [
-          "plugins/cl-workflow/skills/workflow/SKILL.md"
-        ]
-      },
-      "plugins/cl-workflow/skills/full/SKILL.md": {
-        "max": 7900,
-        "readFirst": [
-          "plugins/cl-workflow/skills/workflow/SKILL.md",
-          "plugins/cl-workflow/skills/workflow/software.md",
-          "plugins/cl-workflow/skills/workflow/deep.md",
-          "plugins/cl-workflow/skills/workflow/risk.md",
-          "plugins/cl-workflow/skills/workflow/models.md"
-        ]
-      },
-      "plugins/cl-workflow/skills/lite/SKILL.md": {
-        "max": 600
-      },
       "plugins/cl-workflow/skills/plan/SKILL.md": {
         "max": 500
       },
@@ -150,9 +131,6 @@
     "plugins/cl-workflow/agents/verify.md": 480,
     "plugins/cl-workflow/skills/away/SKILL.md": 484,
     "plugins/cl-workflow/skills/away/queue.md": 1692,
-    "plugins/cl-workflow/skills/dev/SKILL.md": 292,
-    "plugins/cl-workflow/skills/full/SKILL.md": 1038,
-    "plugins/cl-workflow/skills/lite/SKILL.md": 560,
     "plugins/cl-workflow/skills/plan/SKILL.md": 550,
     "plugins/cl-workflow/skills/research/SKILL.md": 290,
     "plugins/cl-workflow/skills/workflow/SKILL.md": 2836,

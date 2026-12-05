@@ -26,7 +26,7 @@ Measured on `main` at 51f03cb:
 
 - Converted: the 39 `.mjs` files under `plugins/*/` outside `test/`, then the test files (see [Tests](#tests)).
 - Run by `node` from a user's install, as hooks: `cl-workflow/hooks/role-guard/role-guard`, `cl-workflow/hooks/ask/ask`, `cl-workflow/skills/workflow/models` (`--hook`), `cl-orchestration/hooks/dispatch-guard/dispatch-guard`, `cl-skills/hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `debloat/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
-- Not converted: `cl-workflow/workflows/full.js` (written by `generator/generate`) and `cl-workflow/generator/runner.js` (inlined into that workflow script) run in Claude Code's workflow runtime, not in Node. `.github/scripts/` (17 `.mjs` files) and `site/` ship in no plugin and follow in the [later series](#later-series).
+- Not converted: `cl-workflow/generator/runner.js` (inlined into each workflow script that `generator/generate` writes) runs in Claude Code's workflow runtime, not in Node. `.github/scripts/` (17 `.mjs` files) and `site/` ship in no plugin and follow in the [later series](#later-series).
 
 ## Layout
 
