@@ -1,6 +1,6 @@
 {
   "name": "cl-rules",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Preview for Codex: adds the working rules to each session; works with no other CedarLoom plugin installed.",
   "author": {
     "name": "CedarLoom",

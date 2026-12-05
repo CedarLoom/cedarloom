@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.8.0...cedarloom-workflow-v0.9.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-rules:** rename cl-skills to cl-rules ([#574](https://github.com/CedarLoom/cedarloom/issues/574))
+* **cl-workflow:** resolve models over the machine config and a local repo config ([#575](https://github.com/CedarLoom/cedarloom/issues/575))
+
+### Features
+
+* **cl-rules:** rename cl-skills to cl-rules ([#574](https://github.com/CedarLoom/cedarloom/issues/574)) ([caf9bbb](https://github.com/CedarLoom/cedarloom/commit/caf9bbb93e4d921d4a14c46dfca3dc762db5e5b1))
+* **cl-workflow:** resolve models over the machine config and a local repo config ([#575](https://github.com/CedarLoom/cedarloom/issues/575)) ([e24e25c](https://github.com/CedarLoom/cedarloom/commit/e24e25c244b82acd12b74d7c9ea292c370343915))
+
 ## [0.8.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.7.0...cedarloom-workflow-v0.8.0) (2026-12-05)
 
 

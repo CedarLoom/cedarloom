@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-rules-v0.8.0...cedarloom-rules-v0.9.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-rules:** rename cl-skills to cl-rules ([#574](https://github.com/CedarLoom/cedarloom/issues/574))
+
+### Features
+
+* **cl-rules:** rename cl-skills to cl-rules ([#574](https://github.com/CedarLoom/cedarloom/issues/574)) ([caf9bbb](https://github.com/CedarLoom/cedarloom/commit/caf9bbb93e4d921d4a14c46dfca3dc762db5e5b1))
+
 ## [0.8.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-skills-v0.7.0...cedarloom-skills-v0.8.0) (2026-12-05)
 
 
