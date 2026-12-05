@@ -7,7 +7,7 @@
     {
       "type": "linked-versions",
       "groupName": "cedarloom plugins",
-      "components": ["cedarloom", "cedarloom-workflow", "cedarloom-repo", "cedarloom-orchestration", "cedarloom-rules", "cedarloom-monitor"],
+      "components": ["cedarloom", "cedarloom-workflow", "cedarloom-repo", "cedarloom-orchestration", "cedarloom-rules", "cedarloom-monitor", "cedarloom-orca", "cedarloom-t3code", "cedarloom-herdr"],
       "merge": false
     }
   ],
@@ -57,6 +57,33 @@
     "plugins/cl-monitor": {
       "release-type": "simple",
       "component": "cedarloom-monitor",
+      "include-component-in-tag": true,
+      "extra-files": [
+        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
+      ]
+    },
+    "plugins/cl-orca": {
+      "release-type": "simple",
+      "component": "cedarloom-orca",
+      "include-component-in-tag": true,
+      "extra-files": [
+        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
+      ]
+    },
+    "plugins/cl-t3code": {
+      "release-type": "simple",
+      "component": "cedarloom-t3code",
+      "include-component-in-tag": true,
+      "extra-files": [
+        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
+      ]
+    },
+    "plugins/cl-herdr": {
+      "release-type": "simple",
+      "component": "cedarloom-herdr",
       "include-component-in-tag": true,
       "extra-files": [
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },

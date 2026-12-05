@@ -1,0 +1,16 @@
+{
+  "name": "cl-t3code",
+  "displayName": "CedarLoom T3 Code adapter",
+  "version": "0.13.0",
+  "description": "Runtime adapter for CedarLoom: starts, watches and removes one-shot workers as T3 Code threads in their own worktrees.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/cedarloom/tree/main/plugins/cl-t3code#readme",
+  "repository": "https://github.com/CedarLoom/cedarloom",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.330"
+  }
+}

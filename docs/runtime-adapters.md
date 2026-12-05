@@ -2,7 +2,7 @@
 
 A runtime adapter starts, watches, stops and removes one-shot workers for CedarLoom, so CedarLoom works the same whichever runtime runs them. This page is the contract every adapter keeps. Read it when you write an adapter or call one.
 
-cl-orchestration ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). Adapters for other runtimes live in their own repositories and ship this command in their plugin ([Adapter plugins](#adapter-plugins)); the core plugins import none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
+cl-orchestration ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). Adapters for other runtimes ship this command as plugins of their own ([Adapter plugins](#adapter-plugins)); the core plugins import none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
 
 ## Choose a runtime
 
@@ -12,10 +12,12 @@ The machine config's `runtime` key ([Config](watcher.md#config)) picks the runti
 |---|---|---|
 | `"plain"` (default) | `node <cl-orchestration folder>/adapter/plain.mts` | headless `claude -p`, no window |
 | `"terminal"` | `node <cl-orchestration folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
+| another name, such as `"orca"`, `"t3code"` or `"herdr"` | `node <plugin folder>/adapter/<name>.mts` of the installed `cl-<name>@cedarloom` ([Adapter plugins](#adapter-plugins)) | the adapter's runtime |
 | an absolute path | the path, with the watcher's Node.js when it ends in `.mts`, `.mjs` or `.js`, else as an executable | the adapter's runtime |
 
-- The loader refuses a relative path and never checks for the file, so a plugin update that moves an adapter does not refuse the machine config. A missing file fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error.
-- The watcher records each worker's runtime in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
+- [adapter/runtime.mts](../plugins/cl-orchestration/adapter/runtime.mts) runs a runtime for the watcher and the coordinator. For a name it looks up the plugin's folder at each call, in Claude Code's list of installed plugins: `installed_plugins.json` in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`. Only a user-scope install counts.
+- The loader takes a name of a lower-case letter, then lower-case letters, digits and hyphens, or an absolute path. It checks neither a name's plugin nor a path's file, so a plugin update or removal does not refuse the machine config. A name whose plugin is not installed, or a missing file, fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error. The error for a name says which plugin to install.
+- The watcher records each worker's runtime, the name or the path, in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
 - Every runtime gets `--permission-mode` with the machine config's `workerPermissionMode`; the terminal runtime also gets `--terminal-command` when `terminalCommand` is set.
 
 ## Command
@@ -29,7 +31,7 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
 | `stop` | `<job>` | `{"job", "stopped": true}`, or `{"job", "stopped": false, "reason"}` when the worker was not running |
 | `cleanup` | `<job>` | `{"job", "removed": true}`, or `{"job", "removed": false, "reason"}` and exit 1 |
 
-- `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose.
+- `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose, or empty when the runtime has not reported it within the start (T3 Code); `status` then reports it.
 - `--permission-mode` is the Claude Code permission mode the worker runs in: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher and the coordinator pass the machine config's `workerPermissionMode` ([Config](watcher.md#config)). `plan` does no work headless. Every adapter accepts the option and refuses another value. The plain and terminal runtimes and Herdr apply it. An adapter whose runtime owns the permission setting ignores the value with one stderr line and documents that: Orca (its agent permission setting) and T3 Code (the project's mode).
 - `status` is one of five values; the plain adapter reports only `running`, `done` and `failed`, the terminal runtime all five:
   - `running`: the worker works.
@@ -94,10 +96,11 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 
 ## Adapter plugins
 
-This repository's marketplace lists the adapter plugins of the [Orca](https://github.com/CedarLoom/cedarloom-orca), [T3 Code](https://github.com/CedarLoom/cedarloom-t3code) and [Herdr](https://github.com/CedarLoom/cedarloom-herdr) runtimes, each pinned to a commit of its repository: `cl-orca`, `cl-t3code` and `cl-herdr`. Their own repositories document what each needs.
+The adapter plugins of the [Orca](../plugins/cl-orca/README.md), [T3 Code](../plugins/cl-t3code/README.md) and [Herdr](../plugins/cl-herdr/README.md) runtimes live in this repository, `plugins/cl-orca`, `plugins/cl-t3code` and `plugins/cl-herdr`, and version with the other plugins. Each README says what its runtime needs.
 
-1. Install one with `/plugin install cl-orca@cedarloom` (or `cl-t3code`, `cl-herdr`).
-2. Find its folder with `/plugin`: in the plugin cache, `~/.claude/plugins/cache/cedarloom/<plugin>/<version>/`.
-3. Set the machine config's `runtime` to the absolute path of its command: `<plugin folder>/adapter/orca.mts`, `adapter/t3code.mts` or `adapter/herdr.mts`.
+1. Install one at user scope with `/plugin install cl-orca@cedarloom` (or `cl-t3code`, `cl-herdr`).
+2. Set the machine config's `runtime` to its name: `"orca"`, `"t3code"` or `"herdr"`.
 
-The folder holds the version, so set `runtime` again after an update: once the old folder is gone, the watcher logs the missing file for each start and worker, and the coordinator reports it. A worker keeps the path it started with, so once that folder is gone the watcher can no longer read, stop or remove it: run the watcher's `stop` before you update an adapter plugin.
+The name finds the plugin's current folder each time, so an update needs no change, and workers started before it stay reachable: each adapter keeps its job state in its own state folder, not in the plugin folder.
+
+An absolute path to an adapter command also works, but the plugin folder holds the version: set `runtime` again after an update, and run the watcher's `stop` before you update, since a worker keeps the path it started with and the watcher can no longer read, stop or remove it once that folder is gone.

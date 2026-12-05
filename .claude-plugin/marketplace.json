@@ -44,31 +44,19 @@
     },
     {
       "name": "cl-orca",
-      "source": {
-        "source": "github",
-        "repo": "CedarLoom/cedarloom-orca",
-        "sha": "c91877eb0132a5c5d9b91feeb450a372d5f517ad"
-      },
+      "source": "./plugins/cl-orca",
       "description": "The Orca runtime adapter: the watcher and the coordinator start their workers in Orca worktrees once the machine config's runtime names it.",
       "category": "development"
     },
     {
       "name": "cl-t3code",
-      "source": {
-        "source": "github",
-        "repo": "CedarLoom/cedarloom-t3code",
-        "sha": "182cb92d94ef0f2d339ac993ad68c4c8e3f2d162"
-      },
+      "source": "./plugins/cl-t3code",
       "description": "The T3 Code runtime adapter: the watcher and the coordinator start their workers as T3 Code threads once the machine config's runtime names it.",
       "category": "development"
     },
     {
       "name": "cl-herdr",
-      "source": {
-        "source": "github",
-        "repo": "CedarLoom/cedarloom-herdr",
-        "sha": "2d0cfa081956c8a835276a44566ac3c31f92cf22"
-      },
+      "source": "./plugins/cl-herdr",
       "description": "The Herdr runtime adapter: the watcher and the coordinator start their workers as agents in Herdr workspaces once the machine config's runtime names it.",
       "category": "development"
     }

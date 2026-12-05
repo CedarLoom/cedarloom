@@ -1,0 +1,10 @@
+{
+  "name": "cl-herdr",
+  "version": "0.13.0",
+  "description": "Runs CedarLoom's one-shot workers as Claude Code agents in Herdr workspaces, each on its own git worktree.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "license": "MIT"
+}
