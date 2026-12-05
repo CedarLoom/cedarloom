@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -43,6 +43,7 @@ const file = join(out, 'demo.json');
 writeFileSync(file, JSON.stringify(definition));
 execFileSync(process.execPath, [fileURLToPath(new URL('../generator/generate.mjs', import.meta.url)), file, '--prefix', '', '--out', out]);
 const source = readFileSync(join(out, 'workflows/demo.js'), 'utf8');
+rmSync(out, { recursive: true, force: true });
 const body = source.replace(/^export const meta = /m, 'const meta = ');
 const AsyncFunction = (async () => {}).constructor;
 
