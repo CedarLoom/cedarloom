@@ -10,7 +10,7 @@ metadata:
 
 # Plan
 
-Plans one task and edits nothing in the repository. No task given: ask for it, or without terminal questions stop and say it is missing. A task whose diff fits in one sentence needs no plan: write its Risk line ([workflow skill](../workflow/SKILL.md), step 1) and stop.
+Plans one task and edits nothing in the repository. No task given: ask for it, or without terminal questions stop and say it is missing. A routine task whose diff fits in one sentence needs no plan: write its Risk line ([workflow skill](../workflow/SKILL.md), step 1) and stop.
 
 1. **Questions.** While terminal questions are allowed, settle in rounds ([settle.md](../workflow/settle.md)). While away, say once that `/cl-workflow:away off` opens them, then follow the questions line of the workflow skill; the plan lists each question settled by recommendation, so `/cl-workflow:plan <plan path>` revises it with the user later.
 2. **Explore** read-only: `AGENTS.md`, the task's issue when one is named, the code, and every place the change must reach (callers, tests, fixtures, configuration, generated files, the docs that state the changed facts). Run only commands that change nothing.

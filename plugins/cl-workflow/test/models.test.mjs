@@ -24,20 +24,21 @@ function setup({ user, repository } = {}) {
 test('models: the user file overrides the defaults and the repository file overrides both, each role naming its file', () => {
   const at = setup({
     user: { models: { review: { model: 'fable', effort: 'high' }, light: { model: 'haiku', effort: 'low' } } },
-    repository: { startLabel: 'ready', models: { light: { model: 'sonnet', effort: 'high' } } },
+    repository: { startLabel: 'ready', models: { light: { model: 'sonnet', effort: 'low' } } },
   });
   assert.deepEqual(resolveMap(at).roles, {
     build: { model: 'opus', effort: 'medium', file: 'default' },
     review: { model: 'fable', effort: 'high', file: 'user' },
-    light: { model: 'sonnet', effort: 'high', file: 'repository' },
+    light: { model: 'sonnet', effort: 'low', file: 'repository' },
   });
 });
 
-test('models: a repository file may raise the review role but not lower it below the defaults and the user file', () => {
+test('models: a repository file may raise a role but not lower one below the defaults and the user file', () => {
   assert.deepEqual(resolveMap(setup({ repository: { models: { review: { model: 'opus', effort: 'high' } } } })).roles.review, { model: 'opus', effort: 'high', file: 'repository' });
   for (const [files, message] of [
-    [{ repository: { models: { review: { model: 'sonnet', effort: 'max' } } } }, /cedarloom\.json: models\.review is sonnet max, below opus medium from the default file: a repository file cannot lower the review role/],
+    [{ repository: { models: { review: { model: 'sonnet', effort: 'max' } } } }, /cedarloom\.json: models\.review is sonnet max, below opus medium from the default file: a repository file cannot lower a role/],
     [{ user: { models: { review: { model: 'fable', effort: 'low' } } }, repository: { models: { review: { model: 'opus', effort: 'max' } } } }, /models\.review is opus max, below fable low from the user file/],
+    [{ repository: { models: { light: { model: 'haiku', effort: 'low' }, build: { model: 'sonnet', effort: 'high' } } } }, /models\.build is sonnet high, below opus medium from the default file; models\.light is haiku low, below sonnet medium/],
   ]) assert.throws(() => resolveMap(setup(files)), message);
 });
 

@@ -104,15 +104,15 @@ function merged(found) {
 
 const rank = (v) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// { files, roles }: every role's { model, effort, file }. Refuses a repository file that sets review below the defaults and the user file: a cloned repository must not weaken the review.
+// { files, roles }: every role's { model, effort, file }. Refuses a repository file that sets a role below the defaults and the user file: a cloned repository must not weaken a check or a worker.
 export function resolveMap({ project = '.', repository, env = process.env } = {}) {
   const found = layers({ project, repository, env });
   const roles = merged(found);
   const repo = found.find(({ file }) => file === 'repository');
   if (repo) {
-    const floor = merged(found.filter(({ file }) => file !== 'repository')).review;
-    const { review } = roles;
-    if (rank(review) < rank(floor)) throw new Refused(`${repo.path}: models.review is ${review.model} ${review.effort}, below ${floor.model} ${floor.effort} from the ${floor.file} file: a repository file cannot lower the review role`);
+    const floor = merged(found.filter(({ file }) => file !== 'repository'));
+    const low = ROLES.filter((role) => rank(roles[role]) < rank(floor[role])).map((role) => `models.${role} is ${roles[role].model} ${roles[role].effort}, below ${floor[role].model} ${floor[role].effort} from the ${floor[role].file} file`);
+    if (low.length) throw new Refused(`${repo.path}: ${low.join('; ')}: a repository file cannot lower a role`);
   }
   return { files: Object.fromEntries(found.map(({ file, path }) => [file, path])), roles };
 }

@@ -8,7 +8,7 @@ const PLUGIN_MANIFEST = new URL('../../.claude-plugin/plugin.json', import.meta.
 
 const CHAT = "Chat name: as your first command, run `orca chat rename --name '{{chatName}}'`, with the Orca executable of the message command Orca's start message names. Outside a chat (a plain terminal) Orca refuses it with \"this is not running inside a chat\": go on without it.\n";
 const GH_CHECK = ', a member or collaborator only while `gh api repos/OWNER/REPO/collaborators/LOGIN/permission --jq .permission` prints admin or write there.';
-const FLOW = 'Flow: work by the workflow skill at your risk class.';
+const FLOW = 'Flow: work by the workflow skill at your risk class; the Review line above replaces its review steps.';
 const YOU_MAY = 'You may: create the branches named above, commit changes to the owned paths, run checks, push those branches, open or update one draft pull request per branch named above, merge origin/{{defaultBranch}} into your branch after a fetch, and, after the coordinator updated your branch on the remote, merge the remote branch into the local one before your next push, and reply to review threads.';
 const YOU_MAY_NOT = 'You may not: merge a pull request';
 const SHIP = "once the work is committed: push, open a draft pull request whose body fills the repository's own pull request template where it has one (then `text.mts check <body file> <template file>`), else the body that `node <workflow skill folder>/text.mts pr` writes (the folder of the cl-workflow:workflow skill). Either body: {{closing}}, and `open`: the safest reversible options you chose and what you did not check. Wait for the checks once and report them.";

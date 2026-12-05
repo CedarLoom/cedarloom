@@ -95,10 +95,10 @@
       "patternProperties": { "^//": {} },
       "properties": {
         "build": { "$ref": "#/$defs/pair", "description": "The model of a session CedarLoom starts to build, such as a worker. A session you start runs on your model." },
-        "review": { "$ref": "#/$defs/pair", "description": "Reviews of a change. The critical flow also runs the plan check and the recheck here, at effort high or this role's effort when higher. A repository file cannot set it below the defaults and your user file." },
+        "review": { "$ref": "#/$defs/pair", "description": "Reviews of a change. The critical flow also runs the plan check and the recheck here, at effort high or this role's effort when higher." },
         "light": { "$ref": "#/$defs/pair", "description": "Lookups, research, the recheck of a fix in the default flow, and docs." }
       },
-      "description": "The model and effort of each of the three roles in this project, over CedarLoom's defaults and your user file. Change a role only when its cost or quality needs it."
+      "description": "The model and effort of each of the three roles in this project, over CedarLoom's defaults and your user file. A repository file may raise a role, never lower it. Change a role only when its cost or quality needs it."
     },
     "review": {
       "type": "object",
