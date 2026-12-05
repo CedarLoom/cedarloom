@@ -83,10 +83,15 @@ test('scan reads tracked files of every folder under plugins, UTF-16 text includ
     writeFileSync(join(dir, 'plugins/two/logo.png'), Buffer.from([0, 46, 46, 47, 111, 110, 101, 47, 99]));
     writeFileSync(join(dir, 'plugins/two/orca.png'), Buffer.from([0, 1, 2]));
     writeFileSync(join(dir, 'README.md'), '[one](../one/c.mjs)');
+    for (const [plugin, text] of [['one', 'export const g = 1;\n'], ['two', 'export const g = 1;\n'], ['three', 'export const g = 2;\n']]) {
+      mkdirSync(join(dir, `plugins/${plugin}/hooks`), { recursive: true });
+      writeFileSync(join(dir, `plugins/${plugin}/hooks/git-program.mts`), text);
+    }
     execFileSync('git', ['init', '-q'], { cwd: dir });
     execFileSync('git', ['add', '.'], { cwd: dir });
     assert.deepEqual(scan(dir), {
       'plugins/one/skills/a.md': ['import-outside'],
+      'plugins/three/hooks/git-program.mts': ['differs-from plugins/one/hooks/git-program.mts'],
       'plugins/two/b.mjs': ['import-outside'],
       'plugins/two/docs/CHANGELOG.md': ['import-outside'],
       'plugins/two/hooks/copied.json': ['matcher-prefix'],
