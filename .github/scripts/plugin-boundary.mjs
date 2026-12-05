@@ -38,7 +38,7 @@ const ORCA_PLUGINS = new Set(['plugins/cl-orchestration', 'plugins/cedarloom', '
 // Each plugin that runs git keeps its own copy of the git lookup, since no plugin may import another's: the copies stay byte-identical.
 const COPIES = /^plugins\/[^/]+\/hooks\/git-program\.mts$/;
 
-// release-please writes each plugin's changelog.
+// release-please wrote each plugin's changelog up to 0.13.0.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
 // Image files hold no text; any other file is read as text.
 const BINARY = /\.(?:gif|jpe?g|png|webp)$/i;

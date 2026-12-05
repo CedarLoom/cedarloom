@@ -11,7 +11,7 @@
 [![Checks](https://github.com/CedarLoom/cedarloom/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/CedarLoom/cedarloom/actions/workflows/checks.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/CedarLoom/cedarloom/badge)](https://scorecard.dev/viewer/?uri=github.com/CedarLoom/cedarloom)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
-[![Release](https://img.shields.io/github/v/release/CedarLoom/cedarloom?sort=semver)](https://github.com/CedarLoom/cedarloom/releases/latest)
+[![Release](https://img.shields.io/github/v/release/CedarLoom/cedarloom?display_name=release)](https://github.com/CedarLoom/cedarloom/releases/latest)
 
 CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you. A risky task gets more checks than a small one. It is for developers who already use Claude Code on GitHub repositories.
 
