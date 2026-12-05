@@ -6,12 +6,14 @@ import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../skills/coordinate/policy.mjs';
 import { trusts } from '../skills/coordinate/precheck.mjs';
 import { AGENT_LINE, byAgent } from '../skills/coordinate/thread.mjs';
 
-export const MAX_FOLLOW_UPS = 2;
+const MAX_FOLLOW_UPS = 2;
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
 // release-please's head branches: a release is the owner's to merge (merge.mjs keeps the same rule).
 const RELEASE_BRANCH = 'release-please--';
-const COUNT = /^CedarLoom follow-up \d+ of 2\b/;
+const COUNT = new RegExp(`^CedarLoom follow-up \\d+ of ${MAX_FOLLOW_UPS}\\b`);
+// The comment the watcher posts for follow-up n, which COUNT counts.
+export const countLine = (n: number, reasons: string[]) => `CedarLoom follow-up ${n} of ${MAX_FOLLOW_UPS}: ${reasons.join('; ')}. A worker is on it.`;
 
 export type Pr = {
   number: number;
@@ -37,7 +39,7 @@ export type Decision =
 
 // The trust of a text's author, as the bots decide it (precheck.mjs trusts): null for an untrusted author, 'listed' for a
 // trustedAuthors login (review bots go there), else 'person': the repository owner or a member or collaborator with write access.
-export function trustOf(t: Text, { writes, trustedAuthors }: Trust): 'person' | 'listed' | null {
+function trustOf(t: Text, { writes, trustedAuthors }: Trust): 'person' | 'listed' | null {
   if (!t.author || !trusts({ trustedAuthors }, writes)({ author_association: t.association, user: { login: t.author } })) return null;
   return trustedAuthors.includes(t.author) ? 'listed' : 'person';
 }
@@ -74,7 +76,8 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
-  const baseline = Math.max(Date.parse(c.headDate), ...counted, ...(c.sessionEnd ? [Date.parse(c.sessionEnd)] : []));
+  // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
+  const baseline = Math.max(...(counted.length ? counted : [Date.parse(c.headDate)]), ...(c.sessionEnd ? [Date.parse(c.sessionEnd)] : []));
   const asked = requests(c.texts, c.trust, baseline, counted.length > 0);
   const checks = checkStates(pr.statusCheckRollup);
   const failed = checks.filter((x) => x.state === 'red' && FAILED.includes(x.conclusion)).map((x) => x.name);

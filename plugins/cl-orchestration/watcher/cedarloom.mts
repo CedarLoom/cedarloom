@@ -9,14 +9,15 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program, startTime } from '../adapter/plain.mts';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { capacity, DEFAULTS, measure, reserved } from '../skills/coordinate/host-capacity.mts';
+import { capacity, measure, reserved } from '../skills/coordinate/host-capacity.mts';
 import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
-import { brief, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipReason, type Decision, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, countLine, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipReason, type Decision, type Pr, type Text, type Trust } from './watch.mts';
 
-type Job = { job: string; repo: string; pr: number; branch: string; handled?: boolean };
+// count: its count comment while not yet posted; handled: its end was dealt with.
+type Job = { job: string; repo: string; pr: number; branch: string; count?: string; handled?: boolean };
 type Status = { status: 'running' | 'done' | 'failed'; result: { question: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; maxWorkers: number | 'auto'; watch: { repos: Record<string, string> } };
 
@@ -88,8 +89,11 @@ function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 function merge(repo: string, n: number, head: string): string {
   // Read again: a check can turn red after the list was read (merge.mjs does the same).
-  const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'headRefOid,statusCheckRollup,mergeStateStatus')) as Pick<Pr, 'headRefOid' | 'statusCheckRollup' | 'mergeStateStatus'>;
+  const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'number,headRefName,headRefOid,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus')) as Pr;
   const checks = checkStates(now.statusCheckRollup);
+  // A session or the owner may have taken it since the list was read.
+  const skipped = skipReason(now, false);
+  if (skipped) return `not merged: ${skipped}`;
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
   if (!checks.length || checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
   let failed = '';
@@ -100,30 +104,42 @@ function merge(repo: string, n: number, head: string): string {
     label(repo, n);
     return `not merged: the merge command turned on auto-merge, turned off again; labelled ${NEEDS_OWNER}`;
   }
-  return after.state === 'MERGED' ? `merged ${head}` : `not merged (${after.state})${failed ? `: ${failed}` : ''}`;
+  if (after.state === 'MERGED') return `merged ${head}`;
+  // A merge GitHub refused (a method the repository forbids, say) would fail on every poll: the owner takes it.
+  if (failed && after.state === 'OPEN') label(repo, n);
+  return `not merged (${after.state})${failed ? `: ${failed}; labelled ${NEEDS_OWNER}` : ''}`;
 }
 
 function admitted(cfg: Config, working: number, repo: string, n: number) {
   const measured = measure(DIR);
-  // A number replaces the "auto" ceiling, as host.json's maxWorkers does.
-  const config = typeof cfg.maxWorkers === 'number' ? { ...(measured.config ?? DEFAULTS), maxWorkers: cfg.maxWorkers } : measured.config;
+  // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
+  const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, model: null, project: 'watcher', issue: `${repo}#${n}`, running: working, wants: false }, { ...measured, config });
 }
 
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, jobs: Job[]) {
-  // Posted before the start, so a worker that never ends counts too.
-  comment(repo, pr.number, `CedarLoom follow-up ${d.n} of 2: ${d.reasons.join('; ')}. A worker is on it.`);
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${repo.replace('/', '-')}-${pr.number}-${d.n}.md`);
   writeFileSync(file, brief({ repo, pr, ...d }));
+  let job: Job;
   try {
-    const { job } = adapter('start', '--repo', clone, '--branch', pr.headRefName, '--brief-file', file) as { job: string };
-    jobs.push({ job, repo, pr: pr.number, branch: pr.headRefName });
+    const started = adapter('start', '--repo', clone, '--branch', pr.headRefName, '--brief-file', file) as { job: string };
+    job = { job: started.job, repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) };
+    jobs.push(job);
     writeJson(JOBS, jobs);
     reserved(DIR, Date.now(), 'watcher', `${repo}#${pr.number}`);
   } finally {
     rmSync(file, { force: true });
   }
+  // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
+  try { countJob(job, jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
+}
+
+function countJob(job: Job, jobs: Job[]) {
+  if (job.count === undefined) return;
+  comment(job.repo, job.pr, job.count);
+  delete job.count;
+  writeJson(JOBS, jobs);
 }
 
 // seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls.
@@ -144,6 +160,8 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
   const committed = git('ls-tree', '--name-only', `refs/remotes/origin/${base}`, '--', 'cedarloom.json').trim() ? git('show', `refs/remotes/origin/${base}:cedarloom.json`) : undefined;
   const cfg = loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
   const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
+  // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
+  if (prs.length === 200) note(poll, repo, 'only the newest 200 open pull requests are watched');
   const writes = writers(repo, (cmd, args) => exec(program(cmd), args));
 
   for (const pr of prs) {
@@ -158,7 +176,7 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
         const all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
-        const sessionEnd = gh('api', `repos/${repo}/issues/${pr.number}/events`, '--paginate', '--jq', `.[] | select(.event == "unlabeled" and .label.name == "${SESSION}") | .created_at`).trim().split('\n').filter(Boolean).at(-1) ?? null;
+        const sessionEnd = gh('api', `repos/${repo}/issues/${pr.number}/events`, '--paginate', '--jq', `.[] | select(.event == "unlabeled" and (.label.name | ascii_downcase) == "${SESSION}") | .created_at`).trim().split('\n').filter(Boolean).at(-1) ?? null;
         d = decide(pr, { texts: all, trust, headDate, sessionEnd, running, merge: cfg.merge, defaultBranch: base });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -213,18 +231,22 @@ function cycle(loaderPath: string, memory: Memory) {
   const running = new Set<string>();
   for (const job of jobs) {
     try {
+      countJob(job, jobs);
       const s = adapter('status', job.job) as Status;
       if (s.status === 'running') { running.add(key(job.repo, job.pr)); continue; }
       if (job.handled) continue;
-      job.handled = true;
       const question = s.result?.question;
       if (question) {
         comment(job.repo, job.pr, `CedarLoom follow-up question:\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`);
         label(job.repo, job.pr);
       }
+      // Only once the question is posted and labelled: a failed post is tried again next poll.
+      job.handled = true;
       log(`${job.repo}#${job.pr}: worker ${job.job} ${s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : s.reason ? `: ${s.reason}` : ''}`);
     } catch (e) {
-      log(`${job.repo}#${job.pr}: status of ${job.job} failed: ${message(e)}`);
+      // A worker whose state cannot be read may still run: no second worker starts beside it.
+      running.add(key(job.repo, job.pr));
+      log(`${job.repo}#${job.pr}: worker ${job.job}: ${message(e)}`);
     }
   }
   const poll: Poll = { ...memory, cfg, jobs, running };
@@ -269,11 +291,13 @@ function start(loaderPath: string) {
 function stop() {
   const w = readJson<Watcher | null>(WATCHER, null);
   let watcher = 'not running';
+  // A watcher that ends between the check and the signal is no error: the workers still get stopped.
+  const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
   if (w && alive(w)) {
-    process.kill(w.pid, 'SIGTERM');
+    signal(w.pid, 'SIGTERM');
     const pause = new Int32Array(new SharedArrayBuffer(4));
     for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
-    if (alive(w)) process.kill(w.pid, 'SIGKILL');
+    if (alive(w)) signal(w.pid, 'SIGKILL');
     watcher = 'stopped';
   }
   const workers = readJson<Job[]>(JOBS, []).map((job) => {

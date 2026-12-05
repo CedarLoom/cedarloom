@@ -65,6 +65,10 @@ test('watch: two trusted follow-up comments hand the pull request to the owner; 
   assert.equal(strangers.n, 1);
   const bot = say('rabbit[bot]', 'NONE', 'nit: rename', '2026-12-01T11:30:00Z', 'review', 'CHANGES_REQUESTED');
   assert.equal(decide(pr(), ctx({ texts: [count(1), bot] })).action, 'merge');
+  // The owner's comment while follow-up 1 ran counts, though the worker's push is newer.
+  const during = decide(pr(), ctx({ texts: [count(1), say('owner', 'OWNER', 'also drop the debug log', '2026-12-01T11:05:00Z')], headDate: '2026-12-01T11:10:00Z' }));
+  assert.equal(during.action, 'follow-up');
+  assert.equal(during.n, 2);
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 

@@ -101,7 +101,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ machine: local({ maxWorkers: 9 }) }, /repos\["owner\/repo"\]\.maxWorkers: unknown key/],
     [{ committed: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
-    [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of non-empty strings/],
+    [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
+    ...['infra/*', '/infra', './infra', 'a/../infra', 'a//b', '*.tf'].map((path) => [{ machine: { sensitivePaths: ['ok/dir/', path] } }, /sensitivePaths: must be a list of paths from the repository root/]),
+    [{ committed: { merge: { ownerOnlyPaths: ['db/*'] } } }, /merge\.ownerOnlyPaths: must be a list of paths/],
     [{ machine: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
     [{ machine: { watch: { repos: { 'owner/repo': 'relative/path' } } } }, /watch\.repos\["owner\/repo"\]: must be the absolute path/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);

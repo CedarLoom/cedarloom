@@ -94,6 +94,11 @@ function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at:
 }
 
 const isStrings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.length > 0);
+// A path from the repository root as the watcher matches it, by prefix: no leading / or ./, no . or .. segment, no empty segment,
+// no wildcard, backslash or control character, which would match nothing.
+const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?[\]\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
+const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
 
 // The errors of the repo settings in section, their key paths after prefix. In the committed file merge may also be the project
 // bot's merge object (policy.mjs of cl-orchestration checks the rest of it), and a machine-only key is refused.
@@ -102,9 +107,10 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   const merge = section['merge'];
   if (layer === 'committed' && isObject(merge)) {
     if (merge['allowed'] !== undefined && typeof merge['allowed'] !== 'boolean') found.push('merge.allowed: must be true or false');
-    if (merge['ownerOnlyPaths'] !== undefined && !isStrings(merge['ownerOnlyPaths'])) found.push('merge.ownerOnlyPaths: must be a list of non-empty strings');
+    if (merge['ownerOnlyPaths'] !== undefined && !isPaths(merge['ownerOnlyPaths'])) found.push(`merge.ownerOnlyPaths: ${PATHS}`);
   } else if (merge !== undefined && typeof merge !== 'boolean') found.push(`${prefix}merge: must be true or false`);
-  for (const key of ['sensitivePaths', 'trustedAuthors']) if (section[key] !== undefined && !isStrings(section[key])) found.push(`${prefix}${key}: must be a list of non-empty strings`);
+  if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
+  if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   if (layer === 'committed') for (const key of MACHINE_ONLY) if (section[key] !== undefined) found.push(`${key}: machine-only, set it in the machine config`);
   return found;
 }
