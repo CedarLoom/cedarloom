@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-monitor-v0.11.0...cedarloom-monitor-v0.12.0) (2026-12-05)
+
+
+### Miscellaneous Chores
+
+* **cedarloom-monitor:** Synchronize cedarloom plugins versions
+
 ## [0.11.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-monitor-v0.10.0...cedarloom-monitor-v0.11.0) (2026-12-05)
 
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.11.0...cedarloom-repo-v0.12.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-orchestration:** retire the project bots and slim the coordinator ([#613](https://github.com/CedarLoom/cedarloom/issues/613))
+
+### Features
+
+* **cl-orchestration:** retire the project bots and slim the coordinator ([#613](https://github.com/CedarLoom/cedarloom/issues/613)) ([60a4820](https://github.com/CedarLoom/cedarloom/commit/60a482082b7b845a78db473479f754fcae453619))
+
 ## [0.11.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.10.0...cedarloom-repo-v0.11.0) (2026-12-05)
 
 
