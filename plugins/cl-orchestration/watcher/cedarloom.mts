@@ -152,6 +152,9 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
 }
 
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, jobs: Job[]) {
+  // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
+  if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
+  hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
   const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, `${repo}#${pr.number}`, jobs);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
@@ -288,11 +291,11 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
   const git = () => hookFreeGit(dir);
   if (path === undefined && make) {
     try {
-      if (!existsSync(join(dir, '.git'))) {
-        mkdirSync(dir, { recursive: true });
-        git()('init', '--quiet');
-        log(`${repo}: clone made at ${dir}`);
-      }
+      const fresh = !existsSync(join(dir, '.git'));
+      if (fresh) mkdirSync(dir, { recursive: true });
+      // Each time: git init leaves a repository as it is and completes one an earlier init left half made.
+      git()('init', '--quiet');
+      if (fresh) log(`${repo}: clone made at ${dir}`);
       if (!git()('remote').split('\n').includes('origin')) git()('remote', 'add', 'origin', `https://${process.env['GH_HOST'] || 'github.com'}/${repo}.git`);
     } catch (e) { throw new Error(`no clone made at ${dir}, tried again next poll: ${message(e)}`); }
   } else if (path === undefined && !existsSync(join(dir, '.git'))) return undefined;
