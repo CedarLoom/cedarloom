@@ -83,4 +83,5 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 - One adapter, the plain one: workers run with your Claude Code settings and model.
 - Each open pull request costs about five GitHub API calls per poll.
 - The head commit's date comes from its committer, which a push does not set.
+- A comment posted between the poll that starts a follow-up and its `CedarLoom follow-up` comment reaches neither that worker nor the next one.
 - `stop` stops the workers in `jobs.json` only. A watcher killed by `stop` after its 10 minutes, during a start, can leave a worker that `jobs.json` does not list.
