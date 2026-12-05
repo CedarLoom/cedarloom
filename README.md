@@ -110,7 +110,7 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 |---|---|---|
 | `cl-workflow` | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `cl-rules` |
 | `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-rules` |
-| `cl-orchestration` | The project bots, which work your labeled issues through Orca, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests. | `cl-workflow` |
+| `cl-orchestration` | The project bots, which work your labeled issues through Orca, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | `cl-workflow` |
 | `cl-rules` | The working rules for every session. Works alone. | nothing |
 | `cl-monitor` | Opt-in: a mishap log, one file per cause, and `/cl-monitor:review` to rank the causes and decide on fixes. Works alone; the bundle leaves it out. | nothing |
 | `cedarloom` | Installs all of the above but `cl-monitor`. It has no commands of its own. | all four |

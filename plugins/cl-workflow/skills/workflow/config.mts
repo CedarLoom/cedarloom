@@ -17,11 +17,15 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const ROLES = ['build', 'review', 'light'] as const;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors'];
+const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'daysKept'];
 const MACHINE_ONLY = ['maxWorkers', 'watch'];
+// daysKept decides what this machine deletes: a committed file, which any merged pull request can change, may not set it.
+const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept'];
 // The machine config's keys; `monitor` belongs to the cl-monitor plugin, which reads and checks it alone.
 const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
+const DAYS_KEPT = 7;
+const CLEANUP_TIME = '03:00';
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
 const MAX_WORKERS = 64;
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -31,13 +35,15 @@ type Pair = { model: string; effort: string };
 type Layer = 'default' | 'machine' | 'local' | 'committed';
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
-type Watch = { repos: Record<string, string> };
+type Watch = { repos: Record<string, string>; cleanupTime: string };
 type Resolved = {
   files: Partial<Record<Layer, string>>;
   models: Record<Role, Pair & { layer: Layer }>;
   merge: boolean;
   sensitivePaths: string[];
   trustedAuthors: string[];
+  alerts: boolean;
+  daysKept: number;
   maxWorkers: number | 'auto';
   watch: Watch;
 };
@@ -111,7 +117,10 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   } else if (merge !== undefined && typeof merge !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
-  if (layer === 'committed') for (const key of MACHINE_ONLY) if (section[key] !== undefined) found.push(`${key}: machine-only, set it in the machine config`);
+  if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
+  const days = section['daysKept'];
+  if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
+  if (layer === 'committed') for (const key of NOT_COMMITTED) if (section[key] !== undefined) found.push(`${key}: ${MACHINE_ONLY.includes(key) ? 'machine-only, set it in the machine config' : 'set it in the machine config or its repos section'}`);
   return found;
 }
 
@@ -125,9 +134,10 @@ function machineErrors(doc: unknown): string[] {
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['repos']);
+    const bad = unknownKeys(watch, 'watch', ['repos', 'cleanupTime']);
     if (bad.length || !isObject(watch)) found.push(...bad);
-    else if (watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
+    else if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
+    if (isObject(watch) && !bad.length && watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
   }
   if (doc['repos'] === undefined) return found;
   return [...found, ...repoKeyErrors(doc['repos'], 'repos', (entry, at) => {
@@ -247,11 +257,12 @@ function layers({ project, repository: given, repo, env }: Lookup): Found[] {
 
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// { files, models, merge, sensitivePaths, trustedAuthors, maxWorkers, watch }: every role's { model, effort, layer }, each layer
+// { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, watch }: every role's { model, effort, layer }, each layer
 // replacing the ones before it role by role. A repo layer (local or committed) may raise a role above the layers before it, never
 // lower it: a cloned repository must not weaken a check or a worker, nor a committed file what the owner set for the repository on
 // this machine. For the same reason merge is on only where the machine or local layer turns it on and no layer turns it off, and
-// sensitivePaths adds up over the layers. trustedAuthors comes from the last layer that sets it.
+// sensitivePaths adds up over the layers, and alerts is on only while no layer turns it off. trustedAuthors and daysKept come from
+// the last layer that sets them.
 export function resolveConfig({ project = '.', repository, repo, env = process.env }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env });
   const models: Partial<Resolved['models']> = {};
@@ -279,16 +290,20 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const merge = merges.some(({ layer, on }) => on && (layer === 'machine' || layer === 'local')) && merges.every(({ on }) => on);
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => [...((settings['sensitivePaths'] as string[] | undefined) ?? []), ...((bot(settings)?.['ownerOnlyPaths'] as string[] | undefined) ?? [])]))];
   const trustedAuthors = (found.findLast(({ settings }) => settings['trustedAuthors'] !== undefined)?.settings['trustedAuthors'] as string[] | undefined) ?? [];
+  const alerts = found.every(({ settings }) => settings['alerts'] !== false);
+  const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
-  const watched = (machine['watch'] as Partial<Watch> | undefined)?.repos ?? {};
+  const watch = (machine['watch'] as Partial<Watch> | undefined) ?? {};
   return {
     files,
     models: models as Resolved['models'],
     merge,
     sensitivePaths,
     trustedAuthors,
+    alerts,
+    daysKept,
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
-    watch: { repos: Object.fromEntries(entries(watched)) as Record<string, string> },
+    watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
   };
 }
 
@@ -312,7 +327,10 @@ function main() {
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
+  console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
+  console.log(`daysKept: ${result.daysKept}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
+  console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
 }
 
