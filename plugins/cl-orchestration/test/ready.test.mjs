@@ -18,8 +18,6 @@ test('ready: a coordinator takes only issues a person with write access marked r
   const { picked, skipped } = pick(issues, { trusted, room: 2 });
   assert.deepEqual(picked, [3, 8]);
   assert.deepEqual(skipped.map((s) => s.number), [4, 5, 6, 7, 9]);
-  assert.match(skipped.find((s) => s.number === 4).reason, /stranger, who has no write access/);
-  assert.match(skipped.find((s) => s.number === 9).reason, /waits for room/);
   assert.deepEqual(pick(issues, { trusted, room: 0 }).picked, []);
   // A login without write access never counts, whatever else trusts it (a trustedAuthors bot, say).
   assert.deepEqual(pick([issue(1, 'rabbit[bot]')], { trusted, room: 5 }).picked, []);

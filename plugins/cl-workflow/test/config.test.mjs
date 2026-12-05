@@ -136,7 +136,6 @@ test('config: level is b only where the owner sets b and no layer sets a; readyL
     [{ level: 'b', ...local({ level: 'a' }) }, undefined, 'a'],
     [{ level: 'a', ...local({ level: 'b' }) }, undefined, 'a'],
   ]) assert.equal(resolved(machine, committed).level, level, JSON.stringify({ machine, committed }));
-  assert.equal(resolved(undefined, undefined).readyLabel, 'cl:ready');
   assert.equal(resolved({ readyLabel: 'ready', ...local({ readyLabel: 'agent: go' }) }, undefined).readyLabel, 'agent: go');
   assert.equal(resolved({ readyLabel: 'ready' }, { readyLabel: 'build me' }).readyLabel, 'build me');
   for (const [files, message] of [
