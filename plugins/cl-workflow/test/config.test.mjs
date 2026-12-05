@@ -140,6 +140,9 @@ test('config: level is b only where the owner sets b and no layer sets a; readyL
   assert.equal(resolved({ readyLabel: 'ready' }, { readyLabel: 'build me' }).readyLabel, 'build me');
   for (const [files, message] of [
     [{ committed: { level: 'c' } }, /cedarloom\.json: level: must be one of a, b/],
+    [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
+    [{ machine: local({ coordinatorHours: 4 }) }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
+    ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
     [{ machine: local({ level: 2 }) }, /repos\["owner\/repo"\]\.level: must be one of a, b/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyLabel: label } }, /readyLabel: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);

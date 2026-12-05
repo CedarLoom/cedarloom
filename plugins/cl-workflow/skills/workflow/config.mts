@@ -21,7 +21,7 @@ const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
-const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'watch'];
+const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'coordinatorHours', 'watch'];
 // daysKept decides what this machine deletes: a committed file, which any merged pull request can change, may not set it.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept'];
 // The machine config's keys; `monitor` belongs to the cl-monitor plugin, which reads and checks it alone.
@@ -31,6 +31,8 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
+// The hours a coordinator of the watcher runs before the watcher stops it.
+const COORDINATOR_HOURS = 8;
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
 const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
@@ -66,6 +68,7 @@ type Resolved = {
   workerPermissionMode: string;
   runtime: string;
   terminalCommand: string[] | null;
+  coordinatorHours: number;
   resumeOnReply: boolean;
   level: string;
   readyLabel: string;
@@ -171,6 +174,8 @@ function machineErrors(doc: unknown): string[] {
   // runtime's caller reports it.
   if (runtime !== undefined && !(typeof runtime === 'string' && (RUNTIME_NAME.test(runtime) || isAbsolute(runtime)))) found.push('runtime: must be "plain", "terminal", an adapter plugin\'s name (a lower-case letter, then lower-case letters, digits and hyphens) or the absolute path of an adapter command');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
+  const hours = doc['coordinatorHours'];
+  if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push('coordinatorHours: must be a whole number from 1 to 168');
   const watch = doc['watch'];
   if (watch !== undefined) {
     const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'cleanupTime']);
@@ -327,7 +332,7 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
 
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours,
 // resumeOnReply, level, readyLabel, watch }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
 // (local or committed) may raise a role above the layers before it, never lower it: a cloned repository must not weaken a check or a
 // worker, nor a committed file what the owner set for the repository on this machine. For the same reason merge is on only where the
@@ -381,6 +386,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     runtime: (machine['runtime'] as string | undefined) ?? 'plain',
     terminalCommand: (machine['terminalCommand'] as string[] | undefined) ?? null,
+    coordinatorHours: (machine['coordinatorHours'] as number | undefined) ?? COORDINATOR_HOURS,
     resumeOnReply,
     level,
     readyLabel,
@@ -434,6 +440,7 @@ function main() {
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`runtime: ${shown(result.runtime)}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
+  console.log(`coordinatorHours: ${result.coordinatorHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   console.log(`level: ${result.level}`);
   console.log(`readyLabel: ${shown(result.readyLabel)}`);

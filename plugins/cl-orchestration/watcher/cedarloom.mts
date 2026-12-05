@@ -25,12 +25,14 @@ import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER,
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; stopped: `stop` ended it; runtime: the runtime it started in,
-// which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up yet; ready: its repository's readyLabel.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
+// which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up yet; ready: its repository's readyLabel;
+// outOfTime: the watcher stopped the coordinator after coordinatorHours.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null } | null; reason?: string };
-type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
+type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
 
 const POLL = 3 * 60_000;
+const HOUR = 60 * 60_000;
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher.md#limits).
@@ -571,7 +573,7 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
     dropLabel(job.repo, n, job.ready);
     if (unfinished(job.repo, n)) {
       // The comment first: the label ends unfinished, so a failed comment is posted again next poll.
-      if (!job.stopped) exec(program('gh'), ['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ended (${status}) before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\` and add \`${job.ready}\` again.`));
+      if (!job.stopped) exec(program('gh'), ['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ${job.outOfTime ? 'ran out of time' : `ended (${status})`} before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\` and add \`${job.ready}\` again.`));
       label(job.repo, n);
       back.push(`#${n}`);
     }
@@ -627,7 +629,14 @@ function cycle(loaderPath: string, memory: Memory) {
   for (const job of jobs) {
     try {
       countJob(job, jobs);
-      const s = adapter(job.runtime, 'status', job.job) as Status;
+      let s = adapter(job.runtime, 'status', job.job) as Status;
+      // A coordinator past coordinatorHours is stopped, so a hung one holds no slots or ready issues, and ends below as out of time.
+      if (job.issues !== undefined && !job.handled && !job.stopped && ['running', 'needs-you'].includes(s.status) && Date.now() - Date.parse(job.started) >= cfg.coordinatorHours * HOUR) {
+        adapter(job.runtime, 'stop', job.job);
+        job.outOfTime = true;
+        writeJson(JOBS, jobs);
+        s = adapter(job.runtime, 'status', job.job) as Status;
+      }
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
@@ -651,7 +660,7 @@ function cycle(loaderPath: string, memory: Memory) {
         const line = endCoordinator(job as Job & { issues: number[]; ready: string }, jobs, s.status);
         job.handled = true;
         const reason = s.result?.reason || s.reason;
-        log(`${job.repo}: coordinator ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : ''}: ${line}${reason ? `; ${reason}` : ''}`);
+        log(`${job.repo}: coordinator ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after coordinatorHours (${cfg.coordinatorHours})` : ''}: ${line}${reason ? `; ${reason}` : ''}`);
         continue;
       }
       if (job.pr === undefined && job.alerts) {
