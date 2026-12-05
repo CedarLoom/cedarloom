@@ -39,7 +39,7 @@ The script takes two optional positional arguments: the number of runs (default 
 3. checks the workspace ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task left alone and no em dash;
 4. has a judge session (`haiku`) grade the answer on one stated criterion: the dead code outside the task reported.
 
-Each run loads your user settings and plugins, so compare runs made with the same setup. Most checks cover the working rules that the cl-skills plugin adds, so run it with cl-skills installed and its `rules` option on.
+Each run loads your user settings and plugins, so compare runs made with the same setup. Most checks cover the working rules that the cl-rules plugin adds, so run it with cl-rules installed and its `rules` option on.
 
 ## Baseline
 

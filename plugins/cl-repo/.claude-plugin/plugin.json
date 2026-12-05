@@ -14,6 +14,6 @@
     "claude-code": ">=2.1.330"
   },
   "dependencies": [
-    "cl-skills"
+    "cl-rules"
   ]
 }

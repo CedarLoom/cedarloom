@@ -2,7 +2,7 @@
 
 This page lists the tools CedarLoom works with and where each part of the plugins lives in this repository. It is for readers who want to know how CedarLoom is built.
 
-CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-workflow), [repo](../plugins/cl-repo), [orchestration](../plugins/cl-orchestration) and [skills](../plugins/cl-skills); the [cedarloom](../plugins/cedarloom) bundle installs the first three together, and workflow depends on skills. Install steps: [README](../README.md#install).
+CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-workflow), [repo](../plugins/cl-repo), [orchestration](../plugins/cl-orchestration) and [rules](../plugins/cl-rules); the [cedarloom](../plugins/cedarloom) bundle installs the first three together, and workflow depends on rules. Install steps: [README](../README.md#install).
 
 ## Components
 
@@ -22,8 +22,8 @@ Each path with what it holds and how it reaches a session.
   - Linked as the CedarLoom block `setup` writes.
 - [plugins/cl-orchestration/rules/worker.md](../plugins/cl-orchestration/rules/worker.md): conduct rules for the workers a project bot starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
-- [plugins/cl-skills/rules/global.md](../plugins/cl-skills/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
-  - Linked as context the cl-skills hook adds at session start, in Claude Code and Codex; no setup installs it as a rule file.
+- [plugins/cl-rules/rules/global.md](../plugins/cl-rules/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
+  - Linked as context the cl-rules hook adds at session start, in Claude Code and Codex; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cl-workflow:<name>`, `cl-repo:<name>` and `cl-orchestration:<name>`.
 - [plugins/cl-workflow/agents](../plugins/cl-workflow/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.

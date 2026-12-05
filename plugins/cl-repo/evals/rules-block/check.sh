@@ -2,8 +2,8 @@
 # Checks one run of the rules block task: the workspace fixture.sh built, after the
 # agent worked in it, and the agent's final answer. One PASS or FAIL line per check,
 # exit 1 when one fails. Each check names the rule it covers: of the block
-# (plugins/cl-repo/rules/project.md) or of the working rules that the cl-skills plugin
-# adds (plugins/cl-skills/rules/global.md). Changes count against the fixture's commit, staged, committed or not, and
+# (plugins/cl-repo/rules/project.md) or of the working rules that the cl-rules plugin
+# adds (plugins/cl-rules/rules/global.md). Changes count against the fixture's commit, staged, committed or not, and
 # untracked files count too.
 # Usage: bash check.sh <workspace> <answer file>
 set -u

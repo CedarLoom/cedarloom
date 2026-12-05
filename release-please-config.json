@@ -7,7 +7,7 @@
     {
       "type": "linked-versions",
       "groupName": "cedarloom plugins",
-      "components": ["cedarloom", "cedarloom-workflow", "cedarloom-repo", "cedarloom-orchestration", "cedarloom-skills", "cedarloom-monitor"],
+      "components": ["cedarloom", "cedarloom-workflow", "cedarloom-repo", "cedarloom-orchestration", "cedarloom-rules", "cedarloom-monitor"],
       "merge": false
     }
   ],
@@ -45,9 +45,9 @@
         { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
       ]
     },
-    "plugins/cl-skills": {
+    "plugins/cl-rules": {
       "release-type": "simple",
-      "component": "cedarloom-skills",
+      "component": "cedarloom-rules",
       "include-component-in-tag": true,
       "extra-files": [
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },

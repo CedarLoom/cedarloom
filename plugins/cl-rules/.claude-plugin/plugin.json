@@ -1,6 +1,6 @@
 {
-  "name": "cl-skills",
-  "displayName": "CedarLoom skills",
+  "name": "cl-rules",
+  "displayName": "CedarLoom rules",
   "version": "0.8.0",
   "description": "Adds the working rules to each session; works with no other CedarLoom plugin installed.",
   "author": {

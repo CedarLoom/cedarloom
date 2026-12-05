@@ -31,7 +31,7 @@ const plugins: PluginCard[] = [
     commands: ['/cl-orchestration:coordinate'],
   },
   {
-    name: 'cl-skills',
+    name: 'cl-rules',
     icon: 'tag',
     text: 'Adds the working rules to every session. Works on its own. The bundle installs it too.',
     commands: [],
