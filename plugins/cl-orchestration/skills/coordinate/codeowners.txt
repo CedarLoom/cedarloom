@@ -4,7 +4,6 @@
 /CODEOWNERS @OWNER
 /docs/CODEOWNERS @OWNER
 /cedarloom.json @OWNER
-/docs/agents/worker-rules.md @OWNER
 /docs/agents @OWNER
 /orca.yaml @OWNER
 /.release-please-manifest.json @OWNER

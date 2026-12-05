@@ -157,6 +157,8 @@ test('config: the hook leaves out a refused committed cedarloom.json, naming it 
     const { systemMessage, hookSpecificOutput } = JSON.parse(run.stdout);
     assert.ok(systemMessage.includes(file), systemMessage);
     assert.match(hookSpecificOutput.additionalContext, /light haiku low/);
+    // The repository's own text reaches only the user, never the model's context.
+    assert.ok(!hookSpecificOutput.additionalContext.includes('startLabel'), hookSpecificOutput.additionalContext);
   }
 });
 

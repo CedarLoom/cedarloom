@@ -359,7 +359,7 @@ function main() {
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   const lookup = { project: positionals[0] ?? null, repository, repo };
   const skip = { skipMachine: false, skipCommitted: false };
-  const warnings: string[] = [];
+  const warnings: { shown: string; layer: FileLayer }[] = [];
   let result: Resolved | undefined;
   while (!result) {
     try {
@@ -369,15 +369,17 @@ function main() {
       const key = error instanceof Refused && error.file ? (error.file === 'machine' ? 'skipMachine' : 'skipCommitted') : undefined;
       if (!hook || !key || skip[key]) throw error;
       skip[key] = true;
-      warnings.push(`CedarLoom config: left out ${((error as Refused).message.split('\n')[0] ?? '').trim()}. Fix or remove that key; the other config layers apply.`);
+      // The first error, cut short: a committed file is the repository's text, so only the user sees it, never the model.
+      const first = ((error as Refused).message.split('\n')[0] ?? '').trim();
+      warnings.push({ shown: `CedarLoom config: left out ${first.length > 300 ? `${first.slice(0, 300)}...` : first}. Fix that file; the other config layers apply.`, layer: (error as Refused).file as FileLayer });
     }
   }
   const pair = (role: Role) => `${result.models[role].model} ${result.models[role].effort}`;
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const roles = `CedarLoom model roles: build ${pair('build')} (a session CedarLoom starts; yours runs on your model), review ${pair('review')} (effort high when critical), light ${pair('light')} (gather, research, recheck, docs).`;
-    const additionalContext = [...warnings, roles].join('\n');
-    return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
+    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles].join('\n');
+    return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.map(({ shown }) => shown).join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   if (json) return console.log(JSON.stringify(result, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);

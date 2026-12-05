@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 
 // Pull requests on these paths are the owner's to merge on GitHub, and the config's sensitivePaths add to the list and cannot shorten it: what CI runs and who reviews (.github, CODEOWNERS), the config and what agents are told (cedarloom.json, docs/agents), orca.yaml, whose scripts run on the host, and release-please's manifest, which every release pull request changes.
-export const OWNER_ONLY = ['.github', 'CODEOWNERS', 'docs/CODEOWNERS', 'cedarloom.json', 'docs/agents/worker-rules.md', 'docs/agents', 'orca.yaml', '.release-please-manifest.json'];
+export const OWNER_ONLY = ['.github', 'CODEOWNERS', 'docs/CODEOWNERS', 'cedarloom.json', 'docs/agents', 'orca.yaml', '.release-please-manifest.json'];
 // A path with one of these names as a segment is the owner's at any depth: agents load nested instruction files and a .claude folder below the root, editor, hook and container settings run commands on the host, and .cedarloom holds a worker's result file.
 export const OWNER_ONLY_NAMES = ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.claude-plugin', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'];
 // codeowners.txt copies OWNER_ONLY and OWNER_ONLY_NAMES as GitHub code owners: change it with them.

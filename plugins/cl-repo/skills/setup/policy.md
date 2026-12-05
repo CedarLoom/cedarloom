@@ -21,8 +21,8 @@ Say in the plan: the watcher merges only where the machine config `${XDG_CONFIG_
 
 - Absent: propose the file, committed in a shared and in a local setup, with `$schema` and each key that has a value, two-space indented and with a final newline. Without a value for any key, propose no file and say so.
 - Present, check exits 0: keep each key. Propose only the answers it lacks as one plan item: `sensitivePaths` entries added, never one removed, and `trustedAuthors` only where the user changes it.
-- Present, with `unknown key` errors: propose a replacement as one destructive plan item. It drops each refused key and names it with its value, keeps the other keys, and adds the answers. Never keep, translate or move a refused key's value silently: a value enters a kept key only as the user's answer.
-- Present, with other errors (no valid JSON, a bad value): propose nothing, and name each error in the report as the owner's to fix.
+- Present, with an `unknown key` error or a `merge` that is no `true` or `false` (an older file's merge object): propose a replacement as one destructive plan item. It drops each refused key and such a `merge`, names each with its value, keeps the other valid keys, and adds the answers. Ask whether the paths of a dropped `merge.ownerOnlyPaths` go into `sensitivePaths`. Never keep, translate or move a refused key's value silently: a value enters a kept key only as the user's answer.
+- Present, with only other errors (no valid JSON, another bad value): propose nothing, and name each error in the report as the owner's to fix.
 
 ## Labels
 
