@@ -85,18 +85,23 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // Brackets are literal path characters (a framework's route folders), not wildcards.
   assert.deepEqual(resolveConfig(setup({ committed: { sensitivePaths: ['src/app/[locale]/admin'] } })).sensitivePaths, ['src/app/[locale]/admin']);
 
-  const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
-  const { sensitivePaths, trustedAuthors, maxWorkers, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
+  const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
+  const { sensitivePaths, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
   assert.deepEqual(trustedAuthors, ['bot-b[bot]']);
   assert.equal(maxWorkers, 3);
+  assert.equal(workerPermissionMode, 'acceptEdits');
   assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' }, owners: [], exclude: [], cleanupTime: '03:00' });
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
+  assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
 
   for (const [files, message] of [
     [{ committed: { watch: { repos: {} } } }, /cedarloom\.json: watch: machine-only, set it in the machine config/],
     [{ committed: { maxWorkers: 9 } }, /cedarloom\.json: maxWorkers: machine-only/],
     [{ machine: local({ maxWorkers: 9 }) }, /repos\["owner\/repo"\]\.maxWorkers: unknown key/],
+    [{ committed: { workerPermissionMode: 'bypassPermissions' } }, /cedarloom\.json: workerPermissionMode: machine-only/],
+    [{ machine: local({ workerPermissionMode: 'bypassPermissions' }) }, /repos\["owner\/repo"\]\.workerPermissionMode: unknown key/],
+    [{ machine: { workerPermissionMode: 'plan' } }, /cedarloom\.json: workerPermissionMode: must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/],
     [{ committed: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],

@@ -10,12 +10,13 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
 
 | Subcommand | Arguments | Prints |
 |---|---|---|
-| `start` | `--repo <path> --branch <name> [--base <name>] --brief-file <path>` | `{"job", "worktree", "branch"}` |
+| `start` | `--repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode>` | `{"job", "worktree", "branch"}` |
 | `status` | `<job>` | `{"job", "status", "worktree", "branch", "result"}`, and `reason` when it failed without a result |
 | `stop` | `<job>` | `{"job", "stopped": true}`, or `{"job", "stopped": false, "reason"}` when the worker was not running |
 | `cleanup` | `<job>` | `{"job", "removed": true}`, or `{"job", "removed": false, "reason"}` and exit 1 |
 
 - `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose.
+- `--permission-mode` is the Claude Code permission mode the worker runs in: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher passes its `workerPermissionMode` ([Config](watcher.md#config)). `plan` does no work headless. An adapter refuses another value.
 - `status` is one of five values; the plain adapter reports only `running`, `done` and `failed`:
   - `running`: the worker works.
   - `needs-you`: the worker waits for an answer; `result.question`, else the status's own `reason`, says what it asks.
@@ -42,7 +43,7 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 
 ## The plain adapter
 
-- `start` fetches the branch, or the base, from `origin`, adds the worktree with git and runs `claude -p` in it, the brief on stdin, as a detached process. The worker's permissions come from the user's and the repository's Claude Code settings.
+- `start` fetches the branch, or the base, from `origin`, adds the worktree with git and runs `claude -p --permission-mode <mode>` in it, the brief on stdin, as a detached process. The user's and the repository's Claude Code settings still apply in that mode: their deny rules hold, and an `ask` rule blocks its call, since nobody can answer a headless worker.
 - It adds `/.cedarloom/result.json` to the repository's `.git/info/exclude`, so the worker does not commit its result file and `cleanup` does not count it as untracked.
 - Each job has a folder in `$XDG_STATE_HOME/cedarloom/plain-adapter/<job>/` (`~/.local/state` when `XDG_STATE_HOME` is unset): `job.json` (process id and start time, repository, worktree, branch), `worker.log` (the worker's output) and `worktree/`.
 - `status` reads a worker as running while a process with its id and start time exists, so a process id the system reused after a restart does not count.

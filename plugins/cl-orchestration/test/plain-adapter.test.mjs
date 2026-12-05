@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -10,8 +10,9 @@ import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
 
-// A stand-in for claude -p: it reads the brief from stdin, commits a file when the brief says so, and writes the result file.
+// A stand-in for claude -p: it prints its arguments to the worker log, reads the brief from stdin, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
+echo "$@"
 brief=$(cat)
 if [ "$brief" = commit ]; then
   echo x > x.txt
@@ -22,7 +23,7 @@ mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
 
-test('plain adapter: cleanup removes a finished clean worktree and refuses one with an unpushed commit', async () => {
+test('plain adapter: start runs claude in the permission mode given and refuses another; cleanup removes a finished clean worktree and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-adapter-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -52,12 +53,17 @@ test('plain adapter: cleanup removes a finished clean worktree and refuses one w
     return path;
   };
 
-  const clean = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean')).out;
+  const refusedMode = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'plan'], { env, encoding: 'utf8' });
+  assert.equal(refusedMode.status, 2);
+  assert.match(refusedMode.stderr, /--permission-mode must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/);
+
+  const clean = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits').out;
   assert.equal((await finished(clean.job)).status, 'done');
+  assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), '-p --permission-mode acceptEdits\n');
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true } });
   assert.equal(existsSync(clean.worktree), false);
 
-  const dirty = adapter('start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit')).out;
+  const dirty = adapter('start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit'), '--permission-mode', 'auto').out;
   const status = await finished(dirty.job);
   assert.equal(status.status, 'done');
   assert.equal(status.result.summary, 'commit');
