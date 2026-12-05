@@ -144,9 +144,12 @@ test('delete-branch: refs already gone need nothing', () => {
   assert.equal(deletes(s), 0);
 });
 
-test('delete-branch: a hook the shared git config defines through hook.<name> does not run', () => {
+test('delete-branch: a hook the shared git directory defines does not run, through core.hooksPath or hook.<name>', () => {
   const s = setup();
-  const mark = join(s.dir, 'MARK');
+  const mark = join(s.dir, 'MARK'), hooks = join(s.dir, 'hooks');
+  mkdirSync(hooks);
+  writeFileSync(join(hooks, 'reference-transaction'), `#!/bin/sh\necho hooksPath >> '${mark}'\n`, { mode: 0o755 });
+  s.inProject('config', 'core.hooksPath', hooks);
   s.inProject('config', 'hook.mark.event', 'reference-transaction');
   s.inProject('config', 'hook.mark.command', `echo config >> '${mark}'`);
   s.gh.answer([s.merged(), s.remoteAt(s.head), [DELETE, '']]);

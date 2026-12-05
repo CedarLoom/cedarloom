@@ -77,12 +77,13 @@ export function optionsOf(argv) {
   return { repo: values.repo, pr: Number(values.pr), branch: values.branch, project: values.project };
 }
 
-// Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere: those commit-push.mjs and the policy reader refuse but hook.<name>, which -c turns off here, and those the external runtime adapters refuse, with core.fsmonitor and core.hooksPath.
-const RUNS = /^(?:filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(?:textconv|command)|gpg(?:\..*)?\.program|gpg\.ssh\.defaultkeycommand|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|(?:fetch|transfer)\.bundleuri|core\.(?:sshcommand|fsmonitor|hookspath|alternaterefscommand|gitproxy|askpass|pager|editor)|sequence\.editor|credential\..*|include(?:if)?\..*)$/is;
+// Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere: those commit-push.mjs and the policy reader refuse but hook.<name>, which -c turns off here, and those the external runtime adapters refuse.
+const RUNS = /^(?:filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(?:textconv|command)|gpg(?:\..*)?\.program|gpg\.ssh\.defaultkeycommand|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|(?:fetch|transfer)\.bundleuri|core\.(?:sshcommand|alternaterefscommand|gitproxy|askpass|pager|editor)|sequence\.editor|credential\..*|include(?:if)?\..*)$/is;
 
 // git in the project with no hook, no fsmonitor, no ext:: transport, no submodule and no lazy fetch, which a worker sharing this git directory could have configured, and in the C locale, as the delete's output is parsed. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 export function hookFreeGit(project, program = gitProgram()) {
   if (!program) throw new Error('git is in no absolute folder of PATH');
+  // core.hooksPath and core.fsmonitor of the repository's config are neutralized by these -c settings, not refused.
   const run = (...args) => sh(project, program, ['--no-replace-objects', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], undefined, { LC_ALL: 'C' });
   return (...args) => {
     // Listed before each call: the config can change between two of them. A setting written after this listing is the known window (GIT_NO_LAZY_FETCH in policy.mjs): only the variable and the -c settings hold then.
