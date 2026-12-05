@@ -83,6 +83,7 @@ test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () =
     ['https://ghe.example.com/owner/repo', 'owner/repo', 'ghe.example.com'],
     ['https://ghe.example.com/owner/repo', undefined],
     ['git@gitlab.com:owner/repo.git', undefined],
+    ['https://evil.example#@github.com/owner/repo', undefined],
     ['https://github.com/group/sub/repo.git', undefined],
     ['/srv/git/owner/repo.git', undefined],
     ['file:///srv/owner/repo', undefined],

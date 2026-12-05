@@ -128,7 +128,7 @@ function readJson(path: string): unknown {
 // [user@]host:path, whose path is exactly owner/repo once the slashes around it and a .git suffix are dropped. An scp host without
 // a dot, or gh's host with a -suffix, is an ssh alias of it. Another host, a local path or a longer path names none.
 export function repoOfUrl(url: string, ghHost = 'github.com'): string | undefined {
-  const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/]*@)?([^/:]*)(?::\d*)?(\/.*)?$/i.exec(url);
+  const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]*)(?::\d*)?(\/.*)?$/i.exec(url);
   const scp = scheme || /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(.*)$/.exec(url);
   const host = (scheme?.[1] ?? scp?.[1])?.toLowerCase().replace(/^www\./, '');
   const gh = ghHost.toLowerCase();
