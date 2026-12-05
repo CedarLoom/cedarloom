@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.9.0...cedarloom-workflow-v0.10.0) (2026-12-05)
+
+
+### Features
+
+* **cl-orchestration:** add the watcher v1, polling open pull requests ([#589](https://github.com/CedarLoom/cedarloom/issues/589)) ([a4ee449](https://github.com/CedarLoom/cedarloom/commit/a4ee44963ef3d78b27dcd70b8e735f6c43130fb6))
+* **cl-orchestration:** add the watcher's daily cleanup and security alerts ([#594](https://github.com/CedarLoom/cedarloom/issues/594)) ([bd4549a](https://github.com/CedarLoom/cedarloom/commit/bd4549a8a6672ef3906c380324162c3164e8a497))
+
 ## [0.9.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.8.0...cedarloom-workflow-v0.9.0) (2026-12-05)
 
 
