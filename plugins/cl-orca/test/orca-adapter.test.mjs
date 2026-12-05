@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = fileURLToPath(new URL('../adapter/orca.mts', import.meta.url));
+const FAKE = fileURLToPath(new URL('./fake-orca.mjs', import.meta.url));
+const PANE = 'ce762b9f:ee50f848';
+
+// A repository with an origin, the fake orca on PATH (orca-ide on Linux) and one job started through it.
+function setup() {
+  const root = mkdtempSync(join(tmpdir(), 'orca-adapter-'));
+  const origin = join(root, 'origin.git');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo], { stdio: 'ignore' });
+  const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+  writeFileSync(join(repo, 'README.md'), '# P\n');
+  git(repo, 'add', 'README.md');
+  git(repo, 'commit', '-qm', 'init');
+  git(repo, 'push', '-q', 'origin', 'main');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  for (const name of ['orca', 'orca-ide']) writeFileSync(join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
+  const stateFile = join(root, 'orca.json');
+  writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
+  const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
+  Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_ORCA: stateFile });
+  const adapter = (...args) => {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
+    assert.equal(r.stderr, '');
+    return { code: r.status, out: JSON.parse(r.stdout) };
+  };
+  const orca = (change) => {
+    const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+    if (change) writeFileSync(stateFile, JSON.stringify({ ...state, ...change }));
+    return state;
+  };
+  writeFileSync(join(root, 'brief.md'), '- a brief that starts with a dash\n');
+  const started = adapter('start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', join(root, 'brief.md'));
+  assert.equal(started.code, 0);
+  adapter.env = env;
+  return { git, adapter, orca, repo, root, ...started.out };
+}
+
+// An agent row as Orca 1.4.287 prints it in agent list.
+const agent = (state, paneKey = PANE) => ({
+  orcaSessionId: '14020311-c287-4b56-80af-df2ee0ad0a24', kind: 'terminal', agent: 'claude', state, worktreeId: 'repo::wt', workspace: 'wt', repo: 'repo',
+  hostId: 'local', paneKey, title: 'Worker', lastAssistantMessage: null, updatedAt: 1796470465297,
+});
+
+test('orca adapter: status maps Orca agent states and the result file', () => {
+  const { adapter, orca, job, worktree } = setup();
+  const status = () => adapter('status', job).out;
+  const terminals = orca().terminals;
+  const exited = terminals.map(({ agentIdentity, ...t }) => t);
+
+  orca({ agents: [agent('working')] });
+  assert.equal(status().status, 'running');
+  orca({ agents: [agent('blocked')] });
+  assert.equal(status().status, 'needs-you');
+  orca({ agents: [agent('waiting')] });
+  assert.equal(status().status, 'needs-you');
+  // Not reported to Orca yet: its terminal names the agent.
+  orca({ agents: [] });
+  assert.equal(status().status, 'running');
+  // Its turn ended without a result: it waits at its prompt.
+  orca({ agents: [agent('done')] });
+  assert.equal(status().status, 'needs-you');
+  // Its Claude Code exited: the terminal stays open at a shell and names no agent.
+  orca({ agents: [], terminals: exited });
+  assert.equal(status().status, 'failed');
+  // Another agent a person opened in the worktree is not the worker.
+  orca({ agents: [agent('working', 'other:pane')], terminals: [] });
+  assert.deepEqual(status(), { job, worktree, branch: 'feat/x', status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' });
+
+  orca({ agents: [agent('working')], terminals });
+  assert.deepEqual(adapter('stop', job), { code: 0, out: { job, stopped: true } });
+  assert.deepEqual(orca().log.at(-1), ['terminal', 'close', '--terminal=term_bb156068', '--environment=local', '--json']);
+  assert.equal(status().status, 'stopped');
+  assert.deepEqual(adapter('stop', job).out, { job, stopped: false, reason: 'the worker is not running' });
+
+  orca({ agents: [agent('done')], terminals });
+  mkdirSync(join(worktree, '.cedarloom'));
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":"https://github.com/o/r/pull/1","summary":"did it"}');
+  assert.deepEqual(status(), { job, worktree, branch: 'feat/x', status: 'done', result: { pr: 'https://github.com/o/r/pull/1', summary: 'did it', followUps: [], question: null, reason: null } });
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"no access"}');
+  assert.equal(status().status, 'failed');
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":3}');
+  assert.equal(status().reason, '.cedarloom/result.json: summary is no string');
+});
+
+test('orca adapter: cleanup refuses a live worker, unpushed work and command-running git config, then removes the worktree', () => {
+  const { git, adapter, orca, job, worktree, repo } = setup();
+
+  orca({ agents: [agent('working')] });
+  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is running; stop it first' } });
+  orca({ agents: [agent('blocked')] });
+  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is needs-you; stop it first' } });
+
+  // The worker ended; its result file is excluded, so it does not count as untracked.
+  orca({ agents: [], terminals: [] });
+  mkdirSync(join(worktree, '.cedarloom'));
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{}');
+  writeFileSync(join(worktree, 'x.txt'), 'x\n');
+  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'uncommitted changes in 1 paths' } });
+  git(worktree, 'add', 'x.txt');
+  git(worktree, 'commit', '-qm', 'x');
+  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: '1 commits that no origin branch holds' } });
+  git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
+
+  // A setting the worker can write in the shared config that makes git run a command stops every git call.
+  git(repo, 'config', 'core.sshCommand', 'touch pwned');
+  const refused = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /core\.sshcommand/);
+  assert.equal(existsSync(worktree), true);
+  git(repo, 'config', '--unset', 'core.sshCommand');
+
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true } });
+  assert.equal(existsSync(worktree), false);
+  assert.ok(orca().log.at(-1).includes('--delete-branch'));
+});
+
+test('orca adapter: start adds a repository Orca does not know and refuses an unknown permission mode', () => {
+  const { adapter, orca, repo, root } = setup();
+  assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
+
+  const calls = orca().log.length;
+  const args = [SCRIPT, 'start', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
+  assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);
+  assert.equal(orca().log.length, calls);
+});

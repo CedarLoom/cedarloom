@@ -2,7 +2,7 @@
 
 A runtime adapter starts, watches, stops and removes one-shot workers for CedarLoom, so CedarLoom works the same whichever runtime runs them. This page is the contract every adapter keeps. Read it when you write an adapter or call one.
 
-cl-orchestration ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). Adapters for other runtimes live in their own repositories and ship this command in their plugin ([Adapter plugins](#adapter-plugins)); the core plugins import none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
+cl-orchestration ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). Adapters for other runtimes ship this command as plugins of their own ([Adapter plugins](#adapter-plugins)); the core plugins import none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
 
 ## Choose a runtime
 
@@ -94,7 +94,7 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 
 ## Adapter plugins
 
-This repository's marketplace lists the adapter plugins of the [Orca](https://github.com/CedarLoom/cedarloom-orca), [T3 Code](https://github.com/CedarLoom/cedarloom-t3code) and [Herdr](https://github.com/CedarLoom/cedarloom-herdr) runtimes, each pinned to a commit of its repository: `cl-orca`, `cl-t3code` and `cl-herdr`. Their own repositories document what each needs.
+The adapter plugins of the [Orca](../plugins/cl-orca/README.md), [T3 Code](../plugins/cl-t3code/README.md) and [Herdr](../plugins/cl-herdr/README.md) runtimes live in this repository, `plugins/cl-orca`, `plugins/cl-t3code` and `plugins/cl-herdr`, and version with the other plugins. Each README says what its runtime needs.
 
 1. Install one with `/plugin install cl-orca@cedarloom` (or `cl-t3code`, `cl-herdr`).
 2. Find its folder with `/plugin`: in the plugin cache, `~/.claude/plugins/cache/cedarloom/<plugin>/<version>/`.

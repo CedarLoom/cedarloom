@@ -1,0 +1,71 @@
+// A stand-in for the orca CLI, in the reply shapes of Orca 1.4.287: worktree create adds a real git worktree, repo show knows the repositories repo add added, agent list and terminal list print the rows of the state file in $FAKE_ORCA, and every call is logged there.
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const file = process.env.FAKE_ORCA;
+const state = JSON.parse(readFileSync(file, 'utf8'));
+const args = process.argv.slice(2);
+state.log.push(args);
+const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const reply = (result) => {
+  writeFileSync(file, JSON.stringify(state));
+  console.log(JSON.stringify({ id: 'fake', ok: true, result, _meta: { runtimeId: 'fake' } }, null, 2));
+};
+const fail = (code) => {
+  writeFileSync(file, JSON.stringify(state));
+  console.log(JSON.stringify({ id: 'fake', ok: false, error: { code, message: code } }));
+  process.exitCode = 1;
+};
+const repoId = 'd45944a2-94fa-4189-8ad9-a135d14220a4';
+const hostScope = { hostIds: ['local'], omittedHostIds: [] };
+
+switch (args.slice(0, 2).join(' ')) {
+  case 'worktree create': {
+    const repo = flag('repo').slice('path:'.length);
+    const path = join(dirname(file), 'workspaces', flag('name'));
+    execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '-b', flag('name'), path, flag('base-branch')]);
+    state.worktree = { repo, path, branch: flag('name') };
+    state.terminals = [{ handle: 'term_bb156068', tabId: 'ce762b9f', leafId: 'ee50f848', worktreeId: `${repoId}::${path}`, worktreePath: path, title: 'claude', connected: true, agentIdentity: 'claude' }];
+    reply({
+      worktree: { id: `${repoId}::${path}`, repoId, path, branch: `refs/heads/${flag('name')}`, baseRef: flag('base-branch'), isMainWorktree: false },
+      lineage: null,
+      launch: {
+        outcome: { kind: 'terminal', handle: 'term_bb156068', paneKey: 'ce762b9f:ee50f848' },
+        worktreeId: `${repoId}::${path}`,
+        receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: 'Started a terminal agent, as requested.' },
+        prompt: { delivery: 'submit', outcome: 'handed-to-terminal' },
+        operationId: '1796470461734-0d377626',
+      },
+    });
+    break;
+  }
+  case 'repo show':
+    if (state.repos.includes(flag('repo').slice('path:'.length))) reply({ repo: { id: repoId, path: flag('repo').slice('path:'.length), kind: 'git' } });
+    else fail('repo_not_found');
+    break;
+  case 'repo add':
+    state.repos.push(flag('path'));
+    reply({ repo: { id: repoId, path: flag('path'), kind: 'git' } });
+    break;
+  case 'agent list':
+    reply({ agents: state.agents, truncated: false, hostScope });
+    break;
+  case 'terminal list':
+    reply({ terminals: state.terminals, hostScope, totalCount: state.terminals.length, truncated: false });
+    break;
+  case 'terminal close':
+    state.terminals = state.terminals.filter((t) => `--terminal=${t.handle}` !== args[2]);
+    state.agents = [];
+    reply({ closed: 1, stopped: 1 });
+    break;
+  case 'worktree rm': {
+    const { repo, path, branch } = state.worktree;
+    execFileSync('git', ['-C', repo, 'worktree', 'remove', path]);
+    execFileSync('git', ['-C', repo, 'branch', '-D', branch], { stdio: 'ignore' });
+    reply({ removed: true });
+    break;
+  }
+  default:
+    fail('invalid_argument');
+}
