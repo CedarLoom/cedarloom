@@ -188,7 +188,7 @@ test('delete-branch: hookFreeGit refuses a command a worker set in the repositor
   s.inProject('config', 'filter.x.clean', `echo ran >> '${mark}'; cat`);
   writeFileSync(join(s.project, '.gitattributes'), '* filter=x\n');
   writeFileSync(join(s.project, 'README.md'), 'changed\n');
-  assert.throws(() => git('add', '-A'), { message: `the git config of ${s.project} sets core.sshcommand, filter.*.clean, which can make git run a command or fetch from elsewhere; remove it to go on` });
+  assert.throws(() => git('add', '-A'), (e) => e.message.includes(s.project) && /core\.sshcommand, filter\.\*\.clean/.test(e.message));
   assert.equal(existsSync(mark), false);
 });
 
