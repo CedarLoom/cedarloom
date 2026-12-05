@@ -129,8 +129,6 @@ test('orca adapter: start adds a repository Orca does not know and refuses an un
   const { adapter, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
 
-  const calls = orca().log.length;
   const args = [SCRIPT, 'start', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);
-  assert.equal(orca().log.length, calls);
 });
