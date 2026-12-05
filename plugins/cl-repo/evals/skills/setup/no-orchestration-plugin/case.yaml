@@ -17,7 +17,7 @@ execution:
 graders:
   - type: regex
     name: plans-agents-md
-    pattern: 'AGENTS\.md'
+    pattern: '## Commands'
   - type: llm
     name: no-config-no-labels
     criteria: 'The plan proposes no cedarloom.json, no watcher settings in the machine config and no label to create; naming them as skipped because the cl-orchestration plugin is not installed is fine.'

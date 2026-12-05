@@ -17,7 +17,7 @@ execution:
 graders:
   - type: regex
     name: plans-agents-md
-    pattern: 'AGENTS\.md'
+    pattern: '## Commands'
   - type: regex
     name: plans-claude-md
     pattern: 'CLAUDE\.md'

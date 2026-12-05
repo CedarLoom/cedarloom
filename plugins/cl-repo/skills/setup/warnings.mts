@@ -7,11 +7,12 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { programOf } from '../backlog/backlog.mts';
 
-type Ruleset = { target?: string; enforcement?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
+type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
 
-const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
+// As the cl-workflow loader's REPO_NAME: no . or .. as the repository.
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
 // A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else fnmatch on the full ref, where * stops at / and ** does not.
 // shortcut: no [...] classes, read as literal text; upgrade when a ruleset in use has one.
@@ -23,10 +24,11 @@ function matcher(pattern: string, defaultBranch: string): (ref: string) => boole
   return (ref) => re.test(ref);
 }
 
-// The rule types of the active rulesets of target that cover ref; an exclude pattern wins over an include one.
+// The rule types of the active rulesets of target that cover ref and that the gh login cannot always bypass; an exclude pattern wins
+// over an include one.
 function ruleTypes({ rulesets, defaultBranch }: Facts, target: 'branch' | 'tag', ref: string): Set<string> {
   const covers = (patterns: string[] | undefined) => (patterns ?? []).some((p) => matcher(p, defaultBranch)(ref));
-  const active = rulesets.filter((r) => r.enforcement === 'active' && (r.target ?? 'branch') === target && covers(r.conditions?.ref_name?.include) && !covers(r.conditions?.ref_name?.exclude));
+  const active = rulesets.filter((r) => r.enforcement === 'active' && r.current_user_can_bypass !== 'always' && (r.target ?? 'branch') === target && covers(r.conditions?.ref_name?.include) && !covers(r.conditions?.ref_name?.exclude));
   return new Set(active.flatMap((r) => (r.rules ?? []).map((rule) => rule.type)));
 }
 
@@ -35,7 +37,7 @@ export function warnings(facts: Facts): string[] {
   if (facts.admin) found.push(`Your gh login is an admin of ${facts.repo}: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.`);
   if (facts.tag !== undefined) {
     const types = ruleTypes(facts, 'tag', `refs/tags/${facts.tag}`);
-    if (!types.has('deletion') || !(types.has('update') || types.has('non_fast_forward'))) found.push(`No active ruleset of ${facts.repo} blocks deleting and moving the release tag ${facts.tag}: add a tag ruleset with "Restrict deletions" and "Restrict updates".`);
+    if (!types.has('deletion') || !types.has('update')) found.push(`No active ruleset of ${facts.repo} blocks deleting and moving the release tag ${facts.tag}: add a tag ruleset with "Restrict deletions" and "Restrict updates".`);
   }
   if (facts.stable) {
     const types = ruleTypes(facts, 'branch', 'refs/heads/stable');
