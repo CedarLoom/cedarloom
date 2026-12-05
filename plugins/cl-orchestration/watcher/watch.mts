@@ -83,10 +83,28 @@ export function codeOwners(text: string): { logins: string[]; teams: [string, st
   };
 }
 
+// Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), a trustedAuthors login or a code owner
+// gets either; an app's pull request counts as its <slug>[bot] login. mergers: those logins.
+export function outsider(pr: Pr, mergers: string[]): string | null {
+  const author = (pr.author?.login ?? '').replace(/^app\/(.+)$/, '$1[bot]').toLowerCase();
+  if (author && mergers.some((login) => login.toLowerCase() === author)) return null;
+  return `its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner`;
+}
+
+// The repositories of owner that the watcher watches, from its GraphQL listing: owned by owner, neither archived nor a fork, the
+// watcher's login can push to (ADMIN, MAINTAIN or WRITE), and not in exclude.
+export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+export function watchable(owner: string, listed: Listed[], exclude: string[]): string[] {
+  const out = new Set(exclude.map((r) => r.toLowerCase()));
+  return listed.filter((r) => REPO_NAME.test(r.nameWithOwner) && r.nameWithOwner.split('/')[0]?.toLowerCase() === owner.toLowerCase() && !r.isArchived && !r.isFork
+    && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !out.has(r.nameWithOwner.toLowerCase())).map((r) => r.nameWithOwner);
+}
+
 // What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved.
 export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; merge: boolean; defaultBranch: string; self: string; codeOwners: string[] }): Decision {
-  const skipped = skipReason(pr, c.running);
+  const skipped = skipReason(pr, c.running) ?? outsider(pr, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
@@ -111,10 +129,6 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
   // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too.
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
-  // Only the watcher's login, a trustedAuthors login or a code owner gets merged; an app's PR as its <slug>[bot] login.
-  const author = (pr.author?.login ?? '').replace(/^app\/(.+)$/, '$1[bot]').toLowerCase();
-  const mergers = [c.self, ...c.trust.trustedAuthors, ...c.codeOwners].map((login) => login.toLowerCase());
-  if (!author || !mergers.includes(author)) return { action: 'wait', reason: `not merged: its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner` };
   return { action: 'merge', reason: 'CI green' };
 }
 

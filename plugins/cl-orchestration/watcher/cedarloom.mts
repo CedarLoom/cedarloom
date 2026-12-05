@@ -1,9 +1,10 @@
-// The watcher (docs/watcher.md): polls the open pull requests and security alerts of the watched repositories, starts follow-up and
+// The watcher (docs/watcher.md): polls the open pull requests and security alerts of the watched repositories (those of watch.repos and
+// every repository of watch.owners it can push to), starts follow-up and
 // fix workers through the plain adapter, merges on green CI where the config allows it, cleans up daily, and stops everything on
 // `stop`. No agent runs until a worker starts.
 // Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,18 +18,21 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { alertBrief, issueText, KINDS, todo, triage, type Alert, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
-import { brief, codeOwners, countLine, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipReason, type Decision, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, NEEDS_OWNER, outsider, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; started: when the watcher
 // started it (ISO); count: its count comment while not yet posted; handled: its end was dealt with.
 type Job = { job: string; repo: string; pr?: number; alerts?: string[]; branch: string; started: string; count?: string; handled?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null } | null; reason?: string };
-type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; daysKept: number; maxWorkers: number | 'auto'; watch: { repos: Record<string, string>; cleanupTime: string } };
+type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; daysKept: number; maxWorkers: number | 'auto'; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
 // What the watcher did per alert key: the fix worker it started, or the owner issue it opened or found.
 type Handled = Record<string, { job?: string; issue?: number }>;
 
 const POLL = 3 * 60_000;
 const ALERT_POLL = 10 * 60_000;
+const DISCOVERY = 60 * 60_000;
+// Above this many discovered repositories the log warns of the API cost (docs/watcher.md#limits).
+const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
@@ -42,6 +46,8 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const XDG = process.env['XDG_STATE_HOME'];
 const DIR = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
 const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json');
+const DATA = process.env['XDG_DATA_HOME'];
+const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${escaped(line)}`);
 const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
@@ -167,7 +173,7 @@ function ownerIssue(repo: string, key: string, failed: boolean): number {
 
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
 // for each other one. An alert key in alerts.json or in a job is handled and gets nothing again. open: the open pull requests.
-function pollAlerts(repo: string, clone: string, base: string, open: OpenPr[], poll: Poll) {
+function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], poll: Poll) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
@@ -188,7 +194,7 @@ function pollAlerts(repo: string, clone: string, base: string, open: OpenPr[], p
       const room = admitted(poll.cfg, poll.running.size, repo, first.number);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
-      const job = startWorker(clone, alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key) }, base, `${repo}#${first.number}`, poll.jobs);
+      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key) }, base, `${repo}#${first.number}`, poll.jobs);
       done(group, { job: job.job });
       poll.running.add(live(job));
       note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}`);
@@ -214,18 +220,19 @@ function countJob(job: Job, jobs: Job[]) {
 
 // seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read;
-// cleaned: when the last cleanup started; self: the watcher's gh login.
-type Memory = { seen: Map<string, string>; green: Map<string, string>; labelled: Set<string>; alerted: Map<string, number>; cleaned?: number; self?: string };
+// discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
+// watcher's gh login.
+type Memory = { seen: Map<string, string>; green: Map<string, string>; labelled: Set<string>; alerted: Map<string, number>; discovered: Map<string, { at: number; listed: Listed[] }>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
-// The code owners' logins on the default branch: @login entries, and the members of @org/team entries. A team that cannot be
-// read is left out and logged, so it merges nothing.
-function ownersOf(repo: string, git: (...args: string[]) => string, base: string, poll: Poll): string[] {
-  const file = CODEOWNERS.find((path) => git('ls-tree', '--name-only', `refs/remotes/origin/${base}`, '--', path).trim());
-  if (!file) return [];
-  const { logins, teams } = codeOwners(git('show', `refs/remotes/origin/${base}:${file}`));
+// The code owners' logins of the CODEOWNERS file on the default branch: @login entries, and the members of @org/team entries. A
+// team that cannot be read is left out and logged, so its members get no follow-up and no merge.
+function ownersOf(repo: string, found: { file: string; text: string } | undefined, poll: Poll): string[] {
+  if (!found) return [];
+  const { file } = found;
+  const { logins, teams } = codeOwners(found.text);
   for (const [org, team] of teams) {
     try { logins.push(...gh('api', `orgs/${org}/teams/${team}/members`, '--paginate', '--jq', '.[].login').split('\n').filter(Boolean)); } catch (e) {
       note(poll, repo, `${file}: team @${org}/${team} left out: ${message(e)}`);
@@ -241,37 +248,101 @@ const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
 const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;
 const live = (job: Job) => (job.pr === undefined ? branchKey(job.repo, job.branch) : key(job.repo, job.pr));
 
-// The clone's git, the default branch, and the config with the cedarloom.json the default branch holds, never a pull request's or
-// the working tree's.
-function repoConfig(repo: string, clone: string, loaderPath: string) {
-  const git = hookFreeGit(clone);
-  const origin = repoOf(git('remote', 'get-url', 'origin').trim());
-  if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
-  const base = (JSON.parse(gh('repo', 'view', repo, '--json', 'defaultBranchRef')) as { defaultBranchRef: { name: string } }).defaultBranchRef.name;
+// One query for the default branch and, at its head (HEAD), cedarloom.json and the CODEOWNERS files; a missing file is null.
+const FILES = ['cedarloom.json', ...CODEOWNERS];
+const REPO_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } ${FILES.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
+type Blob = { text?: string | null; isTruncated?: boolean } | null;
+
+// The default branch, its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
+// or a clone's. No clone is needed.
+function repoConfig(repo: string, loaderPath: string) {
+  const [owner = '', name = ''] = repo.split('/');
+  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string } | null } } }).data.repository;
+  const base = found.defaultBranchRef?.name ?? '';
   if (!BRANCH.test(base)) throw new Error('the default branch has no plain name');
-  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
-  const committed = git('ls-tree', '--name-only', `refs/remotes/origin/${base}`, '--', 'cedarloom.json').trim() ? git('show', `refs/remotes/origin/${base}:cedarloom.json`) : undefined;
-  return { git, base, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
+  // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
+  const text = (i: number) => {
+    const blob = found[`f${i}`];
+    if (!blob || !('text' in blob)) return undefined;
+    if (typeof blob.text !== 'string' || blob.isTruncated) throw new Error(`${FILES[i]} on ${base} cannot be read as text`);
+    return blob.text;
+  };
+  const committed = text(0);
+  const codeowners = CODEOWNERS.map((file, i) => ({ file, text: text(i + 1) })).find((f): f is { file: string; text: string } => f.text !== undefined);
+  return { base, codeowners, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
 }
 
-function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
-  const { git, base, cfg } = repoConfig(repo, clone, loaderPath);
-  // The labels exist before the watcher first reads or sets them; --force makes it a no-op for a label that exists.
+// The clone of repo: its watch.repos path, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
+// only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the adapter and the
+// merge check fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
+// call completes. Its origin must name repo.
+function cloneOf(repo: string, path: string | undefined, make?: true): string;
+function cloneOf(repo: string, path: string | undefined, make: false): string | undefined;
+function cloneOf(repo: string, path: string | undefined, make = true): string | undefined {
+  const dir = path ?? join(CLONES, ...repo.toLowerCase().split('/'));
+  const git = () => hookFreeGit(dir);
+  if (path === undefined && make) {
+    try {
+      if (!existsSync(join(dir, '.git'))) {
+        mkdirSync(dir, { recursive: true });
+        git()('init', '--quiet');
+        log(`${repo}: clone made at ${dir}`);
+      }
+      if (!git()('remote').split('\n').includes('origin')) git()('remote', 'add', 'origin', `https://${process.env['GH_HOST'] || 'github.com'}/${repo}.git`);
+    } catch (e) { throw new Error(`no clone made at ${dir}, tried again next poll: ${message(e)}`); }
+  } else if (path === undefined && !existsSync(join(dir, '.git'))) return undefined;
+  const origin = repoOf(git()('remote', 'get-url', 'origin').trim());
+  if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
+  return dir;
+}
+
+// An owner's own repositories, paged; ownerAffiliations keeps out a user's repositories of others it collaborates on.
+const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
+
+// The repositories to poll, each with its watch.repos path or none: each watch.owners login's repositories (watchable), listed at
+// start and then hourly, and watch.repos, whose path wins. An owner whose listing fails keeps its last one and is listed again next poll.
+function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
+  let listed = false;
+  for (const owner of cfg.watch.owners) {
+    const known = memory.discovered.get(owner.toLowerCase());
+    if (known && Date.now() - known.at < DISCOVERY) continue;
+    try {
+      memory.discovered.set(owner.toLowerCase(), { at: Date.now(), listed: lines<Listed>('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]') });
+      listed = true;
+    } catch (e) { log(`${owner}: repositories not listed, tried again next poll: ${message(e)}`); }
+  }
+  const all = new Map<string, [string, string | undefined]>();
+  for (const owner of cfg.watch.owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [], cfg.watch.exclude)) all.set(repo.toLowerCase(), [repo, undefined]);
+  if (listed) log(`watching ${all.size} repositories of ${cfg.watch.owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher.md#limits)` : ''}`);
+  for (const [repo, path] of Object.entries(cfg.watch.repos)) all.set(repo.toLowerCase(), [repo, path]);
+  return [...all.values()];
+}
+
+function pollRepo(repo: string, path: string | undefined, loaderPath: string, poll: Poll) {
+  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
+  // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
+  if (prs.length === 200) note(poll, repo, 'only the newest 200 open pull requests are watched');
+  const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
+  // A repository with no open pull request and no alert read due needs no config this poll: nothing below reads it.
+  const { base, codeowners, cfg } = prs.length || alertsDue ? repoConfig(repo, loaderPath) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  // Made or checked only once a worker starts or a merge lists its files.
+  let dir: string | undefined;
+  const clone = () => (dir ??= cloneOf(repo, path));
+  // The labels exist before the watcher first sets them or a session looks for cl:session; --force makes it a no-op for a label that exists.
   if (!poll.labelled.has(repo.toLowerCase())) {
     for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
     poll.labelled.add(repo.toLowerCase());
   }
-  const owners = cfg.merge ? ownersOf(repo, git, base, poll) : [];
-  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
-  // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
-  if (prs.length === 200) note(poll, repo, 'only the newest 200 open pull requests are watched');
   const writes = writers(repo, (cmd, args) => exec(program(cmd), args));
+  // Follow-ups and merges only for the watcher's login, a trustedAuthors login or a code owner (watch.mts outsider).
+  const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
+  const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
 
   for (const pr of prs) {
     const at = `${repo}#${pr.number}`;
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
-      const skipped = skipReason(pr, running);
+      const skipped = skipReason(pr, running) ?? outsider(pr, mergers);
       let d: Decision;
       if (skipped) d = { action: 'skip', reason: skipped };
       else {
@@ -287,7 +358,7 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
         const room = admitted(poll.cfg, poll.running.size, repo, pr.number);
         if (!room.fits) line = `follow-up held: ${room.line}`;
         else {
-          startFollowUp(repo, clone, pr, d, poll.jobs);
+          startFollowUp(repo, clone(), pr, d, poll.jobs);
           poll.running.add(key(repo, pr.number));
           line = `follow-up ${d.n} started: ${d.reasons.join('; ')}`;
         }
@@ -297,7 +368,7 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
         // A slow workflow may not have reported on a fresh head yet: the head merges once it is green on two polls in a row.
         line = 'wait: green on this poll, merges on the next one if still green';
       } else if (d.action === 'merge') {
-        const files = changedFiles(clone, base, pr);
+        const files = changedFiles(clone(), base, pr);
         const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
         if (sensitive.length) {
           label(repo, pr.number);
@@ -330,7 +401,7 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
   }
 
   // Security alerts, every 10 minutes: on the first poll at least that long after the last read.
-  if (cfg.alerts && Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL) {
+  if (cfg.alerts && alertsDue) {
     poll.alerted.set(repo.toLowerCase(), Date.now());
     pollAlerts(repo, clone, base, prs, poll);
   }
@@ -386,29 +457,30 @@ function cycle(loaderPath: string, memory: Memory) {
     }
   }
   const poll: Poll = { ...memory, cfg, jobs, running };
-  for (const [repo, clone] of Object.entries(cfg.watch.repos)) {
+  const repos = watched(cfg, memory);
+  for (const [repo, path] of repos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= gh('api', 'user', '--jq', '.login').trim();
       if (!memory.self) throw new Error('gh names no login');
-      pollRepo(repo, clone, loaderPath, { ...poll, self: memory.self });
-    } catch (e) { log(`${repo}: ${message(e)}`); }
+      pollRepo(repo, path, loaderPath, { ...poll, self: memory.self });
+    } catch (e) { note(poll, repo, message(e)); }
   }
   writeJson(JOBS, jobs);
-  return cfg;
+  return { cfg, repos };
 }
 
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
-// deletes local branches of merged pull requests in the watched clones. Work only this machine holds stays, listed in the log, and
-// so do stopped containers and low disk.
-function cleanup(loaderPath: string) {
+// deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
+// machine holds stays, listed in the log, and so do stopped containers and low disk. repos: what the last poll watched.
+function cleanup(loaderPath: string, repos: [string, string | undefined][]) {
   log('cleanup started');
-  const cfg = loader(loaderPath, []);
   const jobs = readJson<Job[]>(JOBS, []);
-  for (const [repo, clone] of Object.entries(cfg.watch.repos)) {
+  const clones: string[] = [];
+  for (const [repo, path] of repos) {
     const at = `cleanup ${repo}`;
     try {
-      const { git, base, cfg: repoCfg } = repoConfig(repo, clone, loaderPath);
+      const { base, cfg: repoCfg } = repoConfig(repo, loaderPath);
       for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase())) {
         try {
           const s = adapter('status', job.job) as Status;
@@ -422,6 +494,10 @@ function cleanup(loaderPath: string) {
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`); }
       }
       writeJson(JOBS, jobs);
+      const clone = cloneOf(repo, path, false);
+      if (clone === undefined) continue;
+      clones.push(clone);
+      const git = hookFreeGit(clone);
       // A worktree whose folder is gone holds nothing; git marks it prunable.
       const prunable = git('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0'))
         .filter((lines) => lines.some((l) => l.startsWith('prunable'))).map((lines) => lines[0]?.slice('worktree '.length));
@@ -441,7 +517,7 @@ function cleanup(loaderPath: string) {
       if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`); }
   }
-  for (const path of new Set([DIR, ...Object.values(cfg.watch.repos)])) {
+  for (const path of new Set([DIR, ...clones])) {
     try {
       const disk = statfsSync(path);
       if (disk.bavail * disk.bsize < DISK_FLOOR) log(`cleanup: low disk: ${((disk.bavail * disk.bsize) / 2 ** 30).toFixed(1)} GiB free at ${path}, under ${DISK_FLOOR / 2 ** 30}`);
@@ -454,14 +530,14 @@ async function run(loaderPath: string) {
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   log('started');
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map() };
   for (;;) {
     try {
-      const cfg = cycle(loaderPath, memory);
+      const { cfg, repos } = cycle(loaderPath, memory);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        try { cleanup(loaderPath); } catch (e) { log(`cleanup failed: ${message(e)}`); }
+        try { cleanup(loaderPath, repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
     await new Promise((done) => setTimeout(done, POLL));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, requests, sensitiveFiles } from '../watcher/watch.mts';
+import { brief, codeOwners, decide, requests, sensitiveFiles, watchable } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -23,12 +23,18 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
   ]) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
-  // Merge scope: the watcher's login, a trustedAuthors login or a code owner; anyone else waits, unlabelled.
-  assert.equal(decide(pr({ author: { login: 'stranger' } }), ctx()).action, 'wait');
-  assert.equal(decide(pr({ author: null }), ctx()).action, 'wait');
+  // Merge and follow-up scope: the watcher's login, a trustedAuthors login or a code owner; anyone else is skipped, unlabelled.
+  for (const over of [{}, red, { mergeable: 'CONFLICTING' }]) {
+    assert.equal(decide(pr({ ...over, author: { login: 'stranger' } }), ctx()).action, 'skip');
+    assert.equal(decide(pr({ ...over, author: null }), ctx()).action, 'skip');
+  }
+  assert.equal(decide(pr({ author: { login: 'stranger' } }), ctx({ texts: [say('owner', 'OWNER', 'fix it', '2026-12-01T10:00:00Z')] })).action, 'skip');
   assert.equal(decide(pr({ author: { login: 'Me' } }), ctx()).action, 'merge');
   assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ self: 'other' })).action, 'merge');
   assert.equal(decide(pr({ author: { login: 'lead' } }), ctx({ self: 'other', codeOwners: ['Lead'] })).action, 'merge');
+  assert.equal(decide(pr({ ...red, author: { login: 'Me' } }), ctx()).action, 'follow-up');
+  assert.equal(decide(pr({ ...red, author: { login: 'app/rabbit' } }), ctx({ self: 'other' })).action, 'follow-up');
+  assert.equal(decide(pr({ ...red, author: { login: 'lead' } }), ctx({ self: 'other', codeOwners: ['Lead'] })).action, 'follow-up');
   assert.deepEqual(codeOwners('# owners\n*  @Lead  @acme/core  dev@example.com\n/docs/ @writer # docs\n'), { logins: ['lead', 'writer'], teams: [['acme', 'core']] });
   assert.deepEqual(sensitiveFiles(['src/a.ts', 'README.md'], []), []);
   assert.deepEqual(
@@ -89,4 +95,15 @@ test('watch: a session, the owner, a draft, a fork or a running follow-up keeps 
     [{ isCrossRepository: true }, false],
     [{}, true],
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+});
+
+test('watch: an owner\'s listed repositories drop archived ones, forks, read-only ones, other owners\' and excluded ones', () => {
+  const repo = (nameWithOwner, over = {}) => ({ nameWithOwner, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...over });
+  const listed = [
+    repo('acme/app'), repo('acme/tool', { viewerPermission: 'MAINTAIN' }), repo('Acme/Admin', { viewerPermission: 'ADMIN' }),
+    repo('acme/old', { isArchived: true }), repo('acme/fork', { isFork: true }),
+    repo('acme/read', { viewerPermission: 'READ' }), repo('acme/triage', { viewerPermission: 'TRIAGE' }), repo('acme/none', { viewerPermission: null }),
+    repo('acme/skip'), repo('other/app'), repo('acme/..'),
+  ];
+  assert.deepEqual(watchable('ACME', listed, ['Acme/Skip']), ['acme/app', 'acme/tool', 'Acme/Admin']);
 });
