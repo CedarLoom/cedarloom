@@ -35,6 +35,9 @@ const MANIFEST = '.claude-plugin/plugin.json';
 const ORCA = /(?<![A-Za-z])orca|Orca|(?<![A-Z])ORCA/;
 const ORCA_PLUGINS = new Set(['plugins/cl-orchestration', 'plugins/cedarloom']);
 
+// Each plugin that runs git keeps its own copy of the git lookup, since no plugin may import another's: the copies stay byte-identical.
+const COPIES = /^plugins\/[^/]+\/hooks\/git-program\.mts$/;
+
 // release-please writes each plugin's changelog.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
 // Image files hold no text; any other file is read as text.
@@ -132,6 +135,10 @@ export function scan(cwd = root) {
     const text = BINARY.test(path) ? '' : readFileSync(resolve(cwd, path), 'utf8').replaceAll('\0', '');
     const found = offences(path, text, plugin, names[plugin]);
     if (found.length) result[path] = found;
+  }
+  const copies = files.filter((path) => COPIES.test(path));
+  for (const path of copies.slice(1)) {
+    if (!readFileSync(resolve(cwd, path)).equals(readFileSync(resolve(cwd, copies[0])))) (result[path] ??= []).push(`differs-from ${copies[0]}`);
   }
   return result;
 }
