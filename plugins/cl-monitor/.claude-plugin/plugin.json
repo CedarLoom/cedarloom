@@ -1,0 +1,17 @@
+{
+  "name": "cl-monitor",
+  "displayName": "CedarLoom monitor",
+  "version": "0.7.0",
+  "description": "Keeps a mishap log, one file per cause, and a review that ranks the causes for you to decide; works with no other CedarLoom plugin installed.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/cedarloom#readme",
+  "repository": "https://github.com/CedarLoom/cedarloom",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.330"
+  },
+  "hooks": "./hooks/claude-code.json"
+}

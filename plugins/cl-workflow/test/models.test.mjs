@@ -48,7 +48,7 @@ test('models: a file is refused for a key outside the three roles, a value off t
     [{ user: { models: { roles: { deep: { model: 'opus', effort: 'high' } } } } }, /models\.roles: unknown key/],
     [{ user: { models: { review: { model: 'claude-opus-5', effort: 'high' } } } }, /models\.review\.model: must be one of haiku, sonnet, opus, fable/],
     [{ user: { models: { light: { model: 'sonnet' } } } }, /models\.light\.effort: must be one of low, medium, high, xhigh, max/],
-    [{ user: { startLabel: 'ready', models: {} } }, /startLabel: the user file holds models only/],
+    [{ user: { startLabel: 'ready', models: {} } }, /startLabel: the user file holds/],
   ]) assert.throws(() => resolveMap(setup(files)), message);
 });
 

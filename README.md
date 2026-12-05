@@ -112,7 +112,8 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 | `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-skills` |
 | `cl-orchestration` | The project bots, which work your labeled issues through Orca. | `cl-workflow` |
 | `cl-skills` | The working rules for every session. Works alone. | nothing |
-| `cedarloom` | Installs all of the above. It has no commands of its own. | all four |
+| `cl-monitor` | Opt-in: a mishap log, one file per cause, and `/cl-monitor:review` to rank the causes and decide on fixes. Works alone; the bundle leaves it out. | nothing |
+| `cedarloom` | Installs all of the above but `cl-monitor`. It has no commands of its own. | all four |
 
 ### Codex
 
@@ -143,6 +144,7 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-repo:debloat` | Cuts text that says nothing from agent instructions and docs. |
 | `/cl-repo:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
+| `/cl-monitor:review` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
 
 A command also runs by its short name, such as `/research`, unless another command has that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).
 
