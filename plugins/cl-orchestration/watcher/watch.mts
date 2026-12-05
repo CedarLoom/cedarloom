@@ -27,6 +27,8 @@ export type Pr = {
   mergeable: string;
   mergeStateStatus: string;
   statusCheckRollup: Check[] | null;
+  // gh names a GitHub App author app/<slug>; null for a deleted account.
+  author: { login: string } | null;
 };
 // An issue comment, a review or a review (inline) comment, as the REST API gives it; author null for a deleted account.
 export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string };
@@ -71,8 +73,18 @@ export function skipReason(pr: Pr, running: boolean): string | null {
   return running ? 'its follow-up worker runs' : null;
 }
 
-// What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null.
-export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; merge: boolean; defaultBranch: string }): Decision {
+// The CODEOWNERS file's owners: @login entries and @org/team entries; email entries and comments are left out.
+export function codeOwners(text: string): { logins: string[]; teams: [string, string][] } {
+  const owners = text.split(/\r?\n/).flatMap((line) => line.replace(/(^|\s)#.*$/, '').trim().split(/\s+/).slice(1));
+  return {
+    logins: [...new Set(owners.filter((o) => /^@[A-Za-z0-9-]+$/.test(o)).map((o) => o.slice(1).toLowerCase()))],
+    teams: [...new Set(owners.filter((o) => /^@[A-Za-z0-9-]+\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(o)))].map((o) => o.slice(1).split('/') as [string, string]),
+  };
+}
+
+// What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null;
+// self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved.
+export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; merge: boolean; defaultBranch: string; self: string; codeOwners: string[] }): Decision {
   const skipped = skipReason(pr, c.running);
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
@@ -98,6 +110,10 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
   // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too.
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
+  // Only the watcher's login, a trustedAuthors login or a code owner gets merged; an app's PR as its <slug>[bot] login.
+  const author = (pr.author?.login ?? '').replace(/^app\/(.+)$/, '$1[bot]').toLowerCase();
+  const mergers = [c.self, ...c.trust.trustedAuthors, ...c.codeOwners].map((login) => login.toLowerCase());
+  if (!author || !mergers.includes(author)) return { action: 'wait', reason: `not merged: its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner` };
   return { action: 'merge', reason: 'CI green' };
 }
 

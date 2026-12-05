@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, decide, requests, sensitiveFiles } from '../watcher/watch.mts';
+import { brief, codeOwners, decide, requests, sensitiveFiles } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
 const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETED', conclusion, startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-01T10:05:00Z' });
-const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], ...over });
+const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, merge: true, defaultBranch: 'main', ...over });
+const ctx = (over = {}) => ({ texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -23,6 +23,13 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
   ]) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
+  // Merge scope: the watcher's login, a trustedAuthors login or a code owner; anyone else waits, unlabelled.
+  assert.equal(decide(pr({ author: { login: 'stranger' } }), ctx()).action, 'wait');
+  assert.equal(decide(pr({ author: null }), ctx()).action, 'wait');
+  assert.equal(decide(pr({ author: { login: 'Me' } }), ctx()).action, 'merge');
+  assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ self: 'other' })).action, 'merge');
+  assert.equal(decide(pr({ author: { login: 'lead' } }), ctx({ self: 'other', codeOwners: ['Lead'] })).action, 'merge');
+  assert.deepEqual(codeOwners('# owners\n*  @Lead  @acme/core  dev@example.com\n/docs/ @writer # docs\n'), { logins: ['lead', 'writer'], teams: [['acme', 'core']] });
   assert.deepEqual(sensitiveFiles(['src/a.ts', 'README.md'], []), []);
   assert.deepEqual(
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra']),

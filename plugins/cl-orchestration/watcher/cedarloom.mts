@@ -14,7 +14,7 @@ import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
-import { brief, countLine, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipReason, type Decision, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipReason, type Decision, type Pr, type Text, type Trust } from './watch.mts';
 
 // count: its count comment while not yet posted; handled: its end was dealt with.
 type Job = { job: string; repo: string; pr: number; branch: string; count?: string; handled?: boolean };
@@ -144,8 +144,26 @@ function countJob(job: Job, jobs: Job[]) {
   writeJson(JOBS, jobs);
 }
 
-// seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls.
-type Memory = { seen: Map<string, string>; green: Map<string, string> };
+// seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls;
+// labelled: the repositories whose labels the watcher made sure of; self: the watcher's gh login.
+type Memory = { seen: Map<string, string>; green: Map<string, string>; labelled: Set<string>; self?: string };
+const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
+// GitHub reads the first of these that exists.
+const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
+
+// The code owners' logins on the default branch: @login entries, and the members of @org/team entries. A team that cannot be
+// read is left out and logged, so it merges nothing.
+function ownersOf(repo: string, git: (...args: string[]) => string, base: string, poll: Poll): string[] {
+  const file = CODEOWNERS.find((path) => git('ls-tree', '--name-only', `refs/remotes/origin/${base}`, '--', path).trim());
+  if (!file) return [];
+  const { logins, teams } = codeOwners(git('show', `refs/remotes/origin/${base}:${file}`));
+  for (const [org, team] of teams) {
+    try { logins.push(...gh('api', `orgs/${org}/teams/${team}/members`, '--paginate', '--jq', '.[].login').split('\n').filter(Boolean)); } catch (e) {
+      note(poll, repo, `${file}: team @${org}/${team} left out: ${message(e)}`);
+    }
+  }
+  return logins;
+}
 type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string> };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Poll, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
@@ -161,7 +179,13 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
   // The config the default branch holds, never a pull request's or the working tree's.
   const committed = git('ls-tree', '--name-only', `refs/remotes/origin/${base}`, '--', 'cedarloom.json').trim() ? git('show', `refs/remotes/origin/${base}:cedarloom.json`) : undefined;
   const cfg = loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
-  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
+  // The labels exist before the watcher first reads or sets them; --force makes it a no-op for a label that exists.
+  if (!poll.labelled.has(repo.toLowerCase())) {
+    for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
+    poll.labelled.add(repo.toLowerCase());
+  }
+  const owners = cfg.merge ? ownersOf(repo, git, base, poll) : [];
+  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, repo, 'only the newest 200 open pull requests are watched');
   const writes = writers(repo, (cmd, args) => exec(program(cmd), args));
@@ -179,7 +203,7 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
         const sessionEnd = gh('api', `repos/${repo}/issues/${pr.number}/events`, '--paginate', '--jq', `.[] | select(.event == "unlabeled" and (.label.name | ascii_downcase) == "${SESSION}") | .created_at`).trim().split('\n').filter(Boolean).at(-1) ?? null;
-        d = decide(pr, { texts: all, trust, headDate, sessionEnd, running, merge: cfg.merge, defaultBranch: base });
+        d = decide(pr, { texts: all, trust, headDate, sessionEnd, running, merge: cfg.merge, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       if (d.action === 'follow-up') {
@@ -258,7 +282,12 @@ function cycle(loaderPath: string, memory: Memory) {
   }
   const poll: Poll = { ...memory, cfg, jobs, running };
   for (const [repo, clone] of Object.entries(cfg.watch.repos)) {
-    try { pollRepo(repo, clone, loaderPath, poll); } catch (e) { log(`${repo}: ${message(e)}`); }
+    try {
+      // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
+      memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+      if (!memory.self) throw new Error('gh names no login');
+      pollRepo(repo, clone, loaderPath, { ...poll, self: memory.self });
+    } catch (e) { log(`${repo}: ${message(e)}`); }
   }
   writeJson(JOBS, jobs);
 }
@@ -267,7 +296,7 @@ async function run(loaderPath: string) {
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   log('started');
-  const memory: Memory = { seen: new Map(), green: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set() };
   for (;;) {
     try { cycle(loaderPath, memory); } catch (e) { log(`poll failed: ${message(e)}`); }
     await new Promise((done) => setTimeout(done, POLL));
