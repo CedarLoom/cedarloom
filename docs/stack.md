@@ -22,8 +22,8 @@ Each path with what it holds and how it reaches a session.
   - Linked as the CedarLoom block `setup` writes.
 - [plugins/cl-orchestration/rules/worker.md](../plugins/cl-orchestration/rules/worker.md): conduct rules for the workers a project bot starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
-- [plugins/cl-skills/rules/global.md](../plugins/cl-skills/rules/global.md): the working rules for every session and subagent ([plugins](plugins.md#working-rules)).
-  - Linked as context the cl-skills hook adds at session and subagent start, in Claude Code and Codex; no setup installs it as a rule file.
+- [plugins/cl-skills/rules/global.md](../plugins/cl-skills/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
+  - Linked as context the cl-skills hook adds at session start, in Claude Code and Codex; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cl-workflow:<name>`, `cl-repo:<name>`, `cl-orchestration:<name>` and `cl-skills:<name>`.
 - [plugins/cl-workflow/agents](../plugins/cl-workflow/agents): the phase agents, each with its effort and tools. The workflow starts them at standard and deep (plan, implement, test, review) and per item when research runs items in parallel; the workflow skill passes the model in the call.
