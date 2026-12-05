@@ -44,8 +44,9 @@ The watcher watches the repositories of `watch.repos` and every repository of th
 
 - **Discovery.** At start and then hourly it lists each owner's own repositories (GraphQL, 100 per page) and keeps those that are neither archived nor a fork and on which its gh login has the permission `ADMIN`, `MAINTAIN` or `WRITE`. It drops the repositories of `watch.exclude`. An owner whose listing fails keeps its last list, is logged and is listed again on the next poll. Above 50 repositories the log warns of the API cost ([Limits](#limits)).
 - **Explicit repositories.** A `watch.repos` entry is watched even outside `watch.owners`, and its path is its clone.
+- **Same rules.** A discovered repository gets every rule of this page: with `merge` on in the machine config, the watcher merges there too, and with `alerts` on it reads its alerts.
 - **Labels.** Every watched repository gets the labels `cl:session` and `needs-owner` ([What it does](#what-it-does)).
-- **Clone on demand.** A discovered repository without a `watch.repos` path gets a clone only once the watcher needs one: to start a worker or to list a pull request's files before a merge. It is a `git init` at `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` with `origin` set to `https://github.com/<owner>/<repo>.git` (`GH_HOST` instead of `github.com` when set), made through the same hook-free git as the other calls, which refuses a clone whose own git config could run a command. The worker start and the merge check fetch only the branches they need. A clone that cannot be made is logged and tried again on the next poll.
+- **Clone on demand.** A discovered repository without a `watch.repos` path gets a clone only once the watcher needs one: to start a worker or to list a pull request's files before a merge. It is a `git init` at `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` with `origin` set to `https://github.com/<owner>/<repo>.git` (`GH_HOST` instead of `github.com` when set), made through the same hook-free git as the other calls, which refuses a clone whose own git config could run a command. The worker start and the merge check fetch only the branches they need. A clone that cannot be made is logged and tried again on the next poll, for a fix worker on the next alert read.
 - **Origin.** Before each use the clone's `origin` must name the repository, or nothing starts there and the log says why.
 - **Credentials.** git fetches and the workers push over https without a prompt: a private repository needs gh as git's credential helper (`gh auth setup-git`).
 
@@ -54,7 +55,7 @@ The watcher watches the repositories of `watch.repos` and every repository of th
 The watcher cleans up once at start, after its first poll, and then on the first poll after `watch.cleanupTime` each day. It acts only on this machine:
 
 - **Workers.** It removes a worker through the adapter's `cleanup` once the worker has ended (done, failed or stopped), its question and follow-up count are posted, and its pull request is merged or closed or it started `daysKept` days ago or more. A running worker, one that waits for an answer and one whose status cannot be read stay.
-- **Clones.** It works in each watched clone that exists, its own clones included; it makes none and deletes none, not even the clone of a repository it no longer watches.
+- **Clones.** It works in each watched clone that exists, its own clones included; it makes none and deletes none, not even the clone of a repository it no longer watches. A repository it no longer watches whose workers `jobs.json` still lists gets the cleanup too.
 - **Worktrees.** In each watched clone it prunes the worktrees whose folder is gone (`git worktree prune`), naming each in the log.
 - **Branches.** In each watched clone it deletes a local branch (`git branch -D`) whose tip is in the head of a merged pull request from that repository, unless it is the default branch or a worktree has it checked out. GitHub keeps that head after the branch is deleted, so a squash-merged branch loses nothing. A branch with commits past that head, such as a long-lived branch merged once or a reused name, stays, and so does one whose pull request head the clone does not have.
 - It never deletes uncommitted, untracked or unpushed work: the adapter refuses such a worktree and the branch check keeps such a branch, and the log lists each with the reason.
@@ -93,7 +94,7 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 |---|---|---|---|
 | `merge` | all three | `false` | `true` or `false`. On only where the machine config or its `repos` section turns it on and no layer turns it off: a committed `true` alone does not turn it on. |
 | `sensitivePaths` | all three | none | A list of paths, added up over the layers and to the built-in list. |
-| `trustedAuthors` | all three | none | A list of logins whose text counts and whose pull requests may merge; the last layer that sets it wins. |
+| `trustedAuthors` | all three | none | A list of logins whose text counts and whose pull requests get follow-ups and may merge; the last layer that sets it wins. |
 | `alerts` | all three | `true` | `true` or `false`. On only while no layer turns it off, so the machine config, its `repos` section or the repository can turn it off. |
 | `daysKept` | machine config and its `repos` section | `7` | A whole number from 0 to 365: the days an ended worker stays while its pull request is open or it has none. The last layer that sets it wins. |
 | `maxWorkers` | machine config only | `"auto"` | `"auto"` or a whole number from 1 to 64. |

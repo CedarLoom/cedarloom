@@ -235,14 +235,14 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   const { logins, teams } = codeOwners(found.text);
   for (const [org, team] of teams) {
     try { logins.push(...gh('api', `orgs/${org}/teams/${team}/members`, '--paginate', '--jq', '.[].login').split('\n').filter(Boolean)); } catch (e) {
-      note(poll, repo, `${file}: team @${org}/${team} left out: ${message(e)}`);
+      note(poll, `${repo} ${file}`, `team @${org}/${team} left out: ${message(e)}`);
     }
   }
   return logins;
 }
 type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string> };
 // A line is logged when it changes, so a wait does not fill the log every poll.
-const note = (poll: Poll, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
+const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
 const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
 const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;
@@ -268,7 +268,12 @@ function repoConfig(repo: string, loaderPath: string) {
     return blob.text;
   };
   const committed = text(0);
-  const codeowners = CODEOWNERS.map((file, i) => ({ file, text: text(i + 1) })).find((f): f is { file: string; text: string } => f.text !== undefined);
+  // GitHub reads the first CODEOWNERS file there is, so only that one must be readable.
+  let codeowners: { file: string; text: string } | undefined;
+  for (const [i, file] of CODEOWNERS.entries()) {
+    const found = text(i + 1);
+    if (found !== undefined) { codeowners = { file, text: found }; break; }
+  }
   return { base, codeowners, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
 }
 
@@ -308,8 +313,9 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
     if (known && Date.now() - known.at < DISCOVERY) continue;
     try {
       memory.discovered.set(owner.toLowerCase(), { at: Date.now(), listed: lines<Listed>('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]') });
+      memory.seen.delete(`${owner} listing`);
       listed = true;
-    } catch (e) { log(`${owner}: repositories not listed, tried again next poll: ${message(e)}`); }
+    } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`); }
   }
   const all = new Map<string, [string, string | undefined]>();
   for (const owner of cfg.watch.owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [], cfg.watch.exclude)) all.set(repo.toLowerCase(), [repo, undefined]);
@@ -321,8 +327,10 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 function pollRepo(repo: string, path: string | undefined, loaderPath: string, poll: Poll) {
   const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
-  if (prs.length === 200) note(poll, repo, 'only the newest 200 open pull requests are watched');
+  if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
   const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
+  // Set before the config read, so a repository whose config fails or has alerts off reads it for alerts once per alert period only.
+  if (alertsDue) poll.alerted.set(repo.toLowerCase(), Date.now());
   // A repository with no open pull request and no alert read due needs no config this poll: nothing below reads it.
   const { base, codeowners, cfg } = prs.length || alertsDue ? repoConfig(repo, loaderPath) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
   // Made or checked only once a worker starts or a merge lists its files.
@@ -401,10 +409,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   }
 
   // Security alerts, every 10 minutes: on the first poll at least that long after the last read.
-  if (cfg.alerts && alertsDue) {
-    poll.alerted.set(repo.toLowerCase(), Date.now());
-    pollAlerts(repo, clone, base, prs, poll);
-  }
+  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll);
 }
 
 // The end of a fix worker that has no pull request yet: its pull request, looked up by its branch, from now on stands for it; without
@@ -464,6 +469,7 @@ function cycle(loaderPath: string, memory: Memory) {
       memory.self ||= gh('api', 'user', '--jq', '.login').trim();
       if (!memory.self) throw new Error('gh names no login');
       pollRepo(repo, path, loaderPath, { ...poll, self: memory.self });
+      poll.seen.delete(repo);
     } catch (e) { note(poll, repo, message(e)); }
   }
   writeJson(JOBS, jobs);
@@ -472,12 +478,15 @@ function cycle(loaderPath: string, memory: Memory) {
 
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
 // deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
-// machine holds stays, listed in the log, and so do stopped containers and low disk. repos: what the last poll watched.
-function cleanup(loaderPath: string, repos: [string, string | undefined][]) {
+// machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
+// repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too.
+function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
   log('cleanup started');
   const jobs = readJson<Job[]>(JOBS, []);
+  const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
+  for (const job of jobs) if (!repos.has(job.repo.toLowerCase())) repos.set(job.repo.toLowerCase(), [job.repo, undefined]);
   const clones: string[] = [];
-  for (const [repo, path] of repos) {
+  for (const [repo, path] of repos.values()) {
     const at = `cleanup ${repo}`;
     try {
       const { base, cfg: repoCfg } = repoConfig(repo, loaderPath);
