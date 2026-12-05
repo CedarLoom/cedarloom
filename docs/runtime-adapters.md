@@ -2,7 +2,7 @@
 
 A runtime adapter starts, watches, stops and removes one-shot workers for CedarLoom, so CedarLoom works the same whichever runtime runs them. This page is the contract every adapter keeps. Read it when you write an adapter or call one.
 
-The plain adapter, [plugins/cl-orchestration/adapter/plain.mts](../plugins/cl-orchestration/adapter/plain.mts), ships with cl-orchestration and needs no runtime app. Adapters for other runtimes live in their own repositories and ship this command in their plugin; the core plugins import none of them.
+The plain adapter, [plugins/cl-orchestration/adapter/plain.mts](../plugins/cl-orchestration/adapter/plain.mts), ships with cl-orchestration and needs no runtime app. The [watcher](watcher.md) starts its follow-up workers through it. Adapters for other runtimes live in their own repositories and ship this command in their plugin; the core plugins import none of them.
 
 ## Command
 
@@ -16,8 +16,14 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
 | `cleanup` | `<job>` | `{"job", "removed": true}`, or `{"job", "removed": false, "reason"}` and exit 1 |
 
 - `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose.
-- `status` is `running`, `done` or `failed`. `result` holds the parsed result file, or `null` while the worker runs or when it left none. A worker that ended without a result file, a restart or a `stop` included, has failed. A result with a `reason` has failed too.
-- `stop` ends the worker. Its status then follows the result file it left, if any.
+- `status` is one of five values; the plain adapter reports only `running`, `done` and `failed`:
+  - `running`: the worker works.
+  - `needs-you`: the worker waits for an answer; `result.question`, else the status's own `reason`, says what it asks.
+  - `done`: the worker ended with a result file and no `reason`.
+  - `failed`: the worker ended with a `reason`, or without a result file; the plain adapter reports a restart or a `stop` this way too.
+  - `stopped`: a `stop` ended the worker without a result file, from an adapter that tells a `stop` apart.
+- `result` holds the parsed result file, or `null` while the worker runs or when it left none.
+- `stop` ends the worker. Its status then follows the result file it left, if any. An adapter that cannot stop a running worker exits with status 2 and a stderr message, as any runtime error, that names what to stop by hand.
 - `cleanup` refuses a running worker and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. Otherwise it removes the worktree and the job's state.
 
 ## Result file

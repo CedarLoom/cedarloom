@@ -2,7 +2,7 @@
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the machine
 // config, its repos["<owner/repo>"] section (the local repo config) and the committed file: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
-// layer that set it; a file it refuses prints each error and exits 1.
+// layer that set it, then the watcher's settings; a file it refuses prints each error and exits 1.
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,17 +16,31 @@ const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const ROLES = ['build', 'review', 'light'] as const;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
+// The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
+const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors'];
+const MACHINE_ONLY = ['maxWorkers', 'watch'];
 // The machine config's keys; `monitor` belongs to the cl-monitor plugin, which reads and checks it alone.
-const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos'];
-const REPO_KEYS = ['models'];
+const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
+const REPO_KEYS = ['models', ...REPO_SETTINGS];
+// The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
+const MAX_WORKERS = 64;
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
 type Role = (typeof ROLES)[number];
 type Pair = { model: string; effort: string };
 type Layer = 'default' | 'machine' | 'local' | 'committed';
-// One layer's models section; at is its key path in the file, for errors.
-type Found = { layer: Layer; path: string; at: string; models: unknown };
-type Resolved = { files: Partial<Record<Layer, string>>; models: Record<Role, Pair & { layer: Layer }> };
+// One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
+type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
+type Watch = { repos: Record<string, string> };
+type Resolved = {
+  files: Partial<Record<Layer, string>>;
+  models: Record<Role, Pair & { layer: Layer }>;
+  merge: boolean;
+  sensitivePaths: string[];
+  trustedAuthors: string[];
+  maxWorkers: number | 'auto';
+  watch: Watch;
+};
 type Env = Record<string, string | undefined>;
 
 class Refused extends Error {}
@@ -62,27 +76,65 @@ function modelErrors(models: unknown, path: string): string[] {
   return found;
 }
 
-// The errors of the machine config: only its own keys, repos keyed by owner/repo, once each ignoring case as GitHub names do.
+// The errors of an object at path keyed by owner/repo, each repository once ignoring case as GitHub names do; value checks an entry.
+function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at: string) => string[]): string[] {
+  if (!isObject(repos)) return [`${path}: must be an object`];
+  const found: string[] = [];
+  const seen = new Map<string, string>();
+  for (const [name, entry] of entries(repos)) {
+    const at = `${path}[${JSON.stringify(shown(name))}]`;
+    // An origin's .git suffix is dropped before the lookup, so a key with one would never match.
+    if (!REPO_NAME.test(name) || /\.git$/i.test(name)) { found.push(`${at}: must name a repository as owner/repo, without .git`); continue; }
+    const twin = seen.get(name.toLowerCase());
+    if (twin !== undefined) found.push(`${at}: names the same repository as ${path}[${JSON.stringify(twin)}]`);
+    seen.set(name.toLowerCase(), name);
+    found.push(...value(entry, at));
+  }
+  return found;
+}
+
+const isStrings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.length > 0);
+// A path from the repository root as the watcher matches it, by prefix: no leading / or ./, no . or .. segment, no empty segment,
+// no wildcard, backslash or control character, which would match nothing.
+const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
+const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
+
+// The errors of the repo settings in section, their key paths after prefix. In the committed file merge may also be the project
+// bot's merge object (policy.mjs of cl-orchestration checks the rest of it), and a machine-only key is refused.
+function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer): string[] {
+  const found: string[] = [];
+  const merge = section['merge'];
+  if (layer === 'committed' && isObject(merge)) {
+    if (merge['allowed'] !== undefined && typeof merge['allowed'] !== 'boolean') found.push('merge.allowed: must be true or false');
+    if (merge['ownerOnlyPaths'] !== undefined && !isPaths(merge['ownerOnlyPaths'])) found.push(`merge.ownerOnlyPaths: ${PATHS}`);
+  } else if (merge !== undefined && typeof merge !== 'boolean') found.push(`${prefix}merge: must be true or false`);
+  if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
+  if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
+  if (layer === 'committed') for (const key of MACHINE_ONLY) if (section[key] !== undefined) found.push(`${key}: machine-only, set it in the machine config`);
+  return found;
+}
+
+// The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo.
 function machineErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
-  const repos = doc['repos'];
-  if (repos === undefined) return found;
-  if (!isObject(repos)) return [...found, 'repos: must be an object'];
-  const seen = new Map<string, string>();
-  for (const [name, entry] of entries(repos)) {
-    const at = `repos[${JSON.stringify(shown(name))}]`;
-    // An origin's .git suffix is dropped before the lookup, so a key with one would never match.
-    if (!REPO_NAME.test(name) || /\.git$/i.test(name)) { found.push(`${at}: must name a repository as owner/repo, without .git`); continue; }
-    const twin = seen.get(name.toLowerCase());
-    if (twin !== undefined) found.push(`${at}: names the same repository as repos[${JSON.stringify(twin)}]`);
-    seen.set(name.toLowerCase(), name);
-    const bad = unknownKeys(entry, at, REPO_KEYS);
-    if (bad.length || !isObject(entry)) found.push(...bad);
-    else if (entry['models'] !== undefined) found.push(...modelErrors(entry['models'], `${at}.models`));
+  found.push(...settingErrors(doc, '', 'machine'));
+  const max = doc['maxWorkers'];
+  if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
+  const watch = doc['watch'];
+  if (watch !== undefined) {
+    const bad = unknownKeys(watch, 'watch', ['repos']);
+    if (bad.length || !isObject(watch)) found.push(...bad);
+    else if (watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
   }
-  return found;
+  if (doc['repos'] === undefined) return found;
+  return [...found, ...repoKeyErrors(doc['repos'], 'repos', (entry, at) => {
+    const bad = unknownKeys(entry, at, REPO_KEYS);
+    if (bad.length || !isObject(entry)) return bad;
+    return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...settingErrors(entry, `${at}.`, 'local')];
+  })];
 }
 
 // The largest file read; the SessionStart hook reads the repository's file in every session.
@@ -165,25 +217,28 @@ type Lookup = { project?: string | null; repository?: string | undefined; repo?:
 // The layers in order; a file that does not exist is left out, and so are the machine config without env, the local section
 // without its repository, and the committed file without project or repository.
 function layers({ project, repository: given, repo, env }: Lookup): Found[] {
-  const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: (readJson(DEFAULTS) as { models: unknown }).models }];
+  const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: (readJson(DEFAULTS) as { models: unknown }).models, settings: {} }];
   const machine = env ? machineFile(env) : undefined;
   const machineDoc = machine ? readJson(machine) : undefined;
   if (machine && machineDoc !== undefined) {
     const errors = machineErrors(machineDoc);
     if (errors.length) throw new Refused(errors.map((e) => `${machine}: ${e}`).join('\n'));
     const { models, repos } = machineDoc as { models?: unknown; repos?: Record<string, unknown> };
-    found.push({ layer: 'machine', path: machine, at: 'models', models: models ?? {} });
+    found.push({ layer: 'machine', path: machine, at: 'models', models: models ?? {}, settings: machineDoc as Record<string, unknown> });
     const names = Object.keys(repos ?? {}).filter((k) => !k.startsWith('//'));
     const name = names.length ? (repo ?? (project ? originRepo(project) : undefined)) : undefined;
     const key = name && names.find((k) => k.toLowerCase() === name.toLowerCase());
-    if (key) found.push({ layer: 'local', path: machine, at: `repos[${JSON.stringify(key)}].models`, models: (repos?.[key] as { models?: unknown }).models ?? {} });
+    const entry = key ? (repos?.[key] as Record<string, unknown>) : undefined;
+    if (key && entry) found.push({ layer: 'local', path: machine, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
-  // The committed file: the loader reads only models; every other key is the project bot's (policy.mjs of cl-orchestration).
+  // The committed file: the loader reads models and the repo settings; every other key is the project bot's (policy.mjs of cl-orchestration).
   const committed = given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined);
   const committedDoc = committed ? readJson(committed) : undefined;
   if (committed && committedDoc !== undefined) {
     if (!isObject(committedDoc)) throw new Refused(`${committed}: must be a JSON object`);
-    found.push({ layer: 'committed', path: committed, at: 'models', models: committedDoc['models'] === undefined ? {} : committedDoc['models'] });
+    const errors = settingErrors(committedDoc, '', 'committed');
+    if (errors.length) throw new Refused(errors.map((e) => `${committed}: ${e}`).join('\n'));
+    found.push({ layer: 'committed', path: committed, at: 'models', models: committedDoc['models'] === undefined ? {} : committedDoc['models'], settings: committedDoc });
   }
   const errors = found.flatMap(({ path, at, models }) => modelErrors(models, at).map((e) => `${path}: ${e}`));
   if (errors.length) throw new Refused(errors.join('\n'));
@@ -192,9 +247,11 @@ function layers({ project, repository: given, repo, env }: Lookup): Found[] {
 
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// { files, models }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
-// (local or committed) may raise a role above the layers before it, never lower it: a cloned repository must not weaken a check
-// or a worker, nor a committed file what the owner set for the repository on this machine.
+// { files, models, merge, sensitivePaths, trustedAuthors, maxWorkers, watch }: every role's { model, effort, layer }, each layer
+// replacing the ones before it role by role. A repo layer (local or committed) may raise a role above the layers before it, never
+// lower it: a cloned repository must not weaken a check or a worker, nor a committed file what the owner set for the repository on
+// this machine. For the same reason merge is on only where the machine or local layer turns it on and no layer turns it off, and
+// sensitivePaths adds up over the layers. trustedAuthors comes from the last layer that sets it.
 export function resolveConfig({ project = '.', repository, repo, env = process.env }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env });
   const models: Partial<Resolved['models']> = {};
@@ -213,7 +270,26 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   if (low.length) throw new Refused(low.join('\n'));
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
-  return { files, models: models as Resolved['models'] };
+  // The project bot's merge object counts as its allowed value, and its owner-only paths as sensitive paths, until the bot goes.
+  const bot = (settings: Record<string, unknown>) => (isObject(settings['merge']) ? settings['merge'] : undefined);
+  const merges = found.flatMap(({ layer, settings }) => {
+    const on = bot(settings) ? bot(settings)?.['allowed'] === true : settings['merge'];
+    return typeof on === 'boolean' ? [{ layer, on }] : [];
+  });
+  const merge = merges.some(({ layer, on }) => on && (layer === 'machine' || layer === 'local')) && merges.every(({ on }) => on);
+  const sensitivePaths = [...new Set(found.flatMap(({ settings }) => [...((settings['sensitivePaths'] as string[] | undefined) ?? []), ...((bot(settings)?.['ownerOnlyPaths'] as string[] | undefined) ?? [])]))];
+  const trustedAuthors = (found.findLast(({ settings }) => settings['trustedAuthors'] !== undefined)?.settings['trustedAuthors'] as string[] | undefined) ?? [];
+  const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
+  const watched = (machine['watch'] as Partial<Watch> | undefined)?.repos ?? {};
+  return {
+    files,
+    models: models as Resolved['models'],
+    merge,
+    sensitivePaths,
+    trustedAuthors,
+    maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
+    watch: { repos: Object.fromEntries(entries(watched)) as Record<string, string> },
+  };
 }
 
 function main() {
@@ -232,6 +308,12 @@ function main() {
   if (json) return console.log(JSON.stringify(result, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
   for (const [role, v] of Object.entries(result.models)) console.log(`${role}: ${v.model} ${v.effort} (${v.layer})`);
+  const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
+  console.log(`merge: ${result.merge ? 'on' : 'off'}`);
+  console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
+  console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
+  console.log(`maxWorkers: ${result.maxWorkers}`);
+  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.

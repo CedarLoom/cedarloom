@@ -2,9 +2,10 @@
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
 
@@ -18,7 +19,7 @@ const STATE = process.env['XDG_STATE_HOME'];
 const jobsDir = () => join(STATE && isAbsolute(STATE) ? STATE : join(homedir(), '.local', 'state'), 'cedarloom', 'plain-adapter');
 
 // A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
-const program = (name: string) => {
+export const program = (name: string) => {
   const found = (process.env['PATH'] ?? '').split(delimiter).filter((folder) => isAbsolute(folder))
     .map((folder) => join(folder, process.platform === 'win32' ? `${name}.exe` : name))
     .find((path) => { try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; } });
@@ -39,7 +40,7 @@ const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim()
 
 // The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
-const startTime = (pid: number) => {
+export const startTime = (pid: number) => {
   if (process.platform === 'linux') {
     try {
       return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' ')[19] ?? null;
@@ -207,17 +208,23 @@ function cleanup(id: string) {
   return { job: id, removed: true };
 }
 
-const [command, ...rest] = process.argv.slice(2);
-try {
-  const out = command === 'start' ? start(rest)
-    : command === 'status' ? status(rest[0] ?? '')
-    : command === 'stop' ? stop(rest[0] ?? '')
-    : command === 'cleanup' ? cleanup(rest[0] ?? '')
-    : (() => { throw new Error('usage: plain.mts start|status|stop|cleanup'); })();
-  console.log(JSON.stringify(out));
-  if ('removed' in out && !out.removed) process.exitCode = 1;
-} catch (e) {
-  // Text from git or the worker could steer the terminal: control characters go.
-  console.error(String((e as Error).message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
-  process.exitCode = 2;
+function main() {
+  const [command, ...rest] = process.argv.slice(2);
+  try {
+    const out = command === 'start' ? start(rest)
+      : command === 'status' ? status(rest[0] ?? '')
+      : command === 'stop' ? stop(rest[0] ?? '')
+      : command === 'cleanup' ? cleanup(rest[0] ?? '')
+      : (() => { throw new Error('usage: plain.mts start|status|stop|cleanup'); })();
+    console.log(JSON.stringify(out));
+    if ('removed' in out && !out.removed) process.exitCode = 1;
+  } catch (e) {
+    // Text from git or the worker could steer the terminal: control characters go.
+    console.error(String((e as Error).message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
+    process.exitCode = 2;
+  }
 }
+
+// The watcher imports program and startTime; only the command line runs main.
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain()) main();
