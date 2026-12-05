@@ -23,7 +23,7 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
   - `failed`: the worker ended with a `reason`, or without a result file; the plain adapter reports a restart or a `stop` this way too.
   - `stopped`: a `stop` ended the worker without a result file, from an adapter that tells a `stop` apart.
 - `result` holds the parsed result file, or `null` while the worker runs or when it left none.
-- `stop` ends the worker. Its status then follows the result file it left, if any.
+- `stop` ends the worker. Its status then follows the result file it left, if any. An adapter that cannot stop a running worker exits with status 2 and a `reason` (or a stderr message) that names what to stop by hand.
 - `cleanup` refuses a running worker and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. Otherwise it removes the worktree and the job's state.
 
 ## Result file

@@ -13,7 +13,7 @@ node <cl-orchestration folder>/watcher/cedarloom.mts stop
 
 - `start` checks the config once, starts the watcher in the background and prints its process id and log file. It refuses while a watcher runs. Nothing starts it on its own.
 - `--loader` names cl-workflow's config loader: a plugin runs no other plugin's code but as a command, and a script cannot find another plugin's folder.
-- `stop` is the kill switch. It ends the watcher, waiting for a poll that runs (killing it after 10 minutes), then stops every worker the watcher started, through the adapter. It prints what it stopped.
+- `stop` is the kill switch. It ends the watcher, waiting for a poll that runs (killing it after 10 minutes), then stops every worker the watcher started, through the adapter. It prints what it stopped. A worker the adapter cannot stop (its `stop` fails, naming what to stop by hand) does not halt it: it stops the rest, lists each such worker under `notStopped` with the adapter's message and exits with status 1.
 - The watcher keeps its files in `$XDG_STATE_HOME/cedarloom/watcher/` (`~/.local/state` when the variable is unset or not absolute): `watcher.log`, `jobs.json` (its workers) and `watcher.json` (its process).
 
 ## What it does

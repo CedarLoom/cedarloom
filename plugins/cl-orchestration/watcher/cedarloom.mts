@@ -303,10 +303,19 @@ function stop() {
     if (alive(w)) signal(w.pid, 'SIGKILL');
     watcher = 'stopped';
   }
+  // An adapter that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
+  const notStopped: { job: string; repo: string; pr: number; message: string }[] = [];
   const workers = readJson<Job[]>(JOBS, []).map((job) => {
-    try { return { ...job, ...adapter('stop', job.job) }; } catch (e) { return { ...job, error: message(e) }; }
+    try { return { ...job, ...adapter('stop', job.job) }; } catch (e) {
+      let said: unknown;
+      try { said = (JSON.parse((e as { stdout?: string }).stdout ?? '') as { reason?: unknown }).reason; } catch { /* no JSON on stdout: stderr says it */ }
+      const text = typeof said === 'string' && said ? escaped(said) : message(e);
+      notStopped.push({ job: job.job, repo: job.repo, pr: job.pr, message: text });
+      return { ...job, error: text };
+    }
   });
-  return { watcher, workers };
+  if (notStopped.length) process.exitCode = 1;
+  return { watcher, workers, notStopped };
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
