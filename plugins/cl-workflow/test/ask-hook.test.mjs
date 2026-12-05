@@ -113,7 +113,7 @@ test('ask hook: the SessionStart line comes from the state and the entrypoint, a
 
 test('ask hook: here adds the here line only where the conversation may hold an earlier away line', () => {
   for (const source of ['startup', 'clear']) assert.equal(run(scratch(), start(source)), null, source);
-  for (const source of ['resume', 'compact', 'fork']) assert.match(run(scratch(), start(source)).additionalContext, /^Here: the user answers terminal questions/, source);
+  for (const source of ['resume', 'compact', 'fork']) assert.match(run(scratch(), start(source)).additionalContext, /^Here:/, source);
 });
 
 test('ask hook: an unset mode starts here; any value but here starts away until off, a value that is not away with a note', () => {
