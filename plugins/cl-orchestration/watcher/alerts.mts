@@ -129,9 +129,9 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
   ].join('\n');
 }
 
-// A fix job that ended without a pull request: its adapter job id, its branch, the keys of every alert it covered, and the worker's
-// question or the reason it gave up, if any.
-export type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null };
+// A fix job that ended without a pull request: its adapter job id, its branch, the keys of every alert it covered, the worker's
+// question or the reason it gave up, if any, and pushed: its branch is on origin.
+export type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null; pushed?: boolean };
 
 const link = (repo: string, key: string) => {
   const [, kind, number] = /^\S+ (dependabot|code-scanning)-(\d+)-(?:fix|report)$/.exec(key) ?? [];
@@ -150,6 +150,6 @@ export function issueText(repo: string, key: string, failed?: FailedFix): { titl
   const said = failed.question ? ['', 'Its question:', '', quote(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
   return {
     title: `Security alert: ${kind} #${number}: fix not done`,
-    body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said, '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),
+    body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said, ...(failed.pushed ? ['', `The branch \`${failed.branch}\` is on origin without a pull request: delete it before you close this issue, or the retry cannot push.`] : []), '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),
   };
 }

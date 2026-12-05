@@ -54,6 +54,7 @@ test('alerts: a fix job that ended without a pull request gets one owner issue t
     body: "The CedarLoom watcher's fix job `job-1` on the branch `cedarloom/dependabot-1` ended without a pull request. The alerts it covered:\n\n- https://github.com/Owner/Repo/security/dependabot/1\n- https://github.com/Owner/Repo/security/dependabot/2\n\nIts question:\n\n> Which major?\n> v4 or v5\n\nClose this issue to retry the fix; dismiss the alerts to stop.",
   });
   assert.match(issueText('Owner/Repo', 'owner/repo dependabot-1-fix', { ...failed, question: null }).body, /\n\nWhy it gave up:\n\n> gave up\n\n/);
+  assert.match(issueText('Owner/Repo', 'owner/repo dependabot-1-fix', { ...failed, pushed: true }).body, /\n\nThe branch `cedarloom\/dependabot-1` is on origin without a pull request: delete it before you close this issue, or the retry cannot push\.\n\nClose this issue/);
 });
 
 test('alerts: a closed owner issue of a failed fix job retries its alerts that are still open; an open one or a report issue does not', () => {
