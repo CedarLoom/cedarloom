@@ -13,7 +13,7 @@ const fail = (id, code, message) => {
   process.exit(1);
 };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const paneInfo = ({ name, pid, prompt, argv, screen, ...pane }) => (pid && pane.agent_status === 'working' && !alive(pid) ? { ...pane, agent_status: 'done' } : pane);
+const paneInfo = ({ name, pid, prompt, argv, ...pane }) => (pid && pane.agent_status === 'working' && !alive(pid) ? { ...pane, agent_status: 'done' } : pane);
 const agentInfo = (pane) => ({ ...paneInfo(pane), name: pane.name, interactive_ready: true, launch_pending: false });
 
 const [group, command, ...args] = process.argv.slice(2);
@@ -60,13 +60,6 @@ switch (`${group} ${command}`) {
   case 'pane list':
     ok('cli:pane:list', { type: 'pane_list', panes: state.panes.map(paneInfo) });
     break;
-  // Prints the pane's screen text, which a test sets as the pane's screen field, as Herdr's CLI prints it: plain text, not JSON.
-  case 'pane read': {
-    const pane = state.panes.find((p) => p.pane_id === args[0]);
-    if (!pane) fail('cli:pane:read', 'pane_not_found', `pane ${args[0]} not found`);
-    process.stdout.write(`${pane.screen ?? ''}\n`);
-    break;
-  }
   case 'pane close': {
     const pane = state.panes.find((p) => p.pane_id === args[0]);
     if (!pane) fail('cli:pane:close', 'pane_not_found', `pane ${args[0]} not found`);

@@ -86,7 +86,7 @@ const herdrOut = (herdrEnv: Record<string, string>, ...args: string[]) => {
     throw Object.assign(new Error(`herdr ${args.slice(0, 2).join(' ')}: ${String(body?.message ?? (stderr || (e as Error).message))}`), { code: body?.code });
   }
 };
-// Most herdr commands print {"result": ...}; pane read prints the screen text itself.
+// Herdr commands print {"result": ...}.
 const herdr = (herdrEnv: Record<string, string>, ...args: string[]) => (JSON.parse(herdrOut(herdrEnv, ...args)) as { result: Record<string, unknown> }).result;
 
 const readJob = (id: string): Job => {
@@ -239,8 +239,8 @@ function jobStatus(job: Job, found: Pane[]) {
   const out = (status: string, result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, ...(reason === undefined ? {} : { reason }) });
   const states = found.filter((p) => p.agent).map((p) => p.agent_status);
   const blocked = found.find((p) => p.agent && p.agent_status === 'blocked');
-  // The screen's last lines hold the approval or the question; the watcher posts the reason as what the worker asks.
-  if (blocked) return out('needs-you', null, `Herdr shows an approval or a question in the worker:\n${herdrOut(job.herdrEnv, 'pane', 'read', blocked.pane_id, '--source', 'visible', '--lines', '40').trim()}`);
+  // A fixed text, no screen content: the watcher posts the reason publicly, and a prompt on screen can show a secret.
+  if (blocked) return out('needs-you', null, 'the worker waits for a person in its Herdr pane');
   // unknown, and a state this adapter does not know, count as running.
   if (states.some((s) => s !== 'idle' && s !== 'done')) return out('running', null);
   let result: Result | null;

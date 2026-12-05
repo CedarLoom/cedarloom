@@ -73,8 +73,9 @@ test('status maps the agent states of herdr pane list', () => {
   assert.deepEqual(status(), ['running', null]);
   pane({ agent_status: 'unknown' });
   assert.deepEqual(status(), ['running', null]);
-  pane({ agent_status: 'blocked', screen: 'Do you want to run git push?\n> 1. Yes' });
-  assert.deepEqual(status(), ['needs-you', 'Herdr shows an approval or a question in the worker:\nDo you want to run git push?\n> 1. Yes']);
+  // A blocked worker is needs-you without reading its pane, whose screen can show a secret the watcher would post.
+  pane({ agent_status: 'blocked' });
+  assert.equal(status()[0], 'needs-you');
   pane({ agent_status: 'idle' });
   assert.deepEqual(status(), ['needs-you', 'the worker waits at its prompt without .cedarloom/result.json']);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"s","question":"q"}');

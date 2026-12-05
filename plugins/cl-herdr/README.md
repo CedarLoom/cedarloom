@@ -39,7 +39,7 @@ node adapter/herdr.mts status 3f2c…
 | Herdr reports for the agent in the worktree | `status` |
 |---|---|
 | `working` or `unknown` | `running` |
-| `blocked` (an approval or a question on screen) | `needs-you`, with the last 40 lines of the pane's screen in `reason` |
+| `blocked` (an approval or a question on screen) | `needs-you`, with a fixed `reason` and no screen text, since the watcher posts it publicly |
 | `idle` or `done`, with a result file | `done`, or `failed` when the result has a `reason` |
 | `idle` or `done`, without a result file | `needs-you`: it waits at its prompt |
 | no agent left, with a result file | `done` or `failed`, as above |
@@ -76,7 +76,6 @@ From the Herdr 0.9.5 docs and source, not yet run against a real Herdr:
 | give it the brief | `herdr agent prompt <name> <text> --wait --until working --until blocked --until idle --until done --timeout 60000` | exit status |
 | read its state | `herdr pane list` | `.result.panes[]`: `pane_id`, `cwd`, `foreground_cwd`, `agent`, `agent_status` |
 | end it | `herdr pane close <pane>` | error code `pane_not_found` |
-| read a blocked agent's screen | `herdr pane read <pane> --source visible --lines 40` | the text it prints |
 | undo a failed `start` | `herdr workspace close <workspace>` | error code `workspace_not_found` |
 
 Sources: [CLI reference](https://herdr.dev/docs/cli-reference/), [Agent automation](https://herdr.dev/docs/agent-automation/), [Session state](https://herdr.dev/docs/session-state/), and the API schema in [docs/next/api/herdr-api.schema.json](https://github.com/herdrdev/herdr/blob/master/docs/next/api/herdr-api.schema.json). Herdr prints errors as `{"id", "error": {"code", "message"}}` on stderr with exit status 1.
