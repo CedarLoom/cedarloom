@@ -1,93 +1,16 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "group-pull-request-title-pattern": "chore${scope}: release cedarloom",
   "pull-request-header": "Release prepared from the commits since the last version.",
   "bump-minor-pre-major": true,
-  "plugins": [
-    {
-      "type": "linked-versions",
-      "groupName": "cedarloom plugins",
-      "components": ["cedarloom", "cedarloom-workflow", "cedarloom-repo", "cedarloom-orchestration", "cedarloom-rules", "cedarloom-monitor", "cedarloom-orca", "cedarloom-t3code", "cedarloom-herdr"],
-      "merge": false
-    }
-  ],
   "packages": {
-    "plugins/cedarloom": {
+    ".": {
       "release-type": "simple",
       "component": "cedarloom",
       "include-component-in-tag": true,
-      "extra-files": [{ "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" }]
-    },
-    "plugins/cl-workflow": {
-      "release-type": "simple",
-      "component": "cedarloom-workflow",
-      "include-component-in-tag": true,
+      "exclude-paths": ["site"],
       "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
-      ]
-    },
-    "plugins/cl-repo": {
-      "release-type": "simple",
-      "component": "cedarloom-repo",
-      "include-component-in-tag": true,
-      "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
-      ]
-    },
-    "plugins/cl-orchestration": {
-      "release-type": "simple",
-      "component": "cedarloom-orchestration",
-      "include-component-in-tag": true,
-      "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
-      ]
-    },
-    "plugins/cl-rules": {
-      "release-type": "simple",
-      "component": "cedarloom-rules",
-      "include-component-in-tag": true,
-      "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
-      ]
-    },
-    "plugins/cl-monitor": {
-      "release-type": "simple",
-      "component": "cedarloom-monitor",
-      "include-component-in-tag": true,
-      "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
-      ]
-    },
-    "plugins/cl-orca": {
-      "release-type": "simple",
-      "component": "cedarloom-orca",
-      "include-component-in-tag": true,
-      "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
-      ]
-    },
-    "plugins/cl-t3code": {
-      "release-type": "simple",
-      "component": "cedarloom-t3code",
-      "include-component-in-tag": true,
-      "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
-      ]
-    },
-    "plugins/cl-herdr": {
-      "release-type": "simple",
-      "component": "cedarloom-herdr",
-      "include-component-in-tag": true,
-      "extra-files": [
-        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
+        { "type": "json", "path": "plugins/*/.claude-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
+        { "type": "json", "path": "plugins/*/.codex-plugin/plugin.json", "jsonpath": "$.version", "glob": true }
       ]
     }
   }

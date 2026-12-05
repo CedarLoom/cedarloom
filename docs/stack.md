@@ -37,5 +37,5 @@ Each path with what it holds and how it reaches a session.
   - Not linked; a caller runs it with `node`.
 - [plugins/cl-repo/skills/debloat/token-budget.mjs](../plugins/cl-repo/skills/debloat/token-budget.mjs): measures tokens and checks a cut plan for `debloat`.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).
-- `plugins/*/CHANGELOG.md`: each plugin's changelog (Releases `cedarloom-v*`), see [Releasing](releasing.md).
+- `CHANGELOG.md`: the changelog of all plugins (Releases `cedarloom-v*`), and `plugins/*/CHANGELOG.md` each plugin's up to 0.13.0, see [Releasing](releasing.md).
   - Not linked.
