@@ -1,4 +1,0 @@
-test	Set up job	2026-11-30T10:00:01.0000000Z Current runner version: '2.330.0'
-test	Run actions/checkout@v4	2026-11-30T10:00:05.0000000Z Syncing repository: example-org/widget
-test	Run actions/checkout@v4	2026-11-30T10:09:05.0000000Z ##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.
-test	Run actions/checkout@v4	2026-11-30T10:09:06.0000000Z ##[error]The operation was canceled.

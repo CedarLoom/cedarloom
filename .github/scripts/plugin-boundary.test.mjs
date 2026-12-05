@@ -64,7 +64,7 @@ test('Orca is found in cl-workflow and cl-repo, and passes in cl-orchestration a
   assert.deepEqual(orca('plugins/cl-repo/skills/orca/SKILL.md', 'Runs a task.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const trip = majorca_trip; // Majorca'), []);
   assert.deepEqual(names('a.md', 'Runs in Orca.'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-orchestration/skills/coordinate/orca.md', 'Orca opens a terminal; read `$ORCA_TERMINAL_HANDLE`.'), []);
+  assert.deepEqual(orca('plugins/cl-orchestration/skills/coordinate/SKILL.md', 'Orca opens a terminal; read `$ORCA_TERMINAL_HANDLE`.'), []);
   assert.deepEqual(orca('plugins/cedarloom/.claude-plugin/plugin.json', '{"description": "Installs cl-orchestration, which runs workers in Orca."}'), []);
 });
 

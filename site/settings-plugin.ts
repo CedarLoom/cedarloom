@@ -1,6 +1,5 @@
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import type {LoadContext, Plugin} from '@docusaurus/types';
 
 export type Setting = {
@@ -30,12 +29,11 @@ type Node = {
   patternProperties?: Record<string, Node>;
 };
 type Schema = Node & {$defs: Record<string, Node>};
-type Policy = {effective: (file: object) => {policy: Record<string, unknown>}};
 
 const COMMENTS = '^//';
 const GENERAL = 'Top level';
 
-// Reads the settings from the schema that the policy reader validates against, and each default from the reader itself, so the page cannot drift from either.
+// Reads each setting and its default from the schema of the committed cedarloom.json, so the page cannot drift from it.
 export default function settingsPlugin(context: LoadContext): Plugin<SettingsGroup[]> {
   const root = resolve(context.siteDir, '..');
   const coordinate = join(root, 'plugins/cl-orchestration/skills/coordinate');
@@ -43,8 +41,6 @@ export default function settingsPlugin(context: LoadContext): Plugin<SettingsGro
     name: 'cedarloom-settings',
     async loadContent() {
       const schema = JSON.parse(readFileSync(join(coordinate, 'cedarloom.schema.json'), 'utf8')) as Schema;
-      const {effective} = (await import(pathToFileURL(join(coordinate, 'policy.mjs')).href)) as Policy;
-      const defaults = effective({}).policy;
 
       // A $ref keeps its own description, if it has one, over the definition's.
       const deref = (node: Node): Node => {
@@ -66,9 +62,8 @@ export default function settingsPlugin(context: LoadContext): Plugin<SettingsGro
         if (n.minimum !== undefined && n.maximum !== undefined) return `${n.minimum} to ${n.maximum}`;
         return null;
       };
-      const fallbackOf = (path: string, node: Node): Setting['fallback'] => {
-        const found = path.split('.').reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], defaults);
-        const value = found === undefined ? node.default : found;
+      const fallbackOf = (node: Node): Setting['fallback'] => {
+        const value = node.default;
         if (value === undefined || value === null || (Array.isArray(value) && !value.length)) return {text: 'none', literal: false};
         if (Array.isArray(value)) return {text: 'built in', literal: false};
         return {text: String(value), literal: true};
@@ -83,7 +78,7 @@ export default function settingsPlugin(context: LoadContext): Plugin<SettingsGro
         return entries.flatMap(([name, sub]) => {
           const path = prefix ? `${prefix}.${name}` : name;
           const n = deref(sub);
-          const row: Setting = {path, id: idOf(path), type: typeOf(sub), allowed: allowedOf(sub), fallback: fallbackOf(path, n), description: n.description ?? ''};
+          const row: Setting = {path, id: idOf(path), type: typeOf(sub), allowed: allowedOf(sub), fallback: fallbackOf(n), description: n.description ?? ''};
           // A definition used by several settings is listed once, under the first.
           const first = !sub.$ref || !seen.has(sub.$ref);
           if (sub.$ref) seen.add(sub.$ref);
@@ -107,7 +102,7 @@ export default function settingsPlugin(context: LoadContext): Plugin<SettingsGro
       actions.setGlobalData(content);
     },
     getPathsToWatch() {
-      return [join(coordinate, 'cedarloom.schema.json'), join(coordinate, 'policy.mjs')];
+      return [join(coordinate, 'cedarloom.schema.json')];
     },
   };
 }

@@ -14,18 +14,9 @@ test('fill writes a comment with only the parts given, and the agent line when a
   assert.equal(fill('comment', { summary: 'Blocked: a hook refused the push.', agent: 'yes' }).text, 'Blocked: a hook refused the push.\n\n<!-- cedarloom: agent -->\n');
 });
 
-test('fill numbers the review items and adds a Hold row to an approval', () => {
+test('fill numbers the review items', () => {
   const review = fill('review', { summary: 'Review of abc1234: one finding.', items: [{ label: 'Important', finding: 'Lock released early', where: 'a.mjs:12', text: 'Fixed in def5678.' }] });
   assert.equal(review.text, 'Review of abc1234: one finding.\n\n1. **Important: Lock released early** (a.mjs:12) Fixed in def5678.\n');
-  const approval = fill('approval', {
-    gate: 'merge', subject: 'acme/app#31', decision: 'Merge the fix.', context: 'CI is green.',
-    options: [{ option: 'Merge', impact: 'It lands.\nIt ships.', tradeoff: 'None known.' }, { option: 'Close', impact: 'It stays out.', tradeoff: 'The bug stays.' }],
-    waiting: 'The bug fix.', reason: 'it is green', source: 'a.mjs:1', confidence: 'high', whyNow: 'Users wait.',
-    work: '1 PR', runsOn: 'opus high', review: 'one reviewer', merges: 'the owner', ownerSteps: 'none', cost: 'one session, unverified', undo: 'revert', answer: 'repository',
-  });
-  assert.match(approval.text, /^\| \(a\) Merge \(Recommended\) \| It lands\. It ships\. \| None known\. \|$/m);
-  assert.match(approval.text, /^\| \(c\) Hold \| Nothing changes \| The bug fix\. \|$/m);
-  assert.match(approval.text, /^Recommended: \(a\) Merge, because it is green$/m);
 });
 
 test('fill refuses missing, unknown, too many and too long fields', () => {

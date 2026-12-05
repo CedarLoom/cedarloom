@@ -1,63 +1,39 @@
 ---
 slug: /settings
 title: Settings reference
-description: Every cedarloom.json setting, the two worker modes, host.json and every automation of the project bot.
+description: Every setting of the committed cedarloom.json, and the watcher's host.json.
 ---
 
 import SettingsTable from '@site/src/components/SettingsTable';
 
 # Settings reference
 
-Everything the project bot reads or runs, with nothing left out: each `cedarloom.json` setting, the two worker modes, the machine's `host.json` and each automation. For ready-made combinations of settings, see [What you can set up](/setup).
-
 ## cedarloom.json
 
-The file sits at the root of the repository. The bot reads it from the default branch, so a change counts once you merge it. A file the schema rejects starts nothing until it is fixed.
+The file sits at the root of the repository. Two readers use it:
 
-- A path entry names a file or folder from the repository root and covers everything below it. There are no wildcards.
-- A key that starts with `//` is a comment.
-- The reader refuses a `sandbox` key: CedarLoom does not support the Claude Code sandbox.
-- A setting you leave out takes its default. These tables come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line, and each default from the reader, so they list what the reader accepts.
+- The model map loader, which gives each session its models. It layers the file over CedarLoom's defaults and your machine config.
+- The [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md), which reads it from the default branch, so a change counts once you merge it.
+
+The file holds only the keys below. A committed file with any other key is refused whole:
+
+- The loader refuses it and names each wrong key.
+- The session hook names it on one line, leaves the file out and applies the other layers.
+- The watcher logs it and skips that repository.
+
+A key that starts with `//` is a comment. A setting you leave out takes its default. These tables come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line.
 
 <SettingsTable />
 
-## Modes
-
-`mode` is `supervised` unless you set `automatic`. Nothing raises it on its own.
-
-| | `supervised` | `automatic` |
-|---|---|---|
-| Worker | A Claude Code session in auto mode, with a rule file that refuses what its job does not need. A worker of another agent runs under Orca's own permission setting. | A Claude Code session that starts only with its own settings file: auto mode, bypass mode switched off, reads and writes kept to its worktree, and no `gh`, `git push`, web or MCP tools. |
-| Questions | Every question that needs an answer goes to you. | Only owner-only questions go to you. Any other question takes the safe, reversible default and is named in the report. |
-| Issues per worker | [`issuesPerWorker`](#issuesPerWorker) | always 1 |
-| Before each start | the usual checks | the usual checks, and once a day a probe worker that proves the bounds hold |
-| When a check fails | | A failed read-back of one issue's settings file, or a failed worktree check at a later start: that issue is blocked and no worker starts. Any other failure, such as a Claude Code version that is too old, the daily probe or writing a settings file: no worker of any agent starts in the project for the rest of the run, or of the day after a failed daily check. The report names the check. |
-
-An automatic project starts no Codex worker: automatic mode is for Claude Code only. Automatic mode removes the question, not the risk: a shell command a worker runs reaches whatever your account reaches. Run it on a computer you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer), with GitHub tokens that reach only the repositories the bot needs.
+The machine-only keys `maxWorkers`, `watch` and `daysKept` go in your machine config, never in this file: [watcher config](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#config).
 
 ## host.json
 
-The machine's own settings, in `host.json` in the folder `$HOME/.cedarloom-host-limit`. They are not part of `cedarloom.json`: a repository cannot know which computer runs it. Every setting is optional, and an invalid file starts nothing until it is fixed.
+The watcher's capacity check, `host-capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json`. The machine config's `maxWorkers` replaces its `"auto"` ceiling. Every setting is optional, and an invalid file starts no worker until it is fixed.
 
 | Setting | Type | Default | What it does, and when to change it |
 |---|---|---|---|
 | `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: every core | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
-| `projects.<project>.maxWorkers` | 1 to 64 | no cap | The most workers of one project at once. Set it so one project cannot hold every slot. |
-| `memory.reservePct` | percent | 10 | Memory kept free. Raise it if the computer swaps while workers run. |
+| `memory.reservePct` | percent, 0 to 90 | 10 | Memory kept free. Raise it if the computer swaps while workers run. |
 | `usage.enabled` | `false` or `"auto"` | `"auto"`: on when `cswap` answers | `false` turns the account-usage check off. |
-| `usage.weeklyReservePct` | percent | 10 | The share of each account's week kept for sessions that are not workers. |
-
-## Automations
-
-Each automation is a schedule or a GitHub event that starts a short run of the project bot. Setup creates them once its checks pass.
-
-| Automation | Runs | Does | Settings it reads |
-|---|---|---|---|
-| pick | every 15 minutes, when work is waiting and the machine's fair share gives this project a worker slot; also without a slot when a build or plan report waits to be read, and for each session that stalled past `stallMinutes` while work is waiting, until the sweep frees its slot or keeps it for you | With `issues.autoStart`, first labels clear routine issues itself. Starts the next labeled issues, within the machine's limits. Reads waiting reports, and reports stalled sessions and frees their slots, except those it keeps for you. A sweep with none of these starts no session. | `startLabel`, `issues.labels`, `issues.autoStart`, `issuesPerWorker`, `riskyPaths`, `mode`, `stallMinutes` |
-| catch-up | every 15 minutes | Finds work an earlier event missed: a stalled worker, a pull request ready to merge, an answered question. When the default branch fails, it tells you, starts a fix and holds every merge until you name the pull request that fixes it. In automatic mode it runs the daily probe. | `mode`, `stallMinutes`, `merge` |
-| reconcile | daily, at the time you choose | Compares what the bot recorded with GitHub and reports each difference, and each issue the bot labeled for itself the day before. It also files the fix issues from the security alert checks, offers the policy file to a repository without one, and asks you once about each new repository of the organization. | `stallMinutes`, `startLabel` |
-| maintain | weekly, per repository, on the weekday and time you choose | Runs the maintenance pass and proposes a batch of issues to close. Nothing changes before you answer. | none |
-| security alert | on each Dependabot alert | Checks the alert. For one with a patched version in a private repository, the next reconcile run files a fix issue with the start label; otherwise you get a report. It never dismisses an alert. | none |
-| cleanup | daily, and a weekly batch you turn on and answer once | Hides and releases finished workspaces, worktrees, clones and merged branches, and reports disk use. It deletes a folder only after your answer. | `cleanup` |
-
-Besides these, `/cl-orchestration:coordinate .` shows where everything stands.
+| `usage.weeklyReservePct` | percent, 0 to 90 | 10 | The share of each account's week kept for sessions that are not workers. |

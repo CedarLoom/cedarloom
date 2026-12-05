@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran and its result.
 The plugins also change two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cl-rules/rules/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
-- Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional project bot, which merges only through its own script where your settings allow. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
+- Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your machine config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
 
@@ -62,30 +62,25 @@ You can just describe a task. These commands start a specific kind of work:
 
 [All commands](#all-commands) are listed further down.
 
-## Let a bot work your issues (optional)
+## Hand issues to workers (optional)
 
-The `cl-orchestration` plugin adds a project bot: a Claude Code session that works through your GitHub issues on its own. It runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions. There is one project bot per project, and a project can span several repositories.
+The `cl-orchestration` plugin starts a headless Claude Code worker for each issue you hand it, and its watcher looks after the pull requests.
 
-1. Install [Orca](https://github.com/stablyai/orca) 1.4.259 or later.
-2. If you have no Orca bot whose name does not start with `cl-`, create one by hand. In that bot's chat, run `/cl-repo:setup` in your repository.
-3. Setup writes `cedarloom.json`, the file that says what the bot may do. It also puts a card in that chat for each CedarLoom bot. Press Create bot on each card.
-4. Merge `cedarloom.json` into your default branch, then run `/cl-repo:setup` again in the same chat. That run creates the bot's automations. Without them, the bot starts nothing.
-5. Add the label `cl:ready-for-agent` to an issue. That is the label setup writes unless you pick another.
+1. In a Claude Code session, run `/cl-orchestration:coordinate <repository path> <issue numbers>`, or give it a goal instead of numbers. It turns a goal into issues once you approve them.
+2. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
+3. Start the [watcher](docs/watcher.md). It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path. Releases always stay yours.
 
-The bot then plans the issue and builds it in a separate session. That session has fresh review subagents check the change and fixes what they find. When that review is clean, the bot approves the pull request and merges it, only where `cedarloom.json` allows it. On a pull request the bot opened, its approval is a comment: GitHub lets no author approve their own. A branch rule that requires an approving review then blocks the bot's merges. A critical change gets an independent re-check and lands only with your yes in Orca. Releases always stay yours. `/cl-orchestration:coordinate .` shows where things stand.
+`/cl-orchestration:coordinate <repository path> status` shows where the workers stand.
 
-When the bot needs you, it opens an issue labeled `cl:needs-human`. With issues turned off, it keeps a local list instead. `/cl-workflow:away off` asks you those questions. Use a private repository: on a public one its questions are public.
+Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
 
-Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories the bot needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
-
-How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Each bot and its limits: [Bots](https://cedarloom.github.io/cedarloom/bots). Three ready-made combinations of settings (Careful, Balanced, Hands-off): [What you can set up](https://cedarloom.github.io/cedarloom/setup). Every `cedarloom.json` setting, the two modes and every automation: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
+How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Every `cedarloom.json` setting and the watcher's `host.json`: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
 
 ## Requirements
 
 - [Claude Code](https://code.claude.com/docs/en/setup) 2.1.330 or later. Check with `claude --version`.
 - [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. Check with `node --version` in the shell Claude Code starts from. The plugins run TypeScript files directly in Node.js ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)), which older versions cannot do.
 - [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/) (`gh`), signed in with `gh auth login`.
-- For the project bots only: [Orca](https://github.com/stablyai/orca) 1.4.259 or later ([release](https://github.com/stablyai/orca/releases/tag/v1.4.259)).
 
 If something fails:
 
@@ -104,20 +99,20 @@ claude plugin install cedarloom@cedarloom
 
 `#stable` is the branch that moves to each release.
 
-To install one plugin instead, name it, for example `/plugin install cl-workflow@cedarloom`. It brings the plugins it needs with it. Without the project bots, `cl-workflow` and `cl-repo` are enough.
+To install one plugin instead, name it, for example `/plugin install cl-workflow@cedarloom`. It brings the plugins it needs with it. Without workers and the watcher, `cl-workflow` and `cl-repo` are enough.
 
 | Plugin | What it gives you | Needs |
 |---|---|---|
 | `cl-workflow` | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `cl-rules` |
 | `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-rules` |
-| `cl-orchestration` | The project bots, which work your labeled issues through Orca, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | `cl-workflow` |
+| `cl-orchestration` | The coordinator, which starts one worker per issue, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | `cl-workflow` |
 | `cl-rules` | The working rules for every session. Works alone. | nothing |
 | `cl-monitor` | Opt-in: a mishap log, one file per cause, and `/cl-monitor:review` to rank the causes and decide on fixes. Works alone; the bundle leaves it out. | nothing |
 | `cedarloom` | Installs all of the above but `cl-monitor`. It has no commands of its own. | all four |
 
 ### Codex
 
-Codex reads the same plugins, with two limits. The project bots run only in Claude Code, and the `cl-workflow` hooks (away mode and the guard) do not run. Codex installs no dependencies, so add the plugins in this order:
+Codex reads the same plugins, with two limits. The coordinator runs only in Claude Code, and the `cl-workflow` hooks (away mode and the guard) do not run. Codex installs no dependencies, so add the plugins in this order:
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -143,7 +138,7 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-repo:improve` | Turns audit findings into one change each, for you to approve. |
 | `/cl-repo:debloat` | Cuts text that says nothing from agent instructions and docs. |
 | `/cl-repo:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
-| `/cl-orchestration:coordinate <repository path> [setup \| status \| pick \| catch-up \| reconcile \| maintain]` | Sets up the project bots, shows their state and nudges them. |
+| `/cl-orchestration:coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/cl-monitor:review` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
 | `node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <config.mts> \| stop` | Starts or stops the [watcher](docs/watcher.md) and its workers. |
 

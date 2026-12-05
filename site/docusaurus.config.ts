@@ -82,8 +82,6 @@ export default async (): Promise<Config> => ({
         {to: '/principles', label: 'Principles', position: 'left'},
         {to: '/skills', label: 'Skills', position: 'left'},
         {to: '/lifecycle', label: 'Lifecycle', position: 'left'},
-        {to: '/bots', label: 'Bots', position: 'left'},
-        {to: '/setup', label: 'Set up', position: 'left'},
         {type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left'},
         {type: 'dropdown', label: 'More', position: 'left', items: moreProjects},
         // The two builds link each other. Plain links: each build is a separate site to the router.

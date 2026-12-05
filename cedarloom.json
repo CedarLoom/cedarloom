@@ -1,17 +1,4 @@
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
-  "schemaVersion": 3,
-  "minPlugin": "0.3.0",
-  "workersPerProject": 2,
-  "hostWorkerLimit": 5,
-  "startLabel": "cl:ready-for-agent",
-  "trustedAuthors": ["coderabbitai[bot]"],
-  "review": {
-    "reviewer": "eikelandin"
-  },
-  "merge": {
-    "allowed": true,
-    "requiredChecks": ["checks", "conventional", "dependency-review"],
-    "autoMergeMax": "elevated"
-  }
+  "trustedAuthors": ["coderabbitai[bot]"]
 }

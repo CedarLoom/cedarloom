@@ -2,7 +2,8 @@
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the machine
 // config, its repos["<owner/repo>"] section (the local repo config) and the committed file: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
-// layer that set it, then the watcher's settings; a file it refuses prints each error and exits 1.
+// layer that set it, then the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
+// SessionStart hook's JSON: a refused machine config or committed file is named in one warning and left out, and the other layers apply.
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -24,6 +25,8 @@ const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept'];
 // The machine config's keys; `monitor` belongs to the cl-monitor plugin, which reads and checks it alone.
 const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
+// The committed file holds only these keys.
+const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
@@ -51,7 +54,15 @@ type Resolved = {
 };
 type Env = Record<string, string | undefined>;
 
-class Refused extends Error {}
+// file: the error is that file's alone, which the hook leaves out.
+type FileLayer = 'machine' | 'committed';
+class Refused extends Error {
+  readonly file: FileLayer | undefined;
+  constructor(message: string, file?: FileLayer) {
+    super(message);
+    this.file = file;
+  }
+}
 
 // The machine config by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
 const machineFile = (env: Env) => join(env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
@@ -110,15 +121,10 @@ const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{
 const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
 const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
 
-// The errors of the repo settings in section, their key paths after prefix. In the committed file merge may also be the project
-// bot's merge object (policy.mjs of cl-orchestration checks the rest of it), and a machine-only key is refused.
+// The errors of the repo settings in section, their key paths after prefix. In the committed file a machine-only key is refused.
 function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer): string[] {
   const found: string[] = [];
-  const merge = section['merge'];
-  if (layer === 'committed' && isObject(merge)) {
-    if (merge['allowed'] !== undefined && typeof merge['allowed'] !== 'boolean') found.push('merge.allowed: must be true or false');
-    if (merge['ownerOnlyPaths'] !== undefined && !isPaths(merge['ownerOnlyPaths'])) found.push(`merge.ownerOnlyPaths: ${PATHS}`);
-  } else if (merge !== undefined && typeof merge !== 'boolean') found.push(`${prefix}merge: must be true or false`);
+  if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
@@ -182,6 +188,9 @@ function readFile(path: string): string {
 
 const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? String(error.code) : undefined);
 
+// A file as errors name it; - is the committed file on stdin.
+const named = (path: string) => (path === '-' ? 'cedarloom.json from stdin' : path);
+
 // The parsed file, or undefined when it does not exist; path - is stdin.
 function readJson(path: string): unknown {
   let text;
@@ -190,12 +199,12 @@ function readJson(path: string): unknown {
   } catch (error) {
     if (error instanceof Refused) throw error;
     if (codeOf(error) === 'ENOENT') return undefined;
-    throw new Refused(`${path}: cannot be read: ${codeOf(error) ?? (error as Error).message}`);
+    throw new Refused(`${named(path)}: cannot be read: ${codeOf(error) ?? (error as Error).message}`);
   }
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Refused(`${path}: not valid JSON: ${(error as Error).message}`);
+    throw new Refused(`${named(path)}: not valid JSON: ${(error as Error).message}`);
   }
 }
 
@@ -235,17 +244,42 @@ function originRepo(project: string): string | undefined {
   }
 }
 
-type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined };
+type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined };
+
+// The errors of the committed file: only its own keys, the repo settings and models.
+function committedErrors(doc: Record<string, unknown>): string[] {
+  const unknown = entries(doc).filter(([k]) => !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${COMMITTED_KEYS.join(', ')}`);
+  return [...unknown, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models'))];
+}
+
+// The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
+function readCommitted(path: string): Record<string, unknown> | undefined {
+  try {
+    const doc = readJson(path);
+    if (doc === undefined) return undefined;
+    if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
+    const errors = committedErrors(doc);
+    if (errors.length) throw new Refused(errors.map((e) => `${named(path)}: ${e}`).join('\n'));
+    return doc;
+  } catch (error) {
+    throw error instanceof Refused ? new Refused(error.message, 'committed') : error;
+  }
+}
 
 // The layers in order; a file that does not exist is left out, and so are the machine config without env, the local section
-// without its repository, and the committed file without project or repository.
-function layers({ project, repository: given, repo, env }: Lookup): Found[] {
+// without its repository or with skipMachine, and the committed file without project or repository, or with skipCommitted.
+function layers({ project, repository: given, repo, env, skipMachine, skipCommitted }: Lookup): Found[] {
   const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: (readJson(DEFAULTS) as { models: unknown }).models, settings: {} }];
-  const machine = env ? machineFile(env) : undefined;
-  const machineDoc = machine ? readJson(machine) : undefined;
+  const machine = env && !skipMachine ? machineFile(env) : undefined;
+  let machineDoc: unknown;
+  try {
+    machineDoc = machine ? readJson(machine) : undefined;
+  } catch (error) {
+    throw error instanceof Refused ? new Refused(error.message, 'machine') : error;
+  }
   if (machine && machineDoc !== undefined) {
     const errors = machineErrors(machineDoc);
-    if (errors.length) throw new Refused(errors.map((e) => `${machine}: ${e}`).join('\n'));
+    if (errors.length) throw new Refused(errors.map((e) => `${machine}: ${e}`).join('\n'), 'machine');
     const { models, repos } = machineDoc as { models?: unknown; repos?: Record<string, unknown> };
     found.push({ layer: 'machine', path: machine, at: 'models', models: models ?? {}, settings: machineDoc as Record<string, unknown> });
     const names = Object.keys(repos ?? {}).filter((k) => !k.startsWith('//'));
@@ -254,15 +288,9 @@ function layers({ project, repository: given, repo, env }: Lookup): Found[] {
     const entry = key ? (repos?.[key] as Record<string, unknown>) : undefined;
     if (key && entry) found.push({ layer: 'local', path: machine, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
-  // The committed file: the loader reads models and the repo settings; every other key is the project bot's (policy.mjs of cl-orchestration).
-  const committed = given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined);
-  const committedDoc = committed ? readJson(committed) : undefined;
-  if (committed && committedDoc !== undefined) {
-    if (!isObject(committedDoc)) throw new Refused(`${committed}: must be a JSON object`);
-    const errors = settingErrors(committedDoc, '', 'committed');
-    if (errors.length) throw new Refused(errors.map((e) => `${committed}: ${e}`).join('\n'));
-    found.push({ layer: 'committed', path: committed, at: 'models', models: committedDoc['models'] === undefined ? {} : committedDoc['models'], settings: committedDoc });
-  }
+  const committed = skipCommitted ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
+  const committedDoc = committed ? readCommitted(committed) : undefined;
+  if (committed && committedDoc !== undefined) found.push({ layer: 'committed', path: named(committed), at: 'models', models: committedDoc['models'] ?? {}, settings: committedDoc });
   const errors = found.flatMap(({ path, at, models }) => modelErrors(models, at).map((e) => `${path}: ${e}`));
   if (errors.length) throw new Refused(errors.join('\n'));
   return found;
@@ -276,10 +304,11 @@ const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.ind
 // this machine. For the same reason merge is on only where the machine or local layer turns it on and no layer turns it off, and
 // sensitivePaths adds up over the layers, and alerts is on only while no layer turns it off. trustedAuthors and daysKept come from
 // the last layer that sets them.
-export function resolveConfig({ project = '.', repository, repo, env = process.env }: Lookup = {}): Resolved {
-  const found = layers({ project, repository, repo, env });
+export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted }: Lookup = {}): Resolved {
+  const found = layers({ project, repository, repo, env, skipMachine, skipCommitted });
   const models: Partial<Resolved['models']> = {};
   const low: string[] = [];
+  const lowLayers: Layer[] = [];
   for (const { layer, path, at, models: section } of found) {
     const lowered: string[] = [];
     for (const role of ROLES) {
@@ -289,19 +318,18 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       if (floor && (layer === 'local' || layer === 'committed') && rank(v) < rank(floor)) lowered.push(`${at}.${role} is ${v.model} ${v.effort}, below ${floor.model} ${floor.effort} from the ${floor.layer} layer`);
       else models[role] = { model: v.model, effort: v.effort, layer };
     }
-    if (lowered.length) low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
+    if (lowered.length) {
+      low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
+      lowLayers.push(layer);
+    }
   }
-  if (low.length) throw new Refused(low.join('\n'));
+  // A local section that lowers a role is the machine config's error.
+  if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'committed') ? 'committed' : 'machine');
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
-  // The project bot's merge object counts as its allowed value, and its owner-only paths as sensitive paths, until the bot goes.
-  const bot = (settings: Record<string, unknown>) => (isObject(settings['merge']) ? settings['merge'] : undefined);
-  const merges = found.flatMap(({ layer, settings }) => {
-    const on = bot(settings) ? bot(settings)?.['allowed'] === true : settings['merge'];
-    return typeof on === 'boolean' ? [{ layer, on }] : [];
-  });
+  const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && (layer === 'machine' || layer === 'local')) && merges.every(({ on }) => on);
-  const sensitivePaths = [...new Set(found.flatMap(({ settings }) => [...((settings['sensitivePaths'] as string[] | undefined) ?? []), ...((bot(settings)?.['ownerOnlyPaths'] as string[] | undefined) ?? [])]))];
+  const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const trustedAuthors = (found.findLast(({ settings }) => settings['trustedAuthors'] !== undefined)?.settings['trustedAuthors'] as string[] | undefined) ?? [];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
@@ -329,10 +357,28 @@ function main() {
   const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook';
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json))) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
-  const result = resolveConfig({ project: positionals[0] ?? null, repository, repo });
+  const lookup = { project: positionals[0] ?? null, repository, repo };
+  const skip = { skipMachine: false, skipCommitted: false };
+  const warnings: string[] = [];
+  let result: Resolved | undefined;
+  while (!result) {
+    try {
+      result = resolveConfig({ ...lookup, ...skip });
+    } catch (error) {
+      // A refused file does not fail a session: the hook names it once and goes on with the other layers.
+      const key = error instanceof Refused && error.file ? (error.file === 'machine' ? 'skipMachine' : 'skipCommitted') : undefined;
+      if (!hook || !key || skip[key]) throw error;
+      skip[key] = true;
+      warnings.push(`CedarLoom config: left out ${((error as Refused).message.split('\n')[0] ?? '').trim()}. Fix or remove that key; the other config layers apply.`);
+    }
+  }
   const pair = (role: Role) => `${result.models[role].model} ${result.models[role].effort}`;
-  // Kept short, as it loads in every session.
-  if (hook) return console.log(`CedarLoom model roles: build ${pair('build')} (a session CedarLoom starts; yours runs on your model), review ${pair('review')} (effort high when critical), light ${pair('light')} (gather, research, recheck, docs).`);
+  if (hook) {
+    // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
+    const roles = `CedarLoom model roles: build ${pair('build')} (a session CedarLoom starts; yours runs on your model), review ${pair('review')} (effort high when critical), light ${pair('light')} (gather, research, recheck, docs).`;
+    const additionalContext = [...warnings, roles].join('\n');
+    return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
+  }
   if (json) return console.log(JSON.stringify(result, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
   for (const [role, v] of Object.entries(result.models)) console.log(`${role}: ${v.model} ${v.effort} (${v.layer})`);

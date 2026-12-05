@@ -1,4 +1,4 @@
-// How many workers this machine takes now (orca.md, Host limit): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts and decides with admit(), up to host.json's maxWorkers.
+// How many workers this machine takes now (the watcher's worker cap, docs/watcher.md): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts and decides with admit(), up to host.json's maxWorkers.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ export const SWAP_BURST = 8 * 2 ** 30;
 export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
 const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
-// shortcut: every claude or codex session on the host is sampled for the memory estimate (chats and bots too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the worker jobs do (precheck.mjs workerJobs).
+// shortcut: every claude or codex session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
 const AGENTS = ['claude', 'codex'];
 
 // cores: every core, for the "auto" ceiling and the load.
@@ -32,7 +32,7 @@ export type Machine = { available: number; total: number; pressure: number | nul
 // projects: host.json's cap of one project's workers, by project name.
 export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false; weeklyReservePct: number; projects: Record<string, number> };
 export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10, projects: {} };
-// A project's name, the <project> of its bot cl-<project>, read as a repository name is (approval.mjs), and an issue as <owner/repo>#<n>.
+// A project's name (the watcher's is watcher), read as a repository name is, and an issue as <owner/repo>#<n>.
 export const PROJECT = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 export const ISSUE = /^[\w.-]+\/[\w.-]+#\d+$/;
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
@@ -266,7 +266,7 @@ export function machineOf(r: Readings): Machine {
   const base = { total: sane(r.total, 'total memory'), load: sane(r.load, 'load average'), diskFree: sane(r.diskFree, 'free disk') };
   const cores = Math.max(1, sane(r.parallelism, 'cores'));
   if (r.platform === 'darwin') return { ...base, ...parseVmStat(r.vmStat()), pressure: parseSysctl(r.sysctl()), cores };
-  // shortcut: Linux reads no pressure level and takes swap pages as 4 KiB; read /proc/pressure/memory and the page size when bots run on large-page Linux machines.
+  // shortcut: Linux reads no pressure level and takes swap pages as 4 KiB; read /proc/pressure/memory and the page size when workers run on large-page Linux machines.
   if (r.platform === 'linux') {
     const vm = r.procVmstat();
     return { ...base, available: sane(r.free, 'free memory'), pressure: null, swapped: (count(vm, /^pswpout (\d+)$/m, '/proc/vmstat pswpout') - count(vm, /^pswpin (\d+)$/m, '/proc/vmstat pswpin')) * 4096, cores };

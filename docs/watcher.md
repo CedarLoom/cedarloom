@@ -36,7 +36,7 @@ Otherwise:
 - **Questions.** A worker runs headless and cannot ask. It writes its question into `.cedarloom/result.json`; the watcher posts it on the pull request and adds `needs-owner`, again on the next poll until both succeed. A worker of another adapter that reports `needs-you` gets the same, and counts as running until it ends.
 - **Merge.** With nothing to follow up, `merge` on, every check on the head green (at least one), GitHub's merge state `CLEAN` (its required checks and reviews pass and the base is current) and the base the default branch, the watcher merges once it has seen the same head green on two polls in a row. Before the merge it lists the changed files in the clone and refuses a pull request that touches a sensitive path, with `needs-owner`. It reads the pull request once more (labels, draft, head, checks, merge state) and merges with `gh pr merge --squash --match-head-commit <head>`, never with `--admin` or `--auto`. If the command turned auto-merge on, it turns it off and adds `needs-owner`; a merge GitHub refuses (a repository without squash merges, say) gets `needs-owner` too.
 - **Merged or closed.** Once a pull request is merged or closed, the watcher stops its worker if it still runs and removes the worker through the adapter's `cleanup`. A worktree the adapter keeps (unpushed commits, say) stays listed in `jobs.json` and in the log for you to remove.
-- **Worker cap.** Before each start the watcher runs the host capacity check of the coordinate skill's `host-capacity.mts` with its state folder as the host folder: memory, swap, load, disk and, where `cswap` is installed, the accounts' usage. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder takes the same settings as the bots' ([Host limit](../plugins/cl-orchestration/skills/coordinate/orca.md#host-limit)).
+- **Worker cap.** Before each start the watcher runs the host capacity check of the coordinate skill's `host-capacity.mts` with its state folder as the host folder: memory, swap, load, disk and, where `cswap` is installed, the accounts' usage. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder sets `maxWorkers`, `memory.reservePct`, `usage.enabled` and `usage.weeklyReservePct` ([settings reference](https://cedarloom.github.io/cedarloom/settings#hostjson)).
 
 ## Which repositories
 
@@ -73,7 +73,7 @@ When `alerts` is on, the watcher reads each watched repository's open Dependabot
 
 ## Trusted text
 
-The watcher acts only on text from you and your collaborators, as the bots decide it: the repository owner, a member or collaborator with write access (`gh api repos/<owner>/<repo>/collaborators/<login>/permission`), or a login in `trustedAuthors`, where review bots go. Other text is neither answered nor followed, and never reaches a worker's brief.
+The watcher acts only on text from you and your collaborators, the repository owner, a member or collaborator with write access (`gh api repos/<owner>/<repo>/collaborators/<login>/permission`), or a login in `trustedAuthors`, where review bots go. Other text is neither answered nor followed, and never reaches a worker's brief.
 
 - A change request is a review that requests changes or comments with a body, an inline review comment, or a person's comment. A review bot's plain comment is its summary and starts nothing; neither does an approval.
 - Only text after the last removal of `cl:session` and after the head commit counts, or, once a follow-up ran, after its comment instead of the head commit: a session or an earlier follow-up saw the rest, and text posted while a worker ran is newer than its brief.
@@ -82,7 +82,7 @@ The watcher acts only on text from you and your collaborators, as the bots decid
 
 ## Sensitive paths
 
-The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is the bots' owner-only list in `policy.mjs`: `.github`, `CODEOWNERS`, `cedarloom.json`, `docs/agents`, `orca.yaml`, `.release-please-manifest.json` and the others there, every path with a segment such as `AGENTS.md`, `CLAUDE.md`, `.claude` or `.devcontainer`, container files and lefthook configs by name, and any path with a quote or control character. `sensitivePaths` adds to the list at every layer and removes nothing. An entry is a path from the repository root and covers everything below it (`infra`, `deploy/prod/`); a leading `/` or `./`, a `.` or `..` segment and wildcards are refused, since they would match nothing.
+The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the coordinate skill's `policy.mjs`: `.github`, `CODEOWNERS`, `cedarloom.json`, `docs/agents`, `orca.yaml`, `.release-please-manifest.json` and the others there, every path with a segment such as `AGENTS.md`, `CLAUDE.md`, `.claude` or `.devcontainer`, container files and lefthook configs by name, and any path with a quote or control character. `sensitivePaths` adds to the list at every layer and removes nothing. An entry is a path from the repository root and covers everything below it (`infra`, `deploy/prod/`); a leading `/` or `./`, a `.` or `..` segment and wildcards are refused, since they would match nothing.
 
 Under one gh login the watcher, the workers and you post as the same account, so a review comment cannot gate a merge: it is advisory. The hard gate is CI, GitHub's merge state and the sensitive paths. Protect the default branch with a ruleset that requires the checks.
 
@@ -101,8 +101,7 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 | `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "repos": { "<owner/repo>": "<absolute path of its clone>" }, "owners": ["<login>"], "exclude": ["<owner/repo>"], "cleanupTime": "<HH:MM>" }`. The clone's `origin` must name that repository. `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)). `exclude`: repositories, each once, that discovery drops; one that `repos` names too is refused. `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
 
 - A machine-only key in the `repos` section or in `cedarloom.json` is refused, and so is `daysKept` in `cedarloom.json`: it decides what this machine deletes.
-- The project bot's `merge` object in `cedarloom.json` counts as its `allowed` value, and its `merge.ownerOnlyPaths` as sensitive paths. The bot's reader refuses a committed `merge: true` or `false` and a top-level `sensitivePaths` or `alerts`: keep those in the machine config while a bot reads the repository.
-- Do not watch a repository a project bot works: the watcher knows none of the bot's other limits (`autoMergeMax`, `riskyPaths`, `review.reviewer`) or its labels.
+- A committed `cedarloom.json` holds only `$schema`, `models`, `merge`, `sensitivePaths`, `trustedAuthors` and `alerts`; any other key is refused. A refused config, in any layer, is logged with the file and the key, and the watcher skips that repository on each poll until the file is fixed. A Claude Code session in that repository names the refused file in one warning and goes on with the other layers ([Model map](plugins.md#model-map)).
 
 ```json
 {

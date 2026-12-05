@@ -28,8 +28,7 @@ The required checks:
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
-  - generated docs,
-  - Orca version pins: in the Orca files of the coordinate skill, no version cite or unverified or observed note outside the pin lines at the top of `orca.md`.
+  - generated docs.
 - The token budget (`token-budget.mjs check --budget-only`).
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
@@ -38,7 +37,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - imports a package that is neither a `node:` module nor `claude-code`,
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - is a `hooks/git-program.mts` that differs from another plugin's copy (each plugin keeps its own, since none may import another's),
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, which runs only on Orca, and `plugins/cedarloom`, the bundle that installs it; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration` and `plugins/cedarloom`, the bundle that installs it; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.
 
 ### Token budget
 
@@ -76,7 +75,7 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 
 ## Evals
 
-Each plugin keeps its `claude plugin eval` suites in `plugins/<plugin>/evals/`, run locally on your own credential, not in CI: [cl-workflow evals](../plugins/cl-workflow/evals/README.md), [cl-repo evals](../plugins/cl-repo/evals/README.md), [cl-rules evals](../plugins/cl-rules/evals/README.md) and [cl-orchestration evals](../plugins/cl-orchestration/evals/README.md), which run against a fake `orca` and `gh`.
+Each plugin keeps its `claude plugin eval` suites in `plugins/<plugin>/evals/`, run locally on your own credential, not in CI: [cl-workflow evals](../plugins/cl-workflow/evals/README.md), [cl-repo evals](../plugins/cl-repo/evals/README.md) and [cl-rules evals](../plugins/cl-rules/evals/README.md).
 
 What a pull request reruns depends on what it changes:
 

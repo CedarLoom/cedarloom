@@ -36,14 +36,14 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away.
 
-- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job or bot sets it in user settings or a `--settings` file (project settings do not set plugin options). Merge the `pluginConfigs` key into the existing settings object rather than replacing the file:
+- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job sets it in user settings or a `--settings` file (project settings do not set plugin options). Merge the `pluginConfigs` key into the existing settings object rather than replacing the file:
 
   ```json
   {
     "pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }
   }
   ```
-- `/cl-workflow:away` takes every session of this plugin install on this machine away at once, bots' and workers' included, and each that starts or resumes meanwhile, until `/cl-workflow:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end, where the away ends on its own. A span that ends before the current away, or text it cannot read, changes nothing. Each away line names the folder and process that set it. `off` typed in any interactive session, an Orca chat included, ends the away of every session, and the away the mode started that session in; a session the mode started away elsewhere stays away until `off` there. The command sets the away in any session where it expands, a headless one too (`claude -p` or a stream-json message); only an `off` in a session a person answers in ([owner questions](#owner-questions)) ends it. The hook cannot tell a prompt you type from one a host types for you: a bot's or a worker's session reads as interactive too, so an `off` that reaches its prompt ends every session's away. A bot that hears you are leaving or back, such as an assistant bot that tracks the bot fleet, replies with the command (`/cl-workflow:away 2h`, or `off`) for you to type there or in any session.
+- `/cl-workflow:away` takes every session of this plugin install on this machine away at once, workers' included, and each that starts or resumes meanwhile, until `/cl-workflow:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end, where the away ends on its own. A span that ends before the current away, or text it cannot read, changes nothing. Each away line names the folder and process that set it. `off` typed in any interactive session, an Orca chat included, ends the away of every session, and the away the mode started that session in; a session the mode started away elsewhere stays away until `off` there. The command sets the away in any session where it expands, a headless one too (`claude -p` or a stream-json message); only an `off` in a session a person answers in ([owner questions](#owner-questions)) ends it. The hook cannot tell a prompt you type from one a host types for you: a worker's session reads as interactive too, so an `off` that reaches its prompt ends every session's away.
 - While away, the `PreToolUse` hook refuses both, giving the rule as its reason: open questions with recommendations go where the task brief sends them, else into one issue per task in the project's tracker, else the report; safe, reversible recommendations are taken and the work goes on; no chat-text interviews. It does the same in a session nobody answers in ([owner questions](#owner-questions)), and when it cannot start ([`onFailure: "block"`](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)).
 - `/cl-workflow:away off` comes back and asks up to 5 [owner questions](#owner-questions), then says how many remain; when already here, it only asks them.
 - A `SessionStart` hook starts a new process or a resumed conversation in the mode and, while away or where the entrypoint shows nobody answers (`CLAUDE_CODE_ENTRYPOINT` unset or `sdk-*`), adds the state as one line. Here, it adds the here line on a resume, compaction or fork, to correct an earlier away line, and nothing on startup or `/clear`. `/clear`, compaction and a fork keep the state. A `UserPromptExpansion` hook sets the state when a prompt's command expands ([hooks reference](https://code.claude.com/docs/en/hooks#userpromptexpansion)), so the same text in a scheduled task, a `/loop` iteration or another session's message sets nothing.
@@ -53,32 +53,25 @@ With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and
 
 ## Owner questions
 
-A repository's project bot files an owner question in the approval layout:
-
-- as an issue labeled `cl:needs-human` in the repository, when it has issues on;
-- else in the local queue, `.cedarloom/questions/<project>-<n>.md` in the project bot's home, kept out of git: where a `.gitignore` pattern re-includes the queue folder, `approval.mjs file` files nothing and exits 2.
-
-Use a private repository: on a public one the question is public, and the project bot warns before its first start and in its report.
+An owner question waits as an issue labeled `cl:needs-human` in the repository, or as a file in the local queue, `.cedarloom/questions/<project>-<n>.md`, kept out of git. On a public repository the question is public.
 
 | Label | Meaning |
 | --- | --- |
 | `cl:plan` | CedarLoom may read and plan the issue and ask on it; no work starts |
-| `cl:ready-for-agent` | the project bot may start the issue (default `startLabel`); an answered question gets it, an approval never does ([approvals](../plugins/cl-orchestration/skills/coordinate/approvals.md)) |
-| `cl:needs-human` | a question or approval waits for the owner |
-| `cl:in-progress` | a worker holds the issue, so it never starts twice; after a worker ended without a pull request (a host restart) it stays until you remove it: `gh issue edit <number> -R <owner/repo> --remove-label cl:in-progress` |
+| `cl:needs-human` | a question waits for the owner |
 | `cl:deferred` | parked by the owner: it does not start and the question queue skips it |
-| `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; in a private repository the project bot files it (at the run's close and daily), elsewhere it lists it in the run report; you choose whether it starts |
+| `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; you choose whether it starts |
 | `cl:triage` | filed through the issue template; read it before adding another label |
 
 Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists the labels the repository lacks and creates the ones you approve.
 
-`/cl-workflow:away off` asks in batches this repository's `cl:needs-human` issues, then the local queue, where it writes the answer line the project bot reads; the project bot files through `approval.mjs file`. No hook input tells a typed command from a piped one, so `off` changes nothing outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value): there the question tool and plan mode stay refused.
+`/cl-workflow:away off` asks in batches this repository's `cl:needs-human` issues, then the local queue, where it writes the answer line. No hook input tells a typed command from a piped one, so `off` changes nothing outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value): there the question tool and plan mode stay refused.
 
 ## GitHub guard
 
 The GitHub guard keeps the owner's GitHub steps out of every Claude Code session with cl-workflow on, subagents included. Its `PreToolUse` hook for Bash, Monitor and PowerShell refuses these `gh` calls and names what it refused:
 
-- Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge` and `dismissPullRequestReview`. The project bot merges only through `merge.mjs`, and the [watcher](watcher.md) through its own merge step; no hook sees their `gh` child processes.
+- Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge` and `dismissPullRequestReview`. The [watcher](watcher.md) merges through its own merge step; no hook sees its `gh` child processes.
 - Releases: `gh release create`, `edit`, `delete`, `upload` and `delete-asset`; `gh workflow run`; a `gh api` write to `releases` or a `dispatches` endpoint.
 - GitHub admin operations: `gh repo edit`, `delete`, `archive`, `unarchive` and `rename`; `gh repo deploy-key add` and `delete`; `gh secret` and `gh variable` writes; a `gh api` write to the repository itself or its transfer, branch protection, rulesets, collaborators, invitations, webhooks, deploy keys, environments, secrets, variables, Actions permissions, Pages or security settings, and to an organization's settings, members, teams, webhooks, rulesets, secrets and variables; the GraphQL mutations that change branch protection rules, rulesets or the repository.
 - The gh token: `gh auth token`, `login`, `refresh`, `logout`, `switch` and `git-credential`, and `gh auth status` with `-t` or `--show-token`. `gh auth status` alone passes.
@@ -87,11 +80,11 @@ A `gh api` call is a write when its method (`-X`, `--method`) is not GET, or whe
 
 - The hook splits the command at `;`, `&`, `|`, parentheses, newlines, backticks and `$(`, reads quoted words whole, and reads a substitution inside double quotes and each here-document line as a command too. It reads `gh` after redirections, env assignments, shell keywords (`do`, `then`, `{`) and the wrappers `env`, `command`, `exec`, `builtin`, `nohup`, `nice`, `stdbuf`, `watch`, `sudo`, `time`, `timeout` and `xargs`, and reads the text of `sh -c` (also `bash`, `zsh`, `dash`, `ksh`, `pwsh -Command`), `env -S`, `watch`, `eval` and `Invoke-Expression` again. It splits PowerShell commands by shell rules, so a backslash before a closing quote can hide what follows.
 - It fails open: it refuses only what it recognizes, and every call passes when the hook cannot start or fails.
-- It stops a session that forgets, not one that works around it: a gh or shell alias, a script, an interpreter's own code (`node -e`), a word the shell fills in (`gh $c merge`), a GraphQL query from a file, a quoted here-document piped into a shell, or text typed into another terminal. It refuses no `git push` and no `gh api` write to `git/refs`, and no review post: under one gh login any session can post the approval `merge.mjs` accepts, so required checks and the owner-only paths are the hard gate. The binding layer is the repository's rulesets on GitHub (pull requests and checks required on the default branch, release tags protected) and who holds the gh login.
+- It stops a session that forgets, not one that works around it: a gh or shell alias, a script, an interpreter's own code (`node -e`), a word the shell fills in (`gh $c merge`), a GraphQL query from a file, a quoted here-document piped into a shell, or text typed into another terminal. It refuses no `git push` and no `gh api` write to `git/refs`, and no review post: under one gh login any session can post an approval, so required checks and the sensitive paths are the hard gate. The binding layer is the repository's rulesets on GitHub (pull requests and checks required on the default branch, release tags protected) and who holds the gh login.
 
 ## Model map
 
-Every CedarLoom caller takes a subagent's or a started session's model and effort from one map of three roles: the workflow's subagents and the bot runs.
+Every CedarLoom caller takes a subagent's or a started session's model and effort from one map of three roles: the workflow's subagents and the workers the coordinator starts.
 
 ```sh
 node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]
@@ -110,13 +103,13 @@ node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--reposit
   3. `local`: the local repo config, `repos["<owner/repo>"].models` of the machine config. The project's owner/repo comes from `--repo`, else from its `origin` remote (in a fork's clone, the fork), read as gh reads it: an `https`, `ssh` or `git` URL or `[user@]host:path` on github.com or `GH_HOST` (an ssh alias of it included), whose path is exactly `owner/repo` (a `.git` suffix dropped). Names match without case. A project without such an origin has no local layer. With a `repos` section the lookup runs git, and a git that fails otherwise refuses it.
   4. `committed`: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
 - The machine config holds `$schema`, `models`, `repos` (each entry `{ models, merge, sensitivePaths, trustedAuthors, alerts, daysKept }`), `monitor` for [cl-monitor](#mishap-log), which reads and checks it alone, and the watcher's `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `daysKept`, `maxWorkers` and `watch` ([Config](watcher.md#config)). Any other key, a `repos` or `watch.repos` key or `watch.exclude` entry that is not `owner/repo`, a `watch.owners` entry that is no GitHub login, or one repository or owner named twice in one of them is refused.
-- The committed file: the resolver reads and checks `models`, `merge`, `sensitivePaths`, `trustedAuthors` and `alerts`, and refuses `daysKept`, `maxWorkers` and `watch`; the project bot's reader checks its other keys.
+- The committed file holds only `$schema`, `models`, `merge`, `sensitivePaths`, `trustedAuthors` and `alerts`, and `//` comment keys. Any other key is refused, naming the file and the key; `daysKept`, `maxWorkers` and `watch` are machine-only.
 - `models` holds only `build`, `review` and `light`, each `{ model, effort }`. Any other key is refused.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
-- The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`) and the project's `--repo`, so a local edit, another checked-out branch or a moved ref does not change their lookup.
+- The watcher passes `cedarloom.json` as it reads it from the default branch, piped to `--repository -`, and the project's `--repo`, so a local edit or another checked-out branch does not change its lookup.
 - A repo layer (`local` or `committed`) may raise a role but not lower it below the value the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - A refused file exits 1 with each error, the file that holds it and the key.
-- `--hook` prints one line with the three roles for a session's context; the plugin's SessionStart hook runs it.
+- `--hook` prints the plugin's SessionStart hook output as JSON: a line with the three roles for the session's context. A refused machine config or committed file does not fail the session: the hook names the file and its first refused key in a warning (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
 - The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on `review` at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugins outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
 ## GitHub texts
@@ -129,7 +122,7 @@ node plugins/cl-workflow/skills/workflow/text.mts <kind> <fields file> <out file
 node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
 ```
 
-- Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `approval` (owner approvals), `question` (the question tool and an item ask, as JSON with both forms), `release`.
+- Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
 - Each kind opens with its summary: the result, decision or request. Then come what changed and why, the evidence, open points and reference detail.
 - The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login, which then ends with the agent line.
 - `check` skips each line that the template file also holds: that text is the project's.
@@ -164,12 +157,12 @@ Every switch except one environment variable is a Claude Code setting: in `.clau
 
 ## Untrusted input
 
-The project bot passes workers and reviewers only issue and pull request text by trusted authors: the repository owner, the policy's `trustedAuthors`, and members or collaborators with `admin` or `write` on the [permission endpoint](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); a failed lookup passes nothing.
+The coordinator and the [watcher](watcher.md) pass workers only issue and pull request text by trusted authors: the repository owner, the config's `trustedAuthors`, and members or collaborators with `admin` or `write` on the [permission endpoint](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); a failed lookup passes nothing.
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | `thread.mjs` writes the trusted thread and counts the comments left out; the spec's `Thread:` block carries it. A body or comment with the line `<!-- cedarloom: agent -->`, which every bot or worker post and every bot-written issue body but an approved goal card ends with since agents post under the owner's login, is headed `Agent text`, here and in review threads |
-| Unresolved review threads | `thread.mjs --pull` writes each thread a trusted author opened, with its trusted comments, and counts the rest; the reviewer's brief and the worker's follow-up carry it. Access counts in the project's repository |
-| Any other comment or review | not passed: the spec and `rules/worker.md` tell workers and reviewers to read none themselves |
+| Issue title, body and comments | the coordinator writes the trusted thread into the brief's `Thread:` block and counts the comments left out. A body or comment with the line `<!-- cedarloom: agent -->`, which every worker post ends with since agents post under the owner's login, is headed `Agent text` |
+| Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
+| Any other comment or review | not passed: `rules/worker.md` tells workers to read none themselves |
 
-Run unattended CedarLoom work only in an isolated environment: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer), with scoped tokens ([README](../README.md#let-a-bot-work-your-issues-optional)).
+Run unattended CedarLoom work only in an isolated environment: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer), with scoped tokens.

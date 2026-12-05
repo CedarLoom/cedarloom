@@ -2,7 +2,7 @@
   "name": "cl-orchestration",
   "displayName": "CedarLoom orchestration",
   "version": "0.11.0",
-  "description": "Coordinates the issues of several projects from one session: worker jobs started through Orca, reviews and merge checks.",
+  "description": "Starts one headless worker per issue from a coordinator session, and runs the watcher that follows up on and merges their pull requests.",
   "author": {
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"

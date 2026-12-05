@@ -1,5 +1,5 @@
 interface:
   display_name: "Setup"
-  short_description: "Rules block, project bot policy, devcontainer, AGENTS.md"
+  short_description: "Rules block, watcher config, devcontainer, AGENTS.md"
 policy:
   allow_implicit_invocation: false

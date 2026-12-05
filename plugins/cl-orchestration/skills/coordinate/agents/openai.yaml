@@ -1,5 +1,5 @@
 interface:
   display_name: "Coordinate"
-  short_description: "Set up, check and nudge a repository's project bots"
+  short_description: "Start one worker per issue and track them"
 policy:
   allow_implicit_invocation: false

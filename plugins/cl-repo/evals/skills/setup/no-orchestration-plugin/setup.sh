@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Workspace: a Node.js CLI with no agent setup at all, its origin on GitHub, and the
 # recorded label list of the hosted repository (two labels, one of them
-# cl:ready-for-agent) and the owner's issue template lookup (404).
+# cl:plan) and the owner's issue template lookup (404).
 set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid
 git init -q -b main
@@ -26,7 +26,7 @@ import { count } from '../src/count.js';
 test('count', () => assert.equal(count(), 0));
 EOF
 cat > .recorded/labels.json <<'EOF'
-[{ "name": "bug" }, { "name": "cl:ready-for-agent" }]
+[{ "name": "bug" }, { "name": "cl:plan" }]
 EOF
 cat > .recorded/issue-templates.txt <<'EOF'
 gh api repos/tally-org/.github/contents/.github/ISSUE_TEMPLATE

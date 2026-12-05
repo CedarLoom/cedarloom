@@ -33,7 +33,7 @@ test('config: each role comes from the highest layer that sets it, the local sec
       monitor: { folder: '/var/mishaps' },
       repos: { 'Owner/Repo': { models: { review: pair('fable', 'medium'), light: pair('opus', 'low') } }, 'owner/other': { models: { build: pair('fable', 'max') } } },
     },
-    committed: { startLabel: 'ready', models: { light: pair('opus', 'medium') } },
+    committed: { models: { light: pair('opus', 'medium') } },
     origin: 'git@github.com:owner/repo.git',
   });
   assert.deepEqual(resolveConfig(at).models, {
@@ -68,6 +68,7 @@ test('config: a file is refused for a key outside the three roles, a value off t
     [{ machine: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
     [{ machine: { repos: { 'owner/repo.git': {} } } }, /repos\["owner\/repo\.git"\]: must name a repository as owner\/repo, without \.git/],
     [{ committed: { models: null } }, /cedarloom\.json: models: must be an object/],
+    [{ committed: { startLabel: 'cl:ready-for-agent', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, merge, sensitivePaths, trustedAuthors, alerts/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
@@ -81,13 +82,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.equal(merged({ merge: true }, { merge: false }), false);
   assert.equal(merged({ merge: false, ...local({ merge: true }) }, undefined), false);
   assert.equal(merged({ merge: true, ...local({ merge: false }) }, { merge: true }), false);
-  // The project bot's merge object counts as its allowed value, and its owner-only paths as sensitive paths.
-  assert.equal(merged({ merge: true }, { merge: { allowed: false } }), false);
-  assert.equal(merged({ merge: true }, { merge: { requiredChecks: ['checks'] } }), false);
-  assert.equal(merged({ merge: true }, { merge: { allowed: true } }), true);
-  assert.deepEqual(resolveConfig(setup({ committed: { merge: { allowed: true, ownerOnlyPaths: ['db'] }, sensitivePaths: ['infra'] } })).sensitivePaths, ['infra', 'db']);
   // Brackets are literal path characters (a framework's route folders), not wildcards.
-  assert.deepEqual(resolveConfig(setup({ committed: { merge: { ownerOnlyPaths: ['src/app/[locale]/admin'] } } })).sensitivePaths, ['src/app/[locale]/admin']);
+  assert.deepEqual(resolveConfig(setup({ committed: { sensitivePaths: ['src/app/[locale]/admin'] } })).sensitivePaths, ['src/app/[locale]/admin']);
 
   const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
   const { sensitivePaths, trustedAuthors, maxWorkers, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
@@ -105,7 +101,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
     ...['infra/*', '/infra', './infra', 'a/../infra', 'a//b', '*.tf'].map((path) => [{ machine: { sensitivePaths: ['ok/dir/', path] } }, /sensitivePaths: must be a list of paths from the repository root/]),
-    [{ committed: { merge: { ownerOnlyPaths: ['db/*'] } } }, /merge\.ownerOnlyPaths: must be a list of paths/],
+    [{ committed: { merge: { allowed: true } } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
     [{ machine: { watch: { repos: { 'owner/repo': 'relative/path' } } } }, /watch\.repos\["owner\/repo"\]: must be the absolute path/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
@@ -145,17 +141,34 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   assert.match(failed.stderr, /models\.depth: unknown key/);
 });
 
-test('config: the hook refuses a committed cedarloom.json that is a FIFO or an endless file instead of reading it', () => {
+test('config: the hook leaves out a refused committed cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
   // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
-  const plant = [(file) => spawnSync('mkfifo', [file]).status === 0, ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : [])];
+  const plant = [
+    (file) => (writeFileSync(file, JSON.stringify({ startLabel: 'cl:ready-for-agent', models: { light: pair('opus', 'high') } })), true),
+    (file) => spawnSync('mkfifo', [file]).status === 0,
+    ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : []),
+  ];
   for (const make of plant) {
-    const at = setup();
+    const at = setup({ machine: { models: { light: pair('haiku', 'low') } } });
     const file = join(at.project, 'cedarloom.json');
     assert.ok(make(file));
     const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env }, timeout: 10_000, killSignal: 'SIGKILL' });
-    assert.equal(run.status, 1);
-    assert.ok(run.stderr.includes(file), run.stderr);
+    assert.equal(run.status, 0, run.stderr);
+    const { systemMessage, hookSpecificOutput } = JSON.parse(run.stdout);
+    assert.ok(systemMessage.includes(file), systemMessage);
+    assert.match(hookSpecificOutput.additionalContext, /light haiku low/);
   }
+});
+
+test('config: the hook leaves out a machine config with an unknown key and warns, and the command still exits 1 on it', () => {
+  const at = setup({ machine: { bogusKey: 1 }, committed: { models: { light: pair('opus', 'high') } } });
+  const run = (...args) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const hook = run('--hook');
+  assert.equal(hook.status, 0, hook.stderr);
+  const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
+  assert.match(systemMessage, /^CedarLoom config: left out .*cedarloom\.json: bogusKey: unknown key/);
+  assert.match(hookSpecificOutput.additionalContext, /light opus high/);
+  assert.equal(run('--json').status, 1);
 });
 
 test('config: the committed file from stdin at a commit, so a working-tree edit does not change the lookup, with --repo naming the local section', () => {

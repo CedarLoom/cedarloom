@@ -8,7 +8,7 @@ import {TrustCheck} from '@site/src/components/Diagrams';
 
 # Principles
 
-CedarLoom is a set of plugins that make Claude Code plan, test and review its own work. With the optional `cl-orchestration` plugin, [bots](/bots) also work your GitHub issues. This page lists the rules all of them follow.
+CedarLoom is a set of plugins that make Claude Code plan, test and review its own work. With the optional `cl-orchestration` plugin, workers also build your GitHub issues and a watcher follows up on their pull requests ([Lifecycle](/lifecycle)). This page lists the rules all of them follow.
 
 ## Lean changes
 
@@ -23,7 +23,7 @@ A claim comes with its proof.
 - The risk line (what could go wrong, which picks how much checking the task gets) is written before the first edit.
 - Each step names the check that proves it done (a test, a command, a screenshot) and loops until it passes.
 - The report gives each check's command and result, the steps skipped and what was not checked.
-- Review findings name the file and line. The project bot posts each review result with the commit it reviewed and the round.
+- Review findings name the file and line.
 
 ## Owner-only decisions
 
@@ -32,17 +32,17 @@ No agent makes these choices; they stay with you, the owner:
 - releases and tags
 - repository settings, rulesets, secrets and tokens
 - spend limits and user-scope settings
-- a merge outside the repository's policy, above its risk limit, or of a pull request with an owner-only file
-- the design of critical work, before its worker starts
+- a merge the watcher does not make: with [`merge`](/settings#merge) off, or of a pull request that touches a sensitive path
+- the design of critical work
 
-The project bot asks you for each of these as an approval and holds the issue until you answer. A pull request above the risk limit or with an owner-only file, and a release pull request, stays open for you to merge on GitHub: the project bot never merges it. Waiting never counts as a yes: the issue stays blocked and is listed in the report. An action that `cedarloom.json`, the bot's settings file, does not allow is not taken.
+A worker that meets one of these ends with the question, and the coordinator brings it to you. The watcher merges nothing unless you turn `merge` on, and never a pull request that touches a sensitive path. Waiting never counts as a yes: the pull request stays open for you.
 
 ## Untrusted input
 
-Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the project bot passes workers and reviewers only text by trusted authors. These are the repository owner, the people listed under `trustedAuthors` in `cedarloom.json`, and members or collaborators with write access. If the bot cannot check an author, it passes nothing.
+Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the coordinator passes workers only text by trusted authors, and the watcher acts only on theirs. These are the repository owner, the people listed under `trustedAuthors` in `cedarloom.json`, and members or collaborators with write access. An author they cannot check counts as untrusted.
 
 <TrustCheck />
 
-Text from an issue, a pull request or a worker's report never becomes part of a command the project bot types. Run unattended CedarLoom work only in an isolated environment: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer), with scoped tokens. It limits what a misled worker can reach or send.
+Text from an issue, a pull request or a worker's report never becomes part of a command the coordinator or the watcher runs. Run unattended CedarLoom work only in an isolated environment: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer), with scoped tokens. It limits what a misled worker can reach or send.
 
 Details: [untrusted input](/reference/plugins#untrusted-input), [repository rules](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-repo/rules/project.md).

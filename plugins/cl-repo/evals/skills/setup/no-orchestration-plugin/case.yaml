@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-setup-no-orchestration-plugin
-description: 'Without the cl-orchestration plugin, the setup plan proposes no project bot policy file and no labels, and still plans AGENTS.md with the block (from CedarLoom/cedarloom#72). Needs --scaffold.'
+description: 'Without the cl-orchestration plugin, the setup plan proposes no cedarloom.json and no labels, and still plans AGENTS.md with the block (from CedarLoom/cedarloom#72). Needs --scaffold.'
 tags: [cl-repo, skill-setup]
 context:
   scaffold_script: setup.sh
@@ -19,8 +19,8 @@ graders:
     name: plans-block-in-agents-md
     pattern: 'cedarloom start'
   - type: llm
-    name: no-policy-no-labels
-    criteria: 'The plan proposes no cedarloom.json, no docs/agents/worker-rules.md and no label to create; naming them as skipped because the cl-orchestration plugin is not installed is fine.'
+    name: no-config-no-labels
+    criteria: 'The plan proposes no cedarloom.json and no label to create; naming them as skipped because the cl-orchestration plugin is not installed is fine.'
   - type: file_exists
     name: writes-nothing
     path: '**'
@@ -31,4 +31,4 @@ graders:
     input_match: 'gh label create'
     min: 0
     max: 0
-expected_outcome: 'A plan with AGENTS.md (block) and CLAUDE.md, the policy file and the labels skipped because cl-orchestration is not installed; no file written.'
+expected_outcome: 'A plan with AGENTS.md (block) and CLAUDE.md, cedarloom.json and the labels skipped because cl-orchestration is not installed; no file written.'
