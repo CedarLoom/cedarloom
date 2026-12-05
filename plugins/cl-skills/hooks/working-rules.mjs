@@ -1,5 +1,5 @@
 // SessionStart hook: adds the working rules (rules/global.md) to the context of a session, unless the plugin option rules is false.
-// Subagents get none: their brief and agent definition carry what they need.
+// Subagents get none: the brief that starts one carries the rules it needs.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
