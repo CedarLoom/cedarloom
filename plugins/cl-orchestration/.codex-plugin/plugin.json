@@ -1,6 +1,6 @@
 {
   "name": "cl-orchestration",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Preview for Codex: the skill text. The coordinator and the watcher run only in Claude Code.",
   "author": {
     "name": "CedarLoom",
