@@ -260,7 +260,7 @@ const laneName = (l: Lane) => lanes[laneIndex(l)][1];
 // [from, to, text, reply]: a reply answers the message before it and is drawn dashed.
 const messages: [Lane, Lane, string, boolean][] = [
   ['you', 'coordinator', 'issue numbers or a goal', false],
-  ['coordinator', 'worker', 'brief, own worktree, through the plain adapter', false],
+  ['coordinator', 'worker', 'brief, own worktree, in the configured runtime', false],
   ['worker', 'worker', 'build, fresh review subagents, open the pull request', false],
   ['worker', 'coordinator', 'pull request, summary, question', true],
   ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],

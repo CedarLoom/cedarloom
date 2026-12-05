@@ -94,6 +94,13 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' }, owners: [], exclude: [], cleanupTime: '03:00' });
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
+  assert.equal(resolveConfig(setup()).runtime, 'plain');
+  assert.equal(resolveConfig(setup()).terminalCommand, null);
+  // A missing adapter file is the runtime's error, not the config's: a plugin update moves the file.
+  const adapter = join(tmpdir(), 'no-such-adapter.mts');
+  assert.equal(resolveConfig(setup({ machine: { runtime: adapter } })).runtime, adapter);
+  assert.equal(resolveConfig(setup()).resumeOnReply, true);
+  assert.equal(resolveConfig({ ...setup({ machine: { resumeOnReply: true }, committed: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
 
   for (const [files, message] of [
     [{ committed: { watch: { repos: {} } } }, /cedarloom\.json: watch: machine-only, set it in the machine config/],
@@ -102,6 +109,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ committed: { workerPermissionMode: 'bypassPermissions' } }, /cedarloom\.json: workerPermissionMode: machine-only/],
     [{ machine: local({ workerPermissionMode: 'bypassPermissions' }) }, /repos\["owner\/repo"\]\.workerPermissionMode: unknown key/],
     [{ machine: { workerPermissionMode: 'plan' } }, /cedarloom\.json: workerPermissionMode: must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/],
+    [{ committed: { runtime: 'terminal' } }, /cedarloom\.json: runtime: machine-only/],
+    [{ machine: local({ runtime: 'terminal' }) }, /repos\["owner\/repo"\]\.runtime: unknown key/],
+    [{ machine: { runtime: 'adapter.mts' } }, /cedarloom\.json: runtime: must be "plain", "terminal" or the absolute path of an adapter command/],
     [{ committed: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],

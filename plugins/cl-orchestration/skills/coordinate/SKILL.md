@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: "Turns a goal into issues, or takes given issues, starts one headless worker per issue through the runtime adapter and tracks them; the watcher follows up on and merges their pull requests. Start it with a repository path, then issue numbers or a goal."
+description: "Turns a goal into issues, or takes given issues, starts one worker per issue in the configured runtime and tracks them; the watcher follows up on and merges their pull requests. Start it with a repository path, then issue numbers or a goal."
 disable-model-invocation: true
 argument-hint: "<repository path> [<issue numbers> | <goal> | status]"
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Coordinate
 
-Arguments: $ARGUMENTS, a repository path, then issue numbers, a goal, or `status`. `<skill folder>` is this folder; `ADAPTER` is `node <skill folder>/../../adapter/plain.mts`, the plain adapter ([runtime adapters](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md)); `<workflow folder>` is the folder of the `cl-workflow:workflow` skill.
+Arguments: $ARGUMENTS, a repository path, then issue numbers, a goal, or `status`. `<skill folder>` is this folder; `<workflow folder>` is the `cl-workflow:workflow` skill's. `ADAPTER` runs a job's `runtime`: `node <skill folder>/../../adapter/<runtime>.mts` for `plain` or `terminal`, `node <runtime>` for a `.mts`/`.mjs`/`.js` path, else the path.
 
 1. **Names.** In the repository path, `gh repo view --json nameWithOwner,defaultBranchRef` gives `<owner/repo>` and `<default branch>`. Use them only when both are plain (letters, digits, `.`, `_`, `/`, `-`; no `-` at the start, no `..`) and `nameWithOwner` is the repository `git remote get-url origin` names (case and a `.git` suffix ignored). Otherwise stop and name both.
 2. **Issues.**
@@ -20,8 +20,9 @@ Arguments: $ARGUMENTS, a repository path, then issue numbers, a goal, or `status
 3. **Brief.** Per issue, fill [rules/worker.md](../../rules/worker.md) whole into `${XDG_STATE_HOME:-$HOME/.local/state}/cedarloom/coordinate/<owner>-<repo>-<number>.md`, written new with the file tool.
    - Branch: `<type>/<number>-<slug>`, lower-case letters, digits and hyphens; base: `<default branch>`.
    - Thread: the title, the body and each comment by a trusted author, oldest first, each headed with its author, date and link and every line quoted with `> `. Trusted: the repository owner, a `trustedAuthors` login of the default branch's config (`git -C <repository path> show origin/<default branch>:cedarloom.json | node <workflow folder>/config.mts --repository - --repo <owner/repo> --json`, after `git fetch origin <default branch>`; none on a refusal), or a login for which `gh api repos/<owner/repo>/collaborators/<login>/permission --jq .permission` prints `admin` or `write`. Head text with the line `<!-- cedarloom: agent -->` as `Agent text`. End with the count of comments left out, never their text.
-4. **Start.** Before the first start, create the label `cl:session` where `gh label list -R <owner/repo> --search cl:session` lacks it (`gh label create cl:session -R <owner/repo>`): the watcher skips a pull request with it while its worker runs. Per issue: `ADAPTER start --repo <repository path> --branch <branch> --base <default branch> --brief-file <brief>`; write the printed `job` to the brief's path with `.job` for `.md`. A failed start: report its message; start nothing more for that issue. Before more than three workers at once, ask the user how many to run.
-5. **Track.** On the user's word, and before you report: `ADAPTER status <job>` for each `.job` file of `<owner>-<repo>-*`. Report per issue: status, pull request, summary, follow-ups, and a question or reason.
+4. **Start.** Before the first start, create the label `cl:session` where `gh label list -R <owner/repo> --search cl:session` lacks it (`gh label create cl:session -R <owner/repo>`): the watcher skips a pull request with it while its worker runs. Read `runtime`, `workerPermissionMode`, `terminalCommand` from `node <workflow folder>/config.mts --repo <owner/repo> --json`; a refusal starts nothing. Per issue: `ADAPTER start --repo <repository path> --branch <branch> --base <default branch> --brief-file <brief> --permission-mode <workerPermissionMode>`, plus `--terminal-command '<terminalCommand JSON>'` for `terminal` when set; write `{"job", "runtime"}` to the brief's path, `.job` for `.md`. A failed start: report it; start nothing more for that issue. Before more than three workers at once, ask the user how many to run.
+5. **Track.** On the user's word, and before you report: `ADAPTER status <job>` for each `.job` file of `<owner>-<repo>-*`. Report per issue: status, pull request, summary, follow-ups, a question or reason.
+   - `needs-you`: the user answers in the worker's runtime.
    - A `question`: with a pull request open, tell the user to answer there in their own comment, which the watcher acts on. Without one, ask the user and start a new worker for the issue with the answer under `Shared context:` as the owner's, on the branch the first worker pushed (no `--base`), else a new one.
    - `failed`: report the reason and retry once with a new brief only on the user's word.
 6. **Pull requests.** The [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md) follows up on each pull request once its worker removed `cl:session`, and merges by its own rules. Never merge, never push to, edit or rebase a worker's branch, and never comment on its pull request.

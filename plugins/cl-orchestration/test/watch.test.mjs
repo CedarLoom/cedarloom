@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, requests, sensitiveFiles, watchable } from '../watcher/watch.mts';
+import { brief, codeOwners, decide, questionComment, requests, sensitiveFiles, watchable } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -8,7 +8,7 @@ const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETE
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
+const ctx = (over = {}) => ({ texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -95,6 +95,42 @@ test('watch: a session, the owner, a draft, a fork or a running follow-up keeps 
     [{ isCrossRepository: true }, false],
     [{}, true],
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+});
+
+test('watch: a person\'s reply after the worker\'s question lifts the needs-owner the question set, within the cap; nothing else lifts it', () => {
+  const owned = pr({ labels: [{ name: 'needs-owner' }] });
+  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
+  const labels = { labelled: '2026-12-01T10:00:01Z', unlabelled: null };
+  const reply = say('me', 'OWNER', 'Call it bar.', '2026-12-01T10:30:00Z');
+  const resumed = decide(owned, ctx({ texts: [question, reply], resume: labels, waiting: true, running: true }));
+  assert.equal(resumed.action, 'follow-up');
+  assert.deepEqual(resumed.texts.map((t) => t.body), ['Call it bar.']);
+  // The brief quotes the question the reply answers, so the worker reads no comment itself.
+  const text = brief({ repo: 'o/r', pr: owned, ...resumed });
+  assert.ok(text.includes('> Call it bar.') && text.includes('> > Which name?'));
+  const skipped = (over) => assert.equal(decide(owned, ctx({ texts: [question, reply], resume: labels, ...over })).action, 'skip', JSON.stringify(over));
+  // The reply keeps the other reasons, as a red check.
+  assert.deepEqual(decide(pr({ ...red, labels: [{ name: 'needs-owner' }] }), ctx({ texts: [question, reply], resume: labels })).reasons, ['CI red: checks', 'a reply to its question']);
+  // resumeOnReply off, no question, or no reply yet: the green pull request does not merge.
+  skipped({ resume: null });
+  skipped({ texts: [] });
+  skipped({ texts: [question] });
+  // A review bot, agent text and a reader without write access do not answer; neither does text before the question.
+  skipped({ texts: [question, say('rabbit[bot]', 'NONE', 'use bar', '2026-12-01T10:30:00Z', 'review', 'COMMENTED')] });
+  skipped({ texts: [question, say('me', 'OWNER', `bar${AGENT}`, '2026-12-01T10:30:00Z')] });
+  skipped({ texts: [question, say('reader', 'COLLABORATOR', 'bar', '2026-12-01T10:30:00Z')] });
+  skipped({ texts: [say('me', 'OWNER', 'Call it bar.', '2026-12-01T09:30:00Z'), question] });
+  // A label set before the question, or set again after a removal, has another reason: the follow-up cap, a sensitive path, the owner.
+  skipped({ resume: { labelled: '2026-12-01T09:00:00Z', unlabelled: null } });
+  skipped({ resume: { labelled: '2026-12-01T11:00:00Z', unlabelled: '2026-12-01T10:45:00Z' } });
+  // A question someone else posted is no question of the watcher's.
+  skipped({ texts: [say('collab', 'COLLABORATOR', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z'), reply] });
+  // The reply's follow-up counts toward the cap of 2.
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
+  skipped({ texts: [count(1), count(2), question, reply] });
+  assert.equal(decide(owned, ctx({ texts: [count(1), question, reply], resume: labels })).n, 2);
+  // A worker that runs, not one that waits, still holds the pull request.
+  skipped({ running: true });
 });
 
 test('watch: an owner\'s listed repositories drop archived ones, forks, read-only ones, other owners\' and excluded ones', () => {

@@ -1,7 +1,10 @@
 {
   "name": "cedarloom",
-  "owner": { "name": "CedarLoom", "url": "https://github.com/CedarLoom" },
-  "description": "CedarLoom: the cl-workflow, cl-repo, cl-orchestration, cl-rules and cl-monitor plugins for Claude Code and Codex, and the cedarloom bundle that installs the first three (cl-workflow and cl-repo bring cl-rules).",
+  "owner": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "description": "CedarLoom: the cl-workflow, cl-repo, cl-orchestration, cl-rules and cl-monitor plugins for Claude Code and Codex, the cedarloom bundle that installs the first three (cl-workflow and cl-repo bring cl-rules), and the runtime adapter plugins for Orca, T3 Code and Herdr.",
   "plugins": [
     {
       "name": "cedarloom",
@@ -37,6 +40,36 @@
       "name": "cl-monitor",
       "source": "./plugins/cl-monitor",
       "description": "Keeps a mishap log, one file per cause, and a review that ranks the causes for you to decide. Works alone; the bundle leaves it out.",
+      "category": "development"
+    },
+    {
+      "name": "cl-orca",
+      "source": {
+        "source": "github",
+        "repo": "CedarLoom/cedarloom-orca",
+        "sha": "c91877eb0132a5c5d9b91feeb450a372d5f517ad"
+      },
+      "description": "The Orca runtime adapter: the watcher and the coordinator start their workers in Orca worktrees once the machine config's runtime names it.",
+      "category": "development"
+    },
+    {
+      "name": "cl-t3code",
+      "source": {
+        "source": "github",
+        "repo": "CedarLoom/cedarloom-t3code",
+        "sha": "182cb92d94ef0f2d339ac993ad68c4c8e3f2d162"
+      },
+      "description": "The T3 Code runtime adapter: the watcher and the coordinator start their workers as T3 Code threads once the machine config's runtime names it.",
+      "category": "development"
+    },
+    {
+      "name": "cl-herdr",
+      "source": {
+        "source": "github",
+        "repo": "CedarLoom/cedarloom-herdr",
+        "sha": "2d0cfa081956c8a835276a44566ac3c31f92cf22"
+      },
+      "description": "The Herdr runtime adapter: the watcher and the coordinator start their workers as agents in Herdr workspaces once the machine config's runtime names it.",
       "category": "development"
     }
   ]
