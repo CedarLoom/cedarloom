@@ -16,7 +16,13 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
 | `cleanup` | `<job>` | `{"job", "removed": true}`, or `{"job", "removed": false, "reason"}` and exit 1 |
 
 - `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose.
-- `status` is `running`, `done` or `failed`. `result` holds the parsed result file, or `null` while the worker runs or when it left none. A worker that ended without a result file, a restart or a `stop` included, has failed. A result with a `reason` has failed too.
+- `status` is one of five values; the plain adapter reports only `running`, `done` and `failed`:
+  - `running`: the worker works.
+  - `needs-you`: the worker waits for an answer; `result.question`, else `reason`, says what it asks.
+  - `done`: the worker ended with a result file and no `reason`.
+  - `failed`: the worker ended with a `reason`, or, in the plain adapter, without a result file (a restart or a `stop` included).
+  - `stopped`: a `stop` ended the worker without a result file.
+- `result` holds the parsed result file, or `null` while the worker runs or when it left none.
 - `stop` ends the worker. Its status then follows the result file it left, if any.
 - `cleanup` refuses a running worker and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. Otherwise it removes the worktree and the job's state.
 

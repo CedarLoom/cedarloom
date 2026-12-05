@@ -18,7 +18,7 @@ import { brief, countLine, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipRea
 
 // count: its count comment while not yet posted; handled: its end was dealt with.
 type Job = { job: string; repo: string; pr: number; branch: string; count?: string; handled?: boolean };
-type Status = { status: 'running' | 'done' | 'failed'; result: { question: string | null } | null; reason?: string };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; maxWorkers: number | 'auto'; watch: { repos: Record<string, string> } };
 
 const POLL = 3 * 60_000;
@@ -234,8 +234,11 @@ function cycle(loaderPath: string, memory: Memory) {
       countJob(job, jobs);
       const s = adapter('status', job.job) as Status;
       if (s.status === 'running') { running.add(key(job.repo, job.pr)); continue; }
+      // A worker that waits for an answer still lives: no second worker beside it, and a merge or close stops it.
+      if (s.status === 'needs-you') running.add(key(job.repo, job.pr));
       if (job.handled) continue;
-      const question = s.result?.question;
+      // needs-you is a question too, posted once; stopped and failed end without one.
+      const question = s.result?.question || (s.status === 'needs-you' ? s.reason || 'The worker waits for an answer.' : null);
       if (question) {
         comment(job.repo, job.pr, `CedarLoom follow-up question:\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`);
         label(job.repo, job.pr);
