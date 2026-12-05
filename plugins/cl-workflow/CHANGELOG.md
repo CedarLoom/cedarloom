@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.12.0...cedarloom-workflow-v0.13.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-orchestration:** choose the workers' runtime, add a terminal runtime and resume on a reply ([#616](https://github.com/CedarLoom/cedarloom/issues/616))
+
+### Features
+
+* **cl-orchestration:** choose the workers' runtime, add a terminal runtime and resume on a reply ([#616](https://github.com/CedarLoom/cedarloom/issues/616)) ([f53340b](https://github.com/CedarLoom/cedarloom/commit/f53340bb21eab9bbd3a6cc86d790d55a99e3e076))
+
 ## [0.12.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.11.0...cedarloom-workflow-v0.12.0) (2026-12-05)
 
 

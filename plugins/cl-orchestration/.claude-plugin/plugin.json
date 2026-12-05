@@ -1,7 +1,7 @@
 {
   "name": "cl-orchestration",
   "displayName": "CedarLoom orchestration",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Starts one worker per issue from a coordinator session, headless or in a terminal window, and runs the watcher that follows up on and merges their pull requests.",
   "author": {
     "name": "CedarLoom",
