@@ -6,7 +6,7 @@ import { isAbsolute } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gitProgram } from '../../hooks/git-program.mts';
 import { REPO } from './approval.mjs';
-import { errorLine, escaped, isMain, json, partialClone, read, settings, sh } from './policy.mjs';
+import { errorLine, escaped, isMain, json, OWN, partialClone, read, redacted, settings, sh } from './policy.mjs';
 
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\.)(?!.*\.lock$)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -76,14 +76,19 @@ export function optionsOf(argv) {
   return { repo: values.repo, pr: Number(values.pr), branch: values.branch, project: values.project };
 }
 
-// git in the project with no hook, no fsmonitor and no lazy fetch, which a worker sharing this git directory could have configured, and in the C locale, as the delete's output is parsed. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
+// Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere: the union of the T3 Code and Herdr adapters' lists, with core.fsmonitor, core.hooksPath and every filter.
+const RUNS = /^(?:filter\..*|diff\.external|diff\..*\.(?:textconv|command)|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|core\.(?:sshcommand|fsmonitor|hookspath|alternaterefscommand|gitproxy|askpass|pager)|credential\..*|include(?:if)?\..*)$/is;
+
+// git in the project with no hook, no fsmonitor, no ext:: transport and no lazy fetch, which a worker sharing this git directory could have configured, and in the C locale, as the delete's output is parsed. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 export function hookFreeGit(project, program = gitProgram()) {
   if (!program) throw new Error('git is in no absolute folder of PATH');
-  const run = (...args) => sh(project, program, ['--no-replace-objects', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', ...args], undefined, { LC_ALL: 'C' });
+  const run = (...args) => sh(project, program, ['--no-replace-objects', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', ...args], undefined, { LC_ALL: 'C' });
   return (...args) => {
-    // Listed before each call: the config can change between two of them. A promisor or a hook written after this listing is the known window (GIT_NO_LAZY_FETCH in policy.mjs): only the variable holds then.
+    // Listed before each call: the config can change between two of them. A setting written after this listing is the known window (GIT_NO_LAZY_FETCH in policy.mjs): only the variable and the -c settings hold then.
     const listed = settings(run('config', '--show-scope', '-z', '--list'));
     if (partialClone(listed)) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');
+    const runs = [...new Set(listed.filter(([scope, key]) => OWN.includes(scope) && RUNS.test(key)).map(([, key]) => redacted(key)))];
+    if (runs.length) throw new Error(`the git config of ${project} sets ${runs.join(', ')}, which can make git run a command or fetch from elsewhere; remove it to go on`);
     const hooks = [...new Set(listed.map(([, key]) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
     // -c splits at the first =, so such a name could not be turned off.
     if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');

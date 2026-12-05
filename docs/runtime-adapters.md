@@ -47,5 +47,6 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 - Each job has a folder in `$XDG_STATE_HOME/cedarloom/plain-adapter/<job>/` (`~/.local/state` when `XDG_STATE_HOME` is unset): `job.json` (process id and start time, repository, worktree, branch), `worker.log` (the worker's output) and `worktree/`.
 - `status` reads a worker as running while a process with its id and start time exists, so a process id the system reused after a restart does not count.
 - `stop` sends SIGTERM to the worker's process group and SIGKILL to what remains of it after 10 seconds. A process the worker leaves running after it ends on its own is not tracked.
+- Every git call first refuses a repository whose own config (local or worktree scope, which a worker can write) sets a command or a fetch elsewhere: `filter.*`, `core.sshCommand`, `core.fsmonitor`, `core.hooksPath`, `credential.*`, `url.*.insteadOf`, `include.*` and the others `RUNS` lists in [delete-branch.mjs](../plugins/cl-orchestration/skills/coordinate/delete-branch.mjs). The error names the key and the repository; remove the setting to go on.
 - `cleanup` counts commits against the `origin` branches as the clone last saw them; a push updates that view.
 - Linux and macOS; `stop` does not work on Windows.

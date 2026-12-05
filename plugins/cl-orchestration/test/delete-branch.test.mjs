@@ -144,12 +144,9 @@ test('delete-branch: refs already gone need nothing', () => {
   assert.equal(deletes(s), 0);
 });
 
-test('delete-branch: a hook the shared git directory defines does not run, through core.hooksPath or hook.<name>', () => {
+test('delete-branch: a hook the shared git config defines through hook.<name> does not run', () => {
   const s = setup();
-  const mark = join(s.dir, 'MARK'), hooks = join(s.dir, 'hooks');
-  mkdirSync(hooks);
-  writeFileSync(join(hooks, 'reference-transaction'), `#!/bin/sh\necho hooksPath >> '${mark}'\n`, { mode: 0o755 });
-  s.inProject('config', 'core.hooksPath', hooks);
+  const mark = join(s.dir, 'MARK');
   s.inProject('config', 'hook.mark.event', 'reference-transaction');
   s.inProject('config', 'hook.mark.command', `echo config >> '${mark}'`);
   s.gh.answer([s.merged(), s.remoteAt(s.head), [DELETE, '']]);
@@ -181,6 +178,18 @@ test('delete-branch: a promisor remote or partial clone filter of any remote nam
     assert.deepEqual(s.run(ON, git), { remote: 'gone', local: 'kept', reasons: ['local: the branch could not be read: git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command'] }, `${name}: ${key}`);
     assert.equal(existsSync(mark), false, `${name}: ${key}`);
   }
+});
+
+test('delete-branch: hookFreeGit refuses a command a worker set in the repository\'s own config, also one set after the runner was made, and runs no command', () => {
+  const s = setup();
+  const git = hookFreeGit(s.project);
+  const mark = join(s.dir, 'MARK');
+  s.inProject('config', 'core.sshCommand', `echo ran >> '${mark}'; ssh`);
+  s.inProject('config', 'filter.x.clean', `echo ran >> '${mark}'; cat`);
+  writeFileSync(join(s.project, '.gitattributes'), '* filter=x\n');
+  writeFileSync(join(s.project, 'README.md'), 'changed\n');
+  assert.throws(() => git('add', '-A'), { message: `the git config of ${s.project} sets core.sshcommand, filter.*.clean, which can make git run a command or fetch from elsewhere; remove it to go on` });
+  assert.equal(existsSync(mark), false);
 });
 
 test('delete-branch: a translated git message names no false removed commit', () => {
