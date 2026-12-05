@@ -123,10 +123,21 @@ function start(argv: string[]) {
   try {
     // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
-    const excluded = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+    let excluded = '';
+    try {
+      excluded = readFileSync(exclude, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
     if (!excluded.split(/\r?\n/).includes(`/${RESULT}`)) {
       mkdirSync(dirname(exclude), { recursive: true });
-      appendFileSync(exclude, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
+      // No link in its place is followed: the worker shares this git directory.
+      const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0));
+      try {
+        appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
+      } finally {
+        closeSync(fd);
+      }
     }
 
     // Detached: the worker outlives this call in its own process group.
