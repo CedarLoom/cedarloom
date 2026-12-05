@@ -1,4 +1,4 @@
-// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain adapter (docs/runtime-adapters.md, The plain adapter).
+// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain and terminal runtimes (docs/runtime-adapters.md, The plain adapter).
 import { existsSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';

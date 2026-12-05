@@ -20,6 +20,9 @@ const EXPECTED = {
   'cl-rules': ['cl-rules@cedarloom'],
   'cl-monitor': ['cl-monitor@cedarloom'],
   cedarloom: ['cedarloom@cedarloom', 'cl-orchestration@cedarloom', 'cl-repo@cedarloom', 'cl-rules@cedarloom', 'cl-workflow@cedarloom'],
+  'cl-orca': ['cl-orca@cedarloom'],
+  'cl-t3code': ['cl-t3code@cedarloom'],
+  'cl-herdr': ['cl-herdr@cedarloom'],
 };
 
 for (const { name } of marketplace.plugins) {

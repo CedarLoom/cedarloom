@@ -85,6 +85,11 @@
       "type": "boolean",
       "default": true,
       "description": "false keeps the watcher from reading this repository's security alerts."
+    },
+    "resumeOnReply": {
+      "type": "boolean",
+      "default": true,
+      "description": "true lets your reply to a worker's question on a pull request lift needs-owner and start the follow-up worker with your answer. false keeps every needs-owner pull request for you to take up by hand. false in any config layer wins."
     }
   }
 }

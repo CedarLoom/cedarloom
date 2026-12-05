@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { terminalStatus } from '../adapter/terminal.mts';
+import { initRepo } from './git-repo.mjs';
+
+const SCRIPT = fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url));
+
+test('terminal adapter: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
+  const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });
+  const at = (o) => terminalStatus({ alive: true, waited: 0, state: null, message: null, result: null, error: null, ...o });
+  assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
+  assert.deepEqual(at({ alive: false, result: result('gave up') }), { status: 'failed', result: result('gave up') });
+  assert.deepEqual(at({ state: 'needs-you', message: 'Claude needs your permission to use Bash' }), { status: 'needs-you', result: null, reason: 'Claude needs your permission to use Bash' });
+  assert.deepEqual(at({ state: 'running' }), { status: 'running', result: null });
+  // A result file that does not parse yet while the worker runs is one it is still writing.
+  assert.deepEqual(at({ error: 'not JSON' }), { status: 'running', result: null });
+  assert.deepEqual(at({ alive: false, error: 'not JSON' }), { status: 'failed', result: null, reason: 'not JSON' });
+  assert.deepEqual(at({ alive: false, state: 'needs-you' }), { status: 'stopped', result: null });
+  assert.deepEqual(at({ alive: null, waited: 1000 }), { status: 'running', result: null });
+  assert.equal(at({ alive: null, waited: 3 * 60_000 }).status, 'failed');
+});
+
+// A stand-in for interactive claude: records its arguments, waits for the test's go, writes the result file and stays open, as a session does.
+const FAKE_CLAUDE = `#!/bin/sh
+echo "$@" > "$ARGS_FILE"
+while [ ! -e "$GO_FILE" ]; do sleep 0.1; done
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json
+exec sleep 30
+`;
+
+test('terminal adapter: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'terminal-adapter-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  // A space and a quote in the state folder: every path in the launch script and the hooks is quoted for sh.
+  const state = join(root, "st a't'e");
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: state, ARGS_FILE: join(root, 'args'), GO_FILE: join(root, 'go') };
+  const adapter = (...args) => {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
+    assert.equal(r.stderr, '');
+    return { code: r.status, out: JSON.parse(r.stdout) };
+  };
+  const until = async (job, wanted) => {
+    let status;
+    for (let i = 0; i < 100 && status?.status !== wanted; i++) {
+      status = adapter('status', job).out;
+      if (status.status !== wanted) await sleep(100);
+    }
+    assert.equal(status.status, wanted);
+    return status;
+  };
+  writeFileSync(join(root, 'brief.md'), 'the brief');
+
+  const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+  const dir = join(state, 'cedarloom', 'terminal-adapter', job);
+  for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
+  assert.equal(readFileSync(join(root, 'args'), 'utf8'), `--permission-mode acceptEdits --settings ${join(dir, 'settings.json')} Read .cedarloom/brief.md in this folder and do what it says.\n`);
+  assert.equal(readFileSync(join(worktree, '.cedarloom', 'brief.md'), 'utf8'), 'the brief');
+  assert.equal(adapter('status', job).out.status, 'running');
+
+  const { hooks } = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+  const hook = (event, input) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
+  hook('Notification', JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }));
+  assert.deepEqual(adapter('status', job).out, { job, status: 'needs-you', worktree, branch: 'main', result: null, reason: 'Claude needs your permission to use Bash' });
+  hook('PostToolUse', '{}');
+  assert.equal(adapter('status', job).out.status, 'running');
+
+  writeFileSync(join(root, 'go'), '');
+  await until(job, 'done');
+  const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true } });
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+});

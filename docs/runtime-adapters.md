@@ -2,7 +2,21 @@
 
 A runtime adapter starts, watches, stops and removes one-shot workers for CedarLoom, so CedarLoom works the same whichever runtime runs them. This page is the contract every adapter keeps. Read it when you write an adapter or call one.
 
-The plain adapter, [plugins/cl-orchestration/adapter/plain.mts](../plugins/cl-orchestration/adapter/plain.mts), ships with cl-orchestration and needs no runtime app. The [watcher](watcher.md) starts its follow-up workers through it. Adapters for other runtimes live in their own repositories and ship this command in their plugin; the core plugins import none of them.
+cl-orchestration ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). Adapters for other runtimes live in their own repositories and ship this command in their plugin ([Adapter plugins](#adapter-plugins)); the core plugins import none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
+
+## Choose a runtime
+
+The machine config's `runtime` key ([Config](watcher.md#config)) picks the runtime of every worker the watcher or the coordinator starts. A committed `cedarloom.json` and a `repos` section cannot set it.
+
+| `runtime` | Command | Workers |
+|---|---|---|
+| `"plain"` (default) | `node <cl-orchestration folder>/adapter/plain.mts` | headless `claude -p`, no window |
+| `"terminal"` | `node <cl-orchestration folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
+| an absolute path | the path, with the watcher's Node.js when it ends in `.mts`, `.mjs` or `.js`, else as an executable | the adapter's runtime |
+
+- The loader refuses a relative path and one where no file exists.
+- The watcher records each worker's runtime in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
+- Every runtime gets `--permission-mode` with the machine config's `workerPermissionMode`; the terminal runtime also gets `--terminal-command` when `terminalCommand` is set.
 
 ## Command
 
@@ -16,8 +30,8 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
 | `cleanup` | `<job>` | `{"job", "removed": true}`, or `{"job", "removed": false, "reason"}` and exit 1 |
 
 - `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose.
-- `--permission-mode` is the Claude Code permission mode the worker runs in: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher passes its `workerPermissionMode` ([Config](watcher.md#config)). `plan` does no work headless. An adapter refuses another value.
-- `status` is one of five values; the plain adapter reports only `running`, `done` and `failed`:
+- `--permission-mode` is the Claude Code permission mode the worker runs in: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher and the coordinator pass the machine config's `workerPermissionMode` ([Config](watcher.md#config)). `plan` does no work headless. Every adapter accepts the option and refuses another value. The plain and terminal runtimes and Herdr apply it. An adapter whose runtime owns the permission setting ignores the value with one stderr line and documents that: Orca (its agent permission setting) and T3 Code (the project's mode).
+- `status` is one of five values; the plain adapter reports only `running`, `done` and `failed`, the terminal runtime all five:
   - `running`: the worker works.
   - `needs-you`: the worker waits for an answer; `result.question`, else the status's own `reason`, says what it asks.
   - `done`: the worker ended with a result file and no `reason`.
@@ -36,7 +50,7 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 | `pr` | string or null | the URL of the pull request the worker opened or updated |
 | `summary` | string or null | what the worker did, in a few sentences |
 | `followUps` | list of strings | work it found and left for later |
-| `question` | string or null | what it needs answered before the work can go on; a headless worker cannot ask, so it ends with the question here and its status is `done` |
+| `question` | string or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done` |
 | `reason` | string or null | why it gave up; its status is then `failed` |
 
 Other fields are ignored. A result file that is not a JSON object, or a field of another type, makes the status `failed` with the parse error as `reason`.
@@ -51,3 +65,39 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 - Every git call first refuses a repository whose own config (local or worktree scope, which a worker can write) sets a command or a fetch elsewhere: `filter.*`, `core.sshCommand`, `credential.*`, `url.*.insteadOf`, `include.*` and the others `RUNS` lists in [delete-branch.mjs](../plugins/cl-orchestration/skills/coordinate/delete-branch.mjs). The error names the key and the repository; remove the setting to go on. A submodule's repository has its own config: `cleanup` refuses a worktree whose index holds a checked-out submodule, as `git worktree remove` does, and fetches leave submodules out.
 - `cleanup` counts commits against the `origin` branches as the clone last saw them; a push updates that view.
 - Linux and macOS; `stop` does not work on Windows.
+
+## The terminal runtime
+
+[plugins/cl-orchestration/adapter/terminal.mts](../plugins/cl-orchestration/adapter/terminal.mts) opens a new window of your terminal app for each worker and runs interactive `claude` there, in the job's worktree, as if you typed it. You watch the worker, answer its permission prompts and questions, and type to it. It needs a logged-in desktop session; Linux and macOS, Windows untested.
+
+- `start` sets up the worktree as the plain adapter does, with the same git checks, and copies the brief to `.cedarloom/brief.md` in it; info/exclude gets that path too. It writes a launch script and runs the launch prefix with the script's path as the last argument: by default `open -a Terminal` on macOS and `x-terminal-emulator -e` on Linux, else the machine config's `terminalCommand` (an argv list), passed as `--terminal-command '<JSON list>'`. The launcher runs detached and is never waited on, since some terminals' commands run as long as their window stays open; status, stop and cleanup never look at it.
+- The script records its process id and start time, then runs `exec claude --permission-mode <mode> --settings <job folder>/settings.json "Read .cedarloom/brief.md in this folder and do what it says."`. `claude "<prompt>"` starts working on the prompt at once ([CLI reference](https://code.claude.com/docs/en/cli-reference)).
+- The job's `settings.json` adds hooks to your settings for that session ([hooks](https://code.claude.com/docs/en/hooks)): a Notification for a permission prompt, an idle prompt or a form writes `needs-you` and the notification's text to the job folder; UserPromptSubmit, PreToolUse and PostToolUse write `running`.
+- `status`: a result file written means `done`, or `failed` with its `reason`, even while the session stays open, as an interactive session does not end on its own. Without one: `needs-you` (the notification's text as `reason`) or `running` by the hooks while the recorded process runs; `stopped` once it is gone. A window that records no process within 2 minutes of the launch is `failed`: check `terminalCommand` and `launch.log` in the job folder.
+- `stop` sends SIGTERM to the recorded process and SIGKILL after 10 seconds if the same process still runs; a stop before the window recorded it keeps the script from starting `claude`. Processes the worker started may outlive it.
+- `cleanup` refuses a `running` or `needs-you` worker. For a `done` or `failed` one whose session is still open, it ends the session as `stop` does, then removes the worktree as the plain adapter does.
+- Each job has a folder in `$XDG_STATE_HOME/cedarloom/terminal-adapter/<job>/`: `job.json`, `run.sh`, `settings.json`, `launch.log`, the hooks' `state` and `notice.json`, and `worktree/`.
+- Claude Code may first ask in the window whether you trust the worktree's folder, and asks again for each new clone the watcher makes. With hooks turned off (`disableAllHooks`, or `allowManagedHooksOnly` in managed settings), a running worker never reads as `needs-you`.
+
+`terminalCommand` examples; each takes the script path as its last argument:
+
+| Terminal | `terminalCommand` | Tested |
+|---|---|---|
+| macOS Terminal (the default) | `["open", "-a", "Terminal"]` | yes, macOS |
+| iTerm2 | `["open", "-a", "iTerm"]` | no |
+| Ghostty on macOS | `["open", "-na", "Ghostty", "--args", "-e"]` | no |
+| tmux, a window in the running server | `["tmux", "new-window"]` | no |
+| Debian's default terminal (the Linux default) | `["x-terminal-emulator", "-e"]` | no |
+| GNOME Terminal | `["gnome-terminal", "--"]` | no |
+| Konsole | `["konsole", "-e"]` | no |
+| kitty | `["kitty"]` | no |
+
+## Adapter plugins
+
+This repository's marketplace lists the adapter plugins of the [Orca](https://github.com/CedarLoom/cedarloom-orca), [T3 Code](https://github.com/CedarLoom/cedarloom-t3code) and [Herdr](https://github.com/CedarLoom/cedarloom-herdr) runtimes, each pinned to a commit of its repository: `cl-orca`, `cl-t3code` and `cl-herdr`. Their own repositories document what each needs.
+
+1. Install one with `/plugin install cl-orca@cedarloom` (or `cl-t3code`, `cl-herdr`).
+2. Find its folder with `/plugin`: in the plugin cache, `~/.claude/plugins/cache/cedarloom/<plugin>/<version>/`.
+3. Set the machine config's `runtime` to the absolute path of its command: `<plugin folder>/adapter/orca.mts`, `adapter/t3code.mts` or `adapter/herdr.mts`.
+
+The folder holds the version, so set `runtime` again after an update: once the old folder is gone, the loader refuses the machine config and the watcher logs that on each poll.

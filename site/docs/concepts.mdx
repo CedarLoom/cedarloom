@@ -54,7 +54,7 @@ The task ends with a report that names each check's command and result.
 |---|---|
 | You (the owner) | choose the work; own releases, settings, secrets and every merge the watcher does not make |
 | Coordinator | a session you open with `/cl-orchestration:coordinate <path> <issues or goal>`: takes the issues, or turns a goal into issues you approve, and starts one worker per issue |
-| Worker | a headless session, started through the plain adapter, that builds one issue in its own worktree and opens the pull request |
+| Worker | a session, started in the configured runtime, that builds one issue in its own worktree and opens the pull request |
 | Reviewer | fresh review subagents in each build or fix session |
 | Watcher | a background process on your computer: follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts |
 

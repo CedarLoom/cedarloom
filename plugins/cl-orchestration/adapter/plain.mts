@@ -1,4 +1,5 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
+// The terminal runtime (terminal.mts) shares its worktree setup, result file and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -10,16 +11,18 @@ import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 
-const RESULT = '.cedarloom/result.json';
+export const RESULT = '.cedarloom/result.json';
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; as
 // cl-workflow's config loader allows them for workerPermissionMode.
 const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const STATE = process.env['XDG_STATE_HOME'];
-const jobsDir = () => join(STATE && isAbsolute(STATE) ? STATE : join(homedir(), '.local', 'state'), 'cedarloom', 'plain-adapter');
+// A runtime's folder of job folders: plain-adapter, terminal-adapter.
+export const stateDir = (name: string) => join(STATE && isAbsolute(STATE) ? STATE : join(homedir(), '.local', 'state'), 'cedarloom', name);
+const jobsDir = () => stateDir('plain-adapter');
 
 // A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
 export const program = (name: string) => {
@@ -33,7 +36,7 @@ export const program = (name: string) => {
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
-const workerEnv = (): NodeJS.ProcessEnv => {
+export const workerEnv = (): NodeJS.ProcessEnv => {
   const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k))));
 };
@@ -72,13 +75,18 @@ const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
 };
 const groupAlive = (pid: number) => signalGroup(pid, 0);
 
-const readJob = (id: string): Job => {
+// The job record in root/<job>/job.json.
+export const readJob = <T,>(root: string, id: string): T => {
   if (!JOB_ID.test(id)) throw new Error('usage: the job id is no job id start printed');
-  return JSON.parse(readFileSync(join(jobsDir(), id, 'job.json'), 'utf8')) as Job;
+  return JSON.parse(readFileSync(join(root, id, 'job.json'), 'utf8')) as T;
+};
+export const writeJob = <T extends { job: string },>(root: string, record: T) => {
+  writeFileSync(join(root, record.job, 'job.json.tmp'), `${JSON.stringify(record, null, 2)}\n`);
+  renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
 };
 
 // The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-function readResult(worktree: string): Result | null {
+export function readResult(worktree: string): Result | null {
   let fd: number;
   try {
     fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -104,63 +112,55 @@ function readResult(worktree: string): Result | null {
   }
 }
 
-function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode } = values;
+// What a runtime's launch gets: the job, its folder and worktree, the checked arguments, the other options and the brief, open for reading.
+export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; mode: string; brief: number; values: Record<string, string | undefined> };
+
+// A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
+// root, adds excluded (paths in the worktree) to the repository's info/exclude, then runs launch, which starts the worker and writes
+// job.json. A launch that throws takes the worktree and the job folder with it. options: the runtime's own string options.
+export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'permission-mode', ...options].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode } = values as Record<string, string | undefined>;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
-  if (!MODES.includes(mode ?? '')) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
+  if (!mode || !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
   const from = base ?? branch;
-  const claude = program('claude');
-  // The brief goes in on stdin, so no text of it is read as an option; opened before git, so a missing file leaves no worktree.
+  // Opened before git, so a missing file leaves no worktree.
   const brief = openSync(briefFile, 'r');
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
 
   const job = randomUUID();
-  const dir = join(jobsDir(), job);
+  const dir = join(root, job);
   const worktree = join(dir, 'worktree');
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
-  let pid: number | undefined;
   try {
-    // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
+    // Keeps the runtime's files out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
-    let excluded = '';
+    let text = '';
     try {
-      excluded = readFileSync(exclude, 'utf8');
+      text = readFileSync(exclude, 'utf8');
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
     }
-    if (!excluded.split(/\r?\n/).includes(`/${RESULT}`)) {
+    const lines = text.split(/\r?\n/);
+    const missing = excluded.map((path) => `/${path}`).filter((line) => !lines.includes(line));
+    if (missing.length) {
       mkdirSync(dirname(exclude), { recursive: true });
       // No link in its place is followed: the worker shares this git directory.
       const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0));
       try {
-        appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
+        appendFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${missing.map((line) => `${line}\n`).join('')}`);
       } finally {
         closeSync(fd);
       }
     }
-
-    // Detached: the worker outlives this call in its own process group.
-    const log = openSync(join(dir, 'worker.log'), 'a');
-    const child = spawn(claude, ['-p', '--permission-mode', mode as string], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
-    // A spawn that fails emits 'error' later; the missing pid below reports it now.
-    child.on('error', () => {});
-    closeSync(log);
-    if (child.pid === undefined) throw new Error('claude did not start');
-    pid = child.pid;
-    child.unref();
-    // A worker that already ended has no start time and reads as ended, which status reports.
-    const record: Job = { job, pid, started: startTime(pid) ?? '', repo, worktree, branch };
-    writeFileSync(join(dir, 'job.json.tmp'), `${JSON.stringify(record, null, 2)}\n`);
-    renameSync(join(dir, 'job.json.tmp'), join(dir, 'job.json'));
+    launch({ job, dir, worktree, repo, branch, mode, brief, values });
   } catch (e) {
     // No job.json means no later call can reach this job: undo it here.
-    if (pid !== undefined) signalGroup(pid, 'SIGKILL');
     git(repo, 'worktree', 'remove', '--force', worktree);
     rmSync(dir, { recursive: true, force: true });
     throw e;
@@ -169,8 +169,30 @@ function start(argv: string[]) {
   return { job, worktree, branch };
 }
 
+function start(argv: string[]) {
+  return startJob(argv, jobsDir(), [RESULT], ({ job, dir, worktree, repo, branch, mode, brief }) => {
+    const claude = program('claude');
+    // Detached: the worker outlives this call in its own process group. The brief goes in on stdin, so no text of it is read as an option.
+    const log = openSync(join(dir, 'worker.log'), 'a');
+    const child = spawn(claude, ['-p', '--permission-mode', mode], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
+    // A spawn that fails emits 'error' later; the missing pid below reports it now.
+    child.on('error', () => {});
+    closeSync(log);
+    if (child.pid === undefined) throw new Error('claude did not start');
+    const pid = child.pid;
+    child.unref();
+    try {
+      // A worker that already ended has no start time and reads as ended, which status reports.
+      writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch } satisfies Job);
+    } catch (e) {
+      signalGroup(pid, 'SIGKILL');
+      throw e;
+    }
+  });
+}
+
 function status(id: string) {
-  const job = readJob(id);
+  const job = readJob<Job>(jobsDir(), id);
   if (running(job)) return { job: id, status: 'running', worktree: job.worktree, branch: job.branch, result: null };
   // A worker that ended without a result (a crash, a stop, a restart) failed.
   let result: Result | null;
@@ -184,7 +206,7 @@ function status(id: string) {
 }
 
 function stop(id: string) {
-  const job = readJob(id);
+  const job = readJob<Job>(jobsDir(), id);
   if (!running(job)) return { job: id, stopped: false, reason: 'the worker is not running' };
   signalGroup(job.pid, 'SIGTERM');
   // Ten seconds for the worker and every process it started in its group, then SIGKILL for what ignores SIGTERM.
@@ -194,10 +216,10 @@ function stop(id: string) {
   return { job: id, stopped: true };
 }
 
-function cleanup(id: string) {
-  const job = readJob(id);
+// Removes the worktree and folder of a job whose worker no longer runs, or refuses a worktree with uncommitted changes, untracked
+// files or commits no origin branch holds.
+export function removeJob(root: string, id: string, job: { repo: string; worktree: string }) {
   const refuse = (reason: string) => ({ job: id, removed: false, reason });
-  if (running(job)) return refuse('the worker is running; stop it first');
   if (existsSync(job.worktree)) {
     const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -208,8 +230,14 @@ function cleanup(id: string) {
   } else {
     git(job.repo, 'worktree', 'prune');
   }
-  rmSync(join(jobsDir(), id), { recursive: true, force: true });
+  rmSync(join(root, id), { recursive: true, force: true });
   return { job: id, removed: true };
+}
+
+function cleanup(id: string) {
+  const job = readJob<Job>(jobsDir(), id);
+  if (running(job)) return { job: id, removed: false, reason: 'the worker is running; stop it first' };
+  return removeJob(jobsDir(), id, job);
 }
 
 function main() {
@@ -229,6 +257,6 @@ function main() {
   }
 }
 
-// The watcher imports program and startTime; only the command line runs main.
+// The watcher and terminal.mts import from here; only the command line runs main.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) main();

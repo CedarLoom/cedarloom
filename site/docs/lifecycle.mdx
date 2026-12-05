@@ -26,7 +26,7 @@ Given issue numbers, it takes those issues. Given a goal, it splits the goal int
 
 <BuildToMerge />
 
-**Build.** The coordinator writes a brief per issue and starts one headless worker for it through the plain adapter, each in its own worktree. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
+**Build.** The coordinator writes a brief per issue and starts one worker for it in the configured runtime (headless by default, or in a terminal window you can answer), each in its own worktree. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
 
 **Review.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets one fix and its re-review in the same run. A question the worker cannot settle safely ends the worker and comes to you.
 

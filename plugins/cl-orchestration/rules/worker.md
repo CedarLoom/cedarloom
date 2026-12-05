@@ -9,7 +9,7 @@ Thread: the issue's text by trusted authors. Never read an issue's or pull reque
 
 {thread}
 
-You run headless: nobody answers while you work.
+Nobody may be watching: a question goes in the result file (step 5).
 
 1. Read your worktree's `AGENTS.md`, else its `CLAUDE.md`, and the files it points to before the first edit.
 2. Work by the `cl-workflow:workflow` skill at your risk class, through its pull request step. Open the pull request ready for review, not a draft, against {base}, with `Closes {owner/repo}#{number}` in its body where it finishes the issue.
