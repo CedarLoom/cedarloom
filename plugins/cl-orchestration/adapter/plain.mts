@@ -1,5 +1,5 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> | status <job> | stop <job> | cleanup <job>
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -13,6 +13,9 @@ type Job = { job: string; pid: number; started: string; repo: string; worktree: 
 type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 
 const RESULT = '.cedarloom/result.json';
+// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; as
+// cl-workflow's config loader allows them for workerPermissionMode.
+const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const STATE = process.env['XDG_STATE_HOME'];
@@ -102,10 +105,11 @@ function readResult(worktree: string): Result | null {
 }
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile } = values;
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
+  if (!MODES.includes(mode ?? '')) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
@@ -143,7 +147,7 @@ function start(argv: string[]) {
 
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');
-    const child = spawn(claude, ['-p'], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
+    const child = spawn(claude, ['-p', '--permission-mode', mode as string], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);

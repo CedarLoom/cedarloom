@@ -19,7 +19,8 @@ const ROLES = ['build', 'review', 'light'] as const;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
 const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'daysKept'];
-const MACHINE_ONLY = ['maxWorkers', 'watch'];
+// workerPermissionMode is machine-only: a committed file must not raise what a worker may do.
+const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'watch'];
 // daysKept decides what this machine deletes: a committed file, which any merged pull request can change, may not set it.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept'];
 // The machine config's keys; `monitor` belongs to the cl-monitor plugin, which reads and checks it alone.
@@ -31,6 +32,9 @@ const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
 const MAX_WORKERS = 64;
+// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
+// plain adapter of cl-orchestration accepts the same list.
+const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -50,6 +54,7 @@ type Resolved = {
   alerts: boolean;
   daysKept: number;
   maxWorkers: number | 'auto';
+  workerPermissionMode: string;
   watch: Watch;
 };
 type Env = Record<string, string | undefined>;
@@ -142,6 +147,8 @@ function machineErrors(doc: unknown): string[] {
   found.push(...settingErrors(doc, '', 'machine'));
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
+  const mode = doc['workerPermissionMode'];
+  if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const watch = doc['watch'];
   if (watch !== undefined) {
     const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'cleanupTime']);
@@ -298,7 +305,7 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
 
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, watch }: every role's { model, effort, layer }, each layer
+// { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, watch }: every role's { model, effort, layer }, each layer
 // replacing the ones before it role by role. A repo layer (local or committed) may raise a role above the layers before it, never
 // lower it: a cloned repository must not weaken a check or a worker, nor a committed file what the owner set for the repository on
 // this machine. For the same reason merge is on only where the machine or local layer turns it on and no layer turns it off, and
@@ -344,6 +351,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     alerts,
     daysKept,
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
+    workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
   };
 }
@@ -391,6 +399,7 @@ function main() {
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
+  console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
   console.log(`watch.owners: ${list(result.watch.owners)}`);

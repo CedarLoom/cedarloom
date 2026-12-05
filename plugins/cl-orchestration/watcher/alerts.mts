@@ -109,13 +109,27 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
   ].join('\n');
 }
 
-// The owner issue of one alert, by its key: a neutral title and a link, so a public issue shows no weakness. failed: its fix worker
-// ended without a pull request, a separate issue, as the owner may have closed the alert's first one.
-export function issueText(repo: string, key: string, failed: boolean): { title: string; body: string } {
+// A fix job that ended without a pull request: its adapter job id, its branch, the keys of every alert it covered, and the worker's
+// question or the reason it gave up, if any.
+export type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null };
+
+const link = (repo: string, key: string) => {
   const [, kind, number] = /^\S+ (dependabot|code-scanning)-(\d+)-(?:fix|report)$/.exec(key) ?? [];
   if (!kind || !number) throw new Error(`no alert key: ${key}`);
+  return { kind, number, url: `https://github.com/${repo}/security/${kind}/${number}` };
+};
+
+// The owner issue of one alert, by its key: a neutral title and links, so a public issue shows no weakness. failed: the alert's fix
+// job ended without a pull request; the job gets one separate issue, titled by its first alert as key, as the owner may have closed
+// that alert's first one, and its body links every alert of the job and quotes the worker's question, else its reason: the worker's
+// own text, which can name the package as its fix pull request would.
+export function issueText(repo: string, key: string, failed?: FailedFix): { title: string; body: string } {
+  const { kind, number, url } = link(repo, key);
+  if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\nNo dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.` };
+  const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
+  const said = failed.question ? ['', 'Its question:', '', quote(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
   return {
-    title: `Security alert: ${kind} #${number}${failed ? ': fix not done' : ''}`,
-    body: `https://github.com/${repo}/security/${kind}/${number}\n\n${failed ? "The CedarLoom watcher's fix worker ended without a pull request; the watcher log names its job." : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.'}`,
+    title: `Security alert: ${kind} #${number}: fix not done`,
+    body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said].join('\n'),
   };
 }

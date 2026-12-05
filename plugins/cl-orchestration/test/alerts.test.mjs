@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { todo, triage } from '../watcher/alerts.mts';
+import { issueText, todo, triage } from '../watcher/alerts.mts';
 
 const dependabot = (number, patched, name = 'lodash') => ({
   number,
@@ -45,4 +45,13 @@ test('alerts: an open Dependabot pull request for the package and manifest holds
     [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-es-4.17.21', 'Bump lodash-es from 4.17.20 to 4.17.21')]],
     [alerts('web/package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21')]],
   ]) assert.equal(starts(list, open), 1, JSON.stringify(open));
+});
+
+test('alerts: a fix job that ended without a pull request gets one owner issue that names the job, its branch and every alert', () => {
+  const failed = { job: 'job-1', branch: 'cedarloom/dependabot-1', alerts: ['owner/repo dependabot-1-fix', 'owner/repo dependabot-2-fix'], question: 'Which major?\nv4 or v5', reason: 'gave up' };
+  assert.deepEqual(issueText('Owner/Repo', 'owner/repo dependabot-1-fix', failed), {
+    title: 'Security alert: dependabot #1: fix not done',
+    body: "The CedarLoom watcher's fix job `job-1` on the branch `cedarloom/dependabot-1` ended without a pull request. The alerts it covered:\n\n- https://github.com/Owner/Repo/security/dependabot/1\n- https://github.com/Owner/Repo/security/dependabot/2\n\nIts question:\n\n> Which major?\n> v4 or v5",
+  });
+  assert.match(issueText('Owner/Repo', 'owner/repo dependabot-1-fix', { ...failed, question: null }).body, /\n\nWhy it gave up:\n\n> gave up$/);
 });

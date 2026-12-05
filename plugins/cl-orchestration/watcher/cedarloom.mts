@@ -16,15 +16,15 @@ import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
-import { alertBrief, issueText, KINDS, todo, triage, type Alert, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
+import { alertBrief, issueText, KINDS, todo, triage, type Alert, type FailedFix, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { brief, codeOwners, countLine, decide, NEEDS_OWNER, outsider, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; started: when the watcher
 // started it (ISO); count: its count comment while not yet posted; handled: its end was dealt with.
 type Job = { job: string; repo: string; pr?: number; alerts?: string[]; branch: string; started: string; count?: string; handled?: boolean };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null } | null; reason?: string };
-type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; daysKept: number; maxWorkers: number | 'auto'; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null } | null; reason?: string };
+type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
 // What the watcher did per alert key: the fix worker it started, or the owner issue it opened or found.
 type Handled = Record<string, { job?: string; issue?: number }>;
 
@@ -134,16 +134,17 @@ function admitted(cfg: Config, working: number, repo: string, n: number) {
   return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, model: null, project: 'watcher', issue: `${repo}#${n}`, running: working, wants: false }, { ...measured, config });
 }
 
-// Starts a worker through the adapter with text as its brief and records it in jobs.json. issue: "<owner/repo>#<n>" for the cap.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started'>, base: string | undefined, issue: string, jobs: Job[]): Job {
+// Starts a worker through the adapter with text as its brief, in the machine config's workerPermissionMode, and records it in
+// jobs.json. issue: "<owner/repo>#<n>" for the cap.
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started'>, base: string | undefined, issue: string, poll: Poll): Job {
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   writeFileSync(file, text);
   try {
-    const started = adapter('start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file) as { job: string };
+    const started = adapter('start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--permission-mode', poll.cfg.workerPermissionMode) as { job: string };
     const record: Job = { ...job, job: started.job, started: new Date().toISOString() };
-    jobs.push(record);
-    writeJson(JOBS, jobs);
+    poll.jobs.push(record);
+    writeJson(JOBS, poll.jobs);
     reserved(DIR, Date.now(), 'watcher', issue);
     return record;
   } finally {
@@ -151,18 +152,19 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   }
 }
 
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, jobs: Job[]) {
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, `${repo}#${pr.number}`, jobs);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, `${repo}#${pr.number}`, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
-  try { countJob(job, jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
+  try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
 
-// The owner issue of an alert: found by its exact title among the watcher's own issues, else opened, labelled needs-owner. An open
-// one gets the current text and the label again; one the owner closed stays closed. Returns its number.
-function ownerIssue(repo: string, key: string, failed: boolean): number {
+// The owner issue of an alert, or of a failed fix job by its first alert: found by its exact title among the watcher's own issues,
+// else opened, labelled needs-owner. An open one gets the current text and the label again; one the owner closed stays closed.
+// Returns its number.
+function ownerIssue(repo: string, key: string, failed?: FailedFix): number {
   const { title, body } = issueText(repo, key, failed);
   // Search drops punctuation, so the exact title is picked out here.
   const found = (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
@@ -197,7 +199,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       const room = admitted(poll.cfg, poll.running.size, repo, first.number);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
-      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key) }, base, `${repo}#${first.number}`, poll.jobs);
+      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key) }, base, `${repo}#${first.number}`, poll);
       done(group, { job: job.job });
       poll.running.add(live(job));
       note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}`);
@@ -207,7 +209,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${a.kind} alert #${a.number}`;
     if (i >= ISSUES_PER_POLL) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
     try {
-      const issue = ownerIssue(repo, a.key, false);
+      const issue = ownerIssue(repo, a.key);
       done([a], { issue });
       note(poll, at, `owner issue #${issue}`);
     } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`); }
@@ -369,7 +371,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         const room = admitted(poll.cfg, poll.running.size, repo, pr.number);
         if (!room.fits) line = `follow-up held: ${room.line}`;
         else {
-          startFollowUp(repo, clone(), pr, d, poll.jobs);
+          startFollowUp(repo, clone(), pr, d, poll);
           poll.running.add(key(repo, pr.number));
           line = `follow-up ${d.n} started: ${d.reasons.join('; ')}`;
         }
@@ -416,14 +418,19 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
 }
 
 // The end of a fix worker that has no pull request yet: its pull request, looked up by its branch, from now on stands for it; without
-// one, each of its alerts gets an owner issue. Never takes the worker's result.pr, which could name any pull request. A worker that
-// waits for an answer with no pull request to ask on is stopped: nobody would answer it.
-function endFix(job: Job & { alerts: string[] }, status: Status['status']): string {
+// one, the job gets one owner issue that names all its alerts and quotes the worker's question or reason. Never takes the worker's
+// result.pr, which could name any pull request. A worker that waits for an answer with no pull request to ask on is stopped: nobody
+// would answer it.
+function endFix(job: Job & { alerts: string[] }, s: Status): string {
+  const { status } = s;
   const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository')) as { number: number; headRefName: string; isCrossRepository: boolean }[];
   const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository);
   if (opened) { job.pr = opened.number; return `opened #${opened.number}`; }
   if (status === 'needs-you') adapter('stop', job.job);
-  return `no pull request${status === 'needs-you' ? ', stopped' : ''}, owner issues ${job.alerts.map((k) => `#${ownerIssue(job.repo, k, true)}`).join(', ')}`;
+  // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request.
+  const question = s.result?.question || (status === 'needs-you' ? s.reason || null : null);
+  const issue = ownerIssue(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason: s.result?.reason || s.reason || null });
+  return `no pull request${status === 'needs-you' ? ', stopped' : ''}, owner issue #${issue}`;
 }
 
 function cycle(loaderPath: string, memory: Memory) {
@@ -439,9 +446,8 @@ function cycle(loaderPath: string, memory: Memory) {
       if (s.status === 'needs-you') running.add(live(job));
       if (job.handled) continue;
       if (job.pr === undefined && job.alerts) {
-        const line = endFix(job as Job & { alerts: string[] }, s.status);
+        const line = endFix(job as Job & { alerts: string[] }, s);
         if (job.pr === undefined) {
-          // The question stays in the log: an owner issue of a public repository shows no worker text.
           job.handled = true;
           log(`${job.repo}: fix worker ${job.job} ${s.status}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : s.reason ? `: ${s.reason}` : ''}`);
           continue;
