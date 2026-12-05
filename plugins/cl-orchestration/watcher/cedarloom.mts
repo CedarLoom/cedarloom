@@ -87,9 +87,11 @@ function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
 }
 
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
-function merge(repo: string, n: number, head: string): string {
+function merge(repo: string, n: number, head: string, base: string): string {
   // Read again: a check can turn red after the list was read (merge.mjs does the same).
-  const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'number,headRefName,headRefOid,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus')) as Pr;
+  const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'number,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus')) as Pr;
+  // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
+  if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
   const checks = checkStates(now.statusCheckRollup);
   // A session or the owner may have taken it since the list was read.
   const skipped = skipReason(now, false);
@@ -199,12 +201,14 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
         if (sensitive.length) {
           label(repo, pr.number);
           line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
-        } else line = merge(repo, pr.number, pr.headRefOid);
+        } else line = merge(repo, pr.number, pr.headRefOid, base);
       }
       if (d.action === 'merge') poll.green.set(at, pr.headRefOid);
       else poll.green.delete(at);
       note(poll, at, line);
     } catch (e) {
+      // A failed poll breaks the run of green polls.
+      poll.green.delete(at);
       note(poll, at, message(e));
     }
   }

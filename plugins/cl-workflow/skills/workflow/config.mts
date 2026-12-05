@@ -96,7 +96,7 @@ function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at:
 const isStrings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.length > 0);
 // A path from the repository root as the watcher matches it, by prefix: no leading / or ./, no . or .. segment, no empty segment,
 // no wildcard, backslash or control character, which would match nothing.
-const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?[\]\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
 const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
 

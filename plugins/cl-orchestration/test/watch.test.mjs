@@ -49,6 +49,8 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   const text = brief({ repo: 'o/r', pr: pr(), ...d });
   for (const body of ['rename foo', 'add a test', 'nit: handle null']) assert.ok(text.includes(`> ${body}`), body);
   for (const body of ['READER', 'STRANGER', 'GHOST', 'AGENT TEXT', 'BOT SUMMARY', 'OLD TEXT']) assert.ok(!text.includes(body), body);
+  // A person in trustedAuthors keeps a person's say: a plain comment still asks for changes.
+  assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z'), true).map((t) => t.body), ['rename foo']);
   // A session's end moves the baseline: what it saw is answered.
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
 });

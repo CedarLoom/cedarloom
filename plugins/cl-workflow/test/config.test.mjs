@@ -86,6 +86,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.equal(merged({ merge: true }, { merge: { requiredChecks: ['checks'] } }), false);
   assert.equal(merged({ merge: true }, { merge: { allowed: true } }), true);
   assert.deepEqual(resolveConfig(setup({ committed: { merge: { allowed: true, ownerOnlyPaths: ['db'] }, sensitivePaths: ['infra'] } })).sensitivePaths, ['infra', 'db']);
+  // Brackets are literal path characters (a framework's route folders), not wildcards.
+  assert.deepEqual(resolveConfig(setup({ committed: { merge: { ownerOnlyPaths: ['src/app/[locale]/admin'] } } })).sensitivePaths, ['src/app/[locale]/admin']);
 
   const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
   const { sensitivePaths, trustedAuthors, maxWorkers, watch } = resolveConfig({ ...at, repo: 'owner/repo' });

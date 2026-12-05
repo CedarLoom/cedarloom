@@ -37,11 +37,12 @@ export type Decision =
   | { action: 'follow-up'; n: number; reasons: string[]; failed: string[]; texts: Text[] }
   | { action: 'merge'; reason: string };
 
-// The trust of a text's author, as the bots decide it (precheck.mjs trusts): null for an untrusted author, 'listed' for a
-// trustedAuthors login (review bots go there), else 'person': the repository owner or a member or collaborator with write access.
+// The trust of a text's author, as the bots decide it (precheck.mjs trusts): 'person' for the repository owner or a member or
+// collaborator with write access, even when also listed; else 'listed' for a trustedAuthors login (review bots go there); else null.
 function trustOf(t: Text, { writes, trustedAuthors }: Trust): 'person' | 'listed' | null {
-  if (!t.author || !trusts({ trustedAuthors }, writes)({ author_association: t.association, user: { login: t.author } })) return null;
-  return trustedAuthors.includes(t.author) ? 'listed' : 'person';
+  if (!t.author) return null;
+  if (trusts({ trustedAuthors: [] }, writes)({ author_association: t.association, user: { login: t.author } })) return 'person';
+  return trustedAuthors.includes(t.author) ? 'listed' : null;
 }
 
 // The follow-up count comments: the watcher's own, agent text by a trusted author.
