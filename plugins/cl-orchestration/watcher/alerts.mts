@@ -8,6 +8,8 @@ export const KINDS = { dependabot: 'dependabot/alerts', 'code-scanning': 'code-s
 export type Kind = keyof typeof KINDS;
 export type Fix = { ecosystem: string; package: string; manifest: string; version: string };
 export type Alert = { key: string; kind: Kind; number: number; url: string; severity: string; fix?: Fix };
+// An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
+export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
 // The fields read from GitHub's alert objects; every other field is ignored.
 export type RawAlert = {
   number?: unknown;
@@ -48,9 +50,22 @@ export function triage(repo: string, read: Partial<Record<Kind, RawAlert[]>>): A
   }));
 }
 
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The open Dependabot pull request that already bumps fix's package in fix's manifest, by Dependabot's names: the head branch
+// dependabot/<package manager>/<manifest folder>/<package without @>-<version>, or the title "Bump <package> from ..." (after a
+// commit prefix such as "build(deps): ") with " in /<manifest folder>" outside the root. A grouped update names no package.
+export function dependabotPr(fix: Fix, open: OpenPr[]): OpenPr | undefined {
+  const dir = fix.manifest.includes('/') ? fix.manifest.slice(0, fix.manifest.lastIndexOf('/')) : '';
+  const branch = new RegExp(`^dependabot/[^/]+/${dir ? `${escape(dir)}/` : ''}${escape(fix.package.replace(/^@/, ''))}-v?\\d[^/]*$`);
+  const title = new RegExp(`^(?:[^\\s:]+: )?bump ${escape(fix.package)} from \\S+ to \\S+${dir ? ` in /${escape(dir)}` : ''}$`, 'i');
+  return open.find((pr) => ['app/dependabot', 'dependabot[bot]'].includes(pr.author?.login ?? '') && (branch.test(pr.headRefName) || title.test(pr.title)));
+}
+
 // The alerts not yet handled: the fixable ones grouped by ecosystem, manifest and package, one worker per group, since one update
-// fixes them all; and the rest, one owner issue each.
-export function todo(alerts: Alert[], handled: (key: string) => boolean): { fixes: Alert[][]; reports: Alert[] } {
+// fixes them all; and the rest, one owner issue each. A group an open Dependabot pull request already fixes is covered and starts
+// nothing; it stays unhandled, so it gets a worker once that pull request closes unmerged.
+export function todo(alerts: Alert[], handled: (key: string) => boolean, open: OpenPr[]): { fixes: Alert[][]; covered: { group: Alert[]; pr: number }[]; reports: Alert[] } {
   const fresh = alerts.filter((a) => !handled(a.key));
   const groups = new Map<string, Alert[]>();
   for (const a of fresh) {
@@ -58,7 +73,13 @@ export function todo(alerts: Alert[], handled: (key: string) => boolean): { fixe
     const at = `${a.fix.ecosystem} ${a.fix.manifest} ${a.fix.package}`;
     groups.set(at, [...(groups.get(at) ?? []), a]);
   }
-  return { fixes: [...groups.values()], reports: fresh.filter((a) => !a.fix) };
+  const fixes: Alert[][] = [], covered: { group: Alert[]; pr: number }[] = [];
+  for (const group of groups.values()) {
+    const pr = group[0]?.fix && dependabotPr(group[0].fix, open);
+    if (pr) covered.push({ group, pr: pr.number });
+    else fixes.push(group);
+  }
+  return { fixes, covered, reports: fresh.filter((a) => !a.fix) };
 }
 
 // The fix worker's brief, from the structured fields of one group only.

@@ -12,7 +12,7 @@ const dependabot = (number, patched, name = 'lodash') => ({
 test('alerts: each alert is acted on once, and again only once it gets a fix', () => {
   const handled = new Set();
   const poll = (read) => {
-    const { fixes, reports } = todo(triage('Owner/Repo', read), (k) => handled.has(k));
+    const { fixes, reports } = todo(triage('Owner/Repo', read), (k) => handled.has(k), []);
     for (const a of [...fixes.flat(), ...reports]) handled.add(a.key);
     return { fixes: fixes.map((g) => g.map((a) => a.key)), reports: reports.map((a) => a.key) };
   };
@@ -26,4 +26,23 @@ test('alerts: each alert is acted on once, and again only once it gets a fix', (
   read.dependabot[2] = dependabot(3, '1.3.0', 'left-pad');
   assert.deepEqual(poll(read), { fixes: [['owner/repo dependabot-3-fix']], reports: [] });
   assert.deepEqual(poll(read), { fixes: [], reports: [] });
+});
+
+test('alerts: an open Dependabot pull request for the package and manifest holds the fix back, and nothing else does', () => {
+  const alerts = (manifest, name = 'lodash') => triage('o/r', { dependabot: [{ ...dependabot(1, '4.17.21', name), dependency: { package: { ecosystem: 'npm', name }, manifest_path: manifest } }] });
+  const pr = (headRefName, title, login = 'app/dependabot') => ({ number: 9, headRefName, title, author: { login } });
+  const starts = (list, open) => todo(list, () => false, open).fixes.length;
+  for (const [list, open] of [
+    [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21')]],
+    [alerts('web/package.json'), [pr('dependabot/npm_and_yarn/web/lodash-4.17.21', 'x')]],
+    [alerts('web/package.json'), [pr('x', 'build(deps): bump lodash from 4.17.20 to 4.17.21 in /web', 'dependabot[bot]')]],
+    [alerts('package.json', '@types/node'), [pr('dependabot/npm_and_yarn/types/node-20.1.0', 'x')]],
+  ]) assert.equal(starts(list, open), 0, JSON.stringify(open));
+  // No pull request (the Dependabot one closed unmerged), another author, another package or another manifest: the worker starts.
+  for (const [list, open] of [
+    [alerts('package.json'), []],
+    [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21', 'someone')]],
+    [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-es-4.17.21', 'Bump lodash-es from 4.17.20 to 4.17.21')]],
+    [alerts('web/package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21')]],
+  ]) assert.equal(starts(list, open), 1, JSON.stringify(open));
 });
