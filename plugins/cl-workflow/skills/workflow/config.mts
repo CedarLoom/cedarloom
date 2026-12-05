@@ -29,13 +29,15 @@ const CLEANUP_TIME = '03:00';
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
 const MAX_WORKERS = 64;
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// A GitHub user or organization login.
+const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
 type Role = (typeof ROLES)[number];
 type Pair = { model: string; effort: string };
 type Layer = 'default' | 'machine' | 'local' | 'committed';
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
-type Watch = { repos: Record<string, string>; cleanupTime: string };
+type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string };
 type Resolved = {
   files: Partial<Record<Layer, string>>;
   models: Record<Role, Pair & { layer: Layer }>;
@@ -100,6 +102,8 @@ function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at:
 }
 
 const isStrings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.length > 0);
+// Each entry once, ignoring case as GitHub names do.
+const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())).size === list.length;
 // A path from the repository root as the watcher matches it, by prefix: no leading / or ./, no . or .. segment, no empty segment,
 // no wildcard, backslash or control character, which would match nothing.
 const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
@@ -124,7 +128,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return found;
 }
 
-// The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo.
+// The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners and watch.exclude lists.
 function machineErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
@@ -134,10 +138,19 @@ function machineErrors(doc: unknown): string[] {
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['repos', 'cleanupTime']);
+    const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'cleanupTime']);
     if (bad.length || !isObject(watch)) found.push(...bad);
-    else if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
-    if (isObject(watch) && !bad.length && watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
+    else {
+      if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
+      if (watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
+      const owners = watch['owners'];
+      if (owners !== undefined && !(isStrings(owners) && (owners as string[]).every((o) => LOGIN.test(o)) && once(owners as string[]))) found.push('watch.owners: must be a list of GitHub user or organization logins, each once');
+      const exclude = watch['exclude'];
+      if (exclude !== undefined && !(isStrings(exclude) && (exclude as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(exclude as string[]))) found.push('watch.exclude: must be a list of repositories as owner/repo, without .git, each once');
+      // A repository both watched by path and excluded reads two ways.
+      const named = new Set(isObject(watch['repos']) ? Object.keys(watch['repos']).map((r) => r.toLowerCase()) : []);
+      for (const r of Array.isArray(exclude) ? exclude : []) if (typeof r === 'string' && named.has(r.toLowerCase())) found.push(`watch.exclude: ${shown(r)} is in watch.repos too`);
+    }
   }
   if (doc['repos'] === undefined) return found;
   return [...found, ...repoKeyErrors(doc['repos'], 'repos', (entry, at) => {
@@ -303,7 +316,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     alerts,
     daysKept,
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
-    watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
+    watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
   };
 }
 
@@ -332,6 +345,8 @@ function main() {
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
+  console.log(`watch.owners: ${list(result.watch.owners)}`);
+  console.log(`watch.exclude: ${list(result.watch.exclude)}`);
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.

@@ -94,7 +94,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
   assert.deepEqual(trustedAuthors, ['bot-b[bot]']);
   assert.equal(maxWorkers, 3);
-  assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' }, cleanupTime: '03:00' });
+  assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' }, owners: [], exclude: [], cleanupTime: '03:00' });
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
 
   for (const [files, message] of [
