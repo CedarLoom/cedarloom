@@ -1,0 +1,223 @@
+// The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> | status <job> | stop <job> | cleanup <job>
+import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
+type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
+
+const RESULT = '.cedarloom/result.json';
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// The XDG spec ignores a relative XDG_STATE_HOME.
+const STATE = process.env['XDG_STATE_HOME'];
+const jobsDir = () => join(STATE && isAbsolute(STATE) ? STATE : join(homedir(), '.local', 'state'), 'cedarloom', 'plain-adapter');
+
+// A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
+const program = (name: string) => {
+  const found = (process.env['PATH'] ?? '').split(delimiter).filter((folder) => isAbsolute(folder))
+    .map((folder) => join(folder, process.platform === 'win32' ? `${name}.exe` : name))
+    .find((path) => { try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; } });
+  if (!found) throw new Error(`${name} is in no absolute folder of PATH`);
+  return found;
+};
+
+// The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
+const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
+const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
+const workerEnv = (): NodeJS.ProcessEnv => {
+  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k))));
+};
+
+// A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
+const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
+
+// The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.
+// Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
+const startTime = (pid: number) => {
+  if (process.platform === 'linux') {
+    try {
+      return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' ')[19] ?? null;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+  }
+  try {
+    return execFileSync(program('ps'), ['-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL' }).trim() || null;
+  } catch (e) {
+    if ((e as { status?: number }).status === 1) return null;
+    throw e;
+  }
+};
+const running = (job: Job) => startTime(job.pid) === job.started;
+// The worker leads its own process group (detached), so the group id is its pid. False when the group is gone.
+const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    throw e;
+  }
+};
+const groupAlive = (pid: number) => signalGroup(pid, 0);
+
+const readJob = (id: string): Job => {
+  if (!JOB_ID.test(id)) throw new Error('usage: the job id is no job id start printed');
+  return JSON.parse(readFileSync(join(jobsDir(), id, 'job.json'), 'utf8')) as Job;
+};
+
+// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
+function readResult(worktree: string): Result | null {
+  let fd: number;
+  try {
+    fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw new Error(`${RESULT} unreadable: ${(e as Error).message}`);
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
+    const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
+    const r = raw as Record<string, unknown>;
+    const text = (key: string) => {
+      const v = r[key] ?? null;
+      if (v !== null && typeof v !== 'string') throw new Error(`${RESULT}: ${key} is no string`);
+      return v;
+    };
+    const followUps = r['followUps'] ?? [];
+    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
+    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function start(argv: string[]) {
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile } = values;
+  if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
+  if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
+  // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
+  for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
+  // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
+  const from = base ?? branch;
+  const claude = program('claude');
+  // The brief goes in on stdin, so no text of it is read as an option; opened before git, so a missing file leaves no worktree.
+  const brief = openSync(briefFile, 'r');
+  // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
+  git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
+
+  const job = randomUUID();
+  const dir = join(jobsDir(), job);
+  const worktree = join(dir, 'worktree');
+  git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
+  let pid: number | undefined;
+  try {
+    // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
+    const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
+    let excluded = '';
+    try {
+      excluded = readFileSync(exclude, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
+    if (!excluded.split(/\r?\n/).includes(`/${RESULT}`)) {
+      mkdirSync(dirname(exclude), { recursive: true });
+      // No link in its place is followed: the worker shares this git directory.
+      const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0));
+      try {
+        appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
+      } finally {
+        closeSync(fd);
+      }
+    }
+
+    // Detached: the worker outlives this call in its own process group.
+    const log = openSync(join(dir, 'worker.log'), 'a');
+    const child = spawn(claude, ['-p'], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
+    // A spawn that fails emits 'error' later; the missing pid below reports it now.
+    child.on('error', () => {});
+    closeSync(log);
+    if (child.pid === undefined) throw new Error('claude did not start');
+    pid = child.pid;
+    child.unref();
+    // A worker that already ended has no start time and reads as ended, which status reports.
+    const record: Job = { job, pid, started: startTime(pid) ?? '', repo, worktree, branch };
+    writeFileSync(join(dir, 'job.json.tmp'), `${JSON.stringify(record, null, 2)}\n`);
+    renameSync(join(dir, 'job.json.tmp'), join(dir, 'job.json'));
+  } catch (e) {
+    // No job.json means no later call can reach this job: undo it here.
+    if (pid !== undefined) signalGroup(pid, 'SIGKILL');
+    git(repo, 'worktree', 'remove', '--force', worktree);
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  closeSync(brief);
+  return { job, worktree, branch };
+}
+
+function status(id: string) {
+  const job = readJob(id);
+  if (running(job)) return { job: id, status: 'running', worktree: job.worktree, branch: job.branch, result: null };
+  // A worker that ended without a result (a crash, a stop, a restart) failed.
+  let result: Result | null;
+  try {
+    result = readResult(job.worktree);
+  } catch (e) {
+    return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
+  }
+  if (!result) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: `the worker ended without ${RESULT}` };
+  return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, branch: job.branch, result };
+}
+
+function stop(id: string) {
+  const job = readJob(id);
+  if (!running(job)) return { job: id, stopped: false, reason: 'the worker is not running' };
+  signalGroup(job.pid, 'SIGTERM');
+  // Ten seconds for the worker and every process it started in its group, then SIGKILL for what ignores SIGTERM.
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (let i = 0; i < 20 && groupAlive(job.pid); i++) Atomics.wait(wait, 0, 0, 500);
+  signalGroup(job.pid, 'SIGKILL');
+  return { job: id, stopped: true };
+}
+
+function cleanup(id: string) {
+  const job = readJob(id);
+  const refuse = (reason: string) => ({ job: id, removed: false, reason });
+  if (running(job)) return refuse('the worker is running; stop it first');
+  if (existsSync(job.worktree)) {
+    const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
+    if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
+    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
+    const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
+    if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
+    git(job.repo, 'worktree', 'remove', job.worktree);
+  } else {
+    git(job.repo, 'worktree', 'prune');
+  }
+  rmSync(join(jobsDir(), id), { recursive: true, force: true });
+  return { job: id, removed: true };
+}
+
+const [command, ...rest] = process.argv.slice(2);
+try {
+  const out = command === 'start' ? start(rest)
+    : command === 'status' ? status(rest[0] ?? '')
+    : command === 'stop' ? stop(rest[0] ?? '')
+    : command === 'cleanup' ? cleanup(rest[0] ?? '')
+    : (() => { throw new Error('usage: plain.mts start|status|stop|cleanup'); })();
+  console.log(JSON.stringify(out));
+  if ('removed' in out && !out.removed) process.exitCode = 1;
+} catch (e) {
+  // Text from git or the worker could steer the terminal: control characters go.
+  console.error(String((e as Error).message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
+  process.exitCode = 2;
+}
