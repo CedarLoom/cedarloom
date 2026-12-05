@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.10.0...cedarloom-workflow-v0.11.0) (2026-12-05)
+
+
+### Features
+
+* **cl-orchestration:** watch every repository of chosen owners ([#598](https://github.com/CedarLoom/cedarloom/issues/598)) ([ba11b46](https://github.com/CedarLoom/cedarloom/commit/ba11b4630ece14cd4c1e91ac40889f7128fb0c36))
+
+
+### Bug Fixes
+
+* **cl-rules:** restore the before-and-after and real-test points and fix the question routing order ([#597](https://github.com/CedarLoom/cedarloom/issues/597)) ([54215a3](https://github.com/CedarLoom/cedarloom/commit/54215a3e85f737144c32ec24961a9b5f6323afbc))
+
 ## [0.10.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.9.0...cedarloom-workflow-v0.10.0) (2026-12-05)
 
 

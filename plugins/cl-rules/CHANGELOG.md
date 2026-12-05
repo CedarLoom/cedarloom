@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-rules-v0.10.0...cedarloom-rules-v0.11.0) (2026-12-05)
+
+
+### Bug Fixes
+
+* **cl-rules:** restore the before-and-after and real-test points and fix the question routing order ([#597](https://github.com/CedarLoom/cedarloom/issues/597)) ([54215a3](https://github.com/CedarLoom/cedarloom/commit/54215a3e85f737144c32ec24961a9b5f6323afbc))
+
 ## [0.10.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-rules-v0.9.0...cedarloom-rules-v0.10.0) (2026-12-05)
 
 
