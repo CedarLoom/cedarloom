@@ -42,17 +42,17 @@ The watcher cleans up once at start, after its first poll, and then on the first
 
 - **Workers.** It removes a worker through the adapter's `cleanup` once the worker has ended (done, failed or stopped), its question and follow-up count are posted, and its pull request is merged or closed or it started `daysKept` days ago or more. A running worker, one that waits for an answer and one whose status cannot be read stay.
 - **Worktrees.** In each watched clone it prunes the worktrees whose folder is gone (`git worktree prune`), naming each in the log.
-- **Branches.** In each watched clone it fetches `origin` with `--prune` and deletes a local branch (`git branch -D`) whose merged pull request came from that repository, unless it is the default branch, a worktree has it checked out, or it holds a commit that neither an `origin` branch nor that pull request's head holds. A squash-merged branch whose remote branch is gone is deleted, since GitHub keeps the pull request's head.
+- **Branches.** In each watched clone it deletes a local branch (`git branch -D`) whose tip is in the head of a merged pull request from that repository, unless it is the default branch or a worktree has it checked out. GitHub keeps that head after the branch is deleted, so a squash-merged branch loses nothing. A branch with commits past that head, such as a long-lived branch merged once or a reused name, stays, and so does one whose pull request head the clone does not have.
 - It never deletes uncommitted, untracked or unpushed work: the adapter refuses such a worktree and the branch check keeps such a branch, and the log lists each with the reason.
 - It lists stopped `podman` and `docker` containers and warns when the state folder or a watched clone has less than 20 GiB free. It removes no container and frees no space itself.
 
 ## Security alerts
 
-When `alerts` is on, the watcher reads each watched repository's open Dependabot and code scanning alerts every 10 minutes (on the first poll at least 10 minutes after the last read). A kind it cannot read (the feature is off, or gh lacks access) is logged and skipped. It does not read secret scanning alerts: only the secret's owner can rotate one.
+When `alerts` is on, the watcher reads each watched repository's open Dependabot and code scanning alerts every 10 minutes (on the first poll at least 10 minutes after the last read). A kind it cannot read (the feature is off, or gh lacks access) is logged and skipped. A code scanning alert without a security severity is a code quality finding and is left out. It does not read secret scanning alerts: only the secret's owner can rotate one.
 
 - **Fix.** A Dependabot alert whose advisory names a patched version starts one one-shot worker through the adapter, on the new branch `cedarloom/dependabot-<number>` from the default branch. The worker updates the package, pushes and opens a pull request. Alerts of the same package and manifest share one worker. The worker cap applies: a start that does not fit waits for the next alert read. The pull request then follows the rules above, merge included, and a follow-up starts only once the fix worker has ended.
 - **Owner issue.** Any other alert, including one whose package, manifest or version does not look like one, gets one issue labelled `needs-owner`, titled `Security alert: <kind> #<number>`, whose body links the alert. The watcher finds the issue again by that title among its own issues: an open one gets the current text and the label again, one you closed stays closed. It opens or updates at most 10 such issues per read; the rest wait for the next one.
-- **No fix pull request.** A fix worker that ends without a pull request on its branch gets one more issue per alert, `Security alert: <kind> #<number>: fix not done`. Its question or reason goes to the log only.
+- **No fix pull request.** A fix worker that ends without a pull request on its branch gets one more issue per alert, `Security alert: <kind> #<number>: fix not done`. Its question or reason goes to the log only. A worker of another adapter that waits for an answer before it opened a pull request is stopped and handled the same way.
 - **Once.** `alerts.json` remembers each alert by repository, kind, number and action, so an alert gets one worker or one issue. An alert first sent to you gets a worker once GitHub names a patched version.
 - **Brief.** The brief holds only checked fields: ecosystem, package, manifest, patched versions, severity and a link the watcher builds from the alert's number. No advisory text reaches a worker.
 
@@ -104,7 +104,7 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 - The newest 200 open pull requests of a repository only; the log says so when it reaches 200.
 - One adapter, the plain one: workers run with your Claude Code settings and model.
 - Each open pull request costs about five GitHub API calls per poll; with `merge` on, each CODEOWNERS team costs one more per repository and poll. The alerts cost two or more calls per repository and read, the cleanup one per local branch.
-- Dependabot security updates, where turned on, open their own pull request beside the watcher's fix: turn them off in a watched repository, or close one of the two.
+- Dependabot security updates, where turned on, open their own pull request beside the watcher's fix: turn them off in a watched repository, or close one of the two. A new alert for a package whose fix pull request is still open starts a second worker.
 - The owner issue search goes through GitHub's search index, which can lag: an issue opened just before `alerts.json` was lost can be opened twice.
 - The head commit's date comes from its committer, which a push does not set.
 - A comment posted between the poll that starts a follow-up and its `CedarLoom follow-up` comment reaches neither that worker nor the next one.

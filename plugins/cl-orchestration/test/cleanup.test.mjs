@@ -95,7 +95,7 @@ test('cleanup: sorts a fixture tree into gone, clean, local and open', () => {
       { id: 'branch', kind: 'branch', due: true },
     ],
     local: [
-      { id: 'unpushed', kind: 'clone', path: at('unpushed'), work: ['commits on no origin branch: 1'] },
+      { id: 'unpushed', kind: 'clone', path: at('unpushed'), work: ['commits on no remote: 1'] },
       { id: 'untracked', kind: 'clone', path: at('untracked'), work: ['changed or untracked files: 1'] },
       { id: 'job', kind: 'job', path: at('job'), work: ['report.md: outside a checkout'] },
     ],
@@ -145,7 +145,7 @@ test('cleanup: a clone counts the work of its linked worktree outside it', () =>
   writeFileSync(join(elsewhere, 'draft.md'), 'x\n');
   // git names a worktree by its real path (a temp folder can be a link on macOS).
   const shown = realpathSync(elsewhere);
-  assert.deepEqual(localWork(join(root, 'main'), []), [`worktree ${shown}: changed or untracked files: 1`, `worktree ${shown}: commits on no origin branch: 1`]);
+  assert.deepEqual(localWork(join(root, 'main'), []), [`worktree ${shown}: changed or untracked files: 1`, `worktree ${shown}: commits on no remote: 1`]);
 });
 
 test('cleanup: an item an agent can work in needs running', () => {

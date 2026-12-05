@@ -6,26 +6,19 @@ type Merged = { number: number; headRefOid: string };
 const DAY = 86_400_000;
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 
-// The commits of refs that no origin branch and no known pull request head holds. A head counts only where this clone has it:
-// GitHub keeps a merged pull request's head after its branch is deleted, so a squash-merged branch holds nothing of its own.
-export function unpushed(git: Git, refs: string[], heads: string[]): number {
-  const known = heads.filter((oid) => { try { git('cat-file', '-e', `${oid}^{commit}`); return true; } catch { return false; } });
-  return Number(git('rev-list', '--count', ...refs, '--not', '--remotes=origin', ...known).trim());
-}
-
 // Why the worker of job goes now, or null to keep it. Only an ended worker whose end the watcher has dealt with (its question and
 // count comment posted) goes: once its pull request is merged or closed, or daysKept days after it started. state: its pull
 // request's state, null without one.
-export function retire(job: { started?: string; handled?: boolean; count?: string }, status: string, state: string | null, now: number, daysKept: number): string | null {
+export function retire(job: { started: string; handled?: boolean; count?: string }, status: string, state: string | null, now: number, daysKept: number): string | null {
   if (!['done', 'failed', 'stopped'].includes(status) || !job.handled || job.count !== undefined) return null;
   if (state === 'MERGED' || state === 'CLOSED') return `its pull request is ${state.toLowerCase()}`;
-  // A job without a readable start time never ages out.
-  const age = now - Date.parse(job.started ?? '');
+  const age = now - Date.parse(job.started);
   return age >= daysKept * DAY ? `ended, started ${Math.floor(age / DAY)} days ago` : null;
 }
 
-// Deletes each local branch other than base that has a merged pull request of this repository (mergedOf), unless a worktree has it
-// checked out or it holds a commit that neither origin nor that pull request's head holds. Returns what went and what stayed, why.
+// Deletes each local branch other than base whose tip is in the head of a merged pull request of this repository (mergedOf), unless a
+// worktree has it checked out. GitHub keeps that head after the branch is deleted, so the branch holds nothing only this clone has.
+// A branch with commits past that head (a long-lived branch merged once, a reused name) stays. Returns what went and what stayed, why.
 export function cleanBranches(git: Git, base: string, mergedOf: (branch: string) => Merged[]) {
   const held = new Set(git('worktree', 'list', '--porcelain', '-z').split('\0').filter((l) => l.startsWith('branch refs/heads/')).map((l) => l.slice('branch refs/heads/'.length)));
   const deleted: string[] = [], kept: { branch: string; why: string }[] = [];
@@ -36,8 +29,9 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
       const prs = mergedOf(branch);
       if (!prs.length) continue;
       if (held.has(branch)) { kept.push({ branch, why: 'a worktree has it checked out' }); continue; }
-      const own = unpushed(git, [oid], prs.map((pr) => pr.headRefOid));
-      if (own) { kept.push({ branch, why: `${own} commits that neither origin nor its merged pull request holds` }); continue; }
+      // is-ancestor fails for a head this clone does not have, which keeps the branch too.
+      const contained = prs.some((pr) => { try { git('merge-base', '--is-ancestor', oid, pr.headRefOid); return true; } catch { return false; } });
+      if (!contained) { kept.push({ branch, why: 'it holds commits that its merged pull request\'s head does not, or this clone lacks that head' }); continue; }
       // branch -D refuses a branch a worktree, rebase or bisect uses; -D, as a squash merge leaves it unmerged for git.
       const out = git('branch', '-D', '--', branch);
       // git ends its line with the commit it removed, `(was <abbreviated commit>).`: a commit made since the check is named to restore.

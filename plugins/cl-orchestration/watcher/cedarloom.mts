@@ -336,12 +336,14 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
 }
 
 // The end of a fix worker that has no pull request yet: its pull request, looked up by its branch, from now on stands for it; without
-// one, each of its alerts gets an owner issue. Never takes the worker's result.pr, which could name any pull request.
-function endFix(job: Job & { alerts: string[] }): string {
+// one, each of its alerts gets an owner issue. Never takes the worker's result.pr, which could name any pull request. A worker that
+// waits for an answer with no pull request to ask on is stopped: nobody would answer it.
+function endFix(job: Job & { alerts: string[] }, status: Status['status']): string {
   const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository')) as { number: number; headRefName: string; isCrossRepository: boolean }[];
   const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository);
   if (opened) { job.pr = opened.number; return `opened #${opened.number}`; }
-  return `no pull request, owner issues ${job.alerts.map((k) => `#${ownerIssue(job.repo, k, true)}`).join(', ')}`;
+  if (status === 'needs-you') adapter('stop', job.job);
+  return `no pull request${status === 'needs-you' ? ', stopped' : ''}, owner issues ${job.alerts.map((k) => `#${ownerIssue(job.repo, k, true)}`).join(', ')}`;
 }
 
 function cycle(loaderPath: string, memory: Memory) {
@@ -357,7 +359,7 @@ function cycle(loaderPath: string, memory: Memory) {
       if (s.status === 'needs-you') running.add(live(job));
       if (job.handled) continue;
       if (job.pr === undefined && job.alerts) {
-        const line = endFix(job as Job & { alerts: string[] });
+        const line = endFix(job as Job & { alerts: string[] }, s.status);
         if (job.pr === undefined) {
           // The question stays in the log: an owner issue of a public repository shows no worker text.
           job.handled = true;
@@ -379,7 +381,7 @@ function cycle(loaderPath: string, memory: Memory) {
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it.
       running.add(live(job));
-      log(`${job.repo}#${job.pr}: worker ${job.job}: ${message(e)}`);
+      log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
   const poll: Poll = { ...memory, cfg, jobs, running };
@@ -419,7 +421,6 @@ function cleanup(loaderPath: string) {
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`); }
       }
       writeJson(JOBS, jobs);
-      git('fetch', '--quiet', '--prune', 'origin');
       // A worktree whose folder is gone holds nothing; git marks it prunable.
       const prunable = git('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0'))
         .filter((lines) => lines.some((l) => l.startsWith('prunable'))).map((lines) => lines[0]?.slice('worktree '.length));

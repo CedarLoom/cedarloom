@@ -14,7 +14,7 @@ export type RawAlert = {
   dependency?: { package?: { ecosystem?: unknown; name?: unknown }; manifest_path?: unknown };
   security_vulnerability?: { first_patched_version?: { identifier?: unknown } | null };
   security_advisory?: { severity?: unknown };
-  rule?: { security_severity_level?: unknown; severity?: unknown };
+  rule?: { security_severity_level?: unknown };
 };
 
 // A fix field that fails its pattern sends the alert to the owner instead of a worker.
@@ -23,15 +23,17 @@ const ECOSYSTEM = /^[a-z0-9_-]{1,32}$/;
 const PACKAGE = /^[A-Za-z0-9@_][A-Za-z0-9@._/:+-]{0,213}$/;
 const MANIFEST = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
-const SEVERITIES = ['low', 'medium', 'high', 'critical', 'note', 'warning', 'error'];
+const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);
 
 // Each open alert with its key "<owner/repo in lower case> <kind>-<number>-<fix|report>": the action is part of it, so an alert first
-// reported to the owner gets a worker once GitHub names a patched version. fix: a Dependabot alert with a patched version.
+// reported to the owner gets a worker once GitHub names a patched version. fix: a Dependabot alert with a patched version. A code
+// scanning alert without a security severity is a code quality finding, not a security alert, and is left out.
 export function triage(repo: string, read: Partial<Record<Kind, RawAlert[]>>): Alert[] {
   return (Object.entries(read) as [Kind, RawAlert[]][]).flatMap(([kind, list]) => list.flatMap((a): Alert[] => {
     if (typeof a.number !== 'number' || !Number.isInteger(a.number)) return [];
-    const level = kind === 'dependabot' ? a.security_advisory?.severity : (a.rule?.security_severity_level ?? a.rule?.severity);
+    const level = kind === 'dependabot' ? a.security_advisory?.severity : a.rule?.security_severity_level;
+    if (kind === 'code-scanning' && typeof level !== 'string') return [];
     const ecosystem = field(a.dependency?.package?.ecosystem, ECOSYSTEM), name = field(a.dependency?.package?.name, PACKAGE);
     const manifest = field(a.dependency?.manifest_path, MANIFEST), version = field(a.security_vulnerability?.first_patched_version?.identifier, VERSION);
     const fix = kind === 'dependabot' && ecosystem && name && manifest && version ? { ecosystem, package: name, manifest, version } : null;
