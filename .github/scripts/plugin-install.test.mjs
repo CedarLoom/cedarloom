@@ -14,12 +14,12 @@ const hasClaude = spawnSync('claude', ['--version'], { stdio: 'ignore' }).status
 const skip = !hasClaude && !process.env.CI;
 
 const EXPECTED = {
-  'cl-workflow': ['cl-skills@cedarloom', 'cl-workflow@cedarloom'],
-  'cl-repo': ['cl-repo@cedarloom', 'cl-skills@cedarloom'],
-  'cl-orchestration': ['cl-orchestration@cedarloom', 'cl-skills@cedarloom', 'cl-workflow@cedarloom'],
-  'cl-skills': ['cl-skills@cedarloom'],
+  'cl-workflow': ['cl-rules@cedarloom', 'cl-workflow@cedarloom'],
+  'cl-repo': ['cl-repo@cedarloom', 'cl-rules@cedarloom'],
+  'cl-orchestration': ['cl-orchestration@cedarloom', 'cl-rules@cedarloom', 'cl-workflow@cedarloom'],
+  'cl-rules': ['cl-rules@cedarloom'],
   'cl-monitor': ['cl-monitor@cedarloom'],
-  cedarloom: ['cedarloom@cedarloom', 'cl-orchestration@cedarloom', 'cl-repo@cedarloom', 'cl-skills@cedarloom', 'cl-workflow@cedarloom'],
+  cedarloom: ['cedarloom@cedarloom', 'cl-orchestration@cedarloom', 'cl-repo@cedarloom', 'cl-rules@cedarloom', 'cl-workflow@cedarloom'],
 };
 
 for (const { name } of marketplace.plugins) {

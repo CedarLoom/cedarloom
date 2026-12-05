@@ -13,7 +13,7 @@ const output = (event) => {
   try {
     return { hookSpecificOutput: { hookEventName: event, additionalContext: readFileSync(RULES, 'utf8') } };
   } catch (error) {
-    const warning = `cl-skills: cannot read ${fileURLToPath(RULES)} (${error.code ?? error.message}), the working rules were not added`;
+    const warning = `cl-rules: cannot read ${fileURLToPath(RULES)} (${error.code ?? error.message}), the working rules were not added`;
     process.stderr.write(`${warning}\n`);
     return { systemMessage: warning };
   }

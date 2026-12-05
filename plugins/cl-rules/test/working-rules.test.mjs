@@ -28,7 +28,7 @@ test('working rules hook: a missing rules file adds nothing, warns the user and 
   copyFileSync(HOOK, join(root, 'hooks', 'working-rules.mjs'));
   const r = spawnSync(process.execPath, [join(root, 'hooks', 'working-rules.mjs')], { input: JSON.stringify(SESSION), env: ENV, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const warning = `cl-skills: cannot read ${join(root, 'rules', 'global.md')} (ENOENT), the working rules were not added`;
+  const warning = `cl-rules: cannot read ${join(root, 'rules', 'global.md')} (ENOENT), the working rules were not added`;
   assert.deepEqual(JSON.parse(r.stdout), { systemMessage: warning });
   assert.equal(r.stderr, `${warning}\n`);
 });

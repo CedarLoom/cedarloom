@@ -46,7 +46,7 @@ At the end you get a short report: each check Claude ran and its result.
 
 The plugins also change two things in every session:
 
-- Claude gets a short set of [working rules](plugins/cl-skills/rules/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
+- Claude gets a short set of [working rules](plugins/cl-rules/rules/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
 - Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional project bot, which merges only through its own script where your settings allow. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
@@ -108,10 +108,10 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 
 | Plugin | What it gives you | Needs |
 |---|---|---|
-| `cl-workflow` | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `cl-skills` |
-| `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-skills` |
+| `cl-workflow` | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `cl-rules` |
+| `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-rules` |
 | `cl-orchestration` | The project bots, which work your labeled issues through Orca. | `cl-workflow` |
-| `cl-skills` | The working rules for every session. Works alone. | nothing |
+| `cl-rules` | The working rules for every session. Works alone. | nothing |
 | `cl-monitor` | Opt-in: a mishap log, one file per cause, and `/cl-monitor:review` to rank the causes and decide on fixes. Works alone; the bundle leaves it out. | nothing |
 | `cedarloom` | Installs all of the above but `cl-monitor`. It has no commands of its own. | all four |
 
@@ -121,7 +121,7 @@ Codex reads the same plugins, with two limits. The project bots run only in Clau
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
-codex plugin add cl-skills@cedarloom
+codex plugin add cl-rules@cedarloom
 codex plugin add cl-workflow@cedarloom
 codex plugin add cl-repo@cedarloom
 codex plugin add cl-orchestration@cedarloom

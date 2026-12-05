@@ -14,7 +14,7 @@
     "claude-code": ">=2.1.330"
   },
   "dependencies": [
-    "cl-skills"
+    "cl-rules"
   ],
   "hooks": "./hooks/claude-code.json",
   "userConfig": {

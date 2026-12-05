@@ -26,14 +26,14 @@ test('bot settings: cl-workflow, cl-orchestration and each kept plugin are on, e
   const dir = folder(), home = join(dir, 'p'), other = ['--other', join(dir, 'r')];
   assert.equal(run(['project', home, ...other, '--lock', join(dir, 'l'), '--off', 'zeta@market', '--keep', 'kept@market', '--off', 'cedarloom@cedarloom']).status, 0);
   const file = join(home, '.claude', 'settings.json'), settings = JSON.parse(readFileSync(file, 'utf8'));
-  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-skills@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
+  assert.deepEqual(Object.entries(settings.enabledPlugins), [['cedarloom@cedarloom', false], ['cl-orchestration@cedarloom', true], ['cl-rules@cedarloom', true], ['cl-workflow@cedarloom', true], ['kept@market', true], ['zeta@market', false]]);
   assert.equal(run(['--check', 'project', home, ...other, '--lock', join(dir, 'l'), '--off', 'cedarloom@cedarloom', '--keep', 'kept@market', '--off', 'zeta@market']).status, 0);
   assert.equal(run(['--check', 'project', home, ...other, '--lock', join(dir, 'l'), '--keep', 'kept@market', '--off', 'zeta@market']).status, 1);
 });
 
 test('bot settings: an --off for cl-workflow or a kept plugin, or a plugin without a marketplace, writes nothing', () => {
   const dir = folder(), home = join(dir, 'p');
-  for (const args of [['--off', 'cl-workflow@cedarloom'], ['--off', 'cl-skills@cedarloom'], ['--keep', 'kept@market', '--off', 'kept@market'], ['--off', 'zeta']]) {
+  for (const args of [['--off', 'cl-workflow@cedarloom'], ['--off', 'cl-rules@cedarloom'], ['--keep', 'kept@market', '--off', 'kept@market'], ['--off', 'zeta']]) {
     assert.equal(run(['project', home, '--other', join(dir, 'r'), '--lock', join(dir, 'l'), ...args]).status, 1);
   }
   assert.equal(existsSync(home), false);

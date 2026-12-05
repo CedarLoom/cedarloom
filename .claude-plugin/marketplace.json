@@ -1,7 +1,7 @@
 {
   "name": "cedarloom",
   "owner": { "name": "CedarLoom", "url": "https://github.com/CedarLoom" },
-  "description": "CedarLoom: the cl-workflow, cl-repo, cl-orchestration, cl-skills and cl-monitor plugins for Claude Code and Codex, and the cedarloom bundle that installs the first three (cl-workflow and cl-repo bring cl-skills).",
+  "description": "CedarLoom: the cl-workflow, cl-repo, cl-orchestration, cl-rules and cl-monitor plugins for Claude Code and Codex, and the cedarloom bundle that installs the first three (cl-workflow and cl-repo bring cl-rules).",
   "plugins": [
     {
       "name": "cedarloom",
@@ -28,8 +28,8 @@
       "category": "development"
     },
     {
-      "name": "cl-skills",
-      "source": "./plugins/cl-skills",
+      "name": "cl-rules",
+      "source": "./plugins/cl-rules",
       "description": "Adds the working rules to each session; works with no other CedarLoom plugin installed. cl-workflow and cl-repo depend on it.",
       "category": "development"
     },

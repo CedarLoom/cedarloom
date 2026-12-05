@@ -35,7 +35,7 @@ const UNCONVERTED = [
   'plugins/cl-repo/skills/debloat/token-budget.mjs',
   'plugins/cl-repo/skills/maintain/knowledge.mjs',
   'plugins/cl-repo/skills/setup/labels.mjs',
-  'plugins/cl-skills/hooks/working-rules.mjs',
+  'plugins/cl-rules/hooks/working-rules.mjs',
   'plugins/cl-workflow/hooks/ask/ask.mjs',
 ];
 
