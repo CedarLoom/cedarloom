@@ -1,0 +1,247 @@
+// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]   or   node config.mts [<project path>] --hook
+// Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the machine
+// config, its repos["<owner/repo>"] section (the local repo config) and the committed file: <project path>/cedarloom.json, or the
+// --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
+// layer that set it; a file it refuses prints each error and exits 1.
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { gitProgram } from '../../hooks/git-program.mts';
+
+// Rank for "never lower": the model first, then the effort.
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const ROLES = ['build', 'review', 'light'] as const;
+const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
+// The machine config's keys; `monitor` belongs to the cl-monitor plugin, which reads and checks it alone.
+const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos'];
+const REPO_KEYS = ['models'];
+const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+
+type Role = (typeof ROLES)[number];
+type Pair = { model: string; effort: string };
+type Layer = 'default' | 'machine' | 'local' | 'committed';
+// One layer's models section; at is its key path in the file, for errors.
+type Found = { layer: Layer; path: string; at: string; models: unknown };
+type Resolved = { files: Partial<Record<Layer, string>>; models: Record<Role, Pair & { layer: Layer }> };
+type Env = Record<string, string | undefined>;
+
+class Refused extends Error {}
+
+// The machine config by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
+const machineFile = (env: Env) => join(env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
+
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Comment keys start with //, as in cedarloom.json.
+const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) => !k.startsWith('//'));
+// A key from a file on its way to the terminal: a control or format character becomes a ?.
+const shown = (key: string) => key.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+
+// The unknown keys of an object at path, each "<path>.<key>: <rule>", or the one error that it is no object.
+function unknownKeys(value: unknown, path: string, allowed: string[]): string[] {
+  if (!isObject(value)) return [`${path}: must be an object`];
+  return entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}: unknown key, expected one of ${allowed.join(', ')}`);
+}
+
+// The errors of one models section at path, each "<path>...: <rule>".
+function modelErrors(models: unknown, path: string): string[] {
+  const found = unknownKeys(models, path, [...ROLES]);
+  if (!isObject(models)) return found;
+  for (const role of ROLES) {
+    const value = models[role];
+    if (value === undefined) continue;
+    const at = `${path}.${role}`;
+    const bad = unknownKeys(value, at, ['model', 'effort']);
+    if (bad.length || !isObject(value)) { found.push(...bad); continue; }
+    if (!MODELS.includes(value['model'] as string)) found.push(`${at}.model: must be one of ${MODELS.join(', ')}`);
+    if (!EFFORTS.includes(value['effort'] as string)) found.push(`${at}.effort: must be one of ${EFFORTS.join(', ')}`);
+  }
+  return found;
+}
+
+// The errors of the machine config: only its own keys, repos keyed by owner/repo, once each ignoring case as GitHub names do.
+function machineErrors(doc: unknown): string[] {
+  if (!isObject(doc)) return ['must be a JSON object'];
+  const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
+  if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
+  const repos = doc['repos'];
+  if (repos === undefined) return found;
+  if (!isObject(repos)) return [...found, 'repos: must be an object'];
+  const seen = new Map<string, string>();
+  for (const [name, entry] of entries(repos)) {
+    const at = `repos[${JSON.stringify(shown(name))}]`;
+    // An origin's .git suffix is dropped before the lookup, so a key with one would never match.
+    if (!REPO_NAME.test(name) || /\.git$/i.test(name)) { found.push(`${at}: must name a repository as owner/repo, without .git`); continue; }
+    const twin = seen.get(name.toLowerCase());
+    if (twin !== undefined) found.push(`${at}: names the same repository as repos[${JSON.stringify(twin)}]`);
+    seen.set(name.toLowerCase(), name);
+    const bad = unknownKeys(entry, at, REPO_KEYS);
+    if (bad.length || !isObject(entry)) found.push(...bad);
+    else if (entry['models'] !== undefined) found.push(...modelErrors(entry['models'], `${at}.models`));
+  }
+  return found;
+}
+
+// The largest file read; the SessionStart hook reads the repository's file in every session.
+const MAX_FILE = 1_000_000;
+
+// A regular file's text. The open waits on no FIFO, so a FIFO or a link to a device is refused, not read; the read stops past
+// MAX_FILE, as a procfs file reads as a regular file of size 0.
+function readFile(path: string): string {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const refused = new Refused(`${path}: is no regular file of at most ${MAX_FILE} bytes`);
+    if (!fstatSync(fd).isFile()) throw refused;
+    const buffer = Buffer.alloc(MAX_FILE + 1);
+    let size = 0;
+    for (let read = 1; read > 0 && size < buffer.length; size += read) read = readSync(fd, buffer, size, buffer.length - size, null);
+    if (size > MAX_FILE) throw refused;
+    return buffer.toString('utf8', 0, size);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? String(error.code) : undefined);
+
+// The parsed file, or undefined when it does not exist; path - is stdin.
+function readJson(path: string): unknown {
+  let text;
+  try {
+    text = path === '-' ? readFileSync(0, 'utf8') : readFile(path);
+  } catch (error) {
+    if (error instanceof Refused) throw error;
+    if (codeOf(error) === 'ENOENT') return undefined;
+    throw new Refused(`${path}: cannot be read: ${codeOf(error) ?? (error as Error).message}`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Refused(`${path}: not valid JSON: ${(error as Error).message}`);
+  }
+}
+
+// The owner/repo a remote URL names on gh's host (github.com, or GH_HOST), as gh reads it: a URL with a scheme, or the scp form
+// [user@]host:path, whose path is exactly owner/repo once the slashes around it and a .git suffix are dropped. An scp host without
+// a dot, or gh's host with a -suffix, is an ssh alias of it. Another host, a local path or a longer path names none.
+export function repoOfUrl(url: string, ghHost = 'github.com'): string | undefined {
+  const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]*)(?::\d*)?(\/.*)?$/i.exec(url);
+  const scp = scheme || /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(.*)$/.exec(url);
+  const host = (scheme?.[1] ?? scp?.[1])?.toLowerCase().replace(/^www\./, '');
+  const gh = ghHost.toLowerCase();
+  const alias = scp !== null && host !== undefined && !(host.startsWith(`${gh}-`) ? host.slice(gh.length) : host).includes('.');
+  if (host !== gh && !(gh === 'github.com' && host === 'ssh.github.com') && !alias) return undefined;
+  const parts = (scheme ? (scheme[2] ?? '') : scp?.[2])?.replace(/^\/+|\/+$/g, '').split('/');
+  if (parts?.length !== 2) return undefined;
+  const name = `${parts[0]}/${parts[1]?.replace(/\.git$/, '')}`;
+  return REPO_NAME.test(name) ? name : undefined;
+}
+
+// Variables that point git at another repository than the project's, and the -c settings of the command whose git hook runs this.
+const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
+const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
+
+// The owner/repo the project's origin names, or undefined without git, a repository or an origin.
+function originRepo(project: string): string | undefined {
+  const git = gitProgram();
+  if (!git) return undefined;
+  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
+  try {
+    return repoOfUrl(execFileSync(git, ['-C', project, 'remote', 'get-url', 'origin'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim(), process.env['GH_HOST'] || 'github.com');
+  } catch (error) {
+    // Exit 2: no remote named origin; 128: no git repository there.
+    const status = (error as { status?: number }).status;
+    if (status === 2 || status === 128) return undefined;
+    throw new Refused(`${project}: git could not read origin's URL: ${shown((error as Error).message.split('\n')[0] ?? '')}`);
+  }
+}
+
+type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined };
+
+// The layers in order; a file that does not exist is left out, and so are the machine config without env, the local section
+// without its repository, and the committed file without project or repository.
+function layers({ project, repository: given, repo, env }: Lookup): Found[] {
+  const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: (readJson(DEFAULTS) as { models: unknown }).models }];
+  const machine = env ? machineFile(env) : undefined;
+  const machineDoc = machine ? readJson(machine) : undefined;
+  if (machine && machineDoc !== undefined) {
+    const errors = machineErrors(machineDoc);
+    if (errors.length) throw new Refused(errors.map((e) => `${machine}: ${e}`).join('\n'));
+    const { models, repos } = machineDoc as { models?: unknown; repos?: Record<string, unknown> };
+    found.push({ layer: 'machine', path: machine, at: 'models', models: models ?? {} });
+    const names = Object.keys(repos ?? {}).filter((k) => !k.startsWith('//'));
+    const name = names.length ? (repo ?? (project ? originRepo(project) : undefined)) : undefined;
+    const key = name && names.find((k) => k.toLowerCase() === name.toLowerCase());
+    if (key) found.push({ layer: 'local', path: machine, at: `repos[${JSON.stringify(key)}].models`, models: (repos?.[key] as { models?: unknown }).models ?? {} });
+  }
+  // The committed file: the loader reads only models; every other key is the project bot's (policy.mjs of cl-orchestration).
+  const committed = given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined);
+  const committedDoc = committed ? readJson(committed) : undefined;
+  if (committed && committedDoc !== undefined) {
+    if (!isObject(committedDoc)) throw new Refused(`${committed}: must be a JSON object`);
+    found.push({ layer: 'committed', path: committed, at: 'models', models: committedDoc['models'] === undefined ? {} : committedDoc['models'] });
+  }
+  const errors = found.flatMap(({ path, at, models }) => modelErrors(models, at).map((e) => `${path}: ${e}`));
+  if (errors.length) throw new Refused(errors.join('\n'));
+  return found;
+}
+
+const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
+
+// { files, models }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
+// (local or committed) may raise a role above the layers before it, never lower it: a cloned repository must not weaken a check
+// or a worker, nor a committed file what the owner set for the repository on this machine.
+export function resolveConfig({ project = '.', repository, repo, env = process.env }: Lookup = {}): Resolved {
+  const found = layers({ project, repository, repo, env });
+  const models: Partial<Resolved['models']> = {};
+  const low: string[] = [];
+  for (const { layer, path, at, models: section } of found) {
+    const lowered: string[] = [];
+    for (const role of ROLES) {
+      const v = (section as Partial<Record<Role, Pair>>)[role];
+      const floor = models[role];
+      if (!v) continue;
+      if (floor && (layer === 'local' || layer === 'committed') && rank(v) < rank(floor)) lowered.push(`${at}.${role} is ${v.model} ${v.effort}, below ${floor.model} ${floor.effort} from the ${floor.layer} layer`);
+      else models[role] = { model: v.model, effort: v.effort, layer };
+    }
+    if (lowered.length) low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
+  }
+  if (low.length) throw new Refused(low.join('\n'));
+  const files: Resolved['files'] = {};
+  for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
+  return { files, models: models as Resolved['models'] };
+}
+
+function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' } },
+  });
+  const { repository, repo, json, hook } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook';
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json))) throw new Refused(usage);
+  if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
+  const result = resolveConfig({ project: positionals[0] ?? null, repository, repo });
+  const pair = (role: Role) => `${result.models[role].model} ${result.models[role].effort}`;
+  // Kept short, as it loads in every session.
+  if (hook) return console.log(`CedarLoom model roles: build ${pair('build')} (a session CedarLoom starts; yours runs on your model), review ${pair('review')} (effort high when critical), light ${pair('light')} (gather, research, recheck, docs).`);
+  if (json) return console.log(JSON.stringify(result, null, 2));
+  console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
+  for (const [role, v] of Object.entries(result.models)) console.log(`${role}: ${v.model} ${v.effort} (${v.layer})`);
+}
+
+// Compared as real paths, so the command line also runs through a symlinked folder.
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain()) {
+  try {
+    main();
+  } catch (error) {
+    if (!(error instanceof Refused) && codeOf(error) !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && codeOf(error) !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;
+    console.error((error as Error).message);
+    process.exitCode = 1;
+  }
+}

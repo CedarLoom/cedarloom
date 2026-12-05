@@ -29,7 +29,7 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 - cl-monitor is opt-in: it works alone, and the bundle `cedarloom` does not install it.
 - Its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session.
 - The log keeps one Markdown file per cause, named by its slug. A cause recorded again gets one line under `## Seen`, so the line count ranks the causes.
-- The folder is `monitor.folder` (an absolute path) in the user file `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, else `$XDG_STATE_HOME/cedarloom/mishaps` (`~/.config` and `~/.local/state` when a variable is unset or not absolute).
+- The folder is `monitor.folder` (an absolute path) in the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, else `$XDG_STATE_HOME/cedarloom/mishaps` (`~/.config` and `~/.local/state` when a variable is unset or not absolute).
 - `/cl-monitor:review` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line after you decide. It changes nothing else.
 
 ## Terminal questions
@@ -94,7 +94,7 @@ A `gh api` call is a write when its method (`-X`, `--method`) is not GET, or whe
 Every CedarLoom caller takes a subagent's or a started session's model and effort from one map of three roles: the workflow's subagents and the bot runs.
 
 ```sh
-node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--json]
+node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]
 ```
 
 | Role | Default | Runs |
@@ -103,16 +103,19 @@ node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --reposito
 | `review` | opus medium | the review; in the critical flow also the plan check and the recheck, at effort `high` or the role's own effort when higher |
 | `light` | sonnet medium | lookups, research, the recheck of a fix in the default flow, docs |
 
-- It prints each role's model and effort with the file that set it.
-- It reads three files, later ones overriding earlier ones role by role:
-  1. The defaults: `plugins/cl-workflow/skills/workflow/models.json`.
-  2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models`, and `monitor` for [cl-monitor](#mishap-log), only.
-  3. The repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
+- It prints each role's model and effort with the layer that set it; `--json` prints `{ files, models }`.
+- It reads four layers, later ones overriding earlier ones role by role:
+  1. `default`: `plugins/cl-workflow/skills/workflow/models.json`.
+  2. `machine`: the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), its top-level `models`.
+  3. `local`: the local repo config, `repos["<owner/repo>"].models` of the machine config. The project's owner/repo comes from `--repo`, else from its `origin` remote (in a fork's clone, the fork), read as gh reads it: an `https`, `ssh` or `git` URL or `[user@]host:path` on github.com or `GH_HOST` (an ssh alias of it included), whose path is exactly `owner/repo` (a `.git` suffix dropped). Names match without case. A project without such an origin has no local layer. With a `repos` section the lookup runs git, and a git that fails otherwise refuses it.
+  4. `committed`: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
+- The machine config holds `$schema`, `models`, `repos` (each entry `{ models }`) and `monitor` for [cl-monitor](#mishap-log), which reads and checks it alone. Any other key, a `repos` key that is not `owner/repo` or one repository named twice is refused.
+- The committed file: the resolver reads and checks only `models`; the project bot's reader checks its other keys.
+- `models` holds only `build`, `review` and `light`, each `{ model, effort }`. Any other key is refused.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
-- The schema of the user file and the repository file is `cedarloom.json`'s: `models` holds only `build`, `review` and `light`, each `{ model, effort }`. Any other key is refused.
-- The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup.
-- The repository file may raise a role but not lower it below the value the defaults and the user file give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
-- A refused file exits 1 with each error and the file that holds it.
+- The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`) and the project's `--repo`, so a local edit, another checked-out branch or a moved ref does not change their lookup.
+- A repo layer (`local` or `committed`) may raise a role but not lower it below the value the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
+- A refused file exits 1 with each error, the file that holds it and the key.
 - `--hook` prints one line with the three roles for a session's context; the plugin's SessionStart hook runs it.
 - The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on `review` at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugins outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 

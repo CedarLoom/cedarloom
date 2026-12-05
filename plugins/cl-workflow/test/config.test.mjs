@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
+
+const script = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
+
+// A project folder and a config home, each with its file when given, the project a git repository when origin is given; returns the arguments of a lookup.
+function setup({ machine, committed, origin } = {}) {
+  const project = mkdtempSync(join(tmpdir(), 'config-project-'));
+  const config = mkdtempSync(join(tmpdir(), 'config-home-'));
+  if (committed !== undefined) writeFileSync(join(project, 'cedarloom.json'), JSON.stringify(committed));
+  if (machine !== undefined) {
+    mkdirSync(join(config, 'cedarloom'));
+    writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
+  }
+  if (origin !== undefined) {
+    for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', origin]]) assert.equal(spawnSync('git', ['-C', project, ...args]).status, 0);
+  }
+  return { project, env: { XDG_CONFIG_HOME: config, HOME: config } };
+}
+
+const pair = (model, effort) => ({ model, effort });
+
+test('config: each role comes from the highest layer that sets it, the local section found through origin ignoring case', () => {
+  const at = setup({
+    machine: {
+      models: { build: pair('opus', 'high'), review: pair('opus', 'high'), light: pair('sonnet', 'high') },
+      monitor: { folder: '/var/mishaps' },
+      repos: { 'Owner/Repo': { models: { review: pair('fable', 'medium'), light: pair('opus', 'low') } }, 'owner/other': { models: { build: pair('fable', 'max') } } },
+    },
+    committed: { startLabel: 'ready', models: { light: pair('opus', 'medium') } },
+    origin: 'git@github.com:owner/repo.git',
+  });
+  assert.deepEqual(resolveConfig(at).models, {
+    build: { model: 'opus', effort: 'high', layer: 'machine' },
+    review: { model: 'fable', effort: 'medium', layer: 'local' },
+    light: { model: 'opus', effort: 'medium', layer: 'committed' },
+  });
+});
+
+test('config: a repo layer may raise a role but not lower it below the layers before it', () => {
+  assert.deepEqual(resolveConfig(setup({ committed: { models: { review: pair('opus', 'high') } } })).models.review, { model: 'opus', effort: 'high', layer: 'committed' });
+  const local = (models) => ({ repos: { 'owner/repo': { models } } });
+  for (const [files, message] of [
+    [{ committed: { models: { review: pair('sonnet', 'max') } } }, /cedarloom\.json: models\.review is sonnet max, below opus medium from the default layer: a repo config cannot lower a role/],
+    [{ machine: { models: { review: pair('fable', 'low') } }, committed: { models: { review: pair('opus', 'max') } } }, /models\.review is opus max, below fable low from the machine layer/],
+    [{ committed: { models: { light: pair('haiku', 'low'), build: pair('sonnet', 'high') } } }, /models\.build is sonnet high, below opus medium from the default layer; models\.light is haiku low, below sonnet medium/],
+    [{ machine: { models: { review: pair('opus', 'high') }, ...local({ review: pair('opus', 'low') }) } }, /repos\["owner\/repo"\]\.models\.review is opus low, below opus high from the machine layer/],
+    [{ machine: { models: { review: pair('opus', 'high') }, ...local({ review: pair('fable', 'high') }) }, committed: { models: { review: pair('opus', 'max') } } }, /cedarloom\.json: models\.review is opus max, below fable high from the local layer/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: a file is refused for a key outside the three roles, a value off the lists, or a machine config key it does not know', () => {
+  for (const [files, message] of [
+    [{ committed: { models: { tasks: { review: 'light' } } } }, /models\.tasks: unknown key, expected one of build, review, light/],
+    [{ machine: { models: { roles: { deep: pair('opus', 'high') } } } }, /models\.roles: unknown key/],
+    [{ machine: { models: { review: pair('claude-opus-5', 'high') } } }, /models\.review\.model: must be one of haiku, sonnet, opus, fable/],
+    [{ machine: { models: { light: { model: 'sonnet' } } } }, /models\.light\.effort: must be one of low, medium, high, xhigh, max/],
+    [{ machine: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
+    [{ machine: { repos: { 'owner/repo': { monitor: {} } } } }, /repos\["owner\/repo"\]\.monitor: unknown key, expected one of models/],
+    [{ machine: { repos: { 'owner/repo': { models: { review: pair('opus', 'top') } } } } }, /repos\["owner\/repo"\]\.models\.review\.effort: must be one of/],
+    [{ machine: { repos: { 'https://github.com/owner/repo': {} } } }, /repos\["https:\/\/github\.com\/owner\/repo"\]: must name a repository as owner\/repo/],
+    [{ machine: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
+    [{ machine: { repos: { 'owner/repo.git': {} } } }, /repos\["owner\/repo\.git"\]: must name a repository as owner\/repo, without \.git/],
+    [{ committed: { models: null } }, /cedarloom\.json: models: must be an object/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
+  for (const [url, repo, host] of [
+    ['https://github.com/owner/repo.git', 'owner/repo'],
+    ['https://user:token@www.github.com:443/owner/repo/', 'owner/repo'],
+    ['ssh://git@github.com/owner/repo', 'owner/repo'],
+    ['git+https://github.com/owner/repo', 'owner/repo'],
+    ['git@github.com:owner/repo.git', 'owner/repo'],
+    ['github.com-work:owner/re.po', 'owner/re.po'],
+    ['git@github.com:/owner/repo', 'owner/repo'],
+    ['https://ghe.example.com/owner/repo', 'owner/repo', 'ghe.example.com'],
+    ['https://ghe.example.com/owner/repo', undefined],
+    ['git@gitlab.com:owner/repo.git', undefined],
+    ['https://evil.example#@github.com/owner/repo', undefined],
+    ['https://github.com/group/sub/repo.git', undefined],
+    ['/srv/git/owner/repo.git', undefined],
+    ['file:///srv/owner/repo', undefined],
+    ['C:\\git\\owner\\repo', undefined],
+    ['https://github.com/owner', undefined],
+  ]) assert.equal(repoOfUrl(url, host), repo, url);
+});
+
+test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
+  // The project is no git repository: the repos section applies to none, and the lookup goes on.
+  const at = setup({ machine: { models: { light: pair('haiku', 'low') }, repos: { 'owner/repo': { models: { light: pair('fable', 'max') } } } } });
+  const run = (project, ...args) => spawnSync(process.execPath, [script, project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const printed = run(at.project);
+  assert.equal(printed.status, 0);
+  assert.match(printed.stdout, /^light: haiku low \(machine\)$/m);
+  const refused = setup({ committed: { models: { depth: {} } } });
+  const failed = run(refused.project);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /models\.depth: unknown key/);
+});
+
+test('config: the hook refuses a committed cedarloom.json that is a FIFO or an endless file instead of reading it', () => {
+  // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
+  const plant = [(file) => spawnSync('mkfifo', [file]).status === 0, ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : [])];
+  for (const make of plant) {
+    const at = setup();
+    const file = join(at.project, 'cedarloom.json');
+    assert.ok(make(file));
+    const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env }, timeout: 10_000, killSignal: 'SIGKILL' });
+    assert.equal(run.status, 1);
+    assert.ok(run.stderr.includes(file), run.stderr);
+  }
+});
+
+test('config: the committed file from stdin at a commit, so a working-tree edit does not change the lookup, with --repo naming the local section', () => {
+  const at = setup({ machine: { repos: { 'owner/repo': { models: { review: pair('opus', 'high') } } } }, committed: { models: { light: pair('sonnet', 'high') } } });
+  const git = (...args) => {
+    const done = spawnSync('git', ['-C', at.project, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+    assert.equal(done.status, 0, done.stderr);
+    return done.stdout;
+  };
+  git('init', '--quiet');
+  git('add', 'cedarloom.json');
+  git('commit', '--quiet', '-m', 'policy');
+  const commit = git('rev-parse', 'HEAD').trim();
+  writeFileSync(join(at.project, 'cedarloom.json'), JSON.stringify({ models: { light: pair('haiku', 'low') } }));
+  const input = git('show', `${commit}:cedarloom.json`);
+  const looked = spawnSync(process.execPath, [script, '--repository', '-', '--repo', 'owner/repo', '--json'], { input, cwd: at.project, encoding: 'utf8', env: { ...process.env, ...at.env } });
+  assert.equal(looked.status, 0, looked.stderr);
+  const { models } = JSON.parse(looked.stdout);
+  assert.deepEqual(models.light, { model: 'sonnet', effort: 'high', layer: 'committed' });
+  assert.deepEqual(models.review, { model: 'opus', effort: 'high', layer: 'local' });
+});
