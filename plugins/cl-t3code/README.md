@@ -6,7 +6,7 @@ The adapter is one command, `adapter/t3code.mts`. It keeps the runtime adapter c
 
 ## Install
 
-Install the plugin with `/plugin install cl-t3code@cedarloom`, then set the machine config's `runtime` to the absolute path of `adapter/t3code.mts` in its folder ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing.
+Install the plugin with `/plugin install cl-t3code@cedarloom`, then set the machine config's `runtime` to `"t3code"` ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing.
 
 It needs Node.js 22.18 or later in the 22 line, or 24.3 or later.
 

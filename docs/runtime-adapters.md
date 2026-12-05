@@ -12,10 +12,12 @@ The machine config's `runtime` key ([Config](watcher.md#config)) picks the runti
 |---|---|---|
 | `"plain"` (default) | `node <cl-orchestration folder>/adapter/plain.mts` | headless `claude -p`, no window |
 | `"terminal"` | `node <cl-orchestration folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
+| `"orca"`, `"t3code"`, `"herdr"` | `node <plugin folder>/adapter/<name>.mts` of the installed `cl-<name>@cedarloom` ([Adapter plugins](#adapter-plugins)) | the adapter's runtime |
 | an absolute path | the path, with the watcher's Node.js when it ends in `.mts`, `.mjs` or `.js`, else as an executable | the adapter's runtime |
 
-- The loader refuses a relative path and never checks for the file, so a plugin update that moves an adapter does not refuse the machine config. A missing file fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error.
-- The watcher records each worker's runtime in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
+- [adapter/runtime.mts](../plugins/cl-orchestration/adapter/runtime.mts) runs a runtime for the watcher and the coordinator. For a name it looks up the plugin's folder at each call, in Claude Code's list of installed plugins: `installed_plugins.json` in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`. Only a user-scope install counts.
+- The loader refuses a relative path and another name, and checks neither a name's plugin nor a path's file, so a plugin update or removal does not refuse the machine config. A name whose plugin is not installed, or a missing file, fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error. The error for a name says which plugin to install.
+- The watcher records each worker's runtime, the name or the path, in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
 - Every runtime gets `--permission-mode` with the machine config's `workerPermissionMode`; the terminal runtime also gets `--terminal-command` when `terminalCommand` is set.
 
 ## Command
@@ -96,8 +98,9 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 
 The adapter plugins of the [Orca](../plugins/cl-orca/README.md), [T3 Code](../plugins/cl-t3code/README.md) and [Herdr](../plugins/cl-herdr/README.md) runtimes live in this repository, `plugins/cl-orca`, `plugins/cl-t3code` and `plugins/cl-herdr`, and version with the other plugins. Each README says what its runtime needs.
 
-1. Install one with `/plugin install cl-orca@cedarloom` (or `cl-t3code`, `cl-herdr`).
-2. Find its folder with `/plugin`: in the plugin cache, `~/.claude/plugins/cache/cedarloom/<plugin>/<version>/`.
-3. Set the machine config's `runtime` to the absolute path of its command: `<plugin folder>/adapter/orca.mts`, `adapter/t3code.mts` or `adapter/herdr.mts`.
+1. Install one at user scope with `/plugin install cl-orca@cedarloom` (or `cl-t3code`, `cl-herdr`).
+2. Set the machine config's `runtime` to its name: `"orca"`, `"t3code"` or `"herdr"`.
 
-The folder holds the version, so set `runtime` again after an update: once the old folder is gone, the watcher logs the missing file for each start and worker, and the coordinator reports it. A worker keeps the path it started with, so once that folder is gone the watcher can no longer read, stop or remove it: run the watcher's `stop` before you update an adapter plugin.
+The name finds the plugin's current folder each time, so an update needs no change, and workers started before it stay reachable: each adapter keeps its job state in its own state folder, not in the plugin folder.
+
+An absolute path to an adapter command also works, but the plugin folder holds the version: set `runtime` again after an update, and run the watcher's `stop` before you update, since a worker keeps the path it started with and the watcher can no longer read, stop or remove it once that folder is gone.

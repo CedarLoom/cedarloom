@@ -37,7 +37,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - imports a package that is neither a `node:` module nor `claude-code`,
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - is a `hooks/git-program.mts` that differs from another plugin's copy (each plugin keeps its own, since none may import another's),
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, the bundle `plugins/cedarloom` that installs it and the Orca adapter `plugins/cl-orca`; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, the bundle `plugins/cedarloom` that installs it and the Orca adapter `plugins/cl-orca`, and in cl-workflow's machine config loader `skills/workflow/config.mts`, which checks the runtime names; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.
 
 ### Token budget
 

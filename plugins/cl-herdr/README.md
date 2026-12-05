@@ -6,7 +6,7 @@ This plugin keeps the [runtime adapter contract](https://github.com/CedarLoom/ce
 
 ## Install
 
-Install the plugin with `/plugin install cl-herdr@cedarloom`, then set the machine config's `runtime` to the absolute path of `adapter/herdr.mts` in its folder ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing. It needs Node.js 22.18 or later.
+Install the plugin with `/plugin install cl-herdr@cedarloom`, then set the machine config's `runtime` to `"herdr"` ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing. It needs Node.js 22.18 or later.
 
 ## What the runtime must provide
 

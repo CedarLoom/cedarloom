@@ -4,7 +4,7 @@ Runs CedarLoom's workers in [Orca](https://github.com/stablyai/orca). Each worke
 
 ## Install
 
-Install the plugin with `/plugin install cl-orca@cedarloom`, then set the machine config's `runtime` to the absolute path of `adapter/orca.mts` in its folder ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing.
+Install the plugin with `/plugin install cl-orca@cedarloom`, then set the machine config's `runtime` to `"orca"` ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing.
 
 ## What the runtime must provide
 

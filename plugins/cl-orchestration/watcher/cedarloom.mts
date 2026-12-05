@@ -10,6 +10,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program, startTime } from '../adapter/plain.mts';
+import { command } from '../adapter/runtime.mts';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
 import { capacity, measure, reserved } from '../skills/coordinate/host-capacity.mts';
 import { checkStates } from '../skills/coordinate/merge.mjs';
@@ -39,7 +40,6 @@ const ISSUES_PER_POLL = 10;
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
 const SELF = fileURLToPath(import.meta.url);
-const CORE = { plain: fileURLToPath(new URL('../adapter/plain.mts', import.meta.url)), terminal: fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url)) };
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
@@ -62,14 +62,10 @@ const lines = <T,>(...args: string[]) => gh(...args).split('\n').filter(Boolean)
 const writeJson = (file: string, value: unknown) => { writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`); renameSync(`${file}.tmp`, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 
-// The JSON of runtime's adapter: plain and terminal ship here, a .mts, .mjs or .js path runs with this Node.js, any other path as an
-// executable (docs/runtime-adapters.md#choose-a-runtime). cleanup refuses with exit 1 and still prints it.
+// The JSON of runtime's adapter (adapter/runtime.mts, docs/runtime-adapters.md#choose-a-runtime). cleanup refuses with exit 1 and still prints it.
 function adapter(runtime: string, ...args: string[]) {
-  const core = runtime === 'plain' || runtime === 'terminal';
-  // The loader checks only that a path is absolute: an adapter plugin's folder changes with each update.
-  if (!core && !existsSync(runtime)) throw new Error(`the runtime ${runtime} is no file: set runtime in the machine config to the adapter's current path`);
-  const script = core ? CORE[runtime] : /\.(mts|mjs|js)$/.test(runtime) ? runtime : undefined;
-  try { return JSON.parse(script === undefined ? exec(runtime, args) : exec(process.execPath, [script, ...args])); } catch (e) {
+  const [file, lead] = command(runtime);
+  try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) {
     const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
     if (out) return JSON.parse(out);
     throw e;

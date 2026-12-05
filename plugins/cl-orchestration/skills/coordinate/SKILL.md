@@ -10,7 +10,7 @@ metadata:
 
 # Coordinate
 
-Arguments: $ARGUMENTS, a repository path, then issue numbers, a goal, or `status`. `<skill folder>` is this folder; `<workflow folder>` is the `cl-workflow:workflow` skill's. `ADAPTER` runs a job's `runtime`: `node <skill folder>/../../adapter/<runtime>.mts` for `plain` or `terminal`, `node <runtime>` for a `.mts`/`.mjs`/`.js` path, else the path.
+Arguments: $ARGUMENTS, a repository path, then issue numbers, a goal, or `status`. `<skill folder>` is this folder; `<workflow folder>` is the `cl-workflow:workflow` skill's. `ADAPTER` is `node <skill folder>/../../adapter/runtime.mts <runtime>`, with the job's `runtime`.
 
 1. **Names.** In the repository path, `gh repo view --json nameWithOwner,defaultBranchRef` gives `<owner/repo>` and `<default branch>`. Use them only when both are plain (letters, digits, `.`, `_`, `/`, `-`; no `-` at the start, no `..`) and `nameWithOwner` is the repository `git remote get-url origin` names (case and a `.git` suffix ignored). Otherwise stop and name both.
 2. **Issues.**
