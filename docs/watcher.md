@@ -1,6 +1,6 @@
 # The watcher
 
-The watcher is a Node script in cl-orchestration that looks after your open pull requests and security alerts while no session does, and cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. Read this page to start it, stop it, configure it, or find out why it did or did not act on a pull request.
+The watcher is a Node script in cl-orchestration that looks after your open pull requests and security alerts, and at `level` `"b"` the issues you mark ready, while no session does, and cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. Read this page to start it, stop it, configure it, or find out why it did or did not act on a pull request.
 
 ## Start and stop
 
@@ -18,7 +18,7 @@ node <cl-orchestration folder>/watcher/cedarloom.mts stop
 
 ## What it does
 
-At start it catches up, then it polls every 3 minutes. For each watched repository it lists the open pull requests and, when there is one or an alert read is due, reads the config with `cedarloom.json` from the default branch (one GraphQL query, which also reads the CODEOWNERS file), never from a pull request. Before its first poll of a repository it creates the labels `cl:session` and `needs-owner` there (`gh label create --force`, gray, with a short description), which resets the color and description of a label that exists. Until both labels exist it starts, labels and merges nothing there, and tries again on the next poll.
+At start it catches up, then it polls every 3 minutes. For each watched repository it lists the open pull requests and, when there is one or an alert read is due, reads the config with `cedarloom.json` from the default branch (one GraphQL query, which also reads the CODEOWNERS file), never from a pull request. Before its first poll of a repository it creates the labels `cl:session` and `needs-owner` there (`gh label create --force`, gray, with a short description), which resets the color and description of a label that exists. Until both labels exist it starts, labels and merges nothing there, and tries again on the next poll. At level b it creates `readyLabel` too ([Ready issues](#ready-issues)).
 
 It leaves a pull request alone when:
 
@@ -73,6 +73,20 @@ When `alerts` is on, the watcher reads each watched repository's open Dependabot
 - **Once.** `alerts.json` remembers each alert by repository, kind, number and action, so an alert gets one worker or one issue, apart from a retry. An alert first sent to you gets a worker once GitHub names a patched version.
 - **Brief.** The brief holds only checked fields: ecosystem, package, manifest, patched versions, severity and a link the watcher builds from the alert's number. No advisory text reaches a worker.
 
+## Ready issues
+
+At `level` `"b"` ([Config](#config)) the watcher also builds the issues you mark ready. At `"a"`, the default, it does none of this.
+
+- **Label.** On its first ready read of such a repository it creates `readyLabel` (`cl:ready` by default), without `--force`, so a label of that name keeps its color and description.
+- **Read.** With the alerts, at start and then every 10 minutes, one `gh issue list` per repository lists its open issues with `readyLabel`, the newest 100.
+- **Trust.** It picks an issue only when the person who last added `readyLabel`, read from the issue's timeline, has write access (`admin` or `write` from `gh api repos/<owner>/<repo>/collaborators/<login>/permission`: the owner, or a member or collaborator with write access). An issue an outsider or a `trustedAuthors`-only login marked ready is skipped, and the log says so once.
+- **One coordinator.** For a repository with issues to pick and no coordinator running, it starts the coordinate skill as one coordinator through `runtime`, in `workerPermissionMode`, in a detached worktree at the default branch. Its brief names the repository, the clone and the issue numbers, and no issue text: the skill reads each issue's trusted text itself and starts nothing for an issue whose author it does not trust. In the plain runtime the coordinator is headless; in the terminal runtime, or an adapter's such as Orca's, it is an interactive session you can open and steer. It starts one worker per issue, checks them about every 5 minutes and ends once each has ended, so no session per project keeps running. The watcher then handles their pull requests by the rules above.
+- **Cap.** While the coordinator runs it takes one slot of the [worker cap](#what-it-does) and each of its issues one more. It starts only with room for itself and one worker, and takes as many issues as the room allows, oldest first; the rest wait for the next read.
+- **Claim.** Once the coordinator runs, each issue it took loses `readyLabel` and gets `cl:session`, and `jobs.json` records the issues. An issue with `cl:session` or `needs-owner` is not picked, and no second coordinator starts in a repository while one runs there.
+- **Questions.** The coordinator posts a worker's question with a pull request open on that pull request, headed `CedarLoom follow-up question:`, and adds `needs-owner`, so your reply resumes it ([Reply](#what-it-does)). An issue that ends without a pull request (not started, its worker failed or asked, or its worker waited on two checks in a row for an answer nobody gave) gets one comment that says why, and `needs-owner`.
+- **End.** When the coordinator ends, each of its issues loses `cl:session`, and `readyLabel` if the claim left it. If it ended without its result (failed, or stopped in its runtime), each issue still open with no open or merged pull request that closes it gets one comment and `needs-owner`: remove `needs-owner` and add `readyLabel` again to retry. After `stop`, such an issue gets `readyLabel` back instead, with no comment, so the next start picks it again.
+- **Stop.** `stop` stops a running coordinator and the workers it started, which the coordinate skill's `.job` files name, in the coordinator's runtime.
+
 ## Trusted text
 
 The watcher acts only on text from you and your collaborators, the repository owner, a member or collaborator with write access (`gh api repos/<owner>/<repo>/collaborators/<login>/permission`), or a login in `trustedAuthors`, where review bots go. Other text is neither answered nor followed, and never reaches a worker's brief.
@@ -99,6 +113,8 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 | `trustedAuthors` | all three | none | A list of logins whose text counts and whose pull requests get follow-ups and may merge; the last layer that sets it wins. |
 | `alerts` | all three | `true` | `true` or `false`. On only while no layer turns it off, so the machine config, its `repos` section or the repository can turn it off. |
 | `resumeOnReply` | all three | `true` | `true` or `false`: whether your reply to a worker's question lifts `needs-owner` ([Reply](#what-it-does)). On only while no layer turns it off. |
+| `level` | all three | `"a"` | `"a"`: pull requests and alerts only. `"b"`: also [ready issues](#ready-issues). `"b"` only where the machine config or its `repos` section sets `"b"` and no layer sets `"a"`: a committed `"b"` alone does not raise it, and `"a"` in any layer lowers it. |
+| `readyLabel` | all three | `"cl:ready"` | The label that marks an issue ready at level b: 1 to 50 characters, no comma, control character or space at either end, and neither `cl:session` nor `needs-owner`. The last layer that sets it wins. |
 | `daysKept` | machine config and its `repos` section | `7` | A whole number from 0 to 365: the days an ended worker stays while its pull request is open or it has none. The last layer that sets it wins. |
 | `maxWorkers` | machine config only | `"auto"` | `"auto"` or a whole number from 1 to 64. |
 | `workerPermissionMode` | machine config only | `"auto"` | The permission mode each worker runs in, in every runtime: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)). `plan` does no work headless and is refused. |
@@ -107,7 +123,7 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 | `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "repos": { "<owner/repo>": "<absolute path of its clone>" }, "owners": ["<login>"], "exclude": ["<owner/repo>"], "cleanupTime": "<HH:MM>" }`. The clone's `origin` must name that repository. `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)). `exclude`: repositories, each once, that discovery drops; one that `repos` names too is refused. `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
 
 - A machine-only key in the `repos` section or in `cedarloom.json` is refused, and so is `daysKept` in `cedarloom.json`: it decides what this machine deletes.
-- A committed `cedarloom.json` holds only `$schema`, `models`, `merge`, `sensitivePaths`, `trustedAuthors`, `alerts` and `resumeOnReply`; any other key is refused. A refused config, in any layer, is logged with the file and the key, and the watcher skips that repository on each poll until the file is fixed. A Claude Code session in that repository names the refused file in one warning and goes on with the other layers ([Model map](plugins.md#model-map)).
+- A committed `cedarloom.json` holds only `$schema`, `models`, `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `level` and `readyLabel`; any other key is refused. A refused config, in any layer, is logged with the file and the key, and the watcher skips that repository on each poll until the file is fixed. A Claude Code session in that repository names the refused file in one warning and goes on with the other layers ([Model map](plugins.md#model-map)).
 - `workerPermissionMode`: the plain runtime's `claude -p` without a mode would start in `default`, which denies every call that needs approval ([headless](https://code.claude.com/docs/en/headless)), so a worker could edit, run and push nothing. In `auto` a background check blocks risky actions and the worker keeps working; where auto mode is unavailable (an older model, `permissions.disableAutoMode`), Claude Code starts in `default` instead. Deny rules hold in every mode, and an `ask` rule blocks its call. `bypassPermissions` fits a dedicated machine or sandbox only.
 
 ```json
@@ -121,10 +137,10 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 
 ## Limits
 
-- Polling only; ready issues and schedules come later.
+- Polling only; schedules come later.
 - The newest 200 open pull requests of a repository only; the log says so when it reaches 200.
 - Workers run with your Claude Code settings and model, in `workerPermissionMode`.
-- Each watched repository costs one GraphQL call per poll for its open pull requests (gh pages them by 100), and one more for its config while it has an open pull request or an alert read is due. Each open pull request costs about five REST calls per poll, and so does a `needs-owner` one with `resumeOnReply` on, on each poll after it changed, and each CODEOWNERS team one more per repository and poll while the repository has open pull requests. Discovery costs one GraphQL call per 100 repositories of an owner per hour. At 50 repositories without open pull requests and with alerts on, the polls and config reads take about 1,300 GraphQL calls an hour, of the 5,000 points an hour GitHub grants a user, so the log warns above 50. The alerts cost two or more calls per repository and read, and one more per failed fix job's issue while an alert of it is open; the cleanup costs one per local branch.
+- Each watched repository costs one GraphQL call per poll for its open pull requests (gh pages them by 100), and one more for its config while it has an open pull request or an alert read is due. Each open pull request costs about five REST calls per poll, and so does a `needs-owner` one with `resumeOnReply` on, on each poll after it changed, and each CODEOWNERS team one more per repository and poll while the repository has open pull requests. Discovery costs one GraphQL call per 100 repositories of an owner per hour. At 50 repositories without open pull requests and with alerts on, the polls and config reads take about 1,300 GraphQL calls an hour, of the 5,000 points an hour GitHub grants a user, so the log warns above 50. The alerts cost two or more calls per repository and read, and one more per failed fix job's issue while an alert of it is open; the cleanup costs one per local branch. At level b each repository costs one call per read for its ready issues, one timeline call per unclaimed ready issue each time it changed, one permission call per labeler and poll, two calls per issue a coordinator takes and two to four when it ends.
 - A Dependabot pull request opened after the watcher's fix worker started, or a grouped Dependabot update that names no package, does not hold the fix back: close one of the two. A new alert for a package whose fix pull request is still open starts a second worker.
 - The owner issue search goes through GitHub's search index, which can lag: an issue opened just before `alerts.json` was lost can be opened twice.
 - The head commit's date comes from its committer, which a push does not set.
@@ -132,4 +148,5 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 - A worker start or merge check whose first fetch into a new clone takes over 2 minutes fails on every poll: give such a repository a `watch.repos` path to a clone you made.
 - A renamed repository gets a new clone under its new name; the old one stays for you to remove.
 - A retry pushes to the same branch, `cedarloom/dependabot-<number>`, and never force-pushes. When a failed or stopped fix job leaves that branch on origin without a pull request, its issue says so: delete the branch before you close the issue, or the retry fails too.
-- `stop` stops the workers in `jobs.json` only. A watcher killed by `stop` after its 10 minutes, during a start, can leave a worker that `jobs.json` does not list.
+- A coordinator's workers are not in `jobs.json`: the watcher counts them only while their coordinator runs, and removes neither them nor their worktrees; run the coordinate skill's clean-up step for that. A coordinator that crashes leaves its running workers uncounted.
+- `stop` stops the workers in `jobs.json` and the running coordinators' workers only. A watcher killed by `stop` after its 10 minutes, during a start, can leave a worker that `jobs.json` does not list.
