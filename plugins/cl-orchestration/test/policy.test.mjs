@@ -133,8 +133,8 @@ test('policy: minPlugin newer than the plugin gives no policy, and versions comp
   assert.equal(effective({ minPlugin: '0.9.0' }, '0.10.0').policy.minPlugin, '0.9.0');
 });
 
-test('policy: the schema takes a models section of roles, tasks, depth and risk rows, and keeps implement and fix inline on opus', () => {
-  assert.deepEqual(validate({ '//': ['a comment', 'in lines'], models: { '//': 'note', roles: { top: { model: 'fable', effort: 'high' } }, tasks: { review: 'top', implement: { model: 'opus', effort: 'medium' } }, depth: { quick: { plan: 'light' } }, risk: { critical: { review: { model: 'fable', effort: 'xhigh' } } } } }), []);
+test('policy: the schema takes a models section of the three roles', () => {
+  assert.deepEqual(validate({ '//': ['a comment', 'in lines'], models: { '//': 'note', build: { model: 'fable', effort: 'high' }, review: { model: 'opus', effort: 'xhigh' }, light: { model: 'haiku', effort: 'low' } } }), []);
 });
 
 test('policy: a path entry that leaves the repository, starts at its root or holds a glob is rejected', () => {
@@ -156,7 +156,7 @@ const REFUSED = [
   // The editor refuses what the reader drops.
   [{ issues: { repository: 'owner/tracker' } }, 'refused', 'issues.repository'],
   [{ issues: { tracker: 'owner/tracker' } }, 'unknown-key', 'issues.tracker'],
-  [{ models: { roles: { deep: { model: 'some-model-20260101', effort: 'high' } } } }, 'enum', 'models.roles.deep.model'],
+  [{ models: { review: { model: 'some-model-20260101', effort: 'high' } } }, 'enum', 'models.review.model'],
   [{ review: { depth: 'max' } }, 'enum', 'review.depth'],
   [{ review: { sensitiveDepth: 'max' } }, 'enum', 'review.sensitiveDepth'],
   [{ minPlugin: '0.1' }, 'pattern', 'minPlugin'],
@@ -166,14 +166,10 @@ const REFUSED = [
   [{ later: true }, 'unknown-key', 'later'],
   [{ mode: 'automatic', sandbox: { allowedDomains: ['registry.npmjs.org'] } }, 'refused', 'sandbox'],
   ...['auto', 'Automatic', 'bypassPermissions', ''].map((mode) => [{ mode }, 'enum', 'mode']),
-  [{ models: { roles: { deep: { modle: 'opus', model: 'opus', effort: 'high' } } } }, 'unknown-key', 'models.roles.deep.modle'],
-  [{ models: { roles: { deep: { model: 'opus' } } } }, 'required', 'models.roles.deep.effort'],
-  [{ models: { roles: { Deep: { model: 'opus', effort: 'high' } } } }, 'unknown-key', 'models.roles.Deep'],
-  [{ models: { tasks: { deploy: 'deep' } } }, 'unknown-key', 'models.tasks.deploy'],
-  [{ models: { risk: { high: {} } } }, 'unknown-key', 'models.risk.high'],
-  [{ models: { tasks: { review: 'Deep' } } }, 'any-of', 'models.tasks.review'],
-  [{ models: { depth: { quick: { implement: { model: 'sonnet', effort: 'high' } } } } }, 'any-of', 'models.depth.quick.implement'],
-  [{ models: { risk: { critical: { fix: { model: 'fable', effort: 'xhigh' } } } } }, 'any-of', 'models.risk.critical.fix'],
+  [{ models: { review: { modle: 'opus', model: 'opus', effort: 'high' } } }, 'unknown-key', 'models.review.modle'],
+  [{ models: { light: { model: 'sonnet' } } }, 'required', 'models.light.effort'],
+  [{ models: { Review: { model: 'opus', effort: 'high' } } }, 'unknown-key', 'models.Review'],
+  ...['roles', 'tasks', 'depth', 'risk'].map((key) => [{ models: { [key]: {} } }, 'unknown-key', `models.${key}`]),
   // A key is shown without the characters that could rewrite a terminal line or cut the message.
   [{ 'later\u001B[2K\nmerge': true }, 'unknown-key', 'later?[2K?merge'],
 ];

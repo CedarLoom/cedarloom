@@ -34,15 +34,15 @@ It is a set of free plugins. You install them inside Claude Code; there is no se
 
 ## What happens next
 
-Before Claude edits anything, it sizes the task and writes one line you can check, such as `Depth: standard (bug)`. The depth sets how much checking the task gets:
+Before Claude edits anything, it classifies the change and writes one line you can check, such as `Risk: elevated (dependency major)`. The risk class picks how much checking the change gets:
 
-| Depth | Used for | What Claude does |
+| Risk class | Used for | What Claude does |
 |---|---|---|
-| quick | a change you can describe in one sentence | makes the edit, runs the checks, commits |
-| standard | one behavior, or a bug | plans first, runs the existing tests, has the change reviewed before it is pushed |
-| deep | several behaviors, a new feature, or anything risky (login, permissions, secrets, production data) | settles the goal with you, writes a detailed plan, builds it in steps, reviews it in rounds |
+| routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes once, opens the pull request, then follows CI and review comments until it is merged or handed off; docs, comments and renames skip the review |
+| elevated | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
+| critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table that a fresh verifier checks, up to 2 review rounds and a security pass |
 
-At the end you get a short report: each check Claude ran, its result, and which steps it skipped.
+At the end you get a short report: each check Claude ran and its result.
 
 The plugins also change two things in every session:
 
@@ -108,7 +108,7 @@ To install one plugin instead, name it, for example `/plugin install cl-workflow
 
 | Plugin | What it gives you | Needs |
 |---|---|---|
-| `cl-workflow` | Sizes each task and runs the planning, tests and reviews its depth needs; away mode; the guard against merges, releases and GitHub settings changes. | `cl-skills` |
+| `cl-workflow` | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `cl-skills` |
 | `cl-repo` | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | `cl-skills` |
 | `cl-orchestration` | The project bots, which work your labeled issues through Orca. | `cl-workflow` |
 | `cl-skills` | The working rules for every session. Works alone. | nothing |

@@ -1,3 +1,2 @@
-# Generated from definitions/research.json by generator/generate.mjs: edit the definition, not this file.
 policy:
   allow_implicit_invocation: false

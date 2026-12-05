@@ -12,7 +12,7 @@ One approval per pull request and gate (a design: per issue; a question: per dec
 2. **New.** `node <workflow skill folder>/text.mts approval` lists the fields (the folder of the `cl-workflow:workflow` skill). Write them to a file in the run folder. Then `text.mts approval <fields file> <file>` writes `<file>`, over any file at that path: the gate and subject on its What line and, for a pull request, its head on a `Head:` line. The fields:
    - `decision`: the decision in one sentence.
    - `issues`: each work issue the question holds back, one `Issue:` line each ([Labels and title](#labels-and-title)).
-   - `runsOn`: the model map's values for the worker and each phase at the task's depth and risk class ([Policy and model map](brief-reference.md#policy-and-model-map)). `review`: `review.*`. `merges`: `merge.*`.
+   - `runsOn`: the model map's values for the worker and each agent it starts, at the task's risk class ([Policy and model map](brief-reference.md#policy-and-model-map)). `review`: `review.*`. `merges`: `merge.*`.
    - `options`: the recommended one first; the script adds the labels and the Hold row.
    - `answer`: `repository`, or `queue` with `folder` the working folder of the answering session. Only these forms are read ([The answer](#the-answer)).
 

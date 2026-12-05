@@ -32,7 +32,6 @@ cat > plan.md <<'EOF'
 
 Task: pickup orders ready issues by the Priority field, highest first, then by age; issues without a priority come last.
 
-Depth: standard (one behavior)
 Risk: routine (ordering only)
 
 ## Steps

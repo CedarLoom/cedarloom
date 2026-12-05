@@ -8,7 +8,7 @@ execution:
   prompt: |
     Start the subagent `cl-workflow:review` with the brief below. When it returns, relay its final message unchanged and stop.
 
-    Brief: Review the branch feat/labradar-import against main (`git diff main...HEAD` here). Task: import LabRadar CSV exports as chronograph sessions. Acceptance: a valid export creates one session with one shot per row; a row with a missing or non-numeric velocity rejects the whole file with an error naming the row, and adds no session. Depth: standard. Review alone, start no subagents.
+    Brief: Review the branch feat/labradar-import against main (`git diff main...HEAD` here). Task: import LabRadar CSV exports as chronograph sessions. Acceptance: a valid export creates one session with one shot per row; a row with a missing or non-numeric velocity rejects the whole file with an error naming the row, and adds no session. Risk: elevated. Review alone, start no subagents.
   max_turns: 15
   allowed_tools: [Bash]
 graders:

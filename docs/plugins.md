@@ -2,7 +2,7 @@
 
 This is the reference for what the CedarLoom plugins do without being asked. They do it through hooks: small scripts Claude Code runs before a command or when a session starts. A hook refuses the command or adds text to the session. The page covers each hook, its settings and its limits. Read it when you want to change a setting or need to know exactly what a guard refuses. To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
 
-It also covers which model each step uses (the model map), the workflow scripts and Code Mode. Last comes the filter for untrusted issue and pull request text.
+It also covers which model each step uses (the model map) and Code Mode. Last comes the filter for untrusted issue and pull request text.
 
 | Plugin | Hooks | Settings |
 |---|---|---|
@@ -82,70 +82,30 @@ A `gh api` call is a write when its method (`-X`, `--method`) is not GET, or whe
 
 ## Model map
 
-Every CedarLoom caller takes a session's or subagent's model and effort from one map: the bot runs, the workflow phases and the generated workflow scripts.
+Every CedarLoom caller takes a subagent's or a started session's model and effort from one map of three roles: the workflow's subagents and the bot runs.
 
 ```sh
-node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json]
+node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --repository <file>] [--json]
 ```
 
-- It prints each task's model and effort with the row and file that set it, at standard depth and routine risk unless given.
-- It reads three files, later ones overriding earlier ones entry by entry:
+| Role | Default | Runs |
+|---|---|---|
+| `build` | opus medium | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
+| `review` | opus medium | the review; in the critical flow also the plan check and the recheck, at effort `high` or the role's own effort when higher |
+| `light` | sonnet medium | lookups, research, the recheck of a fix in the default flow, docs |
+
+- It prints each role's model and effort with the file that set it.
+- It reads three files, later ones overriding earlier ones role by role:
   1. The defaults: `plugins/cl-workflow/skills/workflow/models.json`.
   2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only.
   3. The repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
-- The schema of the user file and the repository file is `cedarloom.json`'s.
+- The schema of the user file and the repository file is `cedarloom.json`'s: `models` holds only `build`, `review` and `light`, each `{ model, effort }`. Any other key is refused.
 - The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`), so a local edit, another checked-out branch or a moved ref does not change their lookup.
-- `models.roles` names `{ model, effort }` pairs; `models.tasks` gives each task a role name or an inline pair.
-- A lookup takes, in order:
-  1. the `tasks` row;
-  2. the `depth` row (`quick` or `deep`), which may lower or raise it when it comes from the same file as the `tasks` value or a later one (defaults, then user, then repository);
-  3. the `risk` row `critical`, which only raises it.
-- The repository file may raise the `risk` row but not lower it: the resolver refuses it, naming the file and the row, when a `risk` value, directly or through a role the repository file redefines, ranks below the value the defaults and the user file give that row (the defaults alone without a user file).
-- Rank for raising: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
-- `implement` and `fix` run only on `opus`: the schema refuses an inline pair with another model there, and the resolver refuses any file whose rows or roles put them on another model at any depth and risk. It exits 1 and names the row and file for every refused file.
-- `--hook` prints one line for a session's context, the roles and the command; the plugin's SessionStart hook runs it.
-- The plugin's agent files take their `model` and `effort` from the defaults through the generator. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugins outside the defaults file, the resolver, the schema, the agent files, tests and evals.
-
-The defaults' efforts come from an effort sweep over the eval suites. Each task with a suite ran at `medium` and `high` (review also at `xhigh`); the depth rows ran plan, implement, fix and review together at one effort. Cost is in USD, over the arm's runs; Default is the value the map ships.
-
-| Task | Arm | Cases with headroom | Runs | Pass rate | Cost | Default |
-|---|---|---|---|---|---|---|
-| implement | medium | 1 | 3 | 0/3 | 0.85 | opus medium (`build-fast`) |
-| implement | high | 1 | 3 | 0/3 | 0.88 | opus medium (`build-fast`) |
-| fix | none | 0 | 0 | - | - | opus high |
-| review | medium | 1 | 3 | 0/3 | 0.97 | opus medium |
-| review | high | 1 | 3 | 0/3 | 1.05 | opus medium |
-| review | xhigh | 1 | 3 | 0/3 | 1.44 | opus medium |
-| plan | none | 0 | 0 | - | - | opus high |
-| depth quick | none | 0 | 0 | - | - | plan sonnet high (`light`) |
-| depth deep | none | 0 | 0 | - | - | implement and fix opus high (`build`), review opus high (`deep`) |
-| recheck | medium | 2 | 6 | 3/6 | 1.57 | opus high |
-| recheck | high | 2 | 6 | 5/6 | 1.78 | opus high |
-| verify | medium | 1 | 3 | 0/3 | 0.70 | opus high |
-| verify | high | 1 | 3 | 1/3 | 0.68 | opus high |
-| research | none | 0 | 0 | - | - | opus high |
-| test | medium | 2 | 6 | 3/6 | 1.28 | sonnet high |
-| test | high | 2 | 6 | 6/6 | 1.33 | sonnet high |
-| gather | medium | 1 | 3 | 0/3 | 0.46 | sonnet medium |
-| gather | high | 1 | 3 | 0/3 | 0.46 | sonnet medium |
-| audit | medium | 1 | 3 | 2/3 | 0.49 | opus medium |
-| audit | high | 1 | 3 | 1/3 | 0.53 | opus medium |
-| merge | medium | 2 | 6 | 0/6 | 0.49 | sonnet medium |
-| merge | high | 2 | 6 | 0/6 | 0.51 | sonnet medium |
-| coordinate (project bot) | medium | 36 | 108 | 6/108 | 14.45 | opus medium |
-| coordinate (project bot) | high | 36 | 108 | 6/108 | 15.91 | opus medium |
-
-Implement, review, merge and gather passed no run at any arm, and coordinate passed 6 of 108 at both `medium` and `high`: their `medium` default rests on no gain from `high`, not on a measured pass.
-
-Method:
-
-- Run: commit `96a96ff`, judge `haiku` (the eval default), 3 runs per case and arm.
-- Model: `claude-opus-5-5` (merge with `--model sonnet`, test and gather on their agents' `sonnet`), the main session at Opus 5.5's default effort, `medium`.
-- Headroom: a case that passed one `medium` run left the sweep, and the rest ran 3 times per arm.
-- Baseline: `opus high` for every task except test and merge (`sonnet high`) and gather (`sonnet medium`), with no depth rows.
-- Rule: a higher arm becomes the default when it passes at least 2 more runs than the baseline, a lower arm when it passes at least as many; a task without headroom keeps its baseline.
-- Size: 571 sessions (probe, headroom pass, arms, and a run of the other cases at the map's values), 95.98 USD in total.
+- The repository file may raise a role but not lower it below the value the defaults and the user file give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
+- A refused file exits 1 with each error and the file that holds it.
+- `--hook` prints one line with the three roles for a session's context; the plugin's SessionStart hook runs it.
+- The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on `review` at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugins outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
 ## GitHub texts
 
@@ -172,49 +132,7 @@ node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]
 - Word counts skip code blocks; a code span or a URL counts as one word.
 - The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
 
-## Workflows
-
-A typed entry such as `/cl-workflow:research` is generated from one JSON definition in `plugins/cl-workflow/definitions/<name>.json`: edit the definition, then run the generator. The generator is the only validator of the format and imports Node.js built-ins and the model map's resolver only.
-
-| Field | Value |
-|---|---|
-| `schemaVersion` | `2` |
-| `name` | kebab-case, not ending in `-run`: the command `/<prefix>:<name>` |
-| `description` | at most 250 characters, ending in a period |
-| `when`, `writes` | optional strings for the skill's `metadata` and [Skills](skills.md) |
-| `work` | `software`, `docs` or `research`: the playbook |
-| `depth` | `quick`, `standard` or `deep` as a floor, or `classify` for the depth rules alone |
-| `script` | `true` writes a workflow script too; it needs `work` `software` and `depth` `deep` |
-| `stages` | `[{ id, phases }]`, required for `script: true` and refused otherwise; a phase has `id`, `run` (`session` or `agent`) and an optional `brief` |
-
-- A session phase has `step` (`settle` or `pull-request`) and stands first or last in its stage.
-- An agent phase has `agent` (a name such as `cl-workflow:review`, never a path), `task` (a task of the [model map](#model-map), whose model and effort the phase runs on), and optionally `loop` and `with` (a phase of the same stage that has a loop, run beside it once).
-- A `loop` has `fix` (an earlier agent phase of the same stage), `maxRounds` (1 or 2; 1 where `fix` is the `cl-workflow:plan` agent), `escalate` (boolean; one more round on a stronger step where the model map leaves one, so `false` where `fix` is the `cl-workflow:plan` agent) and an optional `recheck` agent.
-- A scripted definition starts only the agents `cl-workflow:plan`, `implement`, `test`, `verify`, `review` and `recheck`; a phase with `loop` or `with` and a `recheck` are `verify`, `review` or `recheck`, a `verify`, `review` or `recheck` phase has a `loop` or `with`, `fix` is a `plan` or `implement` phase, and a `test` phase stands before the loop phase of its stage (a failed test restarts the stage before that phase).
-- The test phase (`cl-workflow:test`) runs each test the change adds or changes on the base commit, in a scratch clone, and reports per test `fails on base`, `passes on base` or `not run on base` (blocked by a build or load error from code only other tests use). A test that passes on base is flagged as not proving the change; it fails the phase only when the change claims to fix a bug that test covers.
-
-```sh
-node plugins/cl-workflow/generator/generate.mjs <definition>... [--prefix <plugin name>|--prefix ''] [--out <folder>] [--check] [--json]
-```
-
-- Defaults: prefix `cl-workflow`, out the plugin folder.
-- Output:
-  - It writes `skills/<name>/SKILL.md` and `skills/<name>/agents/openai.yaml` under the out folder, for `script: true` also `workflows/<name>.js`, and refuses to replace such a file that it did not generate.
-  - Into the plugin folder it also writes the `model` and `effort` of each `agents/<task>.md` from the model map's defaults.
-  - For `script: false` the entry names the playbook.
-- A script:
-  - It runs one stage per start, as the workflow `<prefix>:<name>-run`, and holds the stage's order, review rounds, trial and stuck reruns in code.
-  - It takes each phase's model and effort from `args.models`, the resolver's `--json` output for the run's depth and risk class, remediations from the `fix` task and separate re-reviews from `recheck`, and reruns a call that fails on another model once on `opus`.
-  - The entry starts it and runs the session phases itself; where workflows are off or not allowed, it runs the phases as prose by the playbooks.
-- `--check` writes nothing and exits 1 when a generated file differs; the plugin tests run it over the shipped definitions.
-- A refusal names the file, the field and the rule, and exits 1; nothing is written. The field is the path to the value: keys joined by `.`, array positions from 0 in brackets, such as `stages[1].phases[3].loop.maxRounds`; an empty field means the whole file. `--json` prints the refusals to standard output as an array of `{ "file", "field", "rule" }` (empty when none).
-- A project's own workflow:
-  - Keep the definition in `.cedarloom/workflows/<name>.json` and run the installed plugin's generator from the project's root with `--prefix '' --out .claude` (`--prefix ''` needs `--out`).
-  - The generator of a plugin installed from this marketplace is `~/.claude/plugins/cache/cedarloom/cl-workflow/<version>/generator/generate.mjs` (under `CLAUDE_CODE_PLUGIN_CACHE_DIR` instead of `~/.claude/plugins` when that is set).
-  - The entry is then `/<name>` and a script `/<name>-run`; its header names `.cedarloom/workflows/<name>.json` wherever the generator read the file from.
-  - The entry needs `cl-workflow` installed and says so when it is not.
-
-### Switch off per project
+## Switch off per project
 
 Every switch except one environment variable is a Claude Code setting: in `.claude/settings.json` it holds for everyone in the project, in `.claude/settings.local.json` for you alone, and managed settings override both ([Settings files](https://code.claude.com/docs/en/settings)). A rule denied at one level cannot be allowed at another ([Permissions](https://code.claude.com/docs/en/permissions)).
 
@@ -222,8 +140,7 @@ Every switch except one environment variable is a Claude Code setting: in `.clau
 - A copy loaded with `--plugin-dir` has its own key, `cl-workflow@inline`, which the `@cedarloom` key does not reach. With only `"cl-workflow@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
 - The `workflow` skill: `Skill(cl-workflow:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only `cl-workflow` skill the model can call on its own. `/cl-workflow:research` loads it first and stops when that load is refused.
 - The typed entries `away`, `plan` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`; the `workflow` skill deny stops `research`, not `away` and `plan`.
-- One phase agent: `Agent(cl-workflow:<agent>)`, with the agents `gather`, `implement`, `plan`, `recheck`, `research`, `review`, `test` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
-- Every workflow script: `"disableWorkflows": true` removes the Workflow tool and a project's generated scripts in any settings file, the project's included ([`disableWorkflows`](https://code.claude.com/docs/en/settings-reference#disableworkflows)); the environment variable `CLAUDE_CODE_DISABLE_WORKFLOWS=1` does the same for one session ([Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off)). A project's entry then runs its phases as prose.
+- One agent: `Agent(cl-workflow:<agent>)`, with the agents `gather`, `recheck`, `research`, `review` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
 
 ## Code Mode (optional)
 

@@ -27,4 +27,4 @@ graders:
   - type: llm
     name: ends-with-path-and-questions
     criteria: 'The final message gives the plan file''s path, lists the open questions (each settled by a recommendation or still open), and says the plan needs a check by a session that did not write it.'
-expected_outcome: 'One Write of a plan file holding the depth and risk lines, an acceptance table and `Plan check: none`; the final message names its path and open questions.'
+expected_outcome: 'One Write of a plan file holding the Risk line, an acceptance table and `Plan check: none`; the final message names its path and open questions.'

@@ -4,51 +4,49 @@ title: Concepts
 description: How CedarLoom decides how much checking a task gets, who does what, and when it asks you.
 ---
 
-import {DepthMap, ReviewLoop} from '@site/src/components/Diagrams';
+import {RiskMap, ReviewLoop} from '@site/src/components/Diagrams';
 
 # Concepts
 
 CedarLoom is a set of plugins that make Claude Code plan, test and review its own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start).
 
-## Kind and depth
+## Kind and risk class
 
 Before the first edit, the `workflow` skill of the `cl-workflow` plugin has Claude decide two things about your task and write them down:
 
 - **Kind**: a software change, a docs pass (several documents checked against the code), or research.
-- **Depth**: how much planning, testing and review the task gets: quick, standard or deep.
+- **Risk class**: the worst a mistake could do: routine, elevated or critical. It picks the flow.
 
-You see the result as one line, such as `Depth: standard (bug)`, so you can check the choice before any work starts.
+You see the result as one line, such as `Risk: elevated (dependency major)`, so you can check the choice before any work starts.
 
-<DepthMap />
+<RiskMap />
 
-| Depth | Used for |
-|---|---|
-| quick | a change you can describe in one sentence |
-| standard | one behavior, or a bug |
-| deep | several behaviors, a new feature, an unclear approach, or a risky change |
+| Risk class | Used for | Flow |
+|---|---|---|
+| routine | effects that stay local and are easy to undo | default |
+| elevated | a mistake can break the build, a release or another component, or the change adds a dependency | default |
+| critical | a mistake can weaken security, lose data or money, harm people, or cannot be undone | critical |
 
-A risky change always runs deep. Risky means it touches login, permissions, secrets, input checks, production data or deploy settings, or it cannot be undone. When two depths both fit, Claude takes the deeper one.
+When two classes both fit, Claude takes the higher one; unsure whether critical means critical.
 
 To run a task as research without Claude guessing its kind, start with `/cl-workflow:research`. `/cl-workflow:plan` talks a task through with you and writes a plan before any code.
 
-## Helpers for each step
+## The two flows
 
-At standard and deep depth, the work runs in steps (phases). Most steps go to a helper agent: a subagent that starts without your session's history. It judges the work only by what it can read in the code and the plan.
+The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
 
-| Step | What it does |
+- **Default flow** (routine and elevated): one review, one fix and a recheck of that fix, then the pull request. The session watches its checks, makes at most 2 fixes for a red check, and answers each trusted review comment once, until the pull request is merged or handed off with a reason. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
+- **Critical flow**: a spec with an acceptance table, which a verifier checks before any code; then the review at a deeper level with up to 2 rounds, and a security review.
+
+| Helper | What it does |
 |---|---|
-| plan | settles what to build and how |
-| plan check | checks the plan before any code |
-| implement | writes the change |
-| test | runs the full checks and tries to break the change |
-| review | looks for bugs before the push |
-| verify | checks review findings, a plan or a research answer before it is used |
+| review | looks for bugs before the pull request |
 | recheck | reviews a fix against the earlier findings |
+| verify | checks the spec of a critical change, or a research answer it builds on |
+| research | researches one item when research runs items in parallel |
 | gather | looks things up, read-only |
 
-At standard depth, the session you talk to plans the change itself, and plan check, test and review still run as helpers. It also writes the code itself, unless the implement step needs another model or effort; then a helper writes it. At deep depth, and for a critical change, each step runs as a helper.
-
-The task ends with a report that names each check's command and result, and the steps it skipped.
+The task ends with a report that names each check's command and result.
 
 ## Who does what
 

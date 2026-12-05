@@ -20,7 +20,7 @@ Tests follow the same rule: none by default. A new test must fail when the chang
 
 A claim comes with its proof.
 
-- The depth and risk lines (how much checking the task gets, and what could go wrong) are written before the first edit.
+- The risk line (what could go wrong, which picks how much checking the task gets) is written before the first edit.
 - Each step names the check that proves it done (a test, a command, a screenshot) and loops until it passes.
 - The report gives each check's command and result, the steps skipped and what was not checked.
 - Review findings name the file and line. The project bot posts each review result with the commit it reviewed and the round.
@@ -33,7 +33,7 @@ No agent makes these choices; they stay with you, the owner:
 - repository settings, rulesets, secrets and tokens
 - spend limits and user-scope settings
 - a merge outside the repository's policy, above its risk limit, or of a pull request with an owner-only file
-- the design of deep or critical work, before its worker starts
+- the design of critical work, before its worker starts
 
 The project bot asks you for each of these as an approval and holds the issue until you answer. A pull request above the risk limit or with an owner-only file, and a release pull request, stays open for you to merge on GitHub: the project bot never merges it. Waiting never counts as a yes: the issue stays blocked and is listed in the report. An action that `cedarloom.json`, the bot's settings file, does not allow is not taken.
 

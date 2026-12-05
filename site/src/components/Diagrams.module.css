@@ -406,8 +406,8 @@
   }
 }
 
-/* Depth map: task, then kind, then depth. */
-.depthMap {
+/* Risk map: task, then kind, then risk class. */
+.riskMap {
   display: grid;
   gap: 0.75rem;
   align-items: center;
@@ -458,13 +458,13 @@
   transform: rotate(90deg);
 }
 
-.depths {
+.riskClasses {
   display: grid;
   gap: 0.5rem;
   width: 100%;
 }
 
-.depth {
+.riskClass {
   display: grid;
   grid-template-columns: auto 5.5rem 1fr;
   gap: 0.75rem;
@@ -515,7 +515,7 @@
 }
 
 @container (min-width: 44rem) {
-  .depthMap {
+  .riskMap {
     grid-template-columns: auto auto auto auto 1fr;
   }
 

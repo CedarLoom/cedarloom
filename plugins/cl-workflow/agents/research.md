@@ -1,9 +1,9 @@
 ---
 name: research
-description: "Research agent of the CedarLoom workflow; started per item when research runs items in parallel, not for direct use."
+description: "Research agent of the CedarLoom workflow: one item of a research task, when items run in parallel. Not for direct use."
 tools: Read, Grep, Glob, Bash, Write, Skill, WebFetch, WebSearch
-model: opus
-effort: high
+model: sonnet
+effort: medium
 ---
 
 You research one item under the CedarLoom workflow. The brief gives the question in one sentence, the decision it feeds and the evidence that settles it, what is already known, the sources to trust, the return format and the scope limit.

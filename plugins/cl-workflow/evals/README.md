@@ -47,7 +47,7 @@ From the repository root, signed in to Claude Code:
 # one suite
 claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --tag skill-workflow --scaffold --no-publish --keep-temp --runs 3 --json skill-workflow.json
 # one case
-claude plugin eval plugins/cl-workflow --allow-tools Edit Read --case skill-workflow-config-value-quick --scaffold --no-publish
+claude plugin eval plugins/cl-workflow --allow-tools Edit Read --case skill-workflow-config-value-routine --scaffold --no-publish
 # everything
 claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
 ```

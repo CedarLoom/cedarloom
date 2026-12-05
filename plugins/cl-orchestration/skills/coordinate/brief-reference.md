@@ -21,7 +21,7 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 | Choose the work (`startLabel`), except the labels of [Auto-start](bot-pick.md#auto-start), merge a pull request with an owner-only file, a release or a critical head (on GitHub), releases and tags, settings, rulesets, secrets, tokens, spend limits, user-scope settings, approve a permission or trust dialog | the owner | any bot |
 | Merge any other pull request | the project bot, through `merge.mjs` only | build chats, re-check and maintain runs, workers |
 | Start a worker, build chat, re-check or maintain run, route a pull request event | the project bot | build chats, re-check and maintain runs |
-| Plan a deep or open issue | a build chat of the project bot that only plans | the project bot's other runs |
+| Plan a critical or open issue | a build chat of the project bot that only plans | the project bot's other runs |
 | Split an issue into several pull requests | a build chat posts the list on the issue; the project bot approves it before implementation ([Outcomes](outcomes.md)) | a build chat implementing a list nobody approved |
 | Implement an issue | a build chat of the project bot | the project bot's other runs, review subagents, re-check runs |
 | Review a head | the build or fix chat's review loop (fresh subagents), plus a re-check run for a critical head | the session that wrote the change; a built-in review bot counting as one |
@@ -38,7 +38,7 @@ Every comment a bot, build chat or worker posts, on an issue, a pull request or 
 
 `<project path>` is the bot's `<clone>`. `node <skill folder>/policy.mjs <project path> <owner/repo>` prints each project's effective policy; exit 1 means no policy, so no pick, merge, issue close or branch deletion in that project. The reader's rules and every field with its default: [policy.md](policy.md).
 
-The model and effort of every session and subagent come from the model map, with the project's `cedarloom.json` as the reader read it, never the working tree's: `git -C <project path> show <commit>:cedarloom.json | node <workflow skill folder>/models.mjs --repository - --depth <depth> --risk <class>` (the `commit` the reader printed; the folder of the `cl-workflow:workflow` skill), or, where the reader found no `cedarloom.json`, `node <workflow skill folder>/models.mjs --depth <depth> --risk <class>`. It prints each task's value with the row and file that set it, from CedarLoom's defaults, the user file `~/.config/cedarloom/cedarloom.json` and that `cedarloom.json`. A sensitive change looks up risk `critical`. A worker runs as `implement` at its depth and risk, or `research` for a research issue.
+The model and effort of every session and subagent come from the model map, with the project's `cedarloom.json` as the reader read it, never the working tree's: `git -C <project path> show <commit>:cedarloom.json | node <workflow skill folder>/models.mjs --repository -` (the `commit` the reader printed; the folder of the `cl-workflow:workflow` skill), or, where the reader found no `cedarloom.json`, `node <workflow skill folder>/models.mjs`. It prints each role's value (`build`, `review`, `light`) with the file that set it, from CedarLoom's defaults, the user file `~/.config/cedarloom/cedarloom.json` and that `cedarloom.json`. A worker runs on `build`; a review on `review`, at effort `high` for a sensitive or critical change; reads and research on `light`.
 
 ## Owner-only decisions
 

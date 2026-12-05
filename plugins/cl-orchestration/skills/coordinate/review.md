@@ -51,13 +51,13 @@ The class belongs to a head and to the policy as the reader prints it then: deci
 
 ## Review loop
 
-The build or fix chat, or the worker, reviews its own change before the push, as the `Review:` line of its spec ([spec.mjs](spec.mjs)) or its fix follow-up says; the project bot never runs it, and checks its record at [Approval](#approval). It is the Review rounds of the workflow skill's `deep.md` (its verify trial and void handling included) with four differences:
+The build or fix chat, or the worker, reviews its own change before the push, as the `Review:` line of its spec ([spec.mjs](spec.mjs)) or its fix follow-up says; the project bot never runs it, and checks its record at [Approval](#approval). It is the review and fix of the workflow skill's default flow with four differences:
 
-- It runs at every depth, quick included, in place of the review before the push.
+- It runs at every risk class, in place of the review before the push.
 - It stops after 2 passes: the review and, after a Blocking or Important finding, one fix and its re-review. Each pass reads a committed head (an automatic worker's pass: its staged change), and nothing is committed or staged after the last.
 - It ends with the [Review record](#review-record) in the run's report, `Review record: none (void)` where a pass stays void after its split into parts.
 
-The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` task at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `recheck` task. The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, not real or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
+The reviewers are fresh subagents: `cl-workflow:review` on the map's `review` role at the spec's level, with the security pass for a sensitive change, and `cl-workflow:recheck` on the `light` role (`review` at effort `high` for a sensitive change). The range is `<base>...<head>`, `<base>` the merge base with `refs/remotes/origin/<default branch>` for a build and the follow-up's `Review base:` for a fix. The brief names the checkout and the range as [The commands](#the-commands) says, the default branch's `AGENTS.md`, the Thread block and acceptance criteria, the level and security pass, each thread of the threads file as a claim to mark fixed, not real or a finding with its severity, and [Reading a merge](#reading-a-merge) for a merge head.
 
 ## Review record
 
@@ -87,7 +87,7 @@ Every fix follow-up, to a build chat or a worker (a red check, a conflict, findi
 
 ## Re-check
 
-A critical head gets one re-check run per head, and one more after a `void` one ([bot-reports.md](bot-reports.md)), a once-automation of `cl-<project>` with prompt [bot-reviewer.md](bot-reviewer.md) ([Start](bot-start.md)), on the model map's `review` task at risk `critical` ([Policy and model map](brief-reference.md#policy-and-model-map)). Start it only when `gh pr view <n> -R <owner/repo> --json mergeable --jq .mergeable` prints `MERGEABLE` and `gh pr checks <n> -R <owner/repo>` either exits 0, every check of `<head>` green ([exit 8: a check still runs](https://cli.github.com/manual/gh_pr_checks)), or exits 1 with `no checks reported` ([source](https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/checks/checks.go)) while `merge.requiredChecks` is empty and a read at a later wake-up, at least 10 minutes after the first such read of `<head>`, reports the same. Until that second read, or with a check in `merge.requiredChecks`, `no checks reported` counts as a running check. Write the level into the brief every time: without one `/code-review` reuses the level typed last on that machine.
+A critical head gets one re-check run per head, and one more after a `void` one ([bot-reports.md](bot-reports.md)), a once-automation of `cl-<project>` with prompt [bot-reviewer.md](bot-reviewer.md) ([Start](bot-start.md)), on the model map's `review` role at effort `high` ([Policy and model map](brief-reference.md#policy-and-model-map)). Start it only when `gh pr view <n> -R <owner/repo> --json mergeable --jq .mergeable` prints `MERGEABLE` and `gh pr checks <n> -R <owner/repo>` either exits 0, every check of `<head>` green ([exit 8: a check still runs](https://cli.github.com/manual/gh_pr_checks)), or exits 1 with `no checks reported` ([source](https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/checks/checks.go)) while `merge.requiredChecks` is empty and a read at a later wake-up, at least 10 minutes after the first such read of `<head>`, reports the same. Until that second read, or with a check in `merge.requiredChecks`, `no checks reported` counts as a running check. Write the level into the brief every time: without one `/code-review` reuses the level typed last on that machine.
 
 The brief holds:
 

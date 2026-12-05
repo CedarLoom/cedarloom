@@ -10,7 +10,7 @@ CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-w
 |---|---|---|
 | [Dev Containers](https://code.visualstudio.com/docs/devcontainers/devcontainer-cli) | tooling on host, configuration per repo | project commands run in the container, whose configuration `setup` writes |
 | [Ponytail](../README.md#recommended-add-on-ponytail) | recommended add-on, separate plugin | implementation simplicity |
-| [workflow](../plugins/cl-workflow/skills/workflow/SKILL.md) | global, Claude + Codex | task kind (software change, docs pass, research) and depth (quick, standard, deep), pre-push correctness review, security review for risky changes; uses installed skills that match a step |
+| [workflow](../plugins/cl-workflow/skills/workflow/SKILL.md) | global, Claude + Codex | task kind (software change, docs pass, research) and risk class (routine, elevated, critical), one review and fix before the pull request, security review for critical changes |
 
 ## Contents
 
@@ -26,7 +26,7 @@ Each path with what it holds and how it reaches a session.
   - Linked as context the cl-skills hook adds at session start, in Claude Code and Codex; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cl-workflow:<name>`, `cl-repo:<name>` and `cl-orchestration:<name>`.
-- [plugins/cl-workflow/agents](../plugins/cl-workflow/agents): the phase agents, each with its effort and tools. The workflow starts them at standard and deep (plan, implement, test, review) and per item when research runs items in parallel; the workflow skill passes the model in the call.
+- [plugins/cl-workflow/agents](../plugins/cl-workflow/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.
   - Linked as Claude Code plugin agents `cl-workflow:<role>`; Codex uses general subagents.
 - [plugins/cl-workflow/hooks/ask](../plugins/cl-workflow/hooks/ask/ask.mjs): refuses the question tool and plan mode while `/cl-workflow:away` or the plugin option `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.

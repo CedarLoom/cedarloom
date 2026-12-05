@@ -25,7 +25,7 @@ export const ownerOnly = (policy, files) => files.filter(named(policy.merge.owne
 export const sensitive = (policy, files) => files.filter(named([...policy.review.sensitivePaths, ...policy.riskyPaths, ...policy.merge.ownerOnlyPaths], policy.merge.ownerOnlyNames, true));
 export const risky = (policy, files) => files.filter(named(policy.riskyPaths, []));
 const RISKS = ['routine', 'elevated', 'critical'];
-// A file under riskyPaths makes the class at least elevated (risk.md of the workflow skill), whatever class the coordinator gave.
+// A file under riskyPaths makes the class at least elevated (step 1 of the workflow skill), whatever class the coordinator gave.
 export const riskClass = (stated, riskyFiles) => (riskyFiles.length && stated === 'routine' ? 'elevated' : stated);
 // The files of the pull request that the default branch changed too.
 export const both = (files, theirs) => { const changed = new Set(theirs.map(fold)); return files.filter((file) => changed.has(fold(file))); };
