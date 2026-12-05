@@ -1,0 +1,8 @@
+# Changelog
+
+## [0.8.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-monitor-v0.7.0...cedarloom-monitor-v0.8.0) (2026-12-05)
+
+
+### Features
+
+* **cl-monitor:** add the opt-in mishap log plugin ([#572](https://github.com/CedarLoom/cedarloom/issues/572)) ([cb10f85](https://github.com/CedarLoom/cedarloom/commit/cb10f859cad11b9b18ae0f54e7f12633bd64b1da))

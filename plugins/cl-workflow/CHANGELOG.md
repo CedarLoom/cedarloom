@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.8.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.7.0...cedarloom-workflow-v0.8.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-workflow:** pick the flow by risk class and shrink the workflow skill ([#573](https://github.com/CedarLoom/cedarloom/issues/573))
+* **cl-workflow:** replace the role and dispatch guards with one small guard ([#570](https://github.com/CedarLoom/cedarloom/issues/570))
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569))
+* **cl-skills:** add the working rules at session start only ([#565](https://github.com/CedarLoom/cedarloom/issues/565))
+
+### Features
+
+* **cl-monitor:** add the opt-in mishap log plugin ([#572](https://github.com/CedarLoom/cedarloom/issues/572)) ([cb10f85](https://github.com/CedarLoom/cedarloom/commit/cb10f859cad11b9b18ae0f54e7f12633bd64b1da))
+* **cl-skills:** add the working rules at session start only ([#565](https://github.com/CedarLoom/cedarloom/issues/565)) ([5b372be](https://github.com/CedarLoom/cedarloom/commit/5b372be578829b3376e415a7b09407eb04ab0d17))
+* **cl-skills:** shorten the working rules from 9.7 KB to 6.3 KB ([#567](https://github.com/CedarLoom/cedarloom/issues/567)) ([cc3dd6b](https://github.com/CedarLoom/cedarloom/commit/cc3dd6b601c115673622faba36ac77463ebe668b))
+* **cl-workflow:** pick the flow by risk class and shrink the workflow skill ([#573](https://github.com/CedarLoom/cedarloom/issues/573)) ([c582383](https://github.com/CedarLoom/cedarloom/commit/c5823833b4e089dfd590b0f8487fa9f27f33aa78))
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569)) ([f7196cf](https://github.com/CedarLoom/cedarloom/commit/f7196cf6ffde634e67944c57725ea1e8de0dc142))
+* **cl-workflow:** replace the role and dispatch guards with one small guard ([#570](https://github.com/CedarLoom/cedarloom/issues/570)) ([0e26f25](https://github.com/CedarLoom/cedarloom/commit/0e26f259f0629006c67e841575e9c5bd134c3aaf))
+
+
+### Bug Fixes
+
+* **cl-workflow:** deny approval.mjs apply --card where nobody answers ([#555](https://github.com/CedarLoom/cedarloom/issues/555)) ([073302f](https://github.com/CedarLoom/cedarloom/commit/073302fbb296ee38b7bdf1da69507f614111af1d))
+* **cl-workflow:** harden the role guard, ask hook and model map reads ([#560](https://github.com/CedarLoom/cedarloom/issues/560)) ([839b311](https://github.com/CedarLoom/cedarloom/commit/839b311c2ae3dc811036e9d8efd9a752f7b893bd))
+
 ## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-workflow-v0.6.0...cedarloom-workflow-v0.7.0) (2026-12-04)
 
 

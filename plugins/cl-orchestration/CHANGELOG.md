@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.8.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.7.0...cedarloom-orchestration-v0.8.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-workflow:** pick the flow by risk class and shrink the workflow skill ([#573](https://github.com/CedarLoom/cedarloom/issues/573))
+* **cl-workflow:** replace the role and dispatch guards with one small guard ([#570](https://github.com/CedarLoom/cedarloom/issues/570))
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569))
+
+### Features
+
+* **cl-orchestration:** add the runtime adapter contract and the plain adapter ([#568](https://github.com/CedarLoom/cedarloom/issues/568)) ([f45921d](https://github.com/CedarLoom/cedarloom/commit/f45921ddc64eefc082bf40b1da5078d03c78c65a))
+* **cl-workflow:** pick the flow by risk class and shrink the workflow skill ([#573](https://github.com/CedarLoom/cedarloom/issues/573)) ([c582383](https://github.com/CedarLoom/cedarloom/commit/c5823833b4e089dfd590b0f8487fa9f27f33aa78))
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569)) ([f7196cf](https://github.com/CedarLoom/cedarloom/commit/f7196cf6ffde634e67944c57725ea1e8de0dc142))
+* **cl-workflow:** replace the role and dispatch guards with one small guard ([#570](https://github.com/CedarLoom/cedarloom/issues/570)) ([0e26f25](https://github.com/CedarLoom/cedarloom/commit/0e26f259f0629006c67e841575e9c5bd134c3aaf))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** fill the docs/agents/bots.md copy correctly ([#554](https://github.com/CedarLoom/cedarloom/issues/554)) ([c2a8a88](https://github.com/CedarLoom/cedarloom/commit/c2a8a88b648eab92f96349742a98f8ed05f596fa))
+* **cl-orchestration:** page the stall worker list, count under the lock, write threads through no link ([#559](https://github.com/CedarLoom/cedarloom/issues/559)) ([49bb4fb](https://github.com/CedarLoom/cedarloom/commit/49bb4fb46c10c1a874ce8ec8f147a9a629ba286d))
+
 ## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.6.0...cedarloom-orchestration-v0.7.0) (2026-12-04)
 
 
