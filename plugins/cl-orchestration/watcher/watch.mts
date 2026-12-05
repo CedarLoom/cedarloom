@@ -18,6 +18,7 @@ export const countLine = (n: number, reasons: string[]) => `CedarLoom follow-up 
 export type Pr = {
   number: number;
   url: string;
+  title: string;
   headRefName: string;
   headRefOid: string;
   baseRefName: string;

@@ -15,7 +15,7 @@ import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
-import { alertBrief, issueText, KINDS, todo, triage, type Alert, type Kind, type RawAlert } from './alerts.mts';
+import { alertBrief, issueText, KINDS, todo, triage, type Alert, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { brief, codeOwners, countLine, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipReason, type Decision, type Pr, type Text, type Trust } from './watch.mts';
 
@@ -166,8 +166,8 @@ function ownerIssue(repo: string, key: string, failed: boolean): number {
 }
 
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
-// for each other one. An alert key in alerts.json or in a job is handled and gets nothing again.
-function pollAlerts(repo: string, clone: string, base: string, poll: Poll) {
+// for each other one. An alert key in alerts.json or in a job is handled and gets nothing again. open: the open pull requests.
+function pollAlerts(repo: string, clone: string, base: string, open: OpenPr[], poll: Poll) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
@@ -177,7 +177,8 @@ function pollAlerts(repo: string, clone: string, base: string, poll: Poll) {
   }
   const handled = readJson<Handled>(ALERTS, {});
   const inJobs = new Set(poll.jobs.flatMap((j) => j.alerts ?? []));
-  const { fixes, reports } = todo(triage(repo, read), (k) => Object.hasOwn(handled, k) || inJobs.has(k));
+  const { fixes, covered, reports } = todo(triage(repo, read), (k) => Object.hasOwn(handled, k) || inJobs.has(k), open);
+  for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
   const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; writeJson(ALERTS, handled); };
   for (const group of fixes) {
     const first = group[0];
@@ -261,7 +262,7 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
     poll.labelled.add(repo.toLowerCase());
   }
   const owners = cfg.merge ? ownersOf(repo, git, base, poll) : [];
-  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
+  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, repo, 'only the newest 200 open pull requests are watched');
   const writes = writers(repo, (cmd, args) => exec(program(cmd), args));
@@ -331,7 +332,7 @@ function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
   // Security alerts, every 10 minutes: on the first poll at least that long after the last read.
   if (cfg.alerts && Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL) {
     poll.alerted.set(repo.toLowerCase(), Date.now());
-    pollAlerts(repo, clone, base, poll);
+    pollAlerts(repo, clone, base, prs, poll);
   }
 }
 
