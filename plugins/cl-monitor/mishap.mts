@@ -1,6 +1,6 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
 // Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | list | --help
-import { appendFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -80,8 +80,7 @@ function add(args: string[]) {
   if (Buffer.byteLength(seen) > MAX_SEEN) throw new Refused(`the Seen line would be over ${MAX_SEEN} bytes: shorten --cost or --who`);
   mkdirSync(dir, { recursive: true });
   // A known slug needs only --cost and --who; a new one also --kind and --text.
-  if (!existsSync(file)) {
-    if (!kind || !text?.trim()) throw new Refused(`${slug} is a new cause: add needs --kind and --text`);
+  if (kind && text?.trim()) {
     const title = slug.replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase());
     const body = `# ${title}\n\n- When: ${date}\n- Who: ${who}\n- Kind: ${kind}\n- Cost: ${cost}\n- Status: new\n\n${text}\n${idea ? `\nIdea: ${idea}\n` : ''}\n## Seen\n${seen}`;
     if (Buffer.byteLength(body) > MAX_FILE) throw new Refused(`the file would be ${Buffer.byteLength(body)} bytes, over ${MAX_FILE}: shorten --text, --idea, --cost or --who`);
@@ -93,14 +92,24 @@ function add(args: string[]) {
       console.log(`new cause: ${file}`);
       return;
     } catch (error) {
-      // Another session wrote the same cause first: append to its file.
+      // A known cause, or another session wrote it first: append to its file.
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     } finally {
       unlinkSync(temp);
     }
   }
-  const existing = readFileSync(file, 'utf8');
-  appendFileSync(file, `${existing.endsWith('\n') ? '' : '\n'}${SEEN.test(existing) ? '' : '\n## Seen\n'}${seen}`);
+  // One descriptor for the read and the append, which never creates the file.
+  let fd: number;
+  try { fd = openSync(file, constants.O_RDWR | constants.O_APPEND); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Refused(`${slug} is a new cause: add needs --kind and --text`);
+    throw error;
+  }
+  try {
+    const existing = readFileSync(fd, 'utf8');
+    writeSync(fd, `${existing.endsWith('\n') ? '' : '\n'}${SEEN.test(existing) ? '' : '\n## Seen\n'}${seen}`);
+  } finally {
+    closeSync(fd);
+  }
   console.log(`seen again: ${file}`);
 }
 
