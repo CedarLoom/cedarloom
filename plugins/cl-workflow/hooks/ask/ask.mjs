@@ -1,4 +1,4 @@
-// The question tool's switch for three hooks: SessionStart starts the session in the plugin option mode and says the state,
+// The question tool's switch for three hooks: SessionStart starts the session in the plugin option mode and says the state while away or alone,
 // UserPromptExpansion sets it for /cl-workflow:away, PreToolUse refuses while away or where nobody answers.
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -110,7 +110,8 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     }
   }
   const why = unattendedEntrypoint();
-  say(event, { additionalContext: `${awayLine(now) ?? (why ? alone(why) : HERE)}${note}` });
+  const line = awayLine(now) ?? (why && alone(why));
+  if (line) say(event, { additionalContext: `${line}${note}` });
 } else if (event === 'UserPromptExpansion' && input.command_name === 'cl-workflow:away') {
   const args = String(input.command_args ?? '');
   const end = awayUntil(args, now);

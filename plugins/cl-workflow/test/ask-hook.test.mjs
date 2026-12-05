@@ -41,7 +41,7 @@ const scratch = () => mkdtempSync(join(tmpdir(), 'ask-'));
 
 test('ask hook: questions are open by default; /cl-workflow:away refuses them until off', () => {
   const data = scratch();
-  assert.match(run(data, start('startup')).additionalContext, /^Here:/);
+  assert.equal(run(data, start('startup')), null);
   assert.equal(decision(data), 'none');
   assert.match(run(data, typed('')).additionalContext, /^Away until \/cl-workflow:away off:/);
   assert.equal(decision(data), 'deny');
@@ -106,8 +106,8 @@ test('ask hook: the mode option away starts a new process or a resumed conversat
   }
 });
 
-test('ask hook: the SessionStart line comes from the state and the entrypoint, as its input names no permission mode', () => {
-  assert.match(run(scratch(), start('startup')).additionalContext, /^Here:/);
+test('ask hook: the SessionStart line comes from the state and the entrypoint, as its input names no permission mode, and here adds none', () => {
+  assert.equal(run(scratch(), start('startup')), null);
   assert.match(run(scratch(), start('startup'), mode('away')).additionalContext, /^Away until \/cl-workflow:away off:/);
   assert.match(run(scratch(), start('startup'), { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }).additionalContext, /^Nobody answers in this session \(the session runs headless/);
 });
@@ -115,7 +115,7 @@ test('ask hook: the SessionStart line comes from the state and the entrypoint, a
 test('ask hook: an unset mode starts here; any value but here starts away until off, a value that is not away with a note', () => {
   for (const value of [undefined, 'here', ' HERE ']) {
     const data = scratch();
-    assert.match(run(data, start('startup'), mode(value)).additionalContext, /^Here:/, value);
+    assert.equal(run(data, start('startup'), mode(value)), null, value);
     assert.equal(decision(data, {}, mode(value)), 'none', value);
   }
   for (const value of ['away', 'Away', 'AWAY', 'away ', '', 'x', '${user_config.mode}']) {
