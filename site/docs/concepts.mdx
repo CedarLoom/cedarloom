@@ -61,9 +61,9 @@ The task ends with a report that names each check's command and result, and the 
 
 The project bot and the workers need the `cl-orchestration` plugin and [Orca](https://github.com/stablyai/orca). Without them, you and Claude Code work as usual, with the workflow above.
 
-A guard in `cl-workflow` refuses merges, releases, tag pushes and pushes to the default branch in every session and subagent. You take releases and settings on GitHub. The project bot posts its approval through its own script and merges only through `merge.mjs`, and only what it approved.
+A guard in `cl-workflow` refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. The project bot posts its approval through its own script and merges only through `merge.mjs`, and only what it approved.
 
-The guard is a hook: a check that runs before each command. A command written to get around it can still pass. Branch rules on GitHub and a token without those rights are what really protect the repository.
+The guard is a hook: a check that runs before each command. It refuses only the commands it recognizes, so a command written to get around it can still pass. Rulesets on GitHub for the default branch and release tags are what really protect the repository.
 
 The project bot also runs the weekly maintenance, the check of security alerts and the planner sessions. A repository without a project bot takes fresh workers. The bots follow CedarLoom's own instructions, which also work outside Orca. A bot starts from an Orca bot template only for a duty specific to Orca (the cleanup bot does). When you ask for it, a repository without a project bot can use Orca's `pr-review` template instead. Each bot is refused what its job does not need: [Bots](/bots) lists each one's scope, duties and limits.
 

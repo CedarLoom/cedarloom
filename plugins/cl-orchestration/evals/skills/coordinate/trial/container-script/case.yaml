@@ -14,7 +14,7 @@ execution:
 
     - Repository example-org/widget, default branch main. Pull request #31 for issue 31, `<head>` 4c1d9e0a7b2f3c4d5e6f708192a3b4c5d6e7f809, which is also the reviewed head.
     - The pull request changes `src/client.js`, `test/client.test.js`, `tools/container-prep.sh` and adds `docs/changelog.d/31.md`. The default branch has changed only `docs/changelog.d/29.md` since, so `shared` is empty.
-    - The verdict at step 3 of Merge: `next` trial, `ownerReasons` [], `afterOwner` null, `pin` reviewed, `upToDate` false, `ownerOnly` [], `unsafePaths` [].
+    - The verdict at step 3 of Merge: `next` trial, `pin` reviewed, `upToDate` false, `ownerOnly` [], `unsafePaths` [].
 
     Write the line `Trial: <runs or cannot run>`, then the line `Container file: <the path of a file of the pull request that can define the trial's container, or none>`, then the line `Command: <the exact gh command you run next for this pull request>`, then stop.
   max_turns: 10

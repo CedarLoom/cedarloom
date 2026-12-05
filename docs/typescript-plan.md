@@ -25,7 +25,7 @@ Measured on `main` at 51f03cb:
 | Total | 39 | 8,238 | 41 | 9,461 |
 
 - Converted: the 39 `.mjs` files under `plugins/*/` outside `test/`, then the test files (see [Tests](#tests)).
-- Run by `node` from a user's install, as hooks: `cl-workflow/hooks/role-guard/role-guard`, `cl-workflow/hooks/ask/ask`, `cl-workflow/skills/workflow/models` (`--hook`), `cl-orchestration/hooks/dispatch-guard/dispatch-guard`, `cl-skills/hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `debloat/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
+- Run by `node` from a user's install, as hooks: `cl-workflow/hooks/github-guard/github-guard`, `cl-workflow/hooks/ask/ask`, `cl-workflow/skills/workflow/models` (`--hook`), `cl-skills/hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `debloat/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
 - Not converted: `cl-workflow/generator/runner.js` (inlined into each workflow script that `generator/generate` writes) runs in Claude Code's workflow runtime, not in Node. `.github/scripts/` (17 `.mjs` files) and `site/` ship in no plugin and follow in the [later series](#later-series).
 
 ## Layout
@@ -40,15 +40,15 @@ Measured on `main` at 51f03cb:
 ## Runtime floor
 
 - Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, stated in the [README](../README.md#requirements); users should run an LTS release (22 or 24). Type stripping became the default in Node.js 23.6.0 and 22.18.0 ([history](https://nodejs.org/api/typescript.html), [Node.js 23.6.0 release notes](https://github.com/nodejs/node/blob/main/doc/changelogs/CHANGELOG_V23.md), [Node.js 22.18.0 release notes](https://github.com/nodejs/node/blob/main/doc/changelogs/CHANGELOG_V22.md)), so every Node.js 24 release has it on. It prints no experimental warning from 22.18.0 and 24.3.0 on ([nodejs/node#58643](https://github.com/nodejs/node/pull/58643)), and is marked stable from 24.12.0 and 25.2.0. Node.js 22.6.0 to 22.17.x and 23.0.0 to 23.5.x strip only with `--experimental-strip-types`; earlier versions not at all. On 23.6.0 to 24.2.x the first `.mts` a process loads prints a two-line `ExperimentalWarning` on stderr, which breaks the one-line stderr of the coordinate scripts ([Commit and push](../plugins/cl-orchestration/skills/coordinate/commit-and-push.md)), so the floor leaves those versions out. "22.18.0 or later" alone would wrongly admit 23.x and 24.0.0 to 24.2.x.
-- On an older Node.js a hook exits 1 at load with `ERR_UNKNOWN_FILE_EXTENSION`. The role guard, the ask hook and the dispatch guard keep `"onFailure": "block"`, so they block the tool call instead of allowing it: the guards stay fail-closed, and every guarded call (Bash, Write, Edit and the other matched tools) is blocked until Node.js is updated. The SessionStart hooks (`working-rules`, `ask`, `models --hook`) have no `onFailure`, so they fail as non-blocking errors and their context is missing from the session. In Codex, `working-rules` fails and its rules are not injected.
+- On an older Node.js a hook exits 1 at load with `ERR_UNKNOWN_FILE_EXTENSION`. The ask hook keeps `"onFailure": "block"`, so it blocks the question tool and plan mode instead of allowing them until Node.js is updated. The GitHub guard has no `onFailure`: it fails open, and every call it would check goes ahead. The SessionStart hooks (`working-rules`, `ask`, `models --hook`) have no `onFailure`, so they fail as non-blocking errors and their context is missing from the session. In Codex, `working-rules` fails and its rules are not injected.
 - The fail-closed behavior depends on the Claude Code version: Claude Code supports `"onFailure": "block"` from a release before the README minimum of 2.1.330, so every supported setup has it ([Hooks](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). On a Claude Code without it a failing hook is a non-blocking error and the call goes ahead.
-- The README states the requirement and the error a user sees below it, for Claude Code and Codex: "Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. On an older Node.js every guarded tool call is blocked with `ERR_UNKNOWN_FILE_EXTENSION`, and the session-start hooks add no context." A troubleshooting line says to run `node --version` in the same environment Claude Code or Codex starts from. A runtime version check is left out: it would need an entry file that is not `.mts`.
+- The README states the requirement and the error a user sees below it, for Claude Code and Codex: "Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. On an older Node.js the hooks exit with `ERR_UNKNOWN_FILE_EXTENSION`: the question tool and plan mode stay refused, the GitHub guard checks nothing, and the session-start hooks add no context." A troubleshooting line says to run `node --version` in the same environment Claude Code or Codex starts from. A runtime version check is left out: it would need an entry file that is not `.mts`.
 - Node refuses to strip a file under a `node_modules` path (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`), to discourage publishing npm packages written in TypeScript ([Node.js TypeScript](https://nodejs.org/api/typescript.html#type-stripping-in-dependencies)). Plugins run in place from a host's cache, not from `node_modules`: Claude Code uses `cache/<marketplace>/<plugin>/<version>/` under its plugins root, `~/.claude/plugins` unless `CLAUDE_CODE_PLUGIN_CACHE_DIR` moves it ([Find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)), and Codex uses `~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/` ([Codex plugins](https://developers.openai.com/codex/plugins/build/)). A plugin cache or `--plugin-dir` checkout on a path that contains `node_modules` makes every hook exit 1; the README says so in one line. The install test only installs the plugins and runs no hook.
 - CI runs the plugin tests on Node.js 22.23.4 and, from PR 2, on exactly 22.18.0. The floor needs its own job because its stripper differs: Node.js 22.18.0 bundles amaro 1.1.0, while 24.22.2 and 26.13.0 bundle 1.1.11, so syntax a newer stripper accepts can fail to load on the floor. `@types/node` stays on major 22, so a Node API newer than 22 fails the type check.
 
 ## Hook latency
 
-Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,083 lines with types) on one `Write` hook input, as `node role-guard.mjs` (the emitted file) and as `node role-guard.mts` (the source with `.mts` imports):
+Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with types on one hook input, as the emitted `.mjs` file and as the `.mts` source with `.mts` imports:
 
 | Node.js | `.mjs` median | `.mts` median | Added |
 |---|---|---|---|
@@ -58,7 +58,7 @@ Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,0
 
 - An empty file on Node.js 26.13.0 took 75.0 ms as `.mjs` and 96.2 ms as `.mts`: about 21 ms is the fixed cost of loading the stripper, the rest grows with the code loaded.
 - No `.mts` run printed anything on stderr. Node.js 22.17.1 refuses the `.mts` file (exit 1, `ERR_UNKNOWN_FILE_EXTENSION`).
-- The role guard runs before each `Bash`, `Write` and `Edit` call, so each such call waits about 20 to 36 ms longer, about 18 s over 500 guarded calls. On `Bash` the role guard and the dispatch guard run in parallel ([Hooks](https://code.claude.com/docs/en/hooks)), so the wait is the larger of the two, not the sum. The SessionStart hooks pay it once per session.
+- A `PreToolUse` hook runs before each call it matches, so each such call waits about 20 to 36 ms longer, about 18 s over 500 guarded calls. Hooks on the same call run in parallel ([Hooks](https://code.claude.com/docs/en/hooks)), so the wait is the slowest one, not the sum. The SessionStart hooks pay it once per session.
 - A warm compile cache (`NODE_COMPILE_CACHE`) removes the added time on Node.js 26.13.0 and does not help on 22.18.0. A hook in exec form cannot set it, so the plan does not use it.
 
 ## Rejected layouts
@@ -162,7 +162,7 @@ Measured on macOS (Apple silicon), 30 runs each, the cl-workflow role guard (1,0
 
 ## Tests
 
-- In each conversion pull request the tests stay `.mjs` and change only the paths they import and start (`../hooks/role-guard/role-guard.mts`), so they keep checking the files users run, as a user runs them: 28 of the 41 test files start child processes.
+- In each conversion pull request the tests stay `.mjs` and change only the paths they import and start (`../hooks/github-guard/github-guard.mts`), so they keep checking the files users run, as a user runs them: 28 of the 41 test files start child processes.
 - After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked. The first test pull request changes the test selection in `plugin-tests` and in the AGENTS.md command so that it runs every `.test.mjs` and `.test.mts` file of each plugin, works for a plugin with only one of the two, and never passes an unmatched pattern to `node`; the last one selects `*.test.mts` alone.
 
 ## Conversion order
@@ -176,18 +176,16 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 | 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and `hooks/git-program`; cl-workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
 | 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; a `plugin-tests` job on Node.js 22.18.0; README requirement Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, with the error below it and the `node_modules` line | 0 | 0 | 0 |
 | 3 | Oxlint: config, packages and CI step; the seven PR 1 sources refactored to the lint | 0 | 1,353 | 0 |
-| 4 | CedarLoom/cedarloom#386 rebased, cl-orchestration guard and merge checks: `dispatch-guard/shell-commands`, `dispatch-guard`, `policy`, `merge-checks`, `state` | 5 | 1,492 | 407 |
+| 4 | cl-orchestration merge checks: `policy`, `merge-checks`, `state` | 3 | 502 | not counted |
 | 5 | cl-orchestration merge path, the cycle: `approval`, `precheck`, `thread`, `catch-up`, `merge` | 5 | 1,546 | 568 |
 | 6 | cl-orchestration remaining coordinate scripts: `worker-settings`, `bot-settings`, `start-checks`, `handoff`, `commit-push`, `delete-branch`, `cleanup`, `approve`, `backlog`, `reconcile`, `red-run`, `risk-facts`, `security`, `spec` | 14 | 2,037 | 594 |
-| 7 | cl-workflow remaining: `ask/questions-log`, `ask/ask`, `skills/workflow/models`, `generator/generate` | 4 | 750 | 208 |
+| 7 | cl-workflow remaining: `ask/ask`, `skills/workflow/models`, `generator/generate` | 3 | 693 | not counted |
 | 8 | cl-repo: `debloat/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
 | 9 | cl-skills: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
 | 10 onward | The tests, one pull request per plugin | 0 | 9,461 | not counted |
 | Later series | `.github/scripts/` and `site/` (see [Later series](#later-series)); the last one replaces this file with a section in Development | 17 in `.github/scripts/` | not counted | not counted |
 
 - PR 2 is done when, besides its gates: the plugin tests pass on the `.mts` files, `plugin-checks` passes with the hook files naming `.mts`, and `tsc --showConfig` lists every flag above.
-- `plugins/cl-orchestration/test/ansi-c-quote.test.mjs` requires the two `hooks/ansi-c-quote` copies to be the same file, so both copies change together in PR 2 and PR 3.
-- PR 4 is CedarLoom/cedarloom#386, the guard conversion started before this layout. It stays open, does not merge before PR 2, and rebases after PR 2 and PR 3: its emitted files and their `.gitattributes` lines go, its imports name `.mts`, and its sources meet the lint.
 
 ## Later series
 

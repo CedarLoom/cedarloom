@@ -566,63 +566,9 @@ test('catch-up: one state folder holds the pull requests of every clone, and equ
   assert.deepEqual(both(stateWith({ 'pr-acme+lib+9.json': { repo: 'acme/app', ...handled } })), { start: true, condition: 'failed', reason: 'pr-acme+lib+9.json is unreadable', probe: false });
 });
 
-// The Orca item of a Land ask, as `orca bot item show 7 --json` prints it; every id and text is made up.
-const BOT = { kind: 'bot', botId: 'bot-0a1', chatId: 'chat-0b2' }, OWNER = { kind: 'owner', device: 'device-0c3' };
-const ASK = { id: 'e10', kind: 'commented', actor: BOT, data: { text: 'Land it?', ask: { context: 'Facts.', questions: [{ prompt: 'Land it?', options: [{ label: 'Land it' }, { label: 'Hold' }], recommended: 0 }] } }, at: ago(30) };
-const YES = { id: 'e11', kind: 'commented', actor: OWNER, data: { text: 'Land it', requestId: 'request-0d4', answers: 'e10' }, at: ago(20) };
-const RESUMED = { id: 'e12', kind: 'status', actor: OWNER, data: { from: 'needs_you', to: 'in_progress', cause: 'answer' }, at: ago(20) };
-const HELD = { id: 'e13', kind: 'commented', actor: BOT, data: { text: 'owner answer: Hold' }, at: ago(10) };
-const WORD = { id: 'e14', kind: 'commented', actor: OWNER, data: { text: 'Ask me again.' }, at: ago(5) };
-const item = (events) => (cwd, cmd, args, timeout) => (cmd === ORCA && args.join(' ') === 'bot item show 7 --json'
-  ? JSON.stringify({ id: 'call-0e5', ok: true, result: { item: { id: 'item-0f6', lastEventId: events.at(-1).id }, events }, _meta: { runtimeId: 'runtime-0a7' } })
-  : git(cwd, cmd, args, timeout));
-
-test('catch-up 4: an owner answer to the newest ask on the Land item of the accepted head starts a run; after an owner-answer hold any owner word does, at any head', () => {
-  github({ prs: [pr()] });
-  const asked = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'owner' }, ownerAsk: { item: 7, head: HEAD } };
-  const sweep = (s, events) => catchUp({ clones: [CLONE], state: stateWith({ 'pr-acme+app+9.json': s, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } }), orca: ORCA, now: NOW, run: item(events), queue: () => [] });
-  const WORDED = { start: true, condition: 4, reason: 'acme/app#9 has an owner word on its Land item', probe: false };
-
-  const results = [
-    sweep(asked, [ASK, YES, RESUMED]),
-    sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]),
-    sweep(asked, [ASK]),
-    sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD]),
-    sweep({ ...asked, ownerAsk: { item: 7, head: 'e'.repeat(40) } }, [ASK, YES, RESUMED]),
-    sweep({ ...asked, held: 'required check(s) failed on the head: ci' }, [ASK, YES, RESUMED]),
-    // A comment that answers no ask leaves merge.mjs waiting, so it would start a run on every sweep.
-    sweep(asked, [ASK, WORD]),
-  ];
-  // A push after the hold moves the head; the owner's word still ends the hold.
-  github({ prs: [pr({ headRefOid: 'f'.repeat(40) })] });
-  results.push(sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]));
-  // A review bot's thread on the moved head leaves the held one to its owner word, not to a threads run.
-  github({ prs: [pr({ headRefOid: 'f'.repeat(40) })], threads: [thread('PRRT_1', 'coderabbitai', 'Bot')] });
-  results.push(sweep({ ...asked, held: 'owner answer: Hold' }, [ASK, YES, RESUMED, HELD, WORD]));
-
-  assert.deepEqual(results, [WORDED, WORDED, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, WORDED, WORDED]);
-});
-
-test('catch-up 4: a Land item that cannot be read leaves the other conditions their run, and fails the sweep only when none holds', () => {
-  const asked = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'owner' }, ownerAsk: { item: 7, head: HEAD } };
-  const unreadable = (cwd, cmd, args, timeout) => {
-    if (cmd === ORCA) throw new Error('item 7 not found');
-    return git(cwd, cmd, args, timeout);
-  };
-  const sweep = () => catchUp({ clones: [CLONE], state: stateWith({ 'pr-acme+app+9.json': asked, 'tip-acme+app.json': { sha: TIP, firstSeen: ago(11) } }), orca: ORCA, now: NOW, run: unreadable, queue: () => [] });
-
-  github({ prs: [pr(), pr({ number: 10, headRefName: 'feat/5-y', headRefOid: 'f'.repeat(40), statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] });
-  const other = sweep();
-  github({ prs: [pr()] });
-  const alone = sweep();
-
-  assert.deepEqual(other, { start: true, condition: 5, reason: `acme/app#10 is red or in conflict at ${'f'.repeat(40)}`, probe: false });
-  assert.deepEqual(alone, { start: true, condition: 'failed', reason: 'item 7 not found', probe: false });
-});
-
 // The event precheck's JSON line and exit code for kind, about acme/app#9 unless kind is pr_merged.
 function event(kind, state, run = git) {
-  const { line, code } = eventLine([...(kind === 'pr_merged' ? [] : ['--event', 'acme/app#9']), '--event-kind', kind, '--state', state, '--orca', ORCA, CLONE], { run, now: NOW });
+  const { line, code } = eventLine([...(kind === 'pr_merged' ? [] : ['--event', 'acme/app#9']), '--event-kind', kind, '--state', state, CLONE], { run, now: NOW });
   return { ...JSON.parse(line), code };
 }
 const READY = { repo: 'acme/app', pr: 9, reviewedHead: HEAD, handled: { head: HEAD, action: 'merge' } };

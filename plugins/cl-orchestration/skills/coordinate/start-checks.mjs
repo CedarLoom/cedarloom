@@ -1,7 +1,7 @@
 // Usage: node start-checks.mjs --project <path> [--worktree <path>] [--config-dir <path>] [--claude-json <file>] [--managed <folder>], the paths absolute.
 // Checks 3 and 4 of Automatic start (automatic-start.md) for an automatic worker of the project checked out at <project>, starting in <worktree>: the settings files are the managed ones (<managed>/managed-settings.json and managed-settings.d/*.json), the user's (<config dir>/settings.json), and .claude/settings.json and .claude/settings.local.json of the main checkout and of the worktree; the MCP servers those of <managed>/managed-mcp.json, <claude json>, .mcp.json of the main checkout and of the worktree, and the installed plugins'.
 // --config-dir defaults to $CLAUDE_CONFIG_DIR, else ~/.claude; --claude-json to .claude.json in a config dir that is set, else ~/.claude.json; --managed to the platform's folder. Without --worktree, an absolute additionalDirectories entry counts as outside the worktree.
-// Prints { failed, read, unresolved, allowRules, classifyAllShell } as JSON. Exit 0: both checks pass for what the script reads. Exit 1: a check failed (failed names each entry) or a file could not be read (one line on stderr). Exit 2: nothing failed, but each command of read runs outside the permission rules and the role guard and is not one the script can judge, or unresolved names a source or entry the script could not resolve: the checks pass only when your read of each clears it.
+// Prints { failed, read, unresolved, allowRules, classifyAllShell } as JSON. Exit 0: both checks pass for what the script reads. Exit 1: a check failed (failed names each entry) or a file could not be read (one line on stderr). Exit 2: nothing failed, but each command of read runs outside the permission rules and the GitHub guard and is not one the script can judge, or unresolved names a source or entry the script could not resolve: the checks pass only when your read of each clears it.
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -23,7 +23,7 @@ const PERMISSION_KEYS = ['allow', 'deny', 'ask', 'defaultMode', 'disableBypassPe
 const OBJECTS = ['hooks', 'permissions', 'enabledPlugins', 'env'];
 // The same for the lists check 4 reads entry by entry as text: an entry that is no string would be tested as text it does not hold.
 const LISTS = ['permissions.allow', 'permissions.additionalDirectories'];
-// Frontmatter keys of a skill, agent or command file that define hooks or MCP servers, which run outside the permission rules and the role guard.
+// Frontmatter keys of a skill, agent or command file that define hooks or MCP servers, which run outside the permission rules and the GitHub guard.
 const FRONTMATTER_KEYS = ['hooks', 'mcpServers'];
 // The folders of a .claude folder whose files carry such frontmatter.
 const INSTRUCTIONS = ['skills', 'agents', 'commands'];
@@ -40,8 +40,6 @@ const ENTRY_KEYS = ['name', 'source', 'displayName', 'defaultEnabled', 'descript
 const SOURCE_TYPES = ['github', 'url', 'git-subdir'];
 const SOURCE_KEYS = ['source', 'repo', 'url', 'path', 'ref', 'sha'];
 const fetched = (s) => typeof s === 'string' || (plain(s) && SOURCE_TYPES.includes(s.source) && Object.keys(s).every((k) => SOURCE_KEYS.includes(k)));
-// The variable the role guard of cl-workflow reads; a worker runs without it, and a settings env that sets it wins over the launch's env -u.
-const ROLE = 'CEDARLOOM_ROLE';
 const MANAGED = { darwin: '/Library/Application Support/ClaudeCode', linux: '/etc/claude-code' };
 
 const at = (object, path) => path.split('.').reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), object);
@@ -72,7 +70,7 @@ function commands(value, out = []) {
   return out;
 }
 
-// Every hook under value that is no command hook (an http, prompt, agent or mcp_tool hook), as JSON: it acts outside the permission rules and the role guard as well, and the script judges none.
+// Every hook under value that is no command hook (an http, prompt, agent or mcp_tool hook), as JSON: it acts outside the permission rules and the GitHub guard as well, and the script judges none.
 function otherHooks(value, out = []) {
   if (Array.isArray(value)) for (const v of value) otherHooks(v, out);
   else if (plain(value)) {
@@ -148,7 +146,7 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
   // A file the script reads as an object: another type is a shape it cannot read.
   const objectIn = (file) => { const v = readJson(file); if (v !== undefined && !plain(v)) cannot(file, 'holds no JSON object'); return object(v); };
 
-  // Check 3: what runs outside the permission rules and the role guard.
+  // Check 3: what runs outside the permission rules and the GitHub guard.
   const found = [];
   for (const { file, settings } of files) {
     for (const c of commands(settings.hooks)) found.push({ source: file, command: c });
@@ -325,11 +323,10 @@ export function startChecks({ project, worktree, configDir, claudeJson, managedD
   };
   for (const { file, scope, settings } of files) {
     const permissions = object(settings.permissions);
-    // Each turns off a bound the worker relies on: auto mode, the role guard's hook, or the worker's run without a role.
+    // Each turns off a bound the worker relies on: auto mode or the GitHub guard's hook.
     for (const key of ['disableAutoMode', 'permissions.disableAutoMode']) { const v = at(settings, key); if (v !== undefined && v !== false) fail(4, file, `${key} keeps the worker out of auto mode: ${JSON.stringify(v)}`); }
-    if (settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) fail(4, file, 'disableAllHooks turns off the role guard');
-    if (settings.allowManagedHooksOnly !== undefined && settings.allowManagedHooksOnly !== false) fail(4, file, 'allowManagedHooksOnly can turn off the role guard');
-    if (plain(settings.env) && Object.hasOwn(settings.env, ROLE)) fail(4, file, `env sets ${ROLE}, which the worker must not inherit`);
+    if (settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) fail(4, file, 'disableAllHooks turns off the GitHub guard');
+    if (settings.allowManagedHooksOnly !== undefined && settings.allowManagedHooksOnly !== false) fail(4, file, 'allowManagedHooksOnly can turn off the GitHub guard');
     if (settings.sandbox !== undefined && !(plain(settings.sandbox) && settings.sandbox.enabled === false)) fail(4, file, 'sandbox: CedarLoom ignores the Claude Code sandbox and does not support it; set sandbox.enabled to false or remove the key');
     // Auto mode's classifier reads autoMode from these scopes: allow and environment entries widen what it lets pass, and a list without "$defaults" drops its built-in rules. classifyAllShell only suspends shell allow rules, so either boolean keeps the bound.
     if ((scope === 'managed' || scope === 'user') && settings.autoMode !== undefined) {

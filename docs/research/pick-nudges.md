@@ -38,9 +38,9 @@ Fix 5 (issue): each run report names the policy mode with its source, as in "sup
 
 ### 1. Priority field
 
-- **Rule.** The precheck reads the Priority issue field through GraphQL (`precheck.mjs:75` to `:96`) and orders by it, oldest first within a level (`precheck.mjs:339`, `policy.md:37`). The role guard refuses every GraphQL mutation but a review thread resolve (`plugins/cl-workflow/hooks/role-guard/role-guard.mts:711`). The REST path `POST repos/<owner>/<repo>/issues/<n>/issue-field-values` is in no refused path (`role-guard.mts:119`) and sets a single-select field by its option name ([GitHub REST: issue field values](https://docs.github.com/en/rest/issues/issue-field-values)). No procedure step sets the field.
+- **Rule.** The precheck reads the Priority issue field through GraphQL (`precheck.mjs:75` to `:96`) and orders by it, oldest first within a level (`precheck.mjs:339`, `policy.md:37`). The REST path `POST repos/<owner>/<repo>/issues/<n>/issue-field-values` sets a single-select field by its option name ([GitHub REST: issue field values](https://docs.github.com/en/rest/issues/issue-field-values)). No procedure step sets the field.
 - **Protects.** Not a stop: without the field every issue is "none", and the bot already orders a level by dependencies, effort and impact (`policy.md:37`). A bot that sets Urgent on its own work could jump the queue and start a new goal (`policy.md:37`). Risk class: routine.
-- **Smallest change.** `approval.mjs apply --card` takes `--priority <level>`, which the role guard prompt names. It sets the field through the REST path, so the owner's one card OK sets both label and level. The guard stays as it is.
+- **Smallest change.** `approval.mjs apply --card` takes `--priority <level>`. It sets the field through the REST path, so the owner's one card OK sets both label and level.
 
 ### 2. Host limit
 

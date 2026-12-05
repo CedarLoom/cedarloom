@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, LAUNCHERS, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
 
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
@@ -232,7 +232,7 @@ function lintLine(line) {
   writeFileSync(file, `Start it:\n\n${line}\n`);
   return launchModes([file]).join();
 }
-const terminal = (args) => `ORCA terminal create --worktree path:<worktree path> --command "env -u CEDARLOOM_ROLE claude --model '<model>' ${args}" --json`;
+const terminal = (args) => `ORCA terminal create --worktree path:<worktree path> --command "claude --model '<model>' ${args}" --json`;
 
 test('a --command line without --permission-mode fails', () => assert.match(lintLine(terminal('--effort high')), /orca\.md:3: --command starts claude with no --permission-mode/));
 test('a --command line with --permission-mode bypassPermissions fails', () => assert.match(lintLine(terminal('--permission-mode bypassPermissions')), /with --permission-mode bypassPermissions;/));
@@ -279,14 +279,10 @@ test('a dangerously flag after a quoted operator or a redirect fails', () => {
   assert.match(lintLine(`ORCA terminal create --command "claude --permission-mode auto --settings '<a;b>.json' --dangerously-skip-permissions" --json`), /with --dangerously-skip-permissions;/);
   assert.match(lintLine('ORCA terminal create --command "claude --permission-mode auto 2>&1 --dangerously-skip-permissions" --json'), /with --dangerously-skip-permissions;/);
 });
-test('a --command string that starts claude through the role guard launcher names is checked', () => {
+test('a --command string that starts claude through another launcher name is checked', () => {
   assert.match(lintLine('ORCA terminal create --command "npx @anthropic-ai/claude-code@latest --dangerously-skip-permissions" --json'), /with --dangerously-skip-permissions;/);
   assert.match(lintLine('ORCA terminal create --command "claude-code --permission-mode bypassPermissions" --json'), /with --permission-mode bypassPermissions;/);
   assert.match(lintLine('ORCA terminal create --command "claude.cmd --dangerously-skip-permissions" --json'), /with --dangerously-skip-permissions;/);
-});
-test('the lint and the role guard name the same launchers', () => {
-  const guard = readFileSync(new URL('../../plugins/cl-workflow/hooks/role-guard/role-guard.mts', import.meta.url), 'utf8');
-  assert.deepEqual(JSON.parse(/const LAUNCHERS = new Set\((\[.*\])\);/.exec(guard)[1].replaceAll("'", '"')), [...LAUNCHERS]);
 });
 test('--agent claude fails on any line of a plugin file', () => {
   assert.match(lintLine('ORCA orchestration worker-start --spec-file <spec> --agent claude --model "<model>" --json'), /orca\.md:3: --agent claude starts the worker through Orca's own launch/);

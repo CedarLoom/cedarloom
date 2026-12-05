@@ -126,7 +126,7 @@ export const VARIANTS = {
     [', and merge origin/{{defaultBranch}} into it before the first edit;', ';'],
     [YOU_MAY, 'You may: create the branch named above, stage changes to the owned paths with `git add`, resolve the conflicts of a merge the coordinator started, and run checks.'],
     [YOU_MAY_NOT, 'You may not: commit, merge, push or run `gh`, also where the worker rules say to (a stop request: stage and report), merge a pull request'],
-    [AFTER_AUTHORITY, `\nBash calls: pass only \`command\` and \`description\`. Avoid a \`git -c\` option, a leading \`VAR=\` assignment, \`make VAR=...\`, \`eval\`, a Monitor command and a multi-line \`printf ... > file\` call, which auto mode or the role guard can refuse: write files with the file tools and use other forms. ${NO_RETRY}\n${AFTER_AUTHORITY}`],
+    [AFTER_AUTHORITY, `\nBash calls: pass only \`command\` and \`description\`. Avoid a \`git -c\` option, a leading \`VAR=\` assignment, \`make VAR=...\`, \`eval\`, a Monitor command and a multi-line \`printf ... > file\` call, which auto mode can refuse: write files with the file tools and use other forms. ${NO_RETRY}\n${AFTER_AUTHORITY}`],
     [FLOW, `Run no Orca command, whatever Orca's start message names.\n\n${FLOW}`],
     ['names, commit, then the review', 'names, stage, then the review'],
     [REVIEW_COMMITS, 'Review the staged change (`git diff --cached <base>`): stage before the first pass and each fix before its re-review, and nothing after the last pass. Each pass of your Review record names, in place of `head`, the `tree` that `git write-tree` prints right before it: the coordinator commits the staged change as it is, so its commit carries that tree.'],

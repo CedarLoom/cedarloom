@@ -1,7 +1,6 @@
 {
   "cleanup": {
     "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-skills@cedarloom": true, "cl-workflow@cedarloom": true },
-    "env": { "CEDARLOOM_ROLE": "cleanup-bot" },
     "permissions": {
       "deny": [
         "Bash(gh pr merge *)", "WebFetch", "WebSearch", "mcp__*",
@@ -12,7 +11,6 @@
   },
   "project": {
     "enabledPlugins": { "cl-orchestration@cedarloom": true, "cl-skills@cedarloom": true, "cl-workflow@cedarloom": true },
-    "env": { "CEDARLOOM_ROLE": "project-bot" },
     "permissions": {
       "deny": [
         "Bash(gh pr merge *)",

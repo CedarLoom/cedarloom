@@ -28,7 +28,7 @@ For each build, the project bot starts a new session of its own (a build chat) w
 
 Each build session writes its report to a file the project bot reads. It also sends a short status to the project bot's main chat (its Home chat), which starts no work there.
 
-A build session runs under the project bot's settings and role. The guard lets it push only the branch it has checked out. A merge goes only through `merge.mjs`, which merges only a commit the project bot approved after its review record cleared it. So its settings would let it run `merge.mjs`; its instructions tell it not to merge at all.
+A build session runs under the project bot's settings. A merge goes only through `merge.mjs`, which merges only a commit the project bot approved after its review record cleared it. So its settings would let it run `merge.mjs`; its instructions tell it not to merge at all.
 
 ## A failing default branch
 

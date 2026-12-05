@@ -35,7 +35,7 @@ No agent makes these choices; they stay with you, the owner:
 - a merge outside the repository's policy, above its risk limit, or of a pull request with an owner-only file
 - the design of deep or critical work, before its worker starts
 
-The project bot asks you for each of these as an approval and holds the issue until you answer. A merge above the risk limit or with an owner-only file comes to you as a question on an Orca item instead. A release pull request does too. When you answer "Land it", the project bot lands that exact commit once. Waiting never counts as a yes: the issue stays blocked and is listed in the report. An action that `cedarloom.json`, the bot's settings file, does not allow is not taken.
+The project bot asks you for each of these as an approval and holds the issue until you answer. A pull request above the risk limit or with an owner-only file, and a release pull request, stays open for you to merge on GitHub: the project bot never merges it. Waiting never counts as a yes: the issue stays blocked and is listed in the report. An action that `cedarloom.json`, the bot's settings file, does not allow is not taken.
 
 ## Untrusted input
 

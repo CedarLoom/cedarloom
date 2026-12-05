@@ -141,7 +141,7 @@ Before it writes anything, setup shows the resulting file and, on an existing fi
 Whatever you set, the bot leaves these to you:
 
 - **Critical changes.** A change that touches login, permissions, secrets, input checks, production data or deploy settings, or cannot be undone, is never merged by the bot. Its design also waits for your approval before work starts.
-- **Releases, tags and repository settings.** A guard refuses them in every session. See [Releases](#releases).
+- **Releases and repository settings.** A guard refuses their `gh` commands in every session; a GitHub ruleset protects release tags. See [Releases](#releases).
 - **Owner-only files.** A pull request that touches one stays open. Built in: `.github`, `CODEOWNERS`, `cedarloom.json`, `docs/agents`, `orca.yaml`, and at any depth `AGENTS.md`, `CLAUDE.md`, `.claude`, `.claude-plugin`, `.codex`, `.cursor`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml`, `.devcontainer`, `.devcontainer.json`, `.mcp.json` and `.cedarloom`. [`merge.ownerOnlyPaths`](/settings#merge-ownerOnlyPaths) adds to the list and never shortens it.
 - **Owner-only questions:** spend, legal questions, anything public, hard-to-undo deletes, secrets and access, and accepting a security risk. The bot files each as an issue labeled `cl:needs-human`, or in a local list, and holds only that issue.
 

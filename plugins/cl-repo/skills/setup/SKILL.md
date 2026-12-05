@@ -108,4 +108,4 @@ Fix the findings within the approved plan. Report the others.
 
 ## 9. Report
 
-Give a table of each changed file, the items removed, and steps skipped with the reason. Include the container launch result and the project checks run inside it. Report MCP/browser connections as verified, unavailable, skipped, or untested. Then give launch commands for selected host agents and the container command prefix. With bots: each bot created or waiting for Create bot, each bot's guard test result and each automation created or held back, with the reason. Where step 5 followed [policy.md](policy.md), its Review and report items.
+Give a table of each changed file, the items removed, and steps skipped with the reason. Include the container launch result and the project checks run inside it. Report MCP/browser connections as verified, unavailable, skipped, or untested. Then give launch commands for selected host agents and the container command prefix. With bots: each bot created or waiting for Create bot and each automation created or held back, with the reason. Where step 5 followed [policy.md](policy.md), its Review and report items.
