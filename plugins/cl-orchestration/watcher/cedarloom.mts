@@ -1,0 +1,296 @@
+// The watcher (docs/watcher.md): polls the open pull requests of the watched repositories, starts follow-up workers through the
+// plain adapter, merges on green CI where the config allows it, and stops everything on `stop`. No agent runs until a worker starts.
+// Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop
+import { execFileSync, spawn } from 'node:child_process';
+import { closeSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { program, startTime } from '../adapter/plain.mts';
+import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { capacity, DEFAULTS, measure, reserved } from '../skills/coordinate/host-capacity.mts';
+import { checkStates } from '../skills/coordinate/merge.mjs';
+import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
+import { writers } from '../skills/coordinate/precheck.mjs';
+import { agentPost } from '../skills/coordinate/thread.mjs';
+import { brief, decide, NEEDS_OWNER, sensitiveFiles, SESSION, skipReason, type Decision, type Pr, type Text, type Trust } from './watch.mts';
+
+type Job = { job: string; repo: string; pr: number; branch: string; handled?: boolean };
+type Status = { status: 'running' | 'done' | 'failed'; result: { question: string | null } | null; reason?: string };
+type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; maxWorkers: number | 'auto'; watch: { repos: Record<string, string> } };
+
+const POLL = 3 * 60_000;
+// The free disk a start leaves, as cleanup.diskFloorGB's default.
+const DISK_FLOOR = 20 * 2 ** 30;
+const STOP_WAIT = 10 * 60_000;
+const SELF = fileURLToPath(import.meta.url);
+const ADAPTER = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
+const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
+const COMMIT = /^[0-9a-f]{40}$/;
+// The XDG spec ignores a relative XDG_STATE_HOME.
+const XDG = process.env['XDG_STATE_HOME'];
+const DIR = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json');
+
+const log = (line: string) => console.log(`${new Date().toISOString()} ${escaped(line)}`);
+const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
+
+// The caller's repository variables would point git at another repository, GH_REPO gh at another repository.
+const REPO_VARS = /^(GH_REPO|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
+const env = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
+const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: env(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+const gh = (...args: string[]) => exec(program('gh'), args);
+// Each line of a --paginate --jq that prints one JSON object per item.
+const lines = <T,>(...args: string[]) => gh(...args).split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
+const writeJson = (file: string, value: unknown) => { writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`); renameSync(`${file}.tmp`, file); };
+const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
+
+// The adapter's JSON; cleanup refuses with exit 1 and still prints it.
+function adapter(...args: string[]) {
+  try { return JSON.parse(exec(process.execPath, [ADAPTER, ...args])); } catch (e) {
+    const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
+    if (out) return JSON.parse(out);
+    throw e;
+  }
+}
+
+// The loader of cl-workflow, run as a command: a plugin imports no other plugin's code.
+const loader = (path: string, args: string[], input?: string) => JSON.parse(exec(process.execPath, [path, ...args, '--json'], input)) as Config;
+
+const comment = (repo: string, n: number, body: string) => exec(program('gh'), ['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
+// The REST call creates the label when the repository has none of that name.
+const label = (repo: string, n: number) => gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${NEEDS_OWNER}`);
+
+function texts(repo: string, n: number): Text[] {
+  const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
+  const fields = (at: string) => `.[] | {author: .user.login, association: .author_association, body, at: ${at}${at === '.submitted_at' ? ', state' : ''}}`;
+  return [
+    ...lines<Text>('api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', fields('.created_at')).map(of('comment')),
+    ...lines<Text>('api', `repos/${repo}/pulls/${n}/reviews`, '--paginate', '--jq', fields('.submitted_at')).map(of('review')),
+    ...lines<Text>('api', `repos/${repo}/pulls/${n}/comments`, '--paginate', '--jq', fields('.created_at')).map(of('review comment')),
+  ];
+}
+
+// The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.
+function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
+  const git = hookFreeGit(clone);
+  if (!BRANCH.test(pr.headRefName)) return 'the head branch has no plain name';
+  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
+  const head = git('rev-parse', '--verify', `refs/remotes/origin/${pr.headRefName}^{commit}`).trim();
+  if (head !== pr.headRefOid) return `the head moved to ${head}`;
+  // With several merge bases the three-dot diff hides what the head takes back from the others (merge-checks.mjs).
+  const bases = git('merge-base', '--all', `refs/remotes/origin/${base}`, head).split('\n').filter(Boolean).length;
+  if (bases !== 1) return `${bases} merge bases with ${base}`;
+  return git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', `refs/remotes/origin/${base}...${head}`).split('\0').filter(Boolean);
+}
+
+// Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
+function merge(repo: string, n: number, head: string): string {
+  // Read again: a check can turn red after the list was read (merge.mjs does the same).
+  const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'headRefOid,statusCheckRollup,mergeStateStatus')) as Pick<Pr, 'headRefOid' | 'statusCheckRollup' | 'mergeStateStatus'>;
+  const checks = checkStates(now.statusCheckRollup);
+  if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
+  if (!checks.length || checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
+  let failed = '';
+  try { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); } catch (e) { failed = message(e); }
+  const after = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
+  if (after.autoMergeRequest) {
+    gh('pr', 'merge', String(n), '-R', repo, '--disable-auto');
+    label(repo, n);
+    return `not merged: the merge command turned on auto-merge, turned off again; labelled ${NEEDS_OWNER}`;
+  }
+  return after.state === 'MERGED' ? `merged ${head}` : `not merged (${after.state})${failed ? `: ${failed}` : ''}`;
+}
+
+function admitted(cfg: Config, working: number, repo: string, n: number) {
+  const measured = measure(DIR);
+  // A number replaces the "auto" ceiling, as host.json's maxWorkers does.
+  const config = typeof cfg.maxWorkers === 'number' ? { ...(measured.config ?? DEFAULTS), maxWorkers: cfg.maxWorkers } : measured.config;
+  return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, model: null, project: 'watcher', issue: `${repo}#${n}`, running: working, wants: false }, { ...measured, config });
+}
+
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, jobs: Job[]) {
+  // Posted before the start, so a worker that never ends counts too.
+  comment(repo, pr.number, `CedarLoom follow-up ${d.n} of 2: ${d.reasons.join('; ')}. A worker is on it.`);
+  mkdirSync(join(DIR, 'briefs'), { recursive: true });
+  const file = join(DIR, 'briefs', `${repo.replace('/', '-')}-${pr.number}-${d.n}.md`);
+  writeFileSync(file, brief({ repo, pr, ...d }));
+  try {
+    const { job } = adapter('start', '--repo', clone, '--branch', pr.headRefName, '--brief-file', file) as { job: string };
+    jobs.push({ job, repo, pr: pr.number, branch: pr.headRefName });
+    writeJson(JOBS, jobs);
+    reserved(DIR, Date.now(), 'watcher', `${repo}#${pr.number}`);
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
+// seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls.
+type Memory = { seen: Map<string, string>; green: Map<string, string> };
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string> };
+// A line is logged when it changes, so a wait does not fill the log every poll.
+const note = (poll: Poll, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
+const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
+
+function pollRepo(repo: string, clone: string, loaderPath: string, poll: Poll) {
+  const git = hookFreeGit(clone);
+  const origin = repoOf(git('remote', 'get-url', 'origin').trim());
+  if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
+  const base = (JSON.parse(gh('repo', 'view', repo, '--json', 'defaultBranchRef')) as { defaultBranchRef: { name: string } }).defaultBranchRef.name;
+  if (!BRANCH.test(base)) throw new Error('the default branch has no plain name');
+  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
+  // The config the default branch holds, never a pull request's or the working tree's.
+  const committed = git('ls-tree', '--name-only', `refs/remotes/origin/${base}`, '--', 'cedarloom.json').trim() ? git('show', `refs/remotes/origin/${base}:cedarloom.json`) : undefined;
+  const cfg = loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
+  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
+  const writes = writers(repo, (cmd, args) => exec(program(cmd), args));
+
+  for (const pr of prs) {
+    const at = `${repo}#${pr.number}`;
+    try {
+      const running = poll.running.has(key(repo, pr.number));
+      const skipped = skipReason(pr, running);
+      let d: Decision;
+      if (skipped) d = { action: 'skip', reason: skipped };
+      else {
+        if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
+        const all = texts(repo, pr.number);
+        const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
+        const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
+        const sessionEnd = gh('api', `repos/${repo}/issues/${pr.number}/events`, '--paginate', '--jq', `.[] | select(.event == "unlabeled" and .label.name == "${SESSION}") | .created_at`).trim().split('\n').filter(Boolean).at(-1) ?? null;
+        d = decide(pr, { texts: all, trust, headDate, sessionEnd, running, merge: cfg.merge, defaultBranch: base });
+      }
+      let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
+      if (d.action === 'follow-up') {
+        const room = admitted(poll.cfg, poll.running.size, repo, pr.number);
+        if (!room.fits) line = `follow-up held: ${room.line}`;
+        else {
+          startFollowUp(repo, clone, pr, d, poll.jobs);
+          poll.running.add(key(repo, pr.number));
+          line = `follow-up ${d.n} started: ${d.reasons.join('; ')}`;
+        }
+      } else if (d.action === 'needs-owner') {
+        label(repo, pr.number);
+      } else if (d.action === 'merge' && poll.green.get(at) !== pr.headRefOid) {
+        // A slow workflow may not have reported on a fresh head yet: the head merges once it is green on two polls in a row.
+        line = 'wait: green on this poll, merges on the next one if still green';
+      } else if (d.action === 'merge') {
+        const files = changedFiles(clone, base, pr);
+        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
+        if (sensitive.length) {
+          label(repo, pr.number);
+          line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
+        } else line = merge(repo, pr.number, pr.headRefOid);
+      }
+      if (d.action === 'merge') poll.green.set(at, pr.headRefOid);
+      else poll.green.delete(at);
+      note(poll, at, line);
+    } catch (e) {
+      note(poll, at, message(e));
+    }
+  }
+
+  // Merged or closed: the worker goes through the adapter.
+  const open = new Set(prs.map((pr) => pr.number));
+  for (const job of poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && !open.has(j.pr))) {
+    try {
+      const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
+      if (state === 'OPEN') continue;
+      if (poll.running.has(key(repo, job.pr))) adapter('stop', job.job);
+      const out = adapter('cleanup', job.job) as { removed: boolean; reason?: string };
+      if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
+      note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
+    } catch (e) {
+      note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`);
+    }
+  }
+}
+
+function cycle(loaderPath: string, memory: Memory) {
+  const cfg = loader(loaderPath, []);
+  const jobs = readJson<Job[]>(JOBS, []);
+  const running = new Set<string>();
+  for (const job of jobs) {
+    try {
+      const s = adapter('status', job.job) as Status;
+      if (s.status === 'running') { running.add(key(job.repo, job.pr)); continue; }
+      if (job.handled) continue;
+      job.handled = true;
+      const question = s.result?.question;
+      if (question) {
+        comment(job.repo, job.pr, `CedarLoom follow-up question:\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`);
+        label(job.repo, job.pr);
+      }
+      log(`${job.repo}#${job.pr}: worker ${job.job} ${s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : s.reason ? `: ${s.reason}` : ''}`);
+    } catch (e) {
+      log(`${job.repo}#${job.pr}: status of ${job.job} failed: ${message(e)}`);
+    }
+  }
+  const poll: Poll = { ...memory, cfg, jobs, running };
+  for (const [repo, clone] of Object.entries(cfg.watch.repos)) {
+    try { pollRepo(repo, clone, loaderPath, poll); } catch (e) { log(`${repo}: ${message(e)}`); }
+  }
+  writeJson(JOBS, jobs);
+}
+
+async function run(loaderPath: string) {
+  // The polls run synchronously, so a stop ends the watcher between two of them.
+  process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
+  log('started');
+  const memory: Memory = { seen: new Map(), green: new Map() };
+  for (;;) {
+    try { cycle(loaderPath, memory); } catch (e) { log(`poll failed: ${message(e)}`); }
+    await new Promise((done) => setTimeout(done, POLL));
+  }
+}
+
+type Watcher = { pid: number; started: string };
+const alive = (w: Watcher | null) => w !== null && startTime(w.pid) === w.started;
+
+function start(loaderPath: string) {
+  if (!isAbsolute(loaderPath)) throw new Error('usage: --loader must be the absolute path of config.mts');
+  // Reads the machine config once, so a bad config or loader fails here and not in the log.
+  loader(loaderPath, []);
+  mkdirSync(DIR, { recursive: true });
+  const w = readJson<Watcher | null>(WATCHER, null);
+  // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
+  if (alive(w)) throw new Error(`a watcher runs already (process ${w?.pid})`);
+  const out = openSync(join(DIR, 'watcher.log'), 'a');
+  const child = spawn(process.execPath, [SELF, 'run', '--loader', loaderPath], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  child.on('error', () => {});
+  closeSync(out);
+  if (child.pid === undefined) throw new Error('the watcher did not start');
+  child.unref();
+  writeJson(WATCHER, { pid: child.pid, started: startTime(child.pid) ?? '' });
+  return { pid: child.pid, log: join(DIR, 'watcher.log') };
+}
+
+function stop() {
+  const w = readJson<Watcher | null>(WATCHER, null);
+  let watcher = 'not running';
+  if (w && alive(w)) {
+    process.kill(w.pid, 'SIGTERM');
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
+    if (alive(w)) process.kill(w.pid, 'SIGKILL');
+    watcher = 'stopped';
+  }
+  const workers = readJson<Job[]>(JOBS, []).map((job) => {
+    try { return { ...job, ...adapter('stop', job.job) }; } catch (e) { return { ...job, error: message(e) }; }
+  });
+  return { watcher, workers };
+}
+
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
+if (isMain()) {
+  const [command, ...rest] = process.argv.slice(2);
+  try {
+    const loaderOf = () => parseArgs({ args: rest, options: { loader: { type: 'string' } }, strict: true }).values.loader ?? '';
+    if (command === 'run') await run(loaderOf());
+    else console.log(JSON.stringify(command === 'start' ? start(loaderOf()) : command === 'stop' ? stop() : (() => { throw new Error('usage: cedarloom.mts start --loader <config.mts> | stop'); })()));
+  } catch (e) {
+    console.error(message(e));
+    process.exitCode = 2;
+  }
+}

@@ -78,7 +78,7 @@ Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists th
 
 The GitHub guard keeps the owner's GitHub steps out of every Claude Code session with cl-workflow on, subagents included. Its `PreToolUse` hook for Bash, Monitor and PowerShell refuses these `gh` calls and names what it refused:
 
-- Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge` and `dismissPullRequestReview`. The project bot merges only through `merge.mjs`, whose `gh` child process no hook sees.
+- Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge` and `dismissPullRequestReview`. The project bot merges only through `merge.mjs`, and the [watcher](watcher.md) through its own merge step; no hook sees their `gh` child processes.
 - Releases: `gh release create`, `edit`, `delete`, `upload` and `delete-asset`; `gh workflow run`; a `gh api` write to `releases` or a `dispatches` endpoint.
 - GitHub admin operations: `gh repo edit`, `delete`, `archive`, `unarchive` and `rename`; `gh repo deploy-key add` and `delete`; `gh secret` and `gh variable` writes; a `gh api` write to the repository itself or its transfer, branch protection, rulesets, collaborators, invitations, webhooks, deploy keys, environments, secrets, variables, Actions permissions, Pages or security settings, and to an organization's settings, members, teams, webhooks, rulesets, secrets and variables; the GraphQL mutations that change branch protection rules, rulesets or the repository.
 - The gh token: `gh auth token`, `login`, `refresh`, `logout`, `switch` and `git-credential`, and `gh auth status` with `-t` or `--show-token`. `gh auth status` alone passes.
@@ -103,14 +103,14 @@ node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--reposit
 | `review` | opus medium | the review; in the critical flow also the plan check and the recheck, at effort `high` or the role's own effort when higher |
 | `light` | sonnet medium | lookups, research, the recheck of a fix in the default flow, docs |
 
-- It prints each role's model and effort with the layer that set it; `--json` prints `{ files, models }`.
+- It prints each role's model and effort with the layer that set it, then the [watcher](watcher.md#config)'s settings; `--json` prints `{ files, models, merge, sensitivePaths, trustedAuthors, maxWorkers, watch }`.
 - It reads four layers, later ones overriding earlier ones role by role:
   1. `default`: `plugins/cl-workflow/skills/workflow/models.json`.
   2. `machine`: the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), its top-level `models`.
   3. `local`: the local repo config, `repos["<owner/repo>"].models` of the machine config. The project's owner/repo comes from `--repo`, else from its `origin` remote (in a fork's clone, the fork), read as gh reads it: an `https`, `ssh` or `git` URL or `[user@]host:path` on github.com or `GH_HOST` (an ssh alias of it included), whose path is exactly `owner/repo` (a `.git` suffix dropped). Names match without case. A project without such an origin has no local layer. With a `repos` section the lookup runs git, and a git that fails otherwise refuses it.
   4. `committed`: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
-- The machine config holds `$schema`, `models`, `repos` (each entry `{ models }`) and `monitor` for [cl-monitor](#mishap-log), which reads and checks it alone. Any other key, a `repos` key that is not `owner/repo` or one repository named twice is refused.
-- The committed file: the resolver reads and checks only `models`; the project bot's reader checks its other keys.
+- The machine config holds `$schema`, `models`, `repos` (each entry `{ models, merge, sensitivePaths, trustedAuthors }`), `monitor` for [cl-monitor](#mishap-log), which reads and checks it alone, and the watcher's `merge`, `sensitivePaths`, `trustedAuthors`, `maxWorkers` and `watch` ([Config](watcher.md#config)). Any other key, a `repos` or `watch.repos` key that is not `owner/repo` or one repository named twice is refused.
+- The committed file: the resolver reads and checks `models`, `merge`, `sensitivePaths` and `trustedAuthors`, and refuses `maxWorkers` and `watch`; the project bot's reader checks its other keys.
 - `models` holds only `build`, `review` and `light`, each `{ model, effort }`. Any other key is refused.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
 - The project bot passes `cedarloom.json` as the policy reader read it from the default branch (`git show <commit>:cedarloom.json` with the `commit` the reader printed, piped to `--repository -`) and the project's `--repo`, so a local edit, another checked-out branch or a moved ref does not change their lookup.

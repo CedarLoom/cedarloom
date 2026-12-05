@@ -71,6 +71,42 @@ test('config: a file is refused for a key outside the three roles, a value off t
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
+test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths add up; machine-only keys stay on the machine', () => {
+  const merged = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).merge;
+  const local = (settings) => ({ repos: { 'owner/repo': settings } });
+  assert.equal(merged(undefined, undefined), false);
+  assert.equal(merged({ merge: true }, undefined), true);
+  assert.equal(merged(local({ merge: true }), undefined), true);
+  assert.equal(merged(undefined, { merge: true }), false);
+  assert.equal(merged({ merge: true }, { merge: false }), false);
+  assert.equal(merged({ merge: false, ...local({ merge: true }) }, undefined), false);
+  assert.equal(merged({ merge: true, ...local({ merge: false }) }, { merge: true }), false);
+  // The project bot's merge object counts as its allowed value, and its owner-only paths as sensitive paths.
+  assert.equal(merged({ merge: true }, { merge: { allowed: false } }), false);
+  assert.equal(merged({ merge: true }, { merge: { requiredChecks: ['checks'] } }), false);
+  assert.equal(merged({ merge: true }, { merge: { allowed: true } }), true);
+  assert.deepEqual(resolveConfig(setup({ committed: { merge: { allowed: true, ownerOnlyPaths: ['db'] }, sensitivePaths: ['infra'] } })).sensitivePaths, ['infra', 'db']);
+
+  const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
+  const { sensitivePaths, trustedAuthors, maxWorkers, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
+  assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
+  assert.deepEqual(trustedAuthors, ['bot-b[bot]']);
+  assert.equal(maxWorkers, 3);
+  assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' } });
+  assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
+
+  for (const [files, message] of [
+    [{ committed: { watch: { repos: {} } } }, /cedarloom\.json: watch: machine-only, set it in the machine config/],
+    [{ committed: { maxWorkers: 9 } }, /cedarloom\.json: maxWorkers: machine-only/],
+    [{ machine: local({ maxWorkers: 9 }) }, /repos\["owner\/repo"\]\.maxWorkers: unknown key/],
+    [{ committed: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
+    [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
+    [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of non-empty strings/],
+    [{ machine: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
+    [{ machine: { watch: { repos: { 'owner/repo': 'relative/path' } } } }, /watch\.repos\["owner\/repo"\]: must be the absolute path/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
   for (const [url, repo, host] of [
     ['https://github.com/owner/repo.git', 'owner/repo'],

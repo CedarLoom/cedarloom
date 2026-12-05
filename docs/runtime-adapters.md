@@ -2,7 +2,7 @@
 
 A runtime adapter starts, watches, stops and removes one-shot workers for CedarLoom, so CedarLoom works the same whichever runtime runs them. This page is the contract every adapter keeps. Read it when you write an adapter or call one.
 
-The plain adapter, [plugins/cl-orchestration/adapter/plain.mts](../plugins/cl-orchestration/adapter/plain.mts), ships with cl-orchestration and needs no runtime app. Adapters for other runtimes live in their own repositories and ship this command in their plugin; the core plugins import none of them.
+The plain adapter, [plugins/cl-orchestration/adapter/plain.mts](../plugins/cl-orchestration/adapter/plain.mts), ships with cl-orchestration and needs no runtime app. The [watcher](watcher.md) starts its follow-up workers through it. Adapters for other runtimes live in their own repositories and ship this command in their plugin; the core plugins import none of them.
 
 ## Command
 

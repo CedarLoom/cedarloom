@@ -1,0 +1,4 @@
+// Types of the merge.mjs exports that TypeScript sources import.
+export type Check = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string | null; state?: string; startedAt?: string; completedAt?: string };
+export const FAILED: string[];
+export function checkStates(rollup: Check[] | null | undefined): { name: string; state: 'green' | 'red' | 'pending'; conclusion: string }[];
