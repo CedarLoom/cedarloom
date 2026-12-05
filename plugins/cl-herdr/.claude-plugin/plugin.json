@@ -1,7 +1,7 @@
 {
   "name": "cl-herdr",
   "displayName": "CedarLoom Herdr adapter",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Runs CedarLoom's one-shot workers as Claude Code agents in Herdr workspaces, each on its own git worktree.",
   "author": {
     "name": "CedarLoom",
