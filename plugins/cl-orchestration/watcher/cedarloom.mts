@@ -1,8 +1,8 @@
-// The watcher (docs/watcher.md): polls the open pull requests, security alerts and, at level b, ready issues of the watched repositories
-// (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers and coordinators through
-// the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops everything on
-// `stop`. No agent runs until a worker starts.
-// Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop
+// The watcher (docs/watcher.md): polls the open pull requests, security alerts and, at level b or c, ready issues of the watched repositories
+// (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and, at
+// level c, weekly runs through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
+// everything on `stop`. No agent runs until a worker starts.
+// Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts [--cl-repo <cl-repo folder>] | stop
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -20,16 +20,17 @@ import { agentPost } from '../skills/coordinate/thread.mjs';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type FailedFix, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { coordinatorBrief, pick } from './ready.mts';
+import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
 import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; stopped: `stop` ended it; runtime: the runtime it started in,
 // which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up yet; ready: its repository's readyLabel;
-// outOfTime: the watcher stopped the coordinator after coordinatorHours.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null } | null; reason?: string };
-type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
+// outOfTime: the watcher stopped the coordinator after coordinatorHours; schedule: the weekly run it is.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
+type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
 
 const POLL = 3 * 60_000;
 const HOUR = 60 * 60_000;
@@ -51,7 +52,7 @@ const XDG = process.env['XDG_STATE_HOME'];
 const DIR = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
 // The coordinate skill's brief and .job files, one per issue: <owner>-<repo>-<number>.
 const COORDINATED = join(DIR, '..', 'coordinate');
-const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json');
+const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json');
 const DATA = process.env['XDG_DATA_HOME'];
 const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
 
@@ -299,8 +300,8 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   }
   return logins;
 }
-// waiting: the workers that wait for an answer, by pull request.
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job> };
+// waiting: the workers that wait for an answer, by pull request; clRepo: the cl-repo folder of the weekly runs' skills, from --cl-repo.
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; clRepo: string | undefined };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
 const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
@@ -485,14 +486,18 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
     }
   }
 
+  // Weekly runs, on each poll that read the config.
+  if (prs.length || alertsDue) {
+    try { pollSchedules(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} weekly runs`, message(e)); }
+  }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read.
-  if (cfg.level === 'b' && alertsDue) {
+  if (cfg.level !== 'a' && alertsDue) {
     try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll);
 }
 
-// At level b: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
+// At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
 // (ready.mts pick), as many as the cap allows beside the coordinator. Its issues are claimed once it runs: readyLabel off, cl:session
 // on, and jobs.json holds them.
 function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, loaderPath: string, poll: Poll) {
@@ -539,6 +544,58 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
     poll.seen.delete(`${repo}#${n}`);
   }
   note(poll, at, `coordinator ${job.job} started for ${picked.map((n) => `#${n}`).join(', ')}${unclaimed.length ? `; ${unclaimed.length} not labelled` : ''}`);
+}
+
+// At level c: each weekly run that is due (schedules.mts due) starts as one job, within the cap, while no earlier run of it still runs.
+// schedules.json keeps when each last started, or when the watcher first saw it at level c, so a restart starts nothing twice and a
+// first run waits for its time. A start that fails is logged and counts as this week's run.
+function pollSchedules(repo: string, clone: () => string, base: string, cfg: Config, poll: Poll) {
+  const last = readJson<Record<string, string>>(SCHEDULES, {});
+  const now = Date.now();
+  for (const run of Object.keys(RUNS) as Run[]) {
+    const at = `${repo} ${run} run`;
+    const k = `${repo.toLowerCase()} ${run}`;
+    const when = cfg.schedules[run];
+    if (cfg.level === 'c' && when !== false && last[k] === undefined) {
+      last[k] = new Date(now).toISOString();
+      writeJson(SCHEDULES, last);
+      continue;
+    }
+    if (!due({ level: cfg.level, when, last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
+    if (!poll.clRepo) { note(poll, at, 'due, but the watcher was started without --cl-repo'); continue; }
+    const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
+    if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
+    // The cap's issue key is a number (host-capacity.mts ISSUE): 0 stands for a weekly run.
+    const room = admitted(poll.cfg, poll.running.size, repo, 0);
+    if (!room.fits) { note(poll, at, `held: ${room.line}`); continue; }
+    last[k] = new Date(now).toISOString();
+    writeJson(SCHEDULES, last);
+    try {
+      const job = startWorker(clone(), runBrief({ repo, run, skill: join(poll.clRepo, 'skills', run, 'SKILL.md') }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, `${repo}#0`, poll);
+      poll.running.add(live(job));
+      note(poll, at, `started ${job.job}`);
+    } catch (e) { note(poll, at, `not started, runs again next week: ${message(e)}`); }
+  }
+}
+
+// The end of a weekly run: a done one's summary goes to the owner as one issue labelled needs-owner, or as a comment on the open issue
+// an earlier run filed. Any other end, and a filing that fails, files nothing; the next week runs again.
+function endRun(job: Job & { schedule: Run }, s: Status): string {
+  const summary = s.result?.summary;
+  const reason = s.result?.reason || s.reason;
+  if (job.stopped || s.status !== 'done' || !summary) return `no report filed${reason ? `: ${reason}` : ''}`;
+  try {
+    const title = runTitle(job.schedule);
+    const body = agentPost(runReport(job.schedule, summary));
+    // Search drops punctuation, so the exact title is picked out here.
+    const open = (JSON.parse(gh('issue', 'list', '-R', job.repo, '--state', 'open', '--search', `in:title "${title}" author:@me`, '--json', 'number,title', '--limit', '100')) as { number: number; title: string }[]).find((i) => i.title === title);
+    if (open) {
+      exec(program('gh'), ['issue', 'comment', String(open.number), '-R', job.repo, '--body-file', '-'], body);
+      label(job.repo, open.number);
+      return `report posted on #${open.number}`;
+    }
+    return `report filed as ${exec(program('gh'), ['issue', 'create', '-R', job.repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], body).trim()}`;
+  } catch (e) { return `report not filed: ${message(e)}`; }
 }
 
 const LINKED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state isCrossRepository } } } } }';
@@ -621,7 +678,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 
-function cycle(loaderPath: string, memory: Memory) {
+function cycle(loaderPath: string, memory: Memory, clRepo: string | undefined) {
   const cfg = loader(loaderPath, []);
   const jobs = readJson<Job[]>(JOBS, []);
   const running = new Set<string>();
@@ -664,6 +721,14 @@ function cycle(loaderPath: string, memory: Memory) {
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { for (const k of slots(job)) running.add(k); waiting.set(live(job), job); }
       if (job.handled || (s.status === 'needs-you' && job.asked)) continue;
+      if (job.schedule) {
+        // Nobody answers a weekly run: one that waits is stopped. Handled before the report, so a run never files twice.
+        if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`); } }
+        job.handled = true;
+        writeJson(JOBS, jobs);
+        log(`${job.repo}: ${job.schedule} run ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : ''}: ${endRun(job as Job & { schedule: Run }, s)}`);
+        continue;
+      }
       if (job.issues !== undefined) {
         // A coordinator that waits for an answer: the owner answers in its runtime.
         if (s.status === 'needs-you') continue;
@@ -717,7 +782,7 @@ function cycle(loaderPath: string, memory: Memory) {
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting };
+  const poll: Poll = { ...memory, cfg, jobs, running, waiting, clRepo };
   const repos = watched(cfg, memory);
   for (const [repo, path] of repos) {
     try {
@@ -791,14 +856,14 @@ function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
   log('cleanup done');
 }
 
-async function run(loaderPath: string) {
+async function run(loaderPath: string, clRepo: string | undefined) {
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   log('started');
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
   for (;;) {
     try {
-      const { cfg, repos } = cycle(loaderPath, memory);
+      const { cfg, repos } = cycle(loaderPath, memory, clRepo);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
@@ -812,8 +877,9 @@ async function run(loaderPath: string) {
 type Watcher = { pid: number; started: string };
 const alive = (w: Watcher | null) => w !== null && startTime(w.pid) === w.started;
 
-function start(loaderPath: string) {
+function start(loaderPath: string, clRepo: string | undefined) {
   if (!isAbsolute(loaderPath)) throw new Error('usage: --loader must be the absolute path of config.mts');
+  if (clRepo !== undefined && !(isAbsolute(clRepo) && Object.keys(RUNS).every((run) => existsSync(join(clRepo, 'skills', run, 'SKILL.md'))))) throw new Error(`usage: --cl-repo must be the absolute path of the cl-repo plugin's folder, with skills/${Object.keys(RUNS).join(' and skills/')}`);
   // Reads the machine config once, so a bad config or loader fails here and not in the log.
   loader(loaderPath, []);
   mkdirSync(DIR, { recursive: true });
@@ -821,7 +887,7 @@ function start(loaderPath: string) {
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   if (alive(w)) throw new Error(`a watcher runs already (process ${w?.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
-  const child = spawn(process.execPath, [SELF, 'run', '--loader', loaderPath], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  const child = spawn(process.execPath, [SELF, 'run', '--loader', loaderPath, ...(clRepo === undefined ? [] : ['--cl-repo', clRepo])], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
@@ -894,9 +960,9 @@ const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === real
 if (isMain()) {
   const [command, ...rest] = process.argv.slice(2);
   try {
-    const loaderOf = () => parseArgs({ args: rest, options: { loader: { type: 'string' } }, strict: true }).values.loader ?? '';
-    if (command === 'run') await run(loaderOf());
-    else console.log(JSON.stringify(command === 'start' ? start(loaderOf()) : command === 'stop' ? stop() : (() => { throw new Error('usage: cedarloom.mts start --loader <config.mts> | stop'); })()));
+    const argsOf = () => parseArgs({ args: rest, options: { loader: { type: 'string' }, 'cl-repo': { type: 'string' } }, strict: true }).values;
+    if (command === 'run') await run(argsOf().loader ?? '', argsOf()['cl-repo']);
+    else console.log(JSON.stringify(command === 'start' ? start(argsOf().loader ?? '', argsOf()['cl-repo']) : command === 'stop' ? stop() : (() => { throw new Error('usage: cedarloom.mts start --loader <config.mts> [--cl-repo <cl-repo folder>] | stop'); })()));
   } catch (e) {
     console.error(message(e));
     process.exitCode = 2;

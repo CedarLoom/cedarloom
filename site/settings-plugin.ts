@@ -42,12 +42,12 @@ export default function settingsPlugin(context: LoadContext): Plugin<SettingsGro
     async loadContent() {
       const schema = JSON.parse(readFileSync(join(coordinate, 'cedarloom.schema.json'), 'utf8')) as Schema;
 
-      // A $ref keeps its own description, if it has one, over the definition's.
+      // A $ref keeps its own description and default, if it has them, over the definition's.
       const deref = (node: Node): Node => {
         const name = node.$ref?.replace('#/$defs/', '');
         if (!name) return node;
         const def = schema.$defs[name];
-        return {...def, description: node.description ?? def.description};
+        return {...def, description: node.description ?? def.description, default: node.default ?? def.default};
       };
       const typeOf = (node: Node): string => {
         const n = deref(node);

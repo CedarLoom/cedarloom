@@ -123,7 +123,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: level is b only where the owner sets b and no layer sets a; readyLabel comes from the last layer that sets it', () => {
+test('config: level is the strictest any layer sets, and a while the owner sets none; readyLabel comes from the last layer that sets it', () => {
   const resolved = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   for (const [machine, committed, level] of [
@@ -135,16 +135,34 @@ test('config: level is b only where the owner sets b and no layer sets a; readyL
     [{ level: 'b' }, { level: 'a' }, 'a'],
     [{ level: 'b', ...local({ level: 'a' }) }, undefined, 'a'],
     [{ level: 'a', ...local({ level: 'b' }) }, undefined, 'a'],
+    [undefined, { level: 'c' }, 'a'],
+    [{ level: 'c' }, undefined, 'c'],
+    [local({ level: 'c' }), { level: 'c' }, 'c'],
+    [{ level: 'c' }, { level: 'b' }, 'b'],
+    [{ level: 'b' }, { level: 'c' }, 'b'],
+    [{ level: 'b', ...local({ level: 'c' }) }, undefined, 'b'],
   ]) assert.equal(resolved(machine, committed).level, level, JSON.stringify({ machine, committed }));
   assert.equal(resolved({ readyLabel: 'ready', ...local({ readyLabel: 'agent: go' }) }, undefined).readyLabel, 'agent: go');
   assert.equal(resolved({ readyLabel: 'ready' }, { readyLabel: 'build me' }).readyLabel, 'build me');
   for (const [files, message] of [
-    [{ committed: { level: 'c' } }, /cedarloom\.json: level: must be one of a, b/],
+    [{ committed: { level: 'd' } }, /cedarloom\.json: level: must be one of a, b, c/],
     [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
     [{ machine: local({ coordinatorHours: 4 }) }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
-    [{ machine: local({ level: 2 }) }, /repos\["owner\/repo"\]\.level: must be one of a, b/],
+    [{ machine: local({ level: 2 }) }, /repos\["owner\/repo"\]\.level: must be one of a, b, c/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyLabel: label } }, /readyLabel: must be a label name of 1 to 50 characters/]),
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: schedules: each weekly run is off once a layer turns it off, else at the time the last layer sets', () => {
+  const resolved = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).schedules;
+  assert.deepEqual(resolved(undefined, undefined), { maintain: 'Mon 04:00', backlog: 'Thu 04:00' });
+  assert.deepEqual(resolved({ schedules: { maintain: 'Sat 22:30' }, repos: { 'owner/repo': { schedules: { maintain: 'Sun 01:00' } } } }, undefined), { maintain: 'Sun 01:00', backlog: 'Thu 04:00' });
+  assert.deepEqual(resolved({ schedules: { backlog: false } }, { schedules: { backlog: 'Fri 09:00', maintain: false } }), { maintain: false, backlog: false });
+  for (const [files, message] of [
+    ...['Mon 4:00', 'mon 04:00', 'Monday 04:00', 'Mon 24:00', 'Mon 04:60', 'Mon  04:00', '', true, null, 7].map((time) => [{ committed: { schedules: { maintain: time } } }, /cedarloom\.json: schedules\.maintain: must be false or a weekday and time as "Mon 04:00"/]),
+    [{ machine: { repos: { 'owner/repo': { schedules: { plan: 'Mon 04:00' } } } } }, /repos\["owner\/repo"\]\.schedules\.plan: unknown key, expected one of maintain, backlog/],
+    [{ machine: { schedules: ['Mon 04:00'] } }, /schedules: must be an object/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
