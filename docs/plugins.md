@@ -10,8 +10,9 @@ It also covers which model each step uses (the model map) and Code Mode. Last co
 | `cl-orchestration` | none | none |
 | `cl-repo` | none | none |
 | `cl-skills` | [Working rules](#working-rules) | `rules` |
+| `cl-monitor` | [Mishap log](#mishap-log) | none |
 
-Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../README.md#requirements) names. Codex runs the working rules hook, but neither the terminal-questions hooks nor the GitHub guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
+Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../README.md#requirements) names. Codex runs the working rules and mishap log hooks, but neither the terminal-questions hooks nor the GitHub guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
 
 ## Working rules
 
@@ -22,6 +23,14 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 - The option `rules` set to `false` turns them off in Claude Code. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. cl-workflow then runs without the rules its texts name, the risk classes among them.
 - A subagent, and a session without cl-skills or with `rules` off, reads the cl-repo block without the working rules.
 - Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); Codex has no plugin options, so leaving the hook untrusted turns the rules off there.
+
+## Mishap log
+
+- cl-monitor is opt-in: it works alone, and the bundle `cedarloom` does not install it.
+- Its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session.
+- The log keeps one Markdown file per cause, named by its slug. A cause recorded again gets one line under `## Seen`, so the line count ranks the causes.
+- The folder is `monitor.folder` (an absolute path) in the user file `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, else `$XDG_STATE_HOME/cedarloom/mishaps` (`~/.config` and `~/.local/state` when a variable is unset or not absolute).
+- `/cl-monitor:review` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line after you decide. It changes nothing else.
 
 ## Terminal questions
 
@@ -97,7 +106,7 @@ node plugins/cl-workflow/skills/workflow/models.mjs [<project path> | --reposito
 - It prints each role's model and effort with the file that set it.
 - It reads three files, later ones overriding earlier ones role by role:
   1. The defaults: `plugins/cl-workflow/skills/workflow/models.json`.
-  2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models` only.
+  2. The user file: `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), which holds `models`, and `monitor` for [cl-monitor](#mishap-log), only.
   3. The repository file: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
 - The schema of the user file and the repository file is `cedarloom.json`'s: `models` holds only `build`, `review` and `light`, each `{ model, effort }`. Any other key is refused.

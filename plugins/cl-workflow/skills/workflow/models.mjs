@@ -76,15 +76,16 @@ function readJson(path) {
   }
 }
 
-// The layers in order, each { file, path, models }; a file that does not exist is left out, and so are the user file without env and the repository file without project or repository. The user file holds models only.
+// The layers in order, each { file, path, models }; a file that does not exist is left out, and so are the user file without env and the repository file without project or repository. The user file holds models, and monitor for cl-monitor, only.
 function layers({ project, repository: given, env }) {
   const found = [{ file: 'default', path: DEFAULTS, models: readJson(DEFAULTS).models }];
   const user = env ? userFile(env) : undefined;
   const userDoc = user ? readJson(user) : undefined;
   if (userDoc !== undefined) {
     if (!isObject(userDoc)) throw new Refused(`${user}: must be a JSON object`);
-    const other = entries(userDoc).map(([k]) => k).filter((k) => !['$schema', 'models'].includes(k));
-    if (other.length) throw new Refused(`${user}: ${other.join(', ')}: the user file holds models only`);
+    // `monitor` belongs to the cl-monitor plugin, which reads it alone.
+    const other = entries(userDoc).map(([k]) => k).filter((k) => !['$schema', 'models', 'monitor'].includes(k));
+    if (other.length) throw new Refused(`${user}: ${other.join(', ')}: the user file holds models and monitor only`);
     found.push({ file: 'user', path: user, models: userDoc.models ?? {} });
   }
   const repository = given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined);
