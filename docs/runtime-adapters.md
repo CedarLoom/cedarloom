@@ -14,7 +14,7 @@ The machine config's `runtime` key ([Config](watcher.md#config)) picks the runti
 | `"terminal"` | `node <cl-orchestration folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
 | an absolute path | the path, with the watcher's Node.js when it ends in `.mts`, `.mjs` or `.js`, else as an executable | the adapter's runtime |
 
-- The loader refuses a relative path and one where no file exists.
+- The loader refuses a relative path and never checks for the file, so a plugin update that moves an adapter does not refuse the machine config. A missing file fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error.
 - The watcher records each worker's runtime in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
 - Every runtime gets `--permission-mode` with the machine config's `workerPermissionMode`; the terminal runtime also gets `--terminal-command` when `terminalCommand` is set.
 
@@ -100,4 +100,4 @@ This repository's marketplace lists the adapter plugins of the [Orca](https://gi
 2. Find its folder with `/plugin`: in the plugin cache, `~/.claude/plugins/cache/cedarloom/<plugin>/<version>/`.
 3. Set the machine config's `runtime` to the absolute path of its command: `<plugin folder>/adapter/orca.mts`, `adapter/t3code.mts` or `adapter/herdr.mts`.
 
-The folder holds the version, so set `runtime` again after an update: once the old folder is gone, the loader refuses the machine config and the watcher logs that on each poll.
+The folder holds the version, so set `runtime` again after an update: once the old folder is gone, the watcher logs the missing file for each start and worker, and the coordinator reports it. A worker keeps the path it started with, so once that folder is gone the watcher can no longer read, stop or remove it: run the watcher's `stop` before you update an adapter plugin.

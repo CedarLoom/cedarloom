@@ -18,7 +18,7 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type FailedFix, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
-import { brief, codeOwners, countLine, decide, held, NEEDS_OWNER, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -65,7 +65,10 @@ const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(re
 // The JSON of runtime's adapter: plain and terminal ship here, a .mts, .mjs or .js path runs with this Node.js, any other path as an
 // executable (docs/runtime-adapters.md#choose-a-runtime). cleanup refuses with exit 1 and still prints it.
 function adapter(runtime: string, ...args: string[]) {
-  const script = runtime === 'plain' || runtime === 'terminal' ? CORE[runtime] : /\.(mts|mjs|js)$/.test(runtime) ? runtime : undefined;
+  const core = runtime === 'plain' || runtime === 'terminal';
+  // The loader checks only that a path is absolute: an adapter plugin's folder changes with each update.
+  if (!core && !existsSync(runtime)) throw new Error(`the runtime ${runtime} is no file: set runtime in the machine config to the adapter's current path`);
+  const script = core ? CORE[runtime] : /\.(mts|mjs|js)$/.test(runtime) ? runtime : undefined;
   try { return JSON.parse(script === undefined ? exec(runtime, args) : exec(process.execPath, [script, ...args])); } catch (e) {
     const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
     if (out) return JSON.parse(out);
@@ -80,6 +83,11 @@ const comment = (repo: string, n: number, body: string) => exec(program('gh'), [
 // The REST call creates the label when the repository has none of that name.
 const label = (repo: string, n: number) => gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${NEEDS_OWNER}`);
 const unlabel = (repo: string, n: number) => gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${NEEDS_OWNER}`);
+// The time label name was last added (labeled) or removed (unlabeled) on issue or pull request n, from its events, oldest first.
+function labelTimes(repo: string, n: number) {
+  const events = lines<{ event: string; label: string; at: string }>('api', `repos/${repo}/issues/${n}/events`, '--paginate', '--jq', '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
+  return (event: 'labeled' | 'unlabeled', name: string) => events.filter((e) => e.event === event && e.label === name).at(-1)?.at ?? null;
+}
 
 function texts(repo: string, n: number): Text[] {
   const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
@@ -402,8 +410,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
-        const events = lines<{ event: string; label: string; at: string }>('api', `repos/${repo}/issues/${pr.number}/events`, '--paginate', '--jq', '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
-        const last = (event: string, name: string) => events.filter((e) => e.event === event && e.label === name).at(-1)?.at ?? null;
+        const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
         d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
       }
@@ -509,6 +516,19 @@ function cycle(loaderPath: string, memory: Memory) {
     try {
       countJob(job, jobs);
       const s = adapter(job.runtime, 'status', job.job) as Status;
+      // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
+      if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
+        if (cfg.resumeOnReply) {
+          memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+          const last = labelTimes(job.repo, job.pr);
+          if (labelQuestion(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) })) {
+            unlabel(job.repo, job.pr);
+            log(`${job.repo}#${job.pr}: worker ${job.job} was answered in its runtime and is ${s.status}, ${NEEDS_OWNER} removed`);
+          }
+        }
+        delete job.asked;
+        writeJson(JOBS, jobs);
+      }
       if (s.status === 'running') { running.add(live(job)); continue; }
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { running.add(live(job)); waiting.set(live(job), job); }

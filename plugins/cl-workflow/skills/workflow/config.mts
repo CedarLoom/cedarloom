@@ -5,7 +5,7 @@
 // layer that set it, then the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
 // SessionStart hook's JSON: a refused machine config or committed file is named in one warning and left out, and the other layers apply.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,7 +121,6 @@ function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at:
   return found;
 }
 
-const isFile = (path: string) => { try { return statSync(path).isFile(); } catch { return false; } };
 const isStrings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.length > 0);
 // Each entry once, ignoring case as GitHub names do.
 const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())).size === list.length;
@@ -156,7 +155,9 @@ function machineErrors(doc: unknown): string[] {
   const mode = doc['workerPermissionMode'];
   if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const runtime = doc['runtime'];
-  if (runtime !== undefined && runtime !== 'plain' && runtime !== 'terminal' && !(typeof runtime === 'string' && isAbsolute(runtime) && isFile(runtime))) found.push('runtime: must be "plain", "terminal" or the absolute path of an existing adapter command');
+  // A path is not checked for a file here: a plugin update that moves an adapter must not refuse the whole machine config. The runtime's
+  // caller reports a missing file.
+  if (runtime !== undefined && runtime !== 'plain' && runtime !== 'terminal' && !(typeof runtime === 'string' && isAbsolute(runtime))) found.push('runtime: must be "plain", "terminal" or the absolute path of an adapter command');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   const watch = doc['watch'];
   if (watch !== undefined) {

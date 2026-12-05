@@ -96,8 +96,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
   assert.equal(resolveConfig(setup()).runtime, 'plain');
   assert.equal(resolveConfig(setup()).terminalCommand, null);
-  const adapter = join(mkdtempSync(join(tmpdir(), 'config-adapter-')), 'adapter.mts');
-  writeFileSync(adapter, '');
+  // A missing adapter file is the runtime's error, not the config's: a plugin update moves the file.
+  const adapter = join(tmpdir(), 'no-such-adapter.mts');
   assert.equal(resolveConfig(setup({ machine: { runtime: adapter } })).runtime, adapter);
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
   assert.equal(resolveConfig({ ...setup({ machine: { resumeOnReply: true }, committed: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
@@ -111,8 +111,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ machine: { workerPermissionMode: 'plan' } }, /cedarloom\.json: workerPermissionMode: must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/],
     [{ committed: { runtime: 'terminal' } }, /cedarloom\.json: runtime: machine-only/],
     [{ machine: local({ runtime: 'terminal' }) }, /repos\["owner\/repo"\]\.runtime: unknown key/],
-    [{ machine: { runtime: 'adapter.mts' } }, /cedarloom\.json: runtime: must be "plain", "terminal" or the absolute path of an existing adapter command/],
-    [{ machine: { runtime: join(tmpdir(), 'no-such-adapter.mts') } }, /cedarloom\.json: runtime: must be "plain", "terminal" or the absolute path/],
+    [{ machine: { runtime: 'adapter.mts' } }, /cedarloom\.json: runtime: must be "plain", "terminal" or the absolute path of an adapter command/],
     [{ committed: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
