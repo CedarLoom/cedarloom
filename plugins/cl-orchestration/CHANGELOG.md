@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.12.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.11.0...cedarloom-orchestration-v0.12.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-orchestration:** retire the project bots and slim the coordinator ([#613](https://github.com/CedarLoom/cedarloom/issues/613))
+
+### Features
+
+* **cl-orchestration:** retire the project bots and slim the coordinator ([#613](https://github.com/CedarLoom/cedarloom/issues/613)) ([60a4820](https://github.com/CedarLoom/cedarloom/commit/60a482082b7b845a78db473479f754fcae453619))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** run watcher workers in a permission mode and file one issue per failed fix job ([#612](https://github.com/CedarLoom/cedarloom/issues/612)) ([b1e8a53](https://github.com/CedarLoom/cedarloom/commit/b1e8a5357cf98c94c251703275d44644690ed4ed))
+
 ## [0.11.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.10.0...cedarloom-orchestration-v0.11.0) (2026-12-05)
 
 
