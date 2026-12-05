@@ -1,60 +1,43 @@
 ---
 slug: /lifecycle
 title: Lifecycle
-description: How a GitHub issue moves from a label to a merged pull request, and which steps stay yours.
+description: How a GitHub issue moves from a coordinator session to a merged pull request, and which steps stay yours.
 ---
 
 import {BuildToMerge, Lifecycle} from '@site/src/components/Diagrams';
 
 # Lifecycle
 
-This page follows one GitHub issue from the label you add to the merged pull request. The project bot does the work. It is a Claude Code session that works the issues of one project (one or more repositories). It runs in [Orca](https://github.com/stablyai/orca), an app that manages many agent sessions.
-
-The project bot is optional and needs the `cl-orchestration` plugin; setup is in [Get started](/reference#let-a-bot-work-your-issues-optional). You choose the work, answer the bot's questions, and do the releases.
+This page follows one GitHub issue to the merged pull request. It needs the `cl-orchestration` plugin. You choose the work, answer the questions, and do the releases.
 
 <Lifecycle />
 
 ## Issue
 
-Each GitHub issue is one piece of work. A label tells the bot what it may do:
+Each GitHub issue is one piece of work. Open a coordinator session in Claude Code:
 
-| Label | The bot may |
-|---|---|
-| `cl:plan` | read the issue, plan it and ask you about it, but not start work |
-| `cl:ready-for-agent` | start the issue. This is the start label `/cl-repo:setup` writes unless you pick another. |
+```
+/cl-orchestration:coordinate <repository path> <issue numbers or a goal>
+```
 
-The bot starts nothing until `cedarloom.json`, the settings file `/cl-repo:setup` writes, is on the repository's default branch. Then run `/cl-repo:setup` again: that run creates the bot's automations. An issue whose result cannot be stated as a check is listed for you, not started.
-
-## Refine
-
-Refining settles the goal, scope, risk class and steps, and a table of the checks that prove the result (the acceptance table). `/cl-workflow:plan` does this with you before the issue starts. Otherwise the worker does it as it builds, and for critical work in a spec. Critical work waits until you approve its design.
-
-Questions reach you as issues labeled `cl:needs-human`. When the repository has issues turned off, they go to a list of files in the bot's folder on your computer. `/cl-workflow:away off` asks them.
+Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.
 
 ## Build to merge
 
 <BuildToMerge />
 
-**Build.** The project bot writes a task brief per issue. It hands the brief to a new session of its own, or to a new worker (another Claude Code session) through Orca. Each computer runs only so many sessions at once, and projects share them fairly. The `cl:in-progress` label keeps an issue from starting twice. The session or worker follows the workflow at the risk class in the brief. A build session pushes its branch; for a worker, the project bot pushes it. The project bot then opens the draft pull request.
+**Build.** The coordinator writes a brief per issue and starts one headless worker for it through the plain adapter, each in its own worktree. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
 
-**Review.** Before the push, fresh review subagents in the build session check the change. For a routine or elevated change, the project bot checks the review record the session writes and approves exactly that commit. It then posts the review of record. On a pull request the bot opened, the approval is a comment: GitHub lets no author approve their own. A critical change gets no bot approval.
+**Review.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets one fix and its re-review in the same run. A question the worker cannot settle safely ends the worker and comes to you.
 
-**Fix.** The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session. That makes at most 2 passes, and findings left after that come to you. A critical change also gets a re-check by a fresh run and lands only with your yes.
+**Follow-up and merge.** The [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md) takes each pull request once its worker ends. A failed check, a merge conflict or a trusted request for changes starts a follow-up worker, at most twice. The watcher merges only when all of these hold:
 
-**Merge.** The draft becomes ready when the last review is clean, the required checks are green and no review thread is open. The project bot then merges, through its script `merge.mjs`, only when `cedarloom.json` allows it:
+- [`merge`](/settings#merge) is on. It is off unless you turn it on.
+- Every check on the head is green, and GitHub's merge state is clean.
+- The pull request touches no sensitive path: a built-in one such as `.github` or `cedarloom.json`, or one you list in [`sensitivePaths`](/settings#sensitivePaths).
 
-- `merge.allowed` must be `true`. It is `false` unless you set it, so by default the bot merges nothing and leaves each reviewed pull request for you.
-- `merge.requiredChecks` must list at least one check, each green. With none listed, nothing merges.
-- `review.reviewer` must name the bot's GitHub login: it merges only a commit that login approved.
-- The change's risk class must be at or below `merge.autoMergeMax` (elevated by default).
-- The pull request must touch no owner-only file (one you listed, or a built-in one such as a container file).
-
-A critical change, a change above that risk limit or a pull request with an owner-only file stays open for you: you merge it on GitHub, and `merge.mjs` never does. So does a release pull request.
-
-[What you can set up](/setup) gives three ready-made combinations of these settings and lists every field and the built-in owner-only files.
+Otherwise the pull request stays open for you, and one the watcher refuses gets the `needs-owner` label.
 
 ## Release
 
-Releases and tags are yours. No worker or bot creates one. You merge the release pull request on GitHub, and CI then creates the release.
-
-Details: [the project bots](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/setup-bots.md), [settings fields](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/policy.md), [questions and labels](/reference/plugins#owner-questions).
+Releases and tags are yours. No worker or watcher creates one. You merge the release pull request on GitHub, and CI then creates the release.

@@ -33,16 +33,11 @@ const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${
 
 const SUMMARY = (about: string): Field => ({ about, words: 70, sentences: 3 });
 const OPEN: Field = { about: 'open points, risks and the defaults taken, one per item', optional: true, items: [1, 20], words: 50 };
-const REF = /^[\w.-]+\/[\w.-]+(#[1-9]\d*)?$/;
 // An issue or pull request number, a commit id, or a task, dispatch or message id.
 const ID = /(?:[\w.-]+\/[\w.-]+)?#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9a-z]+\b/;
-// The line that marks a comment an agent posted under the owner's login (thread.mjs of cl-orchestration reads it).
+// The line that marks a comment an agent posted under the owner's login (the watcher of cl-orchestration reads it).
 const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
 const agentLine = (v: Values) => text(v, 'agent') === 'yes' && '<!-- cedarloom: agent -->';
-// A table cell: a line break would start a new row, a | would end the cell early, and a backslash before it would undo its escape.
-const cell = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
-
-const LABELS = 'abcdefgh';
 
 export const KINDS: Record<string, Kind> = {
   goal: {
@@ -158,79 +153,6 @@ export const KINDS: Record<string, Kind> = {
       agentLine(v),
     ),
   },
-  approval: {
-    fields: {
-      gate: { about: 'the gate, one word (approvals.md of the coordinate skill)', plain: true },
-      subject: { about: 'owner/repo or owner/repo#number of the issue or pull request', plain: true },
-      head: { about: 'for a pull request, its 40-character head commit', optional: true, plain: true },
-      issues: { about: 'the work issues this question holds back until answered, as owner/repo#number', optional: true, items: [1, 8], plain: true },
-      decision: { about: 'the decision in one sentence', words: 30, sentences: 1 },
-      context: { about: 'what led to the question and what is known, with links', words: 100, sentences: 5 },
-      options: {
-        about: 'the options, the recommended one first; a Hold row is added',
-        items: [2, 4],
-        keys: {
-          option: { about: 'the option in a few words', words: 8 },
-          impact: { about: 'what happens', words: 50 },
-          tradeoff: { about: 'what it costs or rules out', words: 30 },
-        },
-      },
-      waiting: { about: 'what keeps waiting while the owner holds', words: 20 },
-      reason: { about: 'why the first option is recommended', words: 40 },
-      source: { about: 'URL, or file and line', words: 40 },
-      confidence: { about: 'high, medium or low, then what would raise it', words: 40 },
-      whyNow: { about: 'what waits on the answer', words: 30 },
-      work: { about: 'the pull requests if approved, each under 1,000 lines, in owner/repo, and their order', words: 30 },
-      runsOn: { about: 'the models and efforts of the orchestrator and its subagents, from the model roles', words: 40 },
-      review: { about: 'the reviewer per pull request and its level, and the security review where it applies', words: 30 },
-      merges: { about: 'who merges, and the parts left for the owner', words: 30 },
-      ownerSteps: { about: 'bench, deploy, login or purchase steps, or none', words: 30 },
-      cost: { about: 'sessions and an estimate, marked unverified', words: 30 },
-      undo: { about: 'how each part is reversed', words: 30 },
-      answer: { about: 'where it lands: repository or queue', oneOf: ['repository', 'queue'], plain: true },
-      folder: { about: 'for the queue, the working folder of the session that answers', optional: true, plain: true },
-    },
-    render: (v) => {
-      const options = rows(v, 'options');
-      const label = (i: number) => `(${LABELS[i]})`;
-      // Every label of the table, Hold too: "a", "b" or "c".
-      const choices = [...LABELS.slice(0, options.length + 1)].map((l) => `"${l}"`);
-      const anyChoice = `${choices.slice(0, -1).join(', ')} or ${choices.at(-1)}`;
-      const answer = text(v, 'answer') === 'queue'
-        ? `in the local queue: run /cl-workflow:away off (in ${text(v, 'folder')}, from a session other than the project bot's)`
-        : `in a repository: run /cl-workflow:away off in a clone of it, or comment on this issue ${anyChoice} alone, or "Owner answer (date): a." with your choice in place of "a" and your own text after it`;
-      return blocks(
-        `What: ${text(v, 'gate')} ${text(v, 'subject')}: ${text(v, 'decision')}`,
-        text(v, 'head') !== '' && `Head: ${text(v, 'head')}`,
-        list(v, 'issues').map((ref) => `Issue: ${ref}`).join('\n'),
-        `Context: ${text(v, 'context')}`,
-        [
-          '| Option | Impact | Trade-off |',
-          '|---|---|---|',
-          ...options.map((o, i) => `| ${label(i)} ${cell(o['option'] ?? '')}${i === 0 ? ' (Recommended)' : ''} | ${cell(o['impact'] ?? '')} | ${cell(o['tradeoff'] ?? '')} |`),
-          `| ${label(options.length)} Hold | Nothing changes | ${cell(text(v, 'waiting'))} |`,
-        ].join('\n'),
-        [
-          `Recommended: ${label(0)} ${options[0]?.['option'] ?? ''}, because ${text(v, 'reason')}`,
-          `Source: ${text(v, 'source')}`,
-          `Confidence: ${text(v, 'confidence')}`,
-          `Why now: ${text(v, 'whyNow')}`,
-        ].join('\n'),
-        [
-          '| Approval | |',
-          '|---|---|',
-          `| Work if approved | ${cell(text(v, 'work'))} |`,
-          `| Runs on | ${cell(text(v, 'runsOn'))} |`,
-          `| Review | ${cell(text(v, 'review'))} |`,
-          `| Merges | ${cell(text(v, 'merges'))} |`,
-          `| Owner steps | ${cell(text(v, 'ownerSteps'))} |`,
-          `| Cost | ${cell(text(v, 'cost'))} |`,
-          `| Undo | ${cell(text(v, 'undo'))} |`,
-        ].join('\n'),
-        `Answer: ${answer}`,
-      );
-    },
-  },
   question: {
     fields: {
       where: { about: 'the repository, pull request or item, named in plain words (an ID may follow its name)', words: 15 },
@@ -292,15 +214,6 @@ export const KINDS: Record<string, Kind> = {
 
 // Kind-level checks beyond the field limits.
 export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
-  approval: (v) => [
-    ...(/^[a-z][a-z-]*$/.test(text(v, 'gate')) ? [] : ['gate: one word of lower-case letters']),
-    ...(REF.test(text(v, 'subject')) ? [] : ['subject: owner/repo or owner/repo#number']),
-    ...(v['head'] === undefined || /^[0-9a-f]{40}$/.test(text(v, 'head')) ? [] : ['head: a 40-character commit id']),
-    ...(text(v, 'answer') === 'queue' && text(v, 'folder') === '' ? ['folder: the queue answer names the working folder'] : []),
-    ...(/^(high|medium|low)\b/.test(text(v, 'confidence')) ? [] : ['confidence: starts with high, medium or low']),
-    // The form approval.mjs and precheck.mjs of cl-orchestration read.
-    ...list(v, 'issues').filter((ref) => !/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(ref)).map((ref) => `issues: ${ref} is no owner/repo#number`),
-  ],
   pr: (v) => ['closes', 'related'].flatMap((name) => list(v, name).filter((ref) => !/^[\w.-]+\/[\w.-]+#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`)),
   question: (v) => {
     const ask = `${text(v, 'where')}: ${text(v, 'decision')}`;

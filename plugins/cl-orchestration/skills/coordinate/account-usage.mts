@@ -1,4 +1,4 @@
-// What the accounts' usage allows (orca.md, Host limit): reads `cswap list --json`, keeps paired readings in usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit.
+// What the accounts' usage allows (host-capacity.mts): reads `cswap list --json`, keeps paired readings in usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit.
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;

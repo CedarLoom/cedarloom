@@ -187,8 +187,6 @@ function agentLinks(file) {
 // whose pattern matches a file's path relative to the repository applies.
 const BUDGETS = [
   { kind: 'cl-workflow entry skill file', path: /(^|\/)cl-workflow\/skills\/workflow\/.+\.md$/, soft: 450, hard: 900 },
-  { kind: 'bot brief', path: /\/skills\/[^/]+\/SOUL\.md$/, soft: 600, hard: 800 },
-  { kind: 'bot procedure', path: /\/skills\/coordinate\/bot-[^/]+\.md$/, soft: 450, hard: 900 },
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
   { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/agents\/.+\.md$/, soft: 400, hard: 600 },
@@ -259,60 +257,6 @@ const bareLaunch = (text) => text.replace(/[\\`]\r?\n/g, ' ').split('\n').some((
 export const bareLaunches = (files) =>
   files.filter((file) => bareLaunch(readFileSync(file, 'utf8'))).map((file) => `${file}: starts claude with --bare, which runs no hooks`);
 
-// A Claude Code worker starts in a terminal whose --command line sets its mode, never through Orca's own launch, which adds
-// the flag of Orca's agent permission setting (bypass under full access). The flag wins over every settings file's defaultMode
-// (https://code.claude.com/docs/en/permission-modes).
-const LAUNCH_MODES = ['auto', 'dontAsk'];
-
-// The first word naming a dangerously flag.
-const dangerousWord = (rest) => rest.find((w) => /dangerously/i.test(w));
-
-// Why a command that starts claude does not start it in auto or dontAsk mode; null when it does or starts no claude.
-// shortcut: words inside a quoted argument of claude count as its flags, so claude -p 'use --permission-mode auto' passes;
-// a shell word parser would close this.
-function launchMode(command) {
-  const rest = launchArgs(command);
-  if (!rest) return null;
-  const dangerous = dangerousWord(rest);
-  if (dangerous) return dangerous;
-  // --permission-mode='auto' splits into "--permission-mode=" and "auto".
-  const modes = rest.flatMap((w, i) => {
-    const flag = /^--permission-mode(?:=(.*))?$/.exec(w);
-    return flag ? [flag[1] || rest[i + 1] || ''] : [];
-  });
-  if (modes.length > 1) return '--permission-mode twice';
-  if (!modes.length) return 'no --permission-mode';
-  if (!modes[0]) return '--permission-mode without a value';
-  return LAUNCH_MODES.includes(modes[0]) ? null : `--permission-mode ${modes[0]}`;
-}
-
-// Each --command "..." or '...' string, after spaces, = or \ continuations; a double-quoted one may hold escaped quotes.
-// Either quote crosses a line only after a \ continuation (LF or CRLF), so an unclosed quote in prose does not hide the
-// launch on a later line.
-// shortcut: a bare line break inside the quotes (after && or in a "$(cat <<EOF ...)" heredoc) ends the read there, and an
-// operator inside a quoted argument of claude or a redirect (2>&1) splits the string, so a second --permission-mode after
-// it goes unread; a shell parser would close both. A dangerously word anywhere after the first launcher is still caught.
-export const launchCommands = (text) =>
-  [...text.matchAll(/--command[\s=\\]+(?:"((?:[^"\\\n]|\\(?:\r\n|[\s\S]))*)"|'((?:\\\r?\n|[^'\n])*)')/g)].map((m) => ({ index: m.index, command: m[1] ?? m[2] }));
-
-export function launchModes(files) {
-  return files.flatMap((file) => {
-    const text = readFileSync(file, 'utf8');
-    const at = (index) => `${file}:${text.slice(0, index).split('\n').length}`;
-    const commands = launchCommands(text).flatMap(({ index, command }) => {
-      // Continuations joined. The whole string first: a quoted operator or a redirect (2>&1) splits off the flags after it.
-      // Then each command of the string: a claude after && or || needs its own mode.
-      const joined = command.replace(/\\\r?\n/g, ' ');
-      const why = dangerousWord(launchArgs(joined) ?? []) ?? joined.split(/&&|\|\||[;|&\n]/).map(launchMode).find(Boolean);
-      return why ? [`${at(index)}: --command starts claude with ${why}; it takes one --permission-mode, auto or dontAsk`] : [];
-    });
-    // Anywhere in the text: a command line, a continuation line, an argument list, or a sentence that tells the coordinator to use it.
-    const orca = [...text.matchAll(/--agent[\s=\\'"`,]+claude(?![\w-])/gi)]
-      .map((m) => `${at(m.index)}: --agent claude starts the worker through Orca's own launch, which takes Orca's agent permission setting; start a Claude Code worker in its own terminal`);
-    return [...commands, ...orca];
-  });
-}
-
 // A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the
 // agent files, which carry their role's defaults, tests and evals is refused. Rules about a model's behavior stay prose.
 const FAMILY = '(?:haiku|sonnet|opus|fable)';
@@ -327,32 +271,6 @@ export const literalModels = (files) =>
     const text = readFileSync(file, 'utf8');
     return [...text.matchAll(LITERAL_MODEL)].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: "${m[0]}" is a literal model value; take it from the model map (skills/workflow/models.json of cl-workflow)`);
   });
-
-// The owner-only decisions are listed for the coordinator in decisions.md and brief-reference.md and for the worker in spec.mjs:
-// the same items in the same order, the worker's without the two only a coordinator meets. Links and parentheses are no part of an item.
-const OWNER_ONLY = [
-  ['decisions.md', /with no default from anyone: ([^\n]*?)\. Fail closed/, '; '],
-  ['brief-reference.md', /with no default from anyone: ([^\n]*?)\. Fail closed/, '; '],
-  ['spec.mjs', /^- Owner-only, unless [^\n]*?\): ([^\n]*?); a choice that may be one is one\./m, ', '],
-];
-const COORDINATOR_ONLY = ['a review-loop escalation', 'the gates of rules'];
-const ownerOnlyItem = (text) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\([^)]*\)/g, '').replace(/^and /, '').trim().toLowerCase();
-
-// The errors of a skill folder whose owner-only lists differ; none for a folder with none of the three files.
-export function ownerOnlyLists(dir) {
-  const absent = OWNER_ONLY.filter(([file]) => !existsSync(join(dir, file))).map(([file]) => file);
-  if (absent.length === OWNER_ONLY.length) return [];
-  // A file moved or renamed would end the check without a word.
-  if (absent.length) return absent.map((file) => `${join(dir, file)}: missing, which holds an owner-only list`);
-  const lists = OWNER_ONLY.map(([file, pattern, separator]) => ({ file, items: pattern.exec(readFileSync(join(dir, file), 'utf8'))?.[1].split(separator).map(ownerOnlyItem) }));
-  const unread = lists.filter(({ items }) => !items).map(({ file }) => `${join(dir, file)}: no owner-only list found`);
-  if (unread.length) return unread;
-  const [coordinator, ...others] = lists;
-  return others.flatMap(({ file, items }) => {
-    const want = file === 'spec.mjs' ? coordinator.items.filter((i) => !COORDINATOR_ONLY.includes(i)) : coordinator.items;
-    return items.join('; ') === want.join('; ') ? [] : [`${join(dir, file)}: the owner-only list "${items.join('; ')}" differs from decisions.md: "${want.join('; ')}"`];
-  });
-}
 
 // The files every plugin ships; its tests name commands the hooks deny.
 export function pluginFiles() {
@@ -396,12 +314,12 @@ if (isMain(import.meta.url)) {
   const dirs = ownSkills();
   const agents = ownAgents();
   const files = pluginFiles();
-  const launches = [...bareLaunches(files), ...launchModes(files), ...literalModels(files)];
+  const launches = [...bareLaunches(files), ...literalModels(files)];
   const instructions = [...pluginParts('skills'), ...pluginParts('agents'), ...pluginParts('rules')].flatMap(markdownFiles)
     .map((f) => relative(root, f).split(sep).join('/'));
   const budgets = instructions.map((path) => wordBudget(path, readFileSync(join(root, path), 'utf8')));
   const names = skillNames(dirs);
-  const errors = [...dirs.flatMap(lintSkill), ...names.errors, ...dirs.flatMap(ownerOnlyLists), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
+  const errors = [...dirs.flatMap(lintSkill), ...names.errors, ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
   const warnings = [...names.warnings, ...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
   for (const e of errors) console.log(`::error::${e.replace(root + '/', '')}`);
   for (const w of warnings) console.log(`::warning::${w.replace(root + '/', '')}`);

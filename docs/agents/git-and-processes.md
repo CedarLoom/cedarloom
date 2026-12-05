@@ -20,5 +20,5 @@ Each item names what goes wrong and, where the plugins have it, the code that al
 ## Files
 
 - **Case and device names.** macOS and Windows file systems join names that differ only in case, and Windows opens a device for a name such as `con` or `nul`. Name files in one case and behind a prefix.
-- **Links and FIFOs.** An open follows a symbolic link and waits on a FIFO. Reads that must do neither open with `O_NOFOLLOW` and `O_NONBLOCK` (`plugins/cl-orchestration/skills/coordinate/commit-push.mjs`). Windows has neither flag, and making a link there takes admin rights or developer mode.
+- **Links and FIFOs.** An open follows a symbolic link and waits on a FIFO. Reads that must do neither open with `O_NOFOLLOW` and `O_NONBLOCK` (`plugins/cl-orchestration/adapter/plain.mts`). Windows has neither flag, and making a link there takes admin rights or developer mode.
 - **Flushing a folder** fails on Windows, which cannot open one; NTFS journals the rename instead.

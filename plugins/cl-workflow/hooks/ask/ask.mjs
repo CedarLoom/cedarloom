@@ -133,8 +133,8 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     }
   } else {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
-    // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, a bot's
-    // or a worker's, reads as attended.
+    // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, such as
+    // a worker's, reads as attended.
     const refused = unattended(input);
     if (refused) {
       say(event, { additionalContext: `/cl-workflow:away off changed nothing: ${refused}. Typed into an interactive terminal session, it ends the away. ${refusal(input, now)}` });

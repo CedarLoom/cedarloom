@@ -58,7 +58,7 @@ export function sources() {
 }
 
 if (isMain(import.meta.url)) {
-  // The site serves its copy at the URL a cedarloom.json names in "$schema"; the plugin validates against its own.
+  // The site serves its copy at the URL a cedarloom.json names in "$schema", for editors; the loader checks the file in code.
   const files = [
     ['docs/skills.md', 'the skill front matter', (page) => update(page, sources())],
     ['site/static/schema/cedarloom.json', 'plugins/cl-orchestration/skills/coordinate/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cl-orchestration/skills/coordinate/cedarloom.schema.json`, 'utf8')],

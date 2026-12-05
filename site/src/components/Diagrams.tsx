@@ -120,21 +120,21 @@ function Flow({steps, caption}: {steps: Step[]; caption: string}): ReactNode {
 export function Lifecycle(): ReactNode {
   return (
     <Flow
-      caption="An issue from label to release. Steps marked “you” are yours."
+      caption="An issue to release. Steps marked “you” are yours."
       steps={[
-        {icon: 'tag', title: 'Issue', text: 'You label the issue.', you: true},
-        {icon: 'plan', title: 'Refine', text: 'Plan, questions, design approval.'},
+        {icon: 'tag', title: 'Issue', text: 'You give or approve the issues.', you: true},
+        {icon: 'plan', title: 'Refine', text: 'The worker plans; open questions come to you.'},
         {icon: 'code', title: 'Build', text: 'A worker per issue.'},
         {
           icon: 'eye',
           title: 'Review',
-          text: 'Fresh review subagents; the project bot approves.',
+          text: 'Fresh review subagents in the worker.',
           outcomes: [
             {kind: 'next', when: 'clean', to: 'Merge'},
             {kind: 'back', when: 'findings', to: 'Build', note: 'fix, then re\u2011review, same run'},
           ],
         },
-        {icon: 'merge', title: 'Merge', text: 'The project bot, by the policy.'},
+        {icon: 'merge', title: 'Merge', text: 'The watcher, by its rules.'},
         {icon: 'flag', title: 'Release', text: 'Releases and tags stay yours.', you: true},
       ]}
     />
@@ -247,26 +247,25 @@ export function RiskMap(): ReactNode {
   );
 }
 
-type Lane = 'you' | 'project' | 'worker' | 'reviewer';
+type Lane = 'you' | 'coordinator' | 'worker' | 'watcher';
 const lanes: [Lane, string, IconName][] = [
   ['you', 'You', 'person'],
-  ['project', 'Project bot', 'layers'],
-  ['worker', 'Build session', 'code'],
-  ['reviewer', 'Re-check', 'eye'],
+  ['coordinator', 'Coordinator', 'layers'],
+  ['worker', 'Worker', 'code'],
+  ['watcher', 'Watcher', 'eye'],
 ];
 const laneIndex = (l: Lane) => lanes.findIndex(([key]) => key === l);
 const laneName = (l: Lane) => lanes[laneIndex(l)][1];
 
 // [from, to, text, reply]: a reply answers the message before it and is drawn dashed.
 const messages: [Lane, Lane, string, boolean][] = [
-  ['you', 'project', 'label issues', false],
-  ['project', 'worker', 'task brief, own copy of the repository', false],
-  ['worker', 'worker', 'fresh review subagents, at most 2 passes', false],
-  ['worker', 'project', 'pushed head and its review record', true],
-  ['project', 'project', 'routine or elevated: check the record, approve the head', false],
-  ['project', 'reviewer', 'critical: re-check, no bot approval', false],
-  ['reviewer', 'project', 'clean: lands at your yes in Orca', true],
-  ['project', 'project', 'checks green, merge by the policy', false],
+  ['you', 'coordinator', 'issue numbers or a goal', false],
+  ['coordinator', 'worker', 'brief, own worktree, through the plain adapter', false],
+  ['worker', 'worker', 'build, fresh review subagents, open the pull request', false],
+  ['worker', 'coordinator', 'pull request, summary, question', true],
+  ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
+  ['watcher', 'watcher', 'merge on, checks green, no sensitive path: merge', false],
+  ['watcher', 'you', 'a sensitive path or a refused merge: needs-owner', false],
 ];
 
 export function BuildToMerge(): ReactNode {

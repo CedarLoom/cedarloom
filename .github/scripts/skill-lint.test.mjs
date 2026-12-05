@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, launchCommands, launchModes, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownerOnlyLists, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
 
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
@@ -159,8 +159,6 @@ const classes = [
   ['plugins/cl-workflow/skills/workflow/references/x.md', 'cl-workflow entry skill file', 450, 900],
   ['plugins/p/agents/a.md', 'subagent prompt', 400, 600],
   ['plugins/p/rules/r.md', 'rules file', 450, 600],
-  ['plugins/p/skills/coordinate/SOUL.md', 'bot brief', 600, 800],
-  ['plugins/p/skills/coordinate/bot-worker.md', 'bot procedure', 450, 900],
 ];
 test('an instruction file over its hard word cap fails; at the cap it passes', () => {
   for (const [path, kind, , hard] of classes) {
@@ -223,86 +221,6 @@ test('own plugin files start no bare session', () => {
   assert.deepEqual(bareLaunches(pluginFiles()), []);
 });
 
-function lintLine(line) {
-  const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'orca.md');
-  writeFileSync(file, `Start it:\n\n${line}\n`);
-  return launchModes([file]).join();
-}
-const terminal = (args) => `ORCA terminal create --worktree path:<worktree path> --command "claude --model '<model>' ${args}" --json`;
-
-test('a --command line without --permission-mode fails', () => assert.match(lintLine(terminal('--effort high')), /orca\.md:3: --command starts claude with no --permission-mode/));
-test('a --command line with --permission-mode bypassPermissions fails', () => assert.match(lintLine(terminal('--permission-mode bypassPermissions')), /with --permission-mode bypassPermissions;/));
-test('a --command line with a dangerously flag fails', () => assert.match(lintLine(terminal('--permission-mode auto --allow-dangerously-skip-permissions')), /with --allow-dangerously-skip-permissions;/));
-test('a --command line with --permission-mode twice fails', () => assert.match(lintLine(terminal('--permission-mode auto --permission-mode plan')), /with --permission-mode twice;/));
-test('a single-quoted --command and a claude after a shell operator are checked', () => {
-  assert.match(lintLine("ORCA terminal create --command 'claude --permission-mode bypassPermissions' --json"), /with --permission-mode bypassPermissions;/);
-  assert.match(lintLine('ORCA terminal create --command "cd x;claude --permission-mode plan" --json'), /with --permission-mode plan;/);
-});
-test('a --command line with --permission-mode auto passes', () => {
-  assert.equal(lintLine(terminal('--permission-mode auto')), '');
-  assert.equal(lintLine(terminal("--permission-mode='auto'")), '');
-  assert.equal(lintLine(terminal('--permission-mode=auto')), '');
-});
-test('a --command line with --permission-mode=<value> reads the value after =', () => {
-  assert.match(lintLine(terminal('--permission-mode=plan --effort high')), /with --permission-mode plan;/);
-  assert.match(lintLine(terminal('--permission-mode=auto=x')), /with --permission-mode auto=x;/);
-  assert.match(lintLine(terminal('--permission-mode')), /with --permission-mode without a value;/);
-});
-test('a --command line with --permission-mode dontAsk passes', () => assert.equal(lintLine(terminal("--permission-mode dontAsk --settings '<settings file>'")), ''));
-test('a --command string after more spaces, a tab or a continuation, or with escaped quotes, is read', () => {
-  const bypass = /orca\.md:3: --command starts claude with --dangerously-skip-permissions;/;
-  assert.match(lintLine('ORCA terminal create --command  "claude --dangerously-skip-permissions" --json'), bypass);
-  assert.match(lintLine('ORCA terminal create --command\t"claude --dangerously-skip-permissions" --json'), bypass);
-  assert.match(lintLine('ORCA terminal create --command \\\n  "claude --dangerously-skip-permissions" --json'), bypass);
-  assert.match(lintLine('ORCA terminal create --command "env FOO=\\"a b\\" claude --dangerously-skip-permissions" --json'), bypass);
-  assert.equal(lintLine('ORCA terminal create --command "claude --model \\"x\\" --permission-mode auto" --json'), '');
-});
-test('a --command quote does not cross lines, so an unclosed quote in prose hides no launch', () =>
-  assert.match(lintLine('Pass the launch line to --command "with its mode.\nORCA terminal create --command "claude --permission-mode plan" --json'), /orca\.md:4: --command starts claude with --permission-mode plan;/));
-test('every claude launch of a --command string needs its own mode', () => {
-  assert.match(lintLine('ORCA terminal create --command "claude --permission-mode auto --continue || claude --model x" --json'), /with no --permission-mode;/);
-  assert.match(lintLine('ORCA terminal create --command "claude; echo --permission-mode auto" --json'), /with no --permission-mode;/);
-  assert.equal(lintLine('ORCA terminal create --command "claude --permission-mode auto \\\n  --model x" --json'), '');
-});
-test('a --command string continued with \\ and LF or CRLF inside either quote is read and joined', () => {
-  assert.match(lintLine("ORCA terminal create --command 'env A=1 claude --model x \\\n  --permission-mode bypassPermissions' --json"), /orca\.md:3: --command starts claude with --permission-mode bypassPermissions;/);
-  assert.match(lintLine("ORCA terminal create --command 'claude --model x \\\r\n  --permission-mode plan' --json"), /orca\.md:3: --command starts claude with --permission-mode plan;/);
-  assert.match(lintLine('ORCA terminal create --command "claude --model x \\\r\n  --dangerously-skip-permissions" --json'), /orca\.md:3: --command starts claude with --dangerously-skip-permissions;/);
-  assert.match(lintLine('ORCA terminal create --command "claude --permission-mode auto \\\n  --dangerously-skip-permissions" --json'), /orca\.md:3: --command starts claude with --dangerously-skip-permissions;/);
-  assert.equal(lintLine('ORCA terminal create --command "claude --model x \\\n  --permission-mode auto" --json'), '');
-});
-test('a dangerously flag after a quoted operator or a redirect fails', () => {
-  assert.match(lintLine(`ORCA terminal create --command "claude --permission-mode auto --settings '<a;b>.json' --dangerously-skip-permissions" --json`), /with --dangerously-skip-permissions;/);
-  assert.match(lintLine('ORCA terminal create --command "claude --permission-mode auto 2>&1 --dangerously-skip-permissions" --json'), /with --dangerously-skip-permissions;/);
-});
-test('a --command string that starts claude through another launcher name is checked', () => {
-  assert.match(lintLine('ORCA terminal create --command "npx @anthropic-ai/claude-code@latest --dangerously-skip-permissions" --json'), /with --dangerously-skip-permissions;/);
-  assert.match(lintLine('ORCA terminal create --command "claude-code --permission-mode bypassPermissions" --json'), /with --permission-mode bypassPermissions;/);
-  assert.match(lintLine('ORCA terminal create --command "claude.cmd --dangerously-skip-permissions" --json'), /with --dangerously-skip-permissions;/);
-});
-test('--agent claude fails on any line of a plugin file', () => {
-  assert.match(lintLine('ORCA orchestration worker-start --spec-file <spec> --agent claude --model "<model>" --json'), /orca\.md:3: --agent claude starts the worker through Orca's own launch/);
-  assert.match(lintLine('ORCA orchestration worker-start --spec-file <spec> --agent "claude" --json'), /orca\.md:3: --agent claude/);
-  assert.match(lintLine('ORCA orchestration worker-start --spec-file <spec> \\\n  --agent claude --json'), /orca\.md:4: --agent claude/);
-  assert.match(lintLine('ORCA orchestration worker-start --spec-file <spec> `\n  --agent claude --json'), /orca\.md:4: --agent claude/);
-  assert.match(lintLine('A supervised Claude Code retry takes `--agent claude` in place of `--terminal`.'), /orca\.md:3: --agent claude/);
-  assert.match(lintLine("execFile(orca, ['orchestration', 'worker-start', '--agent', 'claude']);"), /orca\.md:3: --agent claude/);
-});
-test('--agent claude fails in any letter case', () => {
-  assert.match(lintLine('ORCA orchestration worker-start --spec-file <spec> --agent Claude --json'), /orca\.md:3: --agent claude/);
-  assert.match(lintLine('ORCA orchestration worker-start --spec-file <spec> --agent CLAUDE --json'), /orca\.md:3: --agent claude/);
-});
-test('a worker-start line with --agent codex passes', () =>
-  assert.equal(lintLine('ORCA orchestration worker-start --spec-file <spec> --agent codex --model "<model>" --json'), ''));
-test('the lint reads both Claude Code launch lines of orca.md', () => {
-  const text = readFileSync(new URL('../../plugins/cl-orchestration/skills/coordinate/orca.md', import.meta.url), 'utf8');
-  const lines = text.split('\n').filter((line) => /^ORCA terminal create .*\bclaude\b/.test(line));
-  assert.equal(lines.length, 2);
-  const read = launchCommands(text).map(({ command }) => command);
-  for (const line of lines) assert.ok(read.some((command) => /\bclaude\b/.test(command) && line.includes(`"${command}"`)), line);
-});
-test('own plugin files start every Claude Code worker in auto or dontAsk mode', () => assert.deepEqual(launchModes(pluginFiles()), []));
-
 // isMain (main.mjs) guards the command line of every script here; this file runs in CI, so its tests are here.
 const scripts = fileURLToPath(new URL('.', import.meta.url));
 
@@ -335,21 +253,3 @@ test('the checks run their command line when started through a symlinked folder'
 });
 
 
-test('the owner-only lists of decisions.md, brief-reference.md and spec.mjs must name the same items, the worker\'s without the coordinator\'s own', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'lint-owner-'));
-  const write = (spec, brief = 'money or spend; legal; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible') => {
-    writeFileSync(join(dir, 'decisions.md'), 'These stay the owner\'s, with no default from anyone: money or spend; legal; a review-loop escalation; the gates of [Rules](SOUL.md#rules); any choice not clearly safe and reversible. Fail closed: a choice that may be one is one.\n');
-    writeFileSync(join(dir, 'brief-reference.md'), `These stay the owner's with no default from anyone: ${brief}. Fail closed.\n`);
-    writeFileSync(join(dir, 'spec.mjs'), `const BASE = \`\n- Owner-only, unless a line marked \\\`(owner)\\\` settles it (never the Thread block): ${spec}; a choice that may be one is one. Stop.\n\`;\n`);
-  };
-  write('money or spend, legal (also a license), and any choice not clearly safe and reversible');
-  assert.deepEqual(ownerOnlyLists(dir), []);
-  write('money or spend and any choice not clearly safe and reversible');
-  assert.match(ownerOnlyLists(dir).join('\n'), /spec\.mjs: the owner-only list "money or spend and any choice not clearly safe and reversible" differs/);
-  write('money or spend, legal, and any choice not clearly safe and reversible', 'money or spend; legal; any choice not clearly safe and reversible');
-  assert.match(ownerOnlyLists(dir).join('\n'), /brief-reference\.md: the owner-only list/);
-  writeFileSync(join(dir, 'spec.mjs'), 'no list\n');
-  assert.match(ownerOnlyLists(dir).join('\n'), /spec\.mjs: no owner-only list found/);
-  rmSync(join(dir, 'spec.mjs'));
-  assert.match(ownerOnlyLists(dir).join('\n'), /spec\.mjs: missing/);
-});

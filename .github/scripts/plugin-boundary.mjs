@@ -1,4 +1,4 @@
-// A plugin installs as its folder alone: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, and only the Orca-only cl-orchestration and the bundle that installs it name Orca.
+// A plugin installs as its folder alone: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, and only cl-orchestration and the bundle that installs it name Orca.
 // Usage: node .github/scripts/plugin-boundary.mjs   (exit 1 on any such file, listed with its rule names)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

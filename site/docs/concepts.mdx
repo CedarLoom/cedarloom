@@ -52,24 +52,23 @@ The task ends with a report that names each check's command and result.
 
 | Role | Does |
 |---|---|
-| You (the owner) | choose the work; own releases, settings, secrets and every merge your settings do not allow, and land some of those with a yes in Orca |
-| Project bot | one per project (one or more repositories): picks labeled issues, builds and fixes them in sessions of its own or with workers, approves a commit that review cleared, merges where your settings allow |
-| Worker | a session that builds one issue, or a small batch, in its own copy of the repository |
-| Reviewer | fresh review subagents in each build or fix session; an independent re-check run for a critical change |
+| You (the owner) | choose the work; own releases, settings, secrets and every merge the watcher does not make |
+| Coordinator | a session you open with `/cl-orchestration:coordinate <path> <issues or goal>`: takes the issues, or turns a goal into issues you approve, and starts one worker per issue |
+| Worker | a headless session, started through the plain adapter, that builds one issue in its own worktree and opens the pull request |
+| Reviewer | fresh review subagents in each build or fix session |
+| Watcher | a background process on your computer: follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts |
 
-The project bot and the workers need the `cl-orchestration` plugin and [Orca](https://github.com/stablyai/orca). Without them, you and Claude Code work as usual, with the workflow above.
+The coordinator, the workers and the watcher need the `cl-orchestration` plugin. Without it, you and Claude Code work as usual, with the workflow above.
 
-A guard in `cl-workflow` refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. The project bot posts its approval through its own script and merges only through `merge.mjs`, and only what it approved.
+A guard in `cl-workflow` refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where [`merge`](/settings#merge) allows it.
 
 The guard is a hook: a check that runs before each command. It refuses only the commands it recognizes, so a command written to get around it can still pass. Rulesets on GitHub for the default branch and release tags are what really protect the repository.
 
-The project bot also runs the weekly maintenance, the check of security alerts and the planner sessions. A repository without a project bot takes fresh workers. The bots follow CedarLoom's own instructions, which also work outside Orca. A bot starts from an Orca bot template only for a duty specific to Orca (the cleanup bot does). When you ask for it, a repository without a project bot can use Orca's `pr-review` template instead. Each bot is refused what its job does not need: [Bots](/bots) lists each one's scope, duties and limits.
-
 ## Questions and away mode
 
-While you are at the terminal, Claude may ask you questions. When you leave, run `/cl-workflow:away`, or `/cl-workflow:away 2h` for a set time. Away mode applies to every Claude Code session and bot of your user account on this computer. A hook then refuses the question tool and plan mode, so Claude stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working.
+While you are at the terminal, Claude may ask you questions. When you leave, run `/cl-workflow:away`, or `/cl-workflow:away 2h` for a set time. Away mode applies to every Claude Code session of your user account on this computer. A hook then refuses the question tool and plan mode, so Claude stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working.
 
-`/cl-workflow:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions. The project bot files its questions as GitHub issues labeled `cl:needs-human`, or in a local list when the repository has issues turned off.
+`/cl-workflow:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions.
 
 ## The review loop
 
@@ -77,6 +76,6 @@ Before it pushes, the session that built a change has fresh review subagents che
 
 <ReviewLoop />
 
-The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed. When the review is clean, the project bot approves that commit. A critical change gets no bot approval: a fresh run re-checks it, and it lands only with your yes in Orca.
+The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed.
 
-Details: [the plugins](/reference/plugins), [the workflow skill](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/skills/workflow/SKILL.md), [review](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/review.md) and [merge](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-orchestration/skills/coordinate/merge.md).
+Details: [the plugins](/reference/plugins), [the workflow skill](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/skills/workflow/SKILL.md) and [the watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md).

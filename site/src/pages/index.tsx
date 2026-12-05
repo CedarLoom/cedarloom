@@ -27,7 +27,7 @@ const plugins: PluginCard[] = [
   {
     name: 'cl-orchestration',
     icon: 'layers',
-    text: 'Optional. A project bot that works your labeled GitHub issues in Orca and has fresh review subagents check each change. It approves what the review cleared and merges only where your settings allow.',
+    text: 'Optional. A coordinator session that starts one worker per GitHub issue, and a watcher that follows up on their pull requests and merges only where your settings allow.',
     commands: ['/cl-orchestration:coordinate'],
   },
   {
@@ -115,7 +115,7 @@ export default function Home(): ReactNode {
             </li>
           </ul>
           <p>
-            At the end you get a report with each check and its result. Releases stay with you on GitHub, and so do merges unless you set up the optional project bot.
+            At the end you get a report with each check and its result. Releases stay with you on GitHub, and so do merges unless you turn them on for the optional watcher.
           </p>
         </section>
         <section className={styles.section}>
@@ -147,12 +147,11 @@ export default function Home(): ReactNode {
           </div>
         </section>
         <section className={styles.section}>
-          <Heading as="h2">Optional: let a bot work your issues</Heading>
+          <Heading as="h2">Optional: workers for your issues</Heading>
           <p>
-            With <code>cl-orchestration</code> and <a href="https://github.com/stablyai/orca">Orca</a>, an app that
-            runs many agent sessions, a project bot works your GitHub issues. It takes each issue you label{' '}
-            <code>cl:ready-for-agent</code> and carries it to a reviewed pull request. You pick the work and do the releases. Setup:{' '}
-            <Link to="/reference#let-a-bot-work-your-issues-optional">Get started</Link>. Each step:{' '}
+            With <code>cl-orchestration</code>, run <code>/cl-orchestration:coordinate &lt;path&gt; &lt;issues or goal&gt;</code>.
+            It starts one worker per issue, and each carries its issue to a reviewed pull request. The watcher follows
+            up and merges by its rules. You pick the work and do the releases. Each step:{' '}
             <Link to="/lifecycle">Lifecycle</Link>.
           </p>
           <Lifecycle />

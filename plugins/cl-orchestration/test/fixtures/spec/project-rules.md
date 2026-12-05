@@ -1,1 +1,0 @@
-- Run the linter before each commit.

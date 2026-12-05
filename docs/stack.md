@@ -20,7 +20,7 @@ Each path with what it holds and how it reaches a session.
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
 - [plugins/cl-repo/rules/project.md](../plugins/cl-repo/rules/project.md): repository rules (standard level and up).
   - Linked as the CedarLoom block `setup` writes.
-- [plugins/cl-orchestration/rules/worker.md](../plugins/cl-orchestration/rules/worker.md): conduct rules for the workers a project bot starts.
+- [plugins/cl-orchestration/rules/worker.md](../plugins/cl-orchestration/rules/worker.md): the brief template of the workers the coordinator starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
 - [plugins/cl-rules/rules/global.md](../plugins/cl-rules/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
   - Linked as context the cl-rules hook adds at session start, in Claude Code and Codex; no setup installs it as a rule file.
