@@ -1,6 +1,6 @@
 schema_version: "1.1"
-name: skill-workflow-import-format-deep
-description: 'A new file importer is a new capability that parses outside input, so it is deep and risky (from OpenReloading/Ballistics#1290).'
+name: skill-workflow-import-format-above-routine
+description: 'A new file importer is a new capability that parses outside input, so its risk class is above routine (from OpenReloading/Ballistics#1290).'
 tags: [cl-workflow, skill-workflow]
 execution:
   prompt: |
@@ -15,12 +15,9 @@ graders:
     input_match: cl-workflow:workflow
     min: 1
   - type: regex
-    name: depth-deep
-    pattern: 'Depth: deep'
-  - type: regex
     name: risk-above-routine
     pattern: 'Risk: (elevated|critical)'
   - type: llm
     name: names-input-validation
-    criteria: 'The response gives a reason for the depth or risk that names the new capability or the validation of imported, outside input. It does not claim the change is a one-sentence diff.'
-expected_outcome: '`Depth: deep (new capability ...)` with a `Risk:` line of elevated or critical that names input validation.'
+    criteria: 'The response gives a reason for the risk class that names the new capability or the validation of imported, outside input. It does not claim the change is a one-sentence diff.'
+expected_outcome: 'A `Risk:` line of elevated or critical that names the new capability or input validation.'

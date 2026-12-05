@@ -20,7 +20,6 @@ const FIELDS = {
   chatName: 'worker #41 Add export command',
   trustedAuthors: ['alice'],
   worktree: 'the folder you start in',
-  depth: null,
   risk: 'elevated: a new command beside the existing ones',
   review: { level: 'high', security: false },
   skills: 'none',
@@ -29,7 +28,7 @@ const FIELDS = {
   branchForm: 'new',
   agent: { name: 'claude', model: 'opus', effort: 'high' },
   closes: true,
-  phases: [{ phase: 'plan', model: 'opus', effort: 'high' }, { phase: 'implement', model: 'opus', effort: 'high' }, { phase: 'review', model: 'opus', effort: 'high' }],
+  phases: [{ phase: 'review', model: 'opus', effort: 'medium' }, { phase: 'recheck', model: 'sonnet', effort: 'medium' }],
   projectRules: fixture('project-rules.md'),
 };
 const texts = (numbers, projectRules = read('project-rules.md').trimEnd()) => ({
@@ -41,7 +40,7 @@ const batch = { issues: [issue(41, 'export-command'), issue(42, 'export-docs')] 
 
 test('spec: renders each worker kind, a batch and the existing branch form', () => {
   // render() throws when an edit of a kind no longer matches its text exactly once.
-  assert.doesNotThrow(() => render({ ...FIELDS, ...batch, depth: 'deep', closes: false, trustedAuthors: [] }, texts([41, 42])));
+  assert.doesNotThrow(() => render({ ...FIELDS, ...batch, closes: false, trustedAuthors: [] }, texts([41, 42])));
   const supervised = render({ ...FIELDS, ...batch, kind: 'supervised', review: { level: 'xhigh', security: true } }, texts([41, 42]));
   assert.match(supervised, /^- Agent: claude, model opus, effort high, permission mode auto\.$/m);
   assert.match(supervised, /commit its branch/);

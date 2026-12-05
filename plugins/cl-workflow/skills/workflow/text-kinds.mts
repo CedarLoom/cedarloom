@@ -181,7 +181,7 @@ export const KINDS: Record<string, Kind> = {
       confidence: { about: 'high, medium or low, then what would raise it', words: 40 },
       whyNow: { about: 'what waits on the answer', words: 30 },
       work: { about: 'the pull requests if approved, each under 1,000 lines, in owner/repo, and their order', words: 30 },
-      runsOn: { about: 'orchestrator and phase models and efforts from the model map', words: 40 },
+      runsOn: { about: 'the models and efforts of the orchestrator and its subagents, from the model roles', words: 40 },
       review: { about: 'the reviewer per pull request and its level, and the security review where it applies', words: 30 },
       merges: { about: 'who merges, and the parts left for the owner', words: 30 },
       ownerSteps: { about: 'bench, deploy, login or purchase steps, or none', words: 30 },

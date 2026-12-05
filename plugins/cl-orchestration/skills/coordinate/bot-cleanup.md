@@ -6,7 +6,7 @@ It acts only on this machine's folders, Orca entries and containers and the bran
 
 ## Setup
 
-Its card: `ORCA bot create --offer --template workspace-cleanup --name cl-cleanup --purpose '<Does, as one sentence>' --json`; decline the template's GitHub connector, as gh reads pull requests. Its settings: `bot-settings.mjs cleanup <home> --other <other home>... --lock <host lock folder>`. Its daily pass, at the model map's `cleanup` task:
+Its card: `ORCA bot create --offer --template workspace-cleanup --name cl-cleanup --purpose '<Does, as one sentence>' --json`; decline the template's GitHub connector, as gh reads pull requests. Its settings: `bot-settings.mjs cleanup <home> --other <other home>... --lock <host lock folder>`. Its daily pass, on the model map's `light` role:
 
 ```text
 ORCA automations create --bot cl-cleanup --name 'cleanup daily' --trigger daily --time <HH:MM> --runs-in new --results-to chat --model <model> --effort <effort> --prompt 'Daily pass: take <skill folder>/bot-cleanup.md.' --json

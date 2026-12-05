@@ -196,16 +196,16 @@ const kinds: [IconName, string][] = [
   ['search', 'Research'],
 ];
 
-const depths: [string, string[]][] = [
-  ['quick', ['edit', 'check', 'commit']],
-  ['standard', ['plan', 'test', 'one review']],
-  ['deep', ['spec', 'tickets', 'review rounds']],
+const riskClasses: [string, string[]][] = [
+  ['routine', ['build', 'one review', 'one fix']],
+  ['elevated', ['build', 'one review', 'one fix']],
+  ['critical', ['spec', 'plan check', 'review rounds', 'security']],
 ];
 
-export function DepthMap(): ReactNode {
+export function RiskMap(): ReactNode {
   return (
     <figure className={styles.figure}>
-      <div className={styles.depthMap}>
+      <div className={styles.riskMap}>
         <p className={styles.chip}>
           <Icon name="tag" /> Task
         </p>
@@ -222,12 +222,12 @@ export function DepthMap(): ReactNode {
         </div>
         <Icon name="arrow" className={styles.joint} />
         <div className={styles.column}>
-          <p className={styles.columnHead}>Depth</p>
-          <ul className={styles.depths}>
-            {depths.map(([name, steps], level) => (
-              <li key={name} className={styles.depth}>
+          <p className={styles.columnHead}>Risk class</p>
+          <ul className={styles.riskClasses}>
+            {riskClasses.map(([name, steps], level) => (
+              <li key={name} className={styles.riskClass}>
                 <span className={styles.meter} aria-hidden="true">
-                  {depths.map(([d], i) => (
+                  {riskClasses.map(([d], i) => (
                     <span key={d} className={clsx(i <= level && styles.filled)} />
                   ))}
                 </span>
@@ -242,7 +242,7 @@ export function DepthMap(): ReactNode {
           </ul>
         </div>
       </div>
-      <figcaption>Each task gets a kind, then a depth that sets its steps.</figcaption>
+      <figcaption>Each task gets a kind, then a risk class that picks its flow.</figcaption>
     </figure>
   );
 }

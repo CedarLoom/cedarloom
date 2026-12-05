@@ -12,7 +12,7 @@
     {
       "name": "cl-workflow",
       "source": "./plugins/cl-workflow",
-      "description": "Chooses how much checking a task gets (a software change, a docs pass or research) and starts the planning, review and research agents it needs.",
+      "description": "Picks the flow for each task by its risk class (a software change, a docs pass or research) and starts the review, recheck, verify and research agents it needs.",
       "category": "development"
     },
     {

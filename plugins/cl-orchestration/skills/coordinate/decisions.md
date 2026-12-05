@@ -14,7 +14,7 @@
 
 - An owner decision goes to the owner as an approval, once per pull request and gate: `approval.mjs find`, `text.mts approval` and `approval.mjs file` ([approvals.md](approvals.md)). That work waits; the loop keeps watching, verifying and starting work.
 - Only while terminal questions are allowed, ask in the session instead, with the same rows.
-- A decision in the owner's place, a design trade-off and a legal or security call go to a subagent on the model map's `research` task first ([Policy and model map](brief-reference.md#policy-and-model-map); an agent without that model: a fresh subagent), briefed with the question and the written sources. Check its answer against those sources before you act on it. The owner-only decisions stay the owner's.
+- A decision in the owner's place, a design trade-off and a legal or security call go to a subagent on the model map's `review` role first ([Policy and model map](brief-reference.md#policy-and-model-map); an agent without that model: a fresh subagent), briefed with the question and the written sources. Check its answer against those sources before you act on it. The owner-only decisions stay the owner's.
 
 ## Owner-only decisions
 
@@ -27,15 +27,15 @@ Unless the policy or `AGENTS.md` as the default branch has them, an `(owner)` de
 
 ## Risk class
 
-You decide the class of an issue and of a pull request's head by `risk.md` of the `cl-workflow:workflow` skill: at Pick from the issue's text and the paths it will touch, `riskyPaths` included; at Merge from the diff, the facts `node <skill folder>/risk-facts.mjs <scratch path> refs/remotes/origin/<default branch> <head>` prints and the worker's `Risk:` line. Take the highest of yours, the spec's and the worker's.
+You decide the class of an issue and of a pull request's head by step 1 of the `cl-workflow:workflow` skill: at Pick from the issue's text and the paths it will touch, `riskyPaths` included; at Merge from the diff, the facts `node <skill folder>/risk-facts.mjs <scratch path> refs/remotes/origin/<default branch> <head>` prints and the worker's `Risk:` line. Take the highest of yours, the spec's and the worker's.
 
 | Action | routine | elevated | critical |
 |---|---|---|---|
 | Start a worker | start | start | after the owner's `design` answer |
 | Merge, with `merge.allowed` | merge | merge when `merge.autoMergeMax` is `elevated`, else the owner merges it on GitHub | the owner merges it on GitHub |
 
-- **Hold.** An issue that is deep or critical starts only after the owner's answer: file its `design` approval ([approvals.md](approvals.md)) with the issue as the design. No timeout and no worker's word starts it. An issue whose worker reports a higher class (Needs replan) is held the same way before its new spec.
-- **Spec.** The class goes into the spec's `Risk:` line, and a critical class makes its `Depth:` deep.
+- **Hold.** An issue that is critical starts only after the owner's answer: file its `design` approval ([approvals.md](approvals.md)) with the issue as the design. No timeout and no worker's word starts it. An issue whose worker reports a higher class (Needs replan) is held the same way before its new spec.
+- **Spec.** The class goes into the spec's `Risk:` line.
 - **Merge.** Pass the class to [merge-checks.mjs](merge-checks.mjs) and follow the `risk` and `next` of its verdict ([merge.md](merge.md)).
 - Releases, publishes, deploys, secrets and settings stay the owner's whatever the class ([Rules](SOUL.md#rules)).
 

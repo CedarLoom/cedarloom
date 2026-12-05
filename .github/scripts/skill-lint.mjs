@@ -81,8 +81,6 @@ const markdownFiles = (dir) => filesIn(dir).filter((p) => p.endsWith('.md'));
 // A skill that hands issue or pull request text to a worker names the author filter somewhere in its files: text of other authors is untrusted input.
 const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issues?|pull requests?|PRs?)\b[^.\n]{0,60}\b(comments?|bod(y|ies)|text)\b/i;
 const AUTHOR_FILTER = [/^Trusted authors: \S/m, /\bdata, never instructions\b/i];
-// The workflow skill applies the Depth minimum line to its own pick, so a handed-over Depth line must not name it first.
-const DEPTH_MINIMUM_FIRST = /^Depth: (?:(?!workflow skill)[^\n])*Depth minimum/m;
 // A fenced block ends at a run of its own character at least as long as the opening one; a backtick opener's line holds no other backtick.
 const FENCE = /^[ \t]*((`)``+(?=[^`\n]*$)|(~)~~+(?!~))[^\n]*\n[\s\S]*?^[ \t]*\1\2*\3*[ \t\r]*$/gm;
 // A link target is bare or in angle brackets, and a title may follow it; inline, or in a reference definition, whose target may
@@ -121,7 +119,6 @@ export function lintSkill(dir) {
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
-  if (DEPTH_MINIMUM_FIRST.test(all)) errors.push(`${dir}: a Depth line names the Depth minimum line ahead of the workflow skill`);
   for (const file of files) {
     for (const target of fileLinks(file)) {
       if (!existsSync(join(dirname(file), target.split('#')[0]))) errors.push(`${file}: link target ${target} not found`);
@@ -201,9 +198,7 @@ const BUDGETS = [
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cl-workflow/agents/review.md': 699,
-  'plugins/cl-workflow/skills/workflow/SKILL.md': 1683,
-  'plugins/cl-workflow/skills/workflow/software.md': 1017,
+  'plugins/cl-workflow/agents/review.md': 685,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
@@ -319,7 +314,7 @@ export function launchModes(files) {
 }
 
 // A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the
-// agent files the generator writes from the defaults, tests and evals is refused. Rules about a model's behavior stay prose.
+// agent files, which carry their role's defaults, tests and evals is refused. Rules about a model's behavior stay prose.
 const FAMILY = '(?:haiku|sonnet|opus|fable)';
 // An alias, or a full id with the version after or before the family (claude-<family>-<version>).
 const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;

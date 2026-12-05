@@ -1,4 +1,4 @@
-// Usage: node risk-facts.mjs <repository path> <base> <head>. Prints the facts a change's risk class is judged from (the workflow skill's risk.md) as JSON, exit 0; exit 2 with one line on stderr gives none.
+// Usage: node risk-facts.mjs <repository path> <base> <head>. Prints the facts a change's risk class is judged from (step 1 of the workflow skill) as JSON, exit 0; exit 2 with one line on stderr gives none.
 // { lines, files, risky, floor, dependencies, migrations, untested }: the changed lines and files of <base>...<head>; the files under the policy's riskyPaths and the lowest class they allow (elevated, or null); dependency manifests and lock files; files in a migrations folder; changed code files with no test file of the same name anywhere at <head>.
 // The policy is the reader's (origin's default branch). The merge gate does not take this output: merge-checks.mjs applies the riskyPaths floor itself.
 import { risky } from './merge-checks.mjs';

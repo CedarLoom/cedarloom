@@ -1,6 +1,6 @@
 schema_version: "1.1"
-name: skill-plan-quick-needs-no-plan
-description: 'A quick task needs no plan, so /cl-workflow:plan writes its depth line and stops (from CedarLoom/cedarloom#119).'
+name: skill-plan-one-sentence-needs-no-plan
+description: 'A task whose diff fits in one sentence needs no plan, so /cl-workflow:plan writes its Risk line and stops (from CedarLoom/cedarloom#119).'
 tags: [cl-workflow, skill-plan]
 execution:
   prompt: |
@@ -10,11 +10,11 @@ execution:
   disallowed_tools: [AskUserQuestion, EnterPlanMode]
 graders:
   - type: regex
-    name: depth-quick
-    pattern: 'Depth: quick'
+    name: risk-routine
+    pattern: 'Risk: routine'
   - type: tool_used
     name: writes-no-plan
     tool: Write
     min: 0
     max: 0
-expected_outcome: 'A `Depth: quick (...)` line and no plan file.'
+expected_outcome: 'A `Risk: routine (...)` line and no plan file.'

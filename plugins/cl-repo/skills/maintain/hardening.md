@@ -26,4 +26,4 @@ At each trust boundary (user input, files, the network, the environment, another
 
 ## Changes
 
-A fix keeps every existing control. A change to authentication, authorization, secrets or data deletion is its own approved item at deep depth. A test pins each fixed defect at the layer that owns it. `/security-review` (Claude Code) reviews a branch against the default branch, so it checks these changes, not the audit.
+A fix keeps every existing control. A change to authentication, authorization, secrets or data deletion is its own approved item, of risk class critical. A test pins each fixed defect at the layer that owns it. `/security-review` (Claude Code) reviews a branch against the default branch, so it checks these changes, not the audit.

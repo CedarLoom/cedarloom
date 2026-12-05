@@ -36,7 +36,6 @@ const UNCONVERTED = [
   'plugins/cl-repo/skills/maintain/knowledge.mjs',
   'plugins/cl-repo/skills/setup/labels.mjs',
   'plugins/cl-skills/hooks/working-rules.mjs',
-  'plugins/cl-workflow/generator/generate.mjs',
   'plugins/cl-workflow/hooks/ask/ask.mjs',
   'plugins/cl-workflow/skills/workflow/models.mjs',
 ];

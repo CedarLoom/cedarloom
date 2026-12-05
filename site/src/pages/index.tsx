@@ -101,19 +101,17 @@ export default function Home(): ReactNode {
         <section className={styles.section}>
           <Heading as="h2">What happens next</Heading>
           <p>
-            Before Claude edits anything, it decides how much checking the task needs (its depth) and writes one line
-            you can check, such as <code>Depth: standard (bug)</code>:
+            Before Claude edits anything, it decides what a mistake could break (the risk class) and writes one line
+            you can check, such as <code>Risk: elevated (dependency major)</code>:
           </p>
           <ul>
             <li>
-              <strong>quick</strong>, a one-sentence change: edit, run the checks, commit.
+              <strong>routine</strong> and <strong>elevated</strong>: build, one review, one fix, then the pull request
+              and its checks until it is merged or handed off.
             </li>
             <li>
-              <strong>standard</strong>, one behavior or a bug: plan, run the tests, one review before the push.
-            </li>
-            <li>
-              <strong>deep</strong>, a new feature or anything risky: a detailed plan, then build and review in
-              rounds.
+              <strong>critical</strong>, such as security, data or anything that cannot be undone: a spec with a plan
+              check, up to 2 review rounds and a security pass.
             </li>
           </ul>
           <p>

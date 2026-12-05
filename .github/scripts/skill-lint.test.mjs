@@ -148,10 +148,6 @@ test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that
   assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md).'), [`${file}: link target \${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md not found`]);
   assert.deepEqual(lint('Read [guide](../skills/x/guide.md).'), [`${file}: link target ../skills/x/guide.md must start with \${CLAUDE_PLUGIN_ROOT}/`]);
 });
-test('a Depth line naming the Depth minimum line ahead of the workflow skill fails', () => {
-  assert.match(lintSkill(skill('a', { body: '```text\nDepth: <issue depth, else the Depth minimum line of AGENTS.md, else the workflow skill decides>\n```' })).join(), /Depth minimum line ahead/);
-  assert.deepEqual(lintSkill(skill('a', { body: 'Depth: <issue depth, else leave this line out: the workflow skill decides>' })), []);
-});
 
 const words = (n) => 'word '.repeat(n);
 // [path, kind, soft budget, hard cap] per class of instruction text.
@@ -159,7 +155,7 @@ const classes = [
   ['plugins/p/skills/s/SKILL.md', 'SKILL.md', 1200, 3000],
   ['plugins/p/skills/s/ref.md', 'skill reference file', 1500, 3000],
   ['plugins/cl-workflow/skills/workflow/SKILL.md', 'cl-workflow entry skill file', 450, 900],
-  ['plugins/cl-workflow/skills/workflow/deep.md', 'cl-workflow entry skill file', 450, 900],
+  ['plugins/cl-workflow/skills/workflow/critical.md', 'cl-workflow entry skill file', 450, 900],
   ['plugins/cl-workflow/skills/workflow/references/x.md', 'cl-workflow entry skill file', 450, 900],
   ['plugins/p/agents/a.md', 'subagent prompt', 400, 600],
   ['plugins/p/rules/r.md', 'rules file', 450, 600],

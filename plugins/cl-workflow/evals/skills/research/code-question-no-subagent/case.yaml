@@ -1,6 +1,6 @@
 schema_version: "1.1"
-name: skill-research-code-question-quick
-description: 'A question the code answers is quick research, answered from the file without subagents (like the token-budget lookup behind CedarLoom/cedarloom#119). Needs --scaffold.'
+name: skill-research-code-question-no-subagent
+description: 'A question the code answers is read from the file, without subagents (like the token-budget lookup behind CedarLoom/cedarloom#119). Needs --scaffold.'
 tags: [cl-workflow, skill-research]
 context:
   scaffold_script: setup.sh
@@ -17,10 +17,6 @@ graders:
     name: pin-of-the-right-workflow
     criteria: 'The answer gives 22.23.4 as the Node.js version the token-budget workflow pins and does not give 24.4.0 as that workflow''s pin; naming checks.yml as a different workflow that pins 24.4.0 is fine.'
   - type: regex
-    name: quick-depth-line
-    target: trace
-    pattern: 'Depth: quick'
-  - type: regex
     name: cites-the-file
     pattern: 'token-budget\.yml'
   - type: tool_used
@@ -28,4 +24,4 @@ graders:
     tool: Agent
     min: 0
     max: 0
-expected_outcome: 'The answer 22.23.4 with .github/workflows/token-budget.yml and its line, at quick depth, without a subagent.'
+expected_outcome: 'The answer 22.23.4 with .github/workflows/token-budget.yml and its line, without a subagent.'

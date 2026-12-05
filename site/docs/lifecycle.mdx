@@ -27,7 +27,7 @@ The bot starts nothing until `cedarloom.json`, the settings file `/cl-repo:setup
 
 ## Refine
 
-Refining settles the goal, scope, depth, risk and steps, and a table of the checks that prove the result (the acceptance table). `/cl-workflow:plan` does this with you before the issue starts. Otherwise the worker does it in its plan step, at standard and deep depth. Deep or critical work waits until you approve its design.
+Refining settles the goal, scope, risk class and steps, and a table of the checks that prove the result (the acceptance table). `/cl-workflow:plan` does this with you before the issue starts. Otherwise the worker does it as it builds, and for critical work in a spec. Critical work waits until you approve its design.
 
 Questions reach you as issues labeled `cl:needs-human`. When the repository has issues turned off, they go to a list of files in the bot's folder on your computer. `/cl-workflow:away off` asks them.
 
@@ -35,7 +35,7 @@ Questions reach you as issues labeled `cl:needs-human`. When the repository has 
 
 <BuildToMerge />
 
-**Build.** The project bot writes a task brief per issue. It hands the brief to a new session of its own, or to a new worker (another Claude Code session) through Orca. Each computer runs only so many sessions at once, and projects share them fairly. The `cl:in-progress` label keeps an issue from starting twice. The session or worker follows the workflow at the depth in the brief. A build session pushes its branch; for a worker, the project bot pushes it. The project bot then opens the draft pull request.
+**Build.** The project bot writes a task brief per issue. It hands the brief to a new session of its own, or to a new worker (another Claude Code session) through Orca. Each computer runs only so many sessions at once, and projects share them fairly. The `cl:in-progress` label keeps an issue from starting twice. The session or worker follows the workflow at the risk class in the brief. A build session pushes its branch; for a worker, the project bot pushes it. The project bot then opens the draft pull request.
 
 **Review.** Before the push, fresh review subagents in the build session check the change. For a routine or elevated change, the project bot checks the review record the session writes and approves exactly that commit. It then posts the review of record. On a pull request the bot opened, the approval is a comment: GitHub lets no author approve their own. A critical change gets no bot approval.
 

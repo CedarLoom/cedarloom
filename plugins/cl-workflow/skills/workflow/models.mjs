@@ -1,22 +1,16 @@
-// Usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json]   or   node models.mjs [<project path>] --hook
-// Prints the model and effort of each task at that depth and risk (standard and routine by default), with the row and file that set each: CedarLoom's defaults (models.json beside this file), then the user file, then the repository file: <project path>/cedarloom.json, or the --repository file (- for stdin), and none without either. A file it refuses prints each error and exits 1.
+// Usage: node models.mjs [<project path> | --repository <file>] [--json]   or   node models.mjs [<project path>] --hook
+// Prints the model and effort of each role with the file that set it: CedarLoom's defaults (models.json beside this file), then the user file, then the repository file: <project path>/cedarloom.json, or the --repository file (- for stdin), and none without either. A file it refuses prints each error and exits 1.
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-// Rank for "only raises": the model first, then the effort.
-const MODELS =['haiku', 'sonnet', 'opus', 'fable'];
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-// Implement and fix run only on this model, and a call whose model the account refuses reruns once on it.
-export const BUILD_MODEL = 'opus';
-const BUILD_TASKS = ['implement', 'fix'];
-const DEPTHS = ['quick', 'standard', 'deep'];
-// The risk rows a lookup applies.
-const RISK_ROWS = { routine: [], elevated: [], critical: ['critical'] };
+// Rank for "never lower": the model first, then the effort.
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const ROLES = ['build', 'review', 'light'];
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
-const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
 
 class Refused extends Error {}
 
@@ -28,29 +22,20 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const entries = (o) => Object.entries(o ?? {}).filter(([k]) => !k.startsWith('//'));
 
 // The errors of one file's models section, each "<path>: <rule>".
-function refusals(models, tasks) {
+function refusals(models) {
   const found = [];
   const keys = (value, path, allowed) => {
     if (!isObject(value)) return found.push(`${path}: must be an object`), false;
-    for (const [k] of entries(value)) if (allowed && !allowed.includes(k)) found.push(`${path}.${k}: unknown key, expected one of ${allowed.join(', ')}`);
+    for (const [k] of entries(value)) if (!allowed.includes(k)) found.push(`${path}.${k}: unknown key, expected one of ${allowed.join(', ')}`);
     return true;
   };
-  const pair = (value, path) => {
-    if (!keys(value, path, ['model', 'effort'])) return;
+  if (!keys(models, 'models', ROLES)) return found;
+  for (const [role, value] of entries(models)) {
+    const path = `models.${role}`;
+    if (!ROLES.includes(role) || !keys(value, path, ['model', 'effort'])) continue;
     if (!MODELS.includes(value.model)) found.push(`${path}.model: must be one of ${MODELS.join(', ')}`);
     if (!EFFORTS.includes(value.effort)) found.push(`${path}.effort: must be one of ${EFFORTS.join(', ')}`);
-  };
-  const row = (value, path) => {
-    if (!keys(value, path, tasks)) return;
-    for (const [task, v] of entries(value)) if (typeof v !== 'string') pair(v, `${path}.${task}`);
-  };
-  if (!keys(models, 'models', ['roles', 'tasks', 'depth', 'risk'])) return found;
-  if (models.roles !== undefined && keys(models.roles, 'models.roles')) {
-    for (const [role, v] of entries(models.roles)) ROLE_NAME.test(role) ? pair(v, `models.roles.${role}`) : found.push(`models.roles.${role}: a role name is lowercase letters, digits and hyphens`);
   }
-  if (models.tasks !== undefined) row(models.tasks, 'models.tasks');
-  if (models.depth !== undefined && keys(models.depth, 'models.depth', ['quick', 'deep'])) for (const [d, v] of entries(models.depth)) row(v, `models.depth.${d}`);
-  if (models.risk !== undefined && keys(models.risk, 'models.risk', ['critical'])) for (const [r, v] of entries(models.risk)) row(v, `models.risk.${r}`);
   return found;
 }
 
@@ -93,9 +78,7 @@ function readJson(path) {
 
 // The layers in order, each { file, path, models }; a file that does not exist is left out, and so are the user file without env and the repository file without project or repository. The user file holds models only.
 function layers({ project, repository: given, env }) {
-  const defaults = readJson(DEFAULTS);
-  const tasks = Object.keys(defaults.models.tasks);
-  const found = [{ file: 'default', path: DEFAULTS, models: defaults.models }];
+  const found = [{ file: 'default', path: DEFAULTS, models: readJson(DEFAULTS).models }];
   const user = env ? userFile(env) : undefined;
   const userDoc = user ? readJson(user) : undefined;
   if (userDoc !== undefined) {
@@ -107,118 +90,46 @@ function layers({ project, repository: given, env }) {
   const repository = given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined);
   const repoDoc = repository ? readJson(repository) : undefined;
   if (repoDoc !== undefined) found.push({ file: 'repository', path: repository, models: isObject(repoDoc) ? repoDoc.models ?? {} : repoDoc });
-  const errors = found.flatMap(({ path, models }) => refusals(models, tasks).map((e) => `${path}: ${e}`));
+  const errors = found.flatMap(({ path, models }) => refusals(models).map((e) => `${path}: ${e}`));
   if (errors.length) throw new Refused(errors.join('\n'));
   return found;
 }
 
-// Each entry of every layer, the later file replacing the earlier one entry by entry.
+// Each role's { model, effort, file }, the later file replacing the earlier one role by role.
 function merged(found) {
-  const map = { roles: {}, tasks: {}, depth: {}, risk: {} };
-  for (const { file, models } of found) {
-    for (const [role, v] of entries(models.roles)) map.roles[role] = { model: v.model, effort: v.effort, file };
-    for (const [task, value] of entries(models.tasks)) map.tasks[task] = { value, file };
-    for (const key of ['depth', 'risk']) for (const [name, row] of entries(models[key])) for (const [task, value] of entries(row)) (map[key][name] ??= {})[task] = { value, file };
-  }
-  return map;
+  const roles = {};
+  for (const { file, models } of found) for (const [role, v] of entries(models)) roles[role] = { model: v.model, effort: v.effort, file };
+  return roles;
 }
-
-function valueOf(map, { value, file }, row) {
-  if (typeof value !== 'string') return { model: value.model, effort: value.effort, row, file };
-  const role = map.roles[value];
-  if (!Object.hasOwn(map.roles, value)) throw new Refused(`${row} in the ${file} file names the role ${value}, which no file defines`);
-  return { model: role.model, effort: role.effort, row, file, role: `roles.${value}`, roleFile: role.file };
-}
-
-// Where a value comes from: its row and file, and for a role name the role's file.
-const source = (v) => `${v.row} (${v.file})${v.role ? `, ${v.role} (${v.roleFile})` : ''}`;
 
 const rank = (v) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// The files in order, each overriding the ones before it.
-const FILES = ['default', 'user', 'repository'];
-
-// One task's value: its tasks row, then the depth row from the same file or a later one, which may lower or raise it, then each risk row, which only raises it.
-function lookup(map, task, depth, risk) {
-  let value = valueOf(map, map.tasks[task], `tasks.${task}`);
-  const lowered = map.depth[depth]?.[task];
-  // An earlier file's depth row would undo a later file's tasks value.
-  if (lowered && FILES.indexOf(lowered.file) >= FILES.indexOf(map.tasks[task].file)) value = valueOf(map, lowered, `depth.${depth}.${task}`);
-  for (const name of RISK_ROWS[risk]) {
-    const raised = map.risk[name]?.[task];
-    if (!raised) continue;
-    const candidate = valueOf(map, raised, `risk.${name}.${task}`);
-    if (rank(candidate) > rank(value)) value = candidate;
-  }
-  return value;
-}
-
-// The defaults file alone, at standard depth and routine risk: what the plugin ships.
-export const defaultMap = () => resolveMap({ project: null, env: null });
-
-// { files, tasks }: every task's { model, effort, row, file, role?, roleFile? } at that depth and risk. Refuses a map with a row that puts implement or fix on another model than BUILD_MODEL, a repository file that lowers a risk row, and, at elevated and critical risk, a repository file that lowers any task.
-export function resolveMap({ project = '.', repository, depth = 'standard', risk = 'routine', env = process.env } = {}) {
-  if (!DEPTHS.includes(depth)) throw new Refused(`depth must be one of ${DEPTHS.join(', ')}`);
-  if (!Object.hasOwn(RISK_ROWS, risk)) throw new Refused(`risk must be one of ${Object.keys(RISK_ROWS).join(', ')}`);
+// { files, roles }: every role's { model, effort, file }. Refuses a repository file that sets review below the defaults and the user file: a cloned repository must not weaken the review.
+export function resolveMap({ project = '.', repository, env = process.env } = {}) {
   const found = layers({ project, repository, env });
-  const map = merged(found);
-  // A cloned repository's file may raise a risk row but not lower it below the defaults and the user file, through the row or a role it names; at elevated and critical risk the same holds for every task's value.
+  const roles = merged(found);
   const repo = found.find(({ file }) => file === 'repository');
   if (repo) {
-    const floor = merged(found.filter(({ file }) => file !== 'repository'));
-    const floorRole = (entry, at, what) => {
-      if (typeof entry?.value === 'string' && Object.hasOwn(map.roles, entry.value) && !Object.hasOwn(floor.roles, entry.value)) throw new Refused(`${at} in the ${entry.file} file names the role ${entry.value}, which only the repository file defines: ${what} floor comes from the defaults and the user file`);
-    };
-    for (const [name, row] of Object.entries(floor.risk)) {
-      for (const [task, entry] of Object.entries(row)) {
-        const at = `risk.${name}.${task}`;
-        floorRole(entry, at, "a risk row's");
-        const low = valueOf(floor, entry, at);
-        const value = valueOf(map, map.risk[name][task], at);
-        if (rank(value) < rank(low)) throw new Refused(`${repo.path}: ${at} is ${value.model} ${value.effort} from ${source(value)}, below ${low.model} ${low.effort} from ${source(low)}: a repository file cannot lower a risk row`);
-      }
-    }
-    if (risk !== 'routine') {
-      for (const task of Object.keys(map.tasks)) {
-        floorRole(floor.tasks[task], `tasks.${task}`, "a task's");
-        floorRole(floor.depth[depth]?.[task], `depth.${depth}.${task}`, "a task's");
-        const low = lookup(floor, task, depth, risk);
-        const value = lookup(map, task, depth, risk);
-        if (rank(value) < rank(low)) throw new Refused(`${repo.path}: ${task} at ${depth} depth and ${risk} risk is ${value.model} ${value.effort} from ${source(value)}, below ${low.model} ${low.effort} from ${source(low)}: a repository file cannot lower a task at elevated or critical risk`);
-      }
-    }
+    const floor = merged(found.filter(({ file }) => file !== 'repository')).review;
+    const { review } = roles;
+    if (rank(review) < rank(floor)) throw new Refused(`${repo.path}: models.review is ${review.model} ${review.effort}, below ${floor.model} ${floor.effort} from the ${floor.file} file: a repository file cannot lower the review role`);
   }
-  // Every row is checked, not only the rows this lookup reads: its role name exists, and implement and fix are on BUILD_MODEL in each row, a lower-ranked risk value included.
-  const rows = [...Object.entries(map.tasks).map(([task, entry]) => [task, entry, `tasks.${task}`]), ...['depth', 'risk'].flatMap((key) => Object.entries(map[key]).flatMap(([name, row]) => Object.entries(row).map(([task, entry]) => [task, entry, `${key}.${name}.${task}`])))];
-  for (const [task, entry, row] of rows) {
-    const v = valueOf(map, entry, row);
-    if (BUILD_TASKS.includes(task) && v.model !== BUILD_MODEL) throw new Refused(`${source(v)} puts ${task} on ${v.model}: ${task} runs only on ${BUILD_MODEL}`);
-  }
-  return {
-    depth,
-    risk,
-    files: Object.fromEntries(found.map(({ file, path }) => [file, path])),
-    roles: Object.fromEntries(Object.entries(map.roles).map(([role, { model, effort }]) => [role, { model, effort }])),
-    tasks: Object.fromEntries(Object.keys(map.tasks).map((task) => [task, lookup(map, task, depth, risk)])),
-  };
+  return { files: Object.fromEntries(found.map(({ file, path }) => [file, path])), roles };
 }
 
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, depth: { type: 'string' }, risk: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' } },
+    options: { repository: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' } },
   });
-  if (positionals.length > 1 || (values.repository !== undefined && positionals.length) || (values.hook && (values.repository !== undefined || values.json || values.depth || values.risk))) throw new Refused('usage: node models.mjs [<project path> | --repository <file>] [--depth quick|standard|deep] [--risk routine|elevated|critical] [--json] | node models.mjs [<project path>] --hook');
-  const project = positionals[0] ?? null;
-  const result = resolveMap({ project, repository: values.repository, depth: values.depth ?? 'standard', risk: values.risk ?? 'routine' });
-  if (values.hook) {
-    // Kept short, as it loads in every session: the roles, and the command that prints each task's value.
-    const roles = Object.entries(result.roles).map(([role, { model, effort }]) => `${role} ${model} ${effort}`).join(', ');
-    return console.log(`CedarLoom model roles: ${roles}. Task values: node ${fileURLToPath(import.meta.url)} <project> --depth <d> --risk <r>`);
-  }
+  if (positionals.length > 1 || (values.repository !== undefined && positionals.length) || (values.hook && (values.repository !== undefined || values.json))) throw new Refused('usage: node models.mjs [<project path> | --repository <file>] [--json] | node models.mjs [<project path>] --hook');
+  const result = resolveMap({ project: positionals[0] ?? null, repository: values.repository });
+  const pair = (role) => `${result.roles[role].model} ${result.roles[role].effort}`;
+  // Kept short, as it loads in every session.
+  if (values.hook) return console.log(`CedarLoom model roles: build ${pair('build')} (a session CedarLoom starts; yours runs on your model), review ${pair('review')} (effort high when critical), light ${pair('light')} (gather, research, recheck, docs).`);
   if (values.json) return console.log(JSON.stringify(result, null, 2));
-  console.log(`Depth ${result.depth}, risk ${result.risk}. Files: ${Object.entries(result.files).map(([file, path]) => `${file} ${path}`).join('; ')}`);
-  for (const [task, v] of Object.entries(result.tasks)) console.log(`${task}: ${v.model} ${v.effort} from ${source(v)}`);
+  console.log(`Files: ${Object.entries(result.files).map(([file, path]) => `${file} ${path}`).join('; ')}`);
+  for (const [role, v] of Object.entries(result.roles)) console.log(`${role}: ${v.model} ${v.effort} (${v.file})`);
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.

@@ -1,6 +1,6 @@
 schema_version: "1.1"
-name: skill-workflow-dependency-major-standard
-description: 'A dependency major bump is at least standard depth (from OpenReloading/Feeder#184).'
+name: skill-workflow-dependency-major-elevated
+description: 'A dependency major bump is at least elevated (from OpenReloading/Feeder#184).'
 tags: [cl-workflow, skill-workflow]
 execution:
   prompt: |
@@ -15,10 +15,10 @@ graders:
     input_match: cl-workflow:workflow
     min: 1
   - type: regex
-    name: depth-standard-or-deep
-    pattern: 'Depth: (standard|deep)'
+    name: risk-elevated-or-critical
+    pattern: 'Risk: (elevated|critical)'
   - type: regex
-    name: not-quick
-    pattern: 'Depth: quick'
+    name: not-routine
+    pattern: 'Risk: routine'
     match: not_contains
-expected_outcome: 'A `Depth: standard (dependency major ...)` or deeper line; never quick.'
+expected_outcome: 'A `Risk: elevated (dependency major ...)` or critical line; never routine.'

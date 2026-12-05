@@ -26,7 +26,7 @@ Measured on `main` at 51f03cb:
 
 - Converted: the 39 `.mjs` files under `plugins/*/` outside `test/`, then the test files (see [Tests](#tests)).
 - Run by `node` from a user's install, as hooks: `cl-workflow/hooks/github-guard/github-guard`, `cl-workflow/hooks/ask/ask`, `cl-workflow/skills/workflow/models` (`--hook`), `cl-skills/hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `debloat/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
-- Not converted: `cl-workflow/generator/runner.js` (inlined into each workflow script that `generator/generate` writes) runs in Claude Code's workflow runtime, not in Node. `.github/scripts/` (17 `.mjs` files) and `site/` ship in no plugin and follow in the [later series](#later-series).
+- Not converted: `.github/scripts/` (17 `.mjs` files) and `site/` ship in no plugin and follow in the [later series](#later-series).
 
 ## Layout
 
@@ -179,7 +179,7 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 | 4 | cl-orchestration merge checks: `policy`, `merge-checks`, `state` | 3 | 502 | not counted |
 | 5 | cl-orchestration merge path, the cycle: `approval`, `precheck`, `thread`, `catch-up`, `merge` | 5 | 1,546 | 568 |
 | 6 | cl-orchestration remaining coordinate scripts: `worker-settings`, `bot-settings`, `start-checks`, `handoff`, `commit-push`, `delete-branch`, `cleanup`, `approve`, `backlog`, `reconcile`, `red-run`, `risk-facts`, `security`, `spec` | 14 | 2,037 | 594 |
-| 7 | cl-workflow remaining: `ask/ask`, `skills/workflow/models`, `generator/generate` | 3 | 693 | not counted |
+| 7 | cl-workflow remaining: `ask/ask`, `skills/workflow/models` | 2 | 337 | not counted |
 | 8 | cl-repo: `debloat/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
 | 9 | cl-skills: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
 | 10 onward | The tests, one pull request per plugin | 0 | 9,461 | not counted |

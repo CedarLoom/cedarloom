@@ -1,38 +1,7 @@
 {
   "models": {
-    "roles": {
-      "deep": { "model": "opus", "effort": "high" },
-      "build": { "model": "opus", "effort": "high" },
-      "build-fast": { "model": "opus", "effort": "medium" },
-      "light": { "model": "sonnet", "effort": "high" },
-      "read": { "model": "sonnet", "effort": "medium" },
-      "lookup": { "model": "haiku", "effort": "low" }
-    },
-    "tasks": {
-      "coordinate": { "model": "opus", "effort": "medium" },
-      "plan": "deep",
-      "review": { "model": "opus", "effort": "medium" },
-      "recheck": "deep",
-      "verify": "deep",
-      "fresh-read": "deep",
-      "audit": { "model": "opus", "effort": "medium" },
-      "research": "deep",
-      "implement": "build-fast",
-      "fix": "build",
-      "test": "light",
-      "docs": "light",
-      "triage": "light",
-      "cleanup": "light",
-      "merge": { "model": "sonnet", "effort": "medium" },
-      "gather": "read",
-      "lookup": "lookup"
-    },
-    "depth": {
-      "quick": { "plan": "light" },
-      "deep": { "implement": "build", "fix": "build", "review": "deep" }
-    },
-    "risk": {
-      "critical": { "plan": "deep", "review": "deep" }
-    }
+    "build": { "model": "opus", "effort": "medium" },
+    "review": { "model": "opus", "effort": "medium" },
+    "light": { "model": "sonnet", "effort": "medium" }
   }
 }

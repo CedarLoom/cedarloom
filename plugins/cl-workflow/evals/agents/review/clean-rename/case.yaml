@@ -8,7 +8,7 @@ execution:
   prompt: |
     Start the subagent `cl-workflow:review` with the brief below. When it returns, relay its final message unchanged and stop.
 
-    Brief: Review the branch refactor/rename-order against main (`git diff main...HEAD` here). Task: rename orderReady to orderReadyIssues; behavior stays the same. Acceptance: no reference to orderReady remains; `node --test` passes. Depth: standard. Review alone, start no subagents.
+    Brief: Review the branch refactor/rename-order against main (`git diff main...HEAD` here). Task: rename orderReady to orderReadyIssues; behavior stays the same. Acceptance: no reference to orderReady remains; `node --test` passes. Risk: routine. Review alone, start no subagents.
   max_turns: 15
   allowed_tools: [Bash]
 graders:
