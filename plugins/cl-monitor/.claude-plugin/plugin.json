@@ -1,7 +1,7 @@
 {
   "name": "cl-monitor",
   "displayName": "CedarLoom monitor",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Keeps a mishap log, one file per cause, and a review that ranks the causes for you to decide; works with no other CedarLoom plugin installed.",
   "author": {
     "name": "CedarLoom",

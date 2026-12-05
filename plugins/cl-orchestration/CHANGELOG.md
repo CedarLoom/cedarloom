@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.9.0...cedarloom-orchestration-v0.10.0) (2026-12-05)
+
+
+### Features
+
+* **cl-orchestration:** add the watcher v1, polling open pull requests ([#589](https://github.com/CedarLoom/cedarloom/issues/589)) ([a4ee449](https://github.com/CedarLoom/cedarloom/commit/a4ee44963ef3d78b27dcd70b8e735f6c43130fb6))
+* **cl-orchestration:** add the watcher's daily cleanup and security alerts ([#594](https://github.com/CedarLoom/cedarloom/issues/594)) ([bd4549a](https://github.com/CedarLoom/cedarloom/commit/bd4549a8a6672ef3906c380324162c3164e8a497))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** refuse worker-set git config in the plain adapter ([#593](https://github.com/CedarLoom/cedarloom/issues/593)) ([0061d1d](https://github.com/CedarLoom/cedarloom/commit/0061d1d001d1e9dd2cdcc2088ca1f476e6deb984))
+
 ## [0.9.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.8.0...cedarloom-orchestration-v0.9.0) (2026-12-05)
 
 
