@@ -1,4 +1,4 @@
-// The question tool's switch for three hooks: SessionStart starts the session in the plugin option mode and says the state while away or alone,
+// The question tool's switch for three hooks: SessionStart starts the session in the plugin option mode and says the state while away or alone, and here on a resume, compaction or fork,
 // UserPromptExpansion sets it for /cl-workflow:away, PreToolUse refuses while away or where nobody answers.
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -110,7 +110,8 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     }
   }
   const why = unattendedEntrypoint();
-  const line = awayLine(now) ?? (why && alone(why));
+  // A resumed, compacted or forked conversation may still hold an earlier away line, so here says so there.
+  const line = awayLine(now) ?? (why && alone(why)) ?? (['resume', 'compact', 'fork'].includes(input.source) ? HERE : null);
   if (line) say(event, { additionalContext: `${line}${note}` });
 } else if (event === 'UserPromptExpansion' && input.command_name === 'cl-workflow:away') {
   const args = String(input.command_args ?? '');

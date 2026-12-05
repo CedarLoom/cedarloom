@@ -106,10 +106,14 @@ test('ask hook: the mode option away starts a new process or a resumed conversat
   }
 });
 
-test('ask hook: the SessionStart line comes from the state and the entrypoint, as its input names no permission mode, and here adds none', () => {
-  assert.equal(run(scratch(), start('startup')), null);
+test('ask hook: the SessionStart line comes from the state and the entrypoint, as its input names no permission mode', () => {
   assert.match(run(scratch(), start('startup'), mode('away')).additionalContext, /^Away until \/cl-workflow:away off:/);
   assert.match(run(scratch(), start('startup'), { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }).additionalContext, /^Nobody answers in this session \(the session runs headless/);
+});
+
+test('ask hook: here adds the here line only where the conversation may hold an earlier away line', () => {
+  for (const source of ['startup', 'clear']) assert.equal(run(scratch(), start(source)), null, source);
+  for (const source of ['resume', 'compact', 'fork']) assert.match(run(scratch(), start(source)).additionalContext, /^Here: the user answers terminal questions/, source);
 });
 
 test('ask hook: an unset mode starts here; any value but here starts away until off, a value that is not away with a note', () => {
