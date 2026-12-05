@@ -1,6 +1,6 @@
 {
   "name": "cl-workflow",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Preview for Codex: the skills. Picks the flow for each task by its risk class (a software change, a docs pass or research). Works next to other skill packs and plugins when they are installed.",
   "author": {
     "name": "CedarLoom",

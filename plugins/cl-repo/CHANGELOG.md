@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.8.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.7.0...cedarloom-repo-v0.8.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-workflow:** pick the flow by risk class and shrink the workflow skill ([#573](https://github.com/CedarLoom/cedarloom/issues/573))
+* **cl-workflow:** replace the role and dispatch guards with one small guard ([#570](https://github.com/CedarLoom/cedarloom/issues/570))
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569))
+* **cl-skills:** add the working rules at session start only ([#565](https://github.com/CedarLoom/cedarloom/issues/565))
+* **cl-repo:** harden the git calls, terminal output and ledger writes of the repo scripts ([#561](https://github.com/CedarLoom/cedarloom/issues/561))
+
+### Features
+
+* **cl-monitor:** add the opt-in mishap log plugin ([#572](https://github.com/CedarLoom/cedarloom/issues/572)) ([cb10f85](https://github.com/CedarLoom/cedarloom/commit/cb10f859cad11b9b18ae0f54e7f12633bd64b1da))
+* **cl-skills:** add the working rules at session start only ([#565](https://github.com/CedarLoom/cedarloom/issues/565)) ([5b372be](https://github.com/CedarLoom/cedarloom/commit/5b372be578829b3376e415a7b09407eb04ab0d17))
+* **cl-skills:** shorten the working rules from 9.7 KB to 6.3 KB ([#567](https://github.com/CedarLoom/cedarloom/issues/567)) ([cc3dd6b](https://github.com/CedarLoom/cedarloom/commit/cc3dd6b601c115673622faba36ac77463ebe668b))
+* **cl-workflow:** pick the flow by risk class and shrink the workflow skill ([#573](https://github.com/CedarLoom/cedarloom/issues/573)) ([c582383](https://github.com/CedarLoom/cedarloom/commit/c5823833b4e089dfd590b0f8487fa9f27f33aa78))
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569)) ([f7196cf](https://github.com/CedarLoom/cedarloom/commit/f7196cf6ffde634e67944c57725ea1e8de0dc142))
+* **cl-workflow:** replace the role and dispatch guards with one small guard ([#570](https://github.com/CedarLoom/cedarloom/issues/570)) ([0e26f25](https://github.com/CedarLoom/cedarloom/commit/0e26f259f0629006c67e841575e9c5bd134c3aaf))
+
+
+### Bug Fixes
+
+* **cl-orchestration:** fill the docs/agents/bots.md copy correctly ([#554](https://github.com/CedarLoom/cedarloom/issues/554)) ([c2a8a88](https://github.com/CedarLoom/cedarloom/commit/c2a8a88b648eab92f96349742a98f8ed05f596fa))
+* **cl-repo:** harden the git calls, terminal output and ledger writes of the repo scripts ([#561](https://github.com/CedarLoom/cedarloom/issues/561)) ([f06ca39](https://github.com/CedarLoom/cedarloom/commit/f06ca392992b68066d8aa4955e237ef5582039f8))
+
 ## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-repo-v0.6.0...cedarloom-repo-v0.7.0) (2026-12-04)
 
 

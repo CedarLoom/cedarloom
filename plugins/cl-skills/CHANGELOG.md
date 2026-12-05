@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-skills-v0.7.0...cedarloom-skills-v0.8.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569))
+* **cl-skills:** add the working rules at session start only ([#565](https://github.com/CedarLoom/cedarloom/issues/565))
+
+### Features
+
+* **cl-skills:** add the working rules at session start only ([#565](https://github.com/CedarLoom/cedarloom/issues/565)) ([5b372be](https://github.com/CedarLoom/cedarloom/commit/5b372be578829b3376e415a7b09407eb04ab0d17))
+* **cl-skills:** shorten the working rules from 9.7 KB to 6.3 KB ([#567](https://github.com/CedarLoom/cedarloom/issues/567)) ([cc3dd6b](https://github.com/CedarLoom/cedarloom/commit/cc3dd6b601c115673622faba36ac77463ebe668b))
+* **cl-workflow:** remove the full, dev, lite and digest skills and the generic skills ([#569](https://github.com/CedarLoom/cedarloom/issues/569)) ([f7196cf](https://github.com/CedarLoom/cedarloom/commit/f7196cf6ffde634e67944c57725ea1e8de0dc142))
+
 ## [0.7.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-skills-v0.6.0...cedarloom-skills-v0.7.0) (2026-12-04)
 
 
