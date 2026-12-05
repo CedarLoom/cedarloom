@@ -23,10 +23,10 @@ const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
 type Role = (typeof ROLES)[number];
 type Pair = { model: string; effort: string };
-export type Layer = 'default' | 'machine' | 'local' | 'committed';
+type Layer = 'default' | 'machine' | 'local' | 'committed';
 // One layer's models section; at is its key path in the file, for errors.
 type Found = { layer: Layer; path: string; at: string; models: unknown };
-export type Resolved = { files: Partial<Record<Layer, string>>; models: Record<Role, Pair & { layer: Layer }> };
+type Resolved = { files: Partial<Record<Layer, string>>; models: Record<Role, Pair & { layer: Layer }> };
 type Env = Record<string, string | undefined>;
 
 class Refused extends Error {}
@@ -73,7 +73,8 @@ function machineErrors(doc: unknown): string[] {
   const seen = new Map<string, string>();
   for (const [name, entry] of entries(repos)) {
     const at = `repos[${JSON.stringify(shown(name))}]`;
-    if (!REPO_NAME.test(name)) { found.push(`${at}: must name a repository as owner/repo`); continue; }
+    // An origin's .git suffix is dropped before the lookup, so a key with one would never match.
+    if (!REPO_NAME.test(name) || /\.git$/i.test(name)) { found.push(`${at}: must name a repository as owner/repo, without .git`); continue; }
     const twin = seen.get(name.toLowerCase());
     if (twin !== undefined) found.push(`${at}: names the same repository as repos[${JSON.stringify(twin)}]`);
     seen.set(name.toLowerCase(), name);
@@ -123,27 +124,34 @@ function readJson(path: string): unknown {
   }
 }
 
-// The owner/repo a remote URL names, as gh reads it: a URL with a scheme, or the scp form [user@]host:path, whose path is exactly
-// owner/repo once the slashes around it and a .git suffix are dropped. A local path or a longer path names none.
-export function repoOfUrl(url: string): string | undefined {
-  const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/[^/]*(\/.*)?$/i.exec(url);
-  const path = scheme ? (scheme[1] ?? '') : /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? undefined : /^(?:[^@/:\s]+@)?[^@/:\s]+:(.*)$/.exec(url)?.[1];
-  const parts = path?.replace(/^\/+|\/+$/g, '').split('/');
+// The owner/repo a remote URL names on gh's host (github.com, or GH_HOST), as gh reads it: a URL with a scheme, or the scp form
+// [user@]host:path, whose path is exactly owner/repo once the slashes around it and a .git suffix are dropped. An scp host without
+// a dot, or gh's host with a -suffix, is an ssh alias of it. Another host, a local path or a longer path names none.
+export function repoOfUrl(url: string, ghHost = 'github.com'): string | undefined {
+  const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/]*@)?([^/:]*)(?::\d*)?(\/.*)?$/i.exec(url);
+  const scp = scheme || /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(.*)$/.exec(url);
+  const host = (scheme?.[1] ?? scp?.[1])?.toLowerCase().replace(/^www\./, '');
+  const gh = ghHost.toLowerCase();
+  const alias = scp !== null && host !== undefined && !(host.startsWith(`${gh}-`) ? host.slice(gh.length) : host).includes('.');
+  if (host !== gh && !(gh === 'github.com' && host === 'ssh.github.com') && !alias) return undefined;
+  const parts = (scheme ? (scheme[2] ?? '') : scp?.[2])?.replace(/^\/+|\/+$/g, '').split('/');
   if (parts?.length !== 2) return undefined;
   const name = `${parts[0]}/${parts[1]?.replace(/\.git$/, '')}`;
   return REPO_NAME.test(name) ? name : undefined;
 }
 
-// Variables that point git at another repository than the project's (set when this runs inside a git hook).
+// Variables that point git at another repository than the project's, and the -c settings of the command whose git hook runs this.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
+const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
 
 // The owner/repo the project's origin names, or undefined without git, a repository or an origin.
 function originRepo(project: string): string | undefined {
   const git = gitProgram();
   if (!git) return undefined;
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' };
+  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
   try {
-    return repoOfUrl(execFileSync(git, ['-C', project, 'remote', 'get-url', 'origin'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim());
+    return repoOfUrl(execFileSync(git, ['-C', project, 'remote', 'get-url', 'origin'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim(), process.env['GH_HOST'] || 'github.com');
   } catch (error) {
     // Exit 2: no remote named origin; 128: no git repository there.
     const status = (error as { status?: number }).status;
@@ -175,7 +183,7 @@ function layers({ project, repository: given, repo, env }: Lookup): Found[] {
   const committedDoc = committed ? readJson(committed) : undefined;
   if (committed && committedDoc !== undefined) {
     if (!isObject(committedDoc)) throw new Refused(`${committed}: must be a JSON object`);
-    found.push({ layer: 'committed', path: committed, at: 'models', models: committedDoc['models'] ?? {} });
+    found.push({ layer: 'committed', path: committed, at: 'models', models: committedDoc['models'] === undefined ? {} : committedDoc['models'] });
   }
   const errors = found.flatMap(({ path, at, models }) => modelErrors(models, at).map((e) => `${path}: ${e}`));
   if (errors.length) throw new Refused(errors.join('\n'));

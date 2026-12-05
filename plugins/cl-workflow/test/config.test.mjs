@@ -66,24 +66,29 @@ test('config: a file is refused for a key outside the three roles, a value off t
     [{ machine: { repos: { 'owner/repo': { models: { review: pair('opus', 'top') } } } } }, /repos\["owner\/repo"\]\.models\.review\.effort: must be one of/],
     [{ machine: { repos: { 'https://github.com/owner/repo': {} } } }, /repos\["https:\/\/github\.com\/owner\/repo"\]: must name a repository as owner\/repo/],
     [{ machine: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
+    [{ machine: { repos: { 'owner/repo.git': {} } } }, /repos\["owner\/repo\.git"\]: must name a repository as owner\/repo, without \.git/],
+    [{ committed: { models: null } }, /cedarloom\.json: models: must be an object/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: the owner/repo of a remote URL as gh reads it', () => {
-  for (const [url, repo] of [
+test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
+  for (const [url, repo, host] of [
     ['https://github.com/owner/repo.git', 'owner/repo'],
-    ['https://github.com/owner/repo/', 'owner/repo'],
+    ['https://user:token@www.github.com:443/owner/repo/', 'owner/repo'],
     ['ssh://git@github.com/owner/repo', 'owner/repo'],
     ['git+https://github.com/owner/repo', 'owner/repo'],
     ['git@github.com:owner/repo.git', 'owner/repo'],
     ['github.com-work:owner/re.po', 'owner/re.po'],
     ['git@github.com:/owner/repo', 'owner/repo'],
-    ['https://gitlab.com/group/sub/repo.git', undefined],
+    ['https://ghe.example.com/owner/repo', 'owner/repo', 'ghe.example.com'],
+    ['https://ghe.example.com/owner/repo', undefined],
+    ['git@gitlab.com:owner/repo.git', undefined],
+    ['https://github.com/group/sub/repo.git', undefined],
     ['/srv/git/owner/repo.git', undefined],
     ['file:///srv/owner/repo', undefined],
     ['C:\\git\\owner\\repo', undefined],
     ['https://github.com/owner', undefined],
-  ]) assert.equal(repoOfUrl(url), repo, url);
+  ]) assert.equal(repoOfUrl(url, host), repo, url);
 });
 
 test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
