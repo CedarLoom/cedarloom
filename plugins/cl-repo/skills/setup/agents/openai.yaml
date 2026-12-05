@@ -1,5 +1,5 @@
 interface:
   display_name: "Setup"
-  short_description: "Rules block, watcher config, devcontainer, AGENTS.md"
+  short_description: "CedarLoom config, watcher, AGENTS.md, devcontainer"
 policy:
   allow_implicit_invocation: false

@@ -30,7 +30,7 @@ It is a set of free plugins. You install them inside Claude Code; there is no se
    The first line adds CedarLoom's plugin list (a marketplace); the second installs from it. When the install asks for a scope, "user" turns the plugins on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cl-workflow:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
-5. Optional, once per repository: run `/cl-repo:setup`. It proposes an `AGENTS.md` file with your project's commands, a dev container and similar setup, and changes nothing until you approve.
+5. Optional, once per repository: run `/cl-repo:setup`. It proposes CedarLoom's settings for this computer and the repository, an `AGENTS.md` file with your project's commands, a dev container and similar setup, warns about unsafe settings, and changes nothing until you approve.
 
 ## What happens next
 
@@ -58,7 +58,7 @@ You can just describe a task. These commands start a specific kind of work:
 | `/cl-workflow:plan <task>` | Talks a bigger task through with you and writes a plan before any code. |
 | `/cl-workflow:away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/cl-workflow:away 2h`. This applies to every Claude Code session on this computer. |
 | `/cl-workflow:away off` | Ends away mode and asks you up to 5 of the saved questions. |
-| `/cl-repo:setup` | Prepares a repository for agents, for example an `AGENTS.md` file with its commands and a dev container. It shows a plan and changes nothing until you approve it. |
+| `/cl-repo:setup` | Prepares a repository and this computer for agents, for example CedarLoom's settings, an `AGENTS.md` file with its commands and a dev container. It shows a plan and changes nothing until you approve it. |
 
 [All commands](#all-commands) are listed further down.
 

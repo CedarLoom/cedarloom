@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Workspace: a repository that commits its own AGENTS.md without the CedarLoom block
-# and a CLAUDE.md with its own text.
+# Workspace: a repository that commits its own AGENTS.md and a CLAUDE.md with its own text.
 set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid
 git init -q -b main

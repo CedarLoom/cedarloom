@@ -1,0 +1,81 @@
+// What setup warns about on GitHub: a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
+// moving the release tags, or force pushes to and deletion of the branch stable. A warning blocks nothing.
+// Usage: node warnings.mts <owner/repo> [<a release tag, such as app-v1.0.0>]
+// Exit 0 with one warning per line (no line: nothing found), 2 usage error.
+import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { programOf } from '../backlog/backlog.mts';
+
+type Ruleset = { target?: string; enforcement?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
+// What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
+export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
+
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
+
+// A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else fnmatch on the full ref, where * stops at / and ** does not.
+// shortcut: no [...] classes, read as literal text; upgrade when a ruleset in use has one.
+function matcher(pattern: string, defaultBranch: string): (ref: string) => boolean {
+  if (pattern === '~ALL') return () => true;
+  if (pattern === '~DEFAULT_BRANCH') return (ref) => ref === `refs/heads/${defaultBranch}`;
+  const source = pattern.split(/(\*\*|\*|\?)/).map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : part === '?' ? '[^/]' : part.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('');
+  const re = new RegExp(`^${source}$`);
+  return (ref) => re.test(ref);
+}
+
+// The rule types of the active rulesets of target that cover ref; an exclude pattern wins over an include one.
+function ruleTypes({ rulesets, defaultBranch }: Facts, target: 'branch' | 'tag', ref: string): Set<string> {
+  const covers = (patterns: string[] | undefined) => (patterns ?? []).some((p) => matcher(p, defaultBranch)(ref));
+  const active = rulesets.filter((r) => r.enforcement === 'active' && (r.target ?? 'branch') === target && covers(r.conditions?.ref_name?.include) && !covers(r.conditions?.ref_name?.exclude));
+  return new Set(active.flatMap((r) => (r.rules ?? []).map((rule) => rule.type)));
+}
+
+export function warnings(facts: Facts): string[] {
+  const found: string[] = [];
+  if (facts.admin) found.push(`Your gh login is an admin of ${facts.repo}: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.`);
+  if (facts.tag !== undefined) {
+    const types = ruleTypes(facts, 'tag', `refs/tags/${facts.tag}`);
+    if (!types.has('deletion') || !(types.has('update') || types.has('non_fast_forward'))) found.push(`No active ruleset of ${facts.repo} blocks deleting and moving the release tag ${facts.tag}: add a tag ruleset with "Restrict deletions" and "Restrict updates".`);
+  }
+  if (facts.stable) {
+    const types = ruleTypes(facts, 'branch', 'refs/heads/stable');
+    if (!types.has('deletion') || !types.has('non_fast_forward')) found.push(`No active ruleset of ${facts.repo} blocks force pushes to and deletion of the branch stable: add a branch ruleset with "Restrict deletions" and "Block force pushes".`);
+  }
+  return found;
+}
+
+type Gh = (args: string[]) => string;
+const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Error).message || '').split('\n')[0]?.replace(/[\p{Cc}\p{Cf}]/gu, '?') ?? '';
+
+// The facts from GitHub, and a warning for each read that failed: nothing it cannot read passes as safe.
+export function gather(repo: string, tag: string | undefined, gh: Gh): { facts: Facts; failed: string[] } {
+  const failed: string[] = [];
+  const read = <T,>(what: string, args: string[], fallback: T, missing?: T): T => {
+    try {
+      return JSON.parse(gh(['api', ...args])) as T;
+    } catch (e) {
+      if (missing !== undefined && /HTTP 404/.test(firstLine(e))) return missing;
+      failed.push(`Could not read ${what} of ${repo} (${firstLine(e)}): check it on GitHub.`);
+      return fallback;
+    }
+  };
+  const meta = read<{ permissions?: { admin?: boolean }; default_branch?: string }>('the repository', [`repos/${repo}`], {});
+  // --slurp: one array of the pages.
+  const list = read<{ id: number }[][]>('the rulesets', ['--paginate', '--slurp', `repos/${repo}/rulesets`], []).flat();
+  const rulesets = list.map((r) => read<Ruleset>(`ruleset ${r.id}`, [`repos/${repo}/rulesets/${r.id}`], {}));
+  const stable = read<boolean | object>('the branch stable', [`repos/${repo}/branches/stable`], true, false) !== false;
+  return { facts: { repo, admin: meta.permissions?.admin === true, defaultBranch: meta.default_branch ?? '', rulesets, stable, tag }, failed };
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  const [repo, tag, ...rest] = process.argv.slice(2);
+  const program = programOf('gh');
+  if (!repo || !REPO.test(repo) || rest.length || !program) {
+    console.error(program ? 'usage: node warnings.mts <owner/repo> [<release tag>]' : 'gh is not in an absolute folder of PATH');
+    process.exitCode = 2;
+  } else {
+    const gh: Gh = (args) => execFileSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
+    const { facts, failed } = gather(repo, tag, gh);
+    for (const line of [...failed, ...warnings(facts)]) console.log(line);
+  }
+}

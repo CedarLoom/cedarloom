@@ -90,8 +90,8 @@ export default function Home(): ReactNode {
               Ask for a change as you normally would, for example <code>Fix the broken link in the README</code>.
             </li>
             <li>
-              Optional, once per repository: run <code>/cl-repo:setup</code>. It proposes agent instructions and a dev
-              container for the repository, and changes nothing until you approve.
+              Optional, once per repository: run <code>/cl-repo:setup</code>. It proposes CedarLoom's settings, agent
+              instructions and a dev container for the repository, and changes nothing until you approve.
             </li>
           </ol>
           <p>

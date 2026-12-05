@@ -8,7 +8,6 @@ const fold = (path) => path.normalize('NFKC').toUpperCase().toLowerCase();
 const CONTAINER = /^(\.env.*|.*(dockerfile|containerfile).*|.*compose.*\.ya?ml)$/;
 // lefthook's config and its -local overlay in every format it reads: the hooks it installs run these commands on the host.
 const LEFTHOOK = /^\.?lefthook(-local)?\.(ya?ml|toml|jsonc?)$/;
-// codeowners.txt copies CONTAINER and LEFTHOOK as GitHub code owner patterns: change it with them.
 const named = (paths, names) => {
   const entries = paths.map(fold), segments = names.map(fold);
   return (file) => {

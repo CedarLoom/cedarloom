@@ -11,6 +11,7 @@ node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <cl-workflow
 node <cl-orchestration folder>/watcher/cedarloom.mts stop
 ```
 
+- `/cl-repo:setup` offers the watcher's settings in the machine config and prints both commands with the folders of your installed plugins.
 - `start` checks the config once, starts the watcher in the background and prints its process id and log file. It refuses while a watcher runs. Nothing starts it on its own.
 - `--loader` names cl-workflow's config loader: a plugin runs no other plugin's code but as a command, and a script cannot find another plugin's folder.
 - `stop` is the kill switch. It ends the watcher, waiting for a poll that runs (killing it after 10 minutes), then stops every worker the watcher started, and each running coordinator's workers ([Ready issues](#ready-issues)), through the adapter. It prints what it stopped and marks each stopped worker `stopped` in `jobs.json`. On the next start the watcher posts no comment and opens no issue for a stopped worker; a stopped fix worker without a pull request frees its alerts, which get a new fix worker on the next alert read, unless its branch is on origin: then it gets the issue of a failed fix job ([Security alerts](#security-alerts)), which says to delete the branch. A worker the adapter cannot stop (its `stop` fails, naming what to stop by hand) does not halt it: it stops the rest, lists each such worker under `notStopped` with the adapter's message and exits with status 1.
