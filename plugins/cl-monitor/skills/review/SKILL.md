@@ -9,7 +9,7 @@ metadata:
 
 # Review the mishap log
 
-1. Run `node <this skill's folder>/../../mishap.mts list`. It prints the folder, then each cause with its Seen count, slug and status, most seen first.
+1. Run `node <skill folder>/../../mishap.mts list` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It prints the folder, then each cause with its Seen count, slug and status, most seen first.
 2. Take the five most seen causes with status `new` or `proposed`. None: say so and stop.
 3. Read each of the five files. For each, write for the user: the title, the Seen count, the kind, the cost, and one proposal: the smallest change that removes the cause (which rule, skill, script, setting or habit, and where), with your confidence.
 4. Ask the user to decide each proposal: accept, decline, or later.

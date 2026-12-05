@@ -1,6 +1,6 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
 // Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | list | --help
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -49,7 +49,13 @@ function folder() {
   const config = join(xdg('XDG_CONFIG_HOME', '.config'), 'cedarloom', 'cedarloom.json');
   let text: string | undefined;
   try { text = readFileSync(config, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  const set: unknown = text === undefined ? undefined : (JSON.parse(text) as { monitor?: { folder?: unknown } })?.monitor?.folder;
+  let set: unknown;
+  if (text !== undefined) {
+    let monitor: unknown;
+    try { monitor = (JSON.parse(text) as { monitor?: unknown } | null)?.monitor; } catch { throw new Refused(`${config}: is not valid JSON`); }
+    if (monitor !== undefined && (monitor === null || typeof monitor !== 'object')) throw new Refused(`${config}: monitor must be an object`);
+    set = (monitor as { folder?: unknown } | undefined)?.folder;
+  }
   if (set === undefined) return join(xdg('XDG_STATE_HOME', '.local/state'), 'cedarloom', 'mishaps');
   if (typeof set !== 'string' || !isAbsolute(set)) throw new Refused(`${config}: monitor.folder must be an absolute path`);
   return set;
@@ -64,7 +70,8 @@ function add(args: string[]) {
   for (const key of ['slug', 'cost', 'who']) if (!v[key]?.trim()) throw new Refused(`add needs --${key}`);
   for (const [key, value] of Object.entries(v)) if (/[\r\n]/.test(value ?? '')) throw new Refused(`--${key} must be one line`);
   const { slug, kind, cost, who, text, idea } = v as Record<'slug' | 'cost' | 'who', string> & { kind?: string; text?: string; idea?: string };
-  if (!SLUG.test(slug)) throw new Refused('--slug takes lowercase words and hyphens, for example guard-refuses-shell-variable');
+  // readme.md is the folder's README.md on a case-insensitive file system.
+  if (!SLUG.test(slug) || slug === 'readme') throw new Refused('--slug takes lowercase words and hyphens other than readme, for example guard-refuses-shell-variable');
   if (kind !== undefined && !KINDS.includes(kind)) throw new Refused(`--kind takes one of: ${KINDS.join(', ')}`);
   const dir = folder();
   const file = join(dir, `${slug}.md`);
@@ -78,13 +85,18 @@ function add(args: string[]) {
     const title = slug.replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase());
     const body = `# ${title}\n\n- When: ${date}\n- Who: ${who}\n- Kind: ${kind}\n- Cost: ${cost}\n- Status: new\n\n${text}\n${idea ? `\nIdea: ${idea}\n` : ''}\n## Seen\n${seen}`;
     if (Buffer.byteLength(body) > MAX_FILE) throw new Refused(`the file would be ${Buffer.byteLength(body)} bytes, over ${MAX_FILE}: shorten --text, --idea, --cost or --who`);
+    // The whole file appears at once through a link, so a session that records the same cause meanwhile never reads it half written.
+    const temp = join(dir, `.${slug}.${process.pid}.tmp`);
+    writeFileSync(temp, body);
     try {
-      writeFileSync(file, body, { flag: 'wx' });
+      linkSync(temp, file);
       console.log(`new cause: ${file}`);
       return;
     } catch (error) {
       // Another session wrote the same cause first: append to its file.
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    } finally {
+      unlinkSync(temp);
     }
   }
   const existing = readFileSync(file, 'utf8');

@@ -20,7 +20,8 @@ test('mishap add: a new cause writes its file, the same slug again appends a See
   const folder = join(root, 'state', 'cedarloom', 'mishaps');
   assert.deepEqual(readdirSync(folder), ['guard-refuses-heredoc.md']);
   const text = readFileSync(join(folder, 'guard-refuses-heredoc.md'), 'utf8');
-  const date = /- When: (\d{4}-\d{2}-\d{2})\n/.exec(text)?.[1];
+  const now = new Date();
+  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
   assert.equal(text, `# Guard refuses heredoc
 
 - When: ${date}
