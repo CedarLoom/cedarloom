@@ -8,16 +8,15 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeJob, type Result } from './plain.mts';
 
-// launched: when start opened the window (ISO); pid and started: the worker's process, once the launch script recorded it;
-// cancelled: a stop came before that, so the script starts no worker.
-type Job = { job: string; repo: string; worktree: string; branch: string; launched: string; pid?: number; started?: string; cancelled?: boolean };
+// pid and started: the worker's process, which the launch script records before start returns.
+type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
 type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
 const BRIEF = '.cedarloom/brief.md';
 const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
-// The time a window gets to start its worker before status calls the launch failed.
-const LAUNCH_WAIT = 2 * 60_000;
+// The time a window gets to record its worker before start fails.
+const LAUNCH_WAIT = 30_000;
 const jobsDir = () => stateDir('terminal-adapter');
 
 // A word for sh, whatever it holds.
@@ -44,14 +43,13 @@ function readSmall(path: string): string | null {
 }
 
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
-// end on its own. alive: null until the launch script recorded the worker; waited: ms since the launch; state: what the hooks last
-// wrote; message: the Notification hook's text; error: why the result file did not parse.
-export function terminalStatus({ alive, waited, state, message, result, error }: { alive: boolean | null; waited: number; state: string | null; message: string | null; result: Result | null; error: string | null }): { status: Status; result: Result | null; reason?: string } {
+// end on its own. alive: the recorded worker runs; state: what the hooks last wrote; message: the Notification hook's text; error: why
+// the result file did not parse.
+export function terminalStatus({ alive, state, message, result, error }: { alive: boolean; state: string | null; message: string | null; result: Result | null; error: string | null }): { status: Status; result: Result | null; reason?: string } {
   if (result) return { status: result.reason === null ? 'done' : 'failed', result };
   // A worker that still runs may be writing the file: it counts once it parses.
   if (error && !alive) return { status: 'failed', result: null, reason: error };
   if (alive) return state === 'needs-you' ? { status: 'needs-you', result: null, ...(message ? { reason: message } : {}) } : { status: 'running', result: null };
-  if (alive === null) return waited < LAUNCH_WAIT ? { status: 'running', result: null } : { status: 'failed', result: null, reason: `no worker started within ${LAUNCH_WAIT / 60_000} minutes of the launch: check terminalCommand and launch.log in the job folder` };
   return { status: 'stopped', result: null };
 }
 
@@ -70,11 +68,13 @@ function start(argv: string[]) {
     writeFileSync(join(worktree, BRIEF), readFileSync(brief), { flag: 'wx' });
     // Hooks of the worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.
-    const write = (name: string, value: string) => `printf '%s' ${value} > ${quoted(join(dir, `${name}.tmp`))} && mv ${quoted(join(dir, `${name}.tmp`))} ${quoted(join(dir, name))}`;
+    // Each hook process writes its own temporary file ($$), so hooks that run at once do not share one.
+    const put = (name: string, from: string) => `${from} > ${quoted(join(dir, `${name}.`))}$$.tmp && mv ${quoted(join(dir, `${name}.`))}$$.tmp ${quoted(join(dir, name))}`;
+    const write = (name: string, value: string) => put(name, `printf '%s' ${value}`);
     const working = { hooks: [{ type: 'command', command: write('state', 'running') }] };
     const settings = {
       hooks: {
-        Notification: [{ matcher: 'permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog', hooks: [{ type: 'command', command: `cat > ${quoted(join(dir, 'notice.tmp'))} && mv ${quoted(join(dir, 'notice.tmp'))} ${quoted(join(dir, 'notice.json'))} && ${write('state', 'needs-you')}` }] }],
+        Notification: [{ matcher: 'permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog', hooks: [{ type: 'command', command: `${put('notice.json', 'cat')} && ${write('state', 'needs-you')}` }] }],
         UserPromptSubmit: [working],
         PreToolUse: [{ matcher: '*', ...working }],
         PostToolUse: [{ matcher: '*', ...working }],
@@ -92,7 +92,7 @@ function start(argv: string[]) {
       `exec ${quoted(claude)} --permission-mode ${quoted(mode)} --settings ${quoted(join(dir, 'settings.json'))} ${quoted(PROMPT)}`,
       '',
     ].join('\n'), { mode: 0o700 });
-    writeJob(jobsDir(), { job, repo, worktree, branch, launched: new Date().toISOString() } satisfies Job);
+    writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
     // Detached and never waited on: some terminals' commands (kitty <script>) run as long as the window stays open. Status, stop and
     // cleanup follow the recorded worker, never this process.
     const log = openSync(join(dir, 'launch.log'), 'a');
@@ -101,6 +101,12 @@ function start(argv: string[]) {
     closeSync(log);
     if (child.pid === undefined) throw new Error(`${first} did not start`);
     child.unref();
+    // Returns once the window recorded its worker, so a terminal that opens nothing fails the start and costs no follow-up.
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    for (const until = Date.now() + LAUNCH_WAIT; readJob<Job>(jobsDir(), job).pid === undefined;) {
+      if (Date.now() > until) throw new Error(`no worker started in a terminal window within ${LAUNCH_WAIT / 1000} seconds: check terminalCommand; the launcher said: ${readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n')[0] || 'nothing'}`);
+      Atomics.wait(pause, 0, 0, 250);
+    }
   }, ['terminal-command']);
 }
 
@@ -109,7 +115,7 @@ function record(folder: string, pidText: string) {
   const pid = Number(pidText);
   if (!isAbsolute(folder) || !Number.isInteger(pid) || pid !== process.ppid) throw new Error('usage: record takes the job folder and the process id of the launch script that runs it');
   const job = readJob<Job>(dirname(folder), basename(folder));
-  if (job.pid !== undefined || job.cancelled) throw new Error(job.cancelled ? 'the job was stopped before its worker started' : 'the job recorded its worker already');
+  if (job.pid !== undefined) throw new Error('the job recorded its worker already');
   writeJob(dirname(folder), { ...job, pid, started: startTime(pid) ?? '' });
   return { job: job.job, pid };
 }
@@ -122,7 +128,7 @@ function status(id: string) {
   try { result = readResult(job.worktree); } catch (e) { error = (e as Error).message; }
   let message: string | null = null;
   try { const m: unknown = JSON.parse(readSmall(join(dir, 'notice.json')) ?? 'null')?.message; if (typeof m === 'string' && m) message = m.slice(0, 1000); } catch { /* no notice text */ }
-  const s = terminalStatus({ alive: job.cancelled ? false : job.pid === undefined ? null : alive(job), waited: Date.now() - Date.parse(job.launched), state: readSmall(join(dir, 'state')), message, result, error });
+  const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), message, result, error });
   return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
 
@@ -135,16 +141,14 @@ function end(job: Job) {
   if (alive(job)) signal('SIGKILL');
 }
 
+// A worker that wrote its result has ended, though its session may stay open: stop closes that session and reports no stop, so its
+// result still counts.
 function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  // shortcut: a stop and the script's record at the same moment can both write job.json; take a lock if a worker ever starts after a stop.
-  if (job.pid === undefined && !job.cancelled) {
-    writeJob(jobsDir(), { ...job, cancelled: true });
-    return { job: id, stopped: true };
-  }
   if (!alive(job)) return { job: id, stopped: false, reason: 'the worker is not running' };
+  const ended = ['done', 'failed'].includes(status(id).status);
   end(job);
-  return { job: id, stopped: true };
+  return ended ? { job: id, stopped: false, reason: 'the worker had ended; its session is closed' } : { job: id, stopped: true };
 }
 
 // A done or failed worker's session stays open until cleanup ends it; a running or waiting one is refused.

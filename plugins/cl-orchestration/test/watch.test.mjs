@@ -104,9 +104,10 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   const reply = say('me', 'OWNER', 'Call it bar.', '2026-12-01T10:30:00Z');
   const resumed = decide(owned, ctx({ texts: [question, reply], resume: labels, waiting: true, running: true }));
   assert.equal(resumed.action, 'follow-up');
-  assert.equal(resumed.resume, true);
   assert.deepEqual(resumed.texts.map((t) => t.body), ['Call it bar.']);
-  assert.ok(brief({ repo: 'o/r', pr: owned, ...resumed }).includes('> Call it bar.'));
+  // The brief quotes the question the reply answers, so the worker reads no comment itself.
+  const text = brief({ repo: 'o/r', pr: owned, ...resumed });
+  assert.ok(text.includes('> Call it bar.') && text.includes('> > Which name?'));
   const skipped = (over) => assert.equal(decide(owned, ctx({ texts: [question, reply], resume: labels, ...over })).action, 'skip', JSON.stringify(over));
   // The reply keeps the other reasons, as a red check.
   assert.deepEqual(decide(pr({ ...red, labels: [{ name: 'needs-owner' }] }), ctx({ texts: [question, reply], resume: labels })).reasons, ['CI red: checks', 'a reply to its question']);

@@ -22,8 +22,9 @@ import { brief, codeOwners, countLine, decide, held, NEEDS_OWNER, questionCommen
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
-// handled: its end was dealt with; stopped: `stop` ended it; runtime: the runtime it started in, which status, stop and cleanup use.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; branch: string; started: string; count?: string; handled?: boolean; stopped?: boolean };
+// handled: its end was dealt with; asked: its needs-you was posted; stopped: `stop` ended it; runtime: the runtime it started in,
+// which status, stop and cleanup use.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
 
@@ -259,8 +260,9 @@ function countJob(job: Job, jobs: Job[]) {
 // seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
-// watcher's gh login.
-type Memory = { seen: Map<string, string>; green: Map<string, string>; labelled: Set<string>; alerted: Map<string, number>; discovered: Map<string, { at: number; listed: Listed[] }>; cleaned?: number; self?: string };
+// watcher's gh login; unanswered: each needs-owner pull request that waits with resumeOnReply on, by the updatedAt it was last read at
+// and why it waits, so one nobody touched costs no more calls.
+type Memory = { seen: Map<string, string>; green: Map<string, string>; labelled: Set<string>; alerted: Map<string, number>; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -364,7 +366,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 }
 
 function pollRepo(repo: string, path: string | undefined, loaderPath: string, poll: Poll) {
-  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup')) as Pr[];
+  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup,updatedAt')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
   const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
@@ -390,7 +392,8 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
       const waiting = poll.waiting.get(key(repo, pr.number));
-      const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers);
+      const quiet = poll.unanswered.get(at);
+      const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (cfg.resumeOnReply && quiet?.updatedAt === pr.updatedAt ? quiet.reason : null);
       let d: Decision;
       if (skipped) d = { action: 'skip', reason: skipped };
       else {
@@ -433,6 +436,8 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
       }
       if (d.action === 'merge') poll.green.set(at, pr.headRefOid);
       else poll.green.delete(at);
+      if (d.action === 'skip' && cfg.resumeOnReply && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { updatedAt: pr.updatedAt, reason: d.reason });
+      else poll.unanswered.delete(at);
       note(poll, at, line);
     } catch (e) {
       // A failed poll breaks the run of green polls.
@@ -507,7 +512,7 @@ function cycle(loaderPath: string, memory: Memory) {
       if (s.status === 'running') { running.add(live(job)); continue; }
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { running.add(live(job)); waiting.set(live(job), job); }
-      if (job.handled) continue;
+      if (job.handled || (s.status === 'needs-you' && job.asked)) continue;
       if (job.pr === undefined && job.alerts) {
         const line = endFix(job as Job & { alerts: string[] }, s);
         if (job.pr === undefined) {
@@ -525,7 +530,8 @@ function cycle(loaderPath: string, memory: Memory) {
         continue;
       }
       if (job.pr === undefined) continue;
-      // needs-you is a question too, posted once; stopped and failed end without one.
+      // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
+      // its result. stopped and failed end without one.
       const question = s.result?.question || (s.status === 'needs-you' ? s.reason || 'The worker waits for an answer.' : null);
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
@@ -533,7 +539,8 @@ function cycle(loaderPath: string, memory: Memory) {
         label(job.repo, job.pr);
       }
       // Only once the question is posted and labelled: a failed post is tried again next poll.
-      job.handled = true;
+      if (s.status === 'needs-you') job.asked = true;
+      else job.handled = true;
       log(`${job.repo}#${job.pr}: worker ${job.job} ${s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : s.reason ? `: ${s.reason}` : ''}`);
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it.
@@ -619,7 +626,7 @@ async function run(loaderPath: string) {
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   log('started');
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map(), unanswered: new Map() };
   for (;;) {
     try {
       const { cfg, repos } = cycle(loaderPath, memory);

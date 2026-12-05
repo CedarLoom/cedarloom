@@ -13,7 +13,7 @@ const SCRIPT = fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url)
 
 test('terminal adapter: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
   const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });
-  const at = (o) => terminalStatus({ alive: true, waited: 0, state: null, message: null, result: null, error: null, ...o });
+  const at = (o) => terminalStatus({ alive: true, state: null, message: null, result: null, error: null, ...o });
   assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
   assert.deepEqual(at({ alive: false, result: result('gave up') }), { status: 'failed', result: result('gave up') });
   assert.deepEqual(at({ state: 'needs-you', message: 'Claude needs your permission to use Bash' }), { status: 'needs-you', result: null, reason: 'Claude needs your permission to use Bash' });
@@ -22,8 +22,6 @@ test('terminal adapter: the status follows the result file first, then the recor
   assert.deepEqual(at({ error: 'not JSON' }), { status: 'running', result: null });
   assert.deepEqual(at({ alive: false, error: 'not JSON' }), { status: 'failed', result: null, reason: 'not JSON' });
   assert.deepEqual(at({ alive: false, state: 'needs-you' }), { status: 'stopped', result: null });
-  assert.deepEqual(at({ alive: null, waited: 1000 }), { status: 'running', result: null });
-  assert.equal(at({ alive: null, waited: 3 * 60_000 }).status, 'failed');
 });
 
 // A stand-in for interactive claude: records its arguments, waits for the test's go, writes the result file and stays open, as a session does.
@@ -67,7 +65,9 @@ test('terminal adapter: start launches the script through the prefix, claude get
   const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
   const dir = join(state, 'cedarloom', 'terminal-adapter', job);
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
-  assert.equal(readFileSync(join(root, 'args'), 'utf8'), `--permission-mode acceptEdits --settings ${join(dir, 'settings.json')} Read .cedarloom/brief.md in this folder and do what it says.\n`);
+  // The prompt names the brief's copy in the worktree.
+  const args = readFileSync(join(root, 'args'), 'utf8');
+  assert.ok(args.startsWith(`--permission-mode acceptEdits --settings ${join(dir, 'settings.json')} `) && args.includes('.cedarloom/brief.md'), args);
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'brief.md'), 'utf8'), 'the brief');
   assert.equal(adapter('status', job).out.status, 'running');
 
