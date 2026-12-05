@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CORE = { plain: fileURLToPath(new URL('plain.mts', import.meta.url)), terminal: fileURLToPath(new URL('terminal.mts', import.meta.url)) };
-// The adapter plugins of the cedarloom marketplace, by runtime name.
-const NAMED = ['orca', 't3code', 'herdr'];
+// The name of an adapter plugin cl-<name>@cedarloom, as the machine config loader accepts it.
+const NAME = /^[a-z][a-z0-9-]*$/;
 
 // Claude Code's list of installed plugins: in CLAUDE_CODE_PLUGIN_CACHE_DIR when set, else in the plugins folder of its config folder.
 const installedList = () => join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
@@ -20,11 +20,11 @@ function pluginFolder(plugin: string): string | undefined {
   return list.plugins?.[plugin]?.find((p) => p.scope === 'user')?.installPath;
 }
 
-// The program and its leading arguments: plain and terminal ship here, a name runs adapter/<name>.mts of its installed plugin, a
+// The program and its leading arguments: plain and terminal ship here, another name runs adapter/<name>.mts of its installed plugin, a
 // .mts, .mjs or .js path runs with this Node.js, any other path as an executable. Throws when there is nothing to run.
 export function command(runtime: string): [string, string[]] {
   if (runtime === 'plain' || runtime === 'terminal') return [process.execPath, [CORE[runtime]]];
-  if (NAMED.includes(runtime)) {
+  if (NAME.test(runtime)) {
     const plugin = `cl-${runtime}@cedarloom`;
     const folder = pluginFolder(plugin);
     const script = folder && join(folder, 'adapter', `${runtime}.mts`);

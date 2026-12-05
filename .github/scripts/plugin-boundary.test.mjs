@@ -49,7 +49,7 @@ test('imports must stay inside the plugin or name a Node built-in or the Claude 
   assert.deepEqual(names('x/a.mjs', "const load = createRequire(import.meta.url);\nconst data = load('../b.json'); const fs = load('node:fs');"), []);
 });
 
-test('Orca is found in cl-workflow and cl-repo, and passes in cl-orchestration, the cedarloom bundle, cl-orca and the config loader', () => {
+test('Orca is found in cl-workflow and cl-repo, and passes in cl-orchestration, the cedarloom bundle and cl-orca', () => {
   const orca = (path, text) => offences(path, text, path.split('/').slice(0, 2).join('/'));
   assert.deepEqual(orca('plugins/cl-workflow/skills/a/SKILL.md', 'Run `orca task-create --spec-file spec.md`.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const handle = process.env.ORCA_TERMINAL_HANDLE;'), ['orca-only-orchestration']);
@@ -67,7 +67,6 @@ test('Orca is found in cl-workflow and cl-repo, and passes in cl-orchestration, 
   assert.deepEqual(orca('plugins/cl-orchestration/skills/coordinate/SKILL.md', 'Orca opens a terminal; read `$ORCA_TERMINAL_HANDLE`.'), []);
   assert.deepEqual(orca('plugins/cedarloom/.claude-plugin/plugin.json', '{"description": "Installs cl-orchestration, which runs workers in Orca."}'), []);
   assert.deepEqual(orca('plugins/cl-orca/adapter/orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
-  assert.deepEqual(orca('plugins/cl-workflow/skills/workflow/config.mts', "const RUNTIMES = ['plain', 'terminal', 'orca'];"), []);
 });
 
 test('scan reads tracked files of every folder under plugins, UTF-16 text included, skips images and each plugin\'s changelog, and checks matcher prefixes against the plugin name', () => {

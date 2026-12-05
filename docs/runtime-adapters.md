@@ -12,11 +12,11 @@ The machine config's `runtime` key ([Config](watcher.md#config)) picks the runti
 |---|---|---|
 | `"plain"` (default) | `node <cl-orchestration folder>/adapter/plain.mts` | headless `claude -p`, no window |
 | `"terminal"` | `node <cl-orchestration folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
-| `"orca"`, `"t3code"`, `"herdr"` | `node <plugin folder>/adapter/<name>.mts` of the installed `cl-<name>@cedarloom` ([Adapter plugins](#adapter-plugins)) | the adapter's runtime |
+| another name, such as `"orca"`, `"t3code"` or `"herdr"` | `node <plugin folder>/adapter/<name>.mts` of the installed `cl-<name>@cedarloom` ([Adapter plugins](#adapter-plugins)) | the adapter's runtime |
 | an absolute path | the path, with the watcher's Node.js when it ends in `.mts`, `.mjs` or `.js`, else as an executable | the adapter's runtime |
 
 - [adapter/runtime.mts](../plugins/cl-orchestration/adapter/runtime.mts) runs a runtime for the watcher and the coordinator. For a name it looks up the plugin's folder at each call, in Claude Code's list of installed plugins: `installed_plugins.json` in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`. Only a user-scope install counts.
-- The loader refuses a relative path and another name, and checks neither a name's plugin nor a path's file, so a plugin update or removal does not refuse the machine config. A name whose plugin is not installed, or a missing file, fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error. The error for a name says which plugin to install.
+- The loader takes a name of a lower-case letter, then lower-case letters, digits and hyphens, or an absolute path. It checks neither a name's plugin nor a path's file, so a plugin update or removal does not refuse the machine config. A name whose plugin is not installed, or a missing file, fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error. The error for a name says which plugin to install.
 - The watcher records each worker's runtime, the name or the path, in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
 - Every runtime gets `--permission-mode` with the machine config's `workerPermissionMode`; the terminal runtime also gets `--terminal-command` when `terminalCommand` is set.
 

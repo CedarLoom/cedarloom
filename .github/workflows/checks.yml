@@ -66,7 +66,7 @@ jobs:
         run: node --test .github/scripts/skill-lint.test.mjs && node .github/scripts/skill-lint.mjs
       - name: PR title pattern
         run: node --test .github/scripts/pr-title.test.mjs
-      # A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside cl-orchestration, the cedarloom bundle, cl-orca and the config loader's runtime names.
+      # A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside cl-orchestration, the cedarloom bundle and cl-orca.
       - name: Plugin boundary
         run: node --test .github/scripts/plugin-boundary.test.mjs && node .github/scripts/plugin-boundary.mjs
       # release.yml never lets a later push cancel the release job.

@@ -36,8 +36,8 @@ const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
 // runtimes of cl-orchestration accept the same list.
 const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
-// The runtimes cl-orchestration's adapter/runtime.mts runs by name: its own two and the adapter plugins.
-const RUNTIMES = ['plain', 'terminal', 'orca', 't3code', 'herdr'];
+// A runtime name: plain, terminal, or the name of an adapter plugin, which the runtime's caller looks up when it runs.
+const RUNTIME_NAME = /^[a-z][a-z0-9-]*$/;
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -159,7 +159,7 @@ function machineErrors(doc: unknown): string[] {
   const runtime = doc['runtime'];
   // Neither a name's plugin nor a path's file is checked here: a plugin update or removal must not refuse the whole machine config. The
   // runtime's caller reports it.
-  if (runtime !== undefined && !RUNTIMES.includes(runtime as string) && !(typeof runtime === 'string' && isAbsolute(runtime))) found.push(`runtime: must be one of ${RUNTIMES.map((r) => `"${r}"`).join(', ')} or the absolute path of an adapter command`);
+  if (runtime !== undefined && !(typeof runtime === 'string' && (RUNTIME_NAME.test(runtime) || isAbsolute(runtime)))) found.push('runtime: must be "plain", "terminal", an adapter plugin\'s name (a lower-case letter, then lower-case letters, digits and hyphens) or the absolute path of an adapter command');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   const watch = doc['watch'];
   if (watch !== undefined) {
