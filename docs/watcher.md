@@ -1,6 +1,6 @@
 # The watcher
 
-The watcher is a Node script in cl-orchestration that looks after your open pull requests while no session does. It runs no agent and spends no tokens until it starts a worker. Read this page to start it, stop it, configure it, or find out why it did or did not act on a pull request.
+The watcher is a Node script in cl-orchestration that looks after your open pull requests and security alerts while no session does, and cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. Read this page to start it, stop it, configure it, or find out why it did or did not act on a pull request.
 
 ## Start and stop
 
@@ -14,7 +14,7 @@ node <cl-orchestration folder>/watcher/cedarloom.mts stop
 - `start` checks the config once, starts the watcher in the background and prints its process id and log file. It refuses while a watcher runs. Nothing starts it on its own.
 - `--loader` names cl-workflow's config loader: a plugin runs no other plugin's code but as a command, and a script cannot find another plugin's folder.
 - `stop` is the kill switch. It ends the watcher, waiting for a poll that runs (killing it after 10 minutes), then stops every worker the watcher started, through the adapter. It prints what it stopped. A worker the adapter cannot stop (its `stop` fails, naming what to stop by hand) does not halt it: it stops the rest, lists each such worker under `notStopped` with the adapter's message and exits with status 1.
-- The watcher keeps its files in `$XDG_STATE_HOME/cedarloom/watcher/` (`~/.local/state` when the variable is unset or not absolute): `watcher.log`, `jobs.json` (its workers) and `watcher.json` (its process).
+- The watcher keeps its files in `$XDG_STATE_HOME/cedarloom/watcher/` (`~/.local/state` when the variable is unset or not absolute): `watcher.log`, `jobs.json` (its workers), `alerts.json` (the alerts it handled) and `watcher.json` (its process).
 
 ## What it does
 
@@ -33,8 +33,28 @@ Otherwise:
 - **Two at most.** The watcher counts its `CedarLoom follow-up` comments. After 2, it starts nothing more and adds the label `needs-owner`.
 - **Questions.** A worker runs headless and cannot ask. It writes its question into `.cedarloom/result.json`; the watcher posts it on the pull request and adds `needs-owner`, again on the next poll until both succeed. A worker of another adapter that reports `needs-you` gets the same, and counts as running until it ends.
 - **Merge.** With nothing to follow up, `merge` on, every check on the head green (at least one), GitHub's merge state `CLEAN` (its required checks and reviews pass and the base is current) and the base the default branch, the watcher merges once it has seen the same head green on two polls in a row. It merges only a pull request whose author is the watcher's own gh login, a login in `trustedAuthors` (an app's pull request as `<app>[bot]`) or a code owner. The code owners come from the CODEOWNERS file on the default branch, the first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`, as GitHub reads it: its `@login` entries and the members of its `@org/team` entries. Email entries count for nothing, and a team the watcher cannot read is left out and logged. Any other author's green pull request gets no merge and no label; the log says why. Follow-ups run for every author. Before the merge it lists the changed files in the clone and refuses a pull request that touches a sensitive path, with `needs-owner`. It reads the pull request once more (labels, draft, head, checks, merge state) and merges with `gh pr merge --squash --match-head-commit <head>`, never with `--admin` or `--auto`. If the command turned auto-merge on, it turns it off and adds `needs-owner`; a merge GitHub refuses (a repository without squash merges, say) gets `needs-owner` too.
-- **Cleanup.** Once a pull request is merged or closed, the watcher stops its worker if it still runs and removes the worker through the adapter's `cleanup`. A worktree the adapter keeps (unpushed commits, say) stays listed in `jobs.json` for you to remove.
+- **Merged or closed.** Once a pull request is merged or closed, the watcher stops its worker if it still runs and removes the worker through the adapter's `cleanup`. A worktree the adapter keeps (unpushed commits, say) stays listed in `jobs.json` and in the log for you to remove.
 - **Worker cap.** Before each start the watcher runs the host capacity check of the coordinate skill's `host-capacity.mts` with its state folder as the host folder: memory, swap, load, disk and, where `cswap` is installed, the accounts' usage. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder takes the same settings as the bots' ([Host limit](../plugins/cl-orchestration/skills/coordinate/orca.md#host-limit)).
+
+## Daily cleanup
+
+The watcher cleans up once at start, after its first poll, and then on the first poll after `watch.cleanupTime` each day. It acts only on this machine:
+
+- **Workers.** It removes a worker through the adapter's `cleanup` once the worker has ended (done, failed or stopped), its question and follow-up count are posted, and its pull request is merged or closed or it started `daysKept` days ago or more. A running worker, one that waits for an answer and one whose status cannot be read stay.
+- **Worktrees.** In each watched clone it prunes the worktrees whose folder is gone (`git worktree prune`), naming each in the log.
+- **Branches.** In each watched clone it fetches `origin` with `--prune` and deletes a local branch (`git branch -D`) whose merged pull request came from that repository, unless it is the default branch, a worktree has it checked out, or it holds a commit that neither an `origin` branch nor that pull request's head holds. A squash-merged branch whose remote branch is gone is deleted, since GitHub keeps the pull request's head.
+- It never deletes uncommitted, untracked or unpushed work: the adapter refuses such a worktree and the branch check keeps such a branch, and the log lists each with the reason.
+- It lists stopped `podman` and `docker` containers and warns when the state folder or a watched clone has less than 20 GiB free. It removes no container and frees no space itself.
+
+## Security alerts
+
+When `alerts` is on, the watcher reads each watched repository's open Dependabot and code scanning alerts every 10 minutes (on the first poll at least 10 minutes after the last read). A kind it cannot read (the feature is off, or gh lacks access) is logged and skipped. It does not read secret scanning alerts: only the secret's owner can rotate one.
+
+- **Fix.** A Dependabot alert whose advisory names a patched version starts one one-shot worker through the adapter, on the new branch `cedarloom/dependabot-<number>` from the default branch. The worker updates the package, pushes and opens a pull request. Alerts of the same package and manifest share one worker. The worker cap applies: a start that does not fit waits for the next alert read. The pull request then follows the rules above, merge included, and a follow-up starts only once the fix worker has ended.
+- **Owner issue.** Any other alert, including one whose package, manifest or version does not look like one, gets one issue labelled `needs-owner`, titled `Security alert: <kind> #<number>`, whose body links the alert. The watcher finds the issue again by that title among its own issues: an open one gets the current text and the label again, one you closed stays closed. It opens or updates at most 10 such issues per read; the rest wait for the next one.
+- **No fix pull request.** A fix worker that ends without a pull request on its branch gets one more issue per alert, `Security alert: <kind> #<number>: fix not done`. Its question or reason goes to the log only.
+- **Once.** `alerts.json` remembers each alert by repository, kind, number and action, so an alert gets one worker or one issue. An alert first sent to you gets a worker once GitHub names a patched version.
+- **Brief.** The brief holds only checked fields: ecosystem, package, manifest, patched versions, severity and a link the watcher builds from the alert's number. No advisory text reaches a worker.
 
 ## Trusted text
 
@@ -60,11 +80,13 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 | `merge` | all three | `false` | `true` or `false`. On only where the machine config or its `repos` section turns it on and no layer turns it off: a committed `true` alone does not turn it on. |
 | `sensitivePaths` | all three | none | A list of paths, added up over the layers and to the built-in list. |
 | `trustedAuthors` | all three | none | A list of logins whose text counts and whose pull requests may merge; the last layer that sets it wins. |
+| `alerts` | all three | `true` | `true` or `false`. On only while no layer turns it off, so the machine config, its `repos` section or the repository can turn it off. |
+| `daysKept` | machine config and its `repos` section | `7` | A whole number from 0 to 365: the days an ended worker stays while its pull request is open or it has none. The last layer that sets it wins. |
 | `maxWorkers` | machine config only | `"auto"` | `"auto"` or a whole number from 1 to 64. |
-| `watch` | machine config only | no repositories | `{ "repos": { "<owner/repo>": "<absolute path of its clone>" } }`. The clone's `origin` must name that repository. |
+| `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "repos": { "<owner/repo>": "<absolute path of its clone>" }, "cleanupTime": "<HH:MM>" }`. The clone's `origin` must name that repository. `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
 
-- A machine-only key in the `repos` section or in `cedarloom.json` is refused.
-- The project bot's `merge` object in `cedarloom.json` counts as its `allowed` value, and its `merge.ownerOnlyPaths` as sensitive paths. The bot's reader refuses a committed `merge: true` or `false` and a top-level `sensitivePaths`: keep those in the machine config while a bot reads the repository.
+- A machine-only key in the `repos` section or in `cedarloom.json` is refused, and so is `daysKept` in `cedarloom.json`: it decides what this machine deletes.
+- The project bot's `merge` object in `cedarloom.json` counts as its `allowed` value, and its `merge.ownerOnlyPaths` as sensitive paths. The bot's reader refuses a committed `merge: true` or `false` and a top-level `sensitivePaths` or `alerts`: keep those in the machine config while a bot reads the repository.
 - Do not watch a repository a project bot works: the watcher knows none of the bot's other limits (`autoMergeMax`, `riskyPaths`, `review.reviewer`) or its labels.
 
 ```json
@@ -72,16 +94,18 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
   "merge": true,
   "maxWorkers": 2,
   "trustedAuthors": ["coderabbitai[bot]"],
-  "watch": { "repos": { "owner/repo": "/home/me/src/repo" } }
+  "watch": { "repos": { "owner/repo": "/home/me/src/repo" }, "cleanupTime": "04:30" }
 }
 ```
 
 ## Limits
 
-- Polling only; ready issues, schedules, cleanup and alerts come later.
+- Polling only; ready issues and schedules come later.
 - The newest 200 open pull requests of a repository only; the log says so when it reaches 200.
 - One adapter, the plain one: workers run with your Claude Code settings and model.
-- Each open pull request costs about five GitHub API calls per poll; with `merge` on, each CODEOWNERS team costs one more per repository and poll.
+- Each open pull request costs about five GitHub API calls per poll; with `merge` on, each CODEOWNERS team costs one more per repository and poll. The alerts cost two or more calls per repository and read, the cleanup one per local branch.
+- Dependabot security updates, where turned on, open their own pull request beside the watcher's fix: turn them off in a watched repository, or close one of the two.
+- The owner issue search goes through GitHub's search index, which can lag: an issue opened just before `alerts.json` was lost can be opened twice.
 - The head commit's date comes from its committer, which a push does not set.
 - A comment posted between the poll that starts a follow-up and its `CedarLoom follow-up` comment reaches neither that worker nor the next one.
 - `stop` stops the workers in `jobs.json` only. A watcher killed by `stop` after its 10 minutes, during a start, can leave a worker that `jobs.json` does not list.

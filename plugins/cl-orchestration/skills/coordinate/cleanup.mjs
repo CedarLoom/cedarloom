@@ -5,6 +5,7 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { unpushed } from '../../watcher/cleanup.mts';
 import { hookFreeGit } from './delete-branch.mjs';
 import { escaped, isMain, json } from './policy.mjs';
 
@@ -41,7 +42,7 @@ export function itemErrors(items) {
   });
 }
 
-// The work in one checkout that no remote holds: changed or untracked files, a stash, and commits on no remote and in no pull request head.
+// The work in one checkout that origin does not hold: changed or untracked files, a stash, and commits on no origin branch and in no pull request head.
 // A worktree shares its stash and branches with its repository, so only its HEAD counts there.
 function checkoutWork(dir, heads, gitIn) {
   const git = gitIn(dir);
@@ -50,13 +51,10 @@ function checkoutWork(dir, heads, gitIn) {
   if (changed) work.push(`changed or untracked files: ${changed}`);
   const worktree = realpathSync(git('rev-parse', '--path-format=absolute', '--git-dir').trim()) !== realpathSync(git('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
   if (!worktree && git('stash', 'list').trim()) work.push('a stash');
-  const known = heads.filter((oid) => {
-    try { git('cat-file', '-e', `${oid}^{commit}`); return true; } catch { return false; }
-  });
   const born = (() => { try { git('rev-parse', '--verify', '-q', 'HEAD'); return true; } catch { return false; } })();
   const refs = [...(born ? ['HEAD'] : []), ...(worktree ? [] : ['--branches'])];
-  const commits = refs.length ? Number(git('rev-list', '--count', ...refs, '--not', '--remotes', ...known).trim()) : 0;
-  if (commits) work.push(`commits on no remote: ${commits}`);
+  const commits = refs.length ? unpushed(git, refs, heads) : 0;
+  if (commits) work.push(`commits on no origin branch: ${commits}`);
   // A linked worktree keeps its HEAD, index and objects in this checkout's .git, so deleting this checkout loses its work.
   if (!worktree) {
     const linked = git('worktree', 'list', '--porcelain', '-z').split('\0').filter((line) => line.startsWith('worktree ')).slice(1);
