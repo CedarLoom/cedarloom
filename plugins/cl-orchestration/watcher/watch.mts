@@ -16,7 +16,7 @@ const COUNT = new RegExp(`^CedarLoom follow-up \\d+ of ${MAX_FOLLOW_UPS}\\b`);
 // The comment the watcher posts for follow-up n, which COUNT counts.
 export const countLine = (n: number, reasons: string[]) => `CedarLoom follow-up ${n} of ${MAX_FOLLOW_UPS}: ${reasons.join('; ')}. A worker is on it.`;
 // The heading of the comment that posts a worker's question; it marks why the watcher set needs-owner, so a reply can lift it (replies).
-const QUESTION = 'CedarLoom follow-up question:';
+export const QUESTION = 'CedarLoom follow-up question:';
 export const questionComment = (question: string) => `${QUESTION}\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`;
 
 export type Pr = {
