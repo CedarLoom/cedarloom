@@ -631,17 +631,20 @@ function cycle(loaderPath: string, memory: Memory) {
       countJob(job, jobs);
       // A coordinator past coordinatorHours is stopped and ends below as out of time, also when its status or its stop fails (both
       // logged), so a hung one never holds slots or ready issues.
-      const late = job.issues !== undefined && !job.handled && !job.stopped && !job.outOfTime && Date.now() - Date.parse(job.started) >= cfg.coordinatorHours * HOUR;
+      // Once out of time it stays ended, so an end that fails part-way is retried as one, whatever its status says.
+      const late = job.issues !== undefined && !job.handled && !job.stopped && Date.now() - Date.parse(job.started) >= cfg.coordinatorHours * HOUR;
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
         if (!late) throw e;
         log(`${job.repo}: coordinator ${job.job}: status not read: ${message(e)}`);
         s = { status: 'running', result: null };
       }
-      if (late && ['running', 'needs-you'].includes(s.status)) {
-        try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: coordinator ${job.job} not stopped: ${message(e)}`); }
-        job.outOfTime = true;
-        writeJson(JOBS, jobs);
+      if (late && (job.outOfTime || ['running', 'needs-you'].includes(s.status))) {
+        if (!job.outOfTime) {
+          try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: coordinator ${job.job} not stopped: ${message(e)}`); }
+          job.outOfTime = true;
+          writeJson(JOBS, jobs);
+        }
         s = { status: 'stopped', result: null };
       }
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
