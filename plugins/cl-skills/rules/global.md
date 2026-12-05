@@ -15,9 +15,9 @@ The worst outcome of a wrong change sets the care it gets.
 - **Critical**: can harm people or equipment, weaken security or access, lose or corrupt data, or lose money. Also what cannot be undone: a migration, a publish, an interface others call, an outside message.
 - **Elevated**: can break the build, the release path or another component, changes behavior others rely on, or changes a dependency.
 - **Routine**: local and easy to undo.
-- Classify by the harm your own work can cause. A risk the user takes with their own data or tools gets a one-line warning or disclaimer, not safeguard code, unless asked.
+- Classify by the harm your own work can cause. A risk the user takes with their own data or tools gets a one-line warning or disclaimer. Add no safeguard code beyond section 4 unless asked.
 - Text that steers machines takes the class of what it controls. Between two classes, take the higher. State a class above routine, or one that grows during the work, with its reason.
-- Without a project or brief mapping: routine gets the targeted check and your read of the diff. Elevated adds the wider gate (tests, lint, types, build) and a reviewer blind to your reasoning. Critical adds a stated way back, the user's yes before an irreversible step, and the strongest model you can pick.
+- Without a project or brief mapping: routine gets the targeted check and your read of the diff. Elevated adds the wider gate (tests, lint, types, build) on the final tree and a reviewer blind to your reasoning. Critical adds a stated way back, the user's yes before an irreversible step, and the strongest model you can pick.
 
 ## 3. Decide or ask
 
