@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.10.0...cedarloom-orchestration-v0.11.0) (2026-12-05)
+
+
+### Features
+
+* **cl-orchestration:** skip security alerts an open Dependabot PR already fixes ([#595](https://github.com/CedarLoom/cedarloom/issues/595)) ([6445b73](https://github.com/CedarLoom/cedarloom/commit/6445b739c9bfb47e276d12025a256e2c7720376a))
+* **cl-orchestration:** watch every repository of chosen owners ([#598](https://github.com/CedarLoom/cedarloom/issues/598)) ([ba11b46](https://github.com/CedarLoom/cedarloom/commit/ba11b4630ece14cd4c1e91ac40889f7128fb0c36))
+
 ## [0.10.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-orchestration-v0.9.0...cedarloom-orchestration-v0.10.0) (2026-12-05)
 
 
