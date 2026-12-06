@@ -1020,7 +1020,9 @@ function list() {
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
   if (!alive(w)) return { watcher: 'not running' };
-  process.kill(w.pid, 'SIGUSR1');
+  // Only a watcher that ended a poll wrote polled, after it set its handler: in a process without one, Node opens its inspector.
+  if (w.polled === undefined) return { watcher: 'not woken: it has ended no poll since its start' };
+  try { process.kill(w.pid, 'SIGUSR1'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { watcher: 'not running' }; throw e; }
   return { watcher: 'woken', pid: w.pid };
 }
 
