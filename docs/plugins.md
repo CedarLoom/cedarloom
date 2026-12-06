@@ -30,7 +30,7 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 - Its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session.
 - The log keeps one Markdown file per cause, named by its slug. A cause recorded again gets one line under `## Seen`, so the line count ranks the causes.
 - The folder is `monitor.folder` (an absolute path) in the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, else `$XDG_STATE_HOME/cedarloom/mishaps` (`~/.config` and `~/.local/state` when a variable is unset or not absolute).
-- `/cl-monitor:review` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line after you decide. It changes nothing else.
+- `/cl-monitor:review` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line with the date after you decide; `list --json` gives each cause's Seen dates and its Seen rate in the 28 days before and after an accepted fix. It changes nothing else.
 
 ## Terminal questions
 

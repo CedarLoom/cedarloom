@@ -1,5 +1,5 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
-// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | list | --help
+// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | list [--json] | --help
 import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -10,6 +10,13 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_FILE = 800;
 const MAX_SEEN = 200;
 const SEEN = /^## Seen$/m;
+const STATUSES = ['new', 'proposed', 'accepted', 'declined', 'done'];
+// A status with or without the date the review set it: `- Status: accepted 2026-12-06`.
+const STATUS = /^- Status: *(.+?)(?: +(\d{4}-\d\d-\d\d))? *$/m;
+const DAY = 86_400_000;
+const SCHEMA_VERSION = 1;
+// Every key the JSON may hold; the output is checked against it before it is printed.
+const ALLOWED = new Set(['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'seen_per_week_before', 'seen_per_week_after']);
 
 const HELP = `Mishap log: one file per cause, so the count of Seen lines ranks the causes.
 
@@ -20,8 +27,10 @@ Record:
 - waste over a threshold: about 10 extra tool calls, 15 minutes or 50k tokens, or a review or fix round over a nit.
 Do not record small deviations, one-off slowdowns, refusals that cost one retry, or the expected red step of a test-first change.
 
-node mishap.mts list
+node mishap.mts list [--json]
   Prints the folder, then each known cause: its Seen count, slug and status. Run it first to reuse a slug.
+  --json  prints per cause its slug, kind, status, status date and Seen dates, and for an accepted or done cause
+          its Seen lines per 7 days in the 28 days before and after the status date; never its text or cost
 node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>]
   A known slug gets one line "- <date> <who>: <cost>" under ## Seen and needs only --slug, --cost and --who.
   A new slug gets a short file <slug>.md.
@@ -61,8 +70,8 @@ function folder() {
   return set;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+// The day in UTC, as list --json counts the days between a Seen date and a status date.
+const today = () => new Date().toISOString().slice(0, 10);
 
 function add(args: string[]) {
   const { values } = parseArgs({ args, options: Object.fromEntries(['slug', 'kind', 'cost', 'who', 'text', 'idea'].map((k) => [k, { type: 'string' }])) });
@@ -113,25 +122,69 @@ function add(args: string[]) {
   console.log(`seen again: ${file}`);
 }
 
-function list() {
+function list(args: string[]) {
+  const { values } = parseArgs({ args, options: { json: { type: 'boolean' } } });
   const dir = folder();
-  console.log(`folder: ${dir}`);
-  let names: string[];
-  try { names = readdirSync(dir); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   const causes = names.filter((n) => n.endsWith('.md') && n !== 'README.md').map((name) => {
     const text = readFileSync(join(dir, name), 'utf8');
     const seen = SEEN.exec(text);
-    const count = seen ? text.slice(seen.index).split('\n').filter((line) => line.startsWith('- ')).length : 0;
-    return { slug: name.slice(0, -3), count, status: /^- Status: *(.+)$/m.exec(text)?.[1]?.trim() ?? 'none' };
+    const lines = seen ? text.slice(seen.index).split('\n').filter((line) => line.startsWith('- ')) : [];
+    const status = STATUS.exec(text);
+    return { slug: name.slice(0, -3), count: lines.length, lines, status: status?.[1]?.trim() ?? 'none', date: status?.[2], text };
   });
   causes.sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug));
-  for (const c of causes) console.log(`${c.count} ${c.slug} (${c.status})`);
+  if (!values.json) {
+    console.log(`folder: ${dir}`);
+    for (const c of causes) console.log(`${c.count} ${c.slug} (${c.status}${c.date ? ` ${c.date}` : ''})`);
+    return;
+  }
+  // Days count in UTC from a YYYY-MM-DD date; a date that is no real day, such as 2026-02-30, counts as none.
+  const day = (date: string | undefined) => { const at = date ? Date.parse(date) : NaN; return Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== date ? undefined : at / DAY; };
+  const now = Math.floor(Date.now() / DAY);
+  const report = {
+    schema_version: SCHEMA_VERSION,
+    // A file add did not write, or a kind or status outside the known lists, never carries its text into the output.
+    causes: causes.filter((c) => SLUG.test(c.slug)).map((c) => {
+      const kind = /^- Kind: *(.+?) *$/m.exec(c.text)?.[1];
+      const status = STATUSES.includes(c.status) ? c.status : 'other';
+      const at = day(c.date);
+      const seen = c.lines.map((line) => /^- (\d{4}-\d\d-\d\d)\b/.exec(line)?.[1]).filter((d): d is string => day(d) !== undefined);
+      const rate = (from: number, to: number) => seen.filter((d) => day(d)! >= from && day(d)! <= to).length / 4;
+      return {
+        slug: c.slug,
+        kind: kind && KINDS.includes(kind) ? kind : 'other',
+        status,
+        status_date: at === undefined ? null : c.date,
+        seen,
+        // A done cause keeps its accepted date (the review skill), so both windows sit around the accepted day.
+        // The status day itself counts before: the change is decided that day, not yet in effect.
+        // Before is the 28 days ending with the status day, after the 28 days following it, once all of them are over.
+        ...(status === 'accepted' || status === 'done' ? {
+          seen_per_week_before: at === undefined ? null : rate(at - 27, at),
+          seen_per_week_after: at === undefined || now - at <= 28 ? null : rate(at + 1, at + 28),
+        } : {}),
+      };
+    }),
+  };
+  check(report);
+  console.log(JSON.stringify(report, null, 2));
+}
+
+// The privacy contract in code: a key outside the allowlist stops the output.
+function check(value: unknown): void {
+  if (Array.isArray(value)) value.forEach(check);
+  else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) {
+    if (!ALLOWED.has(key)) throw new Error(`mishap: the output key ${key} is not on the allowlist`);
+    check(inner);
+  }
 }
 
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === 'add') add(rest);
-  else if (command === 'list') list();
+  else if (command === 'list') list(rest);
   else if (command === undefined || command === '--help' || command === 'help') console.log(HELP);
   else throw new Refused(`unknown command ${command}: use add, list or --help`);
 } catch (error) {
