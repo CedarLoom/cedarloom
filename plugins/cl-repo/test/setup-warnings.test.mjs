@@ -19,16 +19,23 @@ test('setup warnings: rulesets that cover the tag and stable, rules split over t
   assert.deepEqual(warnings({ ...base, rulesets }), []);
 });
 
-test('setup warnings: a ruleset that is not active, the login can always bypass, excludes the ref, has the wrong target or a pattern that misses still warns', () => {
+test('setup warnings: a ruleset that is not active, the login can always bypass or is exempt from, excludes the ref, has the wrong target or a pattern that misses (a trailing ** stops at /) still warns', () => {
   const rulesets = [
     ruleset('tag', ['refs/tags/**'], ['deletion', 'update'], { enforcement: 'evaluate' }),
     ruleset('tag', ['~ALL'], ['deletion', 'update'], { current_user_can_bypass: 'always' }),
-    ruleset('branch', ['~ALL'], ['deletion', 'non_fast_forward'], { current_user_can_bypass: 'always' }),
+    ruleset('branch', ['~ALL'], ['deletion', 'non_fast_forward'], { current_user_can_bypass: 'exempt' }),
+    ruleset('tag', ['refs/**', 'refs/tags/[!a]*', 'refs/tags/[z-a]*'], ['deletion', 'update']),
+    ruleset('branch', ['refs/heads/[a-r]table'], ['deletion', 'non_fast_forward']),
     ruleset('tag', ['refs/tags/*'], ['deletion', 'update'], { conditions: { ref_name: { include: ['~ALL'], exclude: ['refs/tags/app-*'] } } }),
     ruleset('branch', ['refs/tags/app-v1.2.0', 'refs/heads/stable'], ['deletion']),
     ruleset('branch', ['refs/heads/stab?e/*', '~DEFAULT_BRANCH'], ['non_fast_forward']),
   ];
   assert.deepEqual(kinds(warnings({ ...base, rulesets })), ['tag', 'stable']);
+});
+
+test('setup warnings: a **/ that matches no folder and a character class cover the refs', () => {
+  const rulesets = [ruleset('tag', ['refs/tags/**/app-v[0-9].*'], ['deletion', 'update']), ruleset('branch', ['refs/heads/**/st[ab]ble'], ['deletion', 'non_fast_forward'])];
+  assert.deepEqual(warnings({ ...base, rulesets }), []);
 });
 
 test('setup warnings: blocking force pushes does not protect a tag, which a fast-forward still moves', () => {
