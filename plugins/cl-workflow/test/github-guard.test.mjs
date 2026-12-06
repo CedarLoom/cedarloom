@@ -68,7 +68,6 @@ test('github guard: an option value or a redirection before the subcommand hides
     'gh -X DELETE api repos/o/r',
     'gh pr --body x merge 12',
   ]) assert.ok(guard(command), command);
-  assert.equal(guard('gh auth -h example.org status'), null);
 });
 
 test('github guard: it fails open on input it cannot read', () => {

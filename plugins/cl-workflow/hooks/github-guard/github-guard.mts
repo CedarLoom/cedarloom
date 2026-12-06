@@ -24,6 +24,9 @@ const WRAPPERS = new Map(Object.entries({
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+// A redirection; one that is its operator alone takes the next word as its target.
+const REDIRECTION = /^(\d*|&)[<>]/;
+const REDIRECTION_ALONE = /^(\d*|&)[<>]+&?$/;
 
 const MERGE = 'a merge outside the merge path';
 const RELEASE = 'a release';
@@ -136,8 +139,8 @@ function ghCalls(words: string[], depth: number): string[][] {
     const word = words[i] ?? '';
     const name = program(word);
     const takes = WRAPPERS.get(name);
-    if (/^(\d*|&)[<>]+&?$/.test(word)) i += 2;
-    else if (ASSIGNMENT.test(word) || KEYWORDS.has(word) || /^(\d*|&)[<>]/.test(word)) i++;
+    if (REDIRECTION_ALONE.test(word)) i += 2;
+    else if (ASSIGNMENT.test(word) || KEYWORDS.has(word) || REDIRECTION.test(word)) i++;
     else if (takes) {
       i++;
       while (i < words.length && ((words[i] ?? '').startsWith('-') || (name === 'env' && ASSIGNMENT.test(words[i] ?? '')) || (name === 'timeout' && /^\d/.test(words[i] ?? '')))) {
@@ -179,8 +182,8 @@ function unredirected(args: string[]) {
   const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    if (/^(\d*|&)[<>]+&?$/.test(a)) i++;
-    else if (!/^(\d*|&)[<>]/.test(a)) out.push(a);
+    if (REDIRECTION_ALONE.test(a)) i++;
+    else if (!REDIRECTION.test(a)) out.push(a);
   }
   return out;
 }
@@ -199,8 +202,8 @@ function positionals(args: string[], values: boolean) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     // The shell takes a redirection out before gh runs.
-    if (/^(\d*|&)[<>]+&?$/.test(a)) { i++; continue; }
-    if (/^(\d*|&)[<>]/.test(a)) continue;
+    if (REDIRECTION_ALONE.test(a)) { i++; continue; }
+    if (REDIRECTION.test(a)) continue;
     if (a === '--') options = false;
     if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[]/.test(before)) help.add(a);
     if (options && a.startsWith('--help=')) help.add('--help=');
@@ -257,8 +260,8 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: str
   return null;
 }
 
-// The category of one gh call (its words after gh), or null. It reads the call twice and refuses what either reading refuses: as
-// the guard read it before, and as gh finds the subcommand, so an option value or a redirection before it hides nothing.
+// The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
+// -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value or redirection before it hides it.
 function category(args: string[], whole: string) {
   return judge(positionals(args, false), whole) ?? judge(positionals(unredirected(args), true), whole);
 }
