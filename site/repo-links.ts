@@ -16,9 +16,14 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'SECURITY.md': {slug: '/reference/security'},
 };
 
-// Relative links in the repository docs: a link to another reference page stays for Docusaurus to resolve; a link to
-// any other repository file or folder becomes its GitHub URL. A link to a missing path fails the build.
-export function repoLinks({root, repo}: {root: string; repo: string}) {
+// The git ref the site links repository files at: the release tag in a release build (the site root), main in the
+// /next/ build and in a build without a tag.
+export const repoRef = ({next, releaseTag}: {next: boolean; releaseTag?: string}): string =>
+  next ? 'main' : (releaseTag ?? 'main');
+
+// Relative links in the docs: a link to another reference page stays for Docusaurus to resolve; a link to any other
+// repository file or folder becomes its GitHub URL at `ref`. A link to a missing path fails the build.
+export function repoLinks({root, repo, ref}: {root: string; repo: string; ref: string}) {
   const rewrite = (url: string, file: File): string => {
     if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(url)) return url;
     const [path, hash = ''] = url.split('#');
@@ -27,7 +32,7 @@ export function repoLinks({root, repo}: {root: string; repo: string}) {
     if (fromRoot in referencePages) return url;
     if (!existsSync(target)) throw new Error(`${relative(root, file.path)}: link to a missing path ${url}`);
     const kind = statSync(target).isDirectory() ? 'tree' : 'blob';
-    return `${repo}/${kind}/main/${fromRoot}${hash ? `#${hash}` : ''}`;
+    return `${repo}/${kind}/${ref}/${fromRoot}${hash ? `#${hash}` : ''}`;
   };
   const walk = (node: Node, file: File) => {
     if ((node.type === 'link' || node.type === 'definition') && node.url) node.url = rewrite(node.url, file);

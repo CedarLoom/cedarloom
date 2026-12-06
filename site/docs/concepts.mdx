@@ -110,8 +110,8 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Runtime | What hosts a worker's session: `plain` (headless), `terminal` (a window), Orca, T3 Code or Herdr. The machine config's `runtime` picks one for every worker. |
-| Adapter | The thin command that starts, watches, stops and cleans up workers in one runtime. `plain` and `terminal` ship in `cl-orchestration`; `cl-orca`, `cl-t3code` and `cl-herdr` ship the others ([contract](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md)). |
-| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the machine config from any terminal. It sets up no repository: that stays the `/cl-repo:setup` skill ([commands](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md)). |
+| Adapter | The thin command that starts, watches, stops and cleans up workers in one runtime. `plain` and `terminal` ship in `cl-orchestration`; `cl-orca`, `cl-t3code` and `cl-herdr` ship the others ([contract](../../docs/runtime-adapters.md)). |
+| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the machine config from any terminal. It sets up no repository: that stays the `/cl-repo:setup` skill ([commands](../../cli/README.md)). |
 
 ### Config and trust
 
@@ -131,4 +131,4 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
-Details: [the plugins](/reference/plugins), [the workflow skill](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/skills/workflow/SKILL.md) and [the watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md).
+Details: [the plugins](/reference/plugins), [the workflow skill](../../plugins/cl-workflow/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher.md).

@@ -2,7 +2,7 @@ import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import {relative, resolve} from 'node:path';
-import {referencePages, repoLinks} from './repo-links';
+import {referencePages, repoLinks, repoRef} from './repo-links';
 import {repoFacts} from './scripts/repo-facts.mts';
 
 const slug = 'CedarLoom/cedarloom';
@@ -13,6 +13,7 @@ const site = 'https://cedarloom.github.io/cedarloom/';
 // build of main served under /next/.
 const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
 const next = process.env.SITE_NEXT === 'true';
+const ref = repoRef({next, releaseTag});
 // The other CedarLoom sites, linked from the navbar and the footer.
 const moreProjects = [
   {label: 'App', href: 'https://cedarloom.github.io/app/'},
@@ -58,13 +59,15 @@ export default async (): Promise<Config> => ({
           include: ['site/docs/*.mdx', ...Object.keys(referencePages)],
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
-          beforeDefaultRemarkPlugins: [repoLinks({root, repo})],
+          beforeDefaultRemarkPlugins: [repoLinks({root, repo, ref})],
         },
         blog: false,
         theme: {customCss: './src/css/custom.css'},
       } satisfies Preset.Options,
     ],
   ],
+  // The Skills page links each SKILL.md at the same ref as the docs.
+  customFields: {repoBlob: `${repo}/blob/${ref}`},
   plugins: ['./skills-plugin.ts', './settings-plugin.ts'],
   themeConfig: {
     image: 'cedarloom-light-1280x640.png',
@@ -114,7 +117,7 @@ export default async (): Promise<Config> => ({
           items: [
             {label: 'GitHub', href: repo},
             {label: 'Security', to: '/reference/security'},
-            {label: 'License', href: `${repo}/blob/main/LICENSE`},
+            {label: 'License', href: `${repo}/blob/${ref}/LICENSE`},
           ],
         },
         {title: 'More from CedarLoom', items: moreProjects},

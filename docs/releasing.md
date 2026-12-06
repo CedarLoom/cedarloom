@@ -18,6 +18,7 @@ A release ships the plugins and the `cedarloom` command (`cli/`), which goes to 
 3. The job `release` creates one Release, `CedarLoom v<x.y.z>` (marked latest), on the new tag `cedarloom-v<x.y.z>` with the version's section of `CHANGELOG.md`, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. release-please then opens the next release pull request from the commits after the new tag.
 4. The job `npm` then publishes `cli/` of the tagged commit to npm ([npm](#npm)).
 5. A failed step moves nothing after it, and a rerun of the job skips the steps an earlier run did. Until the label changes, release-please opens nothing: "Re-run failed jobs" finishes the release and then runs release-please.
+6. Once the Release workflow completes, the Pages workflow (`.github/workflows/pages.yml`) redeploys the site root from the newest release tag, with its links to repository files at that tag; `/next/` stays on `main`.
 
 ## Release App
 
