@@ -14,8 +14,8 @@ type Job = { job: string; pid: number; started: string; repo: string; worktree: 
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 
 export const RESULT = '.cedarloom/result.json';
-// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; as
-// The config loader allows them for workerPermissionMode.
+// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
+// config loader allows them for workerPermissionMode.
 const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.

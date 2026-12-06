@@ -135,6 +135,12 @@ test('ask hook: an unset mode starts here, away starts away until off', () => {
   assert.equal(decision(data, {}, mode('away')), 'deny');
 });
 
+test('ask hook: a session that started here stays here when the mode turns away later', () => {
+  const data = scratch();
+  run(data, start('startup'), mode('here'));
+  assert.equal(decision(data, {}, mode('away')), 'none');
+});
+
 test('ask hook: with the feature away off, nothing is refused and no state is kept', () => {
   const data = scratch();
   const off = config({ mode: 'away', features: { away: false } });

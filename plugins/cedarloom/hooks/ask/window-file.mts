@@ -1,6 +1,6 @@
 // The window files of the plugin's hook ask.mjs. The machine-wide one that /cedarloom:away writes, read by every session of this
 // plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}. This Claude Code process's: {"awayUntil": SESSION}
-// while the mode setting started it away, {"here": true} once /cedarloom:away off ended that away, none while here without it.
+// while the mode setting started it away, {"here": true} while it started here or once /cedarloom:away off ended that away.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hookSettings } from '../../skills/workflow/config.mts';
@@ -11,9 +11,10 @@ export const windowDir = () => (process.env['CLAUDE_PLUGIN_DATA'] ? join(process
 export const processId = () => process.env['CLAUDE_PID'] ?? String(process.ppid);
 export const windowFile = () => { const dir = windowDir(); return dir && join(dir, `${processId()}.json`); };
 
-// The mode setting of cedarloom.json (here or away), read once per hook run.
-let mode: string | undefined;
-export const configMode = () => (mode ??= hookSettings().mode);
+// The features and the mode setting of cedarloom.json, read once per hook run.
+let settings: ReturnType<typeof hookSettings> | undefined;
+export const configSettings = () => (settings ??= hookSettings());
+export const configMode = () => configSettings().mode;
 export const startsAway = (value: string) => value === 'away';
 
 // A window file's content as { window }, or as { error } when it cannot be read or parsed.

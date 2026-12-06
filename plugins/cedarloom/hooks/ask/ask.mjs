@@ -4,11 +4,10 @@ import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } f
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mts';
-import { hookSettings } from '../../skills/workflow/config.mts';
-import { awayEnd, configMode, machineBy, machineEnd, machineFile, processId, startsAway, windowDir, windowFile } from './window-file.mts';
+import { awayEnd, configMode, configSettings, machineBy, machineEnd, machineFile, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 
 // Off while the feature away is off: no state, no refusal.
-if (!hookSettings().features.away) process.exit(0);
+if (!configSettings().features.away) process.exit(0);
 
 const dir = windowDir();
 const file = windowFile();
@@ -109,6 +108,9 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     if (startsAway(mode)) {
       if (!dir) throw new Error('the plugin has no data folder (CLAUDE_PLUGIN_DATA), so the session cannot keep its away state');
       save({ awayUntil: SESSION });
+    } else if (dir) {
+      // The start's state, so a mode changed later in cedarloom.json does not take this running session away.
+      save({ here: true });
     }
   }
   const why = unattendedEntrypoint();

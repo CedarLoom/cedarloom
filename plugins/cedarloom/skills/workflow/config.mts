@@ -26,10 +26,9 @@ const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminal
 // daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
 // request can change, may set neither.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
-// The features each hook checks first, with their defaults. A committed file may not turn the guard off: a cloned repository must
-// not weaken a check.
+// The features each hook checks first, with their defaults. A committed file may turn a feature on, never off: a cloned
+// repository must not weaken a check or what the owner set on this machine.
 const FEATURES = { rules: true, guard: true, away: true, monitor: false };
-const NOT_COMMITTED_FEATURES = ['guard'];
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
 // The machine config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone.
@@ -165,7 +164,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(features)) found.push(...bad);
     else for (const [key, on] of entries(features)) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
-      else if (layer === 'committed' && NOT_COMMITTED_FEATURES.includes(key)) found.push(`features.${key}: set it in the machine config or its repos section`);
+      else if (layer === 'committed' && !on) found.push(`features.${key}: a committed file may only turn a feature on; turn it off in the machine config or its repos section`);
     }
   }
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);

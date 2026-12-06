@@ -125,15 +125,14 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: each feature and the mode come from the last layer that sets them; a committed file may not turn the guard off or set the mode', () => {
+test('config: each feature and the mode come from the last layer that sets them; a committed file may only turn a feature on and may not set the mode', () => {
   assert.deepEqual(resolveConfig(setup()).features, { rules: true, guard: true, away: true, monitor: false });
   assert.equal(resolveConfig(setup()).mode, 'here');
-  const at = { ...setup({ machine: { mode: 'away', features: { rules: false, monitor: true, guard: false }, repos: { 'owner/repo': { features: { monitor: false } } } }, committed: { features: { rules: true, away: false } } }), repo: 'owner/repo' };
-  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, monitor: false });
+  const at = { ...setup({ machine: { mode: 'away', features: { rules: false, monitor: true, guard: false }, repos: { 'owner/repo': { features: { monitor: false, away: false } } } }, committed: { features: { rules: true, monitor: true } } }), repo: 'owner/repo' };
+  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, monitor: true });
   assert.equal(resolveConfig(at).mode, 'away');
   for (const [files, message] of [
-    [{ committed: { features: { guard: false } } }, /cedarloom\.json: features\.guard: set it in the machine config or its repos section/],
-    [{ committed: { features: { guard: true } } }, /cedarloom\.json: features\.guard: set it in the machine config or its repos section/],
+    ...['rules', 'guard', 'away', 'monitor'].map((key) => [{ committed: { features: { [key]: false } } }, new RegExp(`cedarloom\\.json: features\\.${key}: a committed file may only turn a feature on`)]),
     [{ committed: { mode: 'here' } }, /cedarloom\.json: mode: set it in the machine config or its repos section/],
     [{ machine: { features: { rules: 'off' } } }, /features\.rules: must be true or false/],
     [{ machine: { features: { orchestration: false } } }, /features\.orchestration: unknown key, expected one of rules, guard, away, monitor/],

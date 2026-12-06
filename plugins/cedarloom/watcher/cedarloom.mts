@@ -87,8 +87,8 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
-// The loader's JSON; path is LOADER.
-const loader = (path: string, args: string[], input?: string) => JSON.parse(exec(process.execPath, [path, ...args, '--json'], input)) as Config;
+// The loader's JSON.
+const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 
 const comment = (repo: string, n: number, body: string) => exec(program('gh'), ['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
 // The REST call creates the label when the repository has none of that name.
@@ -333,7 +333,7 @@ type Blob = { text?: string | null; isTruncated?: boolean } | null;
 
 // The default branch, its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
 // or a clone's. No clone is needed.
-function repoConfig(repo: string, loaderPath: string) {
+function repoConfig(repo: string) {
   const [owner = '', name = ''] = repo.split('/');
   const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string } | null } } }).data.repository;
   const base = found.defaultBranchRef?.name ?? '';
@@ -352,7 +352,7 @@ function repoConfig(repo: string, loaderPath: string) {
     const found = text(i + 1);
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
-  return { base, codeowners, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
+  return { base, codeowners, cfg: loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
 }
 
 // The clone of repo: its watch.repos path, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
@@ -402,7 +402,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   return [...all.values()];
 }
 
-function pollRepo(repo: string, path: string | undefined, loaderPath: string, poll: Poll) {
+function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup,updatedAt')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
@@ -414,7 +414,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   if (issuesDue) poll.issuesRead.set(repo.toLowerCase(), Date.now());
   // A repository with no open pull request and no alert or ready issue read due needs no config this poll: nothing below reads it.
   const configRead = prs.length > 0 || alertsDue || issuesDue;
-  const { base, codeowners, cfg } = configRead ? repoConfig(repo, loaderPath) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  const { base, codeowners, cfg } = configRead ? repoConfig(repo) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
   const clone = () => (dir ??= cloneOf(repo, path));
@@ -513,7 +513,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   if (cfg.level !== 'a' && issuesDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
   else if (cfg.level !== 'a' && issuesDue) {
-    try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
+    try { pollIssues(repo, clone, base, cfg.readyLabel, writes, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll, paused);
 }
@@ -521,7 +521,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
 // At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
 // and no open issue blocks (ready.mts pick), as many as the cap allows beside the coordinator. Its issues are claimed once it runs: readyLabel off, cl:session
 // on, and jobs.json holds them.
-function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, loaderPath: string, poll: Poll) {
+function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, poll: Poll) {
   const at = `${repo} ready issues`;
   const running = poll.jobs.filter((j) => j.issues !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
   if (running.length) return note(poll, at, `a coordinator runs (${running.map((j) => j.job).join(', ')})`);
@@ -559,7 +559,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
-  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(loaderPath) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, poll);
+  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(LOADER) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, poll);
   for (const k of slots(job)) poll.running.add(k);
   picked.forEach(() => reserved(DIR, Date.now()));
   const unclaimed: number[] = [];
@@ -705,8 +705,8 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 
-function cycle(loaderPath: string, memory: Memory) {
-  const cfg = loader(loaderPath, []);
+function cycle(memory: Memory) {
+  const cfg = loader([]);
   const jobs = readJson<Job[]>(JOBS, []);
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
@@ -823,7 +823,7 @@ function cycle(loaderPath: string, memory: Memory) {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= gh('api', 'user', '--jq', '.login').trim();
       if (!memory.self) throw new Error('gh names no login');
-      pollRepo(repo, path, loaderPath, { ...poll, self: memory.self });
+      pollRepo(repo, path, { ...poll, self: memory.self });
       poll.seen.delete(repo);
     } catch (e) {
       unread.push(repo.toLowerCase());
@@ -838,7 +838,7 @@ function cycle(loaderPath: string, memory: Memory) {
 // deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
 // machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too.
-function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
+function cleanup(watched: [string, string | undefined][]) {
   log('cleanup started');
   const jobs = readJson<Job[]>(JOBS, []);
   const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
@@ -847,7 +847,7 @@ function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
   for (const [repo, path] of repos.values()) {
     const at = `cleanup ${repo}`;
     try {
-      const { base, cfg: repoCfg } = repoConfig(repo, loaderPath);
+      const { base, cfg: repoCfg } = repoConfig(repo);
       for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase())) {
         try {
           const s = adapter(job.runtime, 'status', job.job) as Status;
@@ -893,7 +893,7 @@ function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
   log('cleanup done');
 }
 
-async function run(loaderPath: string) {
+async function run() {
   const wake = waker();
   const listening = listeners(program('gh'), env(), wake.hint, log);
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
@@ -907,12 +907,12 @@ async function run(loaderPath: string) {
   log('started');
   for (;;) {
     try {
-      const { cfg, repos, handled, unread } = cycle(loaderPath, memory);
+      const { cfg, repos, handled, unread } = cycle(memory);
       listening.update(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        try { cleanup(loaderPath, repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
+        try { cleanup(repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
     // When the last poll ended, for `status`. The record names this process, as `start` wrote it.
@@ -925,9 +925,9 @@ async function run(loaderPath: string) {
 type Watcher = { pid: number; started: string; polled?: string };
 const alive = (w: Watcher | null): w is Watcher => w !== null && startTime(w.pid) === w.started;
 
-function start(loaderPath: string) {
+function start() {
   // Reads the machine config once, so a bad config or loader fails here and not in the log.
-  loader(loaderPath, []);
+  loader([]);
   mkdirSync(DIR, { recursive: true });
   const w = readJson<Watcher | null>(WATCHER, null);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
@@ -1037,8 +1037,8 @@ if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
   try {
     if (rest.length) throw new Error('usage: cedarloom.mts start | stop | status | list | poll');
-    const commands: Record<string, () => unknown> = { start: () => start(LOADER), stop, status, list, poll: wakeNow };
-    if (command === 'run') await run(LOADER);
+    const commands: Record<string, () => unknown> = { start, stop, status, list, poll: wakeNow };
+    if (command === 'run') await run();
     else if (Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
     else throw new Error('usage: cedarloom.mts start | stop | status | list | poll');
   } catch (e) {

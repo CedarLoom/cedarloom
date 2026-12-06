@@ -294,8 +294,9 @@ function doctor() {
   let failed = false;
   const line = (ok: boolean, text: string) => { failed ||= !ok; console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); };
   const plugins = installed();
-  if (!plugins.has(PLUGIN)) line(false, `${PLUGIN}@${MARKETPLACE} is not installed for the user`);
-  for (const [name, i] of plugins) line(i.version === VERSION, `${name} ${i.version}${i.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
+  const own = plugins.get(PLUGIN);
+  if (!own) line(false, `${PLUGIN}@${MARKETPLACE} is not installed for the user`);
+  else line(own.version === VERSION, `${PLUGIN} ${own.version}${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
   const login = run('gh', ['api', 'user', '--jq', '.login']);
   line(login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}${login.status === 127 ? '' : ': gh auth login'}`);
   if (!plugins.has(PLUGIN)) return failed;
