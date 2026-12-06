@@ -1,7 +1,7 @@
 {
   "name": "cl-workflow",
   "displayName": "CedarLoom workflow",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Picks the flow for each task by its risk class (a software change, a docs pass or research) and starts the review, recheck, verify and research agents it needs. Works next to other skill packs and plugins when they are installed.",
   "author": {
     "name": "CedarLoom",
