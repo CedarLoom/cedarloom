@@ -38,7 +38,7 @@ The required checks:
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
-- imports a package that is neither a `node:` module nor `claude-code` (the browser libraries in `plugins/*/vendor/` apart, which a page inlines),
+- imports a package that is neither a `node:` module nor `claude-code` (the two chart libraries in `plugins/cl-monitor/vendor/` apart, which its report page inlines),
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - is a `hooks/git-program.mts` that differs from another plugin's copy (each plugin keeps its own, since none may import another's),
 - breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, the bundle `plugins/cedarloom` that installs it and the Orca adapter `plugins/cl-orca`; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.

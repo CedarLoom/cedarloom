@@ -32,7 +32,7 @@ h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
 .pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .tile .label { color: var(--text-2); }
 .tile .value { font-size: 26px; font-weight: 600; margin: 2px 0 6px; }
-.spark { height: 40px; }
+.spark { position: relative; height: 40px; }
 .plot { position: relative; height: 280px; }
 details { margin-top: 8px; color: var(--text-2); }
 summary { cursor: pointer; }
@@ -46,6 +46,7 @@ td.n { text-align: right; }
 <main>
   <header><h1>Agent usage report</h1><p class="sub" id="scope"></p></header>
   <section class="tiles" id="tiles"></section>
+  <div id="tiles-table"></div>
   <section class="card"><h2>Tokens per model per day</h2><p class="sub">Input, output and cache writes; cache reads left out.</p><div class="plot"><canvas id="tokens"></canvas></div></section>
   <section class="card"><h2>Tool error rate per day</h2><p class="sub">Tool calls whose result was an error, of all tool calls that day.</p><div class="plot"><canvas id="errors"></canvas></div></section>
   <section class="pair">
@@ -89,12 +90,19 @@ function days(dates) {
   for (let t = Date.parse(sorted[0]); t <= Date.parse(sorted.at(-1)); t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
   return out;
 }
-const DAYS = days([...scan.usage, ...scan.tokens].map((r) => r.day));
-const perDay = (rows, f) => DAYS.map((d) => sum(rows.filter((r) => r.day === d), f));
+const TODAY = new Date().toISOString().slice(0, 10);
+// The days of the requested period: from its start, or for all from the first day with data, to today.
+const DAYS = days([...scan.usage, ...scan.tokens].map((r) => r.day).concat(scan.since ? [scan.since.slice(0, 10)] : [], TODAY));
+function byDay(rows) {
+  const map = new Map();
+  for (const r of rows) (map.get(r.day) ?? map.set(r.day, []).get(r.day)).push(r);
+  return map;
+}
+const perDay = (rows, f) => { const map = byDay(rows); return DAYS.map((d) => sum(map.get(d) ?? [], f)); };
 const tools = scan.usage.filter((r) => r.kind === 'tool');
 
-// The table view under a chart: the same numbers as text.
-function table(canvas, head, rows) {
+// The table view under a chart, in its card or the given element: the same numbers as text.
+function table(target, head, rows) {
   const details = document.createElement('details');
   const summary = document.createElement('summary');
   summary.textContent = 'Table';
@@ -109,7 +117,7 @@ function table(canvas, head, rows) {
     }
   }
   details.append(summary, t);
-  canvas.closest('.card').append(details);
+  (target.closest('.card') ?? target).append(details);
 }
 // A legend only for two or more series; the title names a single one.
 const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } });
@@ -117,7 +125,8 @@ const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth
 document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.`;
 
 // Stat tiles, each with a sparkline per day.
-const sessionsPerDay = DAYS.map((d) => new Set([...scan.usage, ...scan.tokens].filter((r) => r.day === d).map((r) => `${r.project}\0${r.session}`)).size);
+const rowsByDay = byDay([...scan.usage, ...scan.tokens]);
+const sessionsPerDay = DAYS.map((d) => new Set((rowsByDay.get(d) ?? []).map((r) => `${r.project}\0${r.session}`)).size);
 const callsPerDay = perDay(tools, (r) => r.count);
 const errorsPerDay = perDay(tools, (r) => r.errors);
 const ratePerDay = DAYS.map((_, i) => (callsPerDay[i] ? errorsPerDay[i] / callsPerDay[i] : null));
@@ -142,17 +151,21 @@ for (const [label, value, series, format] of tiles) {
     options: { plugins: { legend: { display: false }, tooltip: { intersect: false, mode: 'index', callbacks: { label: (c) => format.format(c.parsed.y) } } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true } } },
   });
 }
+table(document.getElementById('tiles-table'), ['Day', 'Sessions', 'Tool calls', 'Tool error rate', 'Tokens'], DAYS.map((d, i) => [d, sessionsPerDay[i], callsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i]), tokensPerDay[i]]));
 
-// Tokens per model per day: each model keeps its color by its place in the sorted model names; past eight, the rest fold into other.
-const allModels = [...new Set(scan.tokens.map((r) => r.model))].sort();
-const models = allModels.length > 8 ? [...allModels.slice(0, 7), 'other'] : allModels;
+// Tokens per model per day. Past eight models, the seven with the most tokens stay and the rest fold into other, which takes the
+// last slot; the kept models take the slots in name order, so a model's color follows its name, not its rank.
+const modelTokens = new Map();
+for (const r of scan.tokens) modelTokens.set(r.model, (modelTokens.get(r.model) ?? 0) + spent(r));
+const allModels = [...modelTokens.keys()].sort();
+const models = allModels.length > 8 ? [...allModels.sort((a, b) => modelTokens.get(b) - modelTokens.get(a)).slice(0, 7).sort(), 'other'] : allModels;
 const modelOf = (m) => (models.includes(m) ? m : 'other');
 {
   const canvas = document.getElementById('tokens');
   const series = models.map((m) => perDay(scan.tokens.filter((r) => modelOf(r.model) === m), spent));
   new Chart(canvas, {
     type: 'bar',
-    data: { labels: DAYS, datasets: models.map((m, i) => ({ label: m, data: series[i], backgroundColor: SERIES[i], borderColor: SURFACE, borderWidth: 1, borderRadius: i === models.length - 1 ? 4 : 0, maxBarThickness: 24 })) },
+    data: { labels: DAYS, datasets: models.map((m, i) => ({ label: m, data: series[i], backgroundColor: m === 'other' ? SERIES[7] : SERIES[i], borderColor: SURFACE, borderWidth: 1, borderRadius: i === models.length - 1 ? 4 : 0, maxBarThickness: 24 })) },
     options: { plugins: { legend: legend(models.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.y)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0, callback: (v) => compact.format(v) } } } },
   });
   table(canvas, ['Day', ...models], DAYS.map((d, i) => [d, ...series.map((s) => s[i])]));
@@ -205,10 +218,11 @@ ranked('tools', totals('tool'), 'Calls', true);
 {
   const canvas = document.getElementById('heat');
   const causes = mishaps.causes;
-  const heatDays = days([...causes.flatMap((c) => c.seen), new Date().toISOString().slice(0, 10)]);
+  const heatDays = days([...causes.flatMap((c) => c.seen), TODAY]);
   const rowOf = (c) => `${c.slug} (${c.kind}, ${c.status}, ${c.seen.length} seen)`;
-  const cells = causes.flatMap((c) => heatDays.map((d) => ({ x: d, y: rowOf(c), v: c.seen.filter((s) => s === d).length })));
-  const max = Math.max(1, ...cells.map((c) => c.v));
+  const counts = causes.map((c) => c.seen.reduce((m, d) => m.set(d, (m.get(d) ?? 0) + 1), new Map()));
+  const cells = causes.flatMap((c, i) => heatDays.map((d) => ({ x: d, y: rowOf(c), v: counts[i].get(d) ?? 0 })));
+  const max = counts.reduce((n, m) => Math.max(n, ...m.values()), 1);
   document.getElementById('heat-plot').style.height = `${Math.max(120, 60 + causes.length * 22)}px`;
   new Chart(canvas, {
     type: 'matrix',

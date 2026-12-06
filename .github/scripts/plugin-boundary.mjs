@@ -41,7 +41,7 @@ const COPIES = /^plugins\/[^/]+\/hooks\/git-program\.mts$/;
 // release-please wrote each plugin's changelog up to 0.13.0.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
 // Third-party browser code that a plugin script inlines into a page, never loads (vendor-charts.mjs keeps it equal to the installed package).
-const VENDOR = /^plugins\/[^/]+\/vendor\//;
+const VENDOR = /^plugins\/cl-monitor\/vendor\/(?:chart\.umd\.min\.js|chartjs-chart-matrix\.min\.js)$/;
 // Image files hold no text; any other file is read as text.
 const BINARY = /\.(?:gif|jpe?g|png|webp)$/i;
 

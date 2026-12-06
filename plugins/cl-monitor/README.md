@@ -10,7 +10,7 @@ Shows what your agents do: a [mishap log](https://github.com/CedarLoom/cedarloom
 
 `/cl-monitor:monitor-report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
 
-It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments, holds the output of `scan.mts --json` and `mishap.mts list --json` and nothing else, and opens offline from the file, in light and dark. It shows:
+It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and nothing else, and opens offline from the file, in light and dark. It shows:
 
 - tiles for sessions, tool calls, tool error rate and tokens (input, output and cache writes), each with a sparkline per day;
 - tokens per model per day, and the tool error rate per day;
@@ -18,7 +18,7 @@ It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.l
 - the mishap causes as a heat strip, one row per cause and one cell per day, with kind, status and Seen count;
 - "Did the fixes work?": per accepted or done cause with both rates, Seen per week before and after; after not lower reads "removal candidate".
 
-Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix (MIT) from `vendor/`.
+Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
 The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It counts per project, session and day (UTC):
 

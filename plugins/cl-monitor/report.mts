@@ -18,7 +18,10 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 // One of the plugin's scripts with --json output, as a value; its refusal ends this script with its message and exit code.
 function json(script: string, args: string[]): unknown {
   const r = spawnSync(process.execPath, [join(here, script), ...args], { encoding: 'utf8', maxBuffer: 1 << 30, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });
-  if (r.error) throw r.error;
+  if (r.error) {
+    console.error(`report: ${script}: ${r.error.message}`);
+    process.exit(1);
+  }
   if (r.status !== 0) {
     process.stderr.write(r.stderr);
     process.exit(r.status ?? 1);

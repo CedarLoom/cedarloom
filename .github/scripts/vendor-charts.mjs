@@ -1,4 +1,4 @@
-// Copies the minified UMD files of the chart libraries in the root package.json into plugins/cl-monitor/vendor/, which the
+// Copies the minified UMD files and license texts of the chart libraries in the root package.json into plugins/cl-monitor/vendor/, which the
 // usage report inlines into its page. With --check it changes nothing and fails while a copy differs from the installed version.
 // Usage: node .github/scripts/vendor-charts.mjs [--check]   (after npm ci)
 import { copyFileSync, readFileSync } from 'node:fs';
@@ -6,7 +6,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const FILES = { 'chart.umd.min.js': 'chart.js/dist/chart.umd.min.js', 'chartjs-chart-matrix.min.js': 'chartjs-chart-matrix/dist/chartjs-chart-matrix.min.js' };
+const FILES = {
+  'chart.umd.min.js': 'chart.js/dist/chart.umd.min.js',
+  'chart.js.LICENSE.md': 'chart.js/LICENSE.md',
+  'chartjs-chart-matrix.min.js': 'chartjs-chart-matrix/dist/chartjs-chart-matrix.min.js',
+  'chartjs-chart-matrix.LICENSE': 'chartjs-chart-matrix/LICENSE',
+};
 
 const check = process.argv.includes('--check');
 let stale = 0;
