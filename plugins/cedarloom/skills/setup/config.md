@@ -1,0 +1,64 @@
+# CedarLoom config, watcher, labels and issue template
+
+Contents: [Current config](#current-config), [Repo config](#repo-config), [Machine config](#machine-config), [Watcher start and stop](#watcher-start-and-stop), [Labels](#labels), [Issue template](#issue-template), [Review and report](#review-and-report).
+
+`<owner/repo>` is the repository `git remote get-url origin` names, so a fork's clone never reaches its upstream. `<workflow skill folder>` is the folder of the `cedarloom:workflow` skill. `check` below is `node <workflow skill folder>/config.mts`, the loader every CedarLoom caller reads the config through. Its keys, layers and values are the only ones setup writes ([Model map](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins.md#model-map), [watcher config](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#config)); `check` exits 0 for a config it takes, and each error line names the file and the key: every check also reads the machine config, so an error that names it is the machine config's.
+
+## Current config
+
+- The machine config is `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute). `check --repo <owner/repo>` reads it with its `repos["<owner/repo>"]` section, the local repo config.
+- The committed repo config is `cedarloom.json` at the root of the default branch, where the watcher reads it. Read it from origin, never from the working tree, with `gh api repos/<owner/repo>/contents/cedarloom.json -H "Accept: application/vnd.github.raw+json"`, and only when that read exits 0, pipe its output into `check --repository - --repo <owner/repo>`. An HTTP 404 means absent only once `gh api repos/<owner/repo>` succeeds. Any other failure of either read: the plan names it and proposes nothing for that file.
+- An `unknown key` error, or a `merge` that is no `true` or `false`, is a stale key the loader no longer knows, left by a plugin update: a [warning](SKILL.md#5-warnings), and one destructive plan item that replaces the file (or the machine config's section) without each such key, naming each with its value and keeping every valid key. A refused key's value enters a kept key only as the user's answer.
+- Only other errors (no valid JSON, another bad value): a warning naming each as the owner's to fix, and no plan item for that file.
+
+## Repo config
+
+Ask, recommending the first: a committed `cedarloom.json` at the repository root, which changes only through a pull request and holds for every contributor; local only, the `repos["<owner/repo>"]` section of the machine config; or none. For local only, warn once: any session on this machine can change this repository's merge rules and level there without a pull request.
+
+A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there still applies while the committed file sets none. `merge` and `level` stay in the section.
+
+Its keys, each asked, the watcher's only where the cl-orchestration plugin is installed:
+
+- `trustedAuthors` (recommending none): logins such as review bots or `dependabot[bot]`. The watcher follows their text and follows up on and may merge their pull requests.
+- `sensitivePaths`: the trigger paths of each deploy-on-merge workflow the user keeps out of the watcher's merges ([AGENTS.md and CLAUDE.md](SKILL.md#3-agentsmd-and-claudemd)). The watcher never merges a pull request that touches one, on top of its built-in list.
+- `models` (not the watcher's): only when the user asks for model roles in this repository. A repo layer may raise a role, never lower it.
+- In the local section only: the watcher's `merge` and `level` ([Machine config](#machine-config)). A committed `"merge": true` or `"level": "b"` turns nothing on: say so where the file holds one.
+
+Absent: propose it with each key that has a value, the committed file also with `$schema` (`https://cedarloom.github.io/cedarloom/schema/cedarloom.json`). No key with a value: propose none and say so. Present: propose the answers it lacks; an answer that differs from a value the file already sets is a plan item of its own that shows the old and the new value, and without approval the file keeps its value. `sensitivePaths` only gains entries: an answer adds paths and never removes one.
+
+## Machine config
+
+Outside the repository the skill writes this file alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. With `models` only when the user asks; where the cl-orchestration plugin is installed, the watcher's settings, each asked:
+
+- `watch.owners` (GitHub logins whose repositories the watcher discovers) or `watch.repos` (`{ "<owner/repo>": "<absolute path of its clone>" }`), recommending `watch.repos` with this repository.
+- `merge` per repository, in `repos["<owner/repo>"]`, recommending off: on, the watcher merges a trusted pull request once its checks are green.
+- `alerts` (default on: fix workers for security alerts) and `level` (`"a"` default; `"b"` also builds the issues marked ready), for every repository or in a repository's section.
+
+Before the plan shows it, check the new file: write it as `<temporary folder>/cedarloom/cedarloom.json` and run `XDG_CONFIG_HOME=<temporary folder> check --repo <owner/repo>`, which must exit 0. Write it two-space indented with a final newline.
+
+## Watcher start and stop
+
+Where the cl-orchestration plugin is installed, the report prints the commands; the skill never runs them. With the `cedarloom` command on PATH (`command -v cedarloom`), `cedarloom start` and `cedarloom stop`. Without it, name its install, `npm install --global @cedarloom/cli`, and print the script's form:
+
+```sh
+node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts
+node <cl-orchestration folder>/watcher/cedarloom.mts stop
+```
+
+Resolve both folders when the skill runs: the `installPath` of the `"scope": "user"` entry of `cl-orchestration@cedarloom` and of `cl-workflow@cedarloom` in Claude Code's `installed_plugins.json` (in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins`). Say that each plugin update moves them. Without a user-scope install of either, print the commands with the placeholders and link [Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop).
+
+## Labels
+
+Where the cl-orchestration plugin is installed. `labels.mjs` below is `node <skill folder>/labels.mjs` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`); it holds the label set and each label's meaning.
+
+- Read only: `gh label list -R <owner/repo> --limit 1000 --json name | labels.mjs missing` prints each missing label with its meaning; each is a plan item.
+- Apply: `labels.mjs create <owner/repo> <label>...` with the approved labels. Name each command it prints as not created in the report.
+
+## Issue template
+
+Offer, accepted or declined: where the repository has no `.github/ISSUE_TEMPLATE` folder and its owner has no default issue templates (`gh api repos/<owner>/.github/contents/.github/ISSUE_TEMPLATE` answers 404), [issue-templates/work.md](issue-templates/work.md) as `.github/ISSUE_TEMPLATE/work.md`, committed. It labels a new issue `cl:triage`: on a public repository anyone can file through it.
+
+## Review and report
+
+- Review: each new or changed config passes `check` (the machine config as above), and holds only the keys and values the plan named. No refused key stays, `models` appears only where the user asked.
+- Report: each config item with each stale key it dropped, the watcher's start and stop commands, and each label not created.
