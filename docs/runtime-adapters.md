@@ -1,6 +1,6 @@
 # Runtime adapters
 
-A runtime adapter starts, watches, stops and removes one-shot workers for CedarLoom, so CedarLoom works the same whichever runtime runs them. This page is the contract every adapter keeps. Read it when you write an adapter or call one.
+A runtime hosts a worker's session; its adapter is the thin command that starts, watches, stops and removes one-shot workers there, so CedarLoom works the same whichever runtime runs them ([terms](https://cedarloom.github.io/cedarloom/concepts#terms)). This page is the contract every adapter keeps. Read it when you write an adapter or call one.
 
 cl-orchestration ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). Adapters for other runtimes ship this command as plugins of their own ([Adapter plugins](#adapter-plugins)); the core plugins import none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
 

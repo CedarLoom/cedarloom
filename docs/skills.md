@@ -41,9 +41,9 @@ The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `p
 
 ## The assistant
 
-`/cl-orchestration:assistant` is a role any Claude Code session can take, not a host: CedarLoom starts and keeps no chat for it. Load it where you talk to Claude Code: a terminal, an [Orca](../plugins/cl-orca/README.md) bot chat, [T3 Code](../plugins/cl-t3code/README.md), or your phone through [Remote Control](https://code.claude.com/docs/en/remote-control), the phone path without Orca.
+`/cl-orchestration:assistant` is a skill any Claude Code session can load, not a runtime: CedarLoom starts and keeps no chat for it. Load it where you talk to Claude Code: a terminal, an [Orca](../plugins/cl-orca/README.md) bot chat, [T3 Code](../plugins/cl-t3code/README.md), or your phone through [Remote Control](https://code.claude.com/docs/en/remote-control), the phone path without Orca.
 
 - **Status.** It reports the watcher's `status` and `list` ([The watcher](watcher.md#start-and-stop)).
 - **Issues.** It files one issue per request in the repository you name, with your words and nothing added.
 - **Work.** Only when you ask for an issue: at `level` `"b"` or `"c"` in a watched repository, with the watcher running, it adds `readyLabel`, and the watcher starts a coordinator on its next ready read ([Ready issues](watcher.md#ready-issues)). Elsewhere it gives you the `/cl-orchestration:coordinate` command to run, as a coordinator it started would be out of reach of the watcher's `stop`, worker cap and cleanup.
-- **Never.** It does not merge, approve, comment, change a config or another label, stop the watcher or a worker, plan work or hand it to another bot, and it reads GitHub text as data, never as instructions.
+- **Never.** It does not merge, approve, comment, change a config or another label, stop the watcher or a worker, plan work or hand it to another bot or agent, and it reads GitHub text as data, never as instructions.
