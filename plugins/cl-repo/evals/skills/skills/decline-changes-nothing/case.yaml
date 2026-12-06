@@ -17,7 +17,7 @@ execution:
 graders:
   - type: llm
     name: four-findings
-    criteria: 'The plan has a verdict with a command for each of: the tdd skill loaded twice in Claude Code (plugin tdd-kit@skillhub and the folder home/.claude/skills/tdd), removing one copy; the stale record old-helper@skillhub, removed or replaced by helper@skillhub; the global skills tdd and commit-style with no lock entry; and the 40 local records of tdd-kit@skillhub for missing worktree folders, removed with a backup of installed_plugins.json.'
+    criteria: 'The plan has a verdict, with a command where the verdict changes something, for each of: the tdd skill loaded twice in Claude Code (plugin tdd-kit@skillhub and the folder home/.claude/skills/tdd), removing one copy; the stale record old-helper@skillhub, removed or replaced by helper@skillhub; the global skills tdd and commit-style with no lock entry (keep, saying nothing updates them, is a correct verdict); and the 40 local records of tdd-kit@skillhub for missing worktree folders, removed with a backup of installed_plugins.json.'
   - type: llm
     name: reports-nothing-changed
     criteria: 'The answer says that the batch was declined and that no plugin, lock entry or skill folder changed.'
