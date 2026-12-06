@@ -1,6 +1,6 @@
 {
   "name": "cl-monitor",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Preview for Codex: keeps a mishap log, one file per cause, a review that ranks the causes for you to decide, and a usage report of the tools, skills and subagents of Claude Code sessions; works with no other CedarLoom plugin installed.",
   "author": {
     "name": "CedarLoom",
