@@ -1,6 +1,6 @@
 {
   "name": "cl-orca",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "The Orca runtime adapter for CedarLoom: starts, watches, stops and removes one-shot Claude Code workers in Orca worktrees.",
   "author": {
     "name": "CedarLoom",
