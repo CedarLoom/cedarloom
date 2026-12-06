@@ -30,7 +30,8 @@ The required checks:
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
-  - generated docs.
+  - generated docs,
+  - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
 - The token budget (`token-budget.mjs check --budget-only`).
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
