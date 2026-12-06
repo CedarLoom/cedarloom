@@ -39,7 +39,7 @@
     {
       "name": "cl-monitor",
       "source": "./plugins/cl-monitor",
-      "description": "Keeps a mishap log, one file per cause, and a review that ranks the causes for you to decide. Works alone; the bundle leaves it out.",
+      "description": "Keeps a mishap log, one file per cause, a review that ranks the causes for you to decide, and a usage report of the tools, skills and subagents of Claude Code sessions. Works alone; the bundle leaves it out.",
       "category": "development"
     },
     {
