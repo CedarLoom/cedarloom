@@ -1,6 +1,6 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins.md#mishap-log) with `/cl-monitor:review`, and a usage report of your Claude Code sessions with `/cl-monitor:monitor-report`. It works alone; install it with `/plugin install cl-monitor@cedarloom`. Its scripts need Node.js 22.18 or later and install nothing.
+Shows what your agents do: a [mishap log](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins.md#mishap-log) with `/cl-monitor:review`, and a usage report of your Claude Code sessions with `/cl-monitor:monitor-report`. It works alone; install it with `/plugin install cl-monitor@cedarloom`. Its scripts need the Node.js version of the [Requirements](https://github.com/CedarLoom/cedarloom/blob/main/README.md#requirements) and install nothing.
 
 ## Usage report
 

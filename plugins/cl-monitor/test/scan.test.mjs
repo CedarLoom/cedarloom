@@ -22,7 +22,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per project, sess
   const { stdout } = scan();
   const report = JSON.parse(stdout);
   const { usage, tokens, ...head } = report;
-  assert.deepEqual(head, { schema_version: 1, since: null, files: 3, sessions: 2, skipped_lines: 2 });
+  assert.deepEqual(head, { schema_version: 1, since: null, files: 4, sessions: 2, skipped_lines: 2 });
   assert.deepEqual(rows(report), {
     usage: [
       `${ALPHA} 2026-11-30 skill cl-monitor:review 1 0`,

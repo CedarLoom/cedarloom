@@ -32,23 +32,27 @@ type Line = { type?: unknown; timestamp?: unknown; isMeta?: unknown; sourceToolU
 class Refused extends Error {}
 
 // The lines of a file, read in chunks. node:readline would also split a line at a U+2028 or U+2029 inside a JSON string.
+// A last line without its newline is still being written and is left out; a file removed or unreadable since the folder was listed ends early.
 async function* lines(file: string) {
   let rest = '';
-  for await (const chunk of createReadStream(file, { encoding: 'utf8' })) {
-    const parts = (rest + chunk).split('\n');
-    rest = parts.pop() ?? '';
-    yield* parts;
+  try {
+    for await (const chunk of createReadStream(file, { encoding: 'utf8' })) {
+      const parts = (chunk as string).split('\n');
+      parts[0] = rest + parts[0];
+      rest = parts.pop() ?? '';
+      yield* parts;
+    }
+  } catch (error) {
+    if (!(error as NodeJS.ErrnoException).code) throw error;
   }
-  yield rest;
 }
 
 function since(value: string) {
   if (value === 'all') return 0;
   const span = /^(\d+)([hd])$/.exec(value);
-  if (span) return Date.now() - Number(span[1]) * (span[2] === 'h' ? 3_600_000 : 86_400_000);
-  const date = Date.parse(value);
-  if (Number.isNaN(date)) throw new Refused(`--since takes 24h, 7d, 30d, all, <n>h, <n>d or a date, not ${value}`);
-  return date;
+  const from = span ? Date.now() - Number(span[1]) * (span[2] === 'h' ? 3_600_000 : 86_400_000) : /^\d{4}-\d\d-\d\d/.test(value) ? Date.parse(value) : NaN;
+  if (Number.isNaN(new Date(from).getTime())) throw new Refused(`--since takes 24h, 7d, 30d, all, <n>h, <n>d or a date such as 2026-11-01, not ${value}`);
+  return from;
 }
 
 async function scan(args: string[]) {
@@ -58,24 +62,26 @@ async function scan(args: string[]) {
   const root = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   const usage = new Map<string, Usage>();
   const tokens = new Map<string, Tokens>();
+  // A resumed session's file repeats lines of the session it continues: each message and tool call counts once, for the first file in name order.
+  const messages = new Set<string>();
+  const calls = new Map<unknown, Usage[]>(); // tool_use id: the rows its error counts for
   let files = 0;
   let skipped = 0;
 
   let folders: string[] = [];
-  try { folders = readdirSync(root); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  try { folders = readdirSync(root).sort(); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   for (const folder of folders) {
     const project = values['hash-projects'] ? createHash('sha256').update(folder).digest('hex').slice(0, 12) : folder;
     if (filter && !folder.toLowerCase().includes(filter) && project !== values.project) continue;
     let entries: string[];
-    try { entries = readdirSync(join(root, folder), { encoding: 'utf8', recursive: true }); } catch { continue; }
+    try { entries = readdirSync(join(root, folder), { encoding: 'utf8', recursive: true }).sort(); } catch { continue; }
     for (const entry of entries) {
       const file = join(root, folder, entry);
-      // A session's subagent transcripts lie under <session>/subagents/ and count for that session.
-      if (!entry.endsWith('.jsonl') || statSync(file).mtimeMs < from) continue;
+      if (!entry.endsWith('.jsonl')) continue;
+      try { if (statSync(file).mtimeMs < from) continue; } catch { continue; }
       files++;
+      // A session's subagent transcripts lie under <session>/subagents/ and count for that session.
       const session = name(entry.split(sep)[0]?.replace(/\.jsonl$/, ''));
-      const calls = new Map<unknown, Usage[]>(); // tool_use id: the rows its error counts for
-      const messages = new Set<unknown>();
       let command: string | undefined;
       const bump = (day: string, kind: Kind, n: string) => {
         const key = [project, session, day, kind, n].join('\0');
@@ -97,17 +103,19 @@ async function scan(args: string[]) {
         const blocks = (Array.isArray(content) ? content : []).filter((b): b is Block => typeof b === 'object' && b !== null);
         if (line.type === 'assistant') {
           // Each content block of one message is its own line with the message's usage repeated: count the usage once.
-          if (message?.usage && typeof message.model === 'string' && !messages.has(message.id ?? text)) {
-            messages.add(message.id ?? text);
-            const model = name(message.model);
+          // A model that is no name, such as <synthetic> for an interrupted turn, used no tokens.
+          const model = typeof message?.model === 'string' && NAME.test(message.model) ? message.model : undefined;
+          const id = typeof message?.id === 'string' ? message.id : undefined;
+          if (message?.usage && model && !(id && messages.has(id))) {
+            if (id) messages.add(id);
             const key = [project, session, day, model].join('\0');
             const row = tokens.get(key) ?? { project, session, day, model, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
             for (const k of TOKENS) row[k] += Number(message.usage[k]) || 0;
             tokens.set(key, row);
           }
           for (const block of blocks) {
-            const id = typeof block.id === 'string' ? block.id : undefined;
-            if (block.type !== 'tool_use' || (id && calls.has(id))) continue;
+            const call = typeof block.id === 'string' ? block.id : undefined;
+            if (block.type !== 'tool_use' || (call && calls.has(call))) continue;
             const tool = name(block.name);
             const input = block.input ?? {};
             const rows = [bump(day, 'tool', tool)];
@@ -115,10 +123,13 @@ async function scan(args: string[]) {
             if (tool === 'Skill') rows.push(bump(day, 'skill', name(input['skill'])));
             const path = input['file_path'];
             if (tool === 'Read' && typeof path === 'string' && basename(path) === 'SKILL.md') rows.push(bump(day, 'skill', name(basename(dirname(path)))));
-            if (id) calls.set(id, rows);
+            if (call) calls.set(call, rows);
           }
         } else if (line.type === 'user') {
-          for (const block of blocks) if (block.type === 'tool_result' && block.is_error === true) for (const row of calls.get(block.tool_use_id) ?? []) row.errors++;
+          for (const block of blocks) if (block.type === 'tool_result' && block.is_error === true) {
+            for (const row of calls.get(block.tool_use_id) ?? []) row.errors++;
+            if (calls.has(block.tool_use_id)) calls.set(block.tool_use_id, []);
+          }
           for (const t of typeof content === 'string' ? [content] : blocks.map((b) => b.text)) {
             if (typeof t !== 'string') continue;
             const slash = /<command-name>\/?([^<]+)<\/command-name>/.exec(t);
@@ -137,7 +148,7 @@ async function scan(args: string[]) {
   const sorted = <T,>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => row);
   const report = {
     schema_version: SCHEMA_VERSION,
-    since: from ? new Date(from).toISOString() : null,
+    since: values.since === 'all' ? null : new Date(from).toISOString(),
     files,
     sessions: new Set([...usage.values(), ...tokens.values()].map((row) => `${row.project}\0${row.session}`)).size,
     skipped_lines: skipped,
@@ -145,7 +156,7 @@ async function scan(args: string[]) {
     tokens: sorted(tokens),
   };
   check(report);
-  console.log(values.json ? JSON.stringify(report, null, 2) : markdown(report, values.since, values.project));
+  console.log(values.json ? JSON.stringify(report, null, 2) : markdown(report));
 }
 
 // The privacy contract in code: a key outside the allowlist stops the output.
@@ -158,8 +169,8 @@ function check(value: unknown): void {
 }
 
 // The table of /monitor-report: the ten most used names of each kind, with their errors, summed from the JSON rows alone.
-function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] }, period: string, project?: string) {
-  const scope = `${period === 'all' ? 'all time' : `since ${report.since}`}${project ? `, projects matching ${project}` : ''}`;
+function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] }) {
+  const scope = report.since ? `since ${report.since}` : 'all time';
   if (!report.usage.length) return `No tool, skill or subagent use in Claude Code transcripts (${scope}).`;
   const totals = new Map<string, { kind: Kind; name: string; count: number; errors: number }>();
   for (const row of report.usage) {

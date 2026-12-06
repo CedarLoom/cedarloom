@@ -10,7 +10,7 @@ metadata:
 
 # Usage report
 
-Arguments: $ARGUMENTS (Codex: the text after the skill name). A bare `24h`, `7d`, `30d` or `all` is the period; `--since`, `--project` and `--hash-projects` pass on as they are. No period: `7d`.
+Arguments: $ARGUMENTS (Codex: the text after the skill name). The period is a bare `24h`, `7d`, `30d` or `all`, else the value of `--since`, else `7d`. `--project <name>` and `--hash-projects` pass on as they are.
 
-1. Run `node <skill folder>/../../scan.mts --since <period>` with the other arguments (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It prints one Markdown table, or one line when there is nothing to show; a refusal names the argument it refused.
+1. Run `node <skill folder>/../../scan.mts --since <period>` with `--project` and `--hash-projects` when given (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It prints one Markdown table, or one line when there is nothing to show; a refusal names the argument it refused.
 2. Show its output as it is. Add no number, total or estimate of your own: every figure comes from the script.
