@@ -32,6 +32,7 @@ The required checks:
   - plugin boundary,
   - generated docs,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
+- The shape of `brand/sites.json`, the list of the CedarLoom sites (`brand/sites.test.mjs`).
 - The token budget (`token-budget.mjs check --budget-only`).
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
