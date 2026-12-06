@@ -730,8 +730,8 @@ function cycle(loaderPath: string, memory: Memory) {
       countJob(job, jobs);
       // A job past its time limit (late) is stopped and ends below as out of time, also when its status or its stop fails (both
       // logged), so a hung one never holds slots, ready issues, a pull request or next week's run. A follow-up or fix worker that
-      // waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays ended, so an end that fails part-way is retried as one,
-      // whatever its status says.
+      // waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
+      // ended, so an end that fails part-way is retried as one, whatever its status says.
       const lead = job.issues !== undefined || job.schedule !== undefined;
       const what = job.schedule ? `${job.schedule} run` : lead ? 'coordinator' : 'worker';
       const overdue = late(job, Date.now(), cfg.coordinatorHours);
