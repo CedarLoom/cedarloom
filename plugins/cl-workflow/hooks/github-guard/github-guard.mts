@@ -257,7 +257,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: str
   if ((group === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
-  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => /^-[a-z]*t[a-z]*$/.test(a) || a === '--show-token')))) return TOKEN;
+  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => /^(-[a-z]*t[a-z]*|--show-token)(=.*)?$/.test(a) && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
   return null;
 }
 
