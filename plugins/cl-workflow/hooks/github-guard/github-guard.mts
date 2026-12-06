@@ -174,15 +174,22 @@ function guardLine(line: string, depth: number): string[][] {
   return [...calls, ...subs.flatMap((sub) => guardLine(sub, depth + 1))];
 }
 
-// The positional words of a gh group command, without its -R/--repo value and options.
+// The positional words of a gh group command, without its -R/--repo value and options, and its help flags. gh prints help and exits
+// on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts before -- and without --help=, and not after a word
+// that may make it a value: an option, a redirection or a word the shell fills in.
 function positionals(args: string[]) {
-  const out: string[] = [];
+  const words: string[] = [];
+  const help = new Set<string>();
+  let options = true;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
+    if (a === '--') options = false;
+    if (options && (a === '-h' || a === '--help') && !/^-|^(\d*|&)[<>]|[$`{*?[]/.test(args[i - 1] ?? '')) help.add(a);
+    if (options && a.startsWith('--help=')) help.add('--help=');
     if (a === '-R' || a === '--repo') i++;
-    else if (!a.startsWith('-')) out.push(a);
+    else if (!a.startsWith('-')) words.push(a);
   }
-  return out;
+  return { words, help: help.has('--help=') ? new Set<string>() : help };
 }
 
 // The category of a gh api call, or null. graphql is judged on the whole tool command, so a query in a here-document counts too.
@@ -216,8 +223,11 @@ function api(args: string[], whole: string) {
 
 // The category of one gh call (its words after gh), or null.
 function category(args: string[], whole: string) {
+  const { words, help } = positionals(args);
+  const [group, sub, third] = words;
+  // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
+  if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
   if (args[0] === 'api') return api(args.slice(1), whole);
-  const [group, sub, third] = positionals(args);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if ((group === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
