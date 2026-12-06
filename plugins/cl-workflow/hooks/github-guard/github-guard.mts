@@ -174,19 +174,24 @@ function guardLine(line: string, depth: number): string[][] {
   return [...calls, ...subs.flatMap((sub) => guardLine(sub, depth + 1))];
 }
 
-// The positional words of a gh group command, without its -R/--repo value and options, and its help flags. gh prints help and exits
-// on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts before -- and without --help=, and not after a word
-// that may make it a value: an option, a redirection or a word the shell fills in.
+// The positional words of a gh group command, without its redirections, -R/--repo value and options, and its help flags. gh prints
+// help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts before -- and without --help=, and not
+// after a word that may make it a value: an option or a word the shell fills in.
 function positionals(args: string[]) {
   const words: string[] = [];
   const help = new Set<string>();
   let options = true;
+  let before = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
+    // The shell takes a redirection out before gh runs.
+    if (/^(\d*|&)[<>]+&?$/.test(a)) { i++; continue; }
+    if (/^(\d*|&)[<>]/.test(a)) continue;
     if (a === '--') options = false;
-    if (options && (a === '-h' || a === '--help') && !/^-|^(\d*|&)[<>]|[$`{*?[]/.test(args[i - 1] ?? '')) help.add(a);
+    if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[]/.test(before)) help.add(a);
     if (options && a.startsWith('--help=')) help.add('--help=');
-    if (a === '-R' || a === '--repo') i++;
+    before = a;
+    if (a === '-R' || a === '--repo') before = args[++i] ?? '';
     else if (!a.startsWith('-')) words.push(a);
   }
   return { words, help: help.has('--help=') ? new Set<string>() : help };

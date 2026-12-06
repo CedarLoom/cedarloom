@@ -55,6 +55,7 @@ test('github guard: a help call passes, a help word gh does not read as help is 
     'gh auth token -h github.com',
     'gh pr merge 12 --help --help=false',
     'gh pr merge 12 > --help',
+    'gh pr merge 12 --body > /dev/null --help',
     'gh pr merge 12 -- -h',
   ]) assert.ok(guard(command), command);
 });
