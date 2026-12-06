@@ -1,11 +1,10 @@
 import type {ReactNode} from 'react';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {usePluginData} from '@docusaurus/useGlobalData';
 import Heading from '@theme/Heading';
 import type {Skill, StartedBy} from '../../skills-plugin';
 import Icon, {type IconName} from './Icon';
 import styles from './SkillList.module.css';
-
-const repo = 'https://github.com/CedarLoom/cedarloom';
 
 const start: Record<StartedBy, [IconName, string]> = {
   you: ['person', 'you'],
@@ -18,6 +17,7 @@ const pluginOrder = ['cl-workflow', 'cl-repo', 'cl-orchestration', 'cl-rules', '
 
 export default function SkillList(): ReactNode {
   const skills = usePluginData('cedarloom-skills') as Skill[];
+  const blob = useDocusaurusContext().siteConfig.customFields?.repoBlob as string;
   const plugins = [...new Set(skills.map((s) => s.plugin))].sort(
     (a, b) => pluginOrder.indexOf(a) - pluginOrder.indexOf(b),
   );
@@ -33,7 +33,7 @@ export default function SkillList(): ReactNode {
             const [icon, label] = start[s.startedBy];
             return (
               <li key={s.name} className={styles.card}>
-                <a className={styles.command} href={`${repo}/blob/main/plugins/${s.plugin}/skills/${s.name}/SKILL.md`}>
+                <a className={styles.command} href={`${blob}/plugins/${s.plugin}/skills/${s.name}/SKILL.md`}>
                   <code>
                     /{s.plugin}:{s.name}
                   </code>
