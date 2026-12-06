@@ -36,4 +36,4 @@ The table comes from each skill's front matter; CI fails when this page differs 
 | `/cl-repo:maintain recurring` | A small conservative pass over what changed since the last pass. |
 | `/cl-repo:maintain resume` | Continues the work the local ledger lists as left, skipping components already inspected. |
 
-The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `performance`, `hardening` (security and reliability), `build` (build, tooling and CI), `docs`, `instructions`, `issues`, `tests` and `hygiene`. The ledger, the baseline and the verdicts stay in `.cedarloom/knowledge/`, which git ignores locally, so a large repository runs across several sessions.
+The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `performance`, `hardening` (security and reliability), `build` (build, tooling and CI), `docs`, `instructions`, `tests` and `hygiene`. The ledger, the baseline and the verdicts stay in `.cedarloom/knowledge/`, which git ignores locally, so a large repository runs across several sessions.
