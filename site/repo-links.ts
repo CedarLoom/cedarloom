@@ -9,6 +9,8 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'README.md': {slug: '/reference', title: 'Get started', sidebar_label: 'Get started'},
   'docs/plugins.md': {slug: '/reference/plugins'},
   'docs/skills.md': {slug: '/reference/skills'},
+  'docs/watcher.md': {slug: '/reference/watcher'},
+  'docs/runtime-adapters.md': {slug: '/reference/runtime-adapters'},
   'docs/stack.md': {slug: '/reference/stack'},
   'docs/development.md': {slug: '/reference/development'},
   'docs/authoring.md': {slug: '/reference/authoring'},

@@ -7,6 +7,8 @@ const sidebars: SidebarsConfig = {
     'README',
     'docs/plugins',
     'docs/skills',
+    'docs/watcher',
+    'docs/runtime-adapters',
     'docs/stack',
     'docs/development',
     'docs/authoring',
