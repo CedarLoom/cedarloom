@@ -83,9 +83,8 @@ export function parse(argv: string[]): Command {
       }
       if (second !== 'set') throw new Usage('config show | set <key> <value>');
       count(4);
-      const key = keyPath(third ?? '');
-      if (!third || key.some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${third ?? '(none)'}`);
-      return { name: 'config set', key, value: valueOf(fourth ?? '') };
+      if (!third || third.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${third ?? '(none)'}`);
+      return { name: 'config set', key: keyPath(third), value: valueOf(fourth ?? '') };
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
@@ -94,14 +93,15 @@ export function parse(argv: string[]): Command {
 // The keys of a repository's section, as the loader names them (cl-workflow's config.mts).
 const REPO_KEYS = ['models', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
 
-// The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots up
-// to the next key of a repository's section: repos.o/site.github.io.level is repos, o/site.github.io, level.
+// The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
+// to the next key of a repository's section under repos (repos.o/site.github.io.level is repos, o/site.github.io, level), to
+// the end under watch.repos, whose entries are clone paths.
 function keyPath(text: string): string[] {
   const parts = text.split('.');
   const at = parts[0] === 'repos' ? 1 : parts[0] === 'watch' && parts[1] === 'repos' ? 2 : -1;
   if (at < 0 || !parts[at]?.includes('/')) return parts;
   let end = at + 1;
-  while (end < parts.length && !REPO_KEYS.includes(parts[end] ?? '')) end++;
+  while (end < parts.length && (at === 2 || !REPO_KEYS.includes(parts[end] ?? ''))) end++;
   return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }
 
