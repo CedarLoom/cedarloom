@@ -40,6 +40,8 @@ const COPIES = /^plugins\/[^/]+\/hooks\/git-program\.mts$/;
 
 // release-please wrote each plugin's changelog up to 0.13.0.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
+// Third-party browser code that a plugin script inlines into a page, never loads (vendor-charts.mjs keeps it equal to the installed package).
+const VENDOR = /^plugins\/[^/]+\/vendor\//;
 // Image files hold no text; any other file is read as text.
 const BINARY = /\.(?:gif|jpe?g|png|webp)$/i;
 
@@ -89,7 +91,7 @@ export function offences(path, text, plugin, name) {
     return target !== plugin && !target.startsWith(`${plugin}/`);
   };
   if (ABOVE_ROOT.test(text) || [...text.matchAll(PARENT)].some(([spec]) => outside(spec))) found.add('import-outside');
-  if (CODE.test(path)) {
+  if (CODE.test(path) && !VENDOR.test(path)) {
     const code = blanked(text);
     const requirers = [...code.matchAll(REQUIRER)].map(([, name]) => name.replaceAll('$', '\\$'));
     const loads = requirers.length ? [...code.matchAll(new RegExp(`(?<![\\w$.])(?:${requirers.join('|')})\\s*\\(\\s*(['"])([^'"\\n]+)\\1`, 'gd'))] : [];

@@ -61,6 +61,9 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no -- tsc -p .
           node .github/scripts/typescript-sources.mjs
+      # The chart libraries cl-monitor inlines into its report page equal the installed root devDependencies.
+      - name: Vendored charts
+        run: node .github/scripts/vendor-charts.mjs --check
       # Own skills: front matter, name, quoted description, size, link targets, Codex policy.
       - name: Skill lint
         run: node --test .github/scripts/skill-lint.test.mjs && node .github/scripts/skill-lint.mjs

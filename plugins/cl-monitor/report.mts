@@ -1,0 +1,56 @@
+// The usage report page: runs the usage scan and the mishap list as JSON and writes one HTML page with their charts, the chart
+// libraries and the data inlined, so it opens offline from the file.
+// Usage: node report.mts [--since <period>] [--project <name>] [--hash-projects] | --help
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const HELP = `Usage report page: charts of the usage scan and the mishap log in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
+
+node report.mts [--since <period>] [--project <name>] [--hash-projects]
+  The options are those of scan.mts. The page holds only what scan.mts --json and mishap.mts list --json print.`;
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+// One of the plugin's scripts with --json output, as a value; its refusal ends this script with its message and exit code.
+function json(script: string, args: string[]): unknown {
+  const r = spawnSync(process.execPath, [join(here, script), ...args], { encoding: 'utf8', maxBuffer: 1 << 30, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });
+  if (r.error) throw r.error;
+  if (r.status !== 0) {
+    process.stderr.write(r.stderr);
+    process.exit(r.status ?? 1);
+  }
+  return JSON.parse(r.stdout);
+}
+
+function report(args: string[]) {
+  // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
+  parseArgs({ args, options: { since: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
+  const data = { scan: json('scan.mts', ['--json', ...args]), mishaps: json('mishap.mts', ['list', '--json']) };
+  const state = process.env['XDG_STATE_HOME'];
+  const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
+  const file = join(dir, 'report.html');
+  // `<` escaped, so no value can end the script element it sits in.
+  const parts: Record<string, string> = {
+    '/*CHART*/': readFileSync(join(here, 'vendor/chart.umd.min.js'), 'utf8'),
+    '/*MATRIX*/': readFileSync(join(here, 'vendor/chartjs-chart-matrix.min.js'), 'utf8'),
+    '/*DATA*/': JSON.stringify(data).replaceAll('<', '\\u003c'),
+  };
+  const page = readFileSync(join(here, 'report.html'), 'utf8').replace(/\/\*(CHART|MATRIX|DATA)\*\//g, (marker) => parts[marker]!);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, page);
+  console.log(file);
+}
+
+const args = process.argv.slice(2);
+try {
+  if (args.includes('--help')) console.log(HELP);
+  else report(args);
+} catch (error) {
+  if (!(error instanceof TypeError && 'code' in error)) throw error;
+  console.error(`report: ${error.message}`);
+  process.exitCode = 1;
+}

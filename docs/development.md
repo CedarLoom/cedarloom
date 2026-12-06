@@ -32,12 +32,13 @@ The required checks:
   - plugin boundary,
   - generated docs,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
+- The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cl-monitor/vendor/` differs from its root `devDependencies` package; run the script without `--check` to copy them.
 - The token budget (`token-budget.mjs check --budget-only`).
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
-- imports a package that is neither a `node:` module nor `claude-code`,
+- imports a package that is neither a `node:` module nor `claude-code` (the browser libraries in `plugins/*/vendor/` apart, which a page inlines),
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - is a `hooks/git-program.mts` that differs from another plugin's copy (each plugin keeps its own, since none may import another's),
 - breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, the bundle `plugins/cedarloom` that installs it and the Orca adapter `plugins/cl-orca`; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.
