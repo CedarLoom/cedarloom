@@ -26,10 +26,11 @@ import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER,
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
-// handled: its end was dealt with; asked: its needs-you was posted; stopped: `stop` ended it; runtime: the runtime it started in,
-// which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up yet; ready: its repository's readyLabel;
-// outOfTime: the watcher stopped the coordinator or weekly run after coordinatorHours; schedule: the weekly run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
+// handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
+// runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
+// yet; ready: its repository's readyLabel; outOfTime: the watcher stopped the coordinator or weekly run after coordinatorHours;
+// schedule: the weekly run it is.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
@@ -747,6 +748,8 @@ function cycle(loaderPath: string, memory: Memory) {
         delete job.asked;
         writeJson(JOBS, jobs);
       }
+      // For list, which asked alone misses: a coordinator waits without a question posted. jobs.json is written after the loop.
+      if (s.status === 'needs-you') job.waits = true; else delete job.waits;
       if (s.status === 'running') { for (const k of slots(job)) running.add(k); continue; }
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { for (const k of slots(job)) running.add(k); waiting.set(live(job), job); }
@@ -1018,7 +1021,7 @@ function list() {
   return readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.issues ? { issues: j.issues } : {}), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.asked ? 'needs-you' : 'running',
+    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.waits ? 'needs-you' : 'running',
   }));
 }
 
