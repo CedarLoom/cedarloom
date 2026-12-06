@@ -281,7 +281,7 @@ function countJob(job: Job, jobs: Job[]) {
   writeJson(JOBS, jobs);
 }
 
-// seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls;
+// seen: the last line logged per pull request; green: the head each pull request is seen green with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits with resumeOnReply on, by the updatedAt it was last read at

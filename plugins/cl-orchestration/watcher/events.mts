@@ -14,7 +14,7 @@ const TIMED_OUT = 8;
 // without one, in the poll's order, while fewer than cap run. failed: pull requests whose listener failed, polled only.
 export function plan(handled: string[], live: string[], failed: ReadonlySet<string>, cap = MAX_LISTENERS) {
   const stop = live.filter((url) => !handled.includes(url));
-  const start = handled.filter((url) => !live.includes(url) && !failed.has(url)).slice(0, Math.max(0, cap - live.length + stop.length));
+  const start = [...new Set(handled)].filter((url) => !live.includes(url) && !failed.has(url)).slice(0, Math.max(0, cap - live.length + stop.length));
   return { stop, start };
 }
 
