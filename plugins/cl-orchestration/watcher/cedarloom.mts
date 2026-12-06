@@ -458,7 +458,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         else {
           // A reply to a question: the worker that still waits for its answer goes, and so does the label.
           if (d.resume) {
-            if (waiting) adapter(waiting.runtime, 'stop', waiting.job);
+            if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
           }
           startFollowUp(repo, clone(), pr, d, poll);
@@ -499,7 +499,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
     try {
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
       if (state === 'OPEN') continue;
-      if (poll.running.has(key(repo, job.pr))) adapter(job.runtime, 'stop', job.job);
+      if (poll.running.has(key(repo, job.pr))) { adapter(job.runtime, 'stop', job.job); delete job.waits; }
       const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
