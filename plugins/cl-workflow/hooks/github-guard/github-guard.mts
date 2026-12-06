@@ -192,7 +192,8 @@ function unredirected(args: string[]) {
 // arguments without the first positional word. Without values only the -R/--repo value is skipped. With values every --name
 // without = and every two-letter -x takes the next word, as cobra finds the subcommand (stripFlags: an option it does not know as
 // a bool takes a value). gh prints help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts
-// before -- and without --help=, and not after a word that may make it a value: an option or a word the shell fills in.
+// before -- and without --help=, and not after a word that may make it a value: an option, a word the shell fills in, or a
+// redirection (a quoted > reads as one, and the option it hides may take the flag).
 function positionals(args: string[], values: boolean) {
   const words: string[] = [];
   const help = new Set<string>();
@@ -202,10 +203,10 @@ function positionals(args: string[], values: boolean) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     // The shell takes a redirection out before gh runs.
-    if (REDIRECTION_ALONE.test(a)) { i++; continue; }
-    if (REDIRECTION.test(a)) continue;
+    if (REDIRECTION_ALONE.test(a)) { before = a; i++; continue; }
+    if (REDIRECTION.test(a)) { before = a; continue; }
     if (a === '--') options = false;
-    if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[]/.test(before)) help.add(a);
+    if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[<>]/.test(before)) help.add(a);
     if (options && a.startsWith('--help=')) help.add('--help=');
     before = a;
     if (values ? /^(-[^-=]|--[^=]+)$/.test(a) : a === '-R' || a === '--repo') before = args[++i] ?? '';
