@@ -41,7 +41,7 @@ It leaves a pull request alone when:
 
 - its author is neither the watcher's own gh login, a login in `trustedAuthors` (an app's pull request as `<app>[bot]`) nor a code owner: it gets no follow-up, no label and no merge, and the log says why. A Dependabot pull request counts only with `dependabot[bot]` in `trustedAuthors`. The code owners come from the CODEOWNERS file on the default branch, the first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`, as GitHub reads it: its `@login` entries and the members of its `@org/team` entries. Email entries count for nothing, and a team the watcher cannot read is left out and logged.
 
-- it has the label `cl:session`: a session works on it. The workflow skill adds the label when it opens a pull request and removes it when the session ends, where the repository has the label.
+- it has the label `cl:session`: a session works on it. The workflow skill adds the label when it opens a pull request and removes it when the session ends, where the repository has the label. When a worker the watcher tracks ends (done, failed or stopped) with the label still on, the watcher removes it on the next poll, after it posted the worker's question; a worker that runs or waits for an answer keeps it. A failed removal is logged and tried again on the next poll.
 - it has the label `needs-owner`: it waits for you, unless your reply to a worker's question lifts it ([Reply](#what-it-does)).
 - it is a draft, comes from a fork, or is a release-please pull request (head branch `release-please--*`).
 - a follow-up worker the watcher started for it still runs.

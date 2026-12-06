@@ -95,6 +95,10 @@ export function labelQuestion(texts: Text[], self: string, needsOwner: NeedsOwne
 export const replies = (texts: Text[], trust: Trust, question: Text) =>
   texts.filter((t) => Date.parse(t.at) > Date.parse(question.at) && !byAgent(t.body) && trustOf(t, trust) === 'person' && t.body.trim() !== '');
 
+// Whether a worker whose status the watcher read has ended (done, failed or stopped), so its pull request loses cl:session (cycle).
+// A running worker and one that waits for an answer (needs-you) keep the label.
+export const workerEnded = (status: string) => ['done', 'failed', 'stopped'].includes(status);
+
 // Why the watcher leaves the pull request alone this poll, or null.
 export function skipReason(pr: Pr, running: boolean): string | null {
   const labels = pr.labels.map((l) => l.name.toLowerCase());

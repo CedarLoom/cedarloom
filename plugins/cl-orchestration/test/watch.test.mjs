@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, questionComment, requests, sensitiveFiles, watchable } from '../watcher/watch.mts';
+import { brief, codeOwners, decide, questionComment, requests, sensitiveFiles, watchable, workerEnded } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -97,6 +97,10 @@ test('watch: a session, the owner, a draft, a fork or a running follow-up keeps 
     [{ isCrossRepository: true }, false],
     [{}, true],
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+});
+
+test('watch: a worker that ended loses cl:session; a running one and one that waits for an answer keep it', () => {
+  assert.deepEqual(['running', 'needs-you', 'done', 'failed', 'stopped'].map(workerEnded), [false, false, true, true, true]);
 });
 
 test('watch: a person\'s reply after the worker\'s question lifts the needs-owner the question set, within the cap; nothing else lifts it', () => {
