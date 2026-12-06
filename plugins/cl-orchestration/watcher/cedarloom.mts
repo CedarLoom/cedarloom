@@ -157,17 +157,16 @@ function merge(repo: string, n: number, head: string, base: string): string {
   return `not merged (${after.state})${failed ? `: ${failed}; labelled ${NEEDS_OWNER}` : ''}`;
 }
 
-function admitted(cfg: Config, working: number, repo: string, n: number) {
+function admitted(cfg: Config, working: number) {
   const measured = measure(DIR);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
-  // projectCap: host.json's cap of the watcher's workers, which a coordinator's room stays under too.
-  return { ...capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, model: null, project: 'watcher', issue: `${repo}#${n}`, running: working, wants: false }, { ...measured, config }), projectCap: config?.projects['watcher'] };
+  return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, model: null }, { ...measured, config });
 }
 
 // Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime), and records it in jobs.json. issue: "<owner/repo>#<n>" for the cap.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, issue: string, poll: Poll): Job {
+// terminal runtime), and records it in jobs.json.
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, poll: Poll): Job {
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   writeFileSync(file, text);
@@ -178,7 +177,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     const record: Job = { ...job, job: started.job, runtime, started: new Date().toISOString() };
     poll.jobs.push(record);
     writeJson(JOBS, poll.jobs);
-    reserved(DIR, Date.now(), 'watcher', issue);
+    reserved(DIR, Date.now());
     return record;
   } finally {
     rmSync(file, { force: true });
@@ -189,7 +188,7 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, `${repo}#${pr.number}`, poll);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
@@ -258,11 +257,11 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${first.kind} alert #${first.number}`;
     if (paused) { note(poll, at, `fix held: ${PAUSED}`); continue; }
     try {
-      const room = admitted(poll.cfg, poll.running.size, repo, first.number);
+      const room = admitted(poll.cfg, poll.running.size);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
       const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
-      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, `${repo}#${first.number}`, poll);
+      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, poll);
       done(group, { job: job.job });
       poll.running.add(live(job));
       note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
@@ -453,7 +452,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
       if (d.action === 'follow-up') {
-        const room = admitted(poll.cfg, poll.running.size, repo, pr.number);
+        const room = admitted(poll.cfg, poll.running.size);
         if (!room.fits) line = `follow-up held: ${room.line}`;
         else {
           // A reply to a question: the worker that still waits for its answer goes, and so does the label.
@@ -542,7 +541,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   const first = issues.find(free);
   if (!first) return note(poll, at, `${issues.length} held`);
   // The coordinator takes a slot and each issue one, so a start needs room for two.
-  const cap = admitted(poll.cfg, poll.running.size + 1, repo, first.number);
+  const cap = admitted(poll.cfg, poll.running.size + 1);
   if (!cap.fits) return note(poll, at, `coordinator held: ${cap.line}`);
   // Who last added readyLabel, from the timeline, read again only once the issue changed.
   const labeler = (n: number, updatedAt: string) => {
@@ -554,13 +553,13 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
     poll.labelers.set(at, { updatedAt, login });
     return login;
   };
-  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, labeler: free(i) ? labeler(i.number, i.updatedAt) : null })), { trusted: writes, room: Math.min(cap.limit, cap.projectCap ?? Infinity) - poll.running.size - 1 });
+  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, labeler: free(i) ? labeler(i.number, i.updatedAt) : null })), { trusted: writes, room: cap.limit - poll.running.size - 1 });
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
-  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(loaderPath) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, `${repo}#${picked[0]}`, poll);
+  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(loaderPath) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, poll);
   for (const k of slots(job)) poll.running.add(k);
-  for (const n of picked) reserved(DIR, Date.now(), 'watcher', `${repo}#${n}`);
+  picked.forEach(() => reserved(DIR, Date.now()));
   const unclaimed: number[] = [];
   for (const n of picked) {
     try { addLabel(repo, n, SESSION); dropLabel(repo, n, ready); } catch (e) { unclaimed.push(n); log(`${repo}#${n}: claim not labelled, jobs.json holds it: ${message(e)}`); }
@@ -595,13 +594,12 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     if (!skill || !existsSync(skill)) { note(poll, at, `due, but the plugin ${CL_REPO} is not installed for the user: install it with \`claude plugin install ${CL_REPO}\``); continue; }
     const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
-    // The cap's issue key is a number (host-capacity.mts ISSUE): 0 stands for a weekly run.
-    const room = admitted(poll.cfg, poll.running.size, repo, 0);
+    const room = admitted(poll.cfg, poll.running.size);
     if (!room.fits) { note(poll, at, `held: ${room.line}`); continue; }
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);
     try {
-      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, `${repo}#0`, poll);
+      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job}`);
     } catch (e) { note(poll, at, `not started, runs again next week: ${message(e)}`); }
