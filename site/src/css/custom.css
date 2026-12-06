@@ -34,28 +34,17 @@ html[data-theme] {
   --ifm-link-hover-color: var(--cl-ink);
   --ifm-link-hover-decoration: underline;
   --ifm-font-family-base: var(--cl-font-family);
-  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --ifm-font-family-monospace: var(--cl-font-mono);
   --ifm-font-weight-normal: var(--cl-font-weight-body);
   --ifm-font-weight-semibold: var(--cl-font-weight-strong);
   --ifm-font-weight-bold: var(--cl-font-weight-strong);
   --ifm-heading-font-weight: var(--cl-font-weight-strong);
-  --ifm-line-height-base: 1.7;
-  --ifm-code-font-size: 90%;
+  --ifm-line-height-base: var(--cl-type-body-line-height);
+  --ifm-code-font-size: var(--cl-type-code-font-size);
   --ifm-global-radius: 0.6rem;
   --ifm-navbar-height: 3.75rem;
   --ifm-navbar-shadow: none;
   --docusaurus-highlighted-code-line-bg: color-mix(in srgb, var(--cl-ink) 10%, transparent);
-  /* Site tokens: lines, raised surfaces and the tinted bands of headers and inline code. */
-  --cl-line: oklch(0.88 0.004 250);
-  --cl-raised: oklch(0.94 0.003 95);
-  --cl-accent-soft: color-mix(in srgb, var(--cl-accent) 10%, var(--cl-surface));
-  --cl-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.05);
-}
-
-html[data-theme='dark'] {
-  --cl-line: oklch(0.31 0.005 250);
-  --cl-raised: oklch(0.23 0.004 250);
-  --cl-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 /* The focus ring: the ink in the light theme, the accent in the dark one. */
@@ -190,7 +179,7 @@ body {
 
 /* Running text keeps a line of about 75 characters; tables and code blocks take the full column. */
 .theme-doc-markdown :is(p, ul, ol, blockquote) {
-  max-width: 38rem;
+  max-width: var(--cl-size-measure);
 }
 
 /* Text inside a table cell or a list follows its box, not the measure. */
@@ -199,9 +188,9 @@ body {
 }
 
 .theme-doc-markdown h1 {
-  font-size: 2.4rem;
-  font-weight: var(--cl-font-weight-display);
-  letter-spacing: -0.02em;
+  font-size: var(--cl-type-display-h1-font-size);
+  font-weight: var(--cl-type-display-h1-font-weight);
+  letter-spacing: var(--cl-type-display-h1-letter-spacing);
 }
 
 .theme-doc-markdown h2 {
@@ -214,7 +203,7 @@ body {
 .theme-doc-markdown h1 + p,
 .theme-doc-markdown header + p {
   color: var(--cl-ink-2);
-  font-size: 1.125rem;
+  font-size: var(--cl-type-lead-font-size);
 }
 
 .theme-doc-markdown table {
