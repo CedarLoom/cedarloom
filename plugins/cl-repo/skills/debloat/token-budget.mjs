@@ -20,7 +20,7 @@ const CONFIG = '.github/token-budget.json';
 const INCLUDE = [
   '**/CLAUDE.md', '**/AGENTS.md', '.claude/rules/**/*.md', '.claude/skills/**/*.md', '.claude/agents/**/*.md', '.claude/commands/**/*.md',
   'plugins/*/skills/**/*.md', 'plugins/*/agents/**/*.md', 'plugins/*/rules/**/*.md',
-  'README.md', 'docs/**/*.md', '.github/PULL_REQUEST_TEMPLATE.md', '.github/ISSUE_TEMPLATE/*.md',
+  'docs/agents/**/*.md',
 ];
 const EXCLUDE = ['**/node_modules/**', '**/CHANGELOG.md'];
 

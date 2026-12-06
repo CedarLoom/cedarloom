@@ -19,10 +19,10 @@ function repo(config, extra = {}) {
   const root = mkdtempSync(join(tmpdir(), 'token-budget-'));
   const files = {
     'AGENTS.md': sized('', 100),
-    'CLAUDE.md': sized('@docs/imported.md\n`@docs/other.md`\n', 10),
-    'docs/imported.md': sized('@second.md\n', 20),
-    'docs/second.md': sized('', 30),
-    'docs/other.md': sized('', 40),
+    'CLAUDE.md': sized('@docs/agents/imported.md\n`@docs/agents/other.md`\n', 20),
+    'docs/agents/imported.md': sized('@second.md\n', 20),
+    'docs/agents/second.md': sized('', 20),
+    'docs/agents/other.md': sized('', 40),
     'sub/AGENTS.md': sized('', 50),
     '.claude/rules/all.md': sized('# Rule\n', 5),
     '.claude/rules/scoped.md': sized('---\npaths: src/**\n---\n', 6),
@@ -52,9 +52,9 @@ test('token-budget: root instruction files, their imports and unscoped rules cou
   assert.deepEqual(always(m), {
     '.claude/rules/all.md': 5,
     'AGENTS.md': 100,
-    'CLAUDE.md': 10,
-    'docs/imported.md': 20,
-    'docs/second.md': 30,
+    'CLAUDE.md': 20,
+    'docs/agents/imported.md': 20,
+    'docs/agents/second.md': 20,
     'plugins/p/agents/helper.md': 10,
     'plugins/p/skills/claude-hidden/SKILL.md': 10,
     'plugins/p/skills/codex-hidden/SKILL.md': 10,
@@ -79,9 +79,9 @@ test('token-budget: a skill is unlisted only when no host lists it', () => {
 });
 
 test('token-budget: alwaysLoadedFiles counts files in scope whole', () => {
-  const root = repo({ alwaysLoadedFiles: ['docs/other.md', 'notes/*.md'] });
+  const root = repo({ alwaysLoadedFiles: ['docs/agents/other.md', 'notes/*.md'] });
   const m = measure(root, loadConfig(root));
-  assert.equal(m.files['docs/other.md'].always, 40);
+  assert.equal(m.files['docs/agents/other.md'].always, 40);
   assert.equal(m.files['notes/outside.md'], undefined);
   assert.equal(m.alwaysLoaded, 235);
 });
@@ -146,7 +146,7 @@ test('token-budget: budget.skills default caps each skill without an entry', () 
 });
 
 test('token-budget: check fails for an imported file in the repository that is not measured', () => {
-  const root = repo(undefined, { 'CLAUDE.md': '@docs/imported.md\n@notes/outside.md\n@notes/missing.md\n@../away.md\n' });
+  const root = repo(undefined, { 'CLAUDE.md': '@docs/agents/imported.md\n@notes/outside.md\n@notes/missing.md\n@../away.md\n' });
   assert.deepEqual(check(root, loadConfig(root), undefined, true).failures, ['notes/outside.md: loads every session (imported by CLAUDE.md) but is not measured (include, exclude)']);
 });
 
@@ -164,7 +164,7 @@ test('token-budget: check fails for an import through a symlinked directory', ()
 });
 
 test('token-budget: check fails for an alwaysLoadedFiles pattern that matches no measured file', () => {
-  const root = repo({ alwaysLoadedFiles: ['docs/other.md', 'notes/*.md'] });
+  const root = repo({ alwaysLoadedFiles: ['docs/agents/other.md', 'notes/*.md'] });
   assert.deepEqual(check(root, loadConfig(root), undefined, true).failures, ['alwaysLoadedFiles notes/*.md matches no measured file']);
 });
 
@@ -318,13 +318,13 @@ test('token-budget: cut refuses a plan that breaks a guard and writes nothing', 
   const cases = {
     'protected text': [[{ file: 'AGENTS.md', start: 3, end: 3 }], /error: refused, a cut removes protected text: AGENTS\.md: protected text is gone/],
     'front matter': [[{ file: 'plugins/p/agents/helper.md', start: 2, end: 2 }], /error: plugins\/p\/agents\/helper\.md:2-2: cuts into the front matter/],
-    symlink: [[{ file: 'docs/link.md', start: 1, end: 1 }], /error: docs\/link\.md: a symlink or in a symlinked folder/],
+    symlink: [[{ file: 'docs/agents/link.md', start: 1, end: 1 }], /error: docs\/agents\/link\.md: a symlink or in a symlinked folder/],
     'stale sha256': [[{ file: 'AGENTS.md', start: 4, end: 4, sha256: 'f'.repeat(64) }], /error: AGENTS\.md:4-4: the file changed since the plan was made/],
     overlap: [[{ file: 'AGENTS.md', start: 4, end: 5 }, { file: 'AGENTS.md', start: 5, end: 5 }], /error: AGENTS\.md:5-5: overlaps AGENTS\.md:4-5/],
   };
   for (const [name, [cuts, error]] of Object.entries(cases)) {
     const root = repo({ protect: [NEVER] }, { 'AGENTS.md': RULES });
-    if (name === 'symlink') symlinkSync('second.md', join(root, 'docs/link.md'));
+    if (name === 'symlink') symlinkSync('second.md', join(root, 'docs/agents/link.md'));
     const before = Object.fromEntries(cuts.map((c) => [c.file, read(root, c.file)]));
     const r = cut(root, cuts);
     assert.equal(r.code, 1, name);
@@ -374,9 +374,9 @@ test('token-budget: a protect entry on a file that is not measured fails check a
 });
 
 test('token-budget: a strict check fails on a dead link, anchor and import', () => {
-  const root = repo(undefined, { 'CLAUDE.md': '@docs/gone.md\n', 'docs/links.md': '[a](missing.md)\n[b](second.md#nope)\n' });
+  const root = repo(undefined, { 'CLAUDE.md': '@docs/agents/gone.md\n', 'docs/agents/links.md': '[a](missing.md)\n[b](second.md#nope)\n' });
   const { failures } = check(root, loadConfig(root));
-  for (const f of ['docs/links.md:1: dead link missing.md', 'docs/links.md:2: dead anchor second.md#nope', 'CLAUDE.md:1: dead import @docs/gone.md']) assert.ok(failures.includes(f), f);
+  for (const f of ['docs/agents/links.md:1: dead link missing.md', 'docs/agents/links.md:2: dead anchor second.md#nope', 'CLAUDE.md:1: dead import @docs/agents/gone.md']) assert.ok(failures.includes(f), f);
 });
 
 test('token-budget: a ${CLAUDE_PLUGIN_ROOT}/ link resolves against the plugin folder that holds the file', () => {

@@ -6,6 +6,7 @@ Every workflow:
 
 - Has `permissions: {}` at the top and per job, `timeout-minutes` on every job and a `concurrency` group that cancels superseded pull request runs.
 - Runs its jobs only in `CedarLoom/cedarloom` (`if: github.repository == 'CedarLoom/cedarloom'`), so a fork or a copy runs none. `dependency-review` also skips in a private repository, CodeQL and Scorecard in one that is not public.
+- CodeQL runs on pushes to `main`, weekly, and on a pull request only when it changes a `ts`, `mts`, `js`, `mjs`, `cjs` or `tsx` file or `.github/workflows/`.
 - Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins and the root `package.json` weekly.
 
 The required checks:
@@ -19,7 +20,7 @@ The required checks:
 
 `cli` runs the tests in `cli/test/` on Linux, then packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
-`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux and macOS, on Node.js 22.23.4, and on Linux also on 22.18.0, the lowest version the README's Requirements admit. In a private repository the macOS leg runs on pushes to `main` only; in a public one, on pull requests too.
+`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 22.23.4 and 22.18.0, the lowest version the README's Requirements admit. On pushes to `main` it also runs on macOS, on 22.23.4.
 
 `checks-core` runs:
 
@@ -32,7 +33,7 @@ The required checks:
   - plugin boundary,
   - generated docs,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
-- The token budget (`token-budget.mjs check --budget-only`).
+- The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
@@ -44,11 +45,10 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 ### Token budget
 
-`token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents and rules, README.md, `docs/agents/`; other docs are not measured). It:
+`token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents and rules, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
 - measures base and head with `plugins/cl-repo/skills/debloat/token-budget.mjs`,
-- writes the change into a block in the pull request description (pull requests from this repository only),
-- fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default).
+- writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
 
 Budgets cap what loads, not the total:
 
@@ -59,7 +59,7 @@ Budgets cap what loads, not the total:
 
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
-`checks-core` runs the same check and is binding; lost protected text and dead links are warnings there. `node plugins/cl-repo/skills/debloat/token-budget.mjs baseline --write` stores counts moved on purpose.
+`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cl-repo/skills/debloat/token-budget.mjs baseline --write` stores counts moved on purpose.
 
 `.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
 
