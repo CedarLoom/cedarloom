@@ -16,9 +16,9 @@ A release ships the plugins and the `cedarloom` command (`cli/`), which goes to 
 2. The owner merges the release pull request on GitHub ([GitHub guard](plugins.md#github-guard)) once the last `Checks` run on `main` passed: the job `release` waits for no check, and in a private repository the macOS plugin tests run only on pushes to `main`.
    - Every plugin in `.claude-plugin/marketplace.json` holds at least one skill, or an adapter command, before the first release that includes it: every release ships every plugin, and no check catches an empty one.
 3. The job `release` creates one Release, `CedarLoom v<x.y.z>` (marked latest), on the new tag `cedarloom-v<x.y.z>` with the version's section of `CHANGELOG.md`, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. release-please then opens the next release pull request from the commits after the new tag.
-   - The Pages workflow (`.github/workflows/pages.yml`) runs after it and redeploys the site root from the new tag, with repository links at that tag; `/next/` stays on `main`.
 4. The job `npm` then publishes `cli/` of the tagged commit to npm ([npm](#npm)).
 5. A failed step moves nothing after it, and a rerun of the job skips the steps an earlier run did. Until the label changes, release-please opens nothing: "Re-run failed jobs" finishes the release and then runs release-please.
+6. Once the Release workflow completes, the Pages workflow (`.github/workflows/pages.yml`) redeploys the site root from the newest release tag, with its links to repository files at that tag; `/next/` stays on `main`.
 
 ## Release App
 
