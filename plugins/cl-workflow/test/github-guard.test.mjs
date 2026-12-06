@@ -18,6 +18,7 @@ test('github guard: each category refuses its command and names it', () => {
   assert.match(guard('gh release create v1.2.0'), /^CedarLoom GitHub guard refused a release: `gh release create v1\.2\.0`/);
   assert.match(guard('gh api -X PUT repos/o/r/branches/main/protection'), /refused a GitHub admin operation/);
   assert.match(guard('gh auth token', 'PowerShell'), /refused a command that prints or changes the gh token/);
+  for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
 });
 
 test('github guard: gh api is judged by method and endpoint', () => {
@@ -43,6 +44,7 @@ test('github guard: ordinary gh calls pass', () => {
     'gh api repos/o/r/pulls/12/reviews -f event=COMMENT -f body=ok',
     'gh release view v1.2.0',
     'gh auth status',
+    'gh auth status --show-token=false',
     'gh secret list',
     'git commit -m "gh pr merge is the owner\'s"',
   ]) assert.equal(guard(command), null, command);

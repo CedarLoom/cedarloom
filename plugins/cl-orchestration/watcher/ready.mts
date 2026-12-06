@@ -4,8 +4,9 @@ import { AGENT_LINE } from '../skills/coordinate/thread.mjs';
 import { PUBLIC } from './alerts.mts';
 import { NEEDS_OWNER, QUESTION, SESSION } from './watch.mts';
 
-// An open issue with readyLabel, and the login of whoever last added that label (from its timeline), or null when no event names one.
-export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null };
+// An open issue with readyLabel, the login of whoever last added that label (from its timeline), or null when no event names one, and
+// its open blocking issues (`#12`, or `owner/repo#12` in another repository).
+export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[] };
 
 // The issues a coordinator takes now, oldest first, and why each other one waits. trusted(login): write access to the repository;
 // room: the workers the cap allows beside the coordinator.
@@ -17,6 +18,7 @@ export function pick(issues: ReadyIssue[], { trusted, room }: { trusted: (login:
       : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access`
+      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}`
       : picked.length >= room ? 'it waits for room under the worker cap'
       : null;
     if (reason) skipped.push({ number: issue.number, reason });

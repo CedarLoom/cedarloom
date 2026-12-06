@@ -520,7 +520,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
 }
 
 // At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
-// (ready.mts pick), as many as the cap allows beside the coordinator. Its issues are claimed once it runs: readyLabel off, cl:session
+// and no open issue blocks (ready.mts pick), as many as the cap allows beside the coordinator. Its issues are claimed once it runs: readyLabel off, cl:session
 // on, and jobs.json holds them.
 function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, loaderPath: string, poll: Poll) {
   const at = `${repo} ready issues`;
@@ -553,7 +553,10 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
     poll.labelers.set(at, { updatedAt, login });
     return login;
   };
-  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, labeler: free(i) ? labeler(i.number, i.updatedAt) : null })), { trusted: writes, room: cap.limit - poll.running.size - 1 });
+  // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
+  const blockers = (n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
+    .map((b) => (b.repo.toLowerCase() === repo.toLowerCase() ? `#${b.number}` : `${b.repo}#${b.number}`));
+  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, ...(free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) })), { trusted: writes, room: cap.limit - poll.running.size - 1 });
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
