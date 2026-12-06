@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 const EVENTS = ['check_suite.status.changed', 'review.submitted', 'state.changed', 'head.changed', 'merge_conflict'].map((e) => `com.github.pull_request.${e}.v1`).join(',');
 // About 46 MB per listener, 20 of the 100 event subscriptions every session of a gh login shares, and far below GitHub's 100
 // concurrent requests per account.
-export const MAX_LISTENERS = 20;
+const MAX_LISTENERS = 20;
 // gh's exit status when --timeout ends a listener: it starts again on the next cycle.
 const TIMED_OUT = 8;
 
@@ -18,14 +18,15 @@ export function plan(handled: string[], live: string[], failed: ReadonlySet<stri
   return { stop, start };
 }
 
-// A hint ends the current sleep at once; hints before or during a cycle make one early cycle, not one per event.
+// A hint ends the current sleep once floor has passed; hints before or during a cycle make one early cycle, not one per event.
 export function waker() {
   let hinted = false;
   let wake: (() => void) | undefined;
   return {
     hint: () => { hinted = true; wake?.(); },
-    async sleep(ms: number) {
-      if (!hinted) await new Promise<void>((done) => { const timer = setTimeout(done, ms); wake = () => { clearTimeout(timer); done(); }; });
+    async sleep(ms: number, floor = 0) {
+      if (floor) await new Promise((done) => setTimeout(done, floor));
+      if (!hinted) await new Promise<void>((done) => { const timer = setTimeout(done, ms - floor); wake = () => { clearTimeout(timer); done(); }; });
       wake = undefined;
       hinted = false;
     },
@@ -38,8 +39,10 @@ export function listeners(gh: string, env: NodeJS.ProcessEnv, hint: () => void, 
   const failed = new Set<string>();
   const stop = (url: string) => { live.get(url)?.kill(); live.delete(url); };
   return {
-    update(handled: string[]) {
-      const next = plan(handled, [...live.keys()], failed);
+    // unread: the repositories (owner/name, lower case) whose poll failed, whose listeners stay.
+    update(handled: string[], unread: string[]) {
+      const kept = [...live.keys()].filter((url) => unread.includes(new URL(url).pathname.split('/').slice(1, 3).join('/').toLowerCase()));
+      const next = plan([...handled, ...kept], [...live.keys()], failed);
       next.stop.forEach(stop);
       for (const url of next.start) {
         // Not detached: in the watcher's process group, which `stop` signals after it had to kill the watcher.
