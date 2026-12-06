@@ -142,7 +142,7 @@ function list(args: string[]) {
   }
   // Days count in UTC from a YYYY-MM-DD date; a date that is no real day, such as 2026-02-30, counts as none.
   const day = (date: string | undefined) => { const at = date ? Date.parse(date) : NaN; return Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== date ? undefined : at / DAY; };
-  const today = Math.floor(Date.now() / DAY);
+  const now = Math.floor(Date.now() / DAY);
   const report = {
     schema_version: SCHEMA_VERSION,
     // A file add did not write, or a kind or status outside the known lists, never carries its text into the output.
@@ -163,7 +163,7 @@ function list(args: string[]) {
         // Before is the 28 days ending with the status day, after the 28 days following it, once all of them are over.
         ...(status === 'accepted' || status === 'done' ? {
           seen_per_week_before: at === undefined ? null : rate(at - 27, at),
-          seen_per_week_after: at === undefined || today - at <= 28 ? null : rate(at + 1, at + 28),
+          seen_per_week_after: at === undefined || now - at <= 28 ? null : rate(at + 1, at + 28),
         } : {}),
       };
     }),
