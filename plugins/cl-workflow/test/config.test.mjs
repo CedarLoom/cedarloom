@@ -91,7 +91,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.deepEqual(trustedAuthors, ['bot-b[bot]']);
   assert.equal(maxWorkers, 3);
   assert.equal(workerPermissionMode, 'acceptEdits');
-  assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' }, owners: [], exclude: [], cleanupTime: '03:00' });
+  assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' }, owners: [], exclude: [], paused: [], cleanupTime: '03:00' });
+  assert.deepEqual(resolveConfig(setup({ machine: { watch: { paused: ['owner/repo'] } } })).watch.paused, ['owner/repo']);
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
   assert.equal(resolveConfig(setup()).runtime, 'plain');
@@ -120,6 +121,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ committed: { merge: { allowed: true } } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
     [{ machine: { watch: { repos: { 'owner/repo': 'relative/path' } } } }, /watch\.repos\["owner\/repo"\]: must be the absolute path/],
+    ...[['owner'], ['owner/repo', 'Owner/Repo'], ['owner/repo.git']].map((paused) => [{ machine: { watch: { paused } } }, /watch\.paused: must be a list of repositories as owner\/repo, without \.git, each once/]),
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
