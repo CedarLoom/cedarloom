@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -36,4 +36,37 @@ The guard refused a heredoc.
 - ${date} builder in repo a: 3 retries
 - ${date} reviewer in repo b: 10 minutes
 `);
+});
+
+// A mishap folder with a cause accepted 40 days ago (UTC), seen 4 times in the 28 days up to that day and never since, and a new cause.
+function listJson() {
+  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
+  const folder = join(root, 'state', 'cedarloom', 'mishaps');
+  mkdirSync(folder, { recursive: true });
+  const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const seen = (days) => days.map((d) => `- ${ago(d)} SECRET-WHO: SECRET-COST`).join('\n');
+  writeFileSync(join(folder, 'guard-refuses-heredoc.md'), `# Guard refuses heredoc\n\n- When: ${ago(60)}\n- Who: SECRET-WHO\n- Kind: rule blocked work\n- Cost: SECRET-COST\n- Status: accepted ${ago(40)}\n\nSECRET-TEXT\n\n## Seen\n${seen([67, 60, 50, 40])}\n`);
+  writeFileSync(join(folder, 'flaky-test.md'), `# Flaky test\n\n- When: ${ago(3)}\n- Who: SECRET-WHO\n- Kind: failure\n- Cost: SECRET-COST\n- Status: new\n\nSECRET-TEXT\n\n## Seen\n${seen([3])}\n`);
+  const r = spawnSync(process.execPath, [SCRIPT, 'list', '--json'], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return { stdout: r.stdout, ago };
+}
+
+test('mishap list --json: an accepted cause seen 4 times in the 28 days up to its status date and never after gives 1 and 0 per week', () => {
+  const { stdout, ago } = listJson();
+  assert.deepEqual(JSON.parse(stdout), {
+    schema_version: 1,
+    causes: [
+      { slug: 'guard-refuses-heredoc', kind: 'rule blocked work', status: 'accepted', status_date: ago(40), seen: [ago(67), ago(60), ago(50), ago(40)], seen_per_week_before: 1, seen_per_week_after: 0 },
+      { slug: 'flaky-test', kind: 'failure', status: 'new', status_date: null, seen: [ago(3)] },
+    ],
+  });
+});
+
+test('mishap list --json: the output holds only allowlisted keys and never the text, cost or who of a cause', () => {
+  const { stdout } = listJson();
+  assert.doesNotMatch(stdout, /SECRET/);
+  const allowed = ['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'seen_per_week_before', 'seen_per_week_after'];
+  const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
+  assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });

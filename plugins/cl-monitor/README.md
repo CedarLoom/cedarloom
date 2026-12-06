@@ -2,6 +2,10 @@
 
 Shows what your agents do: a [mishap log](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins.md#mishap-log) with `/cl-monitor:review`, and a usage report of your Claude Code sessions with `/cl-monitor:monitor-report`. It works alone; install it with `/plugin install cl-monitor@cedarloom`. Its scripts need the Node.js version of the [Requirements](https://github.com/CedarLoom/cedarloom/blob/main/README.md#requirements) and install nothing.
 
+## Mishap trends
+
+`node mishap.mts list --json` prints one object, `schema_version` 1, with `causes`: per cause its `slug`, `kind`, `status`, `status_date` (the date `/cl-monitor:review` set the status, `null` without one) and `seen` (the dates of its Seen lines). An `accepted` or `done` cause also has `seen_per_week_before` and `seen_per_week_after`: its Seen lines per 7 days in the 28 days up to and including the status date, and in the 28 days after it (`null` until those days are over). Days count in UTC. A fix whose cause is seen as often after as before is a candidate for removal. The JSON never holds a cause's text, cost or who, and the script refuses to print any other key.
+
 ## Usage report
 
 `/cl-monitor:monitor-report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
