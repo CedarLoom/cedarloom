@@ -26,10 +26,11 @@ import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER,
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
-// handled: its end was dealt with; asked: its needs-you was posted; stopped: `stop` ended it; runtime: the runtime it started in,
-// which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up yet; ready: its repository's readyLabel;
-// outOfTime: the watcher stopped the coordinator or weekly run after coordinatorHours; schedule: the weekly run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
+// handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
+// runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
+// yet; ready: its repository's readyLabel; outOfTime: the watcher stopped the coordinator or weekly run after coordinatorHours;
+// schedule: the weekly run it is.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
@@ -457,7 +458,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         else {
           // A reply to a question: the worker that still waits for its answer goes, and so does the label.
           if (d.resume) {
-            if (waiting) adapter(waiting.runtime, 'stop', waiting.job);
+            if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
           }
           startFollowUp(repo, clone(), pr, d, poll);
@@ -498,7 +499,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
     try {
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
       if (state === 'OPEN') continue;
-      if (poll.running.has(key(repo, job.pr))) adapter(job.runtime, 'stop', job.job);
+      if (poll.running.has(key(repo, job.pr))) { adapter(job.runtime, 'stop', job.job); delete job.waits; }
       const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
@@ -734,6 +735,9 @@ function cycle(loaderPath: string, memory: Memory) {
         }
         s = { status: 'stopped', result: null };
       }
+      // For list, which asked alone misses: a coordinator waits without a question posted. Before the gh calls below,
+      // which may fail; jobs.json is written after the loop.
+      if (s.status === 'needs-you') job.waits = true; else delete job.waits;
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
@@ -1018,7 +1022,7 @@ function list() {
   return readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.issues ? { issues: j.issues } : {}), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.asked ? 'needs-you' : 'running',
+    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.waits ? 'needs-you' : 'running',
   }));
 }
 
