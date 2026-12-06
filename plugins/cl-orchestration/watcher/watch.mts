@@ -133,11 +133,16 @@ export function watchable(owner: string, listed: Listed[], exclude: string[]): s
     && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !out.has(r.nameWithOwner.toLowerCase())).map((r) => r.nameWithOwner);
 }
 
+// The newest commit of the default branch and its check rollup state, null without checks. FAILURE or ERROR holds every merge.
+export type DefaultHead = { oid: string; state: string | null };
+export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || head?.state === 'ERROR';
+
 // What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
 // waits for an answer; resume: the needs-owner label times with resumeOnReply on, else null; paused: the repository is in watch.paused,
-// so nothing starts or merges and a pull request that would waits.
-export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; self: string; codeOwners: string[] }): Decision {
+// so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
+// makes a pull request that would merge wait, the one that fixes it too.
+export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; self: string; codeOwners: string[] }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume !== null, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
@@ -172,6 +177,7 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
   // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too.
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
+  if (isRed(c.defaultHead)) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, the owner merges the fix` };
   return { action: 'merge', reason: 'CI green' };
 }
 
