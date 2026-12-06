@@ -60,6 +60,17 @@ test('github guard: a help call passes, a help word gh does not read as help is 
   ]) assert.ok(guard(command), command);
 });
 
+test('github guard: an option value or a redirection before the subcommand hides no refused call', () => {
+  for (const command of [
+    'gh auth -h example.org token',
+    'gh -h example.org auth token',
+    'gh > x api -X DELETE repos/o/r',
+    'gh -X DELETE api repos/o/r',
+    'gh pr --body x merge 12',
+  ]) assert.ok(guard(command), command);
+  assert.equal(guard('gh auth -h example.org status'), null);
+});
+
 test('github guard: it fails open on input it cannot read', () => {
   assert.equal(decide('not json'), null);
 });
