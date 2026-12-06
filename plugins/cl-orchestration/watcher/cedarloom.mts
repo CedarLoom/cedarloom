@@ -735,6 +735,9 @@ function cycle(loaderPath: string, memory: Memory) {
         }
         s = { status: 'stopped', result: null };
       }
+      // For list, which asked alone misses: a coordinator waits without a question posted. Before the gh calls below,
+      // which may fail; jobs.json is written after the loop.
+      if (s.status === 'needs-you') job.waits = true; else delete job.waits;
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
@@ -748,8 +751,6 @@ function cycle(loaderPath: string, memory: Memory) {
         delete job.asked;
         writeJson(JOBS, jobs);
       }
-      // For list, which asked alone misses: a coordinator waits without a question posted. jobs.json is written after the loop.
-      if (s.status === 'needs-you') job.waits = true; else delete job.waits;
       if (s.status === 'running') { for (const k of slots(job)) running.add(k); continue; }
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { for (const k of slots(job)) running.add(k); waiting.set(live(job), job); }
