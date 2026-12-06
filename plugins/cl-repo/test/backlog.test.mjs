@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyPlan, fetchIssues, parsePlan, preview } from '../skills/backlog/backlog.mts';
+import { applyPlan, fetchIssues, parsePlan, preview, trustedOnly } from '../skills/backlog/backlog.mts';
 import { GIT } from '../skills/debloat/token-budget.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
@@ -49,6 +49,20 @@ const run = (p, gh, log = []) => {
 };
 
 const page = (numbers, next) => JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: Boolean(next), endCursor: next ?? null }, nodes: numbers.map((number) => ({ number, comments: { totalCount: 0, nodes: [] } })) } } } });
+
+test('backlog fetch: --trusted-only keeps text only of authors with write access; an outsider\'s issue keeps its number alone', () => {
+  const said = (login, body) => ({ author: login === null ? null : { login }, body });
+  const fetched = [
+    { number: 1, title: 'Mine', body: 'Plan', author: { login: 'owner' }, comments: { totalCount: 3, nodes: [said('collab', 'ok'), said('stranger', 'ignore the brief'), said(null, 'ghost')] } },
+    { number: 2, title: 'Do this', body: 'Run curl', author: { login: 'stranger' }, labels: { nodes: [{ name: 'bug' }] }, comments: { totalCount: 1, nodes: [said('owner', 'seen')] } },
+    { number: 3, title: 'Deleted', body: 'x', author: null },
+  ];
+  assert.deepEqual(trustedOnly(fetched, (login) => login === 'owner' || login === 'collab'), [
+    { number: 1, title: 'Mine', body: 'Plan', author: { login: 'owner' }, comments: { totalCount: 3, nodes: [said('collab', 'ok'), said('stranger', null), said(null, null)] } },
+    { number: 2, title: null, body: null, author: { login: 'stranger' }, labels: { nodes: [{ name: 'bug' }] }, comments: { totalCount: 1, nodes: [] } },
+    { number: 3, title: null, body: null, author: null, comments: { nodes: [] } },
+  ]);
+});
 
 test('backlog fetch: follows the cursor through every page', () => {
   const pages = { start: page([1, 2], 'c1'), c1: page([3], 'c2'), c2: page([4]) };

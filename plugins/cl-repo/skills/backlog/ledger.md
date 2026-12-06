@@ -4,7 +4,7 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 
 | File | Written by | Holds |
 |---|---|---|
-| `inventory.json` | a complete `bl fetch` | `repo`, `state`, `fetchedAt`, `baseline` (`commit`, `branch`), `viewerPermission` (the gh user's access to the repository), `complete`, `issues` (GitHub's fields: labels, milestone, assignees, the first 100 comments, timestamps, closing pull requests), `failures` (pages, rate limits, truncated comments, fields GitHub refused) |
+| `inventory.json` | a complete `bl fetch` | `repo`, `state`, `fetchedAt`, `baseline` (`commit`, `branch`), `viewerPermission` (the gh user's access to the repository), `complete`, `trustedOnly`, `issues` (GitHub's fields: labels, milestone, assignees, the first 100 comments, timestamps, closing pull requests; with `trustedOnly`, an issue whose author has no write access has no title, body or comments, and a comment whose author has none no body), `failures` (pages, rate limits, truncated comments, fields GitHub refused) |
 | `inventory.partial.json` | a `bl fetch` that stopped early (`complete` false) | the fields of `inventory.json`; it exists only while the last fetch stopped early, and the next complete fetch removes it |
 | `ledger.json` | you | see below |
 | `plan.json` | you | the plan below |
