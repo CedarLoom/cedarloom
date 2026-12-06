@@ -24,7 +24,7 @@ test('setup warnings: a ruleset that is not active, the login can always bypass 
     ruleset('tag', ['refs/tags/**'], ['deletion', 'update'], { enforcement: 'evaluate' }),
     ruleset('tag', ['~ALL'], ['deletion', 'update'], { current_user_can_bypass: 'always' }),
     ruleset('branch', ['~ALL'], ['deletion', 'non_fast_forward'], { current_user_can_bypass: 'exempt' }),
-    ruleset('tag', ['refs/**', 'refs/tags/[!a]*'], ['deletion', 'update']),
+    ruleset('tag', ['refs/**', 'refs/tags/[!a]*', 'refs/tags/[z-a]*'], ['deletion', 'update']),
     ruleset('branch', ['refs/heads/[a-r]table'], ['deletion', 'non_fast_forward']),
     ruleset('tag', ['refs/tags/*'], ['deletion', 'update'], { conditions: { ref_name: { include: ['~ALL'], exclude: ['refs/tags/app-*'] } } }),
     ruleset('branch', ['refs/tags/app-v1.2.0', 'refs/heads/stable'], ['deletion']),

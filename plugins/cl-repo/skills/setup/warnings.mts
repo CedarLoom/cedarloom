@@ -27,7 +27,12 @@ function matcher(pattern: string, defaultBranch: string): (ref: string) => boole
     if (t.length > 1) return `(?!/)[${t.slice(1, -1).replace(/^!/, '^').replace(/\\/g, '\\\\')}]`;
     return t.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   });
-  const re = new RegExp(`^${source}$`);
+  let re: RegExp;
+  try {
+    re = new RegExp(`^${source}$`);
+  } catch {
+    return () => false; // a set such as [z-a], which fnmatch matches nothing with
+  }
   return (ref) => re.test(ref);
 }
 
