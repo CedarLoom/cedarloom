@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.16.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.15.0...cedarloom-v0.16.0) (2026-12-06)
+
+
+### Features
+
+* **cl-orchestration:** pause a watched repository, and status, list and poll for the watcher ([#632](https://github.com/CedarLoom/cedarloom/issues/632)) ([9039026](https://github.com/CedarLoom/cedarloom/commit/9039026a16773c89bb21ba6a2426d914031b8b48))
+* **cl-orchestration:** the assistant skill reports status, files issues and starts work on the owner's word ([#636](https://github.com/CedarLoom/cedarloom/issues/636)) ([62e72f9](https://github.com/CedarLoom/cedarloom/commit/62e72f9366867763d8264eb45d4d5f958710fdf1))
+* **cli:** the cedarloom command for the watcher and the machine config, published to npm ([#633](https://github.com/CedarLoom/cedarloom/issues/633)) ([cd4f3b4](https://github.com/CedarLoom/cedarloom/commit/cd4f3b4ac49006e8be7512c6efaf5ffdb4af8fef))
+
+
+### Bug Fixes
+
+* **cl-herdr:** count panes inside the worktree as the worker's ([#643](https://github.com/CedarLoom/cedarloom/issues/643)) ([c6b9c00](https://github.com/CedarLoom/cedarloom/commit/c6b9c0043a477644d26cdd2050131b2eccacfeae))
+* **cl-orchestration:** list shows a job that waits for an answer ([#640](https://github.com/CedarLoom/cedarloom/issues/640)) ([0a94e80](https://github.com/CedarLoom/cedarloom/commit/0a94e8028cf46ddfd19171fa3b66f588821556b9))
+* **cl-orchestration:** poll reads ready issues at once ([#637](https://github.com/CedarLoom/cedarloom/issues/637)) ([168bafc](https://github.com/CedarLoom/cedarloom/commit/168bafc38cbcaf32cc5294191cf626164007313d))
+* **cl-repo:** setup's ruleset detection and texts from the [#625](https://github.com/CedarLoom/cedarloom/issues/625) review ([#641](https://github.com/CedarLoom/cedarloom/issues/641)) ([8541632](https://github.com/CedarLoom/cedarloom/commit/8541632e705486242be394fcea13a3d7d918a958))
+
 ## [0.15.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.14.0...cedarloom-v0.15.0) (2026-12-06)
 
 
