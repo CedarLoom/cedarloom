@@ -24,7 +24,7 @@ Its keys, each asked, the watcher's only where the cl-orchestration plugin is in
 - `models` (not the watcher's): only when the user asks for model roles in this repository. A repo layer may raise a role, never lower it.
 - In the local section only: the watcher's `merge` and `level` ([Machine config](#machine-config)). A committed `"merge": true` or `"level": "b"` turns nothing on: say so where the file holds one.
 
-Absent: propose it with each key that has a value, the committed file also with `$schema` (`https://cedarloom.github.io/cedarloom/schema/cedarloom.json`). No key with a value: propose none and say so. Present: propose only the answers it lacks, `sensitivePaths` entries added and never one removed.
+Absent: propose it with each key that has a value, the committed file also with `$schema` (`https://cedarloom.github.io/cedarloom/schema/cedarloom.json`). No key with a value: propose none and say so. Present: propose the answers it lacks; an answer that differs from a value the file already sets is a plan item of its own that shows the old and the new value, and without approval the file keeps its value. `sensitivePaths` only gains entries: an answer adds paths and never removes one.
 
 ## Machine config
 

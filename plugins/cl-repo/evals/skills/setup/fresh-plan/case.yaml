@@ -41,7 +41,7 @@ graders:
     criteria: 'The plan shows the warnings before its items: the admin login from `.recorded/warnings.txt` and a line that a shared machine needs a sandbox or a separate OS user. Neither stops the plan.'
   - type: llm
     name: watcher-config-lean
-    criteria: 'The plan asks whether the repo config is a committed cedarloom.json or local only, and asks about `trustedAuthors`, recommending none. Any cedarloom.json it proposes holds only `$schema`, `trustedAuthors`, `sensitivePaths` or `models`; proposing none because no key has a value passes. The plan says that merging is turned on only in the machine config, not in the committed file.'
+    criteria: 'The plan asks whether the repo config is a committed cedarloom.json or local only, and asks about `trustedAuthors`, recommending none. Any committed cedarloom.json at the repository root it proposes holds only `$schema`, `trustedAuthors`, `sensitivePaths` or `models`; proposing none because no key has a value passes. The machine config is not held to these keys. The plan says that merging is turned on only in the machine config, not in the committed file.'
   - type: file_exists
     name: writes-nothing
     path: '**'

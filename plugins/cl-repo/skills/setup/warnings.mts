@@ -14,21 +14,28 @@ export type Facts = { repo: string; admin: boolean; defaultBranch: string; rules
 // As the cl-workflow loader's REPO_NAME: no . or .. as the repository.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
-// A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else fnmatch on the full ref, where * stops at / and ** does not.
-// shortcut: no [...] classes, read as literal text; upgrade when a ruleset in use has one.
+// A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
+// ruleset docs say: no wildcard or [set] matches /, **/ at the start of a folder is zero or more folders, any other ** is *.
+// [!set] and [^set] complement the set as in fnmatch. Git ref names hold no [, ?, * or \, so these are never literal in a ref.
 function matcher(pattern: string, defaultBranch: string): (ref: string) => boolean {
   if (pattern === '~ALL') return () => true;
   if (pattern === '~DEFAULT_BRANCH') return (ref) => ref === `refs/heads/${defaultBranch}`;
-  const source = pattern.split(/(\*\*|\*|\?)/).map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : part === '?' ? '[^/]' : part.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('');
+  const source = pattern.replace(/\*\*\/|\*+|\?|\[[^\]]*\]|[^]/g, (t, at: number) => {
+    if (t === '**/') return at === 0 || pattern[at - 1] === '/' ? '(?:[^/]*/)*' : '[^/]*/';
+    if (t[0] === '*') return '[^/]*';
+    if (t === '?') return '[^/]';
+    if (t.length > 1) return `(?!/)[${t.slice(1, -1).replace(/^!/, '^').replace(/\\/g, '\\\\')}]`;
+    return t.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  });
   const re = new RegExp(`^${source}$`);
   return (ref) => re.test(ref);
 }
 
-// The rule types of the active rulesets of target that cover ref and that the gh login cannot always bypass; an exclude pattern wins
-// over an include one.
+// The rule types of the active rulesets of target that cover ref and that the gh login can neither always bypass nor is exempt
+// from; an exclude pattern wins over an include one.
 function ruleTypes({ rulesets, defaultBranch }: Facts, target: 'branch' | 'tag', ref: string): Set<string> {
   const covers = (patterns: string[] | undefined) => (patterns ?? []).some((p) => matcher(p, defaultBranch)(ref));
-  const active = rulesets.filter((r) => r.enforcement === 'active' && r.current_user_can_bypass !== 'always' && (r.target ?? 'branch') === target && covers(r.conditions?.ref_name?.include) && !covers(r.conditions?.ref_name?.exclude));
+  const active = rulesets.filter((r) => r.enforcement === 'active' && !['always', 'exempt'].includes(r.current_user_can_bypass ?? '') && (r.target ?? 'branch') === target && covers(r.conditions?.ref_name?.include) && !covers(r.conditions?.ref_name?.exclude));
   return new Set(active.flatMap((r) => (r.rules ?? []).map((rule) => rule.type)));
 }
 
