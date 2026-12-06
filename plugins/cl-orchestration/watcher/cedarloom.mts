@@ -1,7 +1,7 @@
 // The watcher (docs/watcher.md): polls the open pull requests, security alerts and, at level b or c, ready issues of the watched repositories
 // (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and, at
 // level c, weekly runs through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
-// everything on `stop`. No agent runs until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does.
+// everything on `stop`. No agent runs until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop | status | list | poll
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
@@ -286,12 +286,13 @@ function countJob(job: Job, jobs: Job[]) {
 }
 
 // seen: the last line logged per pull request; green: the head each pull request is seen green with and since when, across polls;
-// labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read;
+// labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
+// when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits with resumeOnReply on, by the updatedAt it was last read at
 // and why it waits, so one nobody touched costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; cleaned?: number; self?: string };
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -407,10 +408,14 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
   const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
+  // `poll` reads the ready issues at once; the next read is 10 minutes after it.
+  const issuesDue = poll.asked || Date.now() - (poll.issuesRead.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
   // Set before the config read, so a repository whose config fails or has alerts off reads it for alerts once per alert period only.
   if (alertsDue) poll.alerted.set(repo.toLowerCase(), Date.now());
-  // A repository with no open pull request and no alert read due needs no config this poll: nothing below reads it.
-  const { base, codeowners, cfg } = prs.length || alertsDue ? repoConfig(repo, loaderPath) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  if (issuesDue) poll.issuesRead.set(repo.toLowerCase(), Date.now());
+  // A repository with no open pull request and no alert or ready issue read due needs no config this poll: nothing below reads it.
+  const configRead = prs.length > 0 || alertsDue || issuesDue;
+  const { base, codeowners, cfg } = configRead ? repoConfig(repo, loaderPath) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
   const clone = () => (dir ??= cloneOf(repo, path));
@@ -503,12 +508,12 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   }
 
   // Weekly runs, on each poll that read the config.
-  if (prs.length || alertsDue) {
+  if (configRead) {
     try { pollSchedules(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} weekly runs`, message(e)); }
   }
-  // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read.
-  if (cfg.level !== 'a' && alertsDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
-  else if (cfg.level !== 'a' && alertsDue) {
+  // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
+  if (cfg.level !== 'a' && issuesDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
+  else if (cfg.level !== 'a' && issuesDue) {
     try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll, paused);
@@ -808,6 +813,7 @@ function cycle(loaderPath: string, memory: Memory) {
     }
   }
   const poll: Poll = { ...memory, cfg, jobs, running, waiting, handled: [] };
+  memory.asked = false;
   const repos = watched(cfg, memory);
   // The repositories whose poll failed: they keep their listeners.
   const unread: string[] = [];
@@ -893,11 +899,11 @@ async function run(loaderPath: string) {
   process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
-  // `poll` wakes it as an event does; with a handler Node also opens no inspector on the signal.
-  process.on('SIGUSR1', wake.hint);
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
+  // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
+  process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
   log('started');
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
   for (;;) {
     try {
       const { cfg, repos, handled, unread } = cycle(loaderPath, memory);
