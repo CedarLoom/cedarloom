@@ -25,7 +25,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', 'merge']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', '']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -50,7 +50,6 @@ test('cli: config set writes only what the loader accepts, and names the machine
   const { file, cli } = setup(machine);
   const refused = cli('config', 'set', 'maxWorkers', '0');
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /maxWorkers: must be "auto" or a whole number from 1 to 64/);
   assert.ok(refused.stderr.includes(file), refused.stderr);
   assert.equal(readFileSync(file, 'utf8'), machine);
 

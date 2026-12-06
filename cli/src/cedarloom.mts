@@ -73,6 +73,7 @@ export function parse(argv: string[]): Command {
         count(3);
         return { name, target };
       }
+      if (!fourth) throw new Usage('watch add: the clone path is empty');
       return { name, target, path: resolve(fourth) };
     }
     case 'config':
@@ -82,7 +83,8 @@ export function parse(argv: string[]): Command {
       }
       if (second !== 'set') throw new Usage('config show | set <key> <value>');
       count(4);
-      if (!third || third.split('.').some((k) => !k)) throw new Usage(`not a key: ${third ?? '(none)'}`);
+      // shortcut: a repository with a dot in its name cannot be a key segment; merge on | off reaches its section, add a quoted form if more is asked.
+      if (!third || third.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${third ?? '(none)'}`);
       return { name: 'config set', key: third.split('.'), value: valueOf(fourth ?? '') };
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
@@ -179,9 +181,10 @@ function folderOf(plugin: string): string {
   return install.folder;
 }
 
+// A program that cannot start (not on PATH, say) fails as one that exits 127.
 const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
   const out = spawnSync(file, args, { encoding: 'utf8', ...options });
-  if (out.error) throw new Error(`${file} did not run: ${out.error.message}`);
+  if (out.error) return { status: 127, stdout: '', stderr: `${file} did not run: ${out.error.message}` };
   return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
 };
 const loaderPath = () => join(folderOf('cl-workflow'), 'skills', 'workflow', 'config.mts');
@@ -220,11 +223,15 @@ function write(c: Command) {
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(`${file}.tmp`, next);
-  renameSync(`${file}.tmp`, file);
+  // Onto a link's target, so a linked machine config (dotfiles, say) stays a link.
+  let target = file;
+  try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
+  writeFileSync(`${target}.tmp`, next);
+  renameSync(`${target}.tmp`, target);
   console.log(`written: ${file}`);
-  if (installed().has('cl-orchestration') && watcher('poll')['watcher'] === 'woken') console.log('the watcher reads it on its next poll, within a minute');
+  if (!installed().has('cl-orchestration')) return;
+  // The file is written: a failed wake only delays the change to the watcher's next poll.
+  try { console.log(`watcher: ${watcher('poll')['watcher']}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
@@ -262,9 +269,13 @@ function update() {
   const running = installed().has('cl-orchestration') && watcher('status')['running'] === true;
   if (running) stop();
   const claude = (...args: string[]) => { if (run('claude', args, { stdio: 'inherit' }).status !== 0) throw new Error(`claude ${args.join(' ')} failed`); };
-  claude('plugin', 'marketplace', 'update', MARKETPLACE);
-  for (const name of installed().keys()) claude('plugin', 'update', `${name}@${MARKETPLACE}`, '--scope', 'user');
-  if (running) start();
+  try {
+    claude('plugin', 'marketplace', 'update', MARKETPLACE);
+    for (const name of installed().keys()) claude('plugin', 'update', `${name}@${MARKETPLACE}`, '--scope', 'user');
+  } finally {
+    // Also after a failed update: the watcher runs again with what is installed.
+    if (running) start();
+  }
 }
 
 function doctor() {
@@ -274,7 +285,7 @@ function doctor() {
   for (const name of ['cl-workflow', 'cl-orchestration']) if (!plugins.has(name)) line(false, `${name}@${MARKETPLACE} is not installed for the user`);
   for (const [name, i] of plugins) line(i.version === VERSION, `${name} ${i.version}${i.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
   const login = run('gh', ['api', 'user', '--jq', '.login']);
-  line(login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}: gh auth login`);
+  line(login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}${login.status === 127 ? '' : ': gh auth login'}`);
   if (!plugins.has('cl-workflow')) return failed;
   const cfg = run(process.execPath, [loaderPath(), '--json']);
   line(cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
@@ -302,7 +313,7 @@ function main(c: Command) {
     case 'stop': return stop();
     case 'status': return status();
     case 'list': return list();
-    case 'poll': return console.log(watcher('poll')['watcher'] === 'woken' ? 'watcher woken: it polls within a minute of its last poll' : 'watcher: not running');
+    case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
     case 'doctor': if (doctor()) process.exitCode = 1; return;
     case 'config show': {
