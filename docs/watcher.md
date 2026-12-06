@@ -100,7 +100,7 @@ When `alerts` is on, the watcher reads each watched repository's open Dependabot
 
 ## Ready issues
 
-At `level` `"b"` or `"c"` ([Config](#config)) the watcher also builds the issues you mark ready. At `"a"`, the default, it does none of this.
+At `level` `"b"` or `"c"` ([Config](#config)) the watcher also builds the issues you mark ready, yourself or through the [assistant](skills.md#the-assistant). At `"a"`, the default, it does none of this.
 
 - **Label.** On its first ready read of such a repository it creates `readyLabel` (`cl:ready` by default), without `--force`, so a label of that name keeps its color and description.
 - **Read.** With the alerts, at start and then every 10 minutes, one `gh issue list` per repository lists its open issues with `readyLabel`, the newest 100.
