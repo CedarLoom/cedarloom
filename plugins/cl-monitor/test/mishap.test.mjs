@@ -20,8 +20,7 @@ test('mishap add: a new cause writes its file, the same slug again appends a See
   const folder = join(root, 'state', 'cedarloom', 'mishaps');
   assert.deepEqual(readdirSync(folder), ['guard-refuses-heredoc.md']);
   const text = readFileSync(join(folder, 'guard-refuses-heredoc.md'), 'utf8');
-  const now = new Date();
-  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const date = new Date().toISOString().slice(0, 10);
   assert.equal(text, `# Guard refuses heredoc
 
 - When: ${date}
@@ -43,9 +42,11 @@ function listJson() {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
   const folder = join(root, 'state', 'cedarloom', 'mishaps');
   mkdirSync(folder, { recursive: true });
-  const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  // Each date once, so the expected values match the fixture even across UTC midnight.
+  const dates = Object.fromEntries([67, 60, 50, 40, 3].map((n) => [n, new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)]));
+  const ago = (days) => dates[days];
   const seen = (days) => days.map((d) => `- ${ago(d)} SECRET-WHO: SECRET-COST`).join('\n');
-  writeFileSync(join(folder, 'guard-refuses-heredoc.md'), `# Guard refuses heredoc\n\n- When: ${ago(60)}\n- Who: SECRET-WHO\n- Kind: rule blocked work\n- Cost: SECRET-COST\n- Status: accepted ${ago(40)}\n\nSECRET-TEXT\n\n## Seen\n${seen([67, 60, 50, 40])}\n`);
+  writeFileSync(join(folder, 'guard-refuses-heredoc.md'), `# Guard refuses heredoc\n\n- When: ${ago(67)}\n- Who: SECRET-WHO\n- Kind: rule blocked work\n- Cost: SECRET-COST\n- Status: accepted ${ago(40)}\n\nSECRET-TEXT\n\n## Seen\n${seen([67, 60, 50, 40])}\n`);
   writeFileSync(join(folder, 'flaky-test.md'), `# Flaky test\n\n- When: ${ago(3)}\n- Who: SECRET-WHO\n- Kind: failure\n- Cost: SECRET-COST\n- Status: new\n\nSECRET-TEXT\n\n## Seen\n${seen([3])}\n`);
   const r = spawnSync(process.execPath, [SCRIPT, 'list', '--json'], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);

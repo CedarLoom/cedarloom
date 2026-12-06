@@ -16,5 +16,5 @@ metadata:
 5. Set the `- Status:` line of each file the user decided on to the status and today's date in UTC (`date -u +%F`), for example `- Status: accepted 2026-12-06`, and change nothing else in it:
    - `accepted` or `declined` for the user's decision;
    - `proposed` for a proposal the user left for later;
-   - `done` for an `accepted` cause whose change the user says has shipped.
+   - `done` for an `accepted` cause whose change the user says has shipped, keeping its accepted date: `- Status: done 2026-12-06`.
 6. Make no other change. The user's yes is the gate: each accepted proposal becomes its own task, which the user starts.

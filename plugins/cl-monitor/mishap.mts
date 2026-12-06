@@ -70,8 +70,8 @@ function folder() {
   return set;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+// The day in UTC, as list --json counts the days between a Seen date and a status date.
+const today = () => new Date().toISOString().slice(0, 10);
 
 function add(args: string[]) {
   const { values } = parseArgs({ args, options: Object.fromEntries(['slug', 'kind', 'cost', 'who', 'text', 'idea'].map((k) => [k, { type: 'string' }])) });
@@ -140,8 +140,8 @@ function list(args: string[]) {
     for (const c of causes) console.log(`${c.count} ${c.slug} (${c.status}${c.date ? ` ${c.date}` : ''})`);
     return;
   }
-  // Days count in UTC from a YYYY-MM-DD date; a date that is no real day counts as none.
-  const day = (date: string | undefined) => { const at = date ? Date.parse(date) : NaN; return Number.isNaN(at) ? undefined : at / DAY; };
+  // Days count in UTC from a YYYY-MM-DD date; a date that is no real day, such as 2026-02-30, counts as none.
+  const day = (date: string | undefined) => { const at = date ? Date.parse(date) : NaN; return Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== date ? undefined : at / DAY; };
   const today = Math.floor(Date.now() / DAY);
   const report = {
     schema_version: SCHEMA_VERSION,
@@ -158,6 +158,7 @@ function list(args: string[]) {
         status,
         status_date: at === undefined ? null : c.date,
         seen,
+        // A done cause keeps its accepted date (the review skill), so both windows sit around the accepted day.
         // The status day itself counts before: the change is decided that day, not yet in effect.
         // Before is the 28 days ending with the status day, after the 28 days following it, once all of them are over.
         ...(status === 'accepted' || status === 'done' ? {
