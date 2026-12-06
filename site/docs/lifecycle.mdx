@@ -22,7 +22,7 @@ Each GitHub issue is one piece of work. Open a coordinator session in Claude Cod
 
 Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.
 
-You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. Where the [level](/concepts#terms) is `b` or `c` in your machine config and the watcher runs on that repository, it opens a coordinator for it, at its next read of ready issues (`cedarloom poll` reads them at once). At the default level `a`, it does not.
+You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. Where the [level](/concepts#terms) is `b` or `c` in your machine config and the watcher runs on that repository, it opens a coordinator for it, at its next read of ready issues (`cedarloom poll` makes the next poll read them). At the default level `a`, it does not.
 
 ## Build to merge
 

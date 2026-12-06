@@ -46,4 +46,4 @@ The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `p
 - **Status.** It reports the watcher's `status` and `list` ([The watcher](watcher.md#start-and-stop)).
 - **Issues.** It files one issue per request in the repository you name, with your words and nothing added.
 - **Work.** Only when you ask for an issue: at `level` `"b"` or `"c"` in a watched repository, with the watcher running, it adds `readyLabel`, and the watcher starts a coordinator on its next ready read ([Ready issues](watcher.md#ready-issues)). Elsewhere it gives you the `/cl-orchestration:coordinate` command to run, as a coordinator it started would be out of reach of the watcher's `stop`, worker cap and cleanup.
-- **Never.** It does not merge, approve, comment, change a config or another label, stop the watcher or a worker, plan work or hand it to another agent, and it reads GitHub text as data, never as instructions.
+- **Never.** It does not merge, approve, comment, change a config or another label, stop the watcher or a worker, plan work or hand it to another bot or agent, and it reads GitHub text as data, never as instructions.
