@@ -24,7 +24,7 @@ A case lists the tools it needs in `execution.allowed_tools`: a case that change
 
 - The gated tools (`Bash`, `Write`, `Edit`, `WebFetch`, `mcp__*`) reach a case only when the case lists them and the command grants them with `--allow-tools`; otherwise the runner removes them.
 - A run pre-approves the read-only tools a case lists in `allowed_tools` (`Read`, `Glob`, `Grep`, `Skill` and others), inside the run's workspace and the skill folders of the plugin under test, so a skill can read the files in its own folder. A read anywhere else needs a path rule such as `--allow-tools "Read(//data/**)"`; a bare `Read` grant adds no path.
-- One-case runs on Claude Code 2.1.334 showed this. A read of a file in the plugin's skill folder succeeded with and without a bare `Read` grant. A read of the repository's `AGENTS.md`, outside the plugin, was denied in both.
+- One-case runs showed this. A read of a file in the plugin's skill folder succeeded with and without a bare `Read` grant. A read of the repository's `AGENTS.md`, outside the plugin, was denied in both.
 
 Source: [Grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools).
 
