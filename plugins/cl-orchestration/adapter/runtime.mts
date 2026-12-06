@@ -13,8 +13,8 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 // Claude Code's list of installed plugins: in CLAUDE_CODE_PLUGIN_CACHE_DIR when set, else in the plugins folder of its config folder.
 const installedList = () => join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
 
-// The folder of the user-scope install of plugin, read at each call: an update moves it.
-function pluginFolder(plugin: string): string | undefined {
+// The folder of the user-scope install of plugin (<name>@<marketplace>), read at each call: an update moves it.
+export function pluginFolder(plugin: string): string | undefined {
   let list: { plugins?: Record<string, { scope?: string; installPath?: string }[]> };
   try { list = JSON.parse(readFileSync(installedList(), 'utf8')); } catch { return undefined; }
   return list.plugins?.[plugin]?.find((p) => p.scope === 'user')?.installPath;
@@ -36,7 +36,7 @@ export function command(runtime: string): [string, string[]] {
   return /\.(mts|mjs|js)$/.test(runtime) ? [process.execPath, [runtime]] : [runtime, []];
 }
 
-// The watcher imports command; only the command line runs the adapter.
+// The watcher imports command and pluginFolder; only the command line runs the adapter.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
   const [runtime, ...args] = process.argv.slice(2);

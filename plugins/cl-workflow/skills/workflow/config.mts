@@ -18,7 +18,7 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const ROLES = ['build', 'review', 'light'] as const;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel'];
+const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
 const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'coordinatorHours', 'watch'];
@@ -31,7 +31,7 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
-// The hours a coordinator of the watcher runs before the watcher stops it.
+// The hours a coordinator or weekly run of the watcher runs before the watcher stops it.
 const COORDINATOR_HOURS = 8;
 // The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
 const MAX_WORKERS = 64;
@@ -43,9 +43,12 @@ const RUNTIME_NAME = /^[a-z][a-z0-9-]*$/;
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-// The unattended levels the watcher knows, strictest first: a (pull requests and alerts), b (also ready issues).
-const LEVELS = ['a', 'b'];
+// The unattended levels the watcher knows, strictest first: a (pull requests and alerts), b (also ready issues), c (also weekly runs).
+const LEVELS = ['a', 'b', 'c'];
 const READY_LABEL = 'cl:ready';
+// The watcher's weekly runs at level c and when each starts by default, in machine time; false turns one off.
+const SCHEDULES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
+const WEEKLY = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/;
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
@@ -72,6 +75,7 @@ type Resolved = {
   resumeOnReply: boolean;
   level: string;
   readyLabel: string;
+  schedules: Record<keyof typeof SCHEDULES, string | false>;
   watch: Watch;
 };
 type Env = Record<string, string | undefined>;
@@ -154,6 +158,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   const days = section['daysKept'];
   if (section['level'] !== undefined && !LEVELS.includes(section['level'] as string)) found.push(`${prefix}level: must be one of ${LEVELS.join(', ')}`);
   if (section['readyLabel'] !== undefined && !(typeof section['readyLabel'] === 'string' && LABEL.test(section['readyLabel']))) found.push(`${prefix}readyLabel: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
+  const schedules = section['schedules'];
+  if (schedules !== undefined) {
+    const bad = unknownKeys(schedules, `${prefix}schedules`, Object.keys(SCHEDULES));
+    if (bad.length || !isObject(schedules)) found.push(...bad);
+    else for (const run of Object.keys(SCHEDULES)) if (schedules[run] !== undefined && !(schedules[run] === false || (typeof schedules[run] === 'string' && WEEKLY.test(schedules[run])))) found.push(`${prefix}schedules.${run}: must be false or a weekday and time as "Mon 04:00", Mon to Sun, 00:00 to 23:59`);
+  }
   if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
   if (layer === 'committed') for (const key of NOT_COMMITTED) if (section[key] !== undefined) found.push(`${key}: ${MACHINE_ONLY.includes(key) ? 'machine-only, set it in the machine config' : 'set it in the machine config or its repos section'}`);
   return found;
@@ -333,12 +343,13 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
 // { files, models, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours,
-// resumeOnReply, level, readyLabel, watch }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
+// resumeOnReply, level, readyLabel, schedules, watch }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
 // (local or committed) may raise a role above the layers before it, never lower it: a cloned repository must not weaken a check or a
 // worker, nor a committed file what the owner set for the repository on this machine. For the same reason merge is on only where the
-// machine or local layer turns it on and no layer turns it off, and level is b only where the machine or local layer sets b and no
-// layer sets a; sensitivePaths adds up over the layers, and alerts and resumeOnReply are on only while no layer turns them off.
-// trustedAuthors, daysKept and readyLabel come from the last layer that sets them.
+// machine or local layer turns it on and no layer turns it off, and level is the strictest any layer sets, a where neither the machine
+// nor the local layer sets one; sensitivePaths adds up over the layers, alerts and resumeOnReply are on only while no layer turns them
+// off, and so is each weekly run of schedules, whose time comes from the last layer that sets it. trustedAuthors, daysKept and
+// readyLabel come from the last layer that sets them.
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted });
   const models: Partial<Resolved['models']> = {};
@@ -364,8 +375,13 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && (layer === 'machine' || layer === 'local')) && merges.every(({ on }) => on);
-  const levels = found.flatMap(({ layer, settings }) => (typeof settings['level'] === 'string' ? [{ layer, level: settings['level'] }] : []));
-  const level = levels.some(({ layer, level }) => level === 'b' && (layer === 'machine' || layer === 'local')) && levels.every(({ level }) => level === 'b') ? 'b' : 'a';
+  const levels = found.flatMap(({ layer, settings }) => (typeof settings['level'] === 'string' ? [{ layer, rank: LEVELS.indexOf(settings['level']) }] : []));
+  const level = levels.some(({ layer }) => layer === 'machine' || layer === 'local') ? LEVELS[Math.min(...levels.map(({ rank }) => rank))] as string : 'a';
+  const schedules: Resolved['schedules'] = { ...SCHEDULES };
+  for (const run of Object.keys(SCHEDULES) as (keyof typeof SCHEDULES)[]) {
+    const set = found.flatMap(({ settings }) => (settings['schedules'] as Partial<Resolved['schedules']> | undefined)?.[run] ?? []);
+    schedules[run] = set.includes(false) ? false : (set.at(-1) ?? SCHEDULES[run]);
+  }
   const readyLabel = (found.findLast(({ settings }) => settings['readyLabel'] !== undefined)?.settings['readyLabel'] as string | undefined) ?? READY_LABEL;
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const trustedAuthors = (found.findLast(({ settings }) => settings['trustedAuthors'] !== undefined)?.settings['trustedAuthors'] as string[] | undefined) ?? [];
@@ -390,6 +406,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     resumeOnReply,
     level,
     readyLabel,
+    schedules,
     watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
   };
 }
@@ -444,6 +461,7 @@ function main() {
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   console.log(`level: ${result.level}`);
   console.log(`readyLabel: ${shown(result.readyLabel)}`);
+  console.log(`schedules: ${Object.entries(result.schedules).map(([run, time]) => `${run} ${time === false ? 'off' : time}`).join(', ')}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
   console.log(`watch.owners: ${list(result.watch.owners)}`);

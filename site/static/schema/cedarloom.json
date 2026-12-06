@@ -27,6 +27,17 @@
         }
       }
     },
+    "weekly": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        {
+          "enum": [false]
+        }
+      ]
+    },
     "paths": {
       "title": "array of paths",
       "type": "array",
@@ -92,9 +103,9 @@
       "description": "true lets your reply to a worker's question on a pull request lift needs-owner and start the follow-up worker with your answer. false keeps every needs-owner pull request for you to take up by hand. false in any config layer wins."
     },
     "level": {
-      "enum": ["a", "b"],
+      "enum": ["a", "b", "c"],
       "default": "a",
-      "description": "How much the watcher does here unattended. a: follow-ups, merges and alerts on open pull requests. b: also a coordinator for issues labelled readyLabel by a person with write access. a in any config layer wins; b alone turns nothing on: the watcher works at b only where your machine config turns it on."
+      "description": "How much the watcher does here unattended. a: follow-ups, merges and alerts on open pull requests. b: also a coordinator for issues labelled readyLabel by a person with write access. c: also the weekly audit runs of schedules. The strictest level any config layer sets wins, and this file alone raises nothing: the watcher works at b or c only where your machine config sets it too."
     },
     "readyLabel": {
       "type": "string",
@@ -102,7 +113,27 @@
       "maxLength": 50,
       "pattern": "^(?![\\s-])(?!.*\\s$)(?![Cc][Ll]:[Ss][Ee][Ss][Ss][Ii][Oo][Nn]$)(?![Nn][Ee][Ee][Dd][Ss]-[Oo][Ww][Nn][Ee][Rr]$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
       "default": "cl:ready",
-      "description": "The label that marks an issue as ready for the watcher's coordinator at level b. The watcher creates it, takes it off an issue it picks and puts cl:session on instead. The last config layer that sets it wins."
+      "description": "The label that marks an issue as ready for the watcher's coordinator at level b or c. The watcher creates it, takes it off an issue it picks and puts cl:session on instead. The last config layer that sets it wins."
+    },
+    "schedules": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "maintain": {
+          "$ref": "#/$defs/weekly",
+          "default": "Mon 04:00",
+          "description": "When the watcher runs the cl-repo maintain skill as recurring audit-only."
+        },
+        "backlog": {
+          "$ref": "#/$defs/weekly",
+          "default": "Thu 04:00",
+          "description": "When the watcher runs the cl-repo backlog skill as audit-only."
+        }
+      },
+      "description": "The watcher's weekly audit runs at level c, in the time of the machine it runs on. Each changes nothing and files its report as one issue labelled needs-owner, or comments on the one still open. false turns a run off, and false in any config layer wins; a time comes from the last layer that sets it."
     }
   }
 }
