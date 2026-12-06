@@ -9,7 +9,9 @@ A Claude Code plugin cannot put a command on your shell's PATH: a plugin's `bin/
 ```sh
 node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts
 node <cl-orchestration folder>/watcher/cedarloom.mts stop
-node <cl-orchestration folder>/watcher/cedarloom.mts status | list | poll
+node <cl-orchestration folder>/watcher/cedarloom.mts status
+node <cl-orchestration folder>/watcher/cedarloom.mts list
+node <cl-orchestration folder>/watcher/cedarloom.mts poll
 ```
 
 - `/cl-repo:setup` offers the watcher's settings in the machine config and prints both commands with the folders of your installed plugins.
