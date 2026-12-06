@@ -6,8 +6,9 @@ Every workflow:
 
 - Has `permissions: {}` at the top and per job, `timeout-minutes` on every job and a `concurrency` group that cancels superseded pull request runs.
 - Runs its jobs only in `CedarLoom/cedarloom` (`if: github.repository == 'CedarLoom/cedarloom'`), so a fork or a copy runs none. `dependency-review` also skips in a private repository, CodeQL and Scorecard in one that is not public.
-- CodeQL runs on pushes to `main`, weekly, and on a pull request only when it changes a `ts`, `mts`, `js`, `mjs`, `cjs` or `tsx` file or `.github/workflows/`.
 - Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins and the root `package.json` weekly.
+
+CodeQL runs on pushes to `main`, weekly, and on a pull request only when it changes a `ts`, `mts`, `js`, `mjs`, `cjs` or `tsx` file or `.github/workflows/`.
 
 The required checks:
 
