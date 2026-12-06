@@ -26,11 +26,11 @@ import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER,
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
-// handled: its end was dealt with; followUp: a follow-up worker the watcher started on pr; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
+// handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
-// yet; ready: its repository's readyLabel; outOfTime: the watcher stopped it at its time limit (late);
-// schedule: the weekly run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
+// yet; ready: its repository's readyLabel; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
+// worker the watcher started on pr; resumed: when it last ran again after it waited (ISO); schedule: the weekly run it is.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; resumed?: string; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
@@ -712,10 +712,12 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
 }
 
 // Whether job is out of time at now: a coordinator or weekly run coordinatorHours after it started, a follow-up or fix worker
-// WORKER_HOURS after. A coordinator's worker has no limit, and neither has a job that ended.
-export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'started'>, now: number, coordinatorHours: number): boolean {
-  const hours = job.issues !== undefined || job.schedule !== undefined ? coordinatorHours : job.followUp || job.alerts ? WORKER_HOURS : null;
-  return hours !== null && !job.handled && !job.stopped && now - Date.parse(job.started) >= hours * HOUR;
+// WORKER_HOURS after it started or last ran again after it waited. A worker that waited at the last poll, a coordinator's worker
+// and a job that ended have no limit.
+export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'started' | 'waits' | 'resumed'>, now: number, coordinatorHours: number): boolean {
+  if (job.handled || job.stopped) return false;
+  if (job.issues !== undefined || job.schedule !== undefined) return now - Date.parse(job.started) >= coordinatorHours * HOUR;
+  return Boolean(job.followUp || job.alerts) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
 
 function cycle(loaderPath: string, memory: Memory) {
@@ -728,7 +730,7 @@ function cycle(loaderPath: string, memory: Memory) {
       countJob(job, jobs);
       // A job past its time limit (late) is stopped and ends below as out of time, also when its status or its stop fails (both
       // logged), so a hung one never holds slots, ready issues, a pull request or next week's run. A follow-up or fix worker that
-      // waits for an answer is not stopped. Once out of time it stays ended, so an end that fails part-way is retried as one,
+      // waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays ended, so an end that fails part-way is retried as one,
       // whatever its status says.
       const lead = job.issues !== undefined || job.schedule !== undefined;
       const what = job.schedule ? `${job.schedule} run` : lead ? 'coordinator' : 'worker';
@@ -749,7 +751,7 @@ function cycle(loaderPath: string, memory: Memory) {
       }
       // For list, which asked alone misses: a coordinator waits without a question posted. Before the gh calls below,
       // which may fail; jobs.json is written after the loop.
-      if (s.status === 'needs-you') job.waits = true; else delete job.waits;
+      if (s.status === 'needs-you') job.waits = true; else if (job.waits) { job.resumed = new Date().toISOString(); delete job.waits; }
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
