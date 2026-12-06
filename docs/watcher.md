@@ -4,7 +4,17 @@ The watcher is a Node script in cl-orchestration that looks after your open pull
 
 ## Start and stop
 
-A Claude Code plugin cannot put a command on your shell's PATH: a plugin's `bin/` folder reaches only the Bash tool inside Claude Code ([plugin components](https://code.claude.com/docs/en/plugins/components.md#executables)). Run the script with `node` and the plugins' folders, which `/plugin` shows (in the plugin cache, `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`, a folder that changes with each version):
+Run it with the [`cedarloom` command](../cli/README.md) (`npm install --global @cedarloom/cli`), which finds the installed plugins itself:
+
+```sh
+cedarloom start
+cedarloom stop
+cedarloom status
+cedarloom list
+cedarloom poll
+```
+
+A Claude Code plugin cannot put a command on your shell's PATH: a plugin's `bin/` folder reaches only the Bash tool inside Claude Code ([plugin components](https://code.claude.com/docs/en/plugins/components.md#executables)). Without the `cedarloom` command, run the watcher's script with `node` and the plugins' folders, which `/plugin` shows (in the plugin cache, `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`, a folder that changes with each version); it prints JSON:
 
 ```sh
 node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts
@@ -14,10 +24,10 @@ node <cl-orchestration folder>/watcher/cedarloom.mts list
 node <cl-orchestration folder>/watcher/cedarloom.mts poll
 ```
 
-- `/cl-repo:setup` offers the watcher's settings in the machine config and prints both commands with the folders of your installed plugins.
+- `/cl-repo:setup` offers the watcher's settings in the machine config and prints the start and stop commands.
 - `start` checks the config once, starts the watcher in the background and prints its process id and log file. It refuses while a watcher runs. Nothing starts it on its own.
-- `--loader` names cl-workflow's config loader: a plugin runs no other plugin's code but as a command, and a script cannot find another plugin's folder.
-- `stop` is the kill switch. It ends the watcher, waiting for a poll that runs (killing it after 10 minutes), then stops every worker the watcher started, and each running coordinator's workers ([Ready issues](#ready-issues)), through the adapter. It stops the event listeners too ([Event hint](#event-hint)). It prints what it stopped and marks each stopped worker `stopped` in `jobs.json`. On the next start the watcher posts no comment and opens no issue for a stopped worker; a stopped fix worker without a pull request frees its alerts, which get a new fix worker on the next alert read, unless its branch is on origin: then it gets the issue of a failed fix job ([Security alerts](#security-alerts)), which says to delete the branch. A worker the adapter cannot stop (its `stop` fails, naming what to stop by hand) does not halt it: it stops the rest, lists each such worker under `notStopped` with the adapter's message and exits with status 1.
+- `--loader` names cl-workflow's config loader: a plugin runs no other plugin's code but as a command, and a script cannot find another plugin's folder. The `cedarloom` command passes it.
+- `stop` is the kill switch. It ends the watcher, waiting for a poll that runs (killing it after 10 minutes), then stops every worker the watcher started, and each running coordinator's workers ([Ready issues](#ready-issues)), through the adapter. It stops the event listeners too ([Event hint](#event-hint)). It prints what it stopped and marks each stopped worker `stopped` in `jobs.json`. On the next start the watcher posts no comment and opens no issue for a stopped worker; a stopped fix worker without a pull request frees its alerts, which get a new fix worker on the next alert read, unless its branch is on origin: then it gets the issue of a failed fix job ([Security alerts](#security-alerts)), which says to delete the branch. A worker the adapter cannot stop (its `stop` fails, naming what to stop by hand) does not halt it: it stops the rest, names each such worker with the adapter's message (`notStopped` in the script's JSON) and exits with status 1.
 - `status` prints whether the watcher runs, its process id, when its last poll ended and its log file.
 - `list` prints the workers, coordinators and weekly runs of `jobs.json` that the watcher has not handled yet, as its last poll left them: repository, pull request, alerts or issues, runtime, and `running`, `needs-you` (its question is posted), `stopped` or `out of time`.
 - `poll` wakes a running watcher for a poll now: it sends `SIGUSR1` to the process `watcher.json` names, which ends the wait between polls as an event does ([Event hint](#event-hint)), at the earliest a minute after the last poll ended. A watcher that has ended no poll since its start, an older one included, is not signalled: without the handler its poll sets, Node.js would open its debugger.
@@ -71,7 +81,7 @@ The watcher watches the repositories of `watch.repos` and every repository of th
 
 ## Pause
 
-A repository in `watch.paused` ([Config](#config)) stays watched, unlike one in `watch.exclude`, but the watcher starts and merges nothing there until you take it out:
+A repository in `watch.paused` ([Config](#config)) stays watched, unlike one in `watch.exclude`, but the watcher starts and merges nothing there until you take it out. `cedarloom pause <owner/repo>` and `cedarloom resume <owner/repo>` edit the list and wake the watcher:
 
 - No follow-up worker, fix worker, coordinator or weekly run starts, and no pull request merges; the log says `paused (watch.paused)` for each. A weekly run due during the pause starts once on the first poll after it.
 - Workers that run go on and are handled as they end, their questions posted. The labels, `needs-owner` after 2 follow-ups, the owner issues of alerts, the cleanup of merged or closed pull requests and the daily cleanup go on too.
@@ -141,7 +151,7 @@ Under one gh login the watcher, the workers and you post as the same account, so
 
 ## Config
 
-The keys live in the config the cl-workflow loader resolves ([Model map](plugins.md#model-map)): the machine config `~/.config/cedarloom/cedarloom.json`, its `repos["<owner/repo>"]` section and the repository's committed `cedarloom.json`.
+The keys live in the config the cl-workflow loader resolves ([Model map](plugins.md#model-map)): the machine config `~/.config/cedarloom/cedarloom.json`, its `repos["<owner/repo>"]` section and the repository's committed `cedarloom.json`. `cedarloom config show` prints the config for the current folder; `cedarloom config set`, `watch`, `pause`, `resume` and `merge` change the machine config, checked by the loader first ([the `cedarloom` command](../cli/README.md)). The watcher reads the machine config on each poll.
 
 | Key | Layers | Default | Rule |
 |---|---|---|---|

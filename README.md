@@ -140,7 +140,7 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-repo:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/cl-orchestration:coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/cl-monitor:review` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
-| `node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <config.mts> \| stop` | Starts or stops the [watcher](docs/watcher.md) and its workers. |
+| `cedarloom start \| stop \| status \| list` | In a terminal: starts, stops or checks the [watcher](docs/watcher.md) and its workers. More: [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
 A command also runs by its short name, such as `/research`, unless another command has that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).
 
@@ -164,7 +164,7 @@ claude plugin marketplace update cedarloom
 claude plugin update cl-workflow@cedarloom
 ```
 
-Repeat the second line for each plugin you installed. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
+Repeat the second line for each plugin you installed. With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both for every plugin you installed for the user and restarts a running watcher; while the watcher's work is in progress it refuses and lists that work. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
 
 ## Uninstall
 
