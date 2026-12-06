@@ -32,7 +32,8 @@ import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER,
 // schedule: the weekly run it is.
 type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
-type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Build = { model: string; effort: string };
+type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -165,15 +166,15 @@ function admitted(cfg: Config, working: number) {
 }
 
 // Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime), and records it in jobs.json.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, poll: Poll): Job {
+// terminal runtime) on the repository's build model and effort, and records it in jobs.json.
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, build: Build, poll: Poll): Job {
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   writeFileSync(file, text);
   try {
     const { runtime, terminalCommand } = poll.cfg;
     const launch = runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : [];
-    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--permission-mode', poll.cfg.workerPermissionMode, ...launch) as { job: string };
+    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--permission-mode', poll.cfg.workerPermissionMode, '--model', build.model, '--effort', build.effort, ...launch) as { job: string };
     const record: Job = { ...job, job: started.job, runtime, started: new Date().toISOString() };
     poll.jobs.push(record);
     writeJson(JOBS, poll.jobs);
@@ -184,11 +185,11 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   }
 }
 
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, poll: Poll) {
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, build: Build, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, poll);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, build, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
@@ -224,7 +225,7 @@ function ownerIssue(repo: string, key: string, failed?: FailedFix, known?: numbe
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
 // for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
 // its failed fix job (retry). open: the open pull requests.
-function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], poll: Poll, paused: boolean) {
+function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
@@ -261,7 +262,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
       const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
-      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, poll);
+      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, build, poll);
       done(group, { job: job.job });
       poll.running.add(live(job));
       note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
@@ -460,7 +461,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
             if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
           }
-          startFollowUp(repo, clone(), pr, d, poll);
+          startFollowUp(repo, clone(), pr, d, cfg.models.build, poll);
           poll.running.add(key(repo, pr.number));
           line = `follow-up ${d.n} started: ${d.reasons.join('; ')}`;
         }
@@ -514,15 +515,15 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   if (cfg.level !== 'a' && issuesDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
   else if (cfg.level !== 'a' && issuesDue) {
-    try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
+    try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, cfg.models.build, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
-  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll, paused);
+  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
 }
 
 // At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
 // and no open issue blocks (ready.mts pick), as many as the cap allows beside the coordinator. Its issues are claimed once it runs: readyLabel off, cl:session
 // on, and jobs.json holds them.
-function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, loaderPath: string, poll: Poll) {
+function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, loaderPath: string, build: Build, poll: Poll) {
   const at = `${repo} ready issues`;
   const running = poll.jobs.filter((j) => j.issues !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
   if (running.length) return note(poll, at, `a coordinator runs (${running.map((j) => j.job).join(', ')})`);
@@ -560,7 +561,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
-  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(loaderPath) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, poll);
+  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(loaderPath) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, build, poll);
   for (const k of slots(job)) poll.running.add(k);
   picked.forEach(() => reserved(DIR, Date.now()));
   const unclaimed: number[] = [];
@@ -602,7 +603,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);
     try {
-      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, poll);
+      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, cfg.models.build, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job}`);
     } catch (e) { note(poll, at, `not started, runs again next week: ${message(e)}`); }

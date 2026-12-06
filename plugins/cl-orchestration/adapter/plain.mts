@@ -1,6 +1,6 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
 // The terminal runtime (terminal.mts) shares its worktree setup, result file and cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> | status <job> | stop <job> | cleanup <job>
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -17,6 +17,9 @@ export const RESULT = '.cedarloom/result.json';
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; as
 // cl-workflow's config loader allows them for workerPermissionMode.
 const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+// The models and efforts cl-workflow's config loader allows for a role; Claude Code's --model and --effort take them.
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const STATE = process.env['XDG_STATE_HOME'];
@@ -112,18 +115,22 @@ export function readResult(worktree: string): Result | null {
   }
 }
 
-// What a runtime's launch gets: the job, its folder and worktree, the checked arguments, the other options and the brief, open for reading.
-export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; mode: string; brief: number; values: Record<string, string | undefined> };
+// What a runtime's launch gets: the job, its folder and worktree, the checked arguments, claude's flags from them, the other options
+// and the brief, open for reading.
+export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; flags: string[]; brief: number; values: Record<string, string | undefined> };
 
 // A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
 // root, adds excluded (paths in the worktree) to the repository's info/exclude, then runs launch, which starts the worker and writes
 // job.json. A launch that throws takes the worktree and the job folder with it. options: the runtime's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'permission-mode', ...options].map((o) => [o, { type: 'string' as const }])), strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode } = values as Record<string, string | undefined>;
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = values as Record<string, string | undefined>;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   if (!mode || !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
+  if (model !== undefined && !MODELS.includes(model)) throw new Error(`usage: --model must be one of ${MODELS.join(', ')}`);
+  if (effort !== undefined && !EFFORTS.includes(effort)) throw new Error(`usage: --effort must be one of ${EFFORTS.join(', ')}`);
+  const flags = ['--permission-mode', mode, ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
@@ -158,7 +165,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
         closeSync(fd);
       }
     }
-    launch({ job, dir, worktree, repo, branch, mode, brief, values });
+    launch({ job, dir, worktree, repo, branch, flags, brief, values });
   } catch (e) {
     // No job.json means no later call can reach this job: undo it here.
     git(repo, 'worktree', 'remove', '--force', worktree);
@@ -170,11 +177,11 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 }
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT], ({ job, dir, worktree, repo, branch, mode, brief }) => {
+  return startJob(argv, jobsDir(), [RESULT], ({ job, dir, worktree, repo, branch, flags, brief }) => {
     const claude = program('claude');
     // Detached: the worker outlives this call in its own process group. The brief goes in on stdin, so no text of it is read as an option.
     const log = openSync(join(dir, 'worker.log'), 'a');
-    const child = spawn(claude, ['-p', '--permission-mode', mode], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
+    const child = spawn(claude, ['-p', ...flags], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);
