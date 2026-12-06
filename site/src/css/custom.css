@@ -179,7 +179,7 @@ body {
 
 /* Running text keeps a line of about 75 characters; tables and code blocks take the full column. */
 .theme-doc-markdown :is(p, ul, ol, blockquote) {
-  max-width: 38rem;
+  max-width: var(--cl-size-measure);
 }
 
 /* Text inside a table cell or a list follows its box, not the measure. */
@@ -188,9 +188,9 @@ body {
 }
 
 .theme-doc-markdown h1 {
-  font-size: 2.4rem;
-  font-weight: var(--cl-font-weight-display);
-  letter-spacing: -0.02em;
+  font-size: var(--cl-type-display-h1-font-size);
+  font-weight: var(--cl-type-display-h1-font-weight);
+  letter-spacing: var(--cl-type-display-h1-letter-spacing);
 }
 
 .theme-doc-markdown h2 {
@@ -203,7 +203,7 @@ body {
 .theme-doc-markdown h1 + p,
 .theme-doc-markdown header + p {
   color: var(--cl-ink-2);
-  font-size: 1.125rem;
+  font-size: var(--cl-type-lead-font-size);
 }
 
 .theme-doc-markdown table {
