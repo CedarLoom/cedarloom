@@ -8,7 +8,7 @@ import {BuildToMerge, Lifecycle} from '@site/src/components/Diagrams';
 
 # Lifecycle
 
-This page follows one GitHub issue to the merged pull request. It needs the `cl-orchestration` plugin. You choose the work, answer the questions, and do the releases.
+This page follows one GitHub issue to the merged pull request. It needs the orchestration part of the `cedarloom` plugin. You choose the work, answer the questions, and do the releases.
 
 <Lifecycle />
 
@@ -17,7 +17,7 @@ This page follows one GitHub issue to the merged pull request. It needs the `cl-
 Each GitHub issue is one piece of work. Open a coordinator session in Claude Code:
 
 ```
-/cl-orchestration:coordinate <repository path> <issue numbers or a goal>
+/cedarloom:coordinate <repository path> <issue numbers or a goal>
 ```
 
 Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.

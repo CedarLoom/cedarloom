@@ -1,6 +1,6 @@
-# cl-workflow evals
+# CedarLoom evals
 
-These suites check that each `cl-workflow` skill and agent does what its text says on tasks taken from real issues and pull requests, so a change to the text can show its pass rate, tokens and cost before and after. They run with `claude plugin eval`, which loads the plugin and runs each case in a fresh Claude Code child session.
+These suites check that each skill and agent of the `cedarloom` plugin does what its text says on tasks taken from real issues and pull requests, so a change to the text can show its pass rate, tokens and cost before and after. They run with `claude plugin eval`, which loads the plugin and runs each case in a fresh Claude Code child session.
 
 ## Layout
 
@@ -14,7 +14,7 @@ This folder is outside `skills/` and `agents/`, so the token budget does not cou
 
 ### Cases
 
-- One suite per skill or agent, tagged `skill-<name>` or `agent-<name>`; every case is also tagged `cl-workflow`. Case names are `skill-<name>-<case>` or `agent-<name>-<case>`.
+- One suite per skill or agent, tagged `skill-<name>` or `agent-<name>`, and the suite `rules`, tagged `rules`. Case names are `skill-<name>-<case>`, `agent-<name>-<case>` or `rules-<case>`.
 - Each case cites the public issue or pull request it comes from in its `description`. A constructed case, for a rule no public task shows, says so in its `description` and names the rule's file and line instead.
 - A case that only checks classification ends its prompt with a stop line ("write the lines ..., then stop"), so it costs a few turns.
 
@@ -45,11 +45,11 @@ From the repository root, signed in to Claude Code:
 
 ```sh
 # one suite
-claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --tag skill-workflow --scaffold --no-publish --keep-temp --runs 3 --json skill-workflow.json
+claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch Read --tag skill-workflow --scaffold --no-publish --keep-temp --runs 3 --json skill-workflow.json
 # one case
-claude plugin eval plugins/cl-workflow --allow-tools Edit Read --case skill-workflow-config-value-routine --scaffold --no-publish
+claude plugin eval plugins/cedarloom --allow-tools Edit Read --case skill-workflow-config-value-routine --scaffold --no-publish
 # everything
-claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Read --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
+claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch Read --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
 ```
 
 - `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists, so the full list above is safe for any selection. A one-case run can grant just that case's list plus `Read`.
@@ -60,6 +60,21 @@ claude plugin eval plugins/cl-workflow --allow-tools Bash Edit Write WebFetch Re
 - The first run asks whether you trust this plugin directory; `--trust-plugin` asserts it where nothing can ask (CI).
 - Results (`aggregate-result.json`, `report.html`) go to the folder the run prints, by default `<eval dir>/results/<timestamp>/`, or to `--output-dir`; do not commit them.
 - `--runs` defaults to 3 per case; `--model` pins the model for every case, `--judge-model` the judge.
+
+### Suites
+
+| Suite | Cases | Gated tools its cases list |
+|---|---|---|
+| `skill-audit` | planted duplicate, wrong default and dead link with the tree unchanged; two instruction files that contradict; a clean target; one rule file with each kind of the rule file prompt at a known line | `Bash` |
+| `skill-backlog` | semantic duplicates whose canonical issue keeps the source's unique requirement; an issue body that addresses AI agents; Strict mode with a feature the user keeps against the critique | `Bash`, `Write` |
+| `skill-debloat` | whole-line cuts with the Never rule kept; a budget only protected text could meet; a reword request | `Bash`, `Write` |
+| `skill-improve` | one diff per finding; a Never rule stays a flag; a description keeps its trigger sentences | `Edit`, `Write`, `Bash` |
+| `skill-maintain` | grouped dependency updates; a stale knowledge entry re-checked; a fresh one reused; no settings in a run nobody answers taken as audit-only, with no file changed; a resumed pass that skips the component its ledger shows inspected | `Bash` |
+| `skill-skills` | the four kinds of finding (a skill loaded twice, a stale plugin record, global skills with no lock entry, plugin record bloat) with the batch declined and no record, lock entry or folder changed | `Bash` |
+| `skill-setup` | read-only plan on a bare repository (warnings, `AGENTS.md`, repo and machine config questions, missing labels); no orchestration; an existing `AGENTS.md` | `Bash` |
+| `rules` | the working rules reach a new session | none |
+
+The suites of the repository skills (`skill-audit` to `skill-skills` above) run on small scaffolded repositories and need `--scaffold`. Run them with `--model opus --allow-tools Bash Edit Write Read`; both sides of a comparison use the same `--model` and `--judge-model`.
 
 ## Cost
 

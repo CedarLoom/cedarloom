@@ -1,6 +1,6 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins.md#mishap-log) with `/cedarloom:review`, and a usage report of your Claude Code sessions with `/cedarloom:monitor-report`. It works alone; install it with `/plugin install cl-monitor@cedarloom`. Its scripts need the Node.js version of the [Requirements](https://github.com/CedarLoom/cedarloom/blob/main/README.md#requirements) and install nothing.
+Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/cedarloom:review`, and a usage report of your Claude Code sessions with `/cedarloom:monitor-report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
 
 ## Mishap trends
 
@@ -17,7 +17,7 @@ The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (d
 - subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none);
 - tokens per model: input, output, cache write and cache read.
 
-It skips records it does not know and counts the lines it cannot parse. `--project` keeps the projects whose folder name contains the text, in any case, or whose label is the text. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): this plugin keeps no price table.
+It skips records it does not know and counts the lines it cannot parse. `--project` keeps the projects whose folder name contains the text, in any case, or whose label is the text. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): the plugin keeps no price table.
 
 ## What is stored
 

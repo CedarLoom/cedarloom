@@ -2,11 +2,11 @@
 
 Run CedarLoom's workers in [Herdr](https://github.com/herdrdev/herdr). Each worker is an interactive Claude Code agent in its own Herdr workspace, on its own git worktree. You can watch it, attach to it and answer it from Herdr, while CedarLoom starts, watches, stops and cleans it up through one command.
 
-This plugin keeps the [runtime adapter contract](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md) of CedarLoom; its reference is the plain adapter in cl-orchestration.
+This adapter keeps the [runtime adapter contract](../runtime-adapters.md) of CedarLoom; its reference is [the plain adapter](../runtime-adapters.md#the-plain-adapter).
 
 ## Install
 
-Install the plugin with `/plugin install cl-herdr@cedarloom`, then set the machine config's `runtime` to `"herdr"` ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing. It needs Node.js 22.18 or later.
+The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the machine config's `runtime` to `"herdr"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs. It needs Node.js 22.18 or later.
 
 ## What the runtime must provide
 

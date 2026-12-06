@@ -1,10 +1,10 @@
 # CedarLoom Orca adapter
 
-Runs CedarLoom's workers in [Orca](https://github.com/stablyai/orca). Each worker is a Claude Code terminal agent in its own Orca worktree, so you see it in Orca's sidebar, can watch its terminal and answer it there when it asks for something. CedarLoom starts, watches, stops and removes the workers through this adapter the same way it does on every runtime ([runtime adapters](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md)).
+Runs CedarLoom's workers in [Orca](https://github.com/stablyai/orca). Each worker is a Claude Code terminal agent in its own Orca worktree, so you see it in Orca's sidebar, can watch its terminal and answer it there when it asks for something. CedarLoom starts, watches, stops and removes the workers through this adapter the same way it does on every runtime ([runtime adapters](../runtime-adapters.md)).
 
 ## Install
 
-Install the plugin with `/plugin install cl-orca@cedarloom`, then set the machine config's `runtime` to `"orca"` ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing.
+The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the machine config's `runtime` to `"orca"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs.
 
 ## What the runtime must provide
 
@@ -69,5 +69,5 @@ The worker is found by its terminal's pane key, which survives an Orca restart, 
 
 ## Development
 
-- The adapter keeps the result-file handling and cleanup refusals of the plain adapter in cl-orchestration.
-- The tests run it against a fake `orca` on PATH (`test/fake-orca.mjs`), never a real Orca. When Orca's output shape changes, update the fake from a real reply and name the Orca version in its first line.
+- The adapter keeps the result-file handling and cleanup refusals of [the plain adapter](../runtime-adapters.md#the-plain-adapter).
+- The tests run it against a fake `orca` on PATH ([`test/fake-orca.mjs`](../../plugins/cedarloom/test/fake-orca.mjs)), never a real Orca. When Orca's output shape changes, update the fake from a real reply and name the Orca version in its first line.

@@ -2,11 +2,11 @@
 
 Runs CedarLoom's workers as [T3 Code](https://github.com/pingdotgg/t3code) threads. Each worker gets its own thread and its own git worktree, and you can follow it in T3 Code on your computer or phone. CedarLoom starts, watches and cleans up the workers the same way it does on every other runtime.
 
-The adapter is one command, `adapter/t3code.mts`. It keeps the runtime adapter contract of CedarLoom ([docs/runtime-adapters.md](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md)) and ships as the plugin `cl-t3code`. CedarLoom core imports none of it.
+The adapter is one command, [`adapter/t3code.mts`](../../plugins/cedarloom/adapter/t3code.mts). It keeps the runtime adapter contract of CedarLoom ([docs/runtime-adapters.md](../runtime-adapters.md)) and ships in the `cedarloom` plugin. The rest of the plugin imports none of it.
 
 ## Install
 
-Install the plugin with `/plugin install cl-t3code@cedarloom`, then set the machine config's `runtime` to `"t3code"` ([adapter plugins](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#adapter-plugins)). It holds that one command, which Node.js runs as it is, and installs nothing.
+The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the machine config's `runtime` to `"t3code"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs.
 
 It needs Node.js 22.18 or later in the 22 line, or 24.3 or later.
 
@@ -73,7 +73,7 @@ The adapter keeps each job in `$XDG_STATE_HOME/cedarloom/t3code-adapter/<job>/jo
 
 ## How it maps to T3 Code
 
-T3 Code is not installed where this adapter was written. The mapping comes from T3 Code's docs and source at commit [`f200e72`](https://github.com/pingdotgg/t3code/tree/f200e72a30c8d0a396e6d2e3aafed695e00432d1) and is **untested against a real T3 Code**. The tests use a fake `t3` (`test/fake-t3.mjs`) that prints the output shapes of that source.
+T3 Code is not installed where this adapter was written. The mapping comes from T3 Code's docs and source at commit [`f200e72`](https://github.com/pingdotgg/t3code/tree/f200e72a30c8d0a396e6d2e3aafed695e00432d1) and is **untested against a real T3 Code**. The tests use a fake `t3` ([`test/fake-t3.mjs`](../../plugins/cedarloom/test/fake-t3.mjs)) that prints the output shapes of that source.
 
 | Subcommand | T3 Code | Confidence |
 |---|---|---|
