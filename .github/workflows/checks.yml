@@ -78,6 +78,9 @@ jobs:
       # The site's pages link repository files by relative path, so a release build links them at its tag.
       - name: Site links
         run: node .github/scripts/site-links.mjs
+      # brand/sites.json, the navbar list of every CedarLoom site.
+      - name: Site list
+        run: node --test brand/sites.test.mjs
       # The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
       - name: Token budget
         run: node --test .github/scripts/token-budget-block.test.mjs && node plugins/*/skills/debloat/token-budget.mjs check --budget-only

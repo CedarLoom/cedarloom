@@ -1,6 +1,7 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import {readFileSync} from 'node:fs';
 import {relative, resolve} from 'node:path';
 import {referencePages, repoLinks, repoRef} from './repo-links';
 import {repoFacts} from './scripts/repo-facts.mts';
@@ -14,11 +15,12 @@ const site = 'https://cedarloom.github.io/cedarloom/';
 const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
 const next = process.env.SITE_NEXT === 'true';
 const ref = repoRef({next, releaseTag});
-// The other CedarLoom sites, linked from the navbar and the footer.
-const moreProjects = [
-  {label: 'App', href: 'https://cedarloom.github.io/app/'},
-  {label: 'Directory', href: 'https://cedarloom.github.io/directory/'},
-];
+// The other CedarLoom sites from brand/sites.json, the list every site's navbar shows, linked from the navbar and the footer.
+const sites: {label: string; url: string; order: number}[] = JSON.parse(readFileSync(resolve(root, 'brand/sites.json'), 'utf8'));
+const moreProjects = sites
+  .filter(({url}) => url !== site)
+  .sort((a, b) => a.order - b.order)
+  .map(({label, url}) => ({label, href: url}));
 
 // An async config creator, so the build can read the repository facts first.
 export default async (): Promise<Config> => ({
