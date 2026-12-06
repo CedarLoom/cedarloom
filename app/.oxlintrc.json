@@ -80,11 +80,9 @@
                   "@cedarloom/use-cases",
                   "@cedarloom/app",
                   "@cedarloom/ui",
-                  "@cedarloom/cli",
                   "**/use-cases/**",
                   "**/app/**",
-                  "**/ui/**",
-                  "**/cli/**"
+                  "**/ui/**"
                 ],
                 "message": "core is the bottom layer and imports no other workspace package."
               }
@@ -105,11 +103,9 @@
                   "@cedarloom/use-cases",
                   "@cedarloom/app",
                   "@cedarloom/ui",
-                  "@cedarloom/cli",
                   "**/use-cases/**",
                   "**/app/**",
-                  "**/ui/**",
-                  "**/cli/**"
+                  "**/ui/**"
                 ],
                 "message": "core's tests and scripts run on Node and import no other workspace package."
               }
@@ -126,7 +122,7 @@
           {
             "patterns": [
               {
-                "group": ["@cedarloom/app", "@cedarloom/ui", "@cedarloom/cli", "**/app/**", "**/ui/**", "**/cli/**"],
+                "group": ["@cedarloom/app", "@cedarloom/ui", "**/app/**", "**/ui/**"],
                 "message": "use-cases imports core only."
               }
             ]
@@ -142,7 +138,7 @@
           {
             "patterns": [
               {
-                "group": ["@cedarloom/ui", "@cedarloom/cli", "**/ui/**", "**/cli/**"],
+                "group": ["@cedarloom/ui", "**/ui/**"],
                 "message": "app imports core and use-cases only."
               }
             ]
@@ -162,14 +158,7 @@
                 "message": "The UI runs in the browser and uses no Node APIs."
               },
               {
-                "group": [
-                  "@cedarloom/use-cases",
-                  "@cedarloom/app",
-                  "@cedarloom/cli",
-                  "**/use-cases/**",
-                  "**/app/**",
-                  "**/cli/**"
-                ],
+                "group": ["@cedarloom/use-cases", "@cedarloom/app", "**/use-cases/**", "**/app/**"],
                 "message": "The UI imports core only and reaches the app's server over HTTP."
               }
             ]
@@ -191,31 +180,8 @@
           {
             "patterns": [
               {
-                "group": [
-                  "@cedarloom/use-cases",
-                  "@cedarloom/app",
-                  "@cedarloom/cli",
-                  "**/use-cases/**",
-                  "**/app/**",
-                  "**/cli/**"
-                ],
+                "group": ["@cedarloom/use-cases", "@cedarloom/app", "**/use-cases/**", "**/app/**"],
                 "message": "The UI's tests and build run on Node and reach the app as a process, never as an import."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["packages/cli/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["@cedarloom/app", "@cedarloom/ui", "**/app/**", "**/ui/**"],
-                "message": "The CLI imports core and use-cases only."
               }
             ]
           }

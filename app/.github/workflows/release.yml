@@ -2,9 +2,9 @@ name: Release
 
 # This workflow releases nothing until a maintainer merges the release pull request (docs/releasing.md). release-please
 # keeps one release pull request open from the Conventional Commits on main (release-please-config.json: one version for
-# the root, cli and app). On the merge of that pull request it creates the tag v<x.y.z> and the GitHub Release; then
-# `publish` puts @cedarloom/cli and @cedarloom/app of that tag on npm with provenance through npm trusted publishing (no
-# npm token), and `smoke` runs the published commands on Linux, macOS and Windows.
+# the root and app). On the merge of that pull request it creates the tag v<x.y.z> and the GitHub Release; then
+# `publish` puts @cedarloom/app of that tag on npm with provenance through npm trusted publishing (no npm token), and
+# `smoke` runs the published command on Linux, macOS and Windows.
 #
 # The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
 # approval (a pull request changed with GITHUB_TOKEN starts no runs until someone approves them). Without one the job
@@ -71,7 +71,7 @@ jobs:
       node-version: "26"
       build-command: pnpm run build
 
-  # The published commands from the registry.
+  # The published command from the registry.
   smoke:
     needs: [release-please, publish]
     strategy:
@@ -92,16 +92,14 @@ jobs:
         run: |
           VERSION=${TAG#v}
           cd "$(mktemp -d)"
-          # Up to 10 minutes until the registry lists every package at the version.
-          for package in cli app; do
-            attempt=1
-            until [ "$(npm view "@cedarloom/$package@$VERSION" version 2>/dev/null)" = "$VERSION" ]; do
-              if [ "$attempt" -ge 20 ]; then echo "::error::@cedarloom/$package@$VERSION is not on npm"; exit 1; fi
-              attempt=$((attempt + 1))
-              sleep 30
-            done
+          # Up to 10 minutes until the registry lists the package at the version.
+          attempt=1
+          until [ "$(npm view "@cedarloom/app@$VERSION" version 2>/dev/null)" = "$VERSION" ]; do
+            if [ "$attempt" -ge 20 ]; then echo "::error::@cedarloom/app@$VERSION is not on npm"; exit 1; fi
+            attempt=$((attempt + 1))
+            sleep 30
           done
-          # Each command up to 5 times, since a registry edge may lag behind npm view.
+          # Up to 5 times, since a registry edge may lag behind npm view.
           expect_version() {
             attempt=1
             while true; do
@@ -112,6 +110,4 @@ jobs:
               sleep 30
             done
           }
-          expect_version --package "@cedarloom/cli@$VERSION" cedarloom
-          expect_version --package "@cedarloom/cli@$VERSION" cloom
           expect_version "@cedarloom/app@$VERSION"

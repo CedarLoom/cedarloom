@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
-import { Refusal } from './finding.ts';
 import { Hash } from './plan.ts';
 
 // Device names Windows reserves in every folder; it reads ¹ ² ³ as digits.
@@ -56,16 +55,3 @@ export const WorkflowShown = z.strictObject({
   definition: JsonValue,
 });
 export type WorkflowShown = z.infer<typeof WorkflowShown>;
-
-/** The generator's refusals of each definition, and the app's own codes for one it could not hand to the generator. */
-export const WorkflowValidation = z.strictObject({
-  definitions: z.array(
-    z.strictObject({
-      name: z.string(),
-      source: WorkflowSource,
-      generatorRefusals: z.array(GeneratorRefusal),
-      refusals: z.array(Refusal),
-    }),
-  ),
-});
-export type WorkflowValidation = z.infer<typeof WorkflowValidation>;

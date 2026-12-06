@@ -27,46 +27,9 @@
       ["path"],
       " does not match the plan after the write. Run ",
       ["run"],
-      " stopped; run cedarloom runs show ",
-      ["run"],
-      " to see which steps were written."
-    ],
-    "bots.credentials-skipped": [
-      ["path"],
-      " holds the login of Claude Code, so CedarLoom does not show, copy or write it."
-    ],
-    "bots.home-missing": ["The agent home ", ["path"], " does not exist. Nothing was changed."],
-    "bots.home-not-folder": [["path"], " is not a folder, so it cannot hold an agent home. Nothing was changed."],
-    "bots.live-file-kept": [
-      ["path"],
-      " is a file Claude Code rewrites while it runs, so CedarLoom kept the existing file."
-    ],
-    "bots.loosening-unconfirmed": [
-      "The plan loosens the permissions of the agent home. Review each loosening, then confirm it a second time with --loosen."
-    ],
-    "bots.name-invalid": [
-      ["name"],
-      " is not an agent home name. A name starts with cl- and holds only lowercase letters, digits and hyphens."
-    ],
-    "bots.root-missing": [["path"], " does not exist, so there is no agent home to write to. Nothing was changed."],
-    "bots.snapshot-incomplete": [
-      "The snapshot ",
-      ["path"],
-      " stopped before all its files were copied, so it cannot be restored. Nothing was changed."
-    ],
-    "bots.snapshot-missing": ["The agent home has no snapshot ", ["path"], ". Nothing was changed."],
-    "bots.snapshot-skipped": [
-      ["path"],
-      " is a link or not a UTF-8 text file of at most 16 MiB, so the snapshot does not hold it."
-    ],
-    "bots.source-missing": [["path"], " is not a folder CedarLoom can read. Nothing was changed."],
-    "bots.store-in-home": [
-      "The CedarLoom state store ",
-      ["path"],
-      " would lie inside the agent home, so nothing was changed. Set CEDARLOOM_STATE_DIR to a folder outside ~/.orca/bots/, or run the command from another folder."
+      " stopped; the Runs view of cedarloom-app shows which steps were written."
     ],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
-    "cli.confirm-required": ["This plan was not applied. Run the command again with --yes to apply it."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above."],
     "cli.missing-argument": [["command"], " needs ", ["argument"], "."],
@@ -78,9 +41,7 @@
       ["command"],
       " --help for usage."
     ],
-    "cli.unknown-command": ["Unknown command: ", ["command"], ". Run ", ["bin"], " --help for usage."],
     "cli.unknown-flag": [["command"], " has no option ", ["flag"], "."],
-    "cli.value-not-json": [["argument"], " must be JSON; write a text value in quotes, for example '\"opus\"'."],
     "definition.invalid": [
       "The workflow definition ",
       ["path"],
@@ -108,21 +69,7 @@
       ["name"],
       " differ from what the plugin's generator writes now: ",
       ["paths"],
-      ". Run cedarloom workflows generate to plan the writes and deletes, and add --yes to apply them. It deletes only files it wrote, so delete yourself any other listed file the generator does not write."
-    ],
-    "edit.outputs-left": [
-      "No CedarLoom run recorded the files generated for the old name ",
-      ["name"],
-      ", so the rename keeps them: ",
-      ["paths"],
-      ". Delete them yourself if they are not needed."
-    ],
-    "edit.result-over-limits": [
-      "The edited definition would be larger than ",
-      ["mebibytes"],
-      " MiB or nested deeper than ",
-      ["levels"],
-      " levels, more than CedarLoom reads."
+      ". Generate them again with the plugin's generator, and delete yourself any listed file it does not write."
     ],
     "edit.target-invalid": [
       "The pointer \"",
@@ -130,18 +77,6 @@
       "\" is not a place where ",
       ["operation"],
       " can apply in this definition."
-    ],
-    "generate.delete-skipped": [
-      ["path"],
-      " is no longer generated, but it changed since it was written, so CedarLoom kept it. Delete it yourself if it is not needed."
-    ],
-    "generate.spelling-kept": [
-      ["path"],
-      " is no longer generated, and ",
-      ["other"],
-      " now is. They differ only in letter case or Unicode form, which this volume keeps as two files, so one plan cannot delete one and write the other. CedarLoom kept ",
-      ["path"],
-      ". Delete it yourself if it is not needed."
     ],
     "generated.file-unreadable": [
       ["path"],
@@ -269,29 +204,9 @@
       ["id"],
       " is not cl-workflow from the CedarLoom marketplace, so CedarLoom will not run its generator."
     ],
-    "policy.invalid": [
-      "The cedarloom.json on the default branch of ",
-      ["repository"],
-      " is not a policy CedarLoom can read."
-    ],
-    "process.failed": [
-      ["command"],
-      " ",
-      [
-        "status",
-        "select",
-        { "null": ["did not start or was stopped by a signal"], "other": ["stopped with exit code ", ["status"]] }
-      ],
-      ": ",
-      ["stderr"]
-    ],
-    "process.output-invalid": [["command"], " printed output that CedarLoom cannot read."],
     "project.git-unreadable": [
       ["path"],
       " is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."
-    ],
-    "project.no-default-branch": [
-      "The project has no fetched default branch at origin/HEAD. Run git remote set-head origin --auto, then try again."
     ],
     "project.not-found": [
       ["cwd"],
@@ -302,20 +217,12 @@
       ["path"],
       " cannot be resolved, so CedarLoom cannot tell which state store belongs to this project. Nothing was changed."
     ],
-    "question.answer-invalid": [
-      "The newest owner answer on ",
-      ["repository"],
-      "#",
-      ["number"],
-      " starts with \"Owner answer (\" but is not in the form \"Owner answer (date): option.\", so the issues it names cannot be read as held or released."
-    ],
     "recovery.skipped": [
       ["path"],
       " was left from the interrupted run ",
       ["run"],
       " and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
     ],
-    "repository.invalid": [["repository"], " is not a repository name in the form owner/repo."],
     "run.already-undone": ["Run ", ["run"], " was already undone by run ", ["by"], "."],
     "run.not-found": ["No run with the id ", ["run"], "."],
     "server.listen-failed": [
@@ -399,8 +306,6 @@
       " is not a valid workflow name. Use at most ",
       ["longest"],
       " lowercase letters, digits and single hyphens, and no name Windows keeps for a device, such as con, nul, com1 or lpt1."
-    ],
-    "workflow.name-taken": ["The name ", ["name"], " is already used by ", ["path"], "."],
-    "workflow.no-script": [["name"], " has no workflow script to switch off."]
+    ]
   }
 }

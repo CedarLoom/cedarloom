@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 import type { Refusal } from '@cedarloom/core';
 
-export interface StateDirInputs {
+interface StateDirInputs {
   env: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;
   home: string;

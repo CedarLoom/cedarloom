@@ -73,7 +73,7 @@ msgstr "The backup of {path} failed, so run {run} stopped and the file was not c
 
 #. js-lingui-explicit-id
 msgid "apply.write-mismatch"
-msgstr "{path} does not match the plan after the write. Run {run} stopped; run cedarloom runs show {run} to see which steps were written."
+msgstr "{path} does not match the plan after the write. Run {run} stopped; the Runs view of cedarloom-app shows which steps were written."
 
 #. js-lingui-explicit-id
 msgid "apply.recovered"
@@ -172,16 +172,12 @@ msgid "settings.owner-entry"
 msgstr "{kept, select, false {{key} in {path} was set outside CedarLoom, and this plan changes it from true to false. Undo the run to set it back.} other {{key} in {path} was set, changed or removed outside CedarLoom, so CedarLoom did not touch it. Change it yourself if needed.}}"
 
 #. js-lingui-explicit-id
-msgid "workflow.no-script"
-msgstr "{name} has no workflow script to switch off."
-
-#. js-lingui-explicit-id
 msgid "definition.invalid"
 msgstr "The workflow definition {path} has {count, plural, one {# problem} other {# problems}}. The plugin's generator/generate.mjs names them when run on it from the project's root with --prefix '''' --out .claude --check."
 
 #. js-lingui-explicit-id
 msgid "definition.stale"
-msgstr "The files generated from the workflow definition {name} differ from what the plugin's generator writes now: {paths}. Run cedarloom workflows generate to plan the writes and deletes, and add --yes to apply them. It deletes only files it wrote, so delete yourself any other listed file the generator does not write."
+msgstr "The files generated from the workflow definition {name} differ from what the plugin's generator writes now: {paths}. Generate them again with the plugin's generator, and delete yourself any listed file it does not write."
 
 #. js-lingui-explicit-id
 msgid "generated.folder-unreadable"
@@ -208,14 +204,6 @@ msgid "generator.output-unknown"
 msgstr "The workflow generator printed output CedarLoom cannot read: {output}"
 
 #. js-lingui-explicit-id
-msgid "generate.delete-skipped"
-msgstr "{path} is no longer generated, but it changed since it was written, so CedarLoom kept it. Delete it yourself if it is not needed."
-
-#. js-lingui-explicit-id
-msgid "generate.spelling-kept"
-msgstr "{path} is no longer generated, and {other} now is. They differ only in letter case or Unicode form, which this volume keeps as two files, so one plan cannot delete one and write the other. CedarLoom kept {path}. Delete it yourself if it is not needed."
-
-#. js-lingui-explicit-id
 msgid "definition.not-found"
 msgstr "No {source, select, shipped {shipped} other {project}} workflow definition named {name}."
 
@@ -224,20 +212,8 @@ msgid "workflow.name-invalid"
 msgstr "{name} is not a valid workflow name. Use at most {longest} lowercase letters, digits and single hyphens, and no name Windows keeps for a device, such as con, nul, com1 or lpt1."
 
 #. js-lingui-explicit-id
-msgid "workflow.name-taken"
-msgstr "The name {name} is already used by {path}."
-
-#. js-lingui-explicit-id
 msgid "edit.target-invalid"
 msgstr "The pointer \"{pointer}\" is not a place where {operation} can apply in this definition."
-
-#. js-lingui-explicit-id
-msgid "edit.outputs-left"
-msgstr "No CedarLoom run recorded the files generated for the old name {name}, so the rename keeps them: {paths}. Delete them yourself if they are not needed."
-
-#. js-lingui-explicit-id
-msgid "edit.result-over-limits"
-msgstr "The edited definition would be larger than {mebibytes} MiB or nested deeper than {levels} levels, more than CedarLoom reads."
 
 #. js-lingui-explicit-id
 msgid "session.host"
@@ -284,10 +260,6 @@ msgid "api.internal"
 msgstr "Something went wrong in CedarLoom. The details are in the terminal where cedarloom-app runs."
 
 #. js-lingui-explicit-id
-msgid "cli.unknown-command"
-msgstr "Unknown command: {command}. Run {bin} --help for usage."
-
-#. js-lingui-explicit-id
 msgid "cli.surplus-argument"
 msgstr "{command} does not take the argument {argument}. Run {command} --help for usage."
 
@@ -308,85 +280,5 @@ msgid "cli.flag-conflict"
 msgstr "These options cannot be used together: {flags}."
 
 #. js-lingui-explicit-id
-msgid "cli.confirm-required"
-msgstr "This plan was not applied. Run the command again with --yes to apply it."
-
-#. js-lingui-explicit-id
 msgid "cli.internal"
 msgstr "CedarLoom stopped on an unexpected error. Please report it with the output above."
-
-#. js-lingui-explicit-id
-msgid "cli.value-not-json"
-msgstr "{argument} must be JSON; write a text value in quotes, for example '\"opus\"'."
-
-#. js-lingui-explicit-id
-msgid "policy.invalid"
-msgstr "The cedarloom.json on the default branch of {repository} is not a policy CedarLoom can read."
-
-#. js-lingui-explicit-id
-msgid "process.failed"
-msgstr "{command} {status, select, null {did not start or was stopped by a signal} other {stopped with exit code {status}}}: {stderr}"
-
-#. js-lingui-explicit-id
-msgid "process.output-invalid"
-msgstr "{command} printed output that CedarLoom cannot read."
-
-#. js-lingui-explicit-id
-msgid "project.no-default-branch"
-msgstr "The project has no fetched default branch at origin/HEAD. Run git remote set-head origin --auto, then try again."
-
-#. js-lingui-explicit-id
-msgid "question.answer-invalid"
-msgstr "The newest owner answer on {repository}#{number} starts with \"Owner answer (\" but is not in the form \"Owner answer (date): option.\", so the issues it names cannot be read as held or released."
-
-#. js-lingui-explicit-id
-msgid "repository.invalid"
-msgstr "{repository} is not a repository name in the form owner/repo."
-
-#. js-lingui-explicit-id
-msgid "bots.name-invalid"
-msgstr "{name} is not an agent home name. A name starts with cl- and holds only lowercase letters, digits and hyphens."
-
-#. js-lingui-explicit-id
-msgid "bots.root-missing"
-msgstr "{path} does not exist, so there is no agent home to write to. Nothing was changed."
-
-#. js-lingui-explicit-id
-msgid "bots.home-missing"
-msgstr "The agent home {path} does not exist. Nothing was changed."
-
-#. js-lingui-explicit-id
-msgid "bots.home-not-folder"
-msgstr "{path} is not a folder, so it cannot hold an agent home. Nothing was changed."
-
-#. js-lingui-explicit-id
-msgid "bots.loosening-unconfirmed"
-msgstr "The plan loosens the permissions of the agent home. Review each loosening, then confirm it a second time with --loosen."
-
-#. js-lingui-explicit-id
-msgid "bots.source-missing"
-msgstr "{path} is not a folder CedarLoom can read. Nothing was changed."
-
-#. js-lingui-explicit-id
-msgid "bots.snapshot-missing"
-msgstr "The agent home has no snapshot {path}. Nothing was changed."
-
-#. js-lingui-explicit-id
-msgid "bots.snapshot-incomplete"
-msgstr "The snapshot {path} stopped before all its files were copied, so it cannot be restored. Nothing was changed."
-
-#. js-lingui-explicit-id
-msgid "bots.live-file-kept"
-msgstr "{path} is a file Claude Code rewrites while it runs, so CedarLoom kept the existing file."
-
-#. js-lingui-explicit-id
-msgid "bots.credentials-skipped"
-msgstr "{path} holds the login of Claude Code, so CedarLoom does not show, copy or write it."
-
-#. js-lingui-explicit-id
-msgid "bots.snapshot-skipped"
-msgstr "{path} is a link or not a UTF-8 text file of at most 16 MiB, so the snapshot does not hold it."
-
-#. js-lingui-explicit-id
-msgid "bots.store-in-home"
-msgstr "The CedarLoom state store {path} would lie inside the agent home, so nothing was changed. Set CEDARLOOM_STATE_DIR to a folder outside ~/.orca/bots/, or run the command from another folder."

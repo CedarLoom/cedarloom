@@ -29,11 +29,10 @@ const bytesAt = (project: string, path: string, limit: number): Buffer | { denie
 };
 
 // Git for Windows checks text out with CRLF by default; the generator writes LF, except where it copies a file as read.
-export const withLf = (bytes: Buffer): Buffer =>
-  Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
+const withLf = (bytes: Buffer): Buffer => Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
 
 // Whether path is where a generator run for name writes: its skill folder or its workflow script.
-export const isOwnPath = (path: string, name: string): boolean =>
+const isOwnPath = (path: string, name: string): boolean =>
   path.startsWith(`${SKILLS}/${name}/`) || path === `${WORKFLOWS}/${name}.js`;
 
 /**

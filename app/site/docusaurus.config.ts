@@ -65,7 +65,7 @@ const config = async (): Promise<Config> => ({
       logo: { alt: '', src: 'cedarloom-icon.svg' },
       items: [
         { to: '/getting-started', label: 'Getting started', position: 'left' },
-        { to: '/cli', label: 'Command line', position: 'left' },
+        { href: 'https://github.com/CedarLoom/cedarloom/tree/main/cli', label: 'Command line', position: 'left' },
         { to: '/web-ui', label: 'Web UI', position: 'left' },
         { type: 'dropdown', label: 'More', position: 'left', items: moreProjects },
         // Read once per build: the browser makes no request to GitHub.

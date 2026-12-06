@@ -1,6 +1,6 @@
 # Releasing
 
-How the `cedarloom` and `cloom` commands and `cedarloom-app` reach npm, so that other projects can pin a CLI version. A maintainer merges a release pull request by hand; that merge alone tags, creates the GitHub Release and publishes to npm with provenance.
+How `cedarloom-app` reaches npm, so that other projects can pin its version. A maintainer merges a release pull request by hand; that merge alone tags, creates the GitHub Release and publishes to npm with provenance.
 
 ## Rules
 
@@ -15,15 +15,14 @@ How the `cedarloom` and `cloom` commands and `cedarloom-app` reach npm, so that 
 
 | Package              | npm name         | Published | Why                                                                                       |
 | -------------------- | ---------------- | --------- | ----------------------------------------------------------------------------------------- |
-| `packages/cli`       | `@cedarloom/cli` | yes       | the `cedarloom` and `cloom` commands                                                      |
 | `packages/app`       | `@cedarloom/app` | yes       | `cedarloom-app`, started with `npx @cedarloom/app`; holds the built UI in `dist/ui`       |
-| `packages/core`      | none             | no        | bundled into `cli` and `app`                                                              |
-| `packages/use-cases` | none             | no        | bundled into `cli` and `app`                                                              |
+| `packages/core`      | none             | no        | bundled into `app`                                                                        |
+| `packages/use-cases` | none             | no        | bundled into `app`                                                                        |
 | `packages/ui`        | none             | no        | bundled by Vite into `app`'s `dist/ui`; `app` takes it as built files, never as an import |
 | root                 | none             | no        | the workspace                                                                             |
 
-- One release for all packages ([release-please-config.json](../release-please-config.json)): one release-please package at the root, `release-type: node`, with `extra-files` that set the version in the `package.json` of `cli` and `app`. The root, `cli` and `app` always carry the same version; only release-please changes it. `core` and `use-cases` stay private at `0.0.0`: their builds inline them into `cli` and `app` of the same commit.
-- `core` and `use-cases` reach users only inside `cli` and `app`, so the two published packages depend on no other CedarLoom package on the registry. Third-party dependencies are exact (`savePrefix: ""` and the catalog): a security fix in a dependency reaches users only through a new CedarLoom release.
+- One release for all packages ([release-please-config.json](../release-please-config.json)): one release-please package at the root, `release-type: node`, with `extra-files` that set the version in the `package.json` of `app`. The root and `app` always carry the same version; only release-please changes it. `core` and `use-cases` stay private at `0.0.0`: its build inlines them into `app` of the same commit.
+- `core` and `use-cases` reach users only inside `app`, so the published package depends on no other CedarLoom package on the registry. Third-party dependencies are exact (`savePrefix: ""` and the catalog): a security fix in a dependency reaches users only through a new CedarLoom release.
 - The first version is 0.1.0 (`initial-version` with the empty manifest [.release-please-manifest.json](../.release-please-manifest.json)). `bump-minor-pre-major`: before 1.0.0 a breaking change bumps the minor version.
 - The tag is `v<x.y.z>`; release-please creates it and the GitHub Release itself. The release pull request title is `chore(main): release <x.y.z>`.
 
@@ -35,7 +34,7 @@ How the `cedarloom` and `cloom` commands and `cedarloom-app` reach npm, so that 
 | ---------------- | ------------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `release-please` | every push to `main`                             | `contents`, `pull-requests`, `issues`: write; environment `release` | opens or updates the release pull request with a token of the release App (repository variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY` of the environment `release`), else `GITHUB_TOKEN`; on the merge of one, creates the tag and the GitHub Release |
 | `publish`        | after `release-please` created a release         | `id-token: write`, `contents: read`                                 | calls the shared workflow with the release tag, Node.js 26 and `pnpm run build`: it checks out the tag, installs, builds and runs `pnpm publish -r --provenance`, which skips versions already on npm                                                                    |
-| `smoke`          | after `publish` succeeded; Linux, macOS, Windows | none                                                                | in an empty folder, waits up to 10 minutes until `npm view` finds the version, then runs `cedarloom`, `cloom` and `cedarloom-app --version` through `npx` from the registry, each up to 5 times, and expects the version                                                 |
+| `smoke`          | after `publish` succeeded; Linux, macOS, Windows | none                                                                | in an empty folder, waits up to 10 minutes until `npm view` finds the version, then runs `cedarloom-app --version` through `npx` from the registry, up to 5 times, and expects the version                                                                               |
 
 - The shared workflow takes pnpm from `packageManager` in the root `package.json`, which `pnpm run check` holds at the version of [.github/pnpm/package.json](../.github/pnpm/package.json): a pnpm update changes both files and `pnpm-lock.yaml`.
 - GitHub keeps one pending `release-please` job. When a later push replaces the one of the release merge, the later run creates the release and publishes the tagged commit, and the provenance names the later commit.
@@ -44,9 +43,9 @@ How the `cedarloom` and `cloom` commands and `cedarloom-app` reach npm, so that 
 
 ## Checks
 
-- The release pull request passes the required checks `checks`, `conventional` and `dependency-review` like any pull request. `checks` runs `scripts/packed.sh` on Linux, macOS and Windows, so the tarballs install and run at the version the release pull request sets before it can merge.
+- The release pull request passes the required checks `checks`, `conventional` and `dependency-review` like any pull request. `checks` runs `scripts/packed.sh` on Linux, macOS and Windows, so the tarball installs and runs at the version the release pull request sets before it can merge.
 - With the release App token the release pull request starts its checks by itself; with `GITHUB_TOKEN` they do not start on their own, a maintainer starts them, and the tag ruleset refuses the release tag, so a release needs the App.
-- After the publish, `smoke` confirms the published packages from the registry on Linux, macOS and Windows.
+- After the publish, `smoke` confirms the published package from the registry on Linux, macOS and Windows.
 
 ## Recovery when a release does not publish
 

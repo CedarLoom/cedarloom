@@ -1,15 +1,12 @@
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   type Finding,
-  type GeneratorRefusal,
   LONGEST_NAME,
   type Refusal,
   WorkflowName,
   type WorkflowList,
   type WorkflowShown,
   type WorkflowSource,
-  type WorkflowValidation,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import {
@@ -17,15 +14,12 @@ import {
   definitionFileNames,
   isListed,
   jsonWithin,
-  nameMismatch,
   PROJECT_FOLDER,
   SHIPPED_FOLDER,
 } from './definition-files.ts';
-import { GENERATOR_TIMEOUT_MS, generate, jsonOf } from './generator-run.ts';
 import { locatePlugin } from './plugin-locator.ts';
 import { type ClaudeDirInputs, pluginsRoot } from './plugins-root.ts';
 import { sha256 } from './project-files.ts';
-import { projectRoot } from './project-root.ts';
 
 export interface WorkflowsRequest extends ClaudeDirInputs {
   /** The --plugin-root folder, relative to cwd or absolute, or null to locate the installed plugin. */
@@ -39,24 +33,23 @@ export interface Answer<T> {
   refusals: Refusal[];
 }
 
-type Definitions = WorkflowValidation['definitions'];
 /** Where a source's definitions are read: the folder below base, and the path a result shows for a file in it. */
-export interface Place {
+interface Place {
   source: WorkflowSource;
   base: string;
   folder: string;
   shown: (path: string) => string;
 }
 
-export const stopped = <T>(refusals: Refusal[], findings: Finding[] = []): Answer<T> => ({
+const stopped = <T>(refusals: Refusal[], findings: Finding[] = []): Answer<T> => ({
   result: null,
   findings,
   refusals,
 });
-export const notJson = (path: string): Refusal => ({ code: 'definition.not-json', params: { path } });
+const notJson = (path: string): Refusal => ({ code: 'definition.not-json', params: { path } });
 const Described = z.object({ description: z.string() });
 
-export const projectPlace = (project: string): Place => ({
+const projectPlace = (project: string): Place => ({
   source: 'project',
   base: project,
   folder: PROJECT_FOLDER,
@@ -71,23 +64,20 @@ const shippedPlace = (root: string): Place => ({
 });
 
 // The located plugin's shipped definitions, or null when there is no usable plugin; the locator's findings either way.
-export const pluginPlace = (
-  request: WorkflowsRequest,
-  project: string,
-): { place: Place | null; findings: Finding[] } => {
+const pluginPlace = (request: WorkflowsRequest, project: string): { place: Place | null; findings: Finding[] } => {
   const override = request.pluginRoot === null ? null : resolve(request.cwd, request.pluginRoot);
   const located = locatePlugin({ pluginsRoot: pluginsRoot(request), cwd: request.cwd, project, override });
   return { place: located.plugin === null ? null : shippedPlace(located.plugin.root), findings: located.findings };
 };
 
 // A verb that needs the plugin stops on the locator's errors; its other findings say which folder was tried.
-export const stoppedOn = <T>(findings: Finding[]): Answer<T> =>
+const stoppedOn = <T>(findings: Finding[]): Answer<T> =>
   stopped(
     findings.flatMap(({ code, params, severity }) => (severity === 'error' ? [{ code, params }] : [])),
     findings.filter(({ severity }) => severity !== 'error'),
   );
 
-export const invalidName = (names: readonly string[]): Refusal | undefined => {
+const invalidName = (names: readonly string[]): Refusal | undefined => {
   const name = names.find((each) => !WorkflowName.safeParse(each).success);
   return name === undefined ? undefined : { code: 'workflow.name-invalid', params: { name, longest: LONGEST_NAME } };
 };
@@ -161,91 +151,4 @@ export const showWorkflow = (
   if (definition === undefined) return stopped([notJson(place.shown(path))], findings);
   const result = { name, source: place.source, path: place.shown(path), hash: sha256(bytes), definition };
   return { result, findings, refusals: [] };
-};
-
-// The definitions to validate: those named, each of which its folder must list by that name, else every file of the
-// place.
-export const chosen = (place: Place, names: readonly string[]): { name: string; path: string }[] | Refusal => {
-  const pathOf = (name: string) => `${place.folder}/${name}.json`;
-  if (names.length > 0) {
-    const missing = names.find((name) => !isListed(place.base, pathOf(name)));
-    if (missing !== undefined) return { code: 'definition.not-found', params: { name: missing, source: place.source } };
-    return [...new Set(names)].map((name) => ({ name, path: pathOf(name) }));
-  }
-  const files = definitionFileNames(place.base, place.folder);
-  if (files === 'unreadable') return notJson(place.shown(place.folder));
-  return files.map((file) => ({ name: file.slice(0, -'.json'.length), path: `${place.folder}/${file}` }));
-};
-
-interface Entry {
-  name: string;
-  path: string;
-  /** Undefined when the app refuses the file before the generator runs. */
-  bytes: Buffer | undefined;
-  refusals: Refusal[];
-}
-
-/**
- * The refusal of a project definition named other than its file. The name is read with JSON.parse before any other
- * check of the text, as the doctor reads it, so generate, validate and the doctor give one file the same code. A
- * shipped definition is the plugin's to name, and no project run generates it.
- */
-export const mismatchOf = (place: Place, file: string, bytes: Buffer): Refusal | undefined =>
-  place.source === 'project' ? nameMismatch(file, jsonOf(bytes.toString('utf8'))) : undefined;
-
-// Each chosen definition with its bytes, or the app's refusal of it; a file removed since the folder was listed is left
-// out.
-const entriesOf = (place: Place, list: { name: string; path: string }[]): Entry[] =>
-  list.flatMap(({ name, path }): Entry[] => {
-    const bytes = definitionBytes(place.base, path);
-    if (bytes === 'absent') return [];
-    const file = place.shown(path);
-    if (bytes === 'unreadable') return [{ name, path, bytes: undefined, refusals: [notJson(file)] }];
-    const mismatch = mismatchOf(place, file, bytes);
-    if (mismatch !== undefined) return [{ name, path, bytes: undefined, refusals: [mismatch] }];
-    return [{ name, path, bytes, refusals: [] }];
-  });
-
-// One generator run over the chosen readable definitions; each refusal names the file as shown, not the temporary copy.
-const checked = (place: Place, root: string, entries: Entry[], env: WorkflowsRequest['env']): Definitions | Refusal => {
-  const readable = entries.flatMap(({ bytes }) => (bytes === undefined ? [] : [bytes]));
-  const generated =
-    readable.length === 0
-      ? undefined
-      : generate(readable, { root, temp: tmpdir(), timeoutMs: GENERATOR_TIMEOUT_MS, env });
-  if (generated !== undefined && 'finding' in generated) {
-    return { code: generated.finding.code, params: generated.finding.params };
-  }
-  const refused = generated !== undefined && 'refusals' in generated ? generated.refusals : [];
-  let index = 0;
-  return entries.map(({ name, path, bytes, refusals }) => {
-    const file = place.shown(path);
-    const own: GeneratorRefusal[] = bytes === undefined ? [] : (refused[index++] ?? []);
-    return {
-      name,
-      source: place.source,
-      generatorRefusals: own.map(({ field, rule }) => ({ file, field, rule })),
-      refusals,
-    };
-  });
-};
-
-/** Validates the named definitions, else all of the source, with the plugin's generator, the format's only validator. */
-export const validateWorkflows = (
-  request: WorkflowsRequest,
-  names: readonly string[],
-  shipped: boolean,
-): Answer<WorkflowValidation> => {
-  const invalid = invalidName(names);
-  if (invalid !== undefined) return stopped([invalid]);
-  const project = projectRoot(request.cwd);
-  if (typeof project !== 'string') return stopped([project]);
-  const plugin = pluginPlace(request, project);
-  if (plugin.place === null) return stoppedOn(plugin.findings);
-  const place = shipped ? plugin.place : projectPlace(project);
-  const list = chosen(place, names);
-  if (!Array.isArray(list)) return stopped([list], plugin.findings);
-  const definitions = checked(place, plugin.place.base, entriesOf(place, list), request.env);
-  if (!Array.isArray(definitions)) return stopped([definitions], plugin.findings);
-  return { result: { definitions }, findings: plugin.findings, refusals: [] };
 };

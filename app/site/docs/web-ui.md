@@ -1,6 +1,6 @@
 # Web UI
 
-`cedarloom-app` shows the project in the current folder in your browser: its checks, its runs (the changes `cedarloom` applied, each of which it can undo) and its workflows (the steps Claude Code takes for a task with the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/)). Start it with `npx @cedarloom/app`, or install it for the short name with `npm i -g @cedarloom/app` (see the [install steps](getting-started.md#install)).
+`cedarloom-app` shows the project in the current folder in your browser: its checks, its runs (the recorded changes of its workflow files, each of which can be undone) and its workflows (the steps Claude Code takes for a task with the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/)). Start it with `npx @cedarloom/app`, or install it for the short name with `npm i -g @cedarloom/app` (see the [install steps](getting-started.md#install)).
 
 ```bash
 cd my-project
@@ -13,13 +13,13 @@ cedarloom-app
 
 ## Views
 
-The views show the project; changes, such as a new workflow or an undo, go through the [command line](cli.md). The UI follows the light or dark theme of your system.
+The views show the project; changes, such as a new workflow or an undo, go through the `cedarloom` command line (see its [README](https://github.com/CedarLoom/cedarloom/tree/main/cli)). The UI follows the light or dark theme of your system.
 
-| View      | Shows                                                                                   |
-| --------- | --------------------------------------------------------------------------------------- |
-| Doctor    | The checks of `cedarloom doctor`: Node.js, the project, the plugin and the definitions. |
-| Runs      | The recorded runs and the steps of each.                                                |
-| Workflows | The shipped and project workflow definitions, with the findings of their check.         |
+| View      | Shows                                                                           |
+| --------- | ------------------------------------------------------------------------------- |
+| Doctor    | The checks of Node.js, the project, the plugin and the definitions.             |
+| Runs      | The recorded runs and the steps of each.                                        |
+| Workflows | The shipped and project workflow definitions, with the findings of their check. |
 
 ![The Doctor view: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-light.png#gh-light-mode-only)![The Doctor view: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-dark.png#gh-dark-mode-only)
 

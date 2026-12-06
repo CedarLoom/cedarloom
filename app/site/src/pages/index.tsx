@@ -8,12 +8,10 @@ import styles from './index.module.css';
 const plugin = `/plugin marketplace add CedarLoom/cedarloom#stable
 /plugin install cl-workflow@cedarloom`;
 
-const check = `cd my-project
-npx @cedarloom/cli doctor`;
+const open = `cd my-project
+npx @cedarloom/app`;
 
-const open = `npx @cedarloom/app`;
-
-const global = `npm i -g @cedarloom/cli @cedarloom/app`;
+const global = `npm i -g @cedarloom/app`;
 
 function Install(): ReactNode {
   return (
@@ -30,25 +28,17 @@ function Install(): ReactNode {
           <code>/plugin install</code> opens a panel: pick a scope there, such as the project, and the plugin installs.
         </li>
         <li>
-          In the folder of your project, a Git repository, check that everything is in place. Each line says{' '}
-          <code>pass</code>, <code>warn</code>, <code>fail</code> or <code>skipped</code>. After the lines,{' '}
-          <code>doctor</code> prints notes, such as what to fix after a <code>warn</code> or <code>fail</code>.
-          <CodeBlock language="bash">{check}</CodeBlock>
-        </li>
-        <li>
-          See your project's checks, runs and workflows in your browser. The command opens a page on your computer and
-          runs until you press Ctrl+C.
+          In the folder of your project, a Git repository, see its checks, runs and workflows in your browser. The
+          command opens a page on your computer and runs until you press Ctrl+C.
           <CodeBlock language="bash">{open}</CodeBlock>
         </li>
       </ol>
       <p>
-        To run the commands by their short names, <code>cedarloom</code>, <code>cloom</code> and{' '}
-        <code>cedarloom-app</code>, install them once:
+        To run the app by its short name, <code>cedarloom-app</code>, install it once:
       </p>
       <CodeBlock language="bash">{global}</CodeBlock>
       <p>
-        <Link to="/getting-started">Getting started</Link> walks through the main tasks with the commands and what they
-        print.
+        <Link to="/getting-started">Getting started</Link> walks through the checks and the views.
       </p>
     </section>
   );
@@ -60,26 +50,12 @@ function Next(): ReactNode {
       <Heading as="h2">What happens next</Heading>
       <ul className={styles.steps}>
         <li>
-          A command that changes files first prints a plan: the files it would create, replace or delete. It changes
-          nothing until you run the same command again with <code>--yes</code>. One exception: before its plan, a
-          command that changes the project settles a step that a crashed run left half done, to the state the run's
-          journal records, also without <code>--yes</code>.
-        </li>
-        <li>
-          Each applied plan is saved as a run. <code>cedarloom runs list</code> shows the runs, and{' '}
-          <code>cedarloom undo</code> takes one back.
-        </li>
-        <li>
-          A workflow you copy, such as with <code>cedarloom workflows new careful --from full</code>, becomes a skill of
-          the project: you start it in Claude Code with <code>/careful</code>.
-        </li>
-        <li>
-          <Link to="/cli">Command line</Link>: <code>cedarloom</code> (or <code>cloom</code>) lists, copies, checks and
-          edits workflows, and lists and undoes runs.
-        </li>
-        <li>
           <Link to="/web-ui">Web UI</Link>: <code>cedarloom-app</code> starts a server on your computer that shows the
           checks, the runs and the workflows in your browser.
+        </li>
+        <li>
+          <Link href="https://github.com/CedarLoom/cedarloom/tree/main/cli">Command line</Link>: <code>cedarloom</code>{' '}
+          copies, edits and switches off workflows and undoes runs.
         </li>
       </ul>
     </section>
@@ -88,12 +64,12 @@ function Next(): ReactNode {
 
 export default function Home(): ReactNode {
   return (
-    <Layout description="See and change the workflows of the cl-workflow plugin for Claude Code in your project, with a plan before each change and an undo after it.">
+    <Layout description="See the workflows of the cl-workflow plugin for Claude Code in your project, with its checks and the runs that changed them.">
       <header className={styles.hero}>
         <div className="container">
           <Heading as="h1">CedarLoom app</Heading>
           <p className={styles.lead}>
-            See and change the workflows of the cl-workflow plugin in your project: the steps{' '}
+            See the workflows of the cl-workflow plugin in your project in your browser: the steps{' '}
             <Link href="https://code.claude.com/docs/en/overview">Claude Code</Link>, Anthropic's coding assistant,
             takes for a task, such as plan, build, test and review. It is for people who use that plugin and want a
             workflow of their own, for example one without the security review step.
@@ -102,8 +78,8 @@ export default function Home(): ReactNode {
             <Link className="button button--primary button--lg" to="#install">
               Install
             </Link>
-            <Link className="button button--secondary button--lg" to="/cli">
-              Commands
+            <Link className="button button--secondary button--lg" to="/web-ui">
+              Web UI
             </Link>
           </div>
         </div>

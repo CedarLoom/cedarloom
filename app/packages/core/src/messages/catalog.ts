@@ -14,37 +14,18 @@ export const MESSAGE_IDS = [
   'apply.recovered',
   'apply.unsettled',
   'apply.write-mismatch',
-  'bots.credentials-skipped',
-  'bots.home-missing',
-  'bots.home-not-folder',
-  'bots.live-file-kept',
-  'bots.loosening-unconfirmed',
-  'bots.name-invalid',
-  'bots.root-missing',
-  'bots.snapshot-incomplete',
-  'bots.snapshot-missing',
-  'bots.snapshot-skipped',
-  'bots.source-missing',
-  'bots.store-in-home',
   'cli.bad-value',
-  'cli.confirm-required',
   'cli.flag-conflict',
   'cli.internal',
   'cli.missing-argument',
   'cli.surplus-argument',
-  'cli.unknown-command',
   'cli.unknown-flag',
-  'cli.value-not-json',
   'definition.invalid',
   'definition.name-mismatch',
   'definition.not-found',
   'definition.not-json',
   'definition.stale',
-  'edit.outputs-left',
-  'edit.result-over-limits',
   'edit.target-invalid',
-  'generate.delete-skipped',
-  'generate.spelling-kept',
   'generated.file-unreadable',
   'generated.folder-unreadable',
   'generator.failed',
@@ -70,16 +51,10 @@ export const MESSAGE_IDS = [
   'plugin.too-old',
   'plugin.trust-bypassed',
   'plugin.untrusted',
-  'policy.invalid',
-  'process.failed',
-  'process.output-invalid',
   'project.git-unreadable',
-  'project.no-default-branch',
   'project.not-found',
   'project.path-unresolvable',
-  'question.answer-invalid',
   'recovery.skipped',
-  'repository.invalid',
   'run.already-undone',
   'run.not-found',
   'server.listen-failed',
@@ -100,8 +75,6 @@ export const MESSAGE_IDS = [
   'undo.replaced',
   'undo.result-kept',
   'workflow.name-invalid',
-  'workflow.name-taken',
-  'workflow.no-script',
 ] as const;
 
 /** The ICU arguments of each message, by id: the parameter names of its code. */
@@ -115,37 +88,18 @@ export interface MessagePlaceholders {
   'apply.recovered': 'path' | 'run';
   'apply.unsettled': 'path' | 'run';
   'apply.write-mismatch': 'path' | 'run';
-  'bots.credentials-skipped': 'path';
-  'bots.home-missing': 'path';
-  'bots.home-not-folder': 'path';
-  'bots.live-file-kept': 'path';
-  'bots.loosening-unconfirmed': never;
-  'bots.name-invalid': 'name';
-  'bots.root-missing': 'path';
-  'bots.snapshot-incomplete': 'path';
-  'bots.snapshot-missing': 'path';
-  'bots.snapshot-skipped': 'path';
-  'bots.source-missing': 'path';
-  'bots.store-in-home': 'path';
   'cli.bad-value': 'flag' | 'value';
-  'cli.confirm-required': never;
   'cli.flag-conflict': 'flags';
   'cli.internal': never;
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';
-  'cli.unknown-command': 'bin' | 'command';
   'cli.unknown-flag': 'command' | 'flag';
-  'cli.value-not-json': 'argument';
   'definition.invalid': 'count' | 'path';
   'definition.name-mismatch': 'file' | 'name';
   'definition.not-found': 'name' | 'source';
   'definition.not-json': 'path';
   'definition.stale': 'name' | 'paths';
-  'edit.outputs-left': 'name' | 'paths';
-  'edit.result-over-limits': 'levels' | 'mebibytes';
   'edit.target-invalid': 'operation' | 'pointer';
-  'generate.delete-skipped': 'path';
-  'generate.spelling-kept': 'other' | 'path';
   'generated.file-unreadable': 'path';
   'generated.folder-unreadable': 'path';
   'generator.failed': 'exitCode' | 'reason' | 'signal' | 'stderr';
@@ -171,16 +125,10 @@ export interface MessagePlaceholders {
   'plugin.too-old': 'root' | 'version';
   'plugin.trust-bypassed': 'root';
   'plugin.untrusted': 'id';
-  'policy.invalid': 'repository';
-  'process.failed': 'command' | 'status' | 'stderr';
-  'process.output-invalid': 'command';
   'project.git-unreadable': 'path';
-  'project.no-default-branch': never;
   'project.not-found': 'cwd';
   'project.path-unresolvable': 'path';
-  'question.answer-invalid': 'number' | 'repository';
   'recovery.skipped': 'path' | 'run';
-  'repository.invalid': 'repository';
   'run.already-undone': 'by' | 'run';
   'run.not-found': 'run';
   'server.listen-failed': 'error' | 'port';
@@ -201,6 +149,4 @@ export interface MessagePlaceholders {
   'undo.replaced': 'by' | 'run';
   'undo.result-kept': 'path' | 'run';
   'workflow.name-invalid': 'longest' | 'name';
-  'workflow.name-taken': 'name' | 'path';
-  'workflow.no-script': 'name';
 }

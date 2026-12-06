@@ -9,7 +9,7 @@ export const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
 const timestamp = z.iso.datetime({ precision: 3 });
 
 /** What a run changed for the user. */
-export const Action = z.enum([
+const Action = z.enum([
   'workflow.new',
   'workflow.edit',
   'workflow.generate',
@@ -20,7 +20,6 @@ export const Action = z.enum([
   'bot.restore',
   'undo',
 ]);
-export type Action = z.infer<typeof Action>;
 
 const summaryShape = {
   id: RunId,

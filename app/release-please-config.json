@@ -6,10 +6,7 @@
   "packages": {
     ".": {
       "release-type": "node",
-      "extra-files": [
-        { "type": "json", "path": "packages/cli/package.json", "jsonpath": "$.version" },
-        { "type": "json", "path": "packages/app/package.json", "jsonpath": "$.version" }
-      ]
+      "extra-files": [{ "type": "json", "path": "packages/app/package.json", "jsonpath": "$.version" }]
     }
   }
 }

@@ -70,7 +70,7 @@ const kindOf = (before: string | null, after: string | null): PlanOperation['kin
 };
 
 /** The operation that takes a path from one text to another, null being no file. */
-export const operation = (path: string, before: string | null, after: string | null): PlanOperation =>
+const operation = (path: string, before: string | null, after: string | null): PlanOperation =>
   PlanOperation.parse({
     kind: kindOf(before, after),
     path,
@@ -153,7 +153,7 @@ const visit = (walk: Walk, position: number, step: Operation): Refusal | undefin
 };
 
 // A run is in effect while no done undo run undid it, or the newest one is itself no longer in effect.
-export const inEffect = (store: RunStore, run: Run): boolean => {
+const inEffect = (store: RunStore, run: Run): boolean => {
   const by = run.undoneBy === null ? undefined : store.run(run.undoneBy);
   return by === undefined || !inEffect(store, by);
 };
