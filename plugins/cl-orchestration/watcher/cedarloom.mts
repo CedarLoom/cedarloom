@@ -19,6 +19,7 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type FailedFix, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
+import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
 import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
@@ -303,7 +304,8 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   return logins;
 }
 // waiting: the workers that wait for an answer, by pull request.
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job> };
+// handled: the URLs of the pull requests this cycle did not skip, which get an event listener (events.mts).
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; handled: string[] };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
 const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
@@ -434,6 +436,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
         d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
       }
+      if (d.action !== 'skip') poll.handled.push(pr.url);
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       if (d.action === 'follow-up') {
         const room = admitted(poll.cfg, poll.running.size, repo, pr.number);
@@ -790,7 +793,7 @@ function cycle(loaderPath: string, memory: Memory) {
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting };
+  const poll: Poll = { ...memory, cfg, jobs, running, waiting, handled: [] };
   const repos = watched(cfg, memory);
   for (const [repo, path] of repos) {
     try {
@@ -802,7 +805,7 @@ function cycle(loaderPath: string, memory: Memory) {
     } catch (e) { note(poll, repo, message(e)); }
   }
   writeJson(JOBS, jobs);
-  return { cfg, repos };
+  return { cfg, repos, handled: poll.handled };
 }
 
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
@@ -865,20 +868,25 @@ function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
 }
 
 async function run(loaderPath: string) {
+  const wake = waker();
+  const listening = listeners(program('gh'), env(), wake.hint, log);
+  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
+  process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   log('started');
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
   for (;;) {
     try {
-      const { cfg, repos } = cycle(loaderPath, memory);
+      const { cfg, repos, handled } = cycle(loaderPath, memory);
+      listening.update(handled);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
         try { cleanup(loaderPath, repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
-    await new Promise((done) => setTimeout(done, POLL));
+    await wake.sleep(POLL);
   }
 }
 
@@ -935,7 +943,11 @@ function stop() {
     signal(w.pid, 'SIGTERM');
     const pause = new Int32Array(new SharedArrayBuffer(4));
     for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
-    if (alive(w)) signal(w.pid, 'SIGKILL');
+    if (alive(w)) {
+      signal(w.pid, 'SIGKILL');
+      // Its event listeners outlive a killed watcher: they run in its process group (detached start), whose id is its process id.
+      try { process.kill(-w.pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+    }
     watcher = 'stopped';
   }
   // An adapter that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
