@@ -19,6 +19,7 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type FailedFix, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
+import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
 import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
@@ -33,6 +34,8 @@ type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
 
 const POLL = 3 * 60_000;
+// The least time between the end of a poll and one an event wakes early, so events cost at most a poll a minute (docs/watcher.md#event-hint).
+const HINT_GAP = 60_000;
 const HOUR = 60 * 60_000;
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
@@ -278,13 +281,13 @@ function countJob(job: Job, jobs: Job[]) {
   writeJson(JOBS, jobs);
 }
 
-// seen: the last line logged per pull request; green: the head each pull request was last seen green with, across polls;
+// seen: the last line logged per pull request; green: the head each pull request is seen green with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits with resumeOnReply on, by the updatedAt it was last read at
 // and why it waits, so one nobody touched costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at.
-type Memory = { seen: Map<string, string>; green: Map<string, string>; labelled: Set<string>; alerted: Map<string, number>; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; cleaned?: number; self?: string };
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -303,7 +306,9 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   return logins;
 }
 // waiting: the workers that wait for an answer, by pull request.
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job> };
+// handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
+// (events.mts).
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; handled: string[] };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
 const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
@@ -435,6 +440,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
+      const green = poll.green.get(at);
       if (d.action === 'follow-up') {
         const room = admitted(poll.cfg, poll.running.size, repo, pr.number);
         if (!room.fits) line = `follow-up held: ${room.line}`;
@@ -450,9 +456,10 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         }
       } else if (d.action === 'needs-owner') {
         label(repo, pr.number);
-      } else if (d.action === 'merge' && poll.green.get(at) !== pr.headRefOid) {
-        // A slow workflow may not have reported on a fresh head yet: the head merges once it is green on two polls in a row.
-        line = 'wait: green on this poll, merges on the next one if still green';
+      } else if (d.action === 'merge' && !(green?.head === pr.headRefOid && Date.now() - green.since >= POLL)) {
+        // A slow workflow may not have reported on a fresh head yet: the head merges once it is green on polls at least POLL apart,
+        // also when an event woke the poll early.
+        line = 'wait: green, merges once still green 3 minutes after it was first seen green';
       } else if (d.action === 'merge') {
         const files = changedFiles(clone(), base, pr);
         const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
@@ -461,14 +468,16 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
           line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
         } else line = merge(repo, pr.number, pr.headRefOid, base);
       }
-      if (d.action === 'merge') poll.green.set(at, pr.headRefOid);
-      else poll.green.delete(at);
+      if (d.action !== 'merge') poll.green.delete(at);
+      else if (green?.head !== pr.headRefOid) poll.green.set(at, { head: pr.headRefOid, since: Date.now() });
+      if (d.action !== 'skip' && !line.startsWith('merged ')) poll.handled.push(pr.url);
       if (d.action === 'skip' && cfg.resumeOnReply && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { updatedAt: pr.updatedAt, reason: d.reason });
       else poll.unanswered.delete(at);
       note(poll, at, line);
     } catch (e) {
-      // A failed poll breaks the run of green polls.
+      // A failed poll breaks the run of green polls; the pull request keeps its listener.
       poll.green.delete(at);
+      poll.handled.push(pr.url);
       note(poll, at, message(e));
     }
   }
@@ -790,8 +799,10 @@ function cycle(loaderPath: string, memory: Memory) {
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting };
+  const poll: Poll = { ...memory, cfg, jobs, running, waiting, handled: [] };
   const repos = watched(cfg, memory);
+  // The repositories whose poll failed: they keep their listeners.
+  const unread: string[] = [];
   for (const [repo, path] of repos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
@@ -799,10 +810,13 @@ function cycle(loaderPath: string, memory: Memory) {
       if (!memory.self) throw new Error('gh names no login');
       pollRepo(repo, path, loaderPath, { ...poll, self: memory.self });
       poll.seen.delete(repo);
-    } catch (e) { note(poll, repo, message(e)); }
+    } catch (e) {
+      unread.push(repo.toLowerCase());
+      note(poll, repo, message(e));
+    }
   }
   writeJson(JOBS, jobs);
-  return { cfg, repos };
+  return { cfg, repos, handled: poll.handled, unread };
 }
 
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
@@ -865,20 +879,25 @@ function cleanup(loaderPath: string, watched: [string, string | undefined][]) {
 }
 
 async function run(loaderPath: string) {
+  const wake = waker();
+  const listening = listeners(program('gh'), env(), wake.hint, log);
+  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
+  process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   log('started');
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
   for (;;) {
     try {
-      const { cfg, repos } = cycle(loaderPath, memory);
+      const { cfg, repos, handled, unread } = cycle(loaderPath, memory);
+      listening.update(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
         try { cleanup(loaderPath, repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
-    await new Promise((done) => setTimeout(done, POLL));
+    await wake.sleep(POLL, HINT_GAP);
   }
 }
 
@@ -935,7 +954,11 @@ function stop() {
     signal(w.pid, 'SIGTERM');
     const pause = new Int32Array(new SharedArrayBuffer(4));
     for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
-    if (alive(w)) signal(w.pid, 'SIGKILL');
+    if (alive(w)) {
+      signal(w.pid, 'SIGKILL');
+      // Its event listeners outlive a killed watcher: they run in its process group (detached start), whose id is its process id.
+      try { process.kill(-w.pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+    }
     watcher = 'stopped';
   }
   // An adapter that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
