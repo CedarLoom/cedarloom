@@ -1,8 +1,8 @@
 // The watcher (docs/watcher.md): polls the open pull requests, security alerts and, at level b or c, ready issues of the watched repositories
 // (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and, at
 // level c, weekly runs through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
-// everything on `stop`. No agent runs until a worker starts.
-// Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop
+// everything on `stop`. No agent runs until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does.
+// Usage: node cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts | stop | status | list | poll
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -22,7 +22,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -31,7 +31,10 @@ import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER,
 // outOfTime: the watcher stopped the coordinator or weekly run after coordinatorHours; schedule: the weekly run it is.
 type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
-type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string } };
+type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+
+// A paused repository stays watched, but nothing new starts or merges there.
+const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 
 const POLL = 3 * 60_000;
 // The least time between the end of a poll and one an event wakes early, so events cost at most a poll a minute (docs/watcher.md#event-hint).
@@ -221,7 +224,7 @@ function ownerIssue(repo: string, key: string, failed?: FailedFix, known?: numbe
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
 // for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
 // its failed fix job (retry). open: the open pull requests.
-function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], poll: Poll) {
+function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], poll: Poll, paused: boolean) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
@@ -252,6 +255,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const first = group[0];
     if (!first) continue;
     const at = `${repo} ${first.kind} alert #${first.number}`;
+    if (paused) { note(poll, at, `fix held: ${PAUSED}`); continue; }
     try {
       const room = admitted(poll.cfg, poll.running.size, repo, first.number);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
@@ -419,6 +423,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   // Follow-ups and merges only for the watcher's login, a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
+  const paused = isPaused(cfg, repo);
 
   for (const pr of prs) {
     const at = `${repo}#${pr.number}`;
@@ -437,7 +442,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
+        d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
@@ -502,10 +507,11 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
     try { pollSchedules(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} weekly runs`, message(e)); }
   }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read.
-  if (cfg.level !== 'a' && alertsDue) {
+  if (cfg.level !== 'a' && alertsDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
+  else if (cfg.level !== 'a' && alertsDue) {
     try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
-  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll);
+  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll, paused);
 }
 
 // At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
@@ -575,6 +581,8 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
       continue;
     }
     if (!due({ level: cfg.level, when: cfg.schedules[run], last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
+    // A run held by a pause starts once on the first poll after the resume.
+    if (isPaused(cfg, repo)) { note(poll, at, `due, held: ${PAUSED}`); continue; }
     // The skill of the user-scope install of cl-repo, looked up at each start: an update moves it.
     const folder = pluginFolder(CL_REPO);
     const skill = folder && join(folder, 'skills', run, 'SKILL.md');
@@ -885,6 +893,9 @@ async function run(loaderPath: string) {
   process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
+  // `poll` wakes it as an event does; with a handler Node also opens no inspector on the signal.
+  process.on('SIGUSR1', wake.hint);
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
   log('started');
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
   for (;;) {
@@ -897,12 +908,15 @@ async function run(loaderPath: string) {
         try { cleanup(loaderPath, repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
+    // When the last poll ended, for `status`. The record names this process, as `start` wrote it.
+    try { writeJson(WATCHER, { ...self, polled: new Date().toISOString() }); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
     await wake.sleep(POLL, HINT_GAP);
   }
 }
 
-type Watcher = { pid: number; started: string };
-const alive = (w: Watcher | null) => w !== null && startTime(w.pid) === w.started;
+// polled: when its last poll ended.
+type Watcher = { pid: number; started: string; polled?: string };
+const alive = (w: Watcher | null): w is Watcher => w !== null && startTime(w.pid) === w.started;
 
 function start(loaderPath: string) {
   if (!isAbsolute(loaderPath)) throw new Error('usage: --loader must be the absolute path of config.mts');
@@ -986,13 +1000,41 @@ function stop() {
   return { watcher, workers, notStopped };
 }
 
+// Whether the watcher runs, its process and when its last poll ended.
+function status() {
+  const w = readJson<Watcher | null>(WATCHER, null);
+  const running = alive(w);
+  return { running, ...(running ? { pid: w.pid } : {}), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
+}
+
+// The workers of jobs.json the watcher has not handled yet, as its last poll left them.
+function list() {
+  return readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({
+    job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.issues ? { issues: j.issues } : {}), ...(j.schedule ? { schedule: j.schedule } : {}),
+    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.asked ? 'needs-you' : 'running',
+  }));
+}
+
+// Wakes a running watcher for a poll, as an event does: at the earliest a minute after its last poll ended.
+function wakeNow() {
+  const w = readJson<Watcher | null>(WATCHER, null);
+  if (!alive(w)) return { watcher: 'not running' };
+  // Only a watcher that ended a poll wrote polled, after it set its handler: in a process without one, Node opens its inspector.
+  if (w.polled === undefined) return { watcher: 'not woken: it has ended no poll since its start' };
+  try { process.kill(w.pid, 'SIGUSR1'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { watcher: 'not running' }; throw e; }
+  return { watcher: 'woken', pid: w.pid };
+}
+
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
-  const [command, ...rest] = process.argv.slice(2);
+  const [command = '', ...rest] = process.argv.slice(2);
   try {
     const loaderOf = () => parseArgs({ args: rest, options: { loader: { type: 'string' } }, strict: true }).values.loader ?? '';
+    const commands: Record<string, () => unknown> = { start: () => start(loaderOf()), stop, status, list, poll: wakeNow };
     if (command === 'run') await run(loaderOf());
-    else console.log(JSON.stringify(command === 'start' ? start(loaderOf()) : command === 'stop' ? stop() : (() => { throw new Error('usage: cedarloom.mts start --loader <config.mts> | stop'); })()));
+    else if (Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
+    else throw new Error('usage: cedarloom.mts start --loader <config.mts> | stop | status | list | poll');
   } catch (e) {
     console.error(message(e));
     process.exitCode = 2;

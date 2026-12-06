@@ -58,7 +58,7 @@ type Pair = { model: string; effort: string };
 type Layer = 'default' | 'machine' | 'local' | 'committed';
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
-type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; cleanupTime: string };
+type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string };
 type Resolved = {
   files: Partial<Record<Layer, string>>;
   models: Record<Role, Pair & { layer: Layer }>;
@@ -169,7 +169,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return found;
 }
 
-// The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners and watch.exclude lists.
+// The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners, watch.exclude and
+// watch.paused lists.
 function machineErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
@@ -188,15 +189,18 @@ function machineErrors(doc: unknown): string[] {
   if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push('coordinatorHours: must be a whole number from 1 to 168');
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'cleanupTime']);
+    const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'paused', 'cleanupTime']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
       if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
       if (watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
       const owners = watch['owners'];
       if (owners !== undefined && !(isStrings(owners) && (owners as string[]).every((o) => LOGIN.test(o)) && once(owners as string[]))) found.push('watch.owners: must be a list of GitHub user or organization logins, each once');
+      for (const key of ['exclude', 'paused']) {
+        const list = watch[key];
+        if (list !== undefined && !(isStrings(list) && (list as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(list as string[]))) found.push(`watch.${key}: must be a list of repositories as owner/repo, without .git, each once`);
+      }
       const exclude = watch['exclude'];
-      if (exclude !== undefined && !(isStrings(exclude) && (exclude as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(exclude as string[]))) found.push('watch.exclude: must be a list of repositories as owner/repo, without .git, each once');
       // A repository both watched by path and excluded reads two ways.
       const named = new Set(isObject(watch['repos']) ? Object.keys(watch['repos']).map((r) => r.toLowerCase()) : []);
       for (const r of Array.isArray(exclude) ? exclude : []) if (typeof r === 'string' && named.has(r.toLowerCase())) found.push(`watch.exclude: ${shown(r)} is in watch.repos too`);
@@ -407,7 +411,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     level,
     readyLabel,
     schedules,
-    watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
+    watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], paused: watch.paused ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
   };
 }
 
@@ -466,6 +470,7 @@ function main() {
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
   console.log(`watch.owners: ${list(result.watch.owners)}`);
   console.log(`watch.exclude: ${list(result.watch.exclude)}`);
+  console.log(`watch.paused: ${list(result.watch.paused)}`);
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.

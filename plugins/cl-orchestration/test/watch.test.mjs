@@ -22,6 +22,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{ mergeStateStatus: 'BLOCKED' }, {}, 'wait'],
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
+    [{}, { paused: true }, 'wait'],
+    [red, { paused: true }, 'wait'],
   ]) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
   // Merge and follow-up scope: the watcher's login, a trustedAuthors login or a code owner; anyone else is skipped, unlabelled.
   for (const over of [{}, red, { mergeable: 'CONFLICTING' }]) {

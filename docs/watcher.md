@@ -9,13 +9,19 @@ A Claude Code plugin cannot put a command on your shell's PATH: a plugin's `bin/
 ```sh
 node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts
 node <cl-orchestration folder>/watcher/cedarloom.mts stop
+node <cl-orchestration folder>/watcher/cedarloom.mts status
+node <cl-orchestration folder>/watcher/cedarloom.mts list
+node <cl-orchestration folder>/watcher/cedarloom.mts poll
 ```
 
 - `/cl-repo:setup` offers the watcher's settings in the machine config and prints both commands with the folders of your installed plugins.
 - `start` checks the config once, starts the watcher in the background and prints its process id and log file. It refuses while a watcher runs. Nothing starts it on its own.
 - `--loader` names cl-workflow's config loader: a plugin runs no other plugin's code but as a command, and a script cannot find another plugin's folder.
 - `stop` is the kill switch. It ends the watcher, waiting for a poll that runs (killing it after 10 minutes), then stops every worker the watcher started, and each running coordinator's workers ([Ready issues](#ready-issues)), through the adapter. It stops the event listeners too ([Event hint](#event-hint)). It prints what it stopped and marks each stopped worker `stopped` in `jobs.json`. On the next start the watcher posts no comment and opens no issue for a stopped worker; a stopped fix worker without a pull request frees its alerts, which get a new fix worker on the next alert read, unless its branch is on origin: then it gets the issue of a failed fix job ([Security alerts](#security-alerts)), which says to delete the branch. A worker the adapter cannot stop (its `stop` fails, naming what to stop by hand) does not halt it: it stops the rest, lists each such worker under `notStopped` with the adapter's message and exits with status 1.
-- The watcher keeps its files in `$XDG_STATE_HOME/cedarloom/watcher/` (`~/.local/state` when the variable is unset or not absolute): `watcher.log`, `jobs.json` (its workers), `alerts.json` (the alerts it handled), `schedules.json` (when each weekly run last started) and `watcher.json` (its process). Its own clones go to `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` (`~/.local/share` when the variable is unset or not absolute), in lower case ([Which repositories](#which-repositories)).
+- `status` prints whether the watcher runs, its process id, when its last poll ended and its log file.
+- `list` prints the workers, coordinators and weekly runs of `jobs.json` that the watcher has not handled yet, as its last poll left them: repository, pull request, alerts or issues, runtime, and `running`, `needs-you` (its question is posted), `stopped` or `out of time`.
+- `poll` wakes a running watcher for a poll now: it sends `SIGUSR1` to the process `watcher.json` names, which ends the wait between polls as an event does ([Event hint](#event-hint)), at the earliest a minute after the last poll ended. A watcher that has ended no poll since its start, an older one included, is not signalled: without the handler its poll sets, Node.js would open its debugger.
+- The watcher keeps its files in `$XDG_STATE_HOME/cedarloom/watcher/` (`~/.local/state` when the variable is unset or not absolute): `watcher.log`, `jobs.json` (its workers), `alerts.json` (the alerts it handled), `schedules.json` (when each weekly run last started) and `watcher.json` (its process and when its last poll ended). Its own clones go to `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` (`~/.local/share` when the variable is unset or not absolute), in lower case ([Which repositories](#which-repositories)).
 
 ## What it does
 
@@ -62,6 +68,13 @@ The watcher watches the repositories of `watch.repos` and every repository of th
 - **Clone on demand.** A discovered repository without a `watch.repos` path gets a clone only once the watcher needs one: to start a worker or to list a pull request's files before a merge. It is a `git init` at `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` with `origin` set to `https://github.com/<owner>/<repo>.git` (`GH_HOST` instead of `github.com` when set), made through the same hook-free git as the other calls, which refuses a clone whose own git config could run a command. The worker start and the merge check fetch only the branches they need. A clone that cannot be made is logged and tried again on the next poll, for a fix worker on the next alert read.
 - **Origin.** Before each use the clone's `origin` must name the repository, or nothing starts there and the log says why.
 - **Credentials.** git fetches and the workers push over https without a prompt: a private repository needs gh as git's credential helper (`gh auth setup-git`).
+
+## Pause
+
+A repository in `watch.paused` ([Config](#config)) stays watched, unlike one in `watch.exclude`, but the watcher starts and merges nothing there until you take it out:
+
+- No follow-up worker, fix worker, coordinator or weekly run starts, and no pull request merges; the log says `paused (watch.paused)` for each. A weekly run due during the pause starts once on the first poll after it.
+- Workers that run go on and are handled as they end, their questions posted. The labels, `needs-owner` after 2 follow-ups, the owner issues of alerts, the cleanup of merged or closed pull requests and the daily cleanup go on too.
 
 ## Daily cleanup
 
@@ -146,7 +159,7 @@ The keys live in the config the cl-workflow loader resolves ([Model map](plugins
 | `runtime` | machine config only | `"plain"` | The runtime every worker starts in: `"plain"`, `"terminal"`, an adapter plugin's name (`"orca"`, `"t3code"`, `"herdr"`; recommended over its path, which changes with each update) or the absolute path of an adapter command ([Choose a runtime](runtime-adapters.md#choose-a-runtime)). |
 | `coordinatorHours` | machine config only | `8` | A whole number from 1 to 168: the hours a [ready-issues](#ready-issues) coordinator or a [weekly run](#weekly-runs) runs before the watcher stops it. |
 | `terminalCommand` | machine config only | the platform's terminal | The terminal runtime's launch prefix, a list of strings, the program first; the launch script's path goes last ([examples](runtime-adapters.md#the-terminal-runtime)). |
-| `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "repos": { "<owner/repo>": "<absolute path of its clone>" }, "owners": ["<login>"], "exclude": ["<owner/repo>"], "cleanupTime": "<HH:MM>" }`. The clone's `origin` must name that repository. `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)). `exclude`: repositories, each once, that discovery drops; one that `repos` names too is refused. `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
+| `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "repos": { "<owner/repo>": "<absolute path of its clone>" }, "owners": ["<login>"], "exclude": ["<owner/repo>"], "paused": ["<owner/repo>"], "cleanupTime": "<HH:MM>" }`. The clone's `origin` must name that repository. `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)). `exclude`: repositories, each once, that discovery drops; one that `repos` names too is refused. `paused`: repositories, each once, where nothing starts or merges ([Pause](#pause)). `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
 
 - A machine-only key in the `repos` section or in `cedarloom.json` is refused, and so is `daysKept` in `cedarloom.json`: it decides what this machine deletes.
 - A committed `cedarloom.json` holds only `$schema`, `models`, `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `level`, `readyLabel` and `schedules`; any other key is refused. A refused config, in any layer, is logged with the file and the key, and the watcher skips that repository on each poll until the file is fixed. A Claude Code session in that repository names the refused file in one warning and goes on with the other layers ([Model map](plugins.md#model-map)).

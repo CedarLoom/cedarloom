@@ -10,6 +10,7 @@ import { PUBLIC } from './alerts.mts';
 const MAX_FOLLOW_UPS = 2;
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
+export const PAUSED = 'paused (watch.paused)';
 // release-please's head branches: a release is the owner's to merge (merge.mjs keeps the same rule).
 const RELEASE_BRANCH = 'release-please--';
 const COUNT = new RegExp(`^CedarLoom follow-up \\d+ of ${MAX_FOLLOW_UPS}\\b`);
@@ -134,8 +135,9 @@ export function watchable(owner: string, listed: Listed[], exclude: string[]): s
 
 // What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
-// waits for an answer; resume: the needs-owner label times with resumeOnReply on, else null.
-export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; defaultBranch: string; self: string; codeOwners: string[] }): Decision {
+// waits for an answer; resume: the needs-owner label times with resumeOnReply on, else null; paused: the repository is in watch.paused,
+// so nothing starts or merges and a pull request that would waits.
+export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; self: string; codeOwners: string[] }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume !== null, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
@@ -159,9 +161,11 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
   if (reasons.length) {
     // The reply's follow-up counts toward the cap too; the label is on already.
     if (counted.length >= MAX_FOLLOW_UPS) return answer ? { action: 'skip', reason: `${waits}: ${counted.length} follow-ups ran, so a reply starts none` } : { action: 'needs-owner', reason: `${counted.length} follow-ups ran and still ${reasons.join('; ')}` };
+    if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` };
     return { action: 'follow-up', n: counted.length + 1, reasons, failed, texts: asked, ...(question ? { resume: question } : {}) };
   }
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
+  if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
   if (!checks.length) return { action: 'wait', reason: 'no checks on the head' };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
