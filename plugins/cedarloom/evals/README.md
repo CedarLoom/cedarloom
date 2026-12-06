@@ -23,7 +23,8 @@ This folder is outside `skills/` and `agents/`, so the token budget does not cou
 A case lists the tools it needs in `execution.allowed_tools`: a case that changes a file needs `Edit` or `Write`, one that runs a command or commits needs `Bash`.
 
 - The gated tools (`Bash`, `Write`, `Edit`, `WebFetch`, `mcp__*`) reach a case only when the case lists them and the command grants them with `--allow-tools`; otherwise the runner removes them.
-- A run pre-approves the read-only tools a case lists in `allowed_tools` (`Read`, `Glob`, `Grep`, `Skill` and others), inside the run's workspace. A read outside it, such as a file in the plugin's skill folder, needs a `Read` grant in `--allow-tools`.
+- A run pre-approves the read-only tools a case lists in `allowed_tools` (`Read`, `Glob`, `Grep`, `Skill` and others), inside the run's workspace and the skill folders of the plugin under test, so a skill can read the files in its own folder. A read anywhere else needs a path rule such as `--allow-tools "Read(//data/**)"`; a bare `Read` grant adds no path.
+- One-case runs showed this. A read of a file in the plugin's skill folder succeeded with and without a bare `Read` grant. A read of the repository's `AGENTS.md`, outside the plugin, was denied in both.
 
 Source: [Grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools).
 
@@ -45,14 +46,14 @@ From the repository root, signed in to Claude Code:
 
 ```sh
 # one suite
-claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch Read --tag skill-workflow --scaffold --no-publish --keep-temp --runs 3 --json skill-workflow.json
+claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --tag skill-workflow --scaffold --no-publish --keep-temp --runs 3 --json skill-workflow.json
 # one case
-claude plugin eval plugins/cedarloom --allow-tools Edit Read --case skill-workflow-config-value-routine --scaffold --no-publish
+claude plugin eval plugins/cedarloom --allow-tools Edit --case skill-workflow-config-value-routine --scaffold --no-publish
 # everything
-claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch Read --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
+claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
 ```
 
-- `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists, so the full list above is safe for any selection. A one-case run can grant just that case's list plus `Read`.
+- `--allow-tools` grants the gated tools for the whole run, and each case still gets only the ones its `allowed_tools` lists, so the full list above is safe for any selection. A one-case run can grant just that case's list.
 - Granted `Bash` runs in Claude Code's OS sandbox: built in on macOS, and on Linux it needs `bubblewrap` (`bwrap`) and `socat` installed ([Sandboxing](https://code.claude.com/docs/en/sandboxing)).
 - `--scaffold` runs the cases' `setup.sh` (bash, as you); without it those cases run in an empty workspace and fail.
 - `--keep-temp` keeps each run's temporary folder, with its `trace.jsonl` (`tracePath` in the JSON); the traces hold the token counts a pull request comparison needs and are deleted without it.
@@ -74,7 +75,7 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch Read
 | `skill-setup` | read-only plan on a bare repository (warnings, `AGENTS.md`, repo and machine config questions, missing labels); no orchestration; an existing `AGENTS.md` | `Bash` |
 | `rules` | the working rules reach a new session | none |
 
-The suites of the repository skills (`skill-audit` to `skill-skills` above) run on small scaffolded repositories and need `--scaffold`. Run them with `--model opus --allow-tools Bash Edit Write Read`; both sides of a comparison use the same `--model` and `--judge-model`.
+The suites of the repository skills (`skill-audit` to `skill-skills` above) run on small scaffolded repositories and need `--scaffold`. Run them with `--model opus --allow-tools Bash Edit Write`; both sides of a comparison use the same `--model` and `--judge-model`.
 
 ## Cost
 
