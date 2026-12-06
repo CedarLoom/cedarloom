@@ -24,6 +24,9 @@ const WRAPPERS = new Map(Object.entries({
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+// A redirection; one that is its operator alone takes the next word as its target.
+const REDIRECTION = /^(\d*|&)[<>]/;
+const REDIRECTION_ALONE = /^(\d*|&)[<>]+&?$/;
 
 const MERGE = 'a merge outside the merge path';
 const RELEASE = 'a release';
@@ -136,8 +139,8 @@ function ghCalls(words: string[], depth: number): string[][] {
     const word = words[i] ?? '';
     const name = program(word);
     const takes = WRAPPERS.get(name);
-    if (/^(\d*|&)[<>]+&?$/.test(word)) i += 2;
-    else if (ASSIGNMENT.test(word) || KEYWORDS.has(word) || /^(\d*|&)[<>]/.test(word)) i++;
+    if (REDIRECTION_ALONE.test(word)) i += 2;
+    else if (ASSIGNMENT.test(word) || KEYWORDS.has(word) || REDIRECTION.test(word)) i++;
     else if (takes) {
       i++;
       while (i < words.length && ((words[i] ?? '').startsWith('-') || (name === 'env' && ASSIGNMENT.test(words[i] ?? '')) || (name === 'timeout' && /^\d/.test(words[i] ?? '')))) {
@@ -174,15 +177,45 @@ function guardLine(line: string, depth: number): string[][] {
   return [...calls, ...subs.flatMap((sub) => guardLine(sub, depth + 1))];
 }
 
-// The positional words of a gh group command, without its -R/--repo value and options.
-function positionals(args: string[]) {
+// The words the shell hands to gh: a gh call without its redirections.
+function unredirected(args: string[]) {
   const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    if (a === '-R' || a === '--repo') i++;
-    else if (!a.startsWith('-')) out.push(a);
+    if (REDIRECTION_ALONE.test(a)) i++;
+    else if (!REDIRECTION.test(a)) out.push(a);
   }
   return out;
+}
+
+// The positional words of a gh call without its redirections, empty words, option values and options; its help flags; and its
+// arguments without the first positional word. Without values only the -R/--repo value is skipped. With values every --name
+// without = and every two-letter -x takes the next word, as cobra finds the subcommand (stripFlags: an option it does not know as
+// a bool takes a value). gh prints help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts
+// before -- and without --help=, and not after a word that may make it a value: an option, a word the shell fills in, or a
+// redirection (a quoted > reads as one, and the option it hides may take the flag).
+function positionals(args: string[], values: boolean) {
+  const words: string[] = [];
+  const help = new Set<string>();
+  let options = true;
+  let before = '';
+  let first = -1;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    // The shell takes a redirection out before gh runs.
+    if (REDIRECTION_ALONE.test(a)) { before = a; i++; continue; }
+    if (REDIRECTION.test(a)) { before = a; continue; }
+    if (a === '--') options = false;
+    if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[<>]/.test(before)) help.add(a);
+    if (options && a.startsWith('--help=')) help.add('--help=');
+    before = a;
+    if (values ? /^(-[^-=]|--[^=]+)$/.test(a) : a === '-R' || a === '--repo') before = args[++i] ?? '';
+    else if (a && !a.startsWith('-')) {
+      if (first < 0) first = i;
+      words.push(a);
+    }
+  }
+  return { words, help: help.has('--help=') ? new Set<string>() : help, rest: args.filter((_, k) => k !== first) };
 }
 
 // The category of a gh api call, or null. graphql is judged on the whole tool command, so a query in a here-document counts too.
@@ -214,16 +247,24 @@ function api(args: string[], whole: string) {
   return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
 }
 
-// The category of one gh call (its words after gh), or null.
-function category(args: string[], whole: string) {
-  if (args[0] === 'api') return api(args.slice(1), whole);
-  const [group, sub, third] = positionals(args);
+// The category of one reading of a gh call, or null.
+function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: string) {
+  const [group, sub, third] = words;
+  // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
+  if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
+  if (group === 'api') return api(rest, whole);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if ((group === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
-  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && args.some((a) => /^-[a-z]*t[a-z]*$/.test(a) || a === '--show-token')))) return TOKEN;
+  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => /^-[a-z]*t[a-z]*$/.test(a) || a === '--show-token')))) return TOKEN;
   return null;
+}
+
+// The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
+// -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value or redirection before it hides it.
+function category(args: string[], whole: string) {
+  return judge(positionals(args, false), whole) ?? judge(positionals(unredirected(args), true), whole);
 }
 
 // The refusal for a tool command, or null.
