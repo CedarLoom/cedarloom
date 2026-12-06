@@ -1,5 +1,5 @@
 // The mechanical parts of the backlog skill (ledger.md): `fetch` stores every issue in scope, all pages, in the local ledger; `apply` runs the approved actions of a plan, a dry run unless --apply.
-// Usage, from a clone of the repository: node backlog.mts fetch <owner/repo> [--state open|closed|all]
+// Usage, from a clone of the repository: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only]
 //        node backlog.mts apply --plan <file> [--apply]
 // Exit 0 ok, 1 something was not done (a refused ledger, a failed or skipped action, a run stopped by the rate limit), 2 bad input, 3 any other failure (git, gh, the file system).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -112,6 +112,21 @@ export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: 
     after = info['endCursor'];
   }
   return { repo, state, fetchedAt: now().toISOString(), viewerPermission, complete, issues, failures };
+}
+
+// The issues with only trusted text, for a run nobody watches (--trusted-only): an issue whose author has no write access keeps its
+// number and fields but loses its title, body and comments; a comment whose author has none loses its body. writes(login): write
+// access to the repository, the rule the watcher's level b applies to whoever marks an issue ready.
+export function trustedOnly(issues: Record<string, unknown>[], writes: (login: string) => boolean): Record<string, unknown>[] {
+  const trusted = (node: unknown) => {
+    const login = isObject(node) && isObject(node['author']) ? node['author']['login'] : null;
+    return typeof login === 'string' && writes(login);
+  };
+  return issues.map((issue) => {
+    const comments = isObject(issue['comments']) && Array.isArray(issue['comments']['nodes']) ? issue['comments'] : { nodes: [] };
+    const nodes = trusted(issue) ? (comments['nodes'] as unknown[]).map((c) => (trusted(c) ? c : { ...(isObject(c) ? c : {}), body: null })) : [];
+    return { ...issue, ...(trusted(issue) ? {} : { title: null, body: null }), comments: { ...comments, nodes } };
+  });
 }
 
 // A plan as the skill writes it (ledger.md, Plan); anything else is bad input, so a malformed plan changes nothing.
@@ -329,13 +344,26 @@ export const programOf = (name: string) => (process.env['PATH'] ?? '').split(del
 });
 const realGh: Gh = (args, input) => execFileSync(programOf('gh') ?? fail('gh is not in an absolute folder of PATH'), args, { input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 1 << 28 });
 const realSleep: Sleep = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+// Whether login has write access to repo: admin or write (maintain reads as write) from the permission API, asked once per login. A
+// bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess.
+const writers = (repo: string) => {
+  const known = new Map<string, boolean>();
+  return (login: string) => {
+    if (!known.has(login)) {
+      let write = false;
+      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(JSON.parse(call(realGh, realSleep, ['api', `repos/${repo}/collaborators/${login}/permission`])).permission); } catch { /* none */ }
+      known.set(login, write);
+    }
+    return known.get(login) === true;
+  };
+};
 // Issue text reaches the terminal: JSON escapes the C0 controls, this DEL, the C1 controls and the bidirectional marks that could reorder a line.
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] | apply --plan <file> [--apply]';
+  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply]';
   let parsed;
-  try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { state: { type: 'string' }, plan: { type: 'string' }, apply: { type: 'boolean' } } }); } catch (e) { throw new BadInput(`${firstLine(e)}; ${usage}`); }
+  try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { state: { type: 'string' }, plan: { type: 'string' }, apply: { type: 'boolean' }, 'trusted-only': { type: 'boolean' } } }); } catch (e) { throw new BadInput(`${firstLine(e)}; ${usage}`); }
   const { values, positionals } = parsed;
   const [command, ...rest] = positionals;
   const now = () => new Date();
@@ -343,15 +371,17 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   if (command === 'fetch' && rest.length === 1 && REPO.test(rest[0] ?? '') && !values.plan && !values.apply && (state === 'open' || state === 'closed' || state === 'all')) {
     const root = git(cwd, 'rev-parse', '--show-toplevel');
     const dir = ledgerDir(root);
-    const inventory = { ...fetchIssues(rest[0] ?? '', state, realGh, realSleep, now), baseline: { commit: git(root, 'rev-parse', 'HEAD'), branch: git(root, 'rev-parse', '--abbrev-ref', 'HEAD') } };
+    const fetched = fetchIssues(rest[0] ?? '', state, realGh, realSleep, now);
+    const only = values['trusted-only'] === true;
+    const inventory = { ...fetched, trustedOnly: only, issues: only ? trustedOnly(fetched.issues, writers(rest[0] ?? '')) : fetched.issues, baseline: { commit: git(root, 'rev-parse', 'HEAD'), branch: git(root, 'rev-parse', '--abbrev-ref', 'HEAD') } };
     // A fetch that stopped early never replaces a complete inventory; the next complete one removes it.
     const name = inventory.complete ? 'inventory.json' : 'inventory.partial.json';
     writeJson(dir, name, inventory);
     if (inventory.complete) rmSync(join(dir, 'inventory.partial.json'), { force: true });
-    print(printable({ file: `${BASE}/${name}`, issues: inventory.issues.length, viewerPermission: inventory.viewerPermission, complete: inventory.complete, failures: inventory.failures }));
+    print(printable({ file: `${BASE}/${name}`, issues: inventory.issues.length, viewerPermission: inventory.viewerPermission, trustedOnly: only, complete: inventory.complete, failures: inventory.failures }));
     return inventory.complete ? 0 : 1;
   }
-  if (command === 'apply' && rest.length === 0 && values.plan && !values.state) {
+  if (command === 'apply' && rest.length === 0 && values.plan && !values.state && !values['trusted-only']) {
     let raw: unknown;
     try { raw = JSON.parse(readFileSync(values.plan, 'utf8')); } catch (e) { throw new BadInput(`the plan file: ${firstLine(e)}`); }
     const plan = parsePlan(raw);
