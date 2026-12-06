@@ -27,7 +27,7 @@
     {
       "name": "cl-orchestration",
       "source": "./plugins/cl-orchestration",
-      "description": "Starts one worker per issue from a coordinator session; the watcher follows up on and merges their pull requests. Installs cl-workflow with it.",
+      "description": "Starts one worker per issue from a coordinator session; the watcher follows up on and merges their pull requests; the assistant reports status and files or starts issues on your word. Installs cl-workflow with it.",
       "category": "development"
     },
     {
