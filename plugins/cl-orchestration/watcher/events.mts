@@ -4,8 +4,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 
 const EVENTS = ['check_suite.status.changed', 'review.submitted', 'state.changed', 'head.changed', 'merge_conflict'].map((e) => `com.github.pull_request.${e}.v1`).join(',');
-// About 46 MB per listener, 20 of the 100 event subscriptions every session of a gh login shares, and far below GitHub's 100
-// concurrent requests per account.
+// About 46 MB per listener, and far below GitHub's 100 concurrent requests per account. It bounds running listeners, not the 100
+// subscriptions a gh login shares: a stopped listener's subscription lasts until it expires, 24 hours after creation.
 const MAX_LISTENERS = 20;
 // gh's exit status when --timeout ends a listener: it starts again on the next cycle.
 const TIMED_OUT = 8;
