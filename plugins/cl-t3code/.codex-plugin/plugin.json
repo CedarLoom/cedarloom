@@ -1,6 +1,6 @@
 {
   "name": "cl-t3code",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Runtime adapter for CedarLoom: starts, watches and removes one-shot workers as T3 Code threads in their own worktrees.",
   "author": {
     "name": "CedarLoom",
