@@ -56,13 +56,13 @@ The task ends with a report that names each check's command and result.
 | Coordinator | a session you open with `/cl-orchestration:coordinate <path> <issues or goal>`: takes the issues, or turns a goal into issues you approve, and starts one worker per issue |
 | Worker | a session, started in the configured runtime, that builds one issue in its own worktree and opens the pull request |
 | Reviewer | fresh review subagents in each build or fix session |
-| Watcher | a background process on your computer: follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts |
+| Watcher | a background process on your computer: follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts; at a higher [level](#terms) it also builds issues you mark ready and runs weekly audits |
 
 The coordinator, the workers and the watcher need the `cl-orchestration` plugin. Without it, you and Claude Code work as usual, with the workflow above.
 
 A guard in `cl-workflow` refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where [`merge`](/settings#merge) allows it.
 
-The guard is a hook: a check that runs before each command. It refuses only the commands it recognizes, so a command written to get around it can still pass. Rulesets on GitHub for the default branch and release tags are what really protect the repository.
+The guard is a hook: a check that runs before each command. It refuses only the commands it recognizes, so a command written to get around it can still pass. Rulesets on GitHub for the default branch and release tags are what really protect the repository: the guard is a guardrail, the rulesets are a boundary ([terms](#terms)).
 
 ## Questions and away mode
 
@@ -77,5 +77,58 @@ Before it pushes, the session that built a change has fresh review subagents che
 <ReviewLoop />
 
 The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed.
+
+## Terms
+
+Each term of CedarLoom has one meaning, given here. Other pages link to this one instead of defining it again.
+
+### Roles and work
+
+| Term | Meaning |
+|---|---|
+| Worker | A Claude Code session started in a runtime. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
+| Coordinator | The session of `/cl-orchestration:coordinate`: it turns a goal into issues, starts one worker per issue and tracks them. At level b or c the watcher starts one for ready issues. |
+| Assistant | The skill `/cl-orchestration:assistant`, which any Claude Code session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
+| Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify, research or gather. It sees only its brief and the code. |
+| Ready issue | An open issue with the ready label, `readyLabel` (default `cl:ready`), added by someone with write access. At level b or c the watcher has a coordinator build it. |
+| `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed. |
+| `needs-owner` | A label: the owner decides. The watcher starts nothing for it until you answer or remove the label. |
+| Weekly run | At level c, an audit of a repository that changes nothing: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default. Its report becomes one issue labelled `needs-owner`. |
+
+### The watcher
+
+| Term | Meaning |
+|---|---|
+| Watcher | The Node.js loop of `cl-orchestration` that follows pull requests, security alerts, ready issues and weekly runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
+| Unattended level | The `level` setting, `a`, `b` or `c`, for how much the watcher does alone: `a` (default) pull requests and alerts, `b` also ready issues, `c` also weekly runs. The strictest level any layer sets wins, and a committed `level` alone raises nothing. |
+| Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
+| Event hint | A GitHub event on a pull request the watcher follows (a check finished, a review) that wakes it early. The poll still decides. |
+| Pause | A repository in `watch.paused` stays watched, but nothing starts or merges there until `cedarloom resume`. |
+
+### Runtimes
+
+| Term | Meaning |
+|---|---|
+| Runtime | What hosts a worker's session: `plain` (headless), `terminal` (a window), Orca, T3 Code or Herdr. The machine config's `runtime` picks one for every worker. |
+| Adapter | The thin command that starts, watches, stops and cleans up workers in one runtime. `plain` and `terminal` ship in `cl-orchestration`; `cl-orca`, `cl-t3code` and `cl-herdr` ship the others ([contract](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md)). |
+| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the machine config from any terminal. It sets up no repository: that stays the `/cl-repo:setup` skill ([commands](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md)). |
+
+### Config and trust
+
+| Term | Meaning |
+|---|---|
+| Machine config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the machine-only keys such as `runtime`, `maxWorkers` and `watch`. |
+| Repo config | The settings of one repository: the committed `cedarloom.json`, shared with everyone, or the local `repos["<owner/repo>"]` section of the machine config, yours alone ([settings](/settings)). |
+| Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github`, `cedarloom.json`, `AGENTS.md` and more) plus your `sensitivePaths`. |
+| Trusted text | Text by the repository owner, a member or collaborator with write access, or a login in `trustedAuthors`. Only it reaches a worker or starts a follow-up; agent text never counts. |
+
+### Checking
+
+| Term | Meaning |
+|---|---|
+| Risk class | Routine, elevated or critical: the worst a mistake could do ([above](#kind-and-risk-class)). |
+| Default flow, critical flow | The two ways a change is checked: one review and one fix for routine and elevated, a verified spec and deeper reviews for critical ([above](#the-two-flows)). |
+| Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
+| Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
 Details: [the plugins](/reference/plugins), [the workflow skill](https://github.com/CedarLoom/cedarloom/blob/main/plugins/cl-workflow/skills/workflow/SKILL.md) and [the watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md).

@@ -1,6 +1,6 @@
 # The watcher
 
-The watcher is a Node script in cl-orchestration that looks after your open pull requests and security alerts, at `level` `"b"` the issues you mark ready and at `"c"` a weekly audit, while no session does, and cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. Read this page to start it, stop it, configure it, or find out why it did or did not act on a pull request.
+The watcher is a Node script in cl-orchestration that looks after your open pull requests and security alerts, at `level` `"b"` the issues you mark ready and at `"c"` two weekly audits, while no session does, and cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. Read this page to start it, stop it, configure it, or find out why it did or did not act on a pull request. What each term means: [Concepts](https://cedarloom.github.io/cedarloom/concepts#terms).
 
 ## Start and stop
 

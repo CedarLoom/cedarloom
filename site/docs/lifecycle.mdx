@@ -22,11 +22,13 @@ Each GitHub issue is one piece of work. Open a coordinator session in Claude Cod
 
 Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.
 
+You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. Where the [level](/concepts#terms) is `b` or `c` in your machine config and the watcher runs on that repository, it opens a coordinator for it, at its next read of ready issues (`cedarloom poll` reads them at once). At the default level `a`, it does not.
+
 ## Build to merge
 
 <BuildToMerge />
 
-**Build.** The coordinator writes a brief per issue and starts one worker for it in the configured runtime (headless by default, or in a terminal window you can answer), each in its own worktree. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
+**Build.** The coordinator writes a brief per issue and starts one worker for it in the configured [runtime](/concepts#terms) (headless by default, or in a terminal window, Orca, T3 Code or Herdr, where you can answer), each in its own worktree. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
 
 **Review.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets one fix and its re-review in the same run. A question the worker cannot settle safely ends the worker and comes to you.
 

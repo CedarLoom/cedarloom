@@ -2,7 +2,7 @@
 
 This page lists the tools CedarLoom works with and where each part of the plugins lives in this repository. It is for readers who want to know how CedarLoom is built.
 
-CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-workflow), [repo](../plugins/cl-repo), [orchestration](../plugins/cl-orchestration) and [rules](../plugins/cl-rules); the [cedarloom](../plugins/cedarloom) bundle installs the first three together, and workflow depends on rules. Install steps: [README](../README.md#install).
+CedarLoom ships as plugins for Claude Code and Codex: [workflow](../plugins/cl-workflow), [repo](../plugins/cl-repo), [orchestration](../plugins/cl-orchestration) and [rules](../plugins/cl-rules); the [cedarloom](../plugins/cedarloom) bundle installs the first three together, and workflow depends on rules. [cl-monitor](../plugins/cl-monitor) and the runtime adapters [cl-orca](../plugins/cl-orca), [cl-t3code](../plugins/cl-t3code) and [cl-herdr](../plugins/cl-herdr) are opt-in; the bundle leaves them out. The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
 
 ## Components
 
