@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { devNull, homedir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
@@ -99,9 +99,11 @@ const writeJob = (record: Job) => {
   renameSync(join(dir, 'job.json.tmp'), join(dir, 'job.json'));
 };
 
-// The panes in the job's worktree, the one start made and any the user opened there. Pane ids can return after a Herdr restart; the worktree path cannot.
+// The panes in the job's worktree or a folder inside it, the one start made and any the user opened there. Pane ids can return after a Herdr restart; the worktree path cannot.
 // cwd follows what a program in the pane reports (OSC 7); foreground_cwd is the folder the system gives for the pane's foreground process.
-const panes = (job: Job) => (herdr(job.herdrEnv, 'pane', 'list')['panes'] as Pane[]).filter((p) => p.cwd === job.worktree || p.foreground_cwd === job.worktree);
+// The separator keeps a sibling such as <worktree>2 out.
+const inside = (worktree: string, folder: string | null | undefined) => folder === worktree || !!folder?.startsWith(worktree + sep);
+const panes = (job: Job) => (herdr(job.herdrEnv, 'pane', 'list')['panes'] as Pane[]).filter((p) => inside(job.worktree, p.cwd) || inside(job.worktree, p.foreground_cwd));
 // Closing a pane ends its processes, and its workspace when it was the last pane there; the user's other panes stay. One already gone needs nothing.
 const closePanes = (job: Job, found: Pane[]) => {
   for (const pane of found) {
