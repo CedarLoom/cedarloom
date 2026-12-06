@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { late } from '../watcher/cedarloom.mts';
+
+const started = '2026-12-01T10:00:00Z';
+const at = (time) => Date.parse(`2026-12-01T${time}Z`);
+
+test('watcher: a follow-up or fix worker is out of time 2 hours after it started, a coordinator or weekly run after coordinatorHours', () => {
+  for (const [job, time, out] of [
+    [{ followUp: true, pr: 7 }, '11:59:59', false],
+    [{ followUp: true, pr: 7 }, '12:00:00', true],
+    [{ alerts: ['dependabot-1'] }, '12:00:00', true],
+    [{ alerts: ['dependabot-1'], pr: 8 }, '12:00:00', true],
+    [{ followUp: true, handled: true }, '12:00:00', false],
+    [{ alerts: ['dependabot-1'], stopped: true }, '12:00:00', false],
+    // A coordinator's worker, joined to the jobs with its coordinator's start, has no limit.
+    [{ pr: 9 }, '23:00:00', false],
+    [{ issues: [3] }, '12:00:00', false],
+    [{ issues: [3] }, '13:00:00', true],
+    [{ schedule: 'maintain' }, '13:00:00', true],
+  ]) assert.equal(late({ started, ...job }, at(time), 3), out, JSON.stringify({ job, time }));
+});
