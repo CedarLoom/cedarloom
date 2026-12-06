@@ -1,0 +1,25 @@
+{
+  "name": "@cedarloom/cli",
+  "version": "0.15.0",
+  "description": "The cedarloom command: starts, stops and steers the CedarLoom watcher and edits the machine config of the installed CedarLoom plugins.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "cedarloom": "dist/cedarloom.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18.0 <23 || >=24.3.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CedarLoom/cedarloom.git",
+    "directory": "cli"
+  },
+  "homepage": "https://github.com/CedarLoom/cedarloom/tree/main/cli#readme",
+  "scripts": {
+    "prepack": "tsc -p ."
+  }
+}

@@ -152,10 +152,34 @@ jobs:
             node --import ./.github/scripts/plugin-test-env.mjs --test "$dir"/*.test.mjs
           done
 
+  # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
+  # into an empty prefix and run.
+  cli:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.4
+      - name: Tests
+        run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs
+      - name: Pack, install and run
+        run: | # zizmor: ignore[adhoc-packages] the package just packed
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm pack ./cli --pack-destination "$RUNNER_TEMP"
+          npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
+          "$RUNNER_TEMP/prefix/bin/cedarloom" --help
+
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository == 'CedarLoom/cedarloom'
-    needs: [checks-core, plugin-checks, plugin-tests]
+    needs: [checks-core, plugin-checks, plugin-tests, cli]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

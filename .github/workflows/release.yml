@@ -67,6 +67,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -115,3 +117,35 @@ jobs:
         run: |
           gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
           gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
+
+  # The cedarloom command (cli/) of the release, to npm by trusted publishing: npm trades the job's OIDC token for a short-lived
+  # publish token and signs the provenance; no npm token is stored (docs/releasing.md#npm).
+  npm:
+    needs: release
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ${{ github.workflow }}-npm-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.4
+      # Trusted publishing needs npm 11.5.1 or later; Node.js 22 ships npm 10. The publish runs prepack, which builds the
+      # JavaScript with the TypeScript of the root package.json.
+      - name: Publish the cedarloom command
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: | # zizmor: ignore[adhoc-packages] an exact npm version, for trusted publishing
+          npm install --global npm@11.21.3 --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          # A rerun after the publish finds the version on npm.
+          if npm view "@cedarloom/cli@$VERSION" version | grep -q .; then echo "@cedarloom/cli $VERSION is on npm already"; exit 0; fi
+          npm publish ./cli --provenance --access public

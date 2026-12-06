@@ -38,7 +38,7 @@ Before the plan shows it, check the new file: write it as `<temporary folder>/ce
 
 ## Watcher start and stop
 
-Where the cl-orchestration plugin is installed, the report prints the commands; the skill never runs them:
+Where the cl-orchestration plugin is installed, the report prints the commands; the skill never runs them. With the `cedarloom` command on PATH (`command -v cedarloom`), `cedarloom start` and `cedarloom stop`. Without it, name its install, `npm install --global @cedarloom/cli`, and print the script's form:
 
 ```sh
 node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts

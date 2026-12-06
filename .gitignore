@@ -1,2 +1,4 @@
 # npm installs, such as the pinned Claude Code in .github/claude-code
 node_modules/
+# The cedarloom command, built from cli/src when the package is packed
+cli/dist/
