@@ -68,7 +68,7 @@
   border: 1px solid var(--cl-line);
   border-radius: 1rem;
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .card p {

@@ -17,7 +17,7 @@ SPDX-FileCopyrightText = "2026 CedarLoom contributors"
 SPDX-License-Identifier = "LicenseRef-Brand"
 
 
-# The palette and font tokens and their generator: code license.
+# The design tokens and their generator: code license.
 [[annotations]]
 path = ["brand/tokens.json", "brand/tokens.css", "brand/build-tokens.mjs"]
 precedence = "override"

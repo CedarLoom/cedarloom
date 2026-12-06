@@ -119,7 +119,7 @@
   border: 1px solid var(--cl-line);
   border-radius: 0.75rem;
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .title {
@@ -398,7 +398,7 @@
     border: 1px solid var(--cl-line);
     border-radius: 2rem;
     background: var(--cl-raised);
-    box-shadow: var(--cl-shadow);
+    box-shadow: var(--cl-shadow-raised);
     color: var(--cl-ink);
     font-size: 0.85rem;
     font-weight: var(--cl-font-weight-strong);
@@ -443,7 +443,7 @@
   border: 1px solid var(--cl-line);
   border-radius: 2rem;
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
   font-weight: var(--cl-font-weight-strong);
   white-space: nowrap;
 }
@@ -473,7 +473,7 @@
   border: 1px solid var(--cl-line);
   border-radius: 0.75rem;
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .meter {

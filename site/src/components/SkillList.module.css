@@ -20,7 +20,7 @@
   border: 1px solid var(--cl-line);
   border-radius: 0.75rem;
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .command {
