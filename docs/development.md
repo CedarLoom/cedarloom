@@ -80,5 +80,4 @@ Each plugin keeps its `claude plugin eval` suites in `plugins/<plugin>/evals/`, 
 What a pull request reruns depends on what it changes:
 
 - A skill or agent text: the suites it affects, on its merge base and its head, both with the head's case files. Only runs that completed every case are compared: pass rate (passing runs over all runs), tokens, wall time and cost. A lower pass rate on an affected suite blocks the merge until the case is fixed, or the drop is explained in the pull request and accepted in its review.
-- The cl-repo rules block: its hand-run script, compared the same way ([Rules block](../plugins/cl-repo/evals/README.md#rules-block)), since an eval run loads no project `AGENTS.md`.
 - The rule file prompt in [the audit instructions lens](../plugins/cl-repo/skills/audit/instructions.md): the `skill-audit` suite (`--tag skill-audit`), whose case `skill-audit-rule-file` plants each kind of the prompt at a known line ([cl-repo evals](../plugins/cl-repo/evals/README.md)).

@@ -19,9 +19,9 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 - cl-rules adds the working rules in [rules/global.md](../plugins/cl-rules/rules/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
 - Subagents get no copy and work from their brief and agent definition.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
-- cl-workflow and cl-repo depend on cl-rules ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)): cl-workflow's skills name a working-rules section where they need the rule instead of repeating it, and the cl-repo rules block in `AGENTS.md` holds only what the working rules leave to the project.
+- cl-workflow and cl-repo depend on cl-rules ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)): cl-workflow's skills name a working-rules section where they need the rule instead of repeating it.
 - The option `rules` set to `false` turns them off in Claude Code. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. cl-workflow then runs without the rules its texts name, the risk classes among them.
-- A subagent, and a session without cl-rules or with `rules` off, reads the cl-repo block without the working rules.
+- A subagent, and a session without cl-rules or with `rules` off, reads the project's `AGENTS.md` without the working rules.
 - Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); Codex has no plugin options, so leaving the hook untrusted turns the rules off there.
 
 ## Mishap log

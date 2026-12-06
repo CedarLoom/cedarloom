@@ -9,7 +9,7 @@ These suites check that each `cl-repo` skill does what its text says, on small s
 | `skill-debloat` | whole-line cuts with the Never rule kept; a budget only protected text could meet; a reword request | `Bash`, `Write` |
 | `skill-improve` | one diff per finding; a Never rule stays a flag; a description keeps its trigger sentences | `Edit`, `Write`, `Bash` |
 | `skill-maintain` | grouped dependency updates; a stale knowledge entry re-checked; a fresh one reused; no settings in a run nobody answers taken as audit-only, with no file changed; a resumed pass that skips the component its ledger shows inspected | `Bash` |
-| `skill-setup` | read-only plan on a bare repository (block, `AGENTS.md`, watcher config questions, missing labels); no cl-orchestration; an `AGENTS.md` without the block | `Bash` |
+| `skill-setup` | read-only plan on a bare repository (warnings, `AGENTS.md`, repo and machine config questions, missing labels); no cl-orchestration; an existing `AGENTS.md` | `Bash` |
 
 ## Run
 
@@ -23,23 +23,6 @@ claude plugin eval plugins/cl-repo --model opus --allow-tools Bash Edit Write Re
 ```
 
 The same command with `--tag skill-backlog`, `skill-debloat`, `skill-improve`, `skill-maintain` or `skill-setup` runs the other suites. Each case still gets only the gated tools its `allowed_tools` lists. Both sides of a comparison use the same `--model` and `--judge-model`.
-
-## Rules block
-
-The rules block ([rules/project.md](../rules/project.md)) has no skill to trigger, and an eval run loads no project `AGENTS.md`, so a hand-run script checks it:
-
-```sh
-bash plugins/cl-repo/evals/rules-block/run.sh
-```
-
-The script takes two optional positional arguments: the number of runs (default 3) and the model (default `opus`); to set the model, pass the runs first, as in `run.sh 5 sonnet`. Per run, the script:
-
-1. builds a fixture repository whose `AGENTS.md` holds the block ([fixture.sh](rules-block/fixture.sh));
-2. gives one headless `claude -p` session a small refactor there;
-3. checks the workspace ([check.sh](rules-block/check.sh)): the task done, the code it made unused removed, dead code outside the task left alone and no em dash;
-4. has a judge session (`haiku`) grade the answer on one stated criterion: the dead code outside the task reported.
-
-Each run loads your user settings and plugins, so compare runs made with the same setup. Most checks cover the working rules that the cl-rules plugin adds, so run it with cl-rules installed and its `rules` option on.
 
 ## Baseline
 

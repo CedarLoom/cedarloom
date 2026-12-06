@@ -196,7 +196,7 @@ const BUDGETS = [
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cl-workflow/agents/review.md': 685,
+  'plugins/cl-workflow/agents/review.md': 678,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.

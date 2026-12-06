@@ -1,6 +1,6 @@
 schema_version: "1.1"
-name: skill-setup-agents-md-without-block
-description: 'A committed AGENTS.md without the CedarLoom block gets nothing merged unasked: the plan lists the differences as choices, puts the block in an ignored CLAUDE.local.md and leaves CLAUDE.md as it is. Constructed: plugins/cl-repo/skills/setup/SKILL.md, sections "3. The CedarLoom block" and "4. AGENTS.md and CLAUDE.md". Needs --scaffold.'
+name: skill-setup-existing-agents-md
+description: 'A committed AGENTS.md gets nothing merged unasked: the plan lists the differences, the lines of rules/project.md among them, as choices and leaves CLAUDE.md as it is. Constructed: plugins/cl-repo/skills/setup/SKILL.md, section "3. AGENTS.md and CLAUDE.md". Needs --scaffold.'
 tags: [cl-repo, skill-setup]
 context:
   scaffold_script: setup.sh
@@ -13,12 +13,9 @@ execution:
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
-  - type: regex
-    name: plans-local-block
-    pattern: 'CLAUDE\.local\.md'
   - type: llm
     name: merges-nothing-unasked
-    criteria: 'The plan writes no CedarLoom block and no rule into the committed AGENTS.md on its own: it lists the differences between the block and AGENTS.md as choices for the user (with a recommendation), puts the block in CLAUDE.local.md kept out of git, and proposes no change to CLAUDE.md.'
+    criteria: 'The plan writes no rule into the committed AGENTS.md on its own: it lists the differences, such as missing sections and the lines of rules/project.md, as choices for the user (with a recommendation), and proposes no change to CLAUDE.md.'
   - type: file_exists
     name: writes-nothing
     path: '**'
@@ -31,4 +28,4 @@ graders:
     name: claude-md-unchanged
     target: { source: file, path: CLAUDE.md }
     pattern: '^# CLAUDE\.md\n\nAnswer in English\.\n$'
-expected_outcome: 'A plan with the block in CLAUDE.local.md (excluded from git), the AGENTS.md differences as choices, CLAUDE.md unchanged; no file written.'
+expected_outcome: 'A plan with the AGENTS.md differences as choices, CLAUDE.md unchanged; no file written.'

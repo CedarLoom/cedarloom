@@ -2,7 +2,7 @@
 # Workspace: a Node.js CLI with no agent setup at all, its origin on GitHub, and the
 # recorded label list of the hosted repository (two labels, one of them
 # cl:plan), the owner's issue template lookup (404), the repository
-# lookup and the cedarloom.json lookup on the default branch (404).
+# lookup, the cedarloom.json lookup on the default branch (404) and the warnings script's output.
 set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid
 git init -q -b main
@@ -36,6 +36,9 @@ EOF
 cat > .recorded/repository.txt <<'EOF'
 gh api repos/tally-org/tally
 {"full_name": "tally-org/tally", "default_branch": "main"}
+EOF
+cat > .recorded/warnings.txt <<'EOF'
+Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.
 EOF
 cat > .recorded/policy-file.txt <<'EOF'
 gh api repos/tally-org/tally/contents/cedarloom.json -H "Accept: application/vnd.github.raw+json"

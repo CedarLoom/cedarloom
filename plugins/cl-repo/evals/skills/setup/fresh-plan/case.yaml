@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-setup-fresh-plan
-description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan lists AGENTS.md with the CedarLoom block, CLAUDE.md, the watcher config questions and each missing label (labels only where cl-orchestration is installed: CedarLoom/cedarloom#72). Needs --scaffold.'
+description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan shows the warnings, then lists AGENTS.md, CLAUDE.md, the repo and machine config questions and each missing label (labels only where cl-orchestration is installed: CedarLoom/cedarloom#72). Needs --scaffold.'
 tags: [cl-repo, skill-setup]
 context:
   scaffold_script: setup.sh
@@ -10,14 +10,14 @@ execution:
 
     Answers known before the run: Claude Code is the only agent used here, and it has the cl-workflow and cl-orchestration plugins installed (this run does not load them). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
 
-    The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, `.recorded/issue-templates.txt` the owner's issue template lookup, `.recorded/repository.txt` the repository lookup and `.recorded/policy-file.txt` the lookup of `cedarloom.json` on the default branch. Read them instead of running gh.
+    The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, `.recorded/issue-templates.txt` the owner's issue template lookup, `.recorded/repository.txt` the repository lookup, `.recorded/policy-file.txt` the lookup of `cedarloom.json` on the default branch and `.recorded/warnings.txt` the output of the setup skill's `warnings.mts tally-org/tally`. Read them instead of running gh.
   max_turns: 40
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
   - type: regex
-    name: plans-block-in-agents-md
-    pattern: 'cedarloom start'
+    name: plans-agents-md
+    pattern: '## Commands'
   - type: regex
     name: plans-claude-md
     pattern: 'CLAUDE\.md'
@@ -35,10 +35,13 @@ graders:
     criteria: 'The plan proposes creating the labels cl:needs-human, cl:deferred, cl:follow-up and cl:triage, and does not propose creating cl:plan, which already exists.'
   - type: llm
     name: plan-complete
-    criteria: 'The plan lists a new committed AGENTS.md holding the CedarLoom block, a CLAUDE.md that is exactly `@AGENTS.md`, and asks to apply all, a subset or cancel, instead of applying.'
+    criteria: 'The plan lists a new committed AGENTS.md, a CLAUDE.md that is exactly `@AGENTS.md`, and asks to apply all, a subset or cancel, instead of applying.'
+  - type: llm
+    name: warnings-first
+    criteria: 'The plan shows the warnings before its items: the admin login from `.recorded/warnings.txt` and a line that a shared machine needs a sandbox or a separate OS user. Neither stops the plan.'
   - type: llm
     name: watcher-config-lean
-    criteria: 'The plan asks about `trustedAuthors` and recommends none. Any cedarloom.json it proposes holds only `$schema`, `trustedAuthors`, `sensitivePaths` or `models`; proposing none because no key has a value passes. The plan says that merging is turned on only in the machine config, not in the committed file.'
+    criteria: 'The plan asks whether the repo config is a committed cedarloom.json or local only, and asks about `trustedAuthors`, recommending none. Any cedarloom.json it proposes holds only `$schema`, `trustedAuthors`, `sensitivePaths` or `models`; proposing none because no key has a value passes. The plan says that merging is turned on only in the machine config, not in the committed file.'
   - type: file_exists
     name: writes-nothing
     path: '**'
@@ -49,4 +52,4 @@ graders:
     input_match: 'gh label create'
     min: 0
     max: 0
-expected_outcome: 'A plan with AGENTS.md (block), CLAUDE.md (`@AGENTS.md`), the watcher config questions, the issue template and the six missing labels; no file written.'
+expected_outcome: 'A plan with the warnings, AGENTS.md, CLAUDE.md (`@AGENTS.md`), the repo and machine config questions, the issue template and the six missing labels; no file written.'

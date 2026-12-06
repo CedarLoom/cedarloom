@@ -18,8 +18,8 @@ Each path with what it holds and how it reaches a session.
 
 - [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace, read by Claude Code and Codex.
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
-- [plugins/cl-repo/rules/project.md](../plugins/cl-repo/rules/project.md): repository rules (standard level and up).
-  - Linked as the CedarLoom block `setup` writes.
+- [plugins/cl-repo/rules/project.md](../plugins/cl-repo/rules/project.md): lines that point at the sections of a project's `AGENTS.md`.
+  - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
 - [plugins/cl-orchestration/rules/worker.md](../plugins/cl-orchestration/rules/worker.md): the brief template of the workers the coordinator starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
 - [plugins/cl-rules/rules/global.md](../plugins/cl-rules/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).

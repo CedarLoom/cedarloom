@@ -37,7 +37,6 @@ Run each one the mode selects and the repository supports; read a reference file
 - `build`: build, tooling and CI: [build.md](build.md).
 - `docs`: the `drift` audit of this plugin's audit skill: follow [its steps](../audit/SKILL.md) with the target `drift`.
 - `instructions`: the `instructions` audit of the same skill. Claude Code: `/skill-doctor` for unused skills and their context cost.
-- `issues`: open issues filed for the maintenance pass (search the tracker the project names for "maintenance pass"): each joins the findings, or is listed as already fixed.
 - `tests`, last because it is the longest: speed, flakiness and a mutation audit: [test-audit.md](test-audit.md). It sets the time and memory bounds for the run.
 - `hygiene`: merged branches and worktrees, stopped containers, tickets in the project's tracker that the merged work already closed. Open requests and sessions that went sideways: suggest a triage skill and a retro skill, when installed; the user starts them.
 
