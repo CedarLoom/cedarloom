@@ -71,6 +71,10 @@ test('status maps the agent states of herdr pane list', () => {
   };
 
   assert.deepEqual(status(), ['running', null]);
+  // A pane in a folder inside the worktree is the worker's.
+  pane({ cwd: join(worktree, '.cedarloom') });
+  assert.deepEqual(status(), ['running', null]);
+  pane({ cwd: worktree });
   pane({ agent_status: 'unknown' });
   assert.deepEqual(status(), ['running', null]);
   // A blocked worker is needs-you without reading its pane, whose screen can show a secret the watcher would post.

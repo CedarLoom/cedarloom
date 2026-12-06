@@ -36,7 +36,7 @@ node adapter/herdr.mts status 3f2c…
 {"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"question":null,"reason":null}}
 ```
 
-| Herdr reports for the agent in the worktree | `status` |
+| Herdr reports for the agent in the worktree or a folder inside it | `status` |
 |---|---|
 | `working` or `unknown` | `running` |
 | `blocked` (an approval or a question on screen) | `needs-you`, with a fixed `reason` and no screen text, since the watcher posts it publicly |
@@ -54,7 +54,7 @@ node adapter/herdr.mts stop 3f2c…
 {"job":"3f2c…","stopped":true}
 ```
 
-It closes the panes where an agent runs in the worktree, which ends the agent; a workspace closes with its last pane, and the user's other panes stay. With no agent left it prints `{"job", "stopped": false, "reason"}`. For a worker that wrote its result, it closes the panes and prints `"stopped": false` with a `reason`, so the result still counts.
+It closes the panes where an agent runs in the worktree or a folder inside it, which ends the agent; a workspace closes with its last pane, and the user's other panes stay. With no agent left it prints `{"job", "stopped": false, "reason"}`. For a worker that wrote its result, it closes the panes and prints `"stopped": false` with a `reason`, so the result still counts.
 
 ### cleanup
 
@@ -63,7 +63,7 @@ node adapter/herdr.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree, checks the worktree again for what the worker did before its pane closed, removes the worktree and the job's state and prints `{"job", "removed": true}`. It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use.
+It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree or a folder inside it, checks the worktree again for what the worker did before its pane closed, removes the worktree and the job's state and prints `{"job", "removed": true}`. It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use.
 
 ## How it uses Herdr
 
@@ -80,7 +80,7 @@ From the Herdr 0.9.5 docs and source, not yet run against a real Herdr:
 
 Sources: [CLI reference](https://herdr.dev/docs/cli-reference/), [Agent automation](https://herdr.dev/docs/agent-automation/), [Session state](https://herdr.dev/docs/session-state/), and the API schema in [docs/next/api/herdr-api.schema.json](https://github.com/herdrdev/herdr/blob/master/docs/next/api/herdr-api.schema.json). Herdr prints errors as `{"id", "error": {"code", "message"}}` on stderr with exit status 1.
 
-The adapter finds a job's panes by the worktree path in `cwd` or `foreground_cwd`, not by a stored pane id, since Herdr can hand those out again after a restart. `cwd` follows the folder a program reports through a terminal escape (OSC 7); `foreground_cwd` is the folder the system gives for the pane's foreground process. `herdr worktree create` checks out or creates a named branch; workers need a detached worktree, so git makes it and Herdr only runs the agent in it.
+The adapter finds a job's panes by `cwd` or `foreground_cwd` naming the worktree or a folder inside it, not by a stored pane id, since Herdr can hand those out again after a restart. `cwd` follows the folder a program reports through a terminal escape (OSC 7); `foreground_cwd` is the folder the system gives for the pane's foreground process. `herdr worktree create` checks out or creates a named branch; workers need a detached worktree, so git makes it and Herdr only runs the agent in it.
 
 ## Known limits
 
