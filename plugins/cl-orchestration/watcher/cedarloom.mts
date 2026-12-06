@@ -438,8 +438,8 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
-  // A red default branch holds every merge (decide) and gets its owner issue once per red commit while merge is on.
-  if (cfg.merge && defaultHead && isRed(defaultHead) && poll.redIssued.get(repo.toLowerCase()) !== defaultHead.oid) {
+  // A red default branch holds every merge (decide) and gets its owner issue once per red commit.
+  if (defaultHead && isRed(defaultHead) && poll.redIssued.get(repo.toLowerCase()) !== defaultHead.oid) {
     try {
       const issue = ownerIssue(repo, redText(repo, base, defaultHead.oid));
       poll.redIssued.set(repo.toLowerCase(), defaultHead.oid);

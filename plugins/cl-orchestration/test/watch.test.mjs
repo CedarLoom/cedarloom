@@ -47,7 +47,11 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
 
 test('watch: a pull request that would merge waits while the default branch is red, and merges when it is not', () => {
   const head = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state } });
-  for (const state of ['FAILURE', 'ERROR']) assert.deepEqual(decide(pr(), ctx(head(state))), { action: 'wait', reason: 'main is red at bbbbbbb, the owner merges the fix' });
+  for (const state of ['FAILURE', 'ERROR']) {
+    const d = decide(pr(), ctx(head(state)));
+    assert.equal(d.action, 'wait', state);
+    assert.match(d.reason, /\bmain\b.*\bbbbbbbb\b/);
+  }
   for (const state of ['PENDING', 'EXPECTED', 'SUCCESS', null]) assert.equal(decide(pr(), ctx(head(state))).action, 'merge', state);
   assert.equal(decide(pr(red), ctx(head('FAILURE'))).action, 'follow-up');
 });
