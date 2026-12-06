@@ -43,7 +43,7 @@ The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `p
 
 ## The assistant
 
-`/cedarloom:assistant` is a skill any Claude Code session can load, not a runtime: CedarLoom starts and keeps no chat for it. Load it where you talk to Claude Code: a terminal, an [Orca](../plugins/cedarloom/README.md) bot chat, [T3 Code](../plugins/cedarloom/README.md), or your phone through [Remote Control](https://code.claude.com/docs/en/remote-control), the phone path without Orca.
+`/cedarloom:assistant` is a skill any Claude Code session can load, not a runtime: CedarLoom starts and keeps no chat for it. Load it where you talk to Claude Code: a terminal, an [Orca](adapters/orca.md) bot chat, [T3 Code](adapters/t3code.md), or your phone through [Remote Control](https://code.claude.com/docs/en/remote-control), the phone path without Orca.
 
 - **Status.** It reports the watcher's `status` and `list` ([The watcher](watcher.md#start-and-stop)).
 - **Issues.** It files one issue per request in the repository you name, with your words and nothing added.
