@@ -23,7 +23,7 @@ export const USAGE = `usage: cedarloom <command>
   watch remove <owner | owner/repo>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
-  update                           update the plugins, restarting a running watcher
+  update                           update the plugins and restart a running watcher; refused while its work is in progress
   config show                      the config here, with the layer of each model role
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
   doctor                           check the plugins, gh, the machine config, rulesets and the watcher
@@ -244,14 +244,21 @@ function status() {
   console.log(`cedarloom ${VERSION}; ${[...installed()].map(([name, i]) => `${name} ${i.version}`).join(', ') || 'no plugins installed'}`);
 }
 
+// A job of the watcher's `list`.
+export type Job = { repo: string; pr?: number; alerts?: string[]; issues?: number[]; schedule?: string; runtime: string; status: string; job: string };
+const row = (j: Job) => {
+  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} weekly ${j.schedule}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
+  return [what, j.runtime, j.status, j.job].join('\t');
+};
+
 function list() {
-  const jobs = watcher<{ repo: string; pr?: number; alerts?: string[]; issues?: number[]; schedule?: string; runtime: string; status: string; job: string }[]>('list');
+  const jobs = watcher<Job[]>('list');
   if (!jobs.length) return console.log('no workers');
-  for (const j of jobs) {
-    const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} weekly ${j.schedule}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
-    console.log([what, j.runtime, j.status, j.job].join('\t'));
-  }
+  for (const j of jobs) console.log(row(j));
 }
+
+// The jobs an update would cut short: a worker, coordinator or weekly run that runs or waits for an answer.
+export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
 
 function stop() {
   const s = watcher<{ watcher: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[] }>('stop');
@@ -265,8 +272,12 @@ function start() {
 }
 
 // Stops a running watcher, updates the marketplace and each installed plugin of it, and starts the watcher again from the new folders.
+// Refuses while work is in progress, which the stop would end.
 function update() {
-  const running = installed().has('cl-orchestration') && watcher('status')['running'] === true;
+  const watched = installed().has('cl-orchestration');
+  const busy = watched ? inProgress(watcher<Job[]>('list')) : [];
+  if (busy.length) throw new Error(`not updated: the watcher's work is in progress:\n${busy.map(row).join('\n')}\nRun cedarloom update again once it has ended, or cedarloom stop first to stop it.`);
+  const running = watched && watcher('status')['running'] === true;
   if (running) stop();
   const claude = (...args: string[]) => { if (run('claude', args, { stdio: 'inherit' }).status !== 0) throw new Error(`claude ${args.join(' ')} failed`); };
   try {

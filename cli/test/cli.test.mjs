@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parse } from '../src/cedarloom.mts';
+import { inProgress, parse } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -57,4 +57,9 @@ test('cli: config set writes only what the loader accepts, and names the machine
   assert.equal(set.status, 0, set.stderr);
   assert.equal(cli('pause', 'acme/site').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
+});
+
+test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped', () => {
+  const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
+  assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time')]).map((j) => j.job), ['a', 'b']);
 });

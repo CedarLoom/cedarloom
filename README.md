@@ -164,7 +164,7 @@ claude plugin marketplace update cedarloom
 claude plugin update cl-workflow@cedarloom
 ```
 
-Repeat the second line for each plugin you installed. With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both for every plugin you installed for the user and restarts a running watcher. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
+Repeat the second line for each plugin you installed. With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both for every plugin you installed for the user and restarts a running watcher; while the watcher's work is in progress it refuses and lists that work. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
 
 ## Uninstall
 

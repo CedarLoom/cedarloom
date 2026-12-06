@@ -25,7 +25,7 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 | `cedarloom pause <owner/repo>` | Starts and merges nothing more in a watched repository until `resume` ([Pause](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#pause)). |
 | `cedarloom resume <owner/repo>` | Ends the pause. |
 | `cedarloom merge on \| off <owner/repo>` | Sets `merge` in the repository's section of the machine config. |
-| `cedarloom update` | Stops a running watcher and its workers as `stop` does, updates the marketplace and each installed plugin of it for the user, and starts the watcher again with the new version. Update the command itself with npm. |
+| `cedarloom update` | Updates the marketplace and each installed plugin of it for the user, stopping a running watcher first and starting it again with the new version. While `list` shows a worker, coordinator or weekly run as `running` or `needs-you`, it refuses, lists them and exits 1: run it again once they end, or `cedarloom stop` first to stop them. Update the command itself with npm. |
 | `cedarloom config show` | The config for the current folder, as the loader resolves it: the files it read, each model role with its layer, and the watcher's settings. |
 | `cedarloom config set <key> <value>` | Sets a key of the machine config. The key is a dotted path (`watch.cleanupTime`); the value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key. |
 | `cedarloom doctor` | Checks the installed plugins and their versions, the gh login, the machine config, a ruleset in each repository the machine config names, and the watcher. Exits 1 when a check fails. |
