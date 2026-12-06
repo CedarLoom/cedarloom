@@ -35,7 +35,7 @@ const SUMMARY = (about: string): Field => ({ about, words: 70, sentences: 3 });
 const OPEN: Field = { about: 'open points, risks and the defaults taken, one per item', optional: true, items: [1, 20], words: 50 };
 // An issue or pull request number, a commit id, or a task, dispatch or message id.
 const ID = /(?:[\w.-]+\/[\w.-]+)?#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9a-z]+\b/;
-// The line that marks a comment an agent posted under the owner's login (the watcher of cl-orchestration reads it).
+// The line that marks a comment an agent posted under the owner's login (the watcher reads it).
 const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
 const agentLine = (v: Values) => text(v, 'agent') === 'yes' && '<!-- cedarloom: agent -->';
 

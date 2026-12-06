@@ -1,4 +1,4 @@
-// A plugin installs as its folder alone: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, and only cl-orchestration, the bundle that installs it and the Orca adapter cl-orca name Orca.
+// A plugin installs as its folder alone: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, and only the orchestration parts of a plugin name Orca.
 // Usage: node .github/scripts/plugin-boundary.mjs   (exit 1 on any such file, listed with its rule names)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -31,12 +31,9 @@ const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;
 const HOOKS = /^plugins\/[^/]+\/hooks\/[^/]+\.json$/;
 const PREFIX = /^\^([\w-]+):/;
 const MANIFEST = '.claude-plugin/plugin.json';
-// Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `IOrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the plugin folders that may hold it: cl-workflow and cl-repo work without Orca.
+// Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `IOrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the orchestration parts that may hold it (the adapters, the watcher, the coordinate and assistant skills, the worker rules, the tests): the workflow, repository, rules and monitor features work without Orca.
 const ORCA = /(?<![A-Za-z])orca|Orca|(?<![A-Z])ORCA/;
-const ORCA_PLUGINS = new Set(['plugins/cl-orchestration', 'plugins/cedarloom', 'plugins/cl-orca']);
-
-// Each plugin that runs git keeps its own copy of the git lookup, since no plugin may import another's: the copies stay byte-identical.
-const COPIES = /^plugins\/[^/]+\/hooks\/git-program\.mts$/;
+const ORCA_FILES = /^plugins\/[^/]+\/(?:adapter\/|watcher\/|test\/|skills\/(?:coordinate|assistant)\/|rules\/worker\.md$)/;
 
 // release-please wrote each plugin's changelog up to 0.13.0.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
@@ -83,7 +80,7 @@ function blanked(text) {
 // Rule names that match in `text` of the file `path` (relative to the repository root), `plugin` being the plugin's folder and `name` its manifest name.
 export function offences(path, text, plugin, name) {
   const found = new Set();
-  if (!ORCA_PLUGINS.has(plugin) && (ORCA.test(path) || ORCA.test(text))) found.add('orca-only-orchestration');
+  if (!ORCA_FILES.test(path) && (ORCA.test(path) || ORCA.test(text))) found.add('orca-only-orchestration');
   const outside = (spec) => {
     const target = posix.join(posix.dirname(path), spec);
     return target !== plugin && !target.startsWith(`${plugin}/`);
@@ -135,10 +132,6 @@ export function scan(cwd = root) {
     const text = BINARY.test(path) ? '' : readFileSync(resolve(cwd, path), 'utf8').replaceAll('\0', '');
     const found = offences(path, text, plugin, names[plugin]);
     if (found.length) result[path] = found;
-  }
-  const copies = files.filter((path) => COPIES.test(path));
-  for (const path of copies.slice(1)) {
-    if (!readFileSync(resolve(cwd, path)).equals(readFileSync(resolve(cwd, copies[0])))) (result[path] ??= []).push(`differs-from ${copies[0]}`);
   }
   return result;
 }

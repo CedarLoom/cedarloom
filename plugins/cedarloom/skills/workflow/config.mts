@@ -41,10 +41,10 @@ const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The hours a coordinator or weekly run of the watcher runs before the watcher stops it.
 const COORDINATOR_HOURS = 8;
-// The most workers maxWorkers may allow: HARD_MAX of cl-orchestration's host-capacity.mts.
+// The most workers maxWorkers may allow: HARD_MAX of skills/coordinate/host-capacity.mts.
 const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
-// runtimes of cl-orchestration accept the same list.
+// runtimes accept the same list.
 const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.

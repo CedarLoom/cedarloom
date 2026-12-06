@@ -4,7 +4,7 @@
 
 Commands run on the host. The dev container in `.devcontainer/` is an option for a contributor who wants the toolchain isolated: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`; git still runs on the host, since the container mounts the git metadata read-only.
 
-The plugins (in `plugins/*/`, Node.js alone, no install), in `sh -lc`: `for dir in plugins/*/test; do node --import ./.github/scripts/plugin-test-env.mjs --test "$dir"/*.test.mjs || exit 1; done`.
+The plugin (in `plugins/cedarloom/`, Node.js alone, no install): `node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/*.test.mjs`.
 
 The CLI (in `cli/`): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs`.
 
@@ -27,9 +27,9 @@ The changed-files check, for each area the change touches:
 
 ## Every change considers
 
-- Scope: CedarLoom ships only the plugins and the `cedarloom` CLI, and never requires an app of its own; this repository holds no other product. The plugins are for Claude Code and Codex: cl-workflow, cl-repo, cl-orchestration, cl-rules and cl-monitor, the runtime adapters cl-orca, cl-t3code and cl-herdr, plus the Claude Code bundle cedarloom. The CLI (`cli/`) runs the installed plugins' scripts as child processes from their install folders and imports no plugin code. A script, workflow or doc that needs a plugin's files names that plugin's folder or `plugins/*/`; prefer either to a new hard-coded `plugins/cedarloom` path, since that folder holds only the bundle's manifest, changelog and license.
-- Clean slate, in code, hooks, schemas, file formats, docs and instruction text: a change that replaces or removes something removes the old form in the same pull request, with every reference to it. No shims, aliases, redirects, fallbacks to old paths, names, values or formats, deprecation, "renamed from" or "previously" notes, migration scripts or docs, version checks or feature flags for old behavior, commented-out code, or exports, files or config keys the change leaves unused. A breaking change ships as `feat!` or `fix!`; its changelog line is not a migration note ([Releasing](docs/releasing.md)), and the release-please history in `plugins/*/CHANGELOG.md` is outside this rule. A review finding "old path kept" or "dead code left" ranks Important.
-- The plugins: Linux and macOS (the plugin tests run on both, on Node.js 22; when macOS runs: [Development](docs/development.md#workflows)), Windows untested.
+- Scope: CedarLoom ships only the `cedarloom` plugin (`plugins/cedarloom/`, for Claude Code and Codex, each feature switched in `cedarloom.json`) and the `cedarloom` CLI, and never requires an app of its own; this repository holds no other product. The CLI (`cli/`) runs the installed plugin's scripts as child processes from its install folder and imports no plugin code.
+- Clean slate, in code, hooks, schemas, file formats, docs and instruction text: a change that replaces or removes something removes the old form in the same pull request, with every reference to it. No shims, aliases, redirects, fallbacks to old paths, names, values or formats, deprecation, "renamed from" or "previously" notes, migration scripts or docs, version checks or feature flags for old behavior, commented-out code, or exports, files or config keys the change leaves unused. A breaking change ships as `feat!` or `fix!`; its changelog line is not a migration note ([Releasing](docs/releasing.md)), and the release-please history in `plugins/cedarloom/CHANGELOG.md` is outside this rule. A review finding "old path kept" or "dead code left" ranks Important.
+- The plugin: Linux and macOS (the plugin tests run on both, on Node.js 22; when macOS runs: [Development](docs/development.md#workflows)), Windows untested.
 - Footguns, read before changing that area: [git and child processes](docs/agents/git-and-processes.md).
 
 ## Pointers

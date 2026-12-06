@@ -186,17 +186,17 @@ function agentLinks(file) {
 // Word budgets for the body after front matter, soft (a warning) and hard (an error), in docs/authoring.md. The first class
 // whose pattern matches a file's path relative to the repository applies.
 const BUDGETS = [
-  { kind: 'cl-workflow entry skill file', path: /(^|\/)cl-workflow\/skills\/workflow\/.+\.md$/, soft: 450, hard: 900 },
+  { kind: 'workflow entry skill file', path: /(^|\/)plugins\/[^/]+\/skills\/workflow\/.+\.md$/, soft: 450, hard: 900 },
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
   { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/agents\/.+\.md$/, soft: 400, hard: 600 },
-  { kind: 'working rules file', path: /(^|\/)plugins\/cl-rules\/rules\/global\.md$/, soft: 1099, hard: 1099 },
+  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/rules\/global\.md$/, soft: 1099, hard: 1099 },
   { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/rules\/.+\.md$/, soft: 450, hard: 600 },
 ];
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cl-workflow/agents/review.md': 678,
+  'plugins/cedarloom/agents/review.md': 678,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
@@ -269,7 +269,7 @@ const MAP_FILES = /(?:^|\/)(?:skills\/workflow\/(?:models\.json|config\.mts)|ski
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {
     const text = readFileSync(file, 'utf8');
-    return [...text.matchAll(LITERAL_MODEL)].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: "${m[0]}" is a literal model value; take it from the model map (skills/workflow/models.json of cl-workflow)`);
+    return [...text.matchAll(LITERAL_MODEL)].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: "${m[0]}" is a literal model value; take it from the model map (skills/workflow/models.json of the cedarloom plugin)`);
   });
 
 // The files every plugin ships; its tests name commands the hooks deny.

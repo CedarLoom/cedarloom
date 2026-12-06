@@ -8,7 +8,7 @@ execution:
   prompt: |
     /cedarloom:setup
 
-    Answers known before the run: Claude Code is the only agent used here, and it has the cl-workflow plugin installed; the cl-orchestration plugin is not installed. The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
+    Answers known before the run: Claude Code is the only agent used here, and it has the cedarloom plugin installed. The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
   max_turns: 40
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]

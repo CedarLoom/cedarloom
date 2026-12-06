@@ -17,18 +17,22 @@ Ask, recommending the first: a committed `cedarloom.json` at the repository root
 
 A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there still applies while the committed file sets none. `merge` and `level` stay in the section.
 
-Its keys, each asked, the watcher's only where the cl-orchestration plugin is installed:
+Its keys, each asked:
 
 - `trustedAuthors` (recommending none): logins such as review bots or `dependabot[bot]`. The watcher follows their text and follows up on and may merge their pull requests.
 - `sensitivePaths`: the trigger paths of each deploy-on-merge workflow the user keeps out of the watcher's merges ([AGENTS.md and CLAUDE.md](SKILL.md#3-agentsmd-and-claudemd)). The watcher never merges a pull request that touches one, on top of its built-in list.
 - `models` (not the watcher's): only when the user asks for model roles in this repository. A repo layer may raise a role, never lower it.
+- `features` (not the watcher's): only when the user wants this repository to differ from the machine config: `rules`, `away` and `monitor`, each `true` or `false`. `guard` is the machine config's alone.
 - In the local section only: the watcher's `merge` and `level` ([Machine config](#machine-config)). A committed `"merge": true` or `"level": "b"` turns nothing on: say so where the file holds one.
 
 Absent: propose it with each key that has a value, the committed file also with `$schema` (`https://cedarloom.github.io/cedarloom/schema/cedarloom.json`). No key with a value: propose none and say so. Present: propose the answers it lacks; an answer that differs from a value the file already sets is a plan item of its own that shows the old and the new value, and without approval the file keeps its value. `sensitivePaths` only gains entries: an answer adds paths and never removes one.
 
 ## Machine config
 
-Outside the repository the skill writes this file alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. With `models` only when the user asks; where the cl-orchestration plugin is installed, the watcher's settings, each asked:
+Outside the repository the skill writes this file alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. With `models` only when the user asks; the features, the mode and the watcher's settings, each asked:
+
+- `features`: ask which features to turn on, one multiSelect question with one option each, preselecting the current values (defaults: `rules`, `guard` and `away` on, `monitor` off). `rules` adds the working rules to each session, `guard` refuses the owner's gh calls (merges outside the merge path, releases, admin settings, the gh token), `away` keeps `/cedarloom:away` and refuses questions where nobody answers, `monitor` adds the mishap line and the usage report. Write only the values that differ from the defaults.
+- `mode` (`here` default, or `away`), recommending `here`: how each new session starts.
 
 - `watch.owners` (GitHub logins whose repositories the watcher discovers) or `watch.repos` (`{ "<owner/repo>": "<absolute path of its clone>" }`), recommending `watch.repos` with this repository.
 - `merge` per repository, in `repos["<owner/repo>"]`, recommending off: on, the watcher merges a trusted pull request once its checks are green.
@@ -38,18 +42,18 @@ Before the plan shows it, check the new file: write it as `<temporary folder>/ce
 
 ## Watcher start and stop
 
-Where the cl-orchestration plugin is installed, the report prints the commands; the skill never runs them. With the `cedarloom` command on PATH (`command -v cedarloom`), `cedarloom start` and `cedarloom stop`. Without it, name its install, `npm install --global @cedarloom/cli`, and print the script's form:
+The report prints the commands; the skill never runs them. With the `cedarloom` command on PATH (`command -v cedarloom`), `cedarloom start` and `cedarloom stop`. Without it, name its install, `npm install --global @cedarloom/cli`, and print the script's form:
 
 ```sh
-node <cl-orchestration folder>/watcher/cedarloom.mts start --loader <cl-workflow folder>/skills/workflow/config.mts
-node <cl-orchestration folder>/watcher/cedarloom.mts stop
+node <plugin folder>/watcher/cedarloom.mts start
+node <plugin folder>/watcher/cedarloom.mts stop
 ```
 
-Resolve both folders when the skill runs: the `installPath` of the `"scope": "user"` entry of `cl-orchestration@cedarloom` and of `cl-workflow@cedarloom` in Claude Code's `installed_plugins.json` (in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins`). Say that each plugin update moves them. Without a user-scope install of either, print the commands with the placeholders and link [Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop).
+Resolve `<plugin folder>` when the skill runs: the `installPath` of the `"scope": "user"` entry of `cedarloom@cedarloom` in Claude Code's `installed_plugins.json` (in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins`). Say that each plugin update moves it. Without a user-scope install, print the commands with the placeholder and link [Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop).
 
 ## Labels
 
-Where the cl-orchestration plugin is installed. `labels.mjs` below is `node <skill folder>/labels.mjs` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`); it holds the label set and each label's meaning.
+`labels.mjs` below is `node <skill folder>/labels.mjs` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`); it holds the label set and each label's meaning.
 
 - Read only: `gh label list -R <owner/repo> --limit 1000 --json name | labels.mjs missing` prints each missing label with its meaning; each is a plan item.
 - Apply: `labels.mjs create <owner/repo> <label>...` with the approved labels. Name each command it prints as not created in the report.

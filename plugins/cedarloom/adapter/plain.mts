@@ -15,7 +15,7 @@ export type Result = { pr: string | null; summary: string | null; followUps: str
 
 export const RESULT = '.cedarloom/result.json';
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; as
-// cl-workflow's config loader allows them for workerPermissionMode.
+// The config loader allows them for workerPermissionMode.
 const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.

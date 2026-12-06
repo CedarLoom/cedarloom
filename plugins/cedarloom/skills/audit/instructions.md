@@ -8,7 +8,7 @@
 | vague | Names no observable behavior ("write clean code"): no concrete action, file, command or threshold an agent can act on or check. Test: would the agent act differently without the line? | rewrite or remove |
 | enforceable | A rule a formatter, linter, hook, permission setting or CI check can enforce. | move to the tool; keep at most a pointer |
 | restates | Says what the code, the config or a linked doc already says, with no instruction: languages, versions, the scripts of a package file, a folder listing. | remove; cite the source |
-| duplicate | The same rule in two files that load together, or a rule of the working rules when every session that reads the file gets them from the cl-rules plugin (its `rules` option on). | remove one; cite the copy that stays |
+| duplicate | The same rule in two files that load together, or a rule of the working rules when every session that reads the file gets them from the cedarloom plugin (its `rules` feature on). | remove one; cite the copy that stays |
 | dead reference | A path, command, script, skill or agent name that no longer exists. | rewrite or remove |
 | history | How the file or rule came to be, dates, "we used to". | remove |
 | time-sensitive | "Until March", version numbers and model names that drift. | rewrite or remove |

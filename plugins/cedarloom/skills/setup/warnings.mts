@@ -11,7 +11,7 @@ type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
 
-// As the cl-workflow loader's REPO_NAME: no . or .. as the repository.
+// As the config loader's REPO_NAME: no . or .. as the repository.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
 // A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
