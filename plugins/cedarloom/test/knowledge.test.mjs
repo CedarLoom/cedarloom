@@ -18,6 +18,8 @@ function repo() {
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 't@example.com');
   git('config', 'user.name', 't');
+  git('config', 'commit.gpgsign', 'false');
+  git('config', 'tag.gpgsign', 'false');
   writeFileSync(join(root, 'a.js'), 'export const a = 1;\n');
   writeFileSync(join(root, 'b.js'), 'export const b = 2;\n');
   git('add', 'a.js', 'b.js');
