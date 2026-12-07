@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.17.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.16.0...cedarloom-v0.17.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cl-workflow:** configurable reviewers, one or more per tool and model
+* **cl-orchestration:** owner-only paths narrowed to what leaks secrets, steers agents or changes merging
+* **site:** the watcher now merges changes to the rest of .github (such as .github/scripts and issue templates) and to .claude-plugin manifests by its normal rules; list a path in sensitivePaths to keep it owner-only.
+* rename four skills so each starts by its short name, and fail the lint on name clashes
+* **cl-orchestration:** the skills plan, review (the mishap log), skills and monitor-report are now spec, mishaps, skillset and report (/spec, /mishaps, /skillset, /report; /cedarloom:<name>, Codex $cedarloom:<name>).
+* one cedarloom plugin, features switched in cedarloom.json ([#698](https://github.com/CedarLoom/cedarloom/issues/698))
+* **cl-repo:** the token budget measures only text agents load, CI trims pull request checks ([#704](https://github.com/CedarLoom/cedarloom/issues/704))
+* adapters start the worker on the build role's model and effort ([#703](https://github.com/CedarLoom/cedarloom/issues/703))
+
+### Features
+
+* adapters start the worker on the build role's model and effort ([#703](https://github.com/CedarLoom/cedarloom/issues/703)) ([c99c8fc](https://github.com/CedarLoom/cedarloom/commit/c99c8fcb568899f413697ef15b9d565aa949fd5c))
+* **bench:** compare four Claude Code arms on replayed tasks by pass, tokens, cost and time ([#707](https://github.com/CedarLoom/cedarloom/issues/707)) ([2c66410](https://github.com/CedarLoom/cedarloom/commit/2c66410c05af3d30f6f72d77681219df45f757e3))
+* **bench:** eight replayed pull requests as the first task set ([#723](https://github.com/CedarLoom/cedarloom/issues/723)) ([21fcb14](https://github.com/CedarLoom/cedarloom/commit/21fcb145c515e7fab1b9ad17fb53c0be304710b6))
+* **brand:** capability list for the CedarLoom Directory fit labels ([#693](https://github.com/CedarLoom/cedarloom/issues/693)) ([bc04e3f](https://github.com/CedarLoom/cedarloom/commit/bc04e3f70026b98c7811005640749eebeda46111))
+* **brand:** one token source for the CedarLoom sites ([#697](https://github.com/CedarLoom/cedarloom/issues/697)) ([ea37ff0](https://github.com/CedarLoom/cedarloom/commit/ea37ff0f6b01cf278e20960f6de62cdb9984229a))
+* **cl-monitor:** mishap trends and before and after rates as JSON ([#657](https://github.com/CedarLoom/cedarloom/issues/657)) ([814fd2e](https://github.com/CedarLoom/cedarloom/commit/814fd2e85e2e771bac4b8c9817d124fcd690e280))
+* **cl-monitor:** the report page filters by project ([#725](https://github.com/CedarLoom/cedarloom/issues/725)) ([ebd2b53](https://github.com/CedarLoom/cedarloom/commit/ebd2b533869ab55198c944ca5664ce3f19361322))
+* **cl-monitor:** the report page shows worker outcomes per day and the merge rate ([#728](https://github.com/CedarLoom/cedarloom/issues/728)) ([75acf1f](https://github.com/CedarLoom/cedarloom/commit/75acf1f1d96af53631882a64eb5452564a626e40))
+* **cl-monitor:** the usage report writes a chart page ([#691](https://github.com/CedarLoom/cedarloom/issues/691)) ([c1c6119](https://github.com/CedarLoom/cedarloom/commit/c1c6119b36ebfd538d2e2ad5f4faf51f9ad87567))
+* **cl-orchestration:** a 2-hour time limit for follow-up and fix workers ([#702](https://github.com/CedarLoom/cedarloom/issues/702)) ([f81e1be](https://github.com/CedarLoom/cedarloom/commit/f81e1bed8d387baa4d1732d020d83bac85349a16))
+* **cl-orchestration:** owner-only paths narrowed to what leaks secrets, steers agents or changes merging ([b1a8791](https://github.com/CedarLoom/cedarloom/commit/b1a8791a0dbb2074497654e341d34b3b4cca9d64))
+* **cl-orchestration:** the host limit leaves out accounts that are off in cswap ([#710](https://github.com/CedarLoom/cedarloom/issues/710)) ([0318ec2](https://github.com/CedarLoom/cedarloom/commit/0318ec2d9b8add6461b1e1893ae8f22a286413d3))
+* **cl-orchestration:** the watcher merges nothing while the default branch is red ([#700](https://github.com/CedarLoom/cedarloom/issues/700)) ([49c0cf6](https://github.com/CedarLoom/cedarloom/commit/49c0cf6c42e0bf7ca60cdaf0dd682eb2b9d8c2a5))
+* **cl-orchestration:** the watcher removes a stale cl:session after sessionHours of quiet ([#706](https://github.com/CedarLoom/cedarloom/issues/706)) ([06bc72e](https://github.com/CedarLoom/cedarloom/commit/06bc72e4710de933e24d0bb5791b2a29682fd474))
+* **cl-orchestration:** the watcher resolves conflicts on pull requests that wait for the owner ([b1a8791](https://github.com/CedarLoom/cedarloom/commit/b1a8791a0dbb2074497654e341d34b3b4cca9d64))
+* **cl-orchestration:** the watcher sends a pull request that weakens tests to the owner ([#705](https://github.com/CedarLoom/cedarloom/issues/705)) ([a2275fe](https://github.com/CedarLoom/cedarloom/commit/a2275fec13166675d323a810ce2be34710c3d6d1))
+* **cl-orchestration:** the watcher starts a follow-up for a green pull request blocked by review threads ([b1a8791](https://github.com/CedarLoom/cedarloom/commit/b1a8791a0dbb2074497654e341d34b3b4cca9d64))
+* **cl-repo:** /cl-repo:skills reviews installed skills and applies approved changes ([#663](https://github.com/CedarLoom/cedarloom/issues/663)) ([c356ca7](https://github.com/CedarLoom/cedarloom/commit/c356ca7693b06121480d59744e512321d78e5693))
+* **cl-repo:** the token budget measures only text agents load, CI trims pull request checks ([#704](https://github.com/CedarLoom/cedarloom/issues/704)) ([4840d52](https://github.com/CedarLoom/cedarloom/commit/4840d522ebd57662ff4e435d8019157573330255))
+* **cl-workflow:** configurable reviewers, one or more per tool and model ([b1a8791](https://github.com/CedarLoom/cedarloom/commit/b1a8791a0dbb2074497654e341d34b3b4cca9d64))
+* **cli:** cedarloom logs prints and follows the watcher log ([#694](https://github.com/CedarLoom/cedarloom/issues/694)) ([9e3bced](https://github.com/CedarLoom/cedarloom/commit/9e3bced9459462249c45252983782a697d9bc65d))
+* one cedarloom plugin, features switched in cedarloom.json ([#698](https://github.com/CedarLoom/cedarloom/issues/698)) ([7fd8d92](https://github.com/CedarLoom/cedarloom/commit/7fd8d925a5c6ead2ab7fd143d8ebc37019c3e479))
+* rename four skills so each starts by its short name, and fail the lint on name clashes ([b1a8791](https://github.com/CedarLoom/cedarloom/commit/b1a8791a0dbb2074497654e341d34b3b4cca9d64))
+* **site:** design pass on the shared tokens, with note, warning and danger callouts ([#708](https://github.com/CedarLoom/cedarloom/issues/708)) ([d776cce](https://github.com/CedarLoom/cedarloom/commit/d776ccefe4810f107691faf5950ac9dbecbf5c4e))
+* **site:** the navbar links the CedarLoom sites from brand/sites.json ([b1a8791](https://github.com/CedarLoom/cedarloom/commit/b1a8791a0dbb2074497654e341d34b3b4cca9d64))
+
+
+### Bug Fixes
+
+* **cedarloom:** the watcher leaves the changed-file listing and the token budget block to the owner ([#726](https://github.com/CedarLoom/cedarloom/issues/726)) ([423f837](https://github.com/CedarLoom/cedarloom/commit/423f83773da3257708752c1d5034420ba8576fdd))
+* **cl-orchestration:** the watcher removes cl:session from the pull request of a worker that ended ([#701](https://github.com/CedarLoom/cedarloom/issues/701)) ([572e649](https://github.com/CedarLoom/cedarloom/commit/572e6497a41ebd70ef394feb05cbfade0c82f94a))
+* **cl-orchestration:** the watcher skips a ready issue with an open blocking issue ([#688](https://github.com/CedarLoom/cedarloom/issues/688)) ([f7caa70](https://github.com/CedarLoom/cedarloom/commit/f7caa702e4f4c77e7bb850cee84723708f4eee23))
+* **cl-workflow:** the GitHub guard refuses gh auth status with a show-token value ([#653](https://github.com/CedarLoom/cedarloom/issues/653)) ([1a0f6ef](https://github.com/CedarLoom/cedarloom/commit/1a0f6ef8ff84947d0441dd0e7d3ed7203fc9c167))
+* **cli:** config set reads an owner/repo name with dots as one key segment ([#699](https://github.com/CedarLoom/cedarloom/issues/699)) ([7b101d8](https://github.com/CedarLoom/cedarloom/commit/7b101d894a61558a22f858606d79cf30c92b7213))
+
 ## [0.16.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.15.0...cedarloom-v0.16.0) (2026-12-06)
 
 
