@@ -15,13 +15,13 @@ Contents: [Current config](#current-config), [Repo config](#repo-config), [Machi
 
 Ask, recommending the first: a committed `cedarloom.json` at the repository root, which changes only through a pull request and holds for every contributor; local only, the `repos["<owner/repo>"]` section of the machine config; or none. For local only, warn once: any session on this machine can change this repository's merge rules and level there without a pull request.
 
-A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there still applies while the committed file sets none. `merge` and `level` stay in the section.
+A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A reviewer other than a Claude one stays in the section: the committed file refuses it. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there still applies while the committed file sets none. `merge` and `level` stay in the section.
 
 Its keys, each asked, the watcher's only where the cl-orchestration plugin is installed:
 
 - `trustedAuthors` (recommending none): logins such as review bots or `dependabot[bot]`. The watcher follows their text and follows up on and may merge their pull requests.
 - `sensitivePaths`: the trigger paths of each deploy-on-merge workflow the user keeps out of the watcher's merges ([AGENTS.md and CLAUDE.md](SKILL.md#3-agentsmd-and-claudemd)). The watcher never merges a pull request that touches one, on top of its built-in list.
-- `models` (not the watcher's): only when the user asks for model roles in this repository. A repo layer may raise a role, never lower it.
+- `models` (not the watcher's): only when the user asks for model roles or reviewers in this repository. A repo layer may raise `build` and `light`, never lower them, and add reviewers to `review`.
 - In the local section only: the watcher's `merge` and `level` ([Machine config](#machine-config)). A committed `"merge": true` or `"level": "b"` turns nothing on: say so where the file holds one.
 
 Absent: propose it with each key that has a value, the committed file also with `$schema` (`https://cedarloom.github.io/cedarloom/schema/cedarloom.json`). No key with a value: propose none and say so. Present: propose the answers it lacks; an answer that differs from a value the file already sets is a plan item of its own that shows the old and the new value, and without approval the file keeps its value. `sensitivePaths` only gains entries: an answer adds paths and never removes one.
