@@ -17,12 +17,12 @@ import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
-import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type FailedFix, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
+import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, sensitiveFiles, SESSION, skipReason, watchable, workerEnd, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, sensitiveFiles, SESSION, skipReason, watchable, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -206,23 +206,28 @@ function issueState(repo: string, n: number): string | null {
 // Whether origin has the job's branch: a new fix job on it could not push without force.
 const onOrigin = (job: Job) => (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string }[]).some((r) => r.ref === `refs/heads/${job.branch}`);
 
-// The owner issue of an alert, or of a failed fix job by its first alert: the issue the job retries (known) while it exists, else the
-// one found by its exact title among the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label
-// again. One the owner closed stays closed, but a failed fix job reopens it: closing it asked for the fix again. Returns its number.
-function ownerIssue(repo: string, key: string, failed?: FailedFix, known?: number): number {
-  const { title, body } = issueText(repo, key, failed);
+// The owner issue of title: the issue a failed fix job retries (known) while it exists, else the one found by its exact title among
+// the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label again. One the owner
+// closed stays closed, but reopen (a failed fix job) reopens it: closing it asked for the fix again. Returns its number.
+function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen = false, known?: number): number {
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
   const found = known !== undefined && state !== null ? { number: known, state }
     : (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
-  if (found && found.state !== 'OPEN' && failed) gh('issue', 'reopen', String(found.number), '-R', repo);
-  if (found && (found.state === 'OPEN' || failed)) exec(program('gh'), ['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
+  if (found && found.state !== 'OPEN' && reopen) gh('issue', 'reopen', String(found.number), '-R', repo);
+  if (found && (found.state === 'OPEN' || reopen)) exec(program('gh'), ['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
   if (found) return found.number;
   const url = exec(program('gh'), ['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
   if (!Number.isInteger(n)) throw new Error(`gh issue create printed no issue: ${url}`);
   return n;
 }
+
+// The owner issue of a red default branch: one per red commit, as a new red commit is a new break.
+const redText = (repo: string, base: string, oid: string) => ({
+  title: `Main red at ${oid.slice(0, 7)}`,
+  body: `The newest commit of ${base}, https://github.com/${repo}/commit/${oid}, has a failed check: https://github.com/${repo}/commit/${oid}/checks\n\nThe CedarLoom watcher merges no pull request into ${base} while it is red, the one that fixes it included: merge that one yourself.`,
+});
 
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
 // for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
@@ -274,7 +279,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${a.kind} alert #${a.number}`;
     if (i >= ISSUES_PER_POLL) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
     try {
-      const issue = ownerIssue(repo, a.key);
+      const issue = ownerIssue(repo, issueText(repo, a.key));
       done([a], { issue });
       note(poll, at, `owner issue #${issue}`);
     } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`); }
@@ -294,8 +299,9 @@ function countJob(job: Job, jobs: Job[]) {
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits with resumeOnReply on, by the updatedAt it was last read at
 // and why it waits, so one nobody touched costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
-// labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; cleaned?: number; self?: string };
+// labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
+// default branch commit whose owner issue the watcher opened or updated.
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -330,18 +336,21 @@ const slots = (job: Job) => [live(job), ...(job.issues ?? []).map((n) => {
   return worker ? live(worker) : `${key(job.repo, n)} worker`;
 })];
 
-// One query for the default branch and, at its head (HEAD), cedarloom.json and the CODEOWNERS files; a missing file is null.
+// One query for the default branch, its newest commit's check rollup state and, at its head (HEAD), cedarloom.json and the CODEOWNERS files; a missing file is null.
 const FILES = ['cedarloom.json', ...CODEOWNERS];
-const REPO_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } ${FILES.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
+const REPO_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } } } } ${FILES.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
 type Blob = { text?: string | null; isTruncated?: boolean } | null;
 
-// The default branch, its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
+// The default branch, its newest commit (defaultHead), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
 // or a clone's. No clone is needed.
 function repoConfig(repo: string, loaderPath: string) {
   const [owner = '', name = ''] = repo.split('/');
-  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string } | null } } }).data.repository;
+  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } } }).data.repository;
   const base = found.defaultBranchRef?.name ?? '';
   if (!BRANCH.test(base)) throw new Error('the default branch has no plain name');
+  const target = found.defaultBranchRef?.target;
+  const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null };
+  if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {
     const blob = found[`f${i}`];
@@ -356,7 +365,7 @@ function repoConfig(repo: string, loaderPath: string) {
     const found = text(i + 1);
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
-  return { base, codeowners, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
+  return { base, defaultHead, codeowners, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
 }
 
 // The clone of repo: its watch.repos path, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
@@ -418,7 +427,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   if (issuesDue) poll.issuesRead.set(repo.toLowerCase(), Date.now());
   // A repository with no open pull request and no alert or ready issue read due needs no config this poll: nothing below reads it.
   const configRead = prs.length > 0 || alertsDue || issuesDue;
-  const { base, codeowners, cfg } = configRead ? repoConfig(repo, loaderPath) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  const { base, defaultHead, codeowners, cfg } = configRead ? repoConfig(repo, loaderPath) : { base: '', defaultHead: null, codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
   const clone = () => (dir ??= cloneOf(repo, path));
@@ -432,6 +441,14 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
+  // A red default branch holds every merge (decide) and gets its owner issue once per red commit.
+  if (defaultHead && isRed(defaultHead) && poll.redIssued.get(repo.toLowerCase()) !== defaultHead.oid) {
+    try {
+      const issue = ownerIssue(repo, redText(repo, base, defaultHead.oid));
+      poll.redIssued.set(repo.toLowerCase(), defaultHead.oid);
+      note(poll, `${repo} ${base}`, `red at ${defaultHead.oid.slice(0, 7)}, merges held, owner issue #${issue}`);
+    } catch (e) { note(poll, `${repo} ${base}`, `red at ${defaultHead.oid.slice(0, 7)}, owner issue not opened: ${message(e)}`); }
+  }
 
   for (const pr of prs) {
     const at = `${repo}#${pr.number}`;
@@ -450,7 +467,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
+        d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
@@ -706,7 +723,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
   const question = job.stopped ? null : s.result?.question || (status === 'needs-you' ? s.reason || null : null);
   const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${WORKER_HOURS} hours).` : s.result?.reason || null;
-  const issue = ownerIssue(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }, job.issue);
+  const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
   for (const k of job.alerts) handled[k] = { job: job.job, issue };
   writeJson(ALERTS, handled);
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
@@ -922,7 +939,7 @@ async function run(loaderPath: string) {
   process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map() };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
