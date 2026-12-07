@@ -133,7 +133,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 |---|---|
 | Machine config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the machine-only keys such as `runtime`, `maxWorkers` and `watch`. |
 | Repo config | The settings of one repository: the committed `cedarloom.json`, shared with everyone, or the local `repos["<owner/repo>"]` section of the machine config, yours alone ([settings](/settings)). |
-| Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github`, `cedarloom.json`, `AGENTS.md` and more) plus your `sensitivePaths`. |
+| Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github/workflows`, `cedarloom.json`, `AGENTS.md` and more) plus your `sensitivePaths`. |
 | Trusted text | Text by the repository owner, a member or collaborator with write access, or a login in `trustedAuthors`. Only it reaches a worker or is acted on; agent text never counts. |
 
 ### Checking
