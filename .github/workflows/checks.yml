@@ -81,10 +81,13 @@ jobs:
       # The docs/skills.md table is generated from the skills' front matter.
       - name: Skills page
         run: node --test .github/scripts/skills-doc.test.mjs && node .github/scripts/skills-doc.mjs --check
+      # The Codex hooks file and the Antigravity plugin are generated from the Claude Code files.
+      - name: Host files
+        run: node --test .github/scripts/hosts.test.mjs && node .github/scripts/hosts.mjs --check --antigravity "$RUNNER_TEMP/antigravity"
       # The site's pages link repository files by relative path, so a release build links them at its tag.
       - name: Site links
         run: node .github/scripts/site-links.mjs
-      # brand/sites.json, the navbar list of every CedarLoom site.
+      # brand/sites.json, the top bar every CedarLoom site shares.
       - name: Site list
         run: node --test brand/sites.test.mjs
       # The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.

@@ -231,7 +231,7 @@ test('backlog apply: a rate limit that outlasts the retries stops the run and le
 test('backlog fetch: a fetch that stops early keeps the complete inventory and writes the partial one beside it', () => {
   const root = mkdtempSync(join(tmpdir(), 'backlog-'));
   execFileSync(GIT, ['-C', root, 'init', '-q']);
-  execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
   // A gh that prints the page in PAGE, or fails as a server error when PAGE is empty.
   const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ -n "$PAGE" ]; then cat "$PAGE"; else echo "HTTP 502: Bad Gateway" >&2; exit 1; fi\n', { mode: 0o755 });
