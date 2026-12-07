@@ -30,3 +30,16 @@ path = "brand/fonts/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans)"
 SPDX-License-Identifier = "OFL-1.1"
+
+# Chart.js and chartjs-chart-matrix with their license texts, copied from node_modules by .github/scripts/vendor-charts.mjs.
+[[annotations]]
+path = "plugins/cl-monitor/vendor/chart.*"
+precedence = "override"
+SPDX-FileCopyrightText = "2014-2024 Chart.js Contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "plugins/cl-monitor/vendor/chartjs-chart-matrix*"
+precedence = "override"
+SPDX-FileCopyrightText = "2019-2025 Jukka Kurkela"
+SPDX-License-Identifier = "MIT"
