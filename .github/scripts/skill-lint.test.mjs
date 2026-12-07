@@ -67,17 +67,17 @@ test('a skill flag is a bare true or false, read without its trailing blanks', (
 });
 test('the skills table reads the start flags as the lint does', () => {
   const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cedarloom');
-  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`)');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`)');
   assert.equal(entry('user-invocable: false\t').start, 'the agent');
   assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
   assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
 });
 test('own front matter fields go under metadata as quoted strings of the known keys', () => {
   const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "x"\n${fields}` })).join();
-  assert.equal(lint('metadata:\n  when: "On request."\n  writes: "Nothing."\n  codex: "false"'), '');
+  assert.equal(lint('metadata:\n  when: "On request."\n  writes: "Nothing."\n  claude-only: "true"'), '');
   assert.match(lint('writes: "Nothing."'), /writes is no skill front matter key/);
-  assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of when, writes, codex/);
-  assert.match(lint('metadata:\n  codex: false'), /metadata\.codex must be one complete double-quoted string/);
+  assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of when, writes, claude-only/);
+  assert.match(lint('metadata:\n  claude-only: true'), /metadata\.claude-only must be one complete double-quoted string/);
   assert.match(lint('metadata:\n  writes: "Updates "README.md"."'), /metadata\.writes must be one complete double-quoted string/);
   assert.match(lint('metadata: x'), /metadata must be a map/);
 });

@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[<request>]"
 metadata:
   writes: "Only what you ask: one issue per request in the repository you name, and the ready label on an issue you name. No merge, approval, comment, config change or worker stop."
-  codex: "false"
+  claude-only: "true"
 ---
 
 # Assistant

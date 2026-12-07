@@ -54,8 +54,8 @@ export function flag(fields, key) {
 // The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference); Codex
 // reads `name`, `description` and `metadata` and ignores the rest. CedarLoom's own fields go under `metadata`.
 const SKILL_KEYS = ['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility'];
-// `when` and `writes` feed docs/skills.md; `codex: "false"` marks a skill that runs only in Claude Code.
-const METADATA_KEYS = ['when', 'writes', 'codex'];
+// `when` and `writes` feed docs/skills.md; `claude-only: "true"` marks a skill that runs only in Claude Code.
+const METADATA_KEYS = ['when', 'writes', 'claude-only'];
 
 function frontMatterKeys(file, fm) {
   const errors = Object.keys(fm).filter((key) => !SKILL_KEYS.includes(key)).map((key) => `${file}: ${key} is no skill front matter key; put an own field under metadata`);
