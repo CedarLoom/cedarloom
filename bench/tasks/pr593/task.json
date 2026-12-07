@@ -1,0 +1,29 @@
+{
+  "id": "pr593",
+  "type": "critical",
+  "pr": 593,
+  "issues": [
+    590
+  ],
+  "start": "a4ee44963ef3d78b27dcd70b8e735f6c43130fb6",
+  "merge": "0061d1d001d1e9dd2cdcc2088ca1f476e6deb984",
+  "files": [
+    "docs/agents/git-and-processes.md",
+    "docs/runtime-adapters.md",
+    "plugins/cl-orchestration/skills/coordinate/delete-branch.mjs",
+    "plugins/cl-orchestration/test/delete-branch.test.mjs"
+  ],
+  "acceptance": {
+    "ref": "0061d1d001d1e9dd2cdcc2088ca1f476e6deb984",
+    "paths": [
+      "plugins/cl-orchestration/test/delete-branch.test.mjs"
+    ],
+    "command": [
+      "node",
+      "--import",
+      "./.github/scripts/plugin-test-env.mjs",
+      "--test",
+      "plugins/cl-orchestration/test/delete-branch.test.mjs"
+    ]
+  }
+}

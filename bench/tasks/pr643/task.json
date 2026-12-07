@@ -1,0 +1,28 @@
+{
+  "id": "pr643",
+  "type": "routine fix",
+  "pr": 643,
+  "issues": [
+    621
+  ],
+  "start": "8541632e705486242be394fcea13a3d7d918a958",
+  "merge": "c6b9c0043a477644d26cdd2050131b2eccacfeae",
+  "files": [
+    "plugins/cl-herdr/README.md",
+    "plugins/cl-herdr/adapter/herdr.mts",
+    "plugins/cl-herdr/test/herdr.test.mjs"
+  ],
+  "acceptance": {
+    "ref": "c6b9c0043a477644d26cdd2050131b2eccacfeae",
+    "paths": [
+      "plugins/cl-herdr/test/herdr.test.mjs"
+    ],
+    "command": [
+      "node",
+      "--import",
+      "./.github/scripts/plugin-test-env.mjs",
+      "--test",
+      "plugins/cl-herdr/test/herdr.test.mjs"
+    ]
+  }
+}

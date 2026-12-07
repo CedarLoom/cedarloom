@@ -1,0 +1,32 @@
+{
+  "id": "pr641",
+  "type": "multi-file",
+  "pr": 641,
+  "issues": [
+    628
+  ],
+  "start": "9f2f9d32c157ea17d16a4f1be2b00594fde20add",
+  "merge": "8541632e705486242be394fcea13a3d7d918a958",
+  "files": [
+    "docs/plugins.md",
+    "plugins/cl-repo/evals/skills/setup/fresh-plan/case.yaml",
+    "plugins/cl-repo/skills/setup/SKILL.md",
+    "plugins/cl-repo/skills/setup/config.md",
+    "plugins/cl-repo/skills/setup/release.md",
+    "plugins/cl-repo/skills/setup/warnings.mts",
+    "plugins/cl-repo/test/setup-warnings.test.mjs"
+  ],
+  "acceptance": {
+    "ref": "8541632e705486242be394fcea13a3d7d918a958",
+    "paths": [
+      "plugins/cl-repo/test/setup-warnings.test.mjs"
+    ],
+    "command": [
+      "node",
+      "--import",
+      "./.github/scripts/plugin-test-env.mjs",
+      "--test",
+      "plugins/cl-repo/test/setup-warnings.test.mjs"
+    ]
+  }
+}
