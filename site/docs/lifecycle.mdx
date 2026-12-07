@@ -37,6 +37,7 @@ You can also add the ready label (`cl:ready` by default) to an issue, or ask the
 - [`merge`](/settings#merge) is on. It is off unless you turn it on.
 - Every check on the head is green, and GitHub's merge state is clean.
 - The pull request touches no sensitive path: a built-in one such as `.github` or `cedarloom.json`, or one you list in [`sensitivePaths`](/settings#sensitivePaths).
+- The pull request deletes no JS or TS test file and adds no `.only(` or `.skip(` to one.
 
 Otherwise the pull request stays open for you, and one the watcher refuses gets the `needs-owner` label.
 

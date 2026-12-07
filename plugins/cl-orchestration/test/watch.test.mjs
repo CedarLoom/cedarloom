@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, questionComment, requests, sensitiveFiles, watchable, workerEnd } from '../watcher/watch.mts';
+import { brief, codeOwners, decide, questionComment, requests, sensitiveFiles, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -43,6 +43,16 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra']),
     ['.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
+});
+
+test('watch: a deleted test file and an added .skip( in one weaken tests, an added test and a deleted source file do not', () => {
+  const diff = [
+    'diff --git a/src/old.mjs b/src/old.mjs', 'deleted file mode 100644', 'index 587be6b..0000000', '--- a/src/old.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-x',
+    'diff --git a/test/a.test.mjs b/test/a.test.mjs', 'index 0f7623e..27b7acd 100644', '--- a/test/a.test.mjs', '+++ b/test/a.test.mjs', "@@ -1,0 +2,2 @@ it('a', () => {});", "+it.skip('b', () => {});", "+it('c', () => {});",
+    'diff --git a/test/gone.test.mjs b/test/gone.test.mjs', 'deleted file mode 100644', 'index 975fbec..0000000', '--- a/test/gone.test.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-y',
+    '',
+  ].join('\n');
+  assert.deepEqual(weakenedTests(diff), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted']);
 });
 
 test('watch: a pull request that would merge waits while the default branch is red, and merges when it is not', () => {
