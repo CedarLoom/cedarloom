@@ -22,7 +22,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, sensitiveFiles, SESSION, skipReason, watchable, workerEnd, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -793,25 +793,21 @@ function cycle(loaderPath: string, memory: Memory) {
         log(`${job.repo} ${job.branch}: worker ${job.job} ${s.status} without a pull request`);
         continue;
       }
-      // `stop` is the owner's: no comment on its pull request.
-      if (job.stopped) {
-        job.handled = true;
-        log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped by cedarloom stop`);
-        continue;
-      }
       if (job.pr === undefined) continue;
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
-      // its result. stopped and failed end without one.
-      const question = s.result?.question || (s.status === 'needs-you' ? s.reason || 'The worker waits for an answer.' : null);
+      // its result. `stop` is the owner's: no comment on its pull request.
+      const { question, ended } = workerEnd(s, !!job.stopped);
+      // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
+      // a call that fails holds the pull request this poll (running, in the catch) and is tried again next poll.
+      if (ended) dropLabel(job.repo, job.pr, SESSION);
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
         comment(job.repo, job.pr, questionComment(question));
         label(job.repo, job.pr);
       }
-      // Only once the question is posted and labelled: a failed post is tried again next poll.
-      if (s.status === 'needs-you') job.asked = true;
-      else job.handled = true;
-      log(`${job.repo}#${job.pr}: worker ${job.job} ${s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : s.reason ? `: ${s.reason}` : ''}`);
+      if (ended) job.handled = true;
+      else job.asked = true;
+      log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${ended ? `, ${SESSION} off` : ''}`);
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it.
       for (const k of slots(job)) running.add(k);
