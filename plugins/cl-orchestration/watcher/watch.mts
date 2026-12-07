@@ -95,6 +95,41 @@ export function labelQuestion(texts: Text[], self: string, needsOwner: NeedsOwne
 export const replies = (texts: Text[], trust: Trust, question: Text) =>
   texts.filter((t) => Date.parse(t.at) > Date.parse(question.at) && !byAgent(t.body) && trustOf(t, trust) === 'person' && t.body.trim() !== '');
 
+// The end of a worker with a pull request that no longer runs (cycle), from its status s (not running) and whether `stop` ended it.
+// question: posted with needs-owner, the result's or, while the worker waits (needs-you), the status's reason; none after `stop`, the
+// owner's. ended: the pull request loses cl:session and the job is handled; a worker that waits keeps both and is asked instead.
+export function workerEnd(s: { status: string; result: { question: string | null } | null; reason?: string }, stopped: boolean) {
+  const waits = s.status === 'needs-you' && !stopped;
+  return { question: stopped ? null : s.result?.question || (waits ? s.reason || 'The worker waits for an answer.' : null), ended: !waits };
+}
+
+// The heading of the comment with which the watcher removes a stale cl:session (staleSession); sessionEnd reads it back.
+export const RELEASED = 'CedarLoom released this pull request:';
+export const releaseComment = (hours: number) => `${RELEASED} it had \`${SESSION}\` with no CedarLoom worker on it and no push, comment or review for ${hours} hours, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${SESSION}\` again and push, comment or review at least every ${hours} hours.`;
+
+// Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,
+// nothing but the label would keep the watcher from handling it (a needs-owner one stays the owner's), and pr has not changed for
+// hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new).
+export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number }): boolean {
+  const labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
+  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers) === null
+    && c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000;
+}
+
+// When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and
+// removal; previous: its last removal before that addition. A removal the watcher made for a stale label (its release comment after
+// the addition, the removal at most RELEASE_GAP later) ended no session that saw the text: the session before it counts.
+const RELEASE_GAP = 5 * 60_000;
+export function sessionEnd(texts: Text[], self: string, labelled: string | null, unlabelled: string | null, previous: string | null): string | null {
+  const end = Date.parse(unlabelled ?? '');
+  const released = texts.some((t) => {
+    const at = Date.parse(t.at);
+    return t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(RELEASED)
+      && (labelled === null || at > Date.parse(labelled)) && at <= end && end - at <= RELEASE_GAP;
+  });
+  return released ? previous : unlabelled;
+}
+
 // Why the watcher leaves the pull request alone this poll, or null.
 export function skipReason(pr: Pr, running: boolean): string | null {
   const labels = pr.labels.map((l) => l.name.toLowerCase());
@@ -133,11 +168,16 @@ export function watchable(owner: string, listed: Listed[], exclude: string[]): s
     && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !out.has(r.nameWithOwner.toLowerCase())).map((r) => r.nameWithOwner);
 }
 
+// The newest commit of the default branch and its check rollup state, null without checks. FAILURE or ERROR holds every merge.
+export type DefaultHead = { oid: string; state: string | null };
+export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || head?.state === 'ERROR';
+
 // What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
 // waits for an answer; resume: the needs-owner label times with resumeOnReply on, else null; paused: the repository is in watch.paused,
-// so nothing starts or merges and a pull request that would waits.
-export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; self: string; codeOwners: string[] }): Decision {
+// so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
+// makes a pull request that would merge wait, the one that fixes it too.
+export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; self: string; codeOwners: string[] }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume !== null, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
@@ -172,6 +212,7 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
   // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too.
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
+  if (isRed(c.defaultHead)) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, the owner merges the fix` };
   return { action: 'merge', reason: 'CI green' };
 }
 

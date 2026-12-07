@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, questionComment, requests, sensitiveFiles, watchable } from '../watcher/watch.mts';
+import { brief, codeOwners, decide, questionComment, releaseComment, requests, sensitiveFiles, sessionEnd, staleSession, watchable, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -43,6 +43,17 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra']),
     ['.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
+});
+
+test('watch: a pull request that would merge waits while the default branch is red, and merges when it is not', () => {
+  const head = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state } });
+  for (const state of ['FAILURE', 'ERROR']) {
+    const d = decide(pr(), ctx(head(state)));
+    assert.equal(d.action, 'wait', state);
+    assert.match(d.reason, /\bmain\b.*\bbbbbbbb\b/);
+  }
+  for (const state of ['PENDING', 'EXPECTED', 'SUCCESS', null]) assert.equal(decide(pr(), ctx(head(state))).action, 'merge', state);
+  assert.equal(decide(pr(red), ctx(head('FAILURE'))).action, 'follow-up');
 });
 
 test('watch: only trusted text after the baseline asks for changes, and only it reaches the brief', () => {
@@ -99,6 +110,18 @@ test('watch: a session, the owner, a draft, a fork or a running follow-up keeps 
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
 });
 
+test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it', () => {
+  const asked = { question: 'Which name?' };
+  for (const [s, stopped, end] of [
+    [{ status: 'done', result: { question: null } }, false, { question: null, ended: true }],
+    [{ status: 'failed', result: null, reason: 'crashed' }, false, { question: null, ended: true }],
+    [{ status: 'stopped', result: null }, true, { question: null, ended: true }],
+    [{ status: 'done', result: asked }, false, { question: 'Which name?', ended: true }],
+    [{ status: 'needs-you', result: null, reason: 'Merge it?' }, false, { question: 'Merge it?', ended: false }],
+    [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, { question: null, ended: true }],
+  ]) assert.deepEqual(workerEnd(s, stopped), end, JSON.stringify({ s, stopped }));
+});
+
 test('watch: a person\'s reply after the worker\'s question lifts the needs-owner the question set, within the cap; nothing else lifts it', () => {
   const owned = pr({ labels: [{ name: 'needs-owner' }] });
   const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
@@ -144,4 +167,24 @@ test('watch: an owner\'s listed repositories drop archived ones, forks, read-onl
     repo('acme/skip'), repo('other/app'), repo('acme/..'),
   ];
   assert.deepEqual(watchable('ACME', listed, ['Acme/Skip']), ['acme/app', 'acme/tool', 'Acme/Admin']);
+});
+
+test('watch: a cl:session pull request with no worker and 3 quiet hours is released, and its older review text then counts', () => {
+  const held = pr({ labels: [{ name: 'cl:session' }], updatedAt: '2026-12-01T09:00:00Z' });
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  const c = { running: false, waiting: false, mergers: ['me'], hours: 2, now };
+  assert.equal(staleSession(held, c), true);
+  assert.equal(staleSession(held, { ...c, running: true }), false);
+  assert.equal(staleSession(held, { ...c, waiting: true }), false);
+  assert.equal(staleSession(held, { ...c, hours: 4 }), false);
+  assert.equal(staleSession(pr({ ...held, labels: [{ name: 'cl:session' }, { name: 'needs-owner' }] }), c), false);
+  // The released session ended at the removal, but the review it left unanswered still starts a follow-up.
+  const review = say('collab', 'COLLABORATOR', 'rename this', '2026-12-01T09:30:00Z', 'review comment');
+  const release = say('me', 'OWNER', `${releaseComment(2)}${AGENT}`, '2026-12-01T12:00:00Z');
+  const end = sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T12:00:01Z', '2026-12-01T07:00:00Z');
+  assert.equal(end, '2026-12-01T07:00:00Z');
+  assert.equal(decide(pr(), ctx({ texts: [review, release], sessionEnd: end })).action, 'follow-up');
+  // A later session's own end counts, and so does a live session's end after a removal that failed.
+  assert.equal(sessionEnd([review, release], 'me', '2026-12-01T12:30:00Z', '2026-12-01T13:00:00Z', '2026-12-01T12:00:01Z'), '2026-12-01T13:00:00Z');
+  assert.equal(sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T14:00:00Z', null), '2026-12-01T14:00:00Z');
 });

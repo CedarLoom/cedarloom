@@ -17,22 +17,23 @@ import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
-import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type FailedFix, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
+import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, sensitiveFiles, SESSION, skipReason, watchable, type Decision, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
-// yet; ready: its repository's readyLabel; outOfTime: the watcher stopped the coordinator or weekly run after coordinatorHours;
-// schedule: the weekly run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
+// yet; ready: its repository's readyLabel; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
+// worker the watcher started on pr; resumed: when it last ran again after it waited (ISO); schedule: the weekly run it is.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; resumed?: string; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
-type Config = { merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Build = { model: string; effort: string };
+type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -41,6 +42,8 @@ const POLL = 3 * 60_000;
 // The least time between the end of a poll and one an event wakes early, so events cost at most a poll a minute (docs/watcher.md#event-hint).
 const HINT_GAP = 60_000;
 const HOUR = 60 * 60_000;
+// The hours a follow-up or fix worker runs before the watcher stops it.
+const WORKER_HOURS = 2;
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher.md#limits).
@@ -105,7 +108,7 @@ function dropLabel(repo: string, n: number, name: string) {
 // The time label name was last added (labeled) or removed (unlabeled) on issue or pull request n, from its events, oldest first.
 function labelTimes(repo: string, n: number) {
   const events = lines<{ event: string; label: string; at: string }>('api', `repos/${repo}/issues/${n}/events`, '--paginate', '--jq', '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
-  return (event: 'labeled' | 'unlabeled', name: string) => events.filter((e) => e.event === event && e.label === name).at(-1)?.at ?? null;
+  return (event: 'labeled' | 'unlabeled', name: string, before?: string | null) => events.filter((e) => e.event === event && e.label === name && (!before || Date.parse(e.at) < Date.parse(before))).at(-1)?.at ?? null;
 }
 
 function texts(repo: string, n: number): Text[] {
@@ -165,15 +168,15 @@ function admitted(cfg: Config, working: number) {
 }
 
 // Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime), and records it in jobs.json.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, poll: Poll): Job {
+// terminal runtime) on the repository's build model and effort, and records it in jobs.json.
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, build: Build, poll: Poll): Job {
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   writeFileSync(file, text);
   try {
     const { runtime, terminalCommand } = poll.cfg;
     const launch = runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : [];
-    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--permission-mode', poll.cfg.workerPermissionMode, ...launch) as { job: string };
+    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--permission-mode', poll.cfg.workerPermissionMode, '--model', build.model, '--effort', build.effort, ...launch) as { job: string };
     const record: Job = { ...job, job: started.job, runtime, started: new Date().toISOString() };
     poll.jobs.push(record);
     writeJson(JOBS, poll.jobs);
@@ -184,11 +187,11 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   }
 }
 
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, poll: Poll) {
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, build: Build, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, poll);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, build, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
@@ -203,17 +206,16 @@ function issueState(repo: string, n: number): string | null {
 // Whether origin has the job's branch: a new fix job on it could not push without force.
 const onOrigin = (job: Job) => (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string }[]).some((r) => r.ref === `refs/heads/${job.branch}`);
 
-// The owner issue of an alert, or of a failed fix job by its first alert: the issue the job retries (known) while it exists, else the
-// one found by its exact title among the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label
-// again. One the owner closed stays closed, but a failed fix job reopens it: closing it asked for the fix again. Returns its number.
-function ownerIssue(repo: string, key: string, failed?: FailedFix, known?: number): number {
-  const { title, body } = issueText(repo, key, failed);
+// The owner issue of title: the issue a failed fix job retries (known) while it exists, else the one found by its exact title among
+// the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label again. One the owner
+// closed stays closed, but reopen (a failed fix job) reopens it: closing it asked for the fix again. Returns its number.
+function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen = false, known?: number): number {
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
   const found = known !== undefined && state !== null ? { number: known, state }
     : (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
-  if (found && found.state !== 'OPEN' && failed) gh('issue', 'reopen', String(found.number), '-R', repo);
-  if (found && (found.state === 'OPEN' || failed)) exec(program('gh'), ['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
+  if (found && found.state !== 'OPEN' && reopen) gh('issue', 'reopen', String(found.number), '-R', repo);
+  if (found && (found.state === 'OPEN' || reopen)) exec(program('gh'), ['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
   if (found) return found.number;
   const url = exec(program('gh'), ['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
@@ -221,10 +223,16 @@ function ownerIssue(repo: string, key: string, failed?: FailedFix, known?: numbe
   return n;
 }
 
+// The owner issue of a red default branch: one per red commit, as a new red commit is a new break.
+const redText = (repo: string, base: string, oid: string) => ({
+  title: `Main red at ${oid.slice(0, 7)}`,
+  body: `The newest commit of ${base}, https://github.com/${repo}/commit/${oid}, has a failed check: https://github.com/${repo}/commit/${oid}/checks\n\nThe CedarLoom watcher merges no pull request into ${base} while it is red, the one that fixes it included: merge that one yourself.`,
+});
+
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
 // for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
 // its failed fix job (retry). open: the open pull requests.
-function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], poll: Poll, paused: boolean) {
+function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
@@ -261,7 +269,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
       const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
-      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, poll);
+      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, build, poll);
       done(group, { job: job.job });
       poll.running.add(live(job));
       note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
@@ -271,7 +279,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${a.kind} alert #${a.number}`;
     if (i >= ISSUES_PER_POLL) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
     try {
-      const issue = ownerIssue(repo, a.key);
+      const issue = ownerIssue(repo, issueText(repo, a.key));
       done([a], { issue });
       note(poll, at, `owner issue #${issue}`);
     } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`); }
@@ -291,8 +299,9 @@ function countJob(job: Job, jobs: Job[]) {
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits with resumeOnReply on, by the updatedAt it was last read at
 // and why it waits, so one nobody touched costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
-// labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; cleaned?: number; self?: string };
+// labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
+// default branch commit whose owner issue the watcher opened or updated.
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -327,18 +336,21 @@ const slots = (job: Job) => [live(job), ...(job.issues ?? []).map((n) => {
   return worker ? live(worker) : `${key(job.repo, n)} worker`;
 })];
 
-// One query for the default branch and, at its head (HEAD), cedarloom.json and the CODEOWNERS files; a missing file is null.
+// One query for the default branch, its newest commit's check rollup state and, at its head (HEAD), cedarloom.json and the CODEOWNERS files; a missing file is null.
 const FILES = ['cedarloom.json', ...CODEOWNERS];
-const REPO_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } ${FILES.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
+const REPO_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } } } } ${FILES.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
 type Blob = { text?: string | null; isTruncated?: boolean } | null;
 
-// The default branch, its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
+// The default branch, its newest commit (defaultHead), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
 // or a clone's. No clone is needed.
 function repoConfig(repo: string, loaderPath: string) {
   const [owner = '', name = ''] = repo.split('/');
-  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string } | null } } }).data.repository;
+  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } } }).data.repository;
   const base = found.defaultBranchRef?.name ?? '';
   if (!BRANCH.test(base)) throw new Error('the default branch has no plain name');
+  const target = found.defaultBranchRef?.target;
+  const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null };
+  if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {
     const blob = found[`f${i}`];
@@ -353,7 +365,7 @@ function repoConfig(repo: string, loaderPath: string) {
     const found = text(i + 1);
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
-  return { base, codeowners, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
+  return { base, defaultHead, codeowners, cfg: loader(loaderPath, committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
 }
 
 // The clone of repo: its watch.repos path, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
@@ -415,7 +427,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   if (issuesDue) poll.issuesRead.set(repo.toLowerCase(), Date.now());
   // A repository with no open pull request and no alert or ready issue read due needs no config this poll: nothing below reads it.
   const configRead = prs.length > 0 || alertsDue || issuesDue;
-  const { base, codeowners, cfg } = configRead ? repoConfig(repo, loaderPath) : { base: '', codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  const { base, defaultHead, codeowners, cfg } = configRead ? repoConfig(repo, loaderPath) : { base: '', defaultHead: null, codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
   const clone = () => (dir ??= cloneOf(repo, path));
@@ -429,12 +441,29 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
+  // A red default branch holds every merge (decide) and gets its owner issue once per red commit.
+  if (defaultHead && isRed(defaultHead) && poll.redIssued.get(repo.toLowerCase()) !== defaultHead.oid) {
+    try {
+      const issue = ownerIssue(repo, redText(repo, base, defaultHead.oid));
+      poll.redIssued.set(repo.toLowerCase(), defaultHead.oid);
+      note(poll, `${repo} ${base}`, `red at ${defaultHead.oid.slice(0, 7)}, merges held, owner issue #${issue}`);
+    } catch (e) { note(poll, `${repo} ${base}`, `red at ${defaultHead.oid.slice(0, 7)}, owner issue not opened: ${message(e)}`); }
+  }
 
+  // Read once a pull request may lose a stale cl:session.
+  let coordinated: ((branch: string) => boolean) | undefined;
   for (const pr of prs) {
     const at = `${repo}#${pr.number}`;
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
       const waiting = poll.waiting.get(key(repo, pr.number));
+      // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
+      if (staleSession(pr, { running, waiting: waiting !== undefined, mergers, hours: cfg.sessionHours, now: Date.now() }) && !(coordinated ??= coordinatorHolds(repo, poll))(pr.headRefName)) {
+        comment(repo, pr.number, releaseComment(cfg.sessionHours));
+        dropLabel(repo, pr.number, SESSION);
+        pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
+        log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
+      }
       const quiet = poll.unanswered.get(at);
       const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (cfg.resumeOnReply && quiet?.updatedAt === pr.updatedAt ? quiet.reason : null);
       let d: Decision;
@@ -447,7 +476,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, self: poll.self ?? '', codeOwners: owners });
+        d = decide(pr, { texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
@@ -460,7 +489,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
             if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
           }
-          startFollowUp(repo, clone(), pr, d, poll);
+          startFollowUp(repo, clone(), pr, d, cfg.models.build, poll);
           poll.running.add(key(repo, pr.number));
           line = `follow-up ${d.n} started: ${d.reasons.join('; ')}`;
         }
@@ -514,15 +543,15 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   if (cfg.level !== 'a' && issuesDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
   else if (cfg.level !== 'a' && issuesDue) {
-    try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
+    try { pollIssues(repo, clone, base, cfg.readyLabel, writes, loaderPath, cfg.models.build, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
-  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, poll, paused);
+  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
 }
 
 // At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
 // and no open issue blocks (ready.mts pick), as many as the cap allows beside the coordinator. Its issues are claimed once it runs: readyLabel off, cl:session
 // on, and jobs.json holds them.
-function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, loaderPath: string, poll: Poll) {
+function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, loaderPath: string, build: Build, poll: Poll) {
   const at = `${repo} ready issues`;
   const running = poll.jobs.filter((j) => j.issues !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
   if (running.length) return note(poll, at, `a coordinator runs (${running.map((j) => j.job).join(', ')})`);
@@ -560,7 +589,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
-  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(loaderPath) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, poll);
+  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(loaderPath) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, build, poll);
   for (const k of slots(job)) poll.running.add(k);
   picked.forEach(() => reserved(DIR, Date.now()));
   const unclaimed: number[] = [];
@@ -602,7 +631,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);
     try {
-      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, poll);
+      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, cfg.models.build, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job}`);
     } catch (e) { note(poll, at, `not started, runs again next week: ${message(e)}`); }
@@ -702,11 +731,20 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   if (status === 'needs-you') adapter(job.runtime, 'stop', job.job);
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
   const question = job.stopped ? null : s.result?.question || (status === 'needs-you' ? s.reason || null : null);
-  const reason = job.stopped ? null : s.result?.reason || null;
-  const issue = ownerIssue(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }, job.issue);
+  const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${WORKER_HOURS} hours).` : s.result?.reason || null;
+  const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
   for (const k of job.alerts) handled[k] = { job: job.job, issue };
   writeJson(ALERTS, handled);
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
+}
+
+// Whether job is out of time at now: a coordinator or weekly run coordinatorHours after it started, a follow-up or fix worker
+// WORKER_HOURS after it started or last ran again after it waited. A worker that waited at the last poll, a coordinator's worker
+// and a job that ended have no limit.
+export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'started' | 'waits' | 'resumed'>, now: number, coordinatorHours: number): boolean {
+  if (job.handled || job.stopped) return false;
+  if (job.issues !== undefined || job.schedule !== undefined) return now - Date.parse(job.started) >= coordinatorHours * HOUR;
+  return Boolean(job.followUp || job.alerts) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
 
 function cycle(loaderPath: string, memory: Memory) {
@@ -717,18 +755,20 @@ function cycle(loaderPath: string, memory: Memory) {
   for (const job of jobs) {
     try {
       countJob(job, jobs);
-      // A coordinator or weekly run past coordinatorHours is stopped and ends below as out of time, also when its status or its stop
-      // fails (both logged), so a hung one never holds slots, ready issues or next week's run.
-      // Once out of time it stays ended, so an end that fails part-way is retried as one, whatever its status says.
-      const what = job.schedule ? `${job.schedule} run` : 'coordinator';
-      const late = (job.issues !== undefined || job.schedule !== undefined) && !job.handled && !job.stopped && Date.now() - Date.parse(job.started) >= cfg.coordinatorHours * HOUR;
+      // A job past its time limit (late) is stopped and ends below as out of time, also when its status or its stop fails (both
+      // logged), so a hung one never holds slots, ready issues, a pull request or next week's run. A follow-up or fix worker that
+      // waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
+      // ended, so an end that fails part-way is retried as one, whatever its status says.
+      const lead = job.issues !== undefined || job.schedule !== undefined;
+      const what = job.schedule ? `${job.schedule} run` : lead ? 'coordinator' : 'worker';
+      const overdue = late(job, Date.now(), cfg.coordinatorHours);
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
-        if (!late) throw e;
+        if (!overdue) throw e;
         log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`);
         s = { status: 'running', result: null };
       }
-      if (late && (job.outOfTime || ['running', 'needs-you'].includes(s.status))) {
+      if (overdue && (job.outOfTime || s.status === 'running' || (lead && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
           try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`); }
           job.outOfTime = true;
@@ -738,7 +778,7 @@ function cycle(loaderPath: string, memory: Memory) {
       }
       // For list, which asked alone misses: a coordinator waits without a question posted. Before the gh calls below,
       // which may fail; jobs.json is written after the loop.
-      if (s.status === 'needs-you') job.waits = true; else delete job.waits;
+      if (s.status === 'needs-you') job.waits = true; else if (job.waits) { job.resumed = new Date().toISOString(); delete job.waits; }
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
@@ -778,7 +818,7 @@ function cycle(loaderPath: string, memory: Memory) {
         if (job.pr === undefined) {
           job.handled = true;
           const reason = s.result?.reason || s.reason;
-          log(`${job.repo}: fix worker ${job.job} ${s.status}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : reason ? `: ${reason}` : ''}`);
+          log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${WORKER_HOURS} hours` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : reason ? `: ${reason}` : ''}`);
           continue;
         }
         log(`${job.repo}: fix worker ${job.job} ${line}`);
@@ -792,25 +832,29 @@ function cycle(loaderPath: string, memory: Memory) {
         log(`${job.repo} ${job.branch}: worker ${job.job} ${s.status} without a pull request`);
         continue;
       }
-      // `stop` is the owner's: no comment on its pull request.
-      if (job.stopped) {
+      if (job.pr === undefined) continue;
+      if (job.outOfTime) {
+        // The label first: a failed comment is posted again next poll, a posted one never twice.
+        label(job.repo, job.pr);
+        comment(job.repo, job.pr, `The CedarLoom worker on this pull request ran out of time (${WORKER_HOURS} hours) and was stopped, so it waits for you.`);
         job.handled = true;
-        log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped by cedarloom stop`);
+        log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${WORKER_HOURS} hours, labelled ${NEEDS_OWNER}`);
         continue;
       }
-      if (job.pr === undefined) continue;
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
-      // its result. stopped and failed end without one.
-      const question = s.result?.question || (s.status === 'needs-you' ? s.reason || 'The worker waits for an answer.' : null);
+      // its result. `stop` is the owner's: no comment on its pull request.
+      const { question, ended } = workerEnd(s, !!job.stopped);
+      // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
+      // a call that fails holds the pull request this poll (running, in the catch) and is tried again next poll.
+      if (ended) dropLabel(job.repo, job.pr, SESSION);
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
         comment(job.repo, job.pr, questionComment(question));
         label(job.repo, job.pr);
       }
-      // Only once the question is posted and labelled: a failed post is tried again next poll.
-      if (s.status === 'needs-you') job.asked = true;
-      else job.handled = true;
-      log(`${job.repo}#${job.pr}: worker ${job.job} ${s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : s.reason ? `: ${s.reason}` : ''}`);
+      if (ended) job.handled = true;
+      else job.asked = true;
+      log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${ended ? `, ${SESSION} off` : ''}`);
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it.
       for (const k of slots(job)) running.add(k);
@@ -904,7 +948,7 @@ async function run(loaderPath: string) {
   process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map() };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
@@ -955,19 +999,52 @@ function coordinated(job: Job, n: number): Job[] {
   let files: string[];
   try { files = readdirSync(COORDINATED); } catch { return []; }
   return files.filter((f) => f.toLowerCase() === name).flatMap((f) => {
-    let fd: number;
-    try { fd = openSync(join(COORDINATED, f), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return []; }
-    let id: unknown;
-    try {
-      const stat = fstatSync(fd);
-      if (!stat.isFile() || stat.size > 4096 || stat.mtimeMs < Date.parse(job.started)) return [];
-      ({ job: id } = JSON.parse(readFileSync(fd, 'utf8')) as { job?: unknown });
-    } catch { return []; } finally { closeSync(fd); }
-    if (typeof id !== 'string') return [];
+    const id = jobId(f, Date.parse(job.started));
+    if (id === null) return [];
     let branch = `issue-${n}`;
     try { const s = adapter(job.runtime, 'status', id) as { branch?: unknown }; if (typeof s.branch === 'string' && BRANCH.test(s.branch)) branch = s.branch; } catch { /* unreadable: its slot keeps the issue's name */ }
     return [{ job: id, runtime: job.runtime, repo: job.repo, branch, started: job.started }];
   });
+}
+
+// The job id of the .job file f in COORDINATED, written at or after since (ms), or null: a link or a FIFO in its place is neither
+// followed nor waited on.
+function jobId(f: string, since: number): string | null {
+  let fd: number;
+  try { fd = openSync(join(COORDINATED, f), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > 4096 || stat.mtimeMs < since) return null;
+    const { job: id } = JSON.parse(readFileSync(fd, 'utf8')) as { job?: unknown };
+    return typeof id === 'string' ? id : null;
+  } catch { return null; } finally { closeSync(fd); }
+}
+
+// Whether a coordinator's worker may hold the pull request of branch, for the stale cl:session release: one of any coordinator of repo,
+// the watcher's or one a person runs with the coordinate skill (its .job files, any age), that runs or waits on branch, or whose
+// branch is unknown (no .job file yet, or its status unreadable) and branch is its issue's (`<type>/<number>-<slug>`). Its status is
+// asked in the config's runtime, never the file's.
+function coordinatorHolds(repo: string, poll: Poll): (branch: string) => boolean {
+  const prefix = `${repo.replace('/', '-')}-`.toLowerCase();
+  const branches = new Set<string>();
+  const issues = new Set<string>();
+  for (const k of poll.running) {
+    const n = k.startsWith(`${repo.toLowerCase()}#`) && / worker$/.test(k) ? k.slice(repo.length + 1, -' worker'.length) : k.startsWith(`${repo.toLowerCase()}@issue-`) ? k.slice(repo.length + '@issue-'.length) : null;
+    if (n !== null) issues.add(n);
+  }
+  let files: string[] = [];
+  try { files = readdirSync(COORDINATED); } catch { /* none written yet */ }
+  for (const f of files) {
+    const n = f.toLowerCase().startsWith(prefix) ? /^(\d+)\.job$/.exec(f.slice(prefix.length))?.[1] : undefined;
+    const id = n === undefined ? null : jobId(f, 0);
+    if (n === undefined || id === null) continue;
+    try {
+      const s = adapter(poll.cfg.runtime, 'status', id) as { status?: unknown; branch?: unknown };
+      if (s.status !== 'running' && s.status !== 'needs-you') continue;
+      if (typeof s.branch === 'string') branches.add(s.branch); else issues.add(n);
+    } catch { issues.add(n); }
+  }
+  return (branch) => branches.has(branch) || [...issues].some((n) => new RegExp(`^[^/]+/${n}-`).test(branch));
 }
 
 function stop() {

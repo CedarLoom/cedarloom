@@ -5,13 +5,14 @@ export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
 const WEEK_MS = 7 * 24 * 3_600_000;
-// shortcut: every account switches away at 90 and every ok account counts, since `cswap list --json` names neither an account's threshold nor whether it is disabled (https://github.com/CedarLoom/orca-cswap/issues/19); read both once it does.
+// shortcut: every account switches away at 90, since `cswap list --json` names an account's own `threshold` only where one is set and never cswap's global line; read both once it does.
 const STOP = 90;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 export type Window = { pct: number; resetsAt: number | null };
 // models: the account's per-model windows by lower-case model name.
-export type Account = { number: number; active: boolean; status: string; age: number; five: Window | null; seven: Window | null; models: Record<string, Window> };
+// disabled: held out of rotation with `cswap disable` (off); a row without the flag is on.
+export type Account = { number: number; active: boolean; disabled: boolean; status: string; age: number; five: Window | null; seven: Window | null; models: Record<string, Window> };
 export type Usage = { state: 'off'; why: string } | { state: 'unknown'; why: string } | { state: 'read'; accounts: Account[] };
 export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null }> };
 export type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
@@ -24,7 +25,7 @@ const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as numb
 const percent = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
 const clock = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)}Z`;
 
-// The accounts of `cswap list --json` (schemaVersion 1). Only number, active, status, reading age and the usage windows are read, so no address reaches a file or the report. Anything else throws.
+// The accounts of `cswap list --json` (schemaVersion 1). Only number, active, disabled, status, reading age and the usage windows are read, so no address reaches a file or the report. Anything else throws.
 export function parseCswap(text: string): Account[] {
   let doc: unknown;
   try { doc = JSON.parse(text); } catch { throw new Error('cswap printed no JSON'); }
@@ -47,7 +48,7 @@ export function parseCswap(text: string): Account[] {
       if (!isObject(s) || typeof s['name'] !== 'string') throw new Error('cswap printed a model window without a name');
       models[s['name'].toLowerCase()] = window(s) as Window;
     }
-    const account = { number: a['number'], active: a['active'], status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models };
+    const account = { number: a['number'], active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models };
     if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.number} as ok without its 5-hour and 7-day windows`);
     return account;
   });
@@ -119,7 +120,8 @@ export function usageTerms(usage: Usage, rate: Burn, weeklyReservePct: number, m
   if (LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `account ${active.number} needs a login (${active.status})` }], lead: null, numbers: [] };
   if (active.status !== 'ok' || active.age > STALE_S || !active.five || !active.seven) return { terms: [], lead: `usage unknown: account ${active.number} reads ${active.status === 'ok' ? `${Math.round(active.age)} s old` : active.status}`, numbers: [] };
   const target = 100 - weeklyReservePct, until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
-  const pool = usable(usage.accounts).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
+  // An account that is off (cswap disable) is never switched to, so its room admits no start and waits for no switch; the active one still runs starts.
+  const pool = usable(usage.accounts).filter((a) => a.active || !a.disabled).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
   const terms: UsageTerm[] = [];
   // A start runs on the active account, so one at its limit, or past the weekly target where cswap switches away (STOP), waits for the switch while others' room would admit it.
   const spent = active.five.pct >= 99 || active.seven.pct >= 99 ? 'at its limit' : active.seven.pct >= Math.max(target, STOP) ? 'at its weekly target' : null;

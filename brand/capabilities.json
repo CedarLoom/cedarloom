@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "capabilities": [
+    {
+      "id": "working-rules",
+      "text": "Adds the working rules to the context of each session when it starts, clears or compacts.",
+      "owner": "cl-rules"
+    },
+    {
+      "id": "risk-classification",
+      "text": "Classifies each change as routine, elevated or critical by the worst outcome of a wrong change.",
+      "owner": "cl-workflow"
+    },
+    {
+      "id": "build-review-fix",
+      "text": "Runs the build, review and fix flow that the risk class of a change sets.",
+      "owner": "cl-workflow"
+    },
+    {
+      "id": "independent-review",
+      "text": "Reviews a branch's diff in a fresh subagent that never saw the reasoning behind the change.",
+      "owner": "cl-workflow"
+    },
+    {
+      "id": "pull-request-lifecycle",
+      "text": "Opens the GitHub pull request, waits on its checks and fixes failures until it is merged or handed off.",
+      "owner": "cl-workflow"
+    },
+    {
+      "id": "worker-worktrees",
+      "text": "Starts one worker per issue, each in its own git worktree, and tracks it to its pull request.",
+      "owner": "cl-orchestration"
+    },
+    {
+      "id": "watcher",
+      "text": "Watches repositories to start follow-ups on pull requests, merge green ones, act on security alerts and start ready issues.",
+      "owner": "cl-orchestration"
+    },
+    {
+      "id": "github-guard",
+      "text": "Refuses merges, releases, admin operations and token access on GitHub outside the owner's own steps.",
+      "owner": "cl-workflow"
+    },
+    {
+      "id": "question-switch",
+      "text": "Switches every session between asking the owner questions and working alone with the questions queued.",
+      "owner": "cl-workflow"
+    },
+    {
+      "id": "repository-setup",
+      "text": "Sets up a repository with agent instructions, checks, release files and labels, applying only the parts the owner picks.",
+      "owner": "cl-repo"
+    },
+    {
+      "id": "maintenance-audits",
+      "text": "Audits instructions, docs and code, runs maintenance passes, and applies the approved findings.",
+      "owner": "cl-repo"
+    },
+    {
+      "id": "mishap-log",
+      "text": "Keeps a log of mishaps ranked by cause and reports which tools, skills and subagents sessions use and which fail.",
+      "owner": "cl-monitor"
+    },
+    {
+      "id": "cli",
+      "text": "Starts, stops and steers the watcher and edits the machine config from any terminal.",
+      "owner": "@cedarloom/cli"
+    }
+  ]
+}
