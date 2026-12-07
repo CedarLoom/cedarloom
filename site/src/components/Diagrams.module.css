@@ -101,7 +101,7 @@
   padding: 0 0.3rem;
   border-radius: 1rem;
   background: var(--ifm-color-primary);
-  color: var(--ifm-background-color);
+  color: var(--cl-on-accent);
   font-size: 0.72rem;
   font-weight: var(--cl-font-weight-strong);
   line-height: 1;
