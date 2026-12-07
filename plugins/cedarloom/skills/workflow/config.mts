@@ -254,6 +254,8 @@ function machineErrors(doc: unknown): string[] {
   const runtime = doc['runtime'];
   // A path's file is not checked here: it may come and go. The runtime's caller reports it.
   if (runtime !== undefined && !(typeof runtime === 'string' && (ADAPTERS.includes(runtime) || isAbsolute(runtime)))) found.push(`runtime: must be one of ${ADAPTERS.join(', ')} or the absolute path of an adapter command`);
+  // Paseo runs Claude Code in no dontAsk mode, so every start would fail (docs/adapters/paseo.md).
+  if (runtime === 'paseo' && mode === 'dontAsk') found.push('workerPermissionMode: dontAsk does not work with runtime "paseo", which has no such mode; choose another mode');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['coordinatorHours', 'sessionHours']) {
     const hours = doc[key];

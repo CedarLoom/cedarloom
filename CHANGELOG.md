@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.17.0...cedarloom-v0.18.0) (2026-12-07)
+
+
+### Features
+
+* **cedarloom:** run workers in Paseo ([#743](https://github.com/CedarLoom/cedarloom/issues/743)) ([3eb793d](https://github.com/CedarLoom/cedarloom/commit/3eb793d276ae0d8ef70fcfc09040b14d8684657c))
+
 ## [0.17.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.16.0...cedarloom-v0.17.0) (2026-12-07)
 
 

@@ -1,9 +1,9 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
-// The terminal runtime (terminal.mts) shares its worktree setup, result file and cleanup, exported here.
+// The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,13 +115,27 @@ export function readResult(worktree: string): Result | null {
   }
 }
 
+// The brief of a runtime that starts its worker with a prompt (terminal, Paseo): the worker reads it from its worktree, where Claude
+// Code reads without asking.
+export const BRIEF = '.cedarloom/brief.md';
+export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
+// Copies the open brief to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom or at the brief must
+// not send this write elsewhere.
+export function writeBrief(worktree: string, brief: number) {
+  const folder = join(worktree, '.cedarloom');
+  mkdirSync(folder, { recursive: true });
+  if (!lstatSync(folder).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
+  writeFileSync(join(worktree, BRIEF), readFileSync(brief), { flag: 'wx' });
+}
+
 // What a runtime's launch gets: the job, its folder and worktree, the checked arguments, claude's flags from them, the other options
 // and the brief, open for reading.
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; flags: string[]; brief: number; values: Record<string, string | undefined> };
 
 // A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
 // root, adds excluded (paths in the worktree) to the repository's info/exclude, then runs launch, which starts the worker and writes
-// job.json. A launch that throws takes the worktree and the job folder with it. options: the runtime's own string options.
+// job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob. options: the runtime's
+// own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
   const { values } = parseArgs({ args: argv, options: Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }])), strict: true });
   const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = values as Record<string, string | undefined>;
@@ -167,6 +181,8 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
     }
     launch({ job, dir, worktree, repo, branch, flags, brief, values });
   } catch (e) {
+    // A launch whose runtime may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
+    if ((e as { keepJob?: unknown }).keepJob) throw e;
     // No job.json means no later call can reach this job: undo it here.
     git(repo, 'worktree', 'remove', '--force', worktree);
     rmSync(dir, { recursive: true, force: true });
