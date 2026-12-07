@@ -67,7 +67,7 @@ function summary(folder: string) {
     const s = armStats(runs, arm, tasks);
     lines.push(`| ${arm} | ${s.accepted}/${tasks.length} | ${fmt(s.regressions, 1)} | ${fmt(s.diff, 1)} | ${fmt(s.costPerAccepted, 3)} |`);
   }
-  lines.push('', '## Cut rules', '', cut(runs, 'full', 'rules', 'cl-workflow'), cut(runs, 'rules', 'minimal', 'the rules text'));
+  lines.push('', '## Cut rules', '', cut(runs, 'full', 'rules', 'the workflow'), cut(runs, 'rules', 'minimal', 'the rules text'));
   const mv = paired(runs, ['minimal', 'vanilla']);
   if (mv.length) {
     const m = armStats(runs, 'minimal', mv), va = armStats(runs, 'vanilla', mv);

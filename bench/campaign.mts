@@ -3,7 +3,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { usageOf } from '../plugins/cl-orchestration/skills/coordinate/account-usage.mts';
+import { usageOf } from '../plugins/cedarloom/skills/coordinate/account-usage.mts';
 import { BENCH, childEnv, options, parseArms, program, readResults, readTask, whole } from './lib.mts';
 
 const HELP = `node bench/campaign.mts --model <m> --passes <n> [options]

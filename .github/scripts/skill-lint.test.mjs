@@ -66,8 +66,8 @@ test('a skill flag is a bare true or false, read without its trailing blanks', (
   assert.match(lint('user-invocable: "false"'), /user-invocable must be a bare true or false/);
 });
 test('the skills table reads the start flags as the lint does', () => {
-  const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cl-repo');
-  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cl-repo:u` or `/u` (Codex `$cl-repo:u`)');
+  const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cedarloom');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cedarloom:u` or `/u` (Codex `$cedarloom:u`)');
   assert.equal(entry('user-invocable: false\t').start, 'the agent');
   assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
   assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
@@ -107,7 +107,7 @@ test('a literal model value outside the model map fails; a model named in a rule
     ['a.md', 'Run it with `--model opus --effort high`.'],
     ['b.mjs', "const step = { model: 'sonnet' };"],
     ['c.json', '{ "model": "haiku" }'],
-    ['d.md', 'The verifier (`cl-workflow:verify`, model `opus`).'],
+    ['d.md', 'The verifier (`cedarloom:verify`, model `opus`).'],
     ['e.md', 'A fresh verifier on `fable` at `xhigh`.'],
     ['g.sh', 'claude --model claude-opus-4-1'],
     ['h.md', 'model: claude-sonnet-4-5'],
@@ -154,9 +154,9 @@ const words = (n) => 'word '.repeat(n);
 const classes = [
   ['plugins/p/skills/s/SKILL.md', 'SKILL.md', 1200, 3000],
   ['plugins/p/skills/s/ref.md', 'skill reference file', 1500, 3000],
-  ['plugins/cl-workflow/skills/workflow/SKILL.md', 'cl-workflow entry skill file', 450, 900],
-  ['plugins/cl-workflow/skills/workflow/critical.md', 'cl-workflow entry skill file', 450, 900],
-  ['plugins/cl-workflow/skills/workflow/references/x.md', 'cl-workflow entry skill file', 450, 900],
+  ['plugins/cedarloom/skills/workflow/SKILL.md', 'workflow entry skill file', 450, 900],
+  ['plugins/cedarloom/skills/workflow/critical.md', 'workflow entry skill file', 450, 900],
+  ['plugins/cedarloom/skills/workflow/references/x.md', 'workflow entry skill file', 450, 900],
   ['plugins/p/agents/a.md', 'subagent prompt', 400, 600],
   ['plugins/p/rules/r.md', 'rules file', 450, 600],
 ];

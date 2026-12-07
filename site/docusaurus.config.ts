@@ -109,7 +109,7 @@ export default async (): Promise<Config> => ({
           title: 'Reference',
           items: [
             {label: 'Get started', to: '/reference'},
-            {label: 'The plugins', to: '/reference/plugins'},
+            {label: 'The plugin', to: '/reference/plugins'},
             {label: 'Skills', to: '/reference/skills'},
             {label: 'Stack', to: '/reference/stack'},
           ],

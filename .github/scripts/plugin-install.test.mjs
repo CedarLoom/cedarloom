@@ -1,5 +1,5 @@
-// Each plugin of the marketplace installs alone into an empty Claude Code config and brings exactly its dependencies;
-// the bundle brings all of them. Needs the `claude` binary: CI always has it, elsewhere the tests skip.
+// Each plugin of the marketplace installs alone into an empty Claude Code config and brings exactly its dependencies.
+// Needs the `claude` binary: CI always has it, elsewhere the tests skip.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -14,15 +14,7 @@ const hasClaude = spawnSync('claude', ['--version'], { stdio: 'ignore' }).status
 const skip = !hasClaude && !process.env.CI;
 
 const EXPECTED = {
-  'cl-workflow': ['cl-rules@cedarloom', 'cl-workflow@cedarloom'],
-  'cl-repo': ['cl-repo@cedarloom', 'cl-rules@cedarloom'],
-  'cl-orchestration': ['cl-orchestration@cedarloom', 'cl-rules@cedarloom', 'cl-workflow@cedarloom'],
-  'cl-rules': ['cl-rules@cedarloom'],
-  'cl-monitor': ['cl-monitor@cedarloom'],
-  cedarloom: ['cedarloom@cedarloom', 'cl-orchestration@cedarloom', 'cl-repo@cedarloom', 'cl-rules@cedarloom', 'cl-workflow@cedarloom'],
-  'cl-orca': ['cl-orca@cedarloom'],
-  'cl-t3code': ['cl-t3code@cedarloom'],
-  'cl-herdr': ['cl-herdr@cedarloom'],
+  cedarloom: ['cedarloom@cedarloom'],
 };
 
 for (const { name } of marketplace.plugins) {

@@ -10,17 +10,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 // The plugin scripts that are still written in JavaScript (docs/typescript-plan.md, Conversion order).
 const UNCONVERTED = [
-  'plugins/cl-orchestration/skills/coordinate/delete-branch.mjs',
-  'plugins/cl-orchestration/skills/coordinate/merge-checks.mjs',
-  'plugins/cl-orchestration/skills/coordinate/merge.mjs',
-  'plugins/cl-orchestration/skills/coordinate/policy.mjs',
-  'plugins/cl-orchestration/skills/coordinate/precheck.mjs',
-  'plugins/cl-orchestration/skills/coordinate/thread.mjs',
-  'plugins/cl-repo/skills/debloat/token-budget.mjs',
-  'plugins/cl-repo/skills/maintain/knowledge.mjs',
-  'plugins/cl-repo/skills/setup/labels.mjs',
-  'plugins/cl-rules/hooks/working-rules.mjs',
-  'plugins/cl-workflow/hooks/ask/ask.mjs',
+  'plugins/cedarloom/skills/coordinate/delete-branch.mjs',
+  'plugins/cedarloom/skills/coordinate/merge-checks.mjs',
+  'plugins/cedarloom/skills/coordinate/merge.mjs',
+  'plugins/cedarloom/skills/coordinate/policy.mjs',
+  'plugins/cedarloom/skills/coordinate/precheck.mjs',
+  'plugins/cedarloom/skills/coordinate/thread.mjs',
+  'plugins/cedarloom/skills/debloat/token-budget.mjs',
+  'plugins/cedarloom/skills/maintain/knowledge.mjs',
+  'plugins/cedarloom/skills/setup/labels.mjs',
+  'plugins/cedarloom/hooks/working-rules.mjs',
+  'plugins/cedarloom/hooks/ask/ask.mjs',
 ];
 
 const tracked = new Set(execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean));
