@@ -90,3 +90,99 @@ test('without the token the session is refused and no view renders', async ({ pa
   await expect(page.getByRole('tab')).toHaveCount(0);
   await accessible(page);
 });
+
+const r1 = {
+  id: 'r1',
+  kind: 'apply',
+  action: 'workflow.new',
+  subject: 'notes',
+  status: 'done',
+  startedAt: '2026-11-19T06:00:00.000Z',
+  endedAt: '2026-11-19T06:00:00.000Z',
+  undoes: null,
+  undoneBy: null,
+};
+const HASH = 'a'.repeat(64);
+const created = { kind: 'create', path: '.claude/notes.md', beforeHash: null, afterHash: HASH };
+const steps = [{ ...created, status: 'done', entries: null, mode: null, madeFolders: 0 }];
+const deleted = {
+  kind: 'delete',
+  path: '.claude/notes.md',
+  beforeHash: HASH,
+  afterHash: null,
+  before: 'notes',
+  after: null,
+};
+const preview = {
+  planHash: HASH,
+  plan: { planHash: HASH, operations: [deleted], skipped: [] },
+  refusals: [],
+  findings: [],
+};
+type Answers = Record<string, (() => [number, unknown]) | undefined>;
+
+// The Runs view with the API answered by `answers`, by method and path: no recorded run is needed. An unlisted request
+// fails as one the server never answered.
+const runsWith = async (page: Page, answers: Answers): Promise<void> => {
+  const all: Answers = {
+    'GET /api/session': () => [200, { csrf: 'csrf' }],
+    'GET /api/runs': () => [200, { runs: [r1] }],
+    'GET /api/runs/r1': () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
+    'GET /api/runs/r1/undo': () => [200, preview],
+    ...answers,
+  };
+  await page.route('**/api/**', async (route) => {
+    const request = route.request();
+    const answer = all[`${request.method()} ${new URL(request.url()).pathname}`];
+    if (answer === undefined) return route.abort();
+    const [status, json] = answer();
+    return route.fulfill({ status, json });
+  });
+  await page.goto(new URL('/', url).href);
+  await page.getByRole('tab', { name: 'Runs' }).click();
+};
+
+test('the Runs view previews the undo of a run, applies it and shows its findings', async ({ page }) => {
+  const recovered = { code: 'apply.recovered', severity: 'info', params: { run: 'x', path: '.claude/other.md' } };
+  const undone = { ...r1, id: 'u1', kind: 'undo', action: 'undo', subject: 'r1', undoes: 'r1' };
+  let sent: unknown;
+  await runsWith(page, {
+    'POST /api/runs/r1/undo': () => [200, { run: undone, findings: [recovered] }],
+  });
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent = request.postDataJSON();
+  });
+  await page.getByRole('button', { name: 'r1' }).click();
+  await expect(page.getByRole('table')).toHaveCount(2);
+  await accessible(page);
+  await page.getByRole('button', { name: 'Undo this run' }).click();
+  await expect(page.locator(':focus')).toContainText('u1');
+  await expect(page.getByRole('listitem')).toContainText('.claude/other.md');
+  expect(sent).toEqual({ planHash: HASH });
+  await accessible(page);
+});
+
+test("a failed step's 500 shows the run it recorded in an alert that takes the focus", async ({ page }) => {
+  await runsWith(page, { 'POST /api/runs/r1/undo': () => [500, { code: 'api.internal', params: {}, run: 'u1' }] });
+  await page.getByRole('button', { name: 'r1' }).click();
+  await page.getByRole('button', { name: 'Undo this run' }).click();
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('u1');
+});
+
+test('a run that is gone shows an alert that takes the focus', async ({ page }) => {
+  await runsWith(page, { 'GET /api/runs/r1': () => [404, { code: 'run.not-found', params: { run: 'r1' } }] });
+  await page.getByRole('button', { name: 'r1' }).click();
+  await expect(page.getByRole('alert')).toBeFocused();
+});
+
+test('All runs that fails shows an alert that takes the focus', async ({ page }) => {
+  let listed = 0;
+  await runsWith(page, {
+    'GET /api/runs': () =>
+      listed++ === 0 ? [200, { runs: [r1] }] : [500, { code: 'store.unreadable', params: { path: 'runs.sqlite' } }],
+  });
+  await page.getByRole('button', { name: 'r1' }).click();
+  await page.getByRole('button', { name: 'All runs' }).click();
+  await expect(page.getByRole('alert')).toBeFocused();
+});

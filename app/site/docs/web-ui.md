@@ -13,12 +13,12 @@ cedarloom-app
 
 ## Views
 
-The views show the project; changes, such as a new workflow or an undo, go through the `cedarloom` command line (see its [README](https://github.com/CedarLoom/cedarloom/tree/main/cli)). The UI follows the light or dark theme of your system.
+The views show the project. The Runs view also undoes a run: it shows the undo's plan first, which changes nothing, and applies it on your click. Other changes, such as a new workflow, go through the `cedarloom` command line (see its [README](https://github.com/CedarLoom/cedarloom/tree/main/cli)). The UI follows the light or dark theme of your system.
 
 | View      | Shows                                                                           |
 | --------- | ------------------------------------------------------------------------------- |
 | Doctor    | The checks of Node.js, the project, the plugin and the definitions.             |
-| Runs      | The recorded runs and the steps of each.                                        |
+| Runs      | The recorded runs, the steps of each and the plan of its undo.                  |
 | Workflows | The shipped and project workflow definitions, with the findings of their check. |
 
 ![The Doctor view: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-light.png#gh-light-mode-only)![The Doctor view: the checks Node.js, Project, Plugin, Workflow definitions and Generated files, each Passed, then the cl-workflow plugin in use and its folder.](/img/web-ui-doctor-dark.png#gh-dark-mode-only)

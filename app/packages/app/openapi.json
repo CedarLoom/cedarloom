@@ -111,6 +111,7 @@
                     "undo.file-changed",
                     "undo.replaced",
                     "undo.result-kept",
+                    "undo.unsettled",
                     "workflow.name-invalid"
                   ]
                 },
@@ -498,6 +499,7 @@
                             "undo.file-changed",
                             "undo.replaced",
                             "undo.result-kept",
+                            "undo.unsettled",
                             "workflow.name-invalid"
                           ]
                         },
@@ -604,6 +606,7 @@
                     "undo.file-changed",
                     "undo.replaced",
                     "undo.result-kept",
+                    "undo.unsettled",
                     "workflow.name-invalid"
                   ]
                 },
@@ -624,9 +627,109 @@
               "required": ["code", "params"],
               "additionalProperties": false
             }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "definition.invalid",
+                    "definition.name-mismatch",
+                    "definition.not-found",
+                    "definition.not-json",
+                    "definition.stale",
+                    "edit.target-invalid",
+                    "generated.file-unreadable",
+                    "generated.folder-unreadable",
+                    "generator.failed",
+                    "generator.output-unknown",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "plugin.disabled",
+                    "plugin.found",
+                    "plugin.marketplace-untrusted",
+                    "plugin.not-found",
+                    "plugin.record-unknown",
+                    "plugin.too-old",
+                    "plugin.trust-bypassed",
+                    "plugin.untrusted",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "settings.owner-entry",
+                    "settings.unreadable",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled",
+                    "workflow.name-invalid"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["planHash", "plan", "refusals"],
+        "required": ["planHash", "plan", "refusals", "findings"],
         "additionalProperties": false
       },
       "UndoApplyInput": {
@@ -683,9 +786,109 @@
             },
             "required": ["id", "kind", "action", "subject", "status", "startedAt", "endedAt", "undoes", "undoneBy"],
             "additionalProperties": false
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "definition.invalid",
+                    "definition.name-mismatch",
+                    "definition.not-found",
+                    "definition.not-json",
+                    "definition.stale",
+                    "edit.target-invalid",
+                    "generated.file-unreadable",
+                    "generated.folder-unreadable",
+                    "generator.failed",
+                    "generator.output-unknown",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "plugin.disabled",
+                    "plugin.found",
+                    "plugin.marketplace-untrusted",
+                    "plugin.not-found",
+                    "plugin.record-unknown",
+                    "plugin.too-old",
+                    "plugin.trust-bypassed",
+                    "plugin.untrusted",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "settings.owner-entry",
+                    "settings.unreadable",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled",
+                    "workflow.name-invalid"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["run"],
+        "required": ["run", "findings"],
         "additionalProperties": false
       },
       "WorkflowListResultInput": {
@@ -782,6 +985,7 @@
                     "undo.file-changed",
                     "undo.replaced",
                     "undo.result-kept",
+                    "undo.unsettled",
                     "workflow.name-invalid"
                   ]
                 },
@@ -895,6 +1099,7 @@
               "undo.file-changed",
               "undo.replaced",
               "undo.result-kept",
+              "undo.unsettled",
               "workflow.name-invalid"
             ]
           },
@@ -990,6 +1195,7 @@
               "undo.file-changed",
               "undo.replaced",
               "undo.result-kept",
+              "undo.unsettled",
               "workflow.name-invalid"
             ]
           },
@@ -1131,6 +1337,7 @@
                     "undo.file-changed",
                     "undo.replaced",
                     "undo.result-kept",
+                    "undo.unsettled",
                     "workflow.name-invalid"
                   ]
                 },
@@ -1518,6 +1725,7 @@
                             "undo.file-changed",
                             "undo.replaced",
                             "undo.result-kept",
+                            "undo.unsettled",
                             "workflow.name-invalid"
                           ]
                         },
@@ -1624,6 +1832,7 @@
                     "undo.file-changed",
                     "undo.replaced",
                     "undo.result-kept",
+                    "undo.unsettled",
                     "workflow.name-invalid"
                   ]
                 },
@@ -1644,9 +1853,109 @@
               "required": ["code", "params"],
               "additionalProperties": false
             }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "definition.invalid",
+                    "definition.name-mismatch",
+                    "definition.not-found",
+                    "definition.not-json",
+                    "definition.stale",
+                    "edit.target-invalid",
+                    "generated.file-unreadable",
+                    "generated.folder-unreadable",
+                    "generator.failed",
+                    "generator.output-unknown",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "plugin.disabled",
+                    "plugin.found",
+                    "plugin.marketplace-untrusted",
+                    "plugin.not-found",
+                    "plugin.record-unknown",
+                    "plugin.too-old",
+                    "plugin.trust-bypassed",
+                    "plugin.untrusted",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "settings.owner-entry",
+                    "settings.unreadable",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled",
+                    "workflow.name-invalid"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["planHash", "plan", "refusals"],
+        "required": ["planHash", "plan", "refusals", "findings"],
         "additionalProperties": false
       },
       "UndoApply": {
@@ -1703,9 +2012,109 @@
             },
             "required": ["id", "kind", "action", "subject", "status", "startedAt", "endedAt", "undoes", "undoneBy"],
             "additionalProperties": false
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "definition.invalid",
+                    "definition.name-mismatch",
+                    "definition.not-found",
+                    "definition.not-json",
+                    "definition.stale",
+                    "edit.target-invalid",
+                    "generated.file-unreadable",
+                    "generated.folder-unreadable",
+                    "generator.failed",
+                    "generator.output-unknown",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "plugin.disabled",
+                    "plugin.found",
+                    "plugin.marketplace-untrusted",
+                    "plugin.not-found",
+                    "plugin.record-unknown",
+                    "plugin.too-old",
+                    "plugin.trust-bypassed",
+                    "plugin.untrusted",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "settings.owner-entry",
+                    "settings.unreadable",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled",
+                    "workflow.name-invalid"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["run"],
+        "required": ["run", "findings"],
         "additionalProperties": false
       },
       "WorkflowListResult": {
@@ -1802,6 +2211,7 @@
                     "undo.file-changed",
                     "undo.replaced",
                     "undo.result-kept",
+                    "undo.unsettled",
                     "workflow.name-invalid"
                   ]
                 },
@@ -1915,6 +2325,7 @@
               "undo.file-changed",
               "undo.replaced",
               "undo.result-kept",
+              "undo.unsettled",
               "workflow.name-invalid"
             ]
           },
@@ -2010,6 +2421,7 @@
               "undo.file-changed",
               "undo.replaced",
               "undo.result-kept",
+              "undo.unsettled",
               "workflow.name-invalid"
             ]
           },

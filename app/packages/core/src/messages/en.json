@@ -301,6 +301,15 @@
       ["run"],
       " counted as undone. Nothing was restored."
     ],
+    "undo.unsettled": [
+      "Run ",
+      ["unsettled"],
+      " is still running, or it was interrupted and is not settled yet, so the preview plans no undo. Wait for it to end, or run cedarloom undo ",
+      ["run"],
+      " --yes, which settles it first and then undoes run ",
+      ["run"],
+      "."
+    ],
     "workflow.name-invalid": [
       ["name"],
       " is not a valid workflow name. Use at most ",

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { openStore } from '@cedarloom/use-cases';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { recordRun } from '../scripts/recorded-run.ts';
 import { buildServer } from './server.ts';
@@ -12,6 +13,8 @@ const NOTES = 'ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309'
 const RUN_PLAN = '9a61f930ebe8d14eff200417fff3400460c6ecc0836074c03ab5d54065ef0b2a';
 const UNDO_PLAN = '1dcd6e6c09b8288243cc3586f9338f22d036fd7c8709bc4dbe548301dc1207cc';
 const STALE = '0'.repeat(64);
+// SHA-256 of the text "other".
+const OTHER = 'd9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa';
 
 // Each test's folders and server go when it ends.
 const folder = (): string => {
@@ -150,7 +153,12 @@ describe('undo preview', () => {
     const { app } = await served();
     expect(answer(await get(app, '/api/runs/r1/undo'))).toEqual([
       200,
-      { planHash: UNDO_PLAN, plan: { planHash: UNDO_PLAN, operations: [deleted], skipped: [] }, refusals: [] },
+      {
+        planHash: UNDO_PLAN,
+        plan: { planHash: UNDO_PLAN, operations: [deleted], skipped: [] },
+        refusals: [],
+        findings: [],
+      },
     ]);
   });
 
@@ -159,7 +167,12 @@ describe('undo preview', () => {
     writeFileSync(notes, 'edited');
     expect(answer(await get(app, '/api/runs/r1/undo'))).toEqual([
       200,
-      { planHash: null, plan: null, refusals: [{ code: 'undo.file-changed', params: { path: '.claude/notes.md' } }] },
+      {
+        planHash: null,
+        plan: null,
+        refusals: [{ code: 'undo.file-changed', params: { path: '.claude/notes.md' } }],
+        findings: [],
+      },
     ]);
   });
 });
@@ -177,9 +190,89 @@ describe('undo apply', () => {
       endedAt: '2026-11-19T07:00:00.000Z',
       undoes: 'r1',
     };
-    expect(answer(await post(app, '/api/runs/r1/undo', UNDO_PLAN))).toEqual([200, { run: undone }]);
+    expect(answer(await post(app, '/api/runs/r1/undo', UNDO_PLAN))).toEqual([200, { run: undone, findings: [] }]);
     expect(existsSync(notes)).toBe(false);
     expect((await get(app, '/api/runs/r1')).json()).toMatchObject({ undoneBy: 'u1' });
+  });
+});
+
+// A run x left running by a process that stopped: its one step created .claude/other.md, and its journal entry is missing.
+const unsettled = (root: string, storeDir: string): (() => unknown) => {
+  writeFileSync(join(root, '.claude', 'other.md'), 'other');
+  const clock = { now: () => new Date('2026-11-19T06:30:00.000Z'), newRunId: () => 'x' };
+  const store = openStore(storeDir, clock);
+  if (!store.ok) throw new Error(store.refusal.code);
+  const operation = {
+    kind: 'create',
+    path: '.claude/other.md',
+    beforeHash: null,
+    afterHash: OTHER,
+    entries: null,
+  } as const;
+  store.value.begin({
+    kind: 'apply',
+    action: 'workflow.new',
+    subject: 'other',
+    undoes: null,
+    generatedFrom: [],
+    planHash: STALE,
+    operations: [operation],
+  });
+  store.value.close();
+  // The run's status and its step's, as the store holds them.
+  return () => {
+    const held = openStore(storeDir, clock);
+    if (!held.ok) throw new Error(held.refusal.code);
+    try {
+      const run = held.value.run('x');
+      return [run?.status, run?.operations[0]?.status];
+    } finally {
+      held.value.close();
+    }
+  };
+};
+
+describe('undo of a project with an unsettled run', () => {
+  const left = ['running', 'pending'];
+
+  it('answers GET and HEAD with undo.unsettled and settles nothing', async () => {
+    const { app, root, storeDir } = await served();
+    const journal = unsettled(root, storeDir);
+    expect(answer(await get(app, '/api/runs/r1/undo'))).toEqual([
+      200,
+      {
+        planHash: null,
+        plan: null,
+        refusals: [{ code: 'undo.unsettled', params: { run: 'r1', unsettled: 'x' } }],
+        findings: [],
+      },
+    ]);
+    const head = await app.inject({ method: 'HEAD', url: '/api/runs/r1/undo', headers: cookie });
+    expect(head.statusCode).toBe(200);
+    expect(journal()).toEqual(left);
+    expect(existsSync(join(root, '.claude', 'other.md'))).toBe(true);
+  });
+
+  it('answers GET while another process holds the store', async () => {
+    const { app, root, storeDir } = await served();
+    const held = openStore(storeDir, { now: () => new Date(), newRunId: () => 'y' });
+    if (!held.ok) throw new Error(held.refusal.code);
+    onTestFinished(() => held.value.close());
+    expect((await get(app, '/api/runs/r1/undo')).json()).toMatchObject({ planHash: UNDO_PLAN });
+    expect(existsSync(join(root, '.claude', 'notes.md'))).toBe(true);
+  });
+
+  it('recovers on POST, then applies the undo and answers the recovery findings', async () => {
+    const { app, root, storeDir, notes } = await served();
+    const journal = unsettled(root, storeDir);
+    const recovered = { code: 'apply.recovered', severity: 'info', params: { run: 'x', path: '.claude/other.md' } };
+    const reply = await post(app, '/api/runs/r1/undo', UNDO_PLAN);
+    expect(answer(reply)).toEqual([
+      200,
+      { run: expect.objectContaining({ id: 'u1', undoes: 'r1' }), findings: [recovered] },
+    ]);
+    expect(existsSync(notes)).toBe(false);
+    expect(journal()).toEqual(['interrupted', 'settled']);
   });
 });
 

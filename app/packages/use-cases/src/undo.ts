@@ -12,7 +12,7 @@ import {
 import { type Applied, type ApplyRequest, type At, apply, fileKey, refusal, sameFile, wayRefusal } from './apply.ts';
 import { entryAt, errorCode, type FileFound, fileAt, hashAt, removeEmptyFolder, sha256 } from './project-files.ts';
 import { type Operation, recover, unsettledBy } from './recover.ts';
-import type { NewRun, RunStore } from './store.ts';
+import type { NewRun, Opened, RunStore, RunView, StoreReads } from './store.ts';
 import { blockOnWay, inWriteRoots, isDenied, linkOnWay, type RootKind } from './write-roots.ts';
 
 export interface UndoRequest {
@@ -83,7 +83,7 @@ const operation = (path: string, before: string | null, after: string | null): P
 interface Walk {
   root: string;
   kind: RootKind | undefined;
-  store: RunStore;
+  store: StoreReads;
   run: string;
   /** The run's started steps by position, oldest first. */
   started: [number, Operation][];
@@ -153,13 +153,13 @@ const visit = (walk: Walk, position: number, step: Operation): Refusal | undefin
 };
 
 // A run is in effect while no done undo run undid it, or the newest one is itself no longer in effect.
-const inEffect = (store: RunStore, run: Run): boolean => {
+const inEffect = (store: StoreReads, run: Run): boolean => {
   const by = run.undoneBy === null ? undefined : store.run(run.undoneBy);
   return by === undefined || !inEffect(store, by);
 };
 
 // Names the undo that decides a run's state, and whether that undo is still in effect.
-const stale = (store: RunStore, run: Run): Refusal => {
+const stale = (store: StoreReads, run: Run): Refusal => {
   const by = run.undoneBy === null ? undefined : store.run(run.undoneBy);
   const code = by !== undefined && inEffect(store, by) ? 'run.already-undone' : 'undo.replaced';
   return { code, params: { run: run.id, by: run.undoneBy } };
@@ -168,7 +168,7 @@ const stale = (store: RunStore, run: Run): Refusal => {
 // Each run down an undo's chain is in effect as the undos above it say: a done undo takes its run out of effect, one that
 // did not finish leaves it in effect. While every undo above is done, each is also the newest done undo of its run;
 // otherwise a newer undo replaced it, and undoing it would leave the chain's state at odds with its files.
-const replaced = (store: RunStore, run: Run, wanted = true, belowUnfinished = false): Refusal | undefined => {
+const replaced = (store: StoreReads, run: Run, wanted = true, belowUnfinished = false): Refusal | undefined => {
   const target = run.undoes === null ? undefined : store.run(run.undoes);
   if (target === undefined) return undefined;
   const done = run.status === 'done';
@@ -228,14 +228,19 @@ const walked = (walk: Walk, run: Run): Refusal | undefined => {
   }
 };
 
-/** Plans the undo of a run without applying it. Recovery runs first, so an interrupted run is undone from its settled journal. */
-export const planUndo = (store: RunStore, { root, kind, run: id }: UndoRequest): UndoPlan => {
-  const findings = recover(store, root);
+// The undo plan from the store's reads; findings: what a recovery right before reported; unsettled: the refusal of a
+// run left unsettled, which stops any plan.
+const planFrom = (
+  store: StoreReads,
+  { root, kind, run: id }: UndoRequest,
+  findings: Finding[],
+  unsettled: Refusal | undefined,
+): UndoPlan => {
   const refused = (stop: Refusal): UndoPlan => ({ plan: null, refusal: stop, findings });
   const run = store.run(id);
   if (run === undefined) return refused({ code: 'run.not-found', params: { run: id } });
   if (!inEffect(store, run)) return refused({ code: 'run.already-undone', params: { run: run.id, by: run.undoneBy } });
-  const blocked = replaced(store, run) ?? unsettledBy(findings);
+  const blocked = replaced(store, run) ?? unsettled;
   if (blocked !== undefined) return refused(blocked);
   const started = startedOf(run);
   const walk: Walk = { root, kind, store, run: run.id, started, now: new Map(), operations: [], modes: new Map() };
@@ -244,6 +249,26 @@ export const planUndo = (store: RunStore, { root, kind, run: id }: UndoRequest):
   const { operations, modes } = walk;
   return { plan: { planHash: planHash(operations, sha256), operations, skipped: [] }, refusal: null, findings, modes };
 };
+
+// Plans the undo of a run without applying it. Recovery runs first, so an interrupted run is undone from its settled journal.
+const planUndo = (store: RunStore, request: UndoRequest): UndoPlan => {
+  const findings = recover(store, request.root);
+  return planFrom(store, request, findings, unsettledBy(findings));
+};
+
+/**
+ * Plans the undo of a run from a store view, which writes nothing and runs no recovery: while a run is still marked
+ * running, its files may lie on the plan's paths, so the plan is refused with undo.unsettled.
+ */
+export const previewUndo = (view: RunView, request: UndoRequest): Opened<UndoPlan> =>
+  view.reads((store, [unsettled]) =>
+    planFrom(
+      store,
+      request,
+      [],
+      unsettled === undefined ? undefined : { code: 'undo.unsettled', params: { run: request.run, unsettled } },
+    ),
+  );
 
 // Deepest first, while each is a plain folder that holds nothing; a folder that stays keeps the ones above it.
 const removeMadeFolders = (root: string, run: Run, kind: RootKind | undefined): void => {

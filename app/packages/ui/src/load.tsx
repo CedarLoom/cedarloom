@@ -7,14 +7,16 @@ export type Answer<T> = { response: Response } & ({ data: T; error?: never } | {
 
 /**
  * The answer of `request`, sent once when it mounts: a loader until it arrives, then its data or its refusal, or an
- * alert when the server cannot be reached or answers with neither.
+ * alert when the server cannot be reached or answers with neither; with `focus`, the alert takes the focus.
  */
 export const Load = <T,>({
   request,
   children,
+  focus = false,
 }: {
   request: () => Promise<Answer<T>>;
   children: (data: T) => ReactNode;
+  focus?: boolean;
 }): ReactNode => {
   const [answer, setAnswer] = useState<Answer<T> | 'unreachable' | null>(null);
   // Sent once: a parent remounts it with a key to ask again.
@@ -34,15 +36,17 @@ export const Load = <T,>({
     };
   }, []);
   if (answer === null) return <Loader role="status" aria-label={text('ui.loading')} />;
-  if (answer === 'unreachable') return <Failed message={text('ui.unreachable')} />;
+  if (answer === 'unreachable') return <Failed message={text('ui.unreachable')} focus={focus} />;
   if (answer.response.ok && answer.data !== undefined) return children(answer.data);
   // Another answer than the server's own, such as a 503 while it closes or an empty body, is no refusal.
   const refusal = Refusal.safeParse(answer.error);
-  return <Failed message={refusal.success ? text(refusal.data.code, refusal.data.params) : text('ui.unreachable')} />;
+  const message = refusal.success ? text(refusal.data.code, refusal.data.params) : text('ui.unreachable');
+  return <Failed message={message} focus={focus} />;
 };
 
-const Failed = ({ message }: { message: string }): ReactNode => (
-  <Alert color="red" role="alert">
+/** An alert; with `focus`, it takes the focus when it shows, as where the element that had it is gone. */
+export const Failed = ({ message, focus }: { message: string; focus: boolean }): ReactNode => (
+  <Alert color="red" role="alert" tabIndex={-1} ref={focus ? (node) => node?.focus() : undefined}>
     {message}
   </Alert>
 );

@@ -28,16 +28,22 @@ export type DoctorReport = z.infer<typeof DoctorReport>;
 export const DoctorResult = DoctorReport.extend({ findings: z.array(Finding) });
 export const RunList = z.strictObject({ runs: z.array(RunSummary) });
 
-/** The undo plan of a run, or the undo refusals that stop it; the keys are always present. */
+/**
+ * The undo plan of a run, or the undo refusals that stop it; the keys are always present. findings: what a recovery
+ * reported, which only an apply runs.
+ */
 export const UndoPreview = z.strictObject({
   planHash: Hash.nullable(),
   plan: PlanPreview.nullable(),
   refusals: z.array(Refusal),
+  findings: z.array(Finding),
 });
 
 /** The hash of the undo plan the client showed: only that plan applies. */
 export const UndoApply = z.strictObject({ planHash: Hash });
-export const UndoApplied = z.strictObject({ run: RunSummary });
+/** The recorded undo run, and what the recovery before it reported. */
+export const UndoApplied = z.strictObject({ run: RunSummary, findings: z.array(Finding) });
+export type UndoApplied = z.infer<typeof UndoApplied>;
 /** A refused or failed apply; run: the run it recorded, whose earlier steps may have written. */
 export const ApplyRefusal = Refusal.extend({ run: RunId.optional() });
 export type ApplyRefusal = z.infer<typeof ApplyRefusal>;

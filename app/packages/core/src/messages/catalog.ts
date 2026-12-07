@@ -74,6 +74,7 @@ export const MESSAGE_IDS = [
   'undo.file-changed',
   'undo.replaced',
   'undo.result-kept',
+  'undo.unsettled',
   'workflow.name-invalid',
 ] as const;
 
@@ -148,5 +149,6 @@ export interface MessagePlaceholders {
   'undo.file-changed': 'path';
   'undo.replaced': 'by' | 'run';
   'undo.result-kept': 'path' | 'run';
+  'undo.unsettled': 'run' | 'unsettled';
   'workflow.name-invalid': 'longest' | 'name';
 }

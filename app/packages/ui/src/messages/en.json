@@ -86,6 +86,17 @@
     "ui.runs.back": ["All runs"],
     "ui.runs.empty": ["No runs yet."],
     "ui.title": ["CedarLoom"],
+    "ui.undo": ["Undo"],
+    "ui.undo.apply": ["Undo this run"],
+    "ui.undo.done": ["Undone by run ", ["run"], "."],
+    "ui.undo.nothing": [
+      "Every file is already as before the run. The undo changes no file and records the run as undone."
+    ],
+    "ui.undo.recorded": [
+      "The undo was recorded as run ",
+      ["run"],
+      ", and its steps before the stop may have changed files."
+    ],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
     "ui.view": [
       ["view", "select", { "doctor": ["Doctor"], "runs": ["Runs"], "definitions": ["Workflows"], "other": [["view"]] }]

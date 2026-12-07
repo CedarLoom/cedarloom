@@ -20,6 +20,11 @@ export const MESSAGE_IDS = [
   'ui.runs.back',
   'ui.runs.empty',
   'ui.title',
+  'ui.undo',
+  'ui.undo.apply',
+  'ui.undo.done',
+  'ui.undo.nothing',
+  'ui.undo.recorded',
   'ui.unreachable',
   'ui.view',
   'ui.workflow.source',
@@ -42,6 +47,11 @@ export interface MessagePlaceholders {
   'ui.runs.back': never;
   'ui.runs.empty': never;
   'ui.title': never;
+  'ui.undo': never;
+  'ui.undo.apply': never;
+  'ui.undo.done': 'run';
+  'ui.undo.nothing': never;
+  'ui.undo.recorded': 'run';
   'ui.unreachable': never;
   'ui.view': 'view';
   'ui.workflow.source': 'source';

@@ -85,6 +85,27 @@ const runOf = (db: DatabaseSync, row: Row): Run =>
     operations: operationsOf(db, String(row['id'])),
   });
 
+const runIn = (db: DatabaseSync, id: string): Run | undefined => {
+  const row = runRow(db, id);
+  return row === undefined ? undefined : runOf(db, row);
+};
+
+const unfinishedUndosOf = (db: DatabaseSync, id: string): Run[] =>
+  db
+    .prepare(`SELECT ${RUN_COLUMNS} FROM runs r WHERE r.undoes = ? AND r.status <> 'done' ORDER BY r.rowid`)
+    .all(id)
+    .map((row) => runOf(db, row));
+
+// The runs still marked running, oldest first.
+const runningIds = (db: DatabaseSync): string[] =>
+  db
+    .prepare(`SELECT id FROM runs WHERE status = 'running' ORDER BY rowid`)
+    .all()
+    .map(({ id }) => String(id));
+
+const backupPathIn = (dir: string, runId: string, position: number): string =>
+  join(dir, 'backups', runId, String(position));
+
 /** The time and the run ids a store uses. */
 export interface StoreClock {
   now: () => Date;
@@ -271,16 +292,12 @@ export class RunStore {
 
   /** The run with this id and its operations, or undefined when the store has none. */
   run(id: string): Run | undefined {
-    const row = runRow(this.#db, id);
-    return row === undefined ? undefined : runOf(this.#db, row);
+    return runIn(this.#db, id);
   }
 
   /** The undo runs of a run that did not finish, oldest first. */
   unfinishedUndos(id: string): Run[] {
-    return this.#db
-      .prepare(`SELECT ${RUN_COLUMNS} FROM runs r WHERE r.undoes = ? AND r.status <> 'done' ORDER BY r.rowid`)
-      .all(id)
-      .map((row) => runOf(this.#db, row));
+    return unfinishedUndosOf(this.#db, id);
   }
 
   /**
@@ -335,7 +352,7 @@ export class RunStore {
 
   /** Where the backup of the file at `position` of a run is kept, for undo. */
   backupPath(runId: string, position: number): string {
-    return join(this.#dir, 'backups', runId, String(position));
+    return backupPathIn(this.#dir, runId, position);
   }
 
   /** Records the mode of the file the delete at `position` of a run removes, before it does. */
@@ -369,13 +386,10 @@ export class RunStore {
 
   /** The runs still marked running: as this process holds the store, each one's process stopped without an end. */
   unfinished(): { run: string; operations: Run['operations'] }[] {
-    return this.#db
-      .prepare(`SELECT id FROM runs WHERE status = 'running' ORDER BY rowid`)
-      .all()
-      .map(({ id }) => ({
-        run: String(id),
-        operations: RunOperation.array().parse(operationsOf(this.#db, String(id))),
-      }));
+    return runningIds(this.#db).map((run) => ({
+      run,
+      operations: RunOperation.array().parse(operationsOf(this.#db, run)),
+    }));
   }
 
   /** Releases the store. */
@@ -387,6 +401,9 @@ export class RunStore {
     }
   }
 }
+
+/** The reads of the run store that plan an undo; a RunView gives them without the store lock. */
+export type StoreReads = Pick<RunStore, 'run' | 'unfinishedUndos' | 'backupPath'>;
 
 // Held until close; it stays an empty database, and a reader probes it to learn whether a run is still running.
 const takeLock = (dir: string): Opened<DatabaseSync> => {
@@ -452,6 +469,15 @@ const heldElsewhere = (lock: DatabaseSync): boolean => {
   }
 };
 
+// A read of the store inside RunView.reads that failed, with its refusal.
+class StoreRefused extends Error {
+  readonly refusal: Refusal;
+  constructor(refusal: Refusal, cause: unknown) {
+    super(refusal.code, { cause });
+    this.refusal = refusal;
+  }
+}
+
 /** Read access to the run store that cannot write; it shares the store lock only during a read, so it works while a change runs. */
 export class RunView {
   readonly #db: DatabaseSync | null;
@@ -482,6 +508,49 @@ export class RunView {
       const row = runRow(db, id);
       return row === undefined ? undefined : runOf(db, this.#current(row, held));
     });
+  }
+
+  /**
+   * What `read` gives from one snapshot of the store, read as the run store reads it, with the ids of the runs still
+   * marked running, whether interrupted or held by another process; a missing store has no runs.
+   */
+  reads<T>(read: (store: StoreReads, running: string[]) => T): Opened<T> {
+    const db = this.#db;
+    const dir = this.#dir;
+    const backupPath = (runId: string, position: number): string => backupPathIn(dir, runId, position);
+    if (db === null)
+      return { ok: true, value: read({ run: () => undefined, unfinishedUndos: () => [], backupPath }, []) };
+    // Only a read of the store refuses with its refusal; any other error of `read`, such as of a project file, propagates.
+    const fromStore = <R>(get: () => R): R => {
+      try {
+        return get();
+      } catch (error) {
+        throw new StoreRefused(readRefusal(error, runsPath(dir)), error);
+      }
+    };
+    const store: StoreReads = {
+      run: (id) => fromStore(() => runIn(db, id)),
+      unfinishedUndos: (id) => fromStore(() => unfinishedUndosOf(db, id)),
+      backupPath,
+    };
+    const probed = this.#probe(db, (): Opened<T> | { thrown: unknown } => {
+      try {
+        return {
+          ok: true,
+          value: read(
+            store,
+            fromStore(() => runningIds(db)),
+          ),
+        };
+      } catch (error) {
+        return error instanceof StoreRefused
+          ? { ok: false, refusal: error.refusal, cause: error.cause }
+          : { thrown: error };
+      }
+    });
+    if (!probed.ok) return probed;
+    if ('thrown' in probed.value) throw probed.value.thrown;
+    return probed.value;
   }
 
   close(): void {

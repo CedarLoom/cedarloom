@@ -23,7 +23,7 @@ import {
   type Opened,
   openRunView,
   openStore,
-  planUndo,
+  previewUndo,
   type RunStore,
   type RunView,
   type StoreClock,
@@ -96,13 +96,13 @@ const stored = <T>(project: Project, use: (store: RunStore) => T): Opened<T> => 
   }
 };
 
-// Applies the undo only when its fresh plan has the hash the client showed; the summary of the recorded undo run.
-const undone = (store: RunStore, request: Parameters<typeof undo>[1]): RunSummary | ApplyRefusal => {
-  const { run, refusal } = undo(store, request);
+// Applies the undo only when its fresh plan has the hash the client showed; the recorded undo run and the findings.
+const undone = (store: RunStore, request: Parameters<typeof undo>[1]): UndoApplied | ApplyRefusal => {
+  const { run, refusal, findings } = undo(store, request);
   if (refusal !== null) return run === null ? refusal : { ...refusal, run };
   const recorded = run === null ? undefined : store.run(run);
   if (recorded === undefined) throw new Error(`undo of ${request.run} recorded no run`);
-  return summary(recorded);
+  return { run: summary(recorded), findings };
 };
 
 /** GET /api/doctor and GET /api/runs: the checks of this installation and the project's runs, newest first. */
@@ -124,19 +124,22 @@ const reads = (app: FastifyInstance, project: Project): void => {
   });
 };
 
-/** GET and POST /api/runs/{id}/undo: the undo plan, and its apply for the plan hash the client showed. */
+/**
+ * GET and POST /api/runs/{id}/undo: the undo plan from a store view, which writes nothing and recovers no run, and its
+ * apply for the plan hash the client showed, which recovers first.
+ */
 const undoRoutes = (app: FastifyInstance, project: Project): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { root } = project;
   const preview = { params: RunPath, response: { 200: BODIES.preview, ...ERRORS } };
   routes.get('/api/runs/:id/undo', { schema: preview }, async ({ params: { id } }, reply) => {
-    const planned = stored(project, (store) => planUndo(store, { root, run: id }));
+    const planned = viewed(project, (view) => previewUndo(view, { root, run: id }));
     if (!planned.ok) return refuse(reply, planned.refusal);
-    const { plan, refusal } = planned.value;
-    if (plan !== null) return { planHash: plan.planHash, plan, refusals: [] };
+    const { plan, refusal, findings } = planned.value;
+    if (plan !== null) return { planHash: plan.planHash, plan, refusals: [], findings };
     return refusal.code === 'run.not-found'
       ? refuse(reply, refusal)
-      : { planHash: null, plan: null, refusals: [refusal] };
+      : { planHash: null, plan: null, refusals: [refusal], findings };
   });
   const apply = {
     params: RunPath,
@@ -146,7 +149,7 @@ const undoRoutes = (app: FastifyInstance, project: Project): void => {
   routes.post('/api/runs/:id/undo', { schema: apply }, async ({ params: { id }, body }, reply) => {
     const done = stored(project, (store) => undone(store, { root, run: id, planHash: body.planHash }));
     if (!done.ok) return refuse(reply, done.refusal);
-    return 'code' in done.value ? refuse(reply, done.value) : { run: done.value };
+    return 'code' in done.value ? refuse(reply, done.value) : done.value;
   });
 };
 

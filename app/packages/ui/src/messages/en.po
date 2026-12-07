@@ -74,3 +74,23 @@ msgstr "{source, select, shipped {Plugin} project {Project} other {{source}}}"
 #. js-lingui-explicit-id
 msgid "ui.findings"
 msgstr "Findings"
+
+#. js-lingui-explicit-id
+msgid "ui.undo"
+msgstr "Undo"
+
+#. js-lingui-explicit-id
+msgid "ui.undo.nothing"
+msgstr "Every file is already as before the run. The undo changes no file and records the run as undone."
+
+#. js-lingui-explicit-id
+msgid "ui.undo.apply"
+msgstr "Undo this run"
+
+#. js-lingui-explicit-id
+msgid "ui.undo.done"
+msgstr "Undone by run {run}."
+
+#. js-lingui-explicit-id
+msgid "ui.undo.recorded"
+msgstr "The undo was recorded as run {run}, and its steps before the stop may have changed files."

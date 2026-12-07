@@ -116,6 +116,10 @@ msgid "undo.backup-changed"
 msgstr "The backup of {path} no longer matches its recorded hash, so the run cannot be undone."
 
 #. js-lingui-explicit-id
+msgid "undo.unsettled"
+msgstr "Run {unsettled} is still running, or it was interrupted and is not settled yet, so the preview plans no undo. Wait for it to end, or run cedarloom undo {run} --yes, which settles it first and then undoes run {run}."
+
+#. js-lingui-explicit-id
 msgid "node.version-unsupported"
 msgstr "Node.js {found} is running; CedarLoom needs Node.js {required}."
 

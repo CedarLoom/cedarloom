@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { Undo } from './undo.tsx';
 
 const Run = ({ client, id, back }: { client: Api; id: string; back: () => void }): ReactNode => (
   <Stack align="flex-start">
@@ -11,7 +12,8 @@ const Run = ({ client, id, back }: { client: Api; id: string; back: () => void }
     <Button variant="subtle" onClick={back} autoFocus>
       {text('ui.runs.back')}
     </Button>
-    <Load request={() => client.GET('/api/runs/{id}', { params: { path: { id } } })}>
+    {/* A run that is gone answers with an alert, which takes the focus from the button. */}
+    <Load request={() => client.GET('/api/runs/{id}', { params: { path: { id } } })} focus>
       {(run) => (
         <>
           <Title order={2}>{run.id}</Title>
@@ -27,6 +29,7 @@ const Run = ({ client, id, back }: { client: Api; id: string; back: () => void }
             ])}
             empty={text('ui.run.empty')}
           />
+          <Undo client={client} id={id} />
         </>
       )}
     </Load>
@@ -41,7 +44,8 @@ export const Runs = ({ client }: { client: Api }): ReactNode => {
     return <Run key={run.id} client={client} id={run.id} back={() => setRun({ id: run.id, open: false })} />;
   }
   return (
-    <Load request={() => client.GET('/api/runs')}>
+    // Back from a run whose link cannot come back, the list's alert takes the focus.
+    <Load request={() => client.GET('/api/runs')} focus={run !== null}>
       {({ runs }) => (
         <Listing
           columns={['run', 'action', 'subject', 'status', 'started']}
