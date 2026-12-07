@@ -39,9 +39,19 @@ html[data-theme] {
   --ifm-font-weight-semibold: var(--cl-font-weight-strong);
   --ifm-font-weight-bold: var(--cl-font-weight-strong);
   --ifm-heading-font-weight: var(--cl-font-weight-strong);
+  --ifm-h1-font-size: var(--cl-type-display-h1-font-size);
+  --ifm-h2-font-size: var(--cl-type-h2-font-size);
+  --ifm-h3-font-size: var(--cl-type-h3-font-size);
+  --ifm-heading-line-height: var(--cl-type-display-h1-line-height);
   --ifm-line-height-base: var(--cl-type-body-line-height);
   --ifm-code-font-size: var(--cl-type-code-font-size);
-  --ifm-global-radius: 0.6rem;
+  --ifm-pre-line-height: var(--cl-type-code-line-height);
+  --ifm-spacing-vertical: var(--cl-space-md);
+  --ifm-spacing-horizontal: var(--cl-space-md);
+  --ifm-global-radius: var(--cl-radius-md);
+  --ifm-card-border-radius: var(--cl-radius-lg);
+  --ifm-code-border-radius: var(--cl-radius-sm);
+  --ifm-badge-border-radius: var(--cl-radius-sm);
   --ifm-navbar-height: 3.75rem;
   --ifm-navbar-shadow: none;
   --docusaurus-highlighted-code-line-bg: color-mix(in srgb, var(--cl-ink) 10%, transparent);
@@ -241,6 +251,39 @@ body {
 :not(pre) > code {
   border: 1px solid var(--cl-line);
   background: var(--cl-accent-soft);
+}
+
+/* Callouts (:::note, :::warning, :::danger): a full border and the fill of their role. */
+.theme-admonition {
+  --ifm-alert-border-width: 1px;
+  --ifm-alert-border-left-width: 1px;
+  --ifm-alert-shadow: none;
+  --ifm-link-color: var(--cl-ink);
+  --ifm-link-hover-color: var(--cl-ink);
+  color: var(--cl-ink);
+}
+
+/* The heading and icon take the role color, the text stays ink. */
+.theme-admonition > :first-child {
+  color: var(--ifm-alert-foreground-color);
+}
+
+.theme-admonition-note {
+  --ifm-alert-background-color: var(--cl-accent-soft);
+  --ifm-alert-border-color: var(--cl-accent);
+  --ifm-alert-foreground-color: var(--cl-accent);
+}
+
+.theme-admonition-warning {
+  --ifm-alert-background-color: var(--cl-warn-fill);
+  --ifm-alert-border-color: var(--cl-warn-line);
+  --ifm-alert-foreground-color: var(--cl-warn-text);
+}
+
+.theme-admonition-danger {
+  --ifm-alert-background-color: var(--cl-danger-fill);
+  --ifm-alert-border-color: var(--cl-danger);
+  --ifm-alert-foreground-color: var(--cl-danger-text);
 }
 
 /* Links in running text have the text color, so the underline marks them (WCAG 2.2 1.4.1). */

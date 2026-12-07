@@ -30,7 +30,7 @@ It is a set of free plugins. You install them inside Claude Code; there is no se
    The first line adds CedarLoom's plugin list (a marketplace); the second installs from it. When the install asks for a scope, "user" turns the plugins on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cl-workflow:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
-5. Optional, once per repository: run `/cl-repo:setup`. It proposes CedarLoom's settings for this computer and the repository, an `AGENTS.md` file with your project's commands, a dev container and similar setup, warns about unsafe settings, and changes nothing until you approve.
+5. Optional, once per repository: run `/cl-repo:setup`. It proposes CedarLoom's settings for this computer and the repository, an `AGENTS.md` file with your project's commands and a dev container. It warns about unsafe settings and changes nothing until you approve.
 
 ## What happens next
 
@@ -72,7 +72,7 @@ The `cl-orchestration` plugin starts a Claude Code worker for each issue you han
 
 `/cl-orchestration:coordinate <repository path> status` shows where the workers stand.
 
-Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
+Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
 
 How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Every `cedarloom.json` setting and the watcher's `host.json`: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
 
@@ -84,7 +84,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 
 If something fails:
 
-- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`: the question tool and plan mode stay refused, and the GitHub guard checks nothing.
+- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool and plan mode stay refused, and the GitHub guard checks nothing.
 - Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
 - Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugins out of one.
 
