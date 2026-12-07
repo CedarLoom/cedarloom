@@ -4,18 +4,16 @@
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] | status <job> | stop <job> | cleanup <job>;
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { program, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeJob, type Result } from './plain.mts';
+import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
 type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
-const BRIEF = '.cedarloom/brief.md';
-const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // The time a window gets to record its worker before start fails.
 const LAUNCH_WAIT = 30_000;
 const jobsDir = () => stateDir('terminal-adapter');
@@ -62,11 +60,7 @@ function start(argv: string[]) {
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
     const claude = program('claude');
-    // The worktree is the repository's: a tracked link at .cedarloom or at the brief must not send this write elsewhere.
-    const folder = join(worktree, '.cedarloom');
-    mkdirSync(folder, { recursive: true });
-    if (!lstatSync(folder).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
-    writeFileSync(join(worktree, BRIEF), readFileSync(brief), { flag: 'wx' });
+    writeBrief(worktree, brief);
     // Hooks of the worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.
     // Each hook process writes its own temporary file ($$), so hooks that run at once do not share one.

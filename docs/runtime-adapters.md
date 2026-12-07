@@ -12,7 +12,7 @@ The machine config's `runtime` key ([Config](watcher.md#config)) picks the runti
 |---|---|---|
 | `"plain"` (default) | `node <plugin folder>/adapter/plain.mts` | headless `claude -p`, no window |
 | `"terminal"` | `node <plugin folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
-| `"orca"`, `"t3code"` or `"herdr"` | `node <plugin folder>/adapter/<name>.mts` ([Adapters for other runtimes](#adapters-for-other-runtimes)) | the adapter's runtime |
+| `"orca"`, `"t3code"`, `"herdr"` or `"paseo"` | `node <plugin folder>/adapter/<name>.mts` ([Adapters for other runtimes](#adapters-for-other-runtimes)) | the adapter's runtime |
 | an absolute path | the path, with the watcher's Node.js when it ends in `.mts`, `.mjs` or `.js`, else as an executable | the adapter's runtime |
 
 - [adapter/runtime.mts](../plugins/cedarloom/adapter/runtime.mts) runs a runtime for the watcher and the coordinator. It maps a name to `adapter/<name>.mts` beside it and looks up no installed plugin.
@@ -32,8 +32,8 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
 | `cleanup` | `<job>` | `{"job", "removed": true}`, or `{"job", "removed": false, "reason"}` and exit 1 |
 
 - `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose, or empty when the runtime has not reported it within the start (T3 Code); `status` then reports it.
-- `--permission-mode` is the Claude Code permission mode the worker runs in: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher and the coordinator pass the machine config's `workerPermissionMode` ([Config](watcher.md#config)). `plan` does no work headless. Every adapter accepts the option and refuses another value. The plain and terminal runtimes and Herdr apply it. An adapter whose runtime owns the permission setting ignores the value with one stderr line and documents that: Orca (its agent permission setting) and T3 Code (the project's mode).
-- `--model` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) are the model and effort the worker runs on, the values a config role takes; the watcher and the coordinator pass the `build` role. Every adapter accepts both and refuses another value. The plain and terminal runtimes and Herdr start `claude` with them. Orca and T3 Code ignore them with one stderr line: Orca's `worktree create` takes no Claude Code flag, and `t3 thread start` has no model option, so the worker runs on the runtime's own model. Without them, Claude Code picks its default model and effort.
+- `--permission-mode` is the Claude Code permission mode the worker runs in: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher and the coordinator pass the machine config's `workerPermissionMode` ([Config](watcher.md#config)). `plan` does no work headless. Every adapter accepts the option and refuses another value. The plain and terminal runtimes, Herdr and Paseo apply it; Paseo has no `dontAsk` mode for Claude Code, so its `start` refuses that value with exit 2. An adapter whose runtime owns the permission setting ignores the value with one stderr line and documents that: Orca (its agent permission setting) and T3 Code (the project's mode).
+- `--model` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) are the model and effort the worker runs on, the values a config role takes; the watcher and the coordinator pass the `build` role. Every adapter accepts both and refuses another value. The plain and terminal runtimes and Herdr start `claude` with them; Paseo passes them as its `--model` and `--thinking`. Orca and T3 Code ignore them with one stderr line: Orca's `worktree create` takes no Claude Code flag, and `t3 thread start` has no model option, so the worker runs on the runtime's own model. Without them, Claude Code picks its default model and effort.
 - `status` is one of five values; the plain adapter reports only `running`, `done` and `failed`, the terminal runtime all five:
   - `running`: the worker works.
   - `needs-you`: the worker waits for an answer; `result.question`, else the status's own `reason`, says what it asks.
@@ -97,9 +97,9 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 
 ## Adapters for other runtimes
 
-The adapters of the [Orca](adapters/orca.md), [T3 Code](adapters/t3code.md) and [Herdr](adapters/herdr.md) runtimes ship in the `cedarloom` plugin, in `plugins/cedarloom/adapter/`, and version with it. Each page says what its runtime needs.
+The adapters of the [Orca](adapters/orca.md), [T3 Code](adapters/t3code.md), [Herdr](adapters/herdr.md) and [Paseo](adapters/paseo.md) runtimes ship in the `cedarloom` plugin, in `plugins/cedarloom/adapter/`, and version with it. Each page says what its runtime needs.
 
-Set the machine config's `runtime` to its name: `"orca"`, `"t3code"` or `"herdr"`. Nothing else needs installing.
+Set the machine config's `runtime` to its name: `"orca"`, `"t3code"`, `"herdr"` or `"paseo"`. Nothing else needs installing.
 
 The name finds the adapter in the plugin's current folder each time, so an update needs no change, and workers started before it stay reachable: each adapter keeps its job state in its own state folder, not in the plugin folder.
 

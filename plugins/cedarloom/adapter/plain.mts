@@ -1,9 +1,9 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
-// The terminal runtime (terminal.mts) shares its worktree setup, result file and cleanup, exported here.
+// The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -113,6 +113,19 @@ export function readResult(worktree: string): Result | null {
   } finally {
     closeSync(fd);
   }
+}
+
+// The brief of a runtime that starts its worker with a prompt (terminal, Paseo): the worker reads it from its worktree, where Claude
+// Code reads without asking.
+export const BRIEF = '.cedarloom/brief.md';
+export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
+// Copies the open brief to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom or at the brief must
+// not send this write elsewhere.
+export function writeBrief(worktree: string, brief: number) {
+  const folder = join(worktree, '.cedarloom');
+  mkdirSync(folder, { recursive: true });
+  if (!lstatSync(folder).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
+  writeFileSync(join(worktree, BRIEF), readFileSync(brief), { flag: 'wx' });
 }
 
 // What a runtime's launch gets: the job, its folder and worktree, the checked arguments, claude's flags from them, the other options
