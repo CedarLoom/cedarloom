@@ -1,5 +1,5 @@
 [
-  {"label": "Plugins", "url": "https://cedarloom.github.io/cedarloom/", "order": 1},
+  {"label": "Workflow", "url": "https://cedarloom.github.io/cedarloom/", "order": 1},
   {"label": "Directory", "url": "https://cedarloom.github.io/directory/", "order": 2},
   {"label": "Orca plugins", "url": "https://cedarloom.github.io/orca/", "order": 3}
 ]
