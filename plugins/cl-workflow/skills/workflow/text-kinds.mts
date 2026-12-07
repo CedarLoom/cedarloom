@@ -94,7 +94,7 @@ export const KINDS: Record<string, Kind> = {
       proof: { about: 'a screenshot or preview link, or N/A with the evidence that it works', words: 50 },
       checks: { about: 'each check: the command and passed, failed or not run, with why', items: [1, 12], words: 30 },
       tests: { about: 'the tests added and that each fails without the change, or why none was added', words: 60 },
-      review: { about: 'per reviewer: each finding taken or rejected, with its one-line reason', optional: true, items: [1, 20], words: 40 },
+      review: { about: 'per reviewer: each finding taken or rejected, with its one-line reason', optional: true, items: [1, 100], words: 40 },
       risk: { about: 'what could break and for whom, and how to undo it', words: 100 },
       confirm: { about: 'departures and consequences the owner should confirm, one per item', optional: true, items: [1, 16], words: 50 },
       open: OPEN,

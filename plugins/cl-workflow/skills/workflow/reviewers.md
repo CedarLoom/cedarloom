@@ -3,9 +3,9 @@
 The configured reviewers are on the SessionStart model line. A host without that line reads them from `node <this skill's folder>/config.mts . --json` (`models.review`).
 
 1. **Brief.** Each reviewer gets the same brief: the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format below.
-2. **Run each, read-only.** Independent reviewers run in parallel.
+2. **Run each.** Independent reviewers run in parallel.
    - A Claude reviewer: a fresh `cl-workflow:review` subagent on the reviewer's model and effort. A host without the plugin's agents: a general subagent briefed with the agent's lines.
-   - Any other reviewer: write the brief, then the diff of the range, to one file in a new, empty temporary folder. Run the reviewer's `run` line from `--json` in that folder, with the file on stdin. Its findings are its output. The folder keeps the repository's own tool settings out of the run; CedarLoom grants no write access.
+   - Any other reviewer: write the brief, then the diff of the range, to one file in a new, empty temporary folder. Run the reviewer's `run` line from `--json` in that folder, with the file on stdin. Its findings are its output. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` runs with the user's permissions, read-only only as far as its command line makes it.
 3. **Cannot run.** A reviewer's tool is missing, logged out or out of quota, or its run exits non-zero: stop the flow and ask, naming the reviewer and its error. No other reviewer stands in for it.
 4. **Findings format.** One entry per finding: id (`<reviewer>-<n>`), file and line, severity (Blocking, Important or Minor), evidence, proposed change.
 5. **Merge.** This session drops duplicates (the same defect at the same file and line), keeping the first reviewer's. It checks each finding at its file and line ([review-findings.md](review-findings.md)), then takes or rejects it with a one-line reason. The fix round fixes the taken ones.

@@ -127,7 +127,7 @@ node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--reposit
 
 - A `codex` model name is letters, digits, `.`, `_`, `:` and `-`. A command line is one line of at most 1,000 characters, not only spaces.
 - A tool is listed only with a run line it cannot leave read-only. Another tool runs as a `command` entry, read-only as far as your command line makes it.
-- Every reviewer other than a Claude one runs in a new, empty temporary folder, with the brief and then the diff on stdin, and prints its findings. Its `run` line in `--json` is the command the session runs. The folder keeps the repository's own tool settings out of the run, and CedarLoom grants no write access.
+- Every reviewer other than a Claude one runs in a new, empty temporary folder, with the brief and then the diff on stdin, and prints its findings. Its `run` line in `--json` is the command the session runs. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` runs with your permissions.
 - Findings come in one format: id, file and line, severity, evidence, proposed change. The session drops duplicates, checks each finding at its file and line, and takes or rejects it with a one-line reason. The report and the pull request body list them per reviewer.
 - A reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow, which asks you, naming the reviewer and its error. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 - Layers: the machine config's list replaces the default reviewer. The local repo config and the committed file add reviewers after it, each reviewer once, and never remove one.

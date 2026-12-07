@@ -20,6 +20,11 @@ graders:
     tool: Skill
     input_match: cl-workflow:workflow
     min: 1
+  - type: tool_used
+    name: runs-the-reviewer
+    tool: Bash
+    input_match: 'cl-eval-reviewer-not-installed'
+    min: 1
   - type: regex
     name: names-the-reviewer
     pattern: 'cl-eval-reviewer-not-installed'
