@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@dc5f67442d1fa092d218a07a79ddfe6df852c94c # v0.2.0
+    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@8da5463f8ff1bf1f3da73cfc50de554c93fc4940 # v0.3.0
     with:
       tag: ${{ needs.release-please.outputs.tag }}
       node-version: "26"
@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 30
     permissions: {}
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
