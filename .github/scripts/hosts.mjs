@@ -26,7 +26,6 @@ const HOSTS = {
     events: { SessionStart: 'SessionStart', PreToolUse: 'PreToolUse' },
     tools: { Bash: 'Bash' },
     sources: ['startup', 'resume', 'clear', 'compact', 'fork'],
-    groupBySource: false,
     hook: (script, args, event) => ({ type: 'command', command: line('$PLUGIN_ROOT', script, args), ...(event === 'SessionStart' ? { additionalContextLimit: 4000 } : {}) }),
   },
   // The hooks page Antigravity embeds: SessionStart runs once per new session, the shell tool is run_command, and a plugin hook
@@ -35,7 +34,6 @@ const HOSTS = {
     events: { SessionStart: 'SessionStart', PreToolUse: 'PreToolUse' },
     tools: { Bash: 'run_command' },
     sources: ['startup'],
-    groupBySource: true,
     hook: (script, args) => ({ type: 'command', command: ['node hooks/antigravity.mts', script, ...args].join(' ') }),
   },
 };
@@ -44,7 +42,7 @@ const line = (base, script, args) => [`node "${base}/${script}"`, ...args].join(
 
 // The hooks file of a host from Claude Code's: each group keeps the ported scripts and the matcher parts the host knows.
 export function hostHooks(claude, host) {
-  const { events, tools, sources, groupBySource, hook } = HOSTS[host];
+  const { events, tools, sources, hook } = HOSTS[host];
   const out = {};
   for (const [event, groups] of Object.entries(claude.hooks)) {
     const to = events[event];
@@ -57,9 +55,7 @@ export function hostHooks(claude, host) {
         return PORTED.includes(path) ? [hook(path, rest, to)] : [];
       });
       const parts = group.matcher.split('|').map((p) => (event === 'SessionStart' ? (sources.includes(p) ? p : null) : tools[p] ?? null)).filter(Boolean);
-      if (!hooks.length || !parts.length) continue;
-      const matchers = event === 'SessionStart' && groupBySource ? parts : [parts.join('|')];
-      (out[to] ??= []).push(...matchers.map((matcher) => ({ matcher, hooks })));
+      if (hooks.length && parts.length) (out[to] ??= []).push({ matcher: parts.join('|'), hooks });
     }
   }
   return { hooks: out };

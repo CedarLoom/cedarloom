@@ -123,7 +123,7 @@ In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
 
 ### Antigravity
 
-Antigravity (the app and its `agy` CLI) gets a plugin built from the same plugin, with the same limits as Codex. Build it from a clone of this repository and install it; run both again after an update:
+Antigravity (the app and its `agy` CLI) gets a plugin built from the same plugin; the coordinator, the assistant and away mode run only in Claude Code. Build it from a clone of this repository and install it; run both again after an update:
 
 ```sh
 node .github/scripts/hosts.mjs --antigravity ~/.cedarloom-antigravity
