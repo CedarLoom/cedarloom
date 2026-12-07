@@ -126,7 +126,7 @@ const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: St
 function reviewThreads(repo: string, n: number): Thread[] {
   const [owner = '', name = ''] = repo.split('/');
   return lines<Thread>('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq',
-    '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | {id, bot: ($c.author.__typename == "Bot"), author: $c.author.login, path: ($c.path // ""), url: ($c.url // ""), body: ($c.body // "")}');
+    '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | {id, bot: ($c.author.__typename == "Bot"), author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), path: ($c.path // ""), url: ($c.url // ""), body: ($c.body // "")}');
 }
 
 // The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.

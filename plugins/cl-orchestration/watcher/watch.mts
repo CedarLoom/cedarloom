@@ -43,7 +43,8 @@ export type Pr = {
 export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string };
 // writes(login): write access to the repository (precheck.mjs writers); trustedAuthors: the config's list.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[] };
-// An unresolved review thread by its opening comment: id, the node the worker replies to and resolves; bot, an app opened it.
+// An unresolved review thread by its opening comment: id, the node the worker replies to and resolves; bot, an app opened it
+// (author then its <slug>[bot] login, as trustedAuthors names it).
 export type Thread = { id: string; bot: boolean; author: string | null; path: string; url: string; body: string };
 // comment: posted on the pull request before the label.
 export type Decision =
@@ -213,9 +214,9 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; texts: Text[]; trus
   // Green and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to save API calls).
   const threads = checks.length && !unready.length && pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision) ? c.threads() : [];
   if (threads.length) {
-    // A person's thread is the owner's to resolve; a worker answers a review bot's only.
-    const people = threads.filter((t) => !t.bot);
-    if (people.length) return { action: 'needs-owner', reason: `${people.length} review thread(s) by a person`, comment: `CedarLoom leaves these review threads to you: a person opened them, and a follow-up worker resolves only a review bot's.\n\n${people.map((t) => `- ${t.url}`).join('\n')}` };
+    // A worker answers a review bot's thread only: an app in trustedAuthors. Any other thread is the owner's to resolve.
+    const others = threads.filter((t) => !(t.bot && t.author !== null && c.trust.trustedAuthors.includes(t.author)));
+    if (others.length) return { action: 'needs-owner', reason: `${others.length} review thread(s) by a person or an app outside trustedAuthors`, comment: `CedarLoom leaves these review threads to you: a person or an app outside \`trustedAuthors\` opened them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const at = `review thread(s) at ${pr.headRefOid}`;
     if (followUps(c.texts, c.trust).some((t) => t.body.includes(at))) return { action: 'needs-owner', reason: `a follow-up answered the ${at} and ${threads.length} stay unresolved` };
@@ -263,7 +264,7 @@ export function brief({ repo, pr, n, reasons, failed, texts, resume, threads = [
     `- Run the project's checks, commit, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
     ...(threads.length ? [
       `- Then, on each thread, reply with what you fixed or why you declined it (\`gh api graphql\`, mutation \`addPullRequestReviewThreadReply\` with its thread id) and resolve it (mutation \`resolveReviewThread\`).`,
-      `- Wait for the checks with \`gh pr checks ${pr.number} --watch --interval 30\`, and end once they are green.`,
+      `- Wait for the checks of your push with \`gh pr checks ${pr.number} --watch --interval 30\`, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     ] : []),
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
     '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end; the watcher posts it on the pull request. A reason you gave up goes in `reason`.',
