@@ -95,7 +95,11 @@ function ended(job: Job, outcome: Outcome) {
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
 // stops a waiting worker when a reply starts the next), has none until the watcher merges that pull request.
-const outcomeOf = (job: Job, status: string): Outcome | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? 'failed' : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stopped' | 'pr'>, status: string): Outcome | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? 'failed' : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+// A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but
+// opened pull request pr on its branch ended done: the pull request is its result and goes through the normal checks. Not for a
+// follow-up worker, whose pull request was there before it started.
+export const withPr = (s: Status, pr: number): Status => (s.status === 'failed' && s.result === null ? { status: 'done', result: null, reason: `no result file, pull request #${pr} found${s.reason ? ` (${s.reason})` : ''}` } : s);
 
 // The JSON of runtime's adapter (adapter/runtime.mts, docs/runtime-adapters.md#choose-a-runtime). cleanup refuses with exit 1 and still prints it.
 function adapter(runtime: string, ...args: string[]) {
@@ -748,13 +752,13 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
   for (const n of [...job.issues]) {
     for (const worker of coordinated(job, n)) {
       if (jobs.some((j) => j.job === worker.job)) continue;
-      let status = 'unknown';
-      try { status = (adapter(worker.runtime, 'status', worker.job) as Status).status; } catch { /* unreadable: handled, as one that ended */ }
-      const done = !['running', 'needs-you'].includes(status);
+      let s: Status | null = null;
+      try { s = adapter(worker.runtime, 'status', worker.job) as Status; } catch { /* unreadable: handled, as one that ended */ }
+      const done = !s || !['running', 'needs-you'].includes(s.status);
       // Its pull request, by its branch, stands for it as in cycle; an unreadable one has no outcome.
-      if (done && status !== 'unknown') {
+      if (s && done) {
         prOf(worker);
-        const outcome = outcomeOf(worker, status);
+        const outcome = outcomeOf(worker, worker.pr === undefined ? s.status : withPr(s, worker.pr).status);
         if (outcome) ended(worker, outcome);
       }
       jobs.push(done ? { ...worker, handled: true } : worker);
@@ -913,6 +917,7 @@ function cycle(memory: Memory) {
         continue;
       }
       if (job.pr === undefined) continue;
+      if (!job.followUp) s = withPr(s, job.pr);
       if (job.outOfTime) {
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         label(job.repo, job.pr);
