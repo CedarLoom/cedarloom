@@ -77,10 +77,10 @@ const stoppedOn = <T>(findings: Finding[]): Answer<T> =>
     findings.filter(({ severity }) => severity !== 'error'),
   );
 
-const invalidName = (names: readonly string[]): Refusal | undefined => {
-  const name = names.find((each) => !WorkflowName.safeParse(each).success);
-  return name === undefined ? undefined : { code: 'workflow.name-invalid', params: { name, longest: LONGEST_NAME } };
-};
+const invalidName = (name: string): Refusal | undefined =>
+  WorkflowName.safeParse(name).success
+    ? undefined
+    : { code: 'workflow.name-invalid', params: { name, longest: LONGEST_NAME } };
 
 const descriptionOf = (bytes: Buffer | 'absent' | 'unreadable'): string | null => {
   if (typeof bytes === 'string') return null;
@@ -108,7 +108,7 @@ const listed = (place: Place): { workflows: WorkflowList['workflows']; findings:
   });
   // A file named outside the name form is listed, but no verb takes its name.
   const misnamed = workflows.flatMap(({ name }): Finding[] => {
-    const invalid = invalidName([name]);
+    const invalid = invalidName(name);
     return invalid === undefined ? [] : [{ ...invalid, severity: 'warning' }];
   });
   const unreadable = read.flatMap(({ path, bytes }): Finding[] =>
@@ -118,7 +118,9 @@ const listed = (place: Place): { workflows: WorkflowList['workflows']; findings:
 };
 
 /** The shipped definitions of the located plugin and the project's own; without a usable plugin, the project's alone. */
-export const listWorkflows = (request: WorkflowsRequest & { root: string }): Answer<WorkflowList> => {
+export const listWorkflows = (
+  request: WorkflowsRequest & { root: string },
+): { result: WorkflowList; findings: Finding[] } => {
   const project = request.root;
   const plugin = pluginPlace(request, project);
   const shipped = plugin.place === null ? { workflows: [], findings: [] } : listed(plugin.place);
@@ -126,7 +128,6 @@ export const listWorkflows = (request: WorkflowsRequest & { root: string }): Ans
   return {
     result: { workflows: [...shipped.workflows, ...own.workflows] },
     findings: [...plugin.findings, ...shipped.findings, ...own.findings],
-    refusals: [],
   };
 };
 
@@ -136,7 +137,7 @@ export const showWorkflow = (
   name: string,
   shipped: boolean,
 ): Answer<WorkflowShown> => {
-  const invalid = invalidName([name]);
+  const invalid = invalidName(name);
   if (invalid !== undefined) return stopped([invalid]);
   const project = request.root;
   // A project definition needs no plugin, so the plugin is located only for a shipped one.

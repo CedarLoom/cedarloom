@@ -53,6 +53,6 @@ it('lists a definition named outside the name form with a workflow.name-invalid 
   const listed = listWorkflows({ ...request, root: project });
   expect(listed.result).toMatchObject({ workflows: [{ name: 'Release_Flow', source: 'project' }] });
   expect(listed.findings.filter(({ code }) => code.startsWith('workflow.'))).toEqual([
-    { code: 'workflow.name-invalid', severity: 'warning', params: { name: 'Release_Flow', longest: 166 } },
+    { code: 'workflow.name-invalid', severity: 'warning', params: { name: 'Release_Flow', longest: 64 } },
   ]);
 });

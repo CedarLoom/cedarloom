@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,10 +10,13 @@ import { storeDir } from '@cedarloom/use-cases';
 import { z } from 'zod';
 import { recordRun } from './recorded-run.ts';
 
-// Runs Schemathesis against cedarloom-app started in a fixture project that holds run r1, with a session of its token.
-// Each undo case gets a run recorded for it (schemathesis_hooks.py asks the fixture server below), as an undo settles its run.
+// Runs Schemathesis against cedarloom-app started in a fixture project that holds run r1 and the definition notes, with a
+// session of its token. Each undo case gets a run recorded for it (schemathesis_hooks.py asks the fixture server below),
+// as an undo settles its run.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-schemathesis-')));
 mkdirSync(join(root, '.git'));
+mkdirSync(join(root, '.cedarloom', 'workflows'), { recursive: true });
+writeFileSync(join(root, '.cedarloom', 'workflows', 'notes.json'), '{"name":"notes","description":"Notes"}\n');
 const env = { ...process.env, CEDARLOOM_STATE_DIR: join(root, '.state') };
 const machine = { env, platform: process.platform, home: homedir(), cwd: root };
 const store = storeDir({ ...machine, projectRoot: root, realpath: realpathSync.native });
@@ -53,6 +56,8 @@ try {
     body: JSON.stringify({ planHash: '0'.repeat(64) }),
   });
   if (unsafe.status !== 404) throw new Error(`POST /api/runs/none/undo with the CSRF header answered ${unsafe.status}`);
+  const definition = await fetch(`${base}/api/workflows/project/notes`, { headers: { cookie: cookie ?? '' } });
+  if (definition.status !== 200) throw new Error(`GET /api/workflows/project/notes answered ${definition.status}`);
   let recorded = 0;
   fixtures.on('request', async (_request, reply) => {
     try {

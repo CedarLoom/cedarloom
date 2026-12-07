@@ -58,9 +58,8 @@ const BODIES = {
 /** Every error body is a Refusal: the guard and the error handler can answer any route with one; a 500 may name a run. */
 export const ERRORS = { '4xx': BODIES.refusal, '5xx': BODIES.applyRefusal } as const;
 const RunPath = z.strictObject({ id: RunId });
-// Both parameters are checked before either reaches a path. The router refuses a parameter over 100 characters first,
-// so the document states that limit.
-const DefinitionPath = z.strictObject({ source: WorkflowSource, name: WorkflowName.max(100) });
+// Both parameters are checked before either reaches a path.
+const DefinitionPath = z.strictObject({ source: WorkflowSource, name: WorkflowName });
 
 // A store this process cannot read, or of another version, is no conflict the client can resolve.
 const STATUS: Partial<Record<Code, number>> = {
@@ -162,9 +161,9 @@ const firstOf = ({ refusals: [refusal] }: { refusals: Refusal[] }): Refusal => {
 /** GET /api/workflows and GET /api/workflows/{source}/{name}: the shipped and project definitions, read only. */
 const definitionRoutes = (app: FastifyInstance, project: Project): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/workflows', { schema: { response: { 200: BODIES.workflows, ...ERRORS } } }, async (_req, reply) => {
+  routes.get('/api/workflows', { schema: { response: { 200: BODIES.workflows, ...ERRORS } } }, async () => {
     const listed = listWorkflows(project);
-    return listed.result === null ? refuse(reply, firstOf(listed)) : { ...listed.result, findings: listed.findings };
+    return { ...listed.result, findings: listed.findings };
   });
   const show = { params: DefinitionPath, response: { 200: BODIES.workflow, ...ERRORS } };
   routes.get('/api/workflows/:source/:name', { schema: show }, async ({ params }, reply) => {

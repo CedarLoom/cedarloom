@@ -10,9 +10,9 @@ const RESERVED = new RegExp(String.raw`^(?:${DEVICE_NAMES}) *(?:\.|$)`, 'i');
 /** Whether a file or folder name is a device name Windows reserves, such as `nul` or `com0.md`. */
 export const isReservedName = (name: string): boolean => RESERVED.test(name);
 
-// 255 bytes less 89: the aside `.<name>-run.js.cedarloom-<64-character run id>-<position>.old` at a one-digit position
-// (use-cases name-taken.ts, project-files.ts asidePath, apply.ts nameProblem); precheck refuses longer positions.
-export const LONGEST_NAME = 166;
+// Below the router's 100-character path parameter, so every name listed without a warning opens; the aside
+// `.<name>-run.js.cedarloom-<64-character run id>-<position>.old` (use-cases asidePath) stays within 255 bytes.
+export const LONGEST_NAME = 64;
 
 /**
  * A workflow name: it becomes a file and a folder name, so it is checked before it reaches a path. No device name

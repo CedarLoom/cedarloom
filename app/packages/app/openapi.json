@@ -2660,7 +2660,7 @@
           {
             "schema": {
               "type": "string",
-              "maxLength": 100,
+              "maxLength": 64,
               "pattern": "^(?!(?:con|prn|aux|nul|conin\\$|conout\\$|com[0-9¹²³]|lpt[0-9¹²³])$)[a-z0-9]+(?:-[a-z0-9]+)*$"
             },
             "in": "path",

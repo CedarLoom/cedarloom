@@ -376,3 +376,13 @@ describe('workflow definitions', () => {
     ]).toEqual([200, 200]);
   });
 });
+
+describe('workflow names', () => {
+  it('refuses a name of 65 characters with 400 api.bad-fields', async () => {
+    const { app } = await withNotes();
+    expect(answer(await get(app, `/api/workflows/project/${'a'.repeat(65)}`))).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['name'] } },
+    ]);
+  });
+});

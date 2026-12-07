@@ -5,7 +5,7 @@ it.each(['con', 'prn', 'com0', 'com1', 'lpt0', 'lpt9'])('refuses the Windows dev
   expect(WorkflowName.safeParse(name).success).toBe(false);
 });
 
-it('takes a name of 166 characters and refuses one of 167, whose aside would pass 255 bytes', () => {
-  expect(WorkflowName.safeParse('a'.repeat(166)).success).toBe(true);
-  expect(WorkflowName.safeParse('a'.repeat(167)).success).toBe(false);
+it('takes a name of 64 characters and refuses one of 65', () => {
+  expect(WorkflowName.safeParse('a'.repeat(64)).success).toBe(true);
+  expect(WorkflowName.safeParse('a'.repeat(65)).success).toBe(false);
 });
