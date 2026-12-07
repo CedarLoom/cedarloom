@@ -2,7 +2,7 @@
 
 This page lists the tools CedarLoom works with and where each part of the plugin lives in this repository. It is for readers who want to know how CedarLoom is built.
 
-CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code and Codex, and as a Gemini CLI extension built from it ([Hosts](plugins.md#hosts)). It holds the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code and Herdr; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
+CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code and Codex, and as a Gemini CLI extension and an Antigravity plugin built from it ([Hosts](plugins.md#hosts)). It holds the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code and Herdr; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
 
 ## Components
 
@@ -23,11 +23,11 @@ Each path with what it holds and how it reaches a session.
 - [plugins/cedarloom/rules/worker.md](../plugins/cedarloom/rules/worker.md): the brief template of the workers the coordinator starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
 - [plugins/cedarloom/rules/global.md](../plugins/cedarloom/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
-  - Linked as context the rules hook adds at session start, in Claude Code, Codex and Gemini CLI; no setup installs it as a rule file.
+  - Linked as context the rules hook adds at session start, in Claude Code, Codex, Gemini CLI and Antigravity; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
 - [plugins/cedarloom/agents](../plugins/cedarloom/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.
-  - Linked as Claude Code plugin agents `cedarloom:<role>` and as Gemini CLI extension subagents; Codex uses general subagents.
+  - Linked as Claude Code plugin agents `cedarloom:<role>` and as Gemini CLI and Antigravity subagents; Codex uses general subagents.
 - [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mjs): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/hooks/github-guard](../plugins/cedarloom/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, and fails open ([plugins](plugins.md#github-guard)).
