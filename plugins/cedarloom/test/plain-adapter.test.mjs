@@ -17,7 +17,7 @@ brief=$(cat)
 if [ "$brief" = commit ]; then
   echo x > x.txt
   git add x.txt
-  git -c user.email=t@example.com -c user.name=t commit -qm x
+  git -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -qm x
 fi
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json

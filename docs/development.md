@@ -30,9 +30,9 @@ The required checks:
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
-  - generated docs,
+  - generated docs and host files ([Hosts](plugins.md#hosts)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
-- The shape of `brand/sites.json`, the list of the CedarLoom sites (`brand/sites.test.mjs`).
+- The shape of `brand/sites.json`, the top bar every CedarLoom site shares (`brand/sites.test.mjs`).
 - The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package. Its error names the one command that copies them, `npm ci --ignore-scripts --no-audit --no-fund && node .github/scripts/vendor-charts.mjs`. A Dependabot bump of chart.js or chartjs-chart-matrix fails it. When `dependabot[bot]` is in `trustedAuthors` of `cedarloom.json`, the watcher starts a follow-up worker for the failed check ([Watcher](watcher.md#what-it-does)), which can fix it with that command and push the copies to the same branch.
 - The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
 
@@ -72,7 +72,7 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 
 ### Site
 
-`pages.yml` builds the site in `site/` on pull requests. After each run of `release.yml` (every push to `main`) and on a manual run from `main`, it deploys two builds to GitHub Pages from GitHub Actions (`actions/upload-pages-artifact`, `actions/configure-pages`, `actions/deploy-pages`, environment `github-pages`): the newest published `cedarloom-v*` release at the root and `main` under `/next/`. The build reads `SITE_RELEASE_TAG` (the release tag, shown as the latest release and the ref of its links to repository files) and `SITE_NEXT=true` (the `/next/` build: its base URL, `noindex` on every page with no sitemap, and links to repository files at `main`). Each build's version menu links the other. Only the deploy job can write to Pages. It serves only with the repository's Pages source set to GitHub Actions (Settings > Pages > Build and deployment > Source).
+`pages.yml` builds the site in `site/` on pull requests. After each run of `release.yml` (every push to `main`) and on a manual run from `main`, it deploys two builds to GitHub Pages from GitHub Actions (`actions/upload-pages-artifact`, `actions/configure-pages`, `actions/deploy-pages`, environment `github-pages`): the newest published `cedarloom-v*` release at the root and `main` under `/next/`. The build reads `SITE_RELEASE_TAG` (the release tag, shown as the latest release and the ref of its links to repository files) and `SITE_NEXT=true` (the `/next/` build: its base URL, `noindex` on every page with no sitemap, and links to repository files at `main`). Each build's version menu links the other. On a pull request, `npm run a11y` then audits the main pages of the build with Lighthouse (`site/lighthouserc.cjs`) in light and dark mode, and fails below an accessibility score of 95 or on a color contrast failure. Locally it needs Chrome, or `CHROME_PATH` set to a Chromium. Only the deploy job can write to Pages. It serves only with the repository's Pages source set to GitHub Actions (Settings > Pages > Build and deployment > Source).
 
 `brand/tokens.json` is the token source of the CedarLoom sites, in the Design Tokens Format: fonts, text styles, spacing, radii, sizes, and the colors and shadow light and dark. The description of each text, border, focus and mark color holds its contrast ratios. `node brand/build-tokens.mjs` writes every token to `brand/tokens.css` as a `--cl-` custom property, which the site imports; the site's `npm run build` runs it with `--check` first and fails while `tokens.css` is stale. Albert Sans is self-hosted from `brand/fonts/`, with its license `OFL.txt`. Other sites fetch `brand/tokens.json` and `brand/fonts/` at a pinned commit during their build, so these paths stay put.
 

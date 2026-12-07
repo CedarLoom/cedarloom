@@ -26,7 +26,7 @@ html[data-theme] {
   --ifm-background-surface-color: var(--cl-surface);
   --ifm-color-content: var(--cl-ink);
   --ifm-color-content-secondary: var(--cl-ink-2);
-  --ifm-font-color-base-inverse: var(--cl-surface);
+  --ifm-font-color-base-inverse: var(--cl-on-accent);
   --ifm-toc-border-color: var(--cl-line);
   --ifm-table-stripe-background: transparent;
   /* Links take the text color and keep their underline on hover. */
@@ -53,6 +53,19 @@ html[data-theme] {
   --ifm-navbar-height: 3.75rem;
   --ifm-navbar-shadow: none;
   --docusaurus-highlighted-code-line-bg: color-mix(in srgb, var(--cl-ink) 10%, transparent);
+}
+
+/* The secondary button: ink on the raised surface with a control border, the accent when hovered or pressed, in both
+   themes. */
+.button.button--secondary:not(.button--outline) {
+  --ifm-button-background-color: var(--cl-raised);
+  --ifm-button-border-color: var(--cl-control-line);
+  color: var(--cl-ink);
+}
+
+.button.button--secondary:not(.button--outline):is(:hover, :active, .button--active) {
+  --ifm-button-background-color: var(--cl-accent-soft);
+  --ifm-button-border-color: var(--cl-accent);
 }
 
 /* The focus ring: the ink in the light theme, the accent in the dark one. */
@@ -301,4 +314,9 @@ body {
 main :is(p, li, td) a:not(.button) {
   text-decoration: underline;
   text-underline-offset: 0.15em;
+}
+
+/* The CedarLoom sites (brand/sites.json) open in the same tab, so their links carry no external-link icon. */
+.site-link [class*='iconExternalLink'] {
+  display: none;
 }

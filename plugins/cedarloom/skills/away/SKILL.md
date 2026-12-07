@@ -6,6 +6,7 @@ argument-hint: "[30|30m|2h|until HH:MM|off]"
 metadata:
   when: "On request: when you leave the terminal, and with off when you are back. Off asks the queue of this folder's repository and local queue: run it in each project's clone."
   writes: "One machine-wide file in the plugin's data folder (ask/all.json: the away span's end and the folder and process that set it), and one per Claude Code process (ask/<process id>.json: the away the mode starts the session in, or here once off ends it). Off also writes a comment and new labels on each issue you answer or defer in this repository, a close as not planned of each one you reject, and the cl:deferred label there when it lacks it; status and answer lines in the local queue."
+  claude-only: "true"
 ---
 
 # Away
@@ -14,7 +15,6 @@ Questions are open by default; the `mode` setting of the machine config (`/cedar
 
 The plugin's hook has already set the state and added a line above as context.
 - A span, or a hook line that names the forms: answer with that line alone.
-- `off`: in Claude Code, when the hook line says off changed nothing, give its reason and stop; Codex skips this check. Else run the [question queue](queue.md), at most 5 questions.
+- `off`: when the hook line says off changed nothing, give its reason and stop. Else run the [question queue](queue.md), at most 5 questions.
 - No such line: the hook did not run; say so in one line.
 
-Codex runs none of the question hooks, and Antigravity only the refusal of its question tool: there a span changes nothing, and `off` asks the queue in chat.

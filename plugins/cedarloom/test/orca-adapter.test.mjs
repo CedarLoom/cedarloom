@@ -17,7 +17,7 @@ function setup() {
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   const repo = join(root, 'repo');
   execFileSync('git', ['clone', '-q', origin, repo], { stdio: 'ignore' });
-  const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+  const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
   writeFileSync(join(repo, 'README.md'), '# P\n');
   git(repo, 'add', 'README.md');
   git(repo, 'commit', '-qm', 'init');

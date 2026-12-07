@@ -8,7 +8,8 @@
     "serve": "docusaurus serve",
     "clear": "docusaurus clear",
     "typecheck": "tsc",
-    "test": "node --test scripts/*.test.mts"
+    "test": "node --test scripts/*.test.mts",
+    "a11y": "lhci collect && lhci assert"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
@@ -24,6 +25,7 @@
     "@docusaurus/module-type-aliases": "3.10.2",
     "@docusaurus/tsconfig": "3.10.2",
     "@docusaurus/types": "3.10.2",
+    "@lhci/cli": "0.16.1",
     "@types/react": "19.3.1",
     "typescript": "6.0.3"
   },
@@ -46,6 +48,6 @@
     ]
   },
   "engines": {
-    "node": ">=20.0"
+    "node": ">=22.19.0"
   }
 }

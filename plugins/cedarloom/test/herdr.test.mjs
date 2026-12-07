@@ -16,7 +16,7 @@ brief=$(cat .cedarloom/brief.md)
 if [ "$brief" = commit ]; then
   echo x > x.txt
   git add x.txt
-  git -c user.email=t@example.com -c user.name=t commit -qm x
+  git -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -qm x
 fi
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
@@ -32,7 +32,7 @@ function setup(name, claude = false) {
   git(origin, 'init', '-q', '-b', 'main');
   writeFileSync(join(origin, 'README.md'), '# P\n');
   git(origin, 'add', '-A');
-  git(origin, '-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', 'init');
+  git(origin, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'init');
   const repo = join(dir, 'repo');
   execFileSync('git', ['clone', '-q', origin, repo]);
   const bin = join(dir, 'bin');
@@ -150,7 +150,7 @@ test('start uses a tracked .cedarloom folder and refuses an origin URL that name
   mkdirSync(join(origin, '.cedarloom'));
   writeFileSync(join(origin, '.cedarloom/settings.json'), '{}\n');
   git(origin, 'add', '-A');
-  git(origin, '-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', 'settings');
+  git(origin, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'settings');
   const { worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')).out;
   assert.equal(readFileSync(join(worktree, '.cedarloom/brief.md'), 'utf8'), 'work');
 

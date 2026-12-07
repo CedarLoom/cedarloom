@@ -1,8 +1,5 @@
 [
-  {"label": "Home", "url": "https://cedarloom.github.io/", "order": 1},
-  {"label": "Plugins", "url": "https://cedarloom.github.io/cedarloom/", "order": 2},
-  {"label": "App", "url": "https://cedarloom.github.io/app/", "order": 3},
-  {"label": "Directory", "url": "https://cedarloom.github.io/directory/", "order": 4},
-  {"label": "Second Brain", "url": "https://github.com/CedarLoom/second-brain", "order": 5},
-  {"label": "Track Record", "url": "https://github.com/CedarLoom/track-record", "order": 6}
+  {"label": "Workflow", "url": "https://cedarloom.github.io/cedarloom/", "order": 1},
+  {"label": "Directory", "url": "https://cedarloom.github.io/directory/", "order": 2},
+  {"label": "Orca plugins", "url": "https://cedarloom.github.io/orca/", "order": 3}
 ]

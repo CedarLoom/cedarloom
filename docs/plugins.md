@@ -17,7 +17,8 @@ The Claude Code files are the source: `hooks/claude-code.json`, `agents/*.md` an
 | Antigravity | working rules, mishap line, model line, GitHub guard (`run_command`), question switch (`ask_question`) | `antigravity/agents/<agent>.md` | `antigravity/` (manifest, `hooks.json`, agents); `--build <folder>` writes the installable plugin |
 
 - Antigravity reads `agents/*.md` too, and refuses the Claude Code agents there, so its files sit in `antigravity/` and the build copies them over a copy of the plugin. The build's `rules/` files have no Antigravity trigger: `agy plugin validate` reports each as a rule that never applies, and the working-rules hook adds the rules instead.
-- Antigravity starts each hook through `hooks/antigravity.mts`, which maps Antigravity's hook input to the shape the scripts read, runs the script in the agent's folder and maps its answer back. A call the guard or the switch lets through gets `{"decision": "allow"}`, which leaves it to Antigravity's own permission check.
+- Antigravity starts each hook through `hooks/antigravity.mts`, which maps Antigravity's hook input to the shape the scripts read, runs the script in the agent's folder and maps its answer back. A call the guard or the switch lets through gets `{"decision": "allow"}`, which leaves it to Antigravity's own permission check. At session start, a hook that fails or an agent folder that does not exist adds a warning to the session.
+- Skills: each host gets them, typed `/cedarloom:<name>` in Claude Code, `$cedarloom:<name>` in Codex and `/<name>` in Antigravity. A skill with `metadata.claude-only` set to `"true"` (coordinate, assistant, away) needs Claude Code; the Antigravity build leaves out its `SKILL.md`.
 - Each hook checks its feature first on every host, so a feature switched off is off everywhere.
 - Codex runs a plugin hook only once you trust it in `/hooks`; a changed hook needs that again.
 - Not ported: the question switch on Codex, which has no question or plan tool to refuse and no prompt-expansion hook; plan mode on Antigravity, a prompt prefix no hook can refuse.
@@ -50,6 +51,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - `features.rules` set to `false` turns them off. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. The skills then run without the rules their texts name, the risk classes among them.
 - A session with `features.rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
+- Antigravity runs the same hook once per new session.
 - Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); leaving the hook untrusted turns the rules off there.
 
 ## Mishap log

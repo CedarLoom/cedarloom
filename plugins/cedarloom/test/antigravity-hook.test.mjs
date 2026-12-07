@@ -38,3 +38,24 @@ test('antigravity adapter: the question tool is refused while the mode is away a
   assert.equal(answer('hooks/ask/ask.mjs', ask, { mode: 'away' }).decision, 'deny');
   assert.deepEqual(answer('hooks/ask/ask.mjs', ask), { decision: 'allow' });
 });
+
+// The adapter's exit code and stdout for a raw input, with an empty machine config, started where Antigravity starts it.
+function raw(script, input) {
+  const run = spawnSync(process.execPath, [ADAPTER, script], { cwd: fileURLToPath(new URL('..', import.meta.url)), input, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'agy-config-')) } });
+  return { status: run.status, out: run.stdout ? JSON.parse(run.stdout) : null };
+}
+const missing = join(tmpdir(), 'no-such-folder-cedarloom');
+
+test('antigravity adapter: at session start a missing agent folder or a failed hook still reaches the session as a warning', () => {
+  const rules = raw('hooks/working-rules.mjs', JSON.stringify({ hookEventName: 'SessionStart', cwd: missing, workspacePaths: [missing] }));
+  assert.equal(rules.status, 0);
+  assert.match(rules.out.injectSteps[0].systemMessage.systemMessage, /no agent folder exists/);
+  const failed = raw('hooks/no-such-hook.mjs', JSON.stringify({ hookEventName: 'SessionStart', cwd: tmpdir() }));
+  assert.equal(failed.status, 0);
+  assert.match(failed.out.injectSteps[0].systemMessage.systemMessage, /failed/);
+});
+
+test('antigravity adapter: a tool hook in a missing folder still answers, and input it cannot read exits non-zero, which lets the call through', () => {
+  assert.deepEqual(raw('hooks/github-guard/github-guard.mts', JSON.stringify({ ...command('echo hi'), cwd: missing })), { status: 0, out: { decision: 'allow' } });
+  assert.deepEqual(raw('hooks/github-guard/github-guard.mts', 'not json'), { status: 1, out: null });
+});

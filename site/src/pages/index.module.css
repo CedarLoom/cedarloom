@@ -140,7 +140,7 @@
   height: 1.75rem;
   border-radius: 50%;
   background: var(--ifm-color-primary);
-  color: var(--ifm-background-color);
+  color: var(--cl-on-accent);
   font-size: 0.85rem;
   font-weight: var(--cl-font-weight-strong);
 }

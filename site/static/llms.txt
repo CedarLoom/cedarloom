@@ -1,0 +1,18 @@
+# CedarLoom
+
+> CedarLoom is the one `cedarloom` plugin for Claude Code and Codex: it makes the agent plan, test and review its own work, with more checks for a risky task than for a small one.
+
+## Docs
+
+- [Get started](https://cedarloom.github.io/cedarloom/reference): install the `cedarloom` plugin and its requirements
+- [Concepts](https://cedarloom.github.io/cedarloom/concepts): risk classes, the two flows, roles and terms
+- [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle): how a worker carries an issue to a merged pull request
+- [Principles](https://cedarloom.github.io/cedarloom/principles): lean changes, evidence, owner-only decisions, and which controls code enforces
+- [Settings](https://cedarloom.github.io/cedarloom/settings): every key of `cedarloom.json`
+- [Skills](https://cedarloom.github.io/cedarloom/skills): the skills of the `cedarloom` plugin
+
+## Optional
+
+- [The plugin](https://cedarloom.github.io/cedarloom/reference/plugins): hooks, the GitHub guard and the model map
+- [The watcher](https://cedarloom.github.io/cedarloom/reference/watcher): follow-ups, merges and sensitive paths
+- [Source](https://github.com/CedarLoom/cedarloom)

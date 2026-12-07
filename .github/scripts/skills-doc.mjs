@@ -27,12 +27,12 @@ export function skillEntry(text, plugin) {
   const when = unquote(metadata.when) || rest;
   if (!when) throw new Error(`${name}: needs metadata.when or a second sentence in the description`);
   const user = flag(fm, 'disable-model-invocation') === true;
-  // `metadata.codex: "false"` marks a skill that runs only in Claude Code.
-  const codex = unquote(metadata.codex) === 'false' ? '' : ` (Codex \`$${plugin}:${name}\`)`;
+  // `metadata.claude-only: "true"` marks a skill that runs only in Claude Code.
+  const hosts = unquote(metadata['claude-only']) === 'true' ? '' : ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`)`;
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.
   const slash = `\`/${name}\` or \`/${plugin}:${name}\``;
   // `user-invocable: false` hides the skill from the / menu: only the agent starts it.
-  const start = user ? `you: ${slash}${codex}` : flag(fm, 'user-invocable') === false ? 'the agent' : `the agent, or you with ${slash}`;
+  const start = user ? `you: ${slash}${hosts}` : flag(fm, 'user-invocable') === false ? 'the agent' : `the agent, or you with ${slash}`;
   return { name, plugin, purpose, start, when, writes };
 }
 

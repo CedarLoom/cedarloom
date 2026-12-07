@@ -140,14 +140,14 @@ export function files() {
 }
 
 // The installable Antigravity plugin: the plugin's files without the other hosts' agents, manifests and the development folders,
-// and the committed antigravity/ files at its root. A skill that runs only in Claude Code (metadata.codex "false") loses its
+// and the committed antigravity/ files at its root. A skill that runs only in Claude Code (metadata.claude-only "true") loses its
 // SKILL.md; its scripts stay for the parts that import them.
 function build(out) {
   // The folder is replaced whole, so it must be new or an earlier build, and outside the repository.
   const earlier = () => { try { return readJson(join(out, 'plugin.json')).name === 'cedarloom'; } catch { return false; } };
   if (out === root || out.startsWith(`${root}/`) || root.startsWith(`${out}/`) || (existsSync(out) && !earlier())) throw new Error(`--build ${out}: give a new folder outside the repository, or an earlier build`);
   rmSync(out, { recursive: true, force: true });
-  const claudeOnly = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).filter((n) => frontMatter(readFileSync(join(plugin, 'skills', n, 'SKILL.md'), 'utf8'))?.metadata?.codex === '"false"').map((n) => `skills/${n}/SKILL.md`);
+  const claudeOnly = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).filter((n) => frontMatter(readFileSync(join(plugin, 'skills', n, 'SKILL.md'), 'utf8'))?.metadata?.['claude-only'] === '"true"').map((n) => `skills/${n}/SKILL.md`);
   const skip = new Set(['agents', 'antigravity', 'codex', 'evals', 'test', '.claude-plugin', '.codex-plugin', 'hooks/claude-code.json', 'hooks/codex.json', ...claudeOnly]);
   cpSync(plugin, out, { recursive: true, filter: (src) => !skip.has(src.slice(plugin.length + 1)) });
   cpSync(join(plugin, 'antigravity'), out, { recursive: true });
