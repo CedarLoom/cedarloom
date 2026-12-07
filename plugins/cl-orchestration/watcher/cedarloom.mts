@@ -304,7 +304,7 @@ function countJob(job: Job, jobs: Job[]) {
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
-// state and checks, the default branch's head and resumeOnReply) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
+// state and checks, the default branch's head, resumeOnReply and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
 // default branch commit whose owner issue the watcher opened or updated.
 type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; cleaned?: number; self?: string };
@@ -474,7 +474,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
       }
       const quiet = poll.unanswered.get(at);
-      const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply]);
+      const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, running, waiting !== undefined]);
       const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       if (skipped) d = { action: 'skip', reason: skipped };

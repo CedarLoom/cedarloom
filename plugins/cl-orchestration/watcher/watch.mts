@@ -88,10 +88,14 @@ export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean
   return skipReason(owner ? { ...pr, labels: pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER) } : pr, running && !(resume && owner && waiting)) ?? outsider(pr, mergers);
 }
 
-// The question comment that set needs-owner, or null: the watcher's newest (its login, agent text, the QUESTION heading), when it
-// came after the label's last removal and at or before its last addition, as the watcher posts the question and then labels.
+// The watcher's newest question comment (its login, agent text, the QUESTION heading), if any.
+const lastQuestion = (texts: Text[], self: string) =>
+  texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(QUESTION)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
+
+// The question comment that set needs-owner, or null: the watcher's newest, when it came after the label's last removal and at or
+// before its last addition, as the watcher posts the question and then labels.
 export function labelQuestion(texts: Text[], self: string, needsOwner: NeedsOwner): Text | null {
-  const question = texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(QUESTION)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
+  const question = lastQuestion(texts, self);
   const asked = Date.parse(question?.at ?? '');
   if (!question || !Number.isFinite(asked) || needsOwner.labelled === null || asked > Date.parse(needsOwner.labelled)) return null;
   return needsOwner.unlabelled === null || Date.parse(needsOwner.unlabelled) < asked ? question : null;
@@ -194,30 +198,36 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
   const question = c.resume && owner ? labelQuestion(c.texts, c.self, c.resume) : null;
   const answer = question ? replies(c.texts, c.trust, question) : [];
   const waits = `it waits for the owner (${NEEDS_OWNER})`;
-  // Only a reply goes past a worker that waits for an answer.
-  if (c.running && !answer.length) return { action: 'skip', reason: waits };
+  // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
+  if (c.running && !(answer.length && counted.length < MAX_FOLLOW_UPS)) return { action: 'skip', reason: waits };
+  // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
+  // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
+  const asking = owner && !answer.length && Date.parse(lastQuestion(c.texts, c.self)?.at ?? '') > Math.max(0, ...counted);
+  // A merge conflict with the default branch alone has its own count (conflicts); one with another base counts as the other reasons.
+  const own = pr.baseRefName === c.defaultBranch;
+  const at = `${c.defaultBranch} ${c.defaultHead?.oid ?? ''}`.trimEnd();
+  const conflicts = c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(`${CONFLICT} `) && trustOf(t, c.trust) !== null);
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
-  const baseline = Math.max(...(counted.length ? counted : [Date.parse(c.headDate)]), ...(c.sessionEnd ? [Date.parse(c.sessionEnd)] : []));
+  const baseline = Math.max(...(counted.length ? counted : [Date.parse(c.headDate)]), ...conflicts.map((t) => Date.parse(t.at)), ...(c.sessionEnd ? [Date.parse(c.sessionEnd)] : []));
   const requested = requests(c.texts, c.trust, baseline, counted.length > 0);
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : owner ? [] : requested;
   const checks = checkStates(pr.statusCheckRollup);
   const failed = checks.filter((x) => x.state === 'red' && FAILED.includes(x.conclusion)).map((x) => x.name);
-  const conflict = pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : [];
+  const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
   const reasons = [
     ...(failed.length ? [`CI red: ${failed.join(', ')}`] : []),
-    ...conflict,
+    ...(pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : []),
     ...(answer.length ? ['a reply to its question'] : asked.length ? [`${asked.length} trusted review text(s) asking for changes`] : []),
   ];
   const paused = { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
-  if (reasons.length > conflict.length) {
+  if (reasons.length > conflict.length && !asking) {
     if (counted.length < MAX_FOLLOW_UPS) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}) };
     if (!owner) return { action: 'needs-owner', reason: `${counted.length} follow-ups ran and still ${reasons.join('; ')}` };
   }
   if (conflict.length) {
-    const at = `${c.defaultBranch} ${c.defaultHead?.oid ?? ''}`.trimEnd();
-    const merged = c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(`${CONFLICT} ${at}:`) && trustOf(t, c.trust) !== null).length;
+    const merged = conflicts.filter((t) => t.body.startsWith(`${CONFLICT} ${at}:`)).length;
     if (merged < MAX_CONFLICT_FOLLOW_UPS) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: conflict, failed: [], texts: [] };
     if (!owner) return { action: 'needs-owner', reason: `a conflict follow-up ran at ${at} and still ${conflict[0]}` };
   }

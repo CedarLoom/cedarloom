@@ -126,7 +126,7 @@ test('watch: a needs-owner pull request with a conflict gets a conflict follow-u
   const at = (oid) => ({ defaultHead: { oid, state: 'SUCCESS' } });
   const first = decide(owned, ctx({ texts: [count(1), count(2)], ...at('b'.repeat(40)) }));
   assert.equal(first.action, 'follow-up');
-  assert.deepEqual(first.reasons, ['a merge conflict with main']);
+  assert.equal(first.conflict, `main ${'b'.repeat(40)}`);
   // Only a reply's follow-up (resume) lifts the label.
   assert.equal(first.resume, undefined);
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
