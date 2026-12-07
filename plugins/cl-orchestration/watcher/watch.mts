@@ -103,6 +103,27 @@ export function workerEnd(s: { status: string; result: { question: string | null
   return { question: stopped ? null : s.result?.question || (waits ? s.reason || 'The worker waits for an answer.' : null), ended: !waits };
 }
 
+// The heading of the comment with which the watcher removes a stale cl:session (staleSession); sessionEnd reads it back.
+export const RELEASED = 'CedarLoom released this pull request:';
+export const releaseComment = (hours: number) => `${RELEASED} it had \`${SESSION}\` with no CedarLoom worker on it and no push, comment or review for ${hours} hours, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${SESSION}\` again and push, comment or review at least every ${hours} hours.`;
+
+// Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,
+// nothing but the label would keep the watcher from handling it (a needs-owner one stays the owner's), and pr has not changed for
+// hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new).
+export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number }): boolean {
+  const labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
+  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers) === null
+    && c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000;
+}
+
+// When the last session on the pull request ended, for decide's baseline: null when its cl:session was released (the watcher's release
+// comment is newer than the label's last addition), as that session may have seen none of the text.
+export function sessionEnd(texts: Text[], self: string, labelled: string | null, unlabelled: string | null): string | null {
+  const released = texts.some((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(RELEASED)
+    && (labelled === null || Date.parse(t.at) > Date.parse(labelled)));
+  return released ? null : unlabelled;
+}
+
 // Why the watcher leaves the pull request alone this poll, or null.
 export function skipReason(pr: Pr, running: boolean): string | null {
   const labels = pr.labels.map((l) => l.name.toLowerCase());
