@@ -100,7 +100,7 @@
     "resumeOnReply": {
       "type": "boolean",
       "default": true,
-      "description": "true lets your reply to a worker's question on a pull request lift needs-owner and start the follow-up worker with your answer. false keeps every needs-owner pull request for you to take up by hand. false in any config layer wins."
+      "description": "true lets your reply to a worker's question on a pull request lift needs-owner and start the follow-up worker with your answer. false leaves a worker's question on a needs-owner pull request for you to take up by hand. false in any config layer wins."
     },
     "level": {
       "enum": ["a", "b", "c"],
