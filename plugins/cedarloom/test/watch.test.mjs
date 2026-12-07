@@ -8,7 +8,7 @@ const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETE
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
+const ctx = (over = {}) => ({ threads: () => [], texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -67,6 +67,21 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr(red), ctx(head('FAILURE'))).action, 'follow-up');
 });
 
+test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const thread = (bot, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
+  const d = decide(blocked, ctx({ threads: () => [thread(true)] }));
+  assert.equal(d.action, 'follow-up');
+  assert.ok(brief({ repo: 'o/r', pr: blocked, ...d }).includes('thread PRRT_1 by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
+  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(true)] })).action, 'needs-owner');
+  // An app outside trustedAuthors is no review bot.
+  assert.equal(decide(blocked, ctx({ threads: () => [thread(true, 'linter[bot]')] })).action, 'needs-owner');
+  const person = decide(blocked, ctx({ threads: () => [thread(false)] }));
+  assert.equal(person.action, 'needs-owner');
+  assert.ok(person.comment.includes('- https://github.com/o/r/pull/7#discussion_r1'));
+});
+
 test('watch: only trusted text after the baseline asks for changes, and only it reaches the brief', () => {
   const texts = [
     say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z'),
@@ -111,14 +126,27 @@ test('watch: two trusted follow-up comments hand the pull request to the owner; 
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
-test('watch: a session, the owner, a draft, a fork or a running follow-up keeps the watcher off the pull request', () => {
+test('watch: a session, a draft, a fork or a running follow-up keeps the watcher off the pull request', () => {
   for (const [over, running] of [
     [{ labels: [{ name: 'cl:session' }] }, false],
-    [{ labels: [{ name: 'needs-owner' }] }, false],
     [{ isDraft: true }, false],
     [{ isCrossRepository: true }, false],
     [{}, true],
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+});
+
+test('watch: a needs-owner pull request with a conflict gets a conflict follow-up per head of the default branch and keeps the label', () => {
+  const owned = pr({ mergeable: 'CONFLICTING', labels: [{ name: 'needs-owner' }] });
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const at = (oid) => ({ defaultHead: { oid, state: 'SUCCESS' } });
+  const first = decide(owned, ctx({ texts: [count(1), count(2)], ...at('b'.repeat(40)) }));
+  assert.equal(first.action, 'follow-up');
+  assert.equal(first.conflict, `main ${'b'.repeat(40)}`);
+  // Only a reply's follow-up (resume) lifts the label.
+  assert.equal(first.resume, undefined);
+  const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
+  assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('b'.repeat(40)) })).action, 'skip');
+  assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('c'.repeat(40)) })).action, 'follow-up');
 });
 
 test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it', () => {

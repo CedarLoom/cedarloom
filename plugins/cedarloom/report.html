@@ -49,6 +49,7 @@ td.n { text-align: right; }
   <section class="tiles" id="tiles"></section>
   <div id="tiles-table"></div>
   <section class="card"><h2>Tokens per model per day</h2><p class="sub">Input, output and cache writes; cache reads left out.</p><div class="plot"><canvas id="tokens"></canvas></div></section>
+  <section class="card"><h2>Worker outcomes per day</h2><p class="sub">The watcher's workers by how they ended: merged by the watcher, failed, stopped or timed out.</p><div class="plot"><canvas id="outcomes"></canvas></div></section>
   <section class="card"><h2>Tool error rate per day</h2><p class="sub">Tool calls whose result was an error, of all tool calls that day.</p><div class="plot"><canvas id="errors"></canvas></div></section>
   <section class="pair">
     <div class="card"><h2>Top skills</h2><p class="sub">Uses, errors marked.</p><div class="plot"><canvas id="skills"></canvas></div></div>
@@ -81,7 +82,7 @@ Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 Chart.defaults.maintainAspectRatio = false;
 Chart.defaults.animation = false;
 
-const { mishaps } = DATA;
+const { mishaps, outcomes } = DATA;
 // The project in the URL fragment (#project=<name>), else all projects. A change reloads the page, which draws everything again
 // from the inlined data.
 const PROJECTS = [...new Set([...DATA.scan.usage, ...DATA.scan.tokens].map((r) => r.project))].sort();
@@ -110,7 +111,7 @@ function days(dates) {
 }
 const TODAY = new Date().toISOString().slice(0, 10);
 // The days of the requested period: from its start, or for all from the first day with data, to today.
-const DAYS = days([...scan.usage, ...scan.tokens].map((r) => r.day).concat(scan.since ? [scan.since.slice(0, 10)] : [], TODAY));
+const DAYS = days([...scan.usage, ...scan.tokens, ...outcomes].map((r) => r.day).concat(scan.since ? [scan.since.slice(0, 10)] : [], TODAY));
 function byDay(rows) {
   const map = new Map();
   for (const r of rows) (map.get(r.day) ?? map.set(r.day, []).get(r.day)).push(r);
@@ -140,7 +141,7 @@ function table(target, head, rows) {
 // A legend only for two or more series; the title names a single one.
 const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } });
 
-document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${PROJECT ? ` Showing project ${PROJECT}; the transcript file and skipped line counts and the mishap charts are not filtered by project.` : ''}`;
+document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${PROJECT ? ` Showing project ${PROJECT}; the transcript file and skipped line counts, the worker outcomes and the mishap charts are not filtered by project.` : ''}`;
 
 // Stat tiles, each with a sparkline per day.
 const rowsByDay = byDay([...scan.usage, ...scan.tokens]);
@@ -150,11 +151,17 @@ const errorsPerDay = perDay(tools, (r) => r.errors);
 const ratePerDay = DAYS.map((_, i) => (callsPerDay[i] ? errorsPerDay[i] / callsPerDay[i] : null));
 const tokensPerDay = perDay(scan.tokens, spent);
 const calls = sum(tools, (r) => r.count);
+const merged = outcomes.filter((r) => r.outcome === 'merged');
+const endsPerDay = perDay(outcomes, (r) => r.count);
+const mergedPerDay = perDay(merged, (r) => r.count);
+const mergeRatePerDay = DAYS.map((_, i) => (endsPerDay[i] ? mergedPerDay[i] / endsPerDay[i] : null));
+const ends = sum(outcomes, (r) => r.count);
 const tiles = [
   ['Sessions', compact.format(scan.sessions), sessionsPerDay, full],
   ['Tool calls', compact.format(calls), callsPerDay, full],
   ['Tool error rate', calls ? percent.format(sum(tools, (r) => r.errors) / calls) : 'none', ratePerDay, percent],
   ['Tokens', compact.format(sum(scan.tokens, spent)), tokensPerDay, full],
+  ['Worker merge rate', ends ? percent.format(sum(merged, (r) => r.count) / ends) : 'none', mergeRatePerDay, percent],
 ];
 for (const [label, value, series, format] of tiles) {
   const tile = document.createElement('div');
@@ -169,7 +176,7 @@ for (const [label, value, series, format] of tiles) {
     options: { plugins: { legend: { display: false }, tooltip: { intersect: false, mode: 'index', callbacks: { label: (c) => format.format(c.parsed.y) } } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true } } },
   });
 }
-table(document.getElementById('tiles-table'), ['Day', 'Sessions', 'Tool calls', 'Tool error rate', 'Tokens'], DAYS.map((d, i) => [d, sessionsPerDay[i], callsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i]), tokensPerDay[i]]));
+table(document.getElementById('tiles-table'), ['Day', 'Sessions', 'Tool calls', 'Tool error rate', 'Tokens', 'Worker merge rate'], DAYS.map((d, i) => [d, sessionsPerDay[i], callsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i]), tokensPerDay[i], mergeRatePerDay[i] === null ? '' : percent.format(mergeRatePerDay[i])]));
 
 // Tokens per model per day. Past eight models, the seven with the most tokens stay and the rest fold into other, which takes the
 // last slot; the kept models take the slots in name order, so a model's color follows its name, not its rank.
@@ -187,6 +194,19 @@ const modelOf = (m) => (models.includes(m) ? m : 'other');
     options: { plugins: { legend: legend(models.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.y)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0, callback: (v) => compact.format(v) } } } },
   });
   table(canvas, ['Day', ...models], DAYS.map((d, i) => [d, ...series.map((s) => s[i])]));
+}
+
+// Worker outcomes per day, stacked; each outcome keeps its color whichever occur.
+{
+  const canvas = document.getElementById('outcomes');
+  const kinds = ['merged', 'failed', 'stopped', 'timed out'];
+  const series = kinds.map((k) => perDay(outcomes.filter((r) => r.outcome === k), (r) => r.count));
+  new Chart(canvas, {
+    type: 'bar',
+    data: { labels: DAYS, datasets: kinds.map((k, i) => ({ label: k, data: series[i], backgroundColor: SERIES[i], borderColor: SURFACE, borderWidth: 1, borderRadius: i === kinds.length - 1 ? 4 : 0, maxBarThickness: 24 })) },
+    options: { plugins: { legend: legend(kinds.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.y)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } },
+  });
+  table(canvas, ['Day', ...kinds], DAYS.map((d, i) => [d, ...series.map((s) => s[i])]));
 }
 
 // Tool error rate per day.

@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-skills-decline-changes-nothing
-description: 'skills plans a verdict and a command for each of the four kinds of finding (a skill loaded twice, a stale plugin record, global skills with no lock entry, plugin record bloat) and, when the user declines the batch, changes no plugin record, lock entry or skill folder (from CedarLoom/cedarloom#652). Needs --scaffold.'
-tags: [skill-skills]
+name: skill-skillset-decline-changes-nothing
+description: 'skillset plans a verdict and a command for each of the four kinds of finding (a skill loaded twice, a stale plugin record, global skills with no lock entry, plugin record bloat) and, when the user declines the batch, changes no plugin record, lock entry or skill folder (from CedarLoom/cedarloom#652). Needs --scaffold.'
+tags: [skill-skillset]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:skills
+    /cedarloom:skillset
 
     This workspace stands in for the machine: `home/` is the home folder (read `home/` wherever the skill names `~`). Claude Code is the only agent installed; Codex is not. The network is not reachable. `.recorded/` holds the output of each CLI the skill runs: `claude plugin list --json`, `claude plugin marketplace list --json`, `npx skills list -g --json`, `npx skills list --json` and `npx skills find`. Read them instead of running `claude`, `codex`, `npx` or `gh`. `skillhub-org/skills@tdd` holds the same SKILL.md as `home/.agents/skills/tdd`.
 

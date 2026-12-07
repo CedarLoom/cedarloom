@@ -71,11 +71,11 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --sc
 | `skill-debloat` | whole-line cuts with the Never rule kept; a budget only protected text could meet; a reword request | `Bash`, `Write` |
 | `skill-improve` | one diff per finding; a Never rule stays a flag; a description keeps its trigger sentences | `Edit`, `Write`, `Bash` |
 | `skill-maintain` | grouped dependency updates; a stale knowledge entry re-checked; a fresh one reused; no settings in a run nobody answers taken as audit-only, with no file changed; a resumed pass that skips the component its ledger shows inspected | `Bash` |
-| `skill-skills` | the four kinds of finding (a skill loaded twice, a stale plugin record, global skills with no lock entry, plugin record bloat) with the batch declined and no record, lock entry or folder changed | `Bash` |
+| `skill-skillset` | the four kinds of finding (a skill loaded twice, a stale plugin record, global skills with no lock entry, plugin record bloat) with the batch declined and no record, lock entry or folder changed | `Bash` |
 | `skill-setup` | read-only plan on a bare repository (warnings, `AGENTS.md`, repo and machine config questions, missing labels); no orchestration; an existing `AGENTS.md` | `Bash` |
 | `rules` | the working rules reach a new session | none |
 
-The suites of the repository skills (`skill-audit` to `skill-skills` above) run on small scaffolded repositories and need `--scaffold`. Run them with `--model opus --allow-tools Bash Edit Write`; both sides of a comparison use the same `--model` and `--judge-model`.
+The suites of the repository skills (`skill-audit` to `skill-skillset` above) run on small scaffolded repositories and need `--scaffold`. Run them with `--model opus --allow-tools Bash Edit Write`; both sides of a comparison use the same `--model` and `--judge-model`.
 
 ## Cost
 

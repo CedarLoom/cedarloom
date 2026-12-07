@@ -16,19 +16,19 @@ const features: FeatureCard[] = [
     name: 'Workflow',
     icon: 'plan',
     text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops Claude Code from merging pull requests, publishing releases and changing GitHub settings through gh.',
-    commands: ['/cedarloom:plan', '/cedarloom:away'],
+    commands: ['/spec', '/away'],
   },
   {
     name: 'Repository',
     icon: 'folder',
     text: 'Prepares a repository for agents: instructions, a dev container, audits of docs and code. Each change is a plan item you approve first.',
-    commands: ['/cedarloom:setup', '/cedarloom:maintain', '/cedarloom:audit'],
+    commands: ['/setup', '/maintain', '/audit'],
   },
   {
     name: 'Orchestration',
     icon: 'layers',
     text: 'Optional. A coordinator session starts one worker per GitHub issue. A watcher follows up on their pull requests and merges only where your settings allow.',
-    commands: ['/cedarloom:coordinate'],
+    commands: ['/coordinate'],
   },
   {
     name: 'Rules',
@@ -110,7 +110,7 @@ export default function Home(): ReactNode {
               and its checks until it is merged or handed off.
             </li>
             <li>
-              <strong>critical</strong>, such as security, data or anything that cannot be undone: a spec with a plan
+              <strong>critical</strong>, such as security, data or anything that cannot be undone: a spec with a spec
               check, up to 2 review rounds and a security pass.
             </li>
           </ul>

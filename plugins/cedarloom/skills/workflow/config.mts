@@ -17,6 +17,14 @@ import { gitProgram } from '../../hooks/git-program.mts';
 const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const ROLES = ['build', 'review', 'light'] as const;
+// The roles of one { model, effort } pair; review holds a list of reviewers instead.
+const PAIR_ROLES = ['build', 'light'] as const;
+// A reviewer's tool, the efforts Codex takes, a vendor model name, and a command line: one line with a non-space character and no
+// control or format character. A tool joins TOOLS only with a run line it cannot leave read-only.
+const TOOLS = ['claude', 'codex'];
+const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
+const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
@@ -60,16 +68,20 @@ const WEEKLY = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/;
 // read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
 
-type Role = (typeof ROLES)[number];
+type PairRole = (typeof PAIR_ROLES)[number];
 type Pair = { model: string; effort: string };
 type Layer = 'default' | 'machine' | 'local' | 'committed';
+// One reviewer as resolved: tool is claude, codex or command; run is the command line of a reviewer other than claude, which
+// reads the brief and the diff on stdin and prints its findings.
+type Reviewer = { tool: string; model?: string; effort?: string; command?: string; run?: string[]; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
 type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
-  models: Record<Role, Pair & { layer: Layer }>;
+  models: Record<PairRole, Pair & { layer: Layer }> & { review: Reviewer[] };
+  verifier: Pair;
   features: Features;
   mode: string;
   merge: boolean;
@@ -116,18 +128,56 @@ function unknownKeys(value: unknown, path: string, allowed: string[]): string[] 
   return entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}: unknown key, expected one of ${allowed.join(', ')}`);
 }
 
-// The errors of one models section at path, each "<path>...: <rule>".
-function modelErrors(models: unknown, path: string): string[] {
+// The errors of a review role at path: one entry or a non-empty list. A committed file adds Claude reviewers only, so a cloned
+// repository neither runs a command nor sends code to a tool the owner did not choose.
+function reviewErrors(value: unknown, path: string, committed: boolean): string[] {
+  if (Array.isArray(value) && !value.length) return [`${path}: must be a reviewer or a non-empty list of reviewers`];
+  const found: string[] = [];
+  const machineOnly = 'a committed file adds Claude reviewers only, set it in the machine config or its repos section';
+  for (const [i, entry] of [value].flat().entries()) {
+    const at = Array.isArray(value) ? `${path}[${i}]` : path;
+    if (!isObject(entry)) { found.push(`${at}: must be an object`); continue; }
+    if (entry['command'] !== undefined) {
+      found.push(...unknownKeys(entry, at, ['command']));
+      if (!(typeof entry['command'] === 'string' && COMMAND.test(entry['command']))) found.push(`${at}.command: must be a command line of 1 to 1000 characters, not only spaces, without a control character`);
+      if (committed) found.push(`${at}.command: ${machineOnly}`);
+      continue;
+    }
+    // Only a missing tool is claude: a null one is refused, as the schema refuses it.
+    const tool = entry['tool'] === undefined ? 'claude' : entry['tool'];
+    if (!TOOLS.includes(tool as string)) { found.push(`${at}.tool: must be one of ${TOOLS.join(', ')}`); continue; }
+    if (committed && tool !== 'claude') { found.push(`${at}.tool: ${machineOnly}`); continue; }
+    const bad = unknownKeys(entry, at, ['tool', 'model', 'effort']);
+    if (bad.length) { found.push(...bad); continue; }
+    if (tool === 'claude') found.push(...pairErrors(entry, at));
+    else {
+      if (!(typeof entry['model'] === 'string' && VENDOR_MODEL.test(entry['model']))) found.push(`${at}.model: must be a model name of letters, digits, ., _, : and -`);
+      if (entry['effort'] !== undefined && !CODEX_EFFORTS.includes(entry['effort'] as string)) found.push(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
+    }
+  }
+  return found;
+}
+
+// The errors of a { model, effort } pair at path.
+function pairErrors(value: Record<string, unknown>, at: string): string[] {
+  const found: string[] = [];
+  if (!MODELS.includes(value['model'] as string)) found.push(`${at}.model: must be one of ${MODELS.join(', ')}`);
+  if (!EFFORTS.includes(value['effort'] as string)) found.push(`${at}.effort: must be one of ${EFFORTS.join(', ')}`);
+  return found;
+}
+
+// The errors of one models section at path, each "<path>...: <rule>"; committed applies the committed file's reviewer rule.
+function modelErrors(models: unknown, path: string, committed = false): string[] {
   const found = unknownKeys(models, path, [...ROLES]);
   if (!isObject(models)) return found;
-  for (const role of ROLES) {
+  if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, committed));
+  for (const role of PAIR_ROLES) {
     const value = models[role];
     if (value === undefined) continue;
     const at = `${path}.${role}`;
     const bad = unknownKeys(value, at, ['model', 'effort']);
     if (bad.length || !isObject(value)) { found.push(...bad); continue; }
-    if (!MODELS.includes(value['model'] as string)) found.push(`${at}.model: must be one of ${MODELS.join(', ')}`);
-    if (!EFFORTS.includes(value['effort'] as string)) found.push(`${at}.effort: must be one of ${EFFORTS.join(', ')}`);
+    found.push(...pairErrors(value, at));
   }
   return found;
 }
@@ -319,7 +369,7 @@ type Lookup = { project?: string | null; repository?: string | undefined; repo?:
 // The errors of the committed file: only its own keys, the repo settings and models.
 function committedErrors(doc: Record<string, unknown>): string[] {
   const unknown = entries(doc).filter(([k]) => !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${COMMITTED_KEYS.join(', ')}`);
-  return [...unknown, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models'))];
+  return [...unknown, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
 }
 
 // The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
@@ -368,10 +418,22 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
 
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
-// { files, models, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours,
-// sessionHours, resumeOnReply, level, readyLabel, schedules, watch }: every role's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
+// A checked reviewer entry as resolved, with its command line when its tool is not claude.
+function reviewer(entry: Record<string, string>, layer: Layer): Reviewer {
+  const { tool = 'claude', model = '', effort, command } = entry;
+  if (command !== undefined) return { tool: 'command', command, run: ['sh', '-c', command], layer };
+  if (tool === 'codex') return { tool, model, ...(effort ? { effort } : {}), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), '-'], layer };
+  return { tool, model, effort: effort ?? '', layer };
+}
+const sameReviewer = (a: Reviewer, b: Reviewer) => a.tool === b.tool && a.model === b.model && a.effort === b.effort && a.command === b.command;
+
+// { files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours,
+// sessionHours, resumeOnReply, level, readyLabel, schedules, watch }: build's and light's { model, effort, layer }, each layer replacing the ones before it role by role. A repo layer
 // (local or committed) may raise a role above the layers before it, never lower it: a cloned repository must not weaken a check or a
-// worker, nor a committed file what the owner set for the repository on this machine. For the same reason merge is on only where the
+// worker, nor a committed file what the owner set for the repository on this machine. review is the list of reviewers: the machine
+// layer's list replaces the default's, and a repo layer adds reviewers, each once, never removing one. verifier, the pair of the
+// verifier and the critical recheck, is the strongest Claude reviewer, the default's pair counting too while only the committed file
+// lists one, so that file can raise it, never lower it. For the same reason merge is on only where the
 // machine or local layer turns it on and no layer turns it off, and level is the strictest any layer sets, a where neither the machine
 // nor the local layer sets one; sensitivePaths adds up over the layers, alerts and resumeOnReply are on only while no layer turns them
 // off, and so is each weekly run of schedules, whose time comes from the last layer that sets it. Each feature, mode, trustedAuthors,
@@ -379,12 +441,18 @@ const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.ind
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted });
   const models: Partial<Resolved['models']> = {};
+  const review: Reviewer[] = [];
   const low: string[] = [];
   const lowLayers: Layer[] = [];
   for (const { layer, path, at, models: section } of found) {
+    const listed = (section as { review?: unknown }).review;
+    if (listed !== undefined) {
+      if (layer === 'default' || layer === 'machine') review.length = 0;
+      for (const r of [listed].flat().map((e) => reviewer(e as Record<string, string>, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
+    }
     const lowered: string[] = [];
-    for (const role of ROLES) {
-      const v = (section as Partial<Record<Role, Pair>>)[role];
+    for (const role of PAIR_ROLES) {
+      const v = (section as Partial<Record<PairRole, Pair>>)[role];
       const floor = models[role];
       if (!v) continue;
       if (floor && (layer === 'local' || layer === 'committed') && rank(v) < rank(floor)) lowered.push(`${at}.${role} is ${v.model} ${v.effort}, below ${floor.model} ${floor.effort} from the ${floor.layer} layer`);
@@ -397,6 +465,9 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   // A local section that lowers a role is the machine config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'committed') ? 'committed' : 'machine');
+  const claude = review.filter((r) => r.tool === 'claude') as (Pair & Reviewer)[];
+  const pool: Pair[] = claude.some((r) => r.layer !== 'committed') ? claude : [(found[0]?.models as { review: Pair }).review, ...claude];
+  const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
@@ -424,7 +495,8 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const watch = (machine['watch'] as Partial<Watch> | undefined) ?? {};
   return {
     files,
-    models: models as Resolved['models'],
+    models: { ...models, review } as Resolved['models'],
+    verifier: { model: verifier.model, effort: verifier.effort },
     features,
     mode,
     merge,
@@ -489,16 +561,20 @@ function main() {
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   const lookup = { project: positionals[0] ?? null, repository, repo };
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.') : { result: resolveConfig(lookup), warnings: [] };
-  const pair = (role: Role) => `${result.models[role].model} ${result.models[role].effort}`;
+  const pair = (v: Pair) => `${v.model} ${v.effort}`;
+  // A command shown in full would fill every session's context; its run line is in --json.
+  const named = (r: Reviewer) => (r.command !== undefined ? `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\`` : [r.tool, r.model, r.effort].filter(Boolean).join(' '));
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${pair('build')} (a session CedarLoom starts; yours runs on your model), review ${pair('review')} (effort high when critical), light ${pair('light')} (gather, research, recheck, docs).`;
+    const roles = `CedarLoom model roles: build ${pair(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(named).join('; ')} (each reviews; Claude ones at effort high when critical; the others run by their run lines from config.mts --json), verifier ${pair(result.verifier)} (verify, and the recheck when critical, at effort high or its own when higher), light ${pair(result.models.light)} (gather, research, recheck).`;
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles].join('\n');
     return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.map(({ shown }) => shown).join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   if (json) return console.log(JSON.stringify(result, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
-  for (const [role, v] of Object.entries(result.models)) console.log(`${role}: ${v.model} ${v.effort} (${v.layer})`);
+  for (const role of PAIR_ROLES) console.log(`${role}: ${pair(result.models[role])} (${result.models[role].layer})`);
+  console.log(`review: ${result.models.review.map((r) => `${named(r)} (${r.layer})`).join(', ')}`);
+  console.log(`verifier: ${pair(result.verifier)}`);
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
   console.log(`features: ${Object.entries(result.features).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
   console.log(`mode: ${result.mode}`);

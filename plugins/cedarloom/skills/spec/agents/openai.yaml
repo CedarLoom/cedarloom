@@ -1,0 +1,5 @@
+interface:
+  display_name: "Spec"
+  short_description: "Spec one task with you before it is built"
+policy:
+  allow_implicit_invocation: false

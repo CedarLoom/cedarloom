@@ -1,5 +1,5 @@
 interface:
-  display_name: "Skills"
+  display_name: "Skillset"
   short_description: "Advice on installed skills and plugins, applied after approval"
 policy:
   allow_implicit_invocation: false
