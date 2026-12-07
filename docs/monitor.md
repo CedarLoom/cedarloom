@@ -18,6 +18,8 @@ It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.l
 - the mishap causes as a heat strip, one row per cause and one cell per day, with kind, status and Seen count;
 - "Did the fixes work?": per accepted or done cause with both rates, Seen per week before and after; after not lower reads "removal candidate".
 
+The project picker above the tiles, or a click on a bar of the projects by tokens, shows the tiles and the usage charts for that project alone; "All projects" shows all again. The fragment `#project=<label>` holds the pick, so a reload keeps it. The transcript file and skipped line counts and the mishap charts are not filtered by project.
+
 Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
 The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It counts per project, session and day (UTC):

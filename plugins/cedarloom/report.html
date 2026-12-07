@@ -45,7 +45,7 @@ td.n { text-align: right; }
 </head>
 <body>
 <main>
-  <header><h1>Agent usage report</h1><p class="sub" id="scope"></p><label>Project <select id="project"><option value="">All projects</option></select></label></header>
+  <header><h1>Agent usage report</h1><p class="sub" id="scope"></p><label>Project <select id="project" autocomplete="off"><option value="">All projects</option></select></label></header>
   <section class="tiles" id="tiles"></section>
   <div id="tiles-table"></div>
   <section class="card"><h2>Tokens per model per day</h2><p class="sub">Input, output and cache writes; cache reads left out.</p><div class="plot"><canvas id="tokens"></canvas></div></section>
@@ -86,6 +86,8 @@ const { mishaps } = DATA;
 // from the inlined data.
 const PROJECTS = [...new Set([...DATA.scan.usage, ...DATA.scan.tokens].map((r) => r.project))].sort();
 const PROJECT = PROJECTS.find((p) => p === new URLSearchParams(location.hash.slice(1)).get('project')) ?? '';
+// A project the data does not hold leaves the fragment, so the address names what the page shows.
+if (!PROJECT && location.hash) history.replaceState(null, '', location.pathname + location.search);
 const pick = (project) => { location.hash = project ? String(new URLSearchParams({ project })) : ''; };
 addEventListener('hashchange', () => location.reload());
 const inProject = (r) => !PROJECT || r.project === PROJECT;
@@ -138,7 +140,7 @@ function table(target, head, rows) {
 // A legend only for two or more series; the title names a single one.
 const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } });
 
-document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${PROJECT ? ` Showing project ${PROJECT}; the file counts and the mishap charts cover all projects.` : ''}`;
+document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${PROJECT ? ` Showing project ${PROJECT}; the transcript file and skipped line counts and the mishap charts are not filtered by project.` : ''}`;
 
 // Stat tiles, each with a sparkline per day.
 const rowsByDay = byDay([...scan.usage, ...scan.tokens]);
