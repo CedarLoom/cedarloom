@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -55,4 +55,13 @@ test('prepare keeps the folder out of git and refuses a link or tracked files', 
   writeFileSync(join(tracked, '.cedarloom/scout/sources.md'), '## Sources\n');
   execFileSync(GIT, ['-C', tracked, 'add', '-f', '.cedarloom/scout/sources.md']);
   assert.throws(() => prepare(tracked), Refused);
+
+  const linkExclude = repo();
+  const target = join(linkExclude, 'target.txt');
+  writeFileSync(target, 'keep\n');
+  const exclude = join(linkExclude, '.git/info/exclude');
+  rmSync(exclude, { force: true });
+  symlinkSync(target, exclude);
+  assert.throws(() => prepare(linkExclude), { code: 'ELOOP' });
+  assert.equal(readFileSync(target, 'utf8'), 'keep\n');
 });

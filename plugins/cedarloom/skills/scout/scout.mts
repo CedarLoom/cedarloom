@@ -2,7 +2,7 @@
 // Usage, from a clone of the repository: node scout.mts
 // Exit 0 ok, 1 refused (a link, tracked files, a folder git does not ignore), 2 a bad line in sources.md, 3 any other failure.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,9 @@ function fail(message: string): never { throw new Error(message); }
 const isLink = (path: string) => {
   try { return lstatSync(path).isSymbolicLink(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false; throw e; }
 };
-const list = (dir: string) => existsSync(dir) ? readdirSync(dir) : [];
+const list = (dir: string) => {
+  try { return readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+};
 
 // Whether git ignores every file the skill writes and every file already in the folder: a .gitignore negation outranks info/exclude.
 function allIgnored(root: string, names: string[]) {
@@ -48,12 +50,24 @@ export function prepare(root: string): string {
     // --git-path answers relative to the repository root, or absolute in a linked worktree.
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
     mkdirSync(dirname(exclude), { recursive: true });
-    const text = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
-    if (!text.split(/\r?\n/).includes(`${BASE}/`)) appendFileSync(exclude, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
+    // One descriptor for the type check, read and append: no path race, no symlink follow and no wait on a FIFO.
+    const fd = openSync(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error(`${exclude} is no regular file`);
+      const text = readFileSync(fd, 'utf8');
+      if (!text.split(/\r?\n/).includes(`${BASE}/`)) appendFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
+    } finally {
+      closeSync(fd);
+    }
     if (!allIgnored(root, names)) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
   }
   mkdirSync(dir, { recursive: true });
-  chmodSync(dir, 0o700);
+  const dirFd = openSync(dir, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    fchmodSync(dirFd, 0o700);
+  } finally {
+    closeSync(dirFd);
+  }
   return dir;
 }
 
@@ -105,7 +119,22 @@ export function run(cwd: string): string {
   const root = git(cwd, 'rev-parse', '--show-toplevel');
   const folder = prepare(root);
   const file = join(folder, 'sources.md');
-  return JSON.stringify({ folder, ...(existsSync(file) ? parseSources(readFileSync(file, 'utf8')) : { sources: null }) }, null, 2);
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  }
+  let parsed: Sources | { sources: null } = { sources: null };
+  if (fd !== undefined) {
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error(`${BASE}/sources.md is no regular file`);
+      parsed = parseSources(readFileSync(fd, 'utf8'));
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return JSON.stringify({ folder, ...parsed }, null, 2);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
