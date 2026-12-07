@@ -19,7 +19,7 @@ The required checks:
 
 `cli` runs the tests in `cli/test/` on Linux, then packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
-`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux and macOS, on Node.js 22.23.4, and on Linux also on 22.18.0, the lowest version the README's Requirements admit. In a private repository the macOS leg runs on pushes to `main` only; in a public one, on pull requests too.
+`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 22.23.4 and 22.18.0, the lowest version the README's Requirements admit. On pushes to `main` it also runs on macOS, on 22.23.4.
 
 `checks-core` runs:
 
@@ -32,24 +32,22 @@ The required checks:
   - plugin boundary,
   - generated docs,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
-- The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cl-monitor/vendor/` differs from its root `devDependencies` package; run the script without `--check` to copy them.
-- The token budget (`token-budget.mjs check --budget-only`).
+- The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package; run the script without `--check` to copy them.
+- The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
-- imports a package that is neither a `node:` module nor `claude-code` (the two chart libraries in `plugins/cl-monitor/vendor/` apart, which its report page inlines),
+- imports a package that is neither a `node:` module nor `claude-code` (the two chart libraries in `plugins/cedarloom/vendor/` apart, which its report page inlines),
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
-- is a `hooks/git-program.mts` that differs from another plugin's copy (each plugin keeps its own, since none may import another's),
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, the bundle `plugins/cedarloom` that installs it and the Orca adapter `plugins/cl-orca`; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (`adapter/`, `watcher/`, `test/`, `skills/coordinate/`, `skills/assistant/` and `rules/worker.md`); the workflow, repository, rules and monitor features work without Orca.
 
 ### Token budget
 
-`token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents and rules, README.md, `docs/agents/`; other docs are not measured). It:
+`token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents and rules, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
-- measures base and head with `plugins/cl-repo/skills/debloat/token-budget.mjs`,
-- writes the change into a block in the pull request description (pull requests from this repository only),
-- fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default).
+- measures base and head with `plugins/cedarloom/skills/debloat/token-budget.mjs`,
+- writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
 
 Budgets cap what loads, not the total:
 
@@ -60,7 +58,7 @@ Budgets cap what loads, not the total:
 
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
-`checks-core` runs the same check and is binding; lost protected text and dead links are warnings there. `node plugins/cl-repo/skills/debloat/token-budget.mjs baseline --write` stores counts moved on purpose.
+`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/debloat/token-budget.mjs baseline --write` stores counts moved on purpose.
 
 `.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
 
@@ -83,9 +81,9 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 
 ## Evals
 
-Each plugin keeps its `claude plugin eval` suites in `plugins/<plugin>/evals/`, run locally on your own credential, not in CI: [cl-workflow evals](../plugins/cl-workflow/evals/README.md), [cl-repo evals](../plugins/cl-repo/evals/README.md) and [cl-rules evals](../plugins/cl-rules/evals/README.md).
+The plugin keeps its `claude plugin eval` suites in `plugins/cedarloom/evals/`, run locally on your own credential, not in CI: [CedarLoom evals](../plugins/cedarloom/evals/README.md). One suite per skill (`skill-<name>`) or agent (`agent-<name>`), and the suite `rules`.
 
 What a pull request reruns depends on what it changes:
 
 - A skill or agent text: the suites it affects, on its merge base and its head, both with the head's case files. Only runs that completed every case are compared: pass rate (passing runs over all runs), tokens, wall time and cost. A lower pass rate on an affected suite blocks the merge until the case is fixed, or the drop is explained in the pull request and accepted in its review.
-- The rule file prompt in [the audit instructions lens](../plugins/cl-repo/skills/audit/instructions.md): the `skill-audit` suite (`--tag skill-audit`), whose case `skill-audit-rule-file` plants each kind of the prompt at a known line ([cl-repo evals](../plugins/cl-repo/evals/README.md)).
+- The rule file prompt in [the audit instructions lens](../plugins/cedarloom/skills/audit/instructions.md): the `skill-audit` suite (`--tag skill-audit`), whose case `skill-audit-rule-file` plants each kind of the prompt at a known line ([CedarLoom evals](../plugins/cedarloom/evals/README.md)).

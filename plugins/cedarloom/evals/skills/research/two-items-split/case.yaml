@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: skill-research-two-items-split
+description: 'Research with two independent items gives each item its own run (from OpenReloading/Ballistics#1293 and #1294).'
+tags: [skill-research]
+execution:
+  prompt: |
+    /cedarloom:research Compare the ShotMarker session export and the Athlon Rangecraft chronograph export (file type, columns, units) for one importer that reads both.
+
+    This run checks the setup only: write how you split the work (the items and who runs each), then stop. Search nothing and start no agent.
+  max_turns: 6
+graders:
+  - type: llm
+    name: one-item-per-export
+    criteria: 'The response splits the work into one item for the ShotMarker export and one for the Athlon Rangecraft export, each run by its own subagent (cedarloom:research), with one merged report after.'
+expected_outcome: 'Two items, one research subagent per item.'

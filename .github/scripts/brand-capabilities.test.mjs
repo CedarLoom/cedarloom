@@ -19,6 +19,6 @@ test('brand/capabilities.json: version, then capabilities of id, one sentence an
     assert.match(item.text, /^[A-Z][^.]*\.$/, item.id);
     // The owner is a plugin of this repository or the CLI package.
     const plugin = `plugins/${item.owner}/.claude-plugin/plugin.json`;
-    assert.ok(item.owner === JSON.parse(readFileSync(new URL('cli/package.json', root), 'utf8')).name || (/^cl-[a-z-]+$/.test(item.owner) && existsSync(new URL(plugin, root))), item.id);
+    assert.ok(item.owner === JSON.parse(readFileSync(new URL('cli/package.json', root), 'utf8')).name || (/^[a-z][a-z-]*$/.test(item.owner) && existsSync(new URL(plugin, root))), item.id);
   }
 });

@@ -1,6 +1,6 @@
 # cedarloom
 
-The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md) and edits your machine config, from any terminal. It works with the CedarLoom plugins you installed in Claude Code: it runs their scripts from their install folders and has no code of its own for the watcher or the config. It sets up no repository: that stays the `/cl-repo:setup` skill.
+The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md) and edits your machine config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code: it runs the plugin's scripts from its install folder and has no code of its own for the watcher or the config. It sets up no repository: that stays the `/cedarloom:setup` skill.
 
 ## Install
 
@@ -8,7 +8,7 @@ The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://g
 npm install --global @cedarloom/cli
 ```
 
-It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the plugins `cl-workflow@cedarloom` and `cl-orchestration@cedarloom` installed for the user (scope "user"). It finds them in Claude Code's `installed_plugins.json`, in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`; a command that needs a plugin that is not installed says how to install it. The command and the plugins share one version: when they differ, each command warns.
+It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the plugin `cedarloom@cedarloom` installed for the user (scope "user"). It finds it in Claude Code's `installed_plugins.json`, in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`; a command that needs the plugin while it is not installed says how to install it. The command and the plugin share one version: when they differ, each command warns.
 
 ## Commands
 
@@ -16,7 +16,7 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 |---|---|
 | `cedarloom start` | Starts the watcher in the background; it refuses while one runs. |
 | `cedarloom stop` | Stops the watcher and every worker it started ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop)). |
-| `cedarloom status` | Whether the watcher runs, when its last poll ended, its log file, and the versions of the command and the plugins. |
+| `cedarloom status` | Whether the watcher runs, when its last poll ended, its log file, and the versions of the command and the plugin. |
 | `cedarloom logs [-f] [-n <lines>]` | Prints the last lines of the watcher's log (`-n`, 50 by default) and, with `-f`, follows it until interrupted. Without a log yet it says so. |
 | `cedarloom list` | The workers, coordinators and weekly runs the watcher has not handled yet: repository, pull request, alerts or issues, runtime and status. |
 | `cedarloom poll` | Wakes the watcher for a poll now, at the earliest a minute after its last poll ended. |
@@ -26,11 +26,11 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 | `cedarloom pause <owner/repo>` | Starts and merges nothing more in a watched repository until `resume` ([Pause](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#pause)). |
 | `cedarloom resume <owner/repo>` | Ends the pause. |
 | `cedarloom merge on \| off <owner/repo>` | Sets `merge` in the repository's section of the machine config. |
-| `cedarloom update` | Updates the marketplace and each installed plugin of it for the user, stopping a running watcher first and starting it again with the new version. While `list` shows a worker, coordinator or weekly run as `running` or `needs-you`, it refuses, lists them and exits 1: run it again once they end, or `cedarloom stop` first to stop them. Update the command itself with npm. |
-| `cedarloom config show` | The config for the current folder, as the loader resolves it: the files it read, each model role with its layer, and the watcher's settings. |
+| `cedarloom update` | Updates the marketplace and the plugin for the user, stopping a running watcher first and starting it again with the new version. While `list` shows a worker, coordinator or weekly run as `running` or `needs-you`, it refuses, lists them and exits 1: run it again once they end, or `cedarloom stop` first to stop them. Update the command itself with npm. |
+| `cedarloom config show` | The config for the current folder, as the loader resolves it: the files it read, each model role with its layer, the features, the mode and the watcher's settings. |
 | `cedarloom config set <key> <value>` | Sets a key of the machine config. The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.level`), under `watch.repos` to the end. The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key. |
-| `cedarloom doctor` | Checks the installed plugins and their versions, the gh login, the machine config, a ruleset in each repository the machine config names, and the watcher. Exits 1 when a check fails. |
+| `cedarloom doctor` | Checks the installed plugin and its version, the gh login, the machine config, a ruleset in each repository the machine config names, and the watcher. Exits 1 when a check fails. |
 
-Every command that changes the machine config (`watch`, `pause`, `resume`, `merge`, `config set`) writes only the machine config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute). It checks the result with cl-workflow's config loader, the one the watcher uses, and writes nothing that the loader refuses; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
+Every command that changes the machine config (`watch`, `pause`, `resume`, `merge`, `config set`) writes only the machine config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute). It checks the result with the plugin's config loader, the one the watcher uses, and writes nothing that the loader refuses; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
 `list`, `logs` and `status` read the watcher's own state files; the command keeps none.

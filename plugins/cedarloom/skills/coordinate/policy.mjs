@@ -1,0 +1,63 @@
+// The built-in sensitive paths of the watcher's merge (docs/watcher.md, Sensitive paths), and the child process and git helpers the watcher and hookFreeGit share.
+import { execFileSync } from 'node:child_process';
+
+// Pull requests on these paths are the owner's to merge on GitHub, and the config's sensitivePaths add to the list and cannot shorten it: what CI runs with its secrets and who reviews or merges (the workflows and actions, Dependabot, rulesets, the settings, update and merge bots, CODEOWNERS in every place GitHub reads it), the config and what agents are told (cedarloom.json, docs/agents, Copilot's instructions), orca.yaml, whose scripts run on the host, release-please's manifest, which every release pull request changes, and the files of the watcher's merge decision (the sensitive paths, green checks, trust, agent text, the config loader and the merge itself), so no pull request loosens them.
+export const OWNER_ONLY = ['.github/workflows', '.github/actions', '.github/dependabot.yml', '.github/dependabot.yaml', '.github/rulesets', '.github/settings.yml', '.github/renovate.json', '.github/renovate.json5', '.github/renovate.jsonc', '.github/mergify.yml', '.github/mergify.yaml', '.github/.kodiak.toml', '.github/CODEOWNERS', '.github/copilot-instructions.md', '.github/instructions', '.github/prompts', '.github/agents', 'CODEOWNERS', 'docs/CODEOWNERS', 'cedarloom.json', 'docs/agents', 'orca.yaml', '.release-please-manifest.json', 'plugins/cedarloom/skills/coordinate/policy.mjs', 'plugins/cedarloom/skills/coordinate/merge-checks.mjs', 'plugins/cedarloom/skills/coordinate/merge.mjs', 'plugins/cedarloom/skills/coordinate/precheck.mjs', 'plugins/cedarloom/skills/coordinate/thread.mjs', 'plugins/cedarloom/watcher/watch.mts', 'plugins/cedarloom/watcher/cedarloom.mts', 'plugins/cedarloom/skills/workflow/config.mts'];
+// A path with one of these names as a segment is the owner's at any depth: agents load nested instruction files and a .claude folder below the root, editor, hook and container settings run commands on the host, and .cedarloom holds a worker's result file.
+export const OWNER_ONLY_NAMES = ['.cedarloom', '.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', '.codex', '.cursor', '.vscode', '.husky', '.githooks', '.pre-commit-config.yaml', '.devcontainer', '.devcontainer.json'];
+
+// Text of a file, a path, a remote or a program on its way to the terminal: a control or format character could rewrite the line or cut the message, so each becomes a ?, or what `to` gives.
+export const escaped = (text, to = '?') => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, to);
+
+// Started from a hook or `git rebase --exec`, these variables name another repository and carry that command's -c settings: neither reaches git here, and git fails instead of asking.
+const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
+const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
+const childEnv = () => {
+  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
+  return {
+    // GH_REPO would point gh at another repository than the one named.
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GH_REPO' && !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))),
+    GIT_TERMINAL_PROMPT: '0',
+    // A worker shares the git directory: a replace ref it wrote must not swap one object for another.
+    GIT_NO_REPLACE_OBJECTS: '1',
+    // Nor a promisor remote it configured run its transport command to fetch a missing object. A git that ignores this variable (unpatched releases below 2.45) still fetches lazily; hookFreeGit refuses any promisor (partialClone).
+    GIT_NO_LAZY_FETCH: '1',
+  };
+};
+// 64 MB: a thousand pull requests with their bodies do not fit Node's default of 1 MB. Two minutes by default: a stalled transfer or a prompt ssh waits at ends; SIGKILL, since a child that ignores SIGTERM would outlive the timeout. env adds to the child's environment.
+export const sh = (cwd, cmd, args, timeout = 120_000, env = {}) => execFileSync(cmd, args, { cwd, env: { ...childEnv(), ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout, killSignal: 'SIGKILL' });
+
+const LOCAL = 'origin is a local path or a file: URL: gh would list the repository of the same path on its own host';
+// { host, scp } of an origin URL: the host of a URL with a scheme, or the name before the colon of [user@]host:path. Only a URL that every reader splits the same way gives a host: user text that holds @ / ? # \ or a space, where git, curl and a browser disagree, gives none, and neither does a local path. No error holds the URL, which can carry a credential.
+function hostOf(url) {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
+    const host = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]+)(?::\d*)?(?:[/?#]|$)/i.exec(url)?.[1];
+    if (!host) throw new Error(/^file:/i.test(url) ? LOCAL : "origin's URL names no host that can be compared with the one gh asks");
+    return { host: host.toLowerCase(), scp: false };
+  }
+  // A drive letter is a local path on Windows.
+  const host = /^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\\\s]+@)?([a-z0-9][a-z0-9._-]*):/i.exec(url)?.[1];
+  if (!host) throw new Error(LOCAL);
+  return { host: host.toLowerCase(), scp: true };
+}
+
+// The owner/repo an origin URL names on the host gh asks (github.com, or the host GH_HOST names): for an origin on another host gh would list the repository of the same path there.
+export const repoOf = (url, env = process.env) => {
+  const repo = /[:/]([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url)?.[1];
+  if (!repo || /\/\.\.?$/.test(repo)) throw new Error("origin's URL names no repository as owner/repo");
+  const { host, scp } = hostOf(url), gh = (env.GH_HOST || 'github.com').toLowerCase();
+  // An alias of ~/.ssh/config names no host: a name without a dot, or gh's host, a hyphen and a suffix without one (github.com-work).
+  const alias = scp && !(host.startsWith(`${gh}-`) ? host.slice(gh.length) : host).includes('.');
+  // ssh.github.com is github.com's ssh endpoint on port 443.
+  if (!alias && host !== gh && !(gh === 'github.com' && host === 'ssh.github.com')) throw new Error(`origin's URL names the host ${host}, and gh asks ${gh}: set GH_HOST for an origin on another host`);
+  return repo;
+};
+
+// -z prints the scope, then the key, a line break and the value of each setting: [scope, key, value] each.
+export const settings = (output) => output.split('\0').flatMap((entry, i, all) => (i % 2 ? [[all[i - 1], ...entry.split(/\n(.*)/s)]] : []));
+export const OWN = ['local', 'worktree'];
+// A subsection can hold a URL with a token in it, so only the section and the name are shown.
+export const redacted = (key) => escaped(key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2'));
+// A setting that makes a remote a promisor, at any scope and under any remote name: some git releases run its lazy fetch in spite of GIT_NO_LAZY_FETCH.
+const PROMISOR = /^(?:remote\.(.+)\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
+export const partialClone = (found) => found.some(([, key]) => PROMISOR.test(key));

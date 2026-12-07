@@ -1,0 +1,74 @@
+# CedarLoom Orca adapter
+
+Runs CedarLoom's workers in [Orca](https://github.com/stablyai/orca). Each worker is a Claude Code terminal agent in its own Orca worktree, so you see it in Orca's sidebar, can watch its terminal and answer it there when it asks for something. CedarLoom starts, watches, stops and removes the workers through this adapter the same way it does on every runtime ([runtime adapters](../runtime-adapters.md)).
+
+## Install
+
+The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the machine config's `runtime` to `"orca"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs.
+
+## What the runtime must provide
+
+- Orca running on this machine (tested with Orca 1.4.287), with its CLI as `ORCA_CLI_COMMAND`, an absolute path such as `/Applications/Orca.app/Contents/Resources/bin/orca` (set in Orca's own terminals), else `orca` on PATH (`orca-ide` on Linux, where a bare `orca` is often the screen reader).
+- The repository you pass as `--repo`, with an `origin` remote. When Orca does not know it yet, `start` adds it (`orca repo add --path <repo>`).
+- Claude Code installed where Orca can start it (`orca agent installed` lists `claude`).
+- Node.js 22.18 or later and git. Linux and macOS; Windows is untested.
+
+## Subcommands
+
+Each prints one JSON object. A usage, git or Orca error prints a message on stderr and exits 2.
+
+`start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch) and starts Claude Code in it with the brief as its first prompt. It prints the job id and the worktree path Orca chose. When the start fails after Orca made the worktree and the worktree does not come off again, the error names the job, and `stop` and `cleanup` reach it. It checks a `--permission-mode` value (`default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2), then ignores it with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)). It checks `--model` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) the same way and ignores both with one line on stderr.
+
+```sh
+$ node adapter/orca.mts start --repo /work/app --base main --branch fix/login --brief-file brief.md
+{"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","worktree":"/Users/me/orca/workspaces/app/4d73a13f-5b1e-418f-b66e-b22c403bc2da","branch":"fix/login"}
+```
+
+`status` prints `running`, `needs-you` (the worker waits for a person: at a question or a permission prompt, or at its prompt after a turn that left no result file), `done`, `failed` or `stopped` (stopped without a result file), with the parsed `.cedarloom/result.json` once the worker wrote it.
+
+```sh
+$ node adapter/orca.mts status 4d73a13f-5b1e-418f-b66e-b22c403bc2da
+{"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/4d73a13f-...","branch":"fix/login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"question":null,"reason":null}}
+```
+
+`stop` closes the worker's terminal, which ends Claude Code and what it runs. For a worker that wrote its result and whose Claude Code is still open, it closes the terminal and prints `"stopped": false` with a `reason`, so the result still counts.
+
+```sh
+$ node adapter/orca.mts stop 4d73a13f-5b1e-418f-b66e-b22c403bc2da
+{"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","stopped":true}
+```
+
+`cleanup` refuses a worker that is `running` or `needs-you`, and a worktree with uncommitted changes, untracked files or commits no `origin` branch holds (exit 1). It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use. Otherwise it removes the worktree and its local branch through Orca, and the job's state. When Orca no longer knows the worktree, git removes what is left of it and the local branch stays.
+
+```sh
+$ node adapter/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
+{"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","removed":false,"reason":"1 commits that no origin branch holds"}
+```
+
+## How it maps to Orca
+
+| Subcommand | Orca command |
+|---|---|
+| `start` | `orca repo show --repo=path:<repo>` (and `orca repo add --path=<repo>` when Orca does not know it), then `orca worktree create --repo=path:<repo> --name=<job> --base-branch=refs/remotes/origin/<branch or base> --no-parent --agent=claude --surface=terminal --prompt=<brief>` |
+| `status` | `orca agent list --worktree=id:<worktree>`: `working` is running, `blocked` and `waiting` are needs-you, `done` reads the result file and is needs-you without one. Claude Code counts as alive while `orca terminal list` shows the worker's terminal with an `agentIdentity`: with no agent row (before it first reports to Orca) that is running, and once it exited the result file decides |
+| `stop` | `orca terminal close --terminal=<the worker's terminal>` |
+| `cleanup` | the refusals above, then `orca worktree rm --worktree=id:<worktree> --delete-branch` |
+
+The worker is found by its terminal's pane key, which survives an Orca restart, so another agent you open in the same worktree is not taken for it. The job's state is in `$XDG_STATE_HOME/cedarloom/orca-adapter/<job>/job.json` (`~/.local/state` when `XDG_STATE_HOME` is unset). The adapter creates no Orca automation: CedarLoom asks `status` itself.
+
+## Known limits
+
+- **Permissions.** Orca's agent permission setting (Settings, Agents) decides what a worker may do: Orca starts Claude Code with its flag, and `orca worktree create` takes no Claude Code flag of its own. So `--permission-mode`, and the CedarLoom watcher's `workerPermissionMode`, have no effect with Orca. We recommend its auto choice, with which Orca starts Claude Code with `--permission-mode auto`: Claude Code then decides itself which calls need a person, and those show as `needs-you`. At Orca's default, full access, Orca passes `--dangerously-skip-permissions`: the worker runs every tool without asking.
+- **Model and effort.** `orca worktree create` takes no Claude Code flag, so `--model` and `--effort`, and the CedarLoom `build` role, have no effect with Orca: the worker runs on the model Orca's agent launch and your Claude Code settings give.
+- **No detached worktree.** Orca checks out a new local branch, named from the job id, at the remote head. The worker still pushes `HEAD:refs/heads/<branch>`; `cleanup` deletes that local branch with the worktree, unless Orca no longer knows the worktree.
+- **The brief is on a command line.** Orca passes it to Claude Code as an argument, so other users of the machine can read it in the process list, and a brief longer than the system's argument limit (about 1 MB on macOS) fails to start.
+- **Processes left behind.** A process the worker starts and that outlives its Claude Code, such as a command still running when Claude Code crashed, is not tracked; `stop` ends what runs in the worker's terminal.
+- **A worker ends its turn, not its process.** Claude Code stays at its prompt after it finished; `status` reads that as ended. A worker whose workspace Orca put to sleep mid-turn, or that Orca lost in a restart, reads as `failed` when it left no result file.
+- **Orca's own git.** Orca runs git in the worker's worktree (to create and remove it, and for its source control view) with the repository's config, which the worker can change, such as `core.fsmonitor`. The adapter's own git calls turn hooks, fsmonitor and the `ext::` transport off, and refuse to run while the repository's own config sets a command or redirect (filter drivers, `core.sshCommand`, credential helpers, `url.*.insteadOf`, `remote.origin.vcs`, includes) or `remote.origin.url` names a remote helper (`<transport>::<address>`, or a scheme other than http, https, ftp, ftps, ssh, git and file); Orca's git cannot be told to.
+- **One machine.** Every Orca command runs with `--environment=local`; paired Orca servers and SSH workspaces are not supported, as git checks the worktree locally.
+- `cleanup` counts commits against the `origin` branches as the clone last saw them; a push updates that view.
+
+## Development
+
+- The adapter keeps the result-file handling and cleanup refusals of [the plain adapter](../runtime-adapters.md#the-plain-adapter).
+- The tests run it against a fake `orca` on PATH ([`test/fake-orca.mjs`](../../plugins/cedarloom/test/fake-orca.mjs)), never a real Orca. When Orca's output shape changes, update the fake from a real reply and name the Orca version in its first line.

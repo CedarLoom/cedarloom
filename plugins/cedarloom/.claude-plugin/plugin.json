@@ -2,7 +2,7 @@
   "name": "cedarloom",
   "displayName": "CedarLoom",
   "version": "0.16.0",
-  "description": "Installs the CedarLoom plugins cl-workflow, cl-repo and cl-orchestration together.",
+  "description": "Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue with a watcher that follows up and merges, adds the working rules, the GitHub guard and the mishap log. Each feature is switched in cedarloom.json.",
   "author": {
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"
@@ -13,9 +13,5 @@
   "engines": {
     "claude-code": ">=2.1.330"
   },
-  "dependencies": [
-    "cl-workflow",
-    "cl-repo",
-    "cl-orchestration"
-  ]
+  "hooks": "./hooks/claude-code.json"
 }

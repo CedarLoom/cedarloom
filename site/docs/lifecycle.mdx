@@ -8,7 +8,7 @@ import {BuildToMerge, Lifecycle} from '@site/src/components/Diagrams';
 
 # Lifecycle
 
-This page follows one GitHub issue to the merged pull request. It needs the `cl-orchestration` plugin. You choose the work, answer the questions, and do the releases.
+This page follows one GitHub issue to the merged pull request. It needs the orchestration part of the `cedarloom` plugin. You choose the work, answer the questions, and do the releases.
 
 <Lifecycle />
 
@@ -17,7 +17,7 @@ This page follows one GitHub issue to the merged pull request. It needs the `cl-
 Each GitHub issue is one piece of work. Open a coordinator session in Claude Code:
 
 ```
-/cl-orchestration:coordinate <repository path> <issue numbers or a goal>
+/cedarloom:coordinate <repository path> <issue numbers or a goal>
 ```
 
 Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.
@@ -37,6 +37,7 @@ You can also add the ready label (`cl:ready` by default) to an issue, or ask the
 - [`merge`](/settings#merge) is on.
 - Every check on the head is green, and GitHub's merge state is clean.
 - The pull request touches no sensitive path: a built-in one such as `.github/workflows` or `cedarloom.json`, or one you list in [`sensitivePaths`](/settings#sensitivePaths).
+- The pull request deletes no JS or TS test file and adds no `.only(` or `.skip(` to one.
 
 Otherwise the pull request stays open for you, and one the watcher refuses gets the `needs-owner` label.
 
