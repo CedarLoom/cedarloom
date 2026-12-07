@@ -21,6 +21,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['watch', 'add', 'acme/site', 'src/site'], { name: 'watch add', target: 'acme/site', path: resolve('src/site') }],
     [['watch', 'remove', 'acme/site'], { name: 'watch remove', target: 'acme/site' }],
     [['config', 'show'], { name: 'config show' }],
+    [['doctor'], { name: 'doctor', json: false }],
+    [['doctor', '--json'], { name: 'doctor', json: true }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', key: ['maxWorkers'], value: 2 }],
@@ -28,7 +30,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.level', 'b'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'level'], value: 'b' }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -45,7 +47,8 @@ function setup(machine) {
   writeFileSync(file, machine);
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  return { home, file, cli: (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' }) };
+  const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
+  return { home, file, cli: Object.assign(run({}), { env: run }) };
 }
 
 test('cli: config set writes only what the loader accepts, and names the machine config in a refusal', () => {
@@ -72,6 +75,24 @@ test('cli: logs prints the last lines of the watcher log, or that there is none'
   const out = cli('logs', '-n', '2');
   assert.equal(out.status, 0, out.stderr);
   assert.equal(out.stdout, 'b\nc\n');
+});
+
+test('cli: doctor --json fails a Claude Code below the minimum and a cswap account that needs a login', () => {
+  const { home, cli } = setup('{}');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  // 2.1.4 sorts after 2.1.330 as text, before it as a version.
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "2.1.4 (Claude Code)"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'cswap'), `#!/bin/sh\necho '${JSON.stringify({ schemaVersion: 1, accounts: [{ number: 1, usageStatus: 'ok' }, { number: 2, usageStatus: 'relogin_required', email: 'a@example.com' }] })}'\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: bin })('doctor', '--json');
+  assert.equal(out.status, 1, out.stderr);
+  const checks = Object.fromEntries(JSON.parse(out.stdout).checks.map((c) => [c.id, c]));
+  assert.deepEqual(checks['claude-code'], { id: 'claude-code', status: 'fail', text: 'Claude Code 2.1.4, below the minimum 2.1.330: claude update' });
+  assert.deepEqual(checks['cswap'], { id: 'cswap', status: 'fail', text: 'cswap: account 2 needs a login (relogin_required)' });
+  assert.ok(!out.stdout.includes('a@example.com'));
+
+  const off = cli.env({ PATH: join(home, 'none') })('doctor', '--json');
+  assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
 });
 
 test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped', () => {
