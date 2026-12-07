@@ -147,7 +147,27 @@ The watcher acts only on text from you and your collaborators, the repository ow
 
 ## Sensitive paths
 
-The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the coordinate skill's `policy.mjs`: `.github`, `CODEOWNERS`, `cedarloom.json`, `docs/agents`, `orca.yaml`, `.release-please-manifest.json` and the others there, every path with a segment such as `AGENTS.md`, `CLAUDE.md`, `.claude` or `.devcontainer`, container files and lefthook configs by name, and any path with a quote or control character. `sensitivePaths` adds to the list at every layer and removes nothing. An entry is a path from the repository root and covers everything below it (`infra`, `deploy/prod/`); a leading `/` or `./`, a `.` or `..` segment and wildcards are refused, since they would match nothing.
+The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the coordinate skill's `policy.mjs`, plus the name and character rules in `merge-checks.mjs`; it holds the files that leak secrets, steer later agents or change who may merge:
+
+| Sensitive path | Matched | Why |
+|---|---|---|
+| `.github/workflows`, `.github/actions` | from the root | They run in CI with the repository's secrets and tokens. |
+| `.github/dependabot.yml`, `.github/dependabot.yaml` | from the root | They decide which dependency updates arrive, and when. |
+| `.github/rulesets`, `.github/settings.yml`, `.github/mergify.yml`, `.github/mergify.yaml`, `.github/.kodiak.toml` | from the root | Where a tool or app applies them, they decide what a merge requires, who may merge, or merge on their own. |
+| `.github/renovate.json`, `.github/renovate.json5`, `.github/renovate.jsonc` | from the root | They decide which dependency updates arrive, and which merge on their own. |
+| `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS` | from the root | They decide who reviews, and whose pull requests the watcher follows up and merges. |
+| `cedarloom.json` | from the root | The repository's CedarLoom config, such as `trustedAuthors` and `sensitivePaths`. |
+| `docs/agents`, `.github/copilot-instructions.md`, `.github/instructions`, `.github/prompts`, `.github/agents` | from the root | What agents and review bots are told. |
+| `orca.yaml` | from the root | Orca runs its scripts on the host. |
+| `.release-please-manifest.json` | from the root | Every release pull request changes it, so releases stay yours. |
+| `plugins/cedarloom/skills/coordinate/` `policy.mjs`, `merge-checks.mjs`, `merge.mjs`, `precheck.mjs`, `thread.mjs`; `plugins/cedarloom/watcher/` `watch.mts`, `cedarloom.mts`; `plugins/cedarloom/skills/workflow/config.mts` | from the root | The watcher's merge decision: the sensitive paths, which checks count as green, whose text counts and which is an agent's, the config loader and the merge itself. A change to them reaches a watcher only through a release you merge. |
+| `AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`, `.cursor` | as a segment at any depth | Agents load these instructions and settings, nested ones too. |
+| `.mcp.json`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml` | as a segment at any depth | Their servers, tasks and hooks run commands on the host. |
+| `.devcontainer`, `.devcontainer.json`, names with `dockerfile` or `containerfile`, `*compose*.yml` and `.yaml`, `.env*`, lefthook configs | by name at any depth | A container's or a hook's commands run on the host. |
+| `.cedarloom` | as a segment at any depth | It holds a worker's result file. |
+| a path with a single quote, a control character or a line break | anywhere | No command could quote it safely. |
+
+The rest of `.github`, such as `.github/scripts` and `.github/ISSUE_TEMPLATE`, and the `.claude-plugin` manifests merge by the normal rules. List a script that a secret-holding workflow runs in `sensitivePaths`. `sensitivePaths` adds to the list at every layer and removes nothing. An entry is a path from the repository root and covers everything below it (`infra`, `deploy/prod/`); a leading `/` or `./`, a `.` or `..` segment and wildcards are refused, since they would match nothing.
 
 The watcher also never merges a pull request with one of these test changes in its diff against the default branch: a deleted test file, or an added line with `.only(` or `.skip(` in a test file. A test file is a JS or TS file (`js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`) named `*.test.*` or `*.spec.*`, or under a `test`, `tests` or `__tests__` folder. A moved test file counts as deleted, and an intended skip waits for you. Other languages and other ways to weaken a test (an added `xit(`, say) are not checked.
 
