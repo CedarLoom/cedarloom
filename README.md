@@ -30,7 +30,7 @@ It is a set of free plugins. You install them inside Claude Code; there is no se
    The first line adds CedarLoom's plugin list (a marketplace); the second installs from it. When the install asks for a scope, "user" turns the plugins on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cl-workflow:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
-5. Optional, once per repository: run `/cl-repo:setup`. It proposes CedarLoom's settings for this computer and the repository, an `AGENTS.md` file with your project's commands, a dev container and similar setup, warns about unsafe settings, and changes nothing until you approve.
+5. Optional, once per repository: run `/cl-repo:setup`. It proposes CedarLoom's settings for this computer and the repository, an `AGENTS.md` file with your project's commands and a dev container. It warns about unsafe settings and changes nothing until you approve.
 
 ## What happens next
 
@@ -68,11 +68,11 @@ The `cl-orchestration` plugin starts a Claude Code worker for each issue you han
 
 1. In a Claude Code session, run `/cl-orchestration:coordinate <repository path> <issue numbers>`, or give it a goal instead of numbers. It turns a goal into issues once you approve them.
 2. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
-3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path. Releases always stay yours. At its default level it does nothing else; set `level` to `"b"` and it also builds the issues you mark `cl:ready`, at `"c"` it also runs weekly audits.
+3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. At its default level it does nothing else; set `level` to `"b"` and it also builds the issues you mark `cl:ready`, at `"c"` it also runs weekly audits.
 
 `/cl-orchestration:coordinate <repository path> status` shows where the workers stand.
 
-Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox yet ([#185](https://github.com/CedarLoom/cedarloom/issues/185)).
+Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
 
 How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Every `cedarloom.json` setting and the watcher's `host.json`: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
 
@@ -84,7 +84,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 
 If something fails:
 
-- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`: the question tool and plan mode stay refused, and the GitHub guard checks nothing.
+- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool and plan mode stay refused, and the GitHub guard checks nothing.
 - Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
 - Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugins out of one.
 
@@ -143,7 +143,7 @@ In Codex you type `$` instead of `/` before a command.
 | `/cl-orchestration:coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/cl-orchestration:assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/cl-monitor:review` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
-| `/cl-monitor:monitor-report [24h \| 7d \| 30d \| all] [--project <name>]` | Shows the most used tools, skills and subagents of your Claude Code sessions, with their errors. |
+| `/cl-monitor:monitor-report [24h \| 7d \| 30d \| all] [--project <name>]` | Shows the most used tools, skills and subagents of your Claude Code sessions, with their errors, and writes a chart page of them and the mishap log. |
 | `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the machine config; `cedarloom start`, `stop`, `status`, `list`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
 A command also runs by its short name, such as `/research`, unless another command has that name: `/plan` is Claude Code's own, so use `/cl-workflow:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).

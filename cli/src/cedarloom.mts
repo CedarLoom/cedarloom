@@ -2,7 +2,7 @@
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugins as child
 // processes from their install folders, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 export const USAGE = `usage: cedarloom <command>
 
   start | stop | status            start, stop or check the watcher (stop also stops its workers)
+  logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
   list                             the watcher's workers, coordinators and weekly runs
   poll                             wake the watcher for a poll now
   watch add <owner>                watch every repository of a GitHub user or organization
@@ -32,6 +33,7 @@ export const USAGE = `usage: cedarloom <command>
 export type Command =
   | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'doctor' | 'config show' | 'help' | 'version' }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
+  | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; key: string[]; value: unknown };
@@ -54,6 +56,15 @@ export function parse(argv: string[]): Command {
       return { name: first };
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
+    case 'logs': {
+      const c: Command = { name: 'logs', follow: false, lines: 50 };
+      for (let i = 1; i < argv.length; i++) {
+        if (argv[i] === '-f') c.follow = true;
+        else if (argv[i] === '-n' && /^\d+$/.test(argv[i + 1] ?? '')) c.lines = Number(argv[++i]);
+        else throw new Usage('logs [-f] [-n <lines>]');
+      }
+      return c;
+    }
     case 'pause': case 'resume':
       count(2);
       return { name: first, repo: repoArg(second) };
@@ -83,12 +94,26 @@ export function parse(argv: string[]): Command {
       }
       if (second !== 'set') throw new Usage('config show | set <key> <value>');
       count(4);
-      // shortcut: a repository with a dot in its name cannot be a key segment; merge on | off reaches its section, add a quoted form if more is asked.
       if (!third || third.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${third ?? '(none)'}`);
-      return { name: 'config set', key: third.split('.'), value: valueOf(fourth ?? '') };
+      return { name: 'config set', key: keyPath(third), value: valueOf(fourth ?? '') };
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
+}
+
+// The keys of a repository's section, as the loader names them (cl-workflow's config.mts).
+const REPO_KEYS = ['models', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
+
+// The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
+// to the next key of a repository's section under repos (repos.o/site.github.io.level is repos, o/site.github.io, level), to
+// the end under watch.repos, whose entries are clone paths.
+function keyPath(text: string): string[] {
+  const parts = text.split('.');
+  const at = parts[0] === 'repos' ? 1 : parts[0] === 'watch' && parts[1] === 'repos' ? 2 : -1;
+  if (at < 0 || !parts[at]?.includes('/')) return parts;
+  let end = at + 1;
+  while (end < parts.length && (at === 2 || !REPO_KEYS.includes(parts[end] ?? ''))) end++;
+  return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }
 
 // A JSON value as written (true, 3, "auto", ["a"], null), else the text itself.
@@ -244,6 +269,15 @@ function status() {
   console.log(`cedarloom ${VERSION}; ${[...installed()].map(([name, i]) => `${name} ${i.version}`).join(', ') || 'no plugins installed'}`);
 }
 
+// The watcher's log, at the path its status names, through tail.
+// shortcut: a signal to this process alone (not Ctrl-C, which reaches the group) leaves tail -f running; follow in Node if that bites.
+function logs(follow: boolean, lines: number) {
+  const file = String(watcher('status')['log']);
+  if (!existsSync(file)) return console.log(`no watcher log yet: ${file}`);
+  const out = run('tail', ['-n', String(lines), ...(follow ? ['-f'] : []), file], { stdio: 'inherit' });
+  if (out.status !== 0) throw new Error(out.stderr || `tail ${file} failed`);
+}
+
 // A job of the watcher's `list`.
 export type Job = { repo: string; pr?: number; alerts?: string[]; issues?: number[]; schedule?: string; runtime: string; status: string; job: string };
 const row = (j: Job) => {
@@ -324,6 +358,7 @@ function main(c: Command) {
     case 'stop': return stop();
     case 'status': return status();
     case 'list': return list();
+    case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
     case 'doctor': if (doctor()) process.exitCode = 1; return;

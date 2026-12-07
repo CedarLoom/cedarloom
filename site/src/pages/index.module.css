@@ -22,7 +22,7 @@
   max-width: 42rem;
   margin: 0 auto 2rem;
   color: var(--cl-ink-2);
-  font-size: 1.2rem;
+  font-size: var(--cl-type-lead-font-size);
   line-height: 1.6;
 }
 
@@ -46,7 +46,6 @@
 }
 
 .section > h2 {
-  font-size: 1.75rem;
   letter-spacing: -0.01em;
 }
 
@@ -64,11 +63,11 @@
 .card {
   display: flex;
   flex-direction: column;
-  padding: 1.5rem;
+  padding: var(--cl-space-lg);
   border: 1px solid var(--cl-line);
-  border-radius: 1rem;
+  border-radius: var(--cl-radius-lg);
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .card p {
@@ -86,7 +85,7 @@
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 0.75rem;
+  border-radius: var(--cl-radius-md);
   background: var(--cl-accent-soft);
   color: var(--ifm-color-primary);
   font-size: 1.25rem;
@@ -116,18 +115,24 @@
 
 .steps li {
   position: relative;
+  /* the install code block scrolls inside the step instead of widening the page */
+  min-width: 0;
   margin: 0;
-  padding: 0.9rem 1rem 0.9rem 3.5rem;
+  padding: var(--cl-space-sm-md) var(--cl-space-md) var(--cl-space-sm-md) 3.5rem;
   border: 1px solid var(--cl-line);
-  border-radius: 0.75rem;
+  border-radius: var(--cl-radius-md);
   background: var(--cl-raised);
   counter-increment: step;
+}
+
+.steps li > :last-child {
+  margin-bottom: 0;
 }
 
 .steps li::before {
   content: counter(step);
   position: absolute;
-  top: 0.8rem;
+  top: 0.65rem;
   left: 1rem;
   display: grid;
   place-items: center;

@@ -45,11 +45,11 @@ jobs:
           git grep -nIP '\x{2014}|[\x{1F000}-\x{1FAFF}\x{2300}-\x{23FF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}]|\x{FE0F}' -- . ':!*package-lock.json' ':!*.png' ':!*CHANGELOG.md' || rc=$?
           if [ "$rc" -eq 0 ]; then echo "::error::em dash or emoji found"; exit 1; fi
           if [ "$rc" -ne 1 ]; then echo "::error::git grep failed ($rc)"; exit 1; fi
-      # One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments) and the CI pin are exempt.
+      # One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the bench README (the version its isolation was tried on) are exempt.
       - name: Claude Code version
         run: |
           rc=0
-          git grep -nIP '(?<![\d.])2\.1\.(?!330(?!\d))\d+' -- . ':!*CHANGELOG.md' ':!.github/claude-code' ':!*.test.*' ':!*/test/*' ':!.github/workflows' ':!*package-lock.json' ':!*package.json' || rc=$?
+          git grep -nIP '(?<![\d.])2\.1\.(?!330(?!\d))\d+' -- . ':!*CHANGELOG.md' ':!.github/claude-code' ':!*.test.*' ':!*/test/*' ':!.github/workflows' ':!*package-lock.json' ':!*package.json' ':!bench/README.md' || rc=$?
           if [ "$rc" -eq 0 ]; then echo "::error::a Claude Code version other than the minimum 2.1.330 found"; exit 1; fi
           if [ "$rc" -ne 1 ]; then echo "::error::git grep failed ($rc)"; exit 1; fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -61,11 +61,17 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no -- tsc -p .
           node .github/scripts/typescript-sources.mjs
+      # The chart libraries cl-monitor inlines into its report page equal the installed root devDependencies.
+      - name: Vendored charts
+        run: node .github/scripts/vendor-charts.mjs --check
       # Own skills: front matter, name, quoted description, size, link targets, Codex policy.
       - name: Skill lint
         run: node --test .github/scripts/skill-lint.test.mjs && node .github/scripts/skill-lint.mjs
       - name: PR title pattern
         run: node --test .github/scripts/pr-title.test.mjs
+      # The CedarLoom Directory reads brand/capabilities.json at a pinned commit.
+      - name: Brand capabilities
+        run: node --test .github/scripts/brand-capabilities.test.mjs
       # A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside cl-orchestration, the cedarloom bundle and cl-orca.
       - name: Plugin boundary
         run: node --test .github/scripts/plugin-boundary.test.mjs && node .github/scripts/plugin-boundary.mjs
@@ -133,8 +139,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on pull requests once the repository is public; while it is private, on pushes to main only.
-        os: ${{ fromJSON((github.event_name == 'push' || !github.event.repository.private) && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        # macOS runs on pushes to main only.
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         node: ['22.23.4']
         # The lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         include:

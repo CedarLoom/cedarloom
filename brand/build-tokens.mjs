@@ -1,4 +1,4 @@
-// Writes brand/tokens.css (in the format Biome prints) from brand/tokens.json; with --check it writes nothing and fails when tokens.css differs.
+// Writes brand/tokens.css (in the format Biome prints) from brand/tokens.json, every token as a --cl- custom property; with --check it writes nothing and fails when tokens.css differs.
 import {readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
@@ -29,15 +29,50 @@ function color(tokens, value) {
     if (!alias) throw new Error(`tokens.json: ${value} is neither a color object nor an alias`);
     return color(tokens, lookup(tokens, alias[1]).$value);
   }
+  if (value.colorSpace === 'srgb' && value.alpha !== undefined) {
+    return `rgb(${value.components.map((component) => Math.round(component * 255)).join(' ')} / ${value.alpha})`;
+  }
   if (value.hex) return value.hex;
   if (value.colorSpace === 'oklch') return `oklch(${value.components.join(' ')})`;
   throw new Error(`tokens.json: color space ${value.colorSpace} needs a hex value`);
 }
 
+function dimension({value, unit}) {
+  return `${value}${unit}`;
+}
+
+// The CSS values of a token, one per list item: a shadow layer or a font family.
+function cssValues(tokens, token) {
+  const value = token.$value;
+  if (typeof value === 'string') {
+    const alias = /^\{(.+)\}$/.exec(value);
+    if (!alias) throw new Error(`tokens.json: ${value} is neither a value nor an alias`);
+    return cssValues(tokens, lookup(tokens, alias[1]));
+  }
+  if (typeof value === 'number') return [`${value}${token.$extensions?.cedarloom?.unit ?? ''}`];
+  if (Array.isArray(value) && typeof value[0] === 'string') return fontFamily(value);
+  if (Array.isArray(value)) {
+    return value.map((layer) =>
+      [...[layer.offsetX, layer.offsetY, layer.blur, layer.spread].map(dimension), color(tokens, layer.color)].join(' '),
+    );
+  }
+  if (value.colorSpace) return [color(tokens, value)];
+  if (value.unit) return [dimension(value)];
+  throw new Error(`tokens.json: no CSS form for ${JSON.stringify(value)}`);
+}
+
+// The tokens of a group as [name, token], the name joined from the path below the group.
+function* leaves(group, path = []) {
+  for (const [key, node] of Object.entries(group)) {
+    if (key.startsWith('$')) continue;
+    if (node.$value === undefined) yield* leaves(node, [...path, key]);
+    else yield [[...path, key].join('-'), node];
+  }
+}
+
 function declarations(tokens, scheme) {
-  return Object.entries(tokens.color[scheme])
-    .filter(([name]) => !name.startsWith('$'))
-    .map(([name, token]) => `  --cl-${name}: ${color(tokens, token.$value)};`)
+  return [...leaves(tokens.color[scheme]), ...leaves(tokens.shadow[scheme], ['shadow'])]
+    .map(([name, token]) => listDeclaration(`--cl-${name}`, cssValues(tokens, token)))
     .join('\n');
 }
 
@@ -61,9 +96,12 @@ function listDeclaration(name, items) {
 
 function tokensCss(tokens) {
   const [family, ...fallbacks] = tokens.font.family.$value;
-  const weights = Object.entries(tokens.font.weight)
-    .filter(([name]) => !name.startsWith('$'))
-    .map(([name, token]) => `  --cl-font-weight-${name}: ${token.$value};`);
+  // The tokens that hold in both schemes; the family gets the fallback face after Albert Sans.
+  const shared = Object.entries(tokens)
+    .filter(([group]) => !group.startsWith('$') && group !== 'color' && group !== 'shadow')
+    .flatMap(([group, tokensOfGroup]) => [...leaves(tokensOfGroup, [group])])
+    .filter(([name]) => name !== 'font-family')
+    .map(([name, token]) => listDeclaration(`--cl-${name}`, cssValues(tokens, token)));
   const faces = subsets.flatMap(([subset, range]) =>
     ['normal', 'italic'].map(
       (style) => `@font-face {
@@ -94,7 +132,7 @@ ${[...faces, fallbackFace].join('\n\n')}
 
 :root {
 ${listDeclaration('--cl-font-family', fontFamily([family, `${family} Fallback`, ...fallbacks]))}
-${weights.join('\n')}
+${shared.join('\n')}
 ${light}
 }
 

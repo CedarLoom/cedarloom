@@ -17,6 +17,7 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 | `cedarloom start` | Starts the watcher in the background; it refuses while one runs. |
 | `cedarloom stop` | Stops the watcher and every worker it started ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop)). |
 | `cedarloom status` | Whether the watcher runs, when its last poll ended, its log file, and the versions of the command and the plugins. |
+| `cedarloom logs [-f] [-n <lines>]` | Prints the last lines of the watcher's log (`-n`, 50 by default) and, with `-f`, follows it until interrupted. Without a log yet it says so. |
 | `cedarloom list` | The workers, coordinators and weekly runs the watcher has not handled yet: repository, pull request, alerts or issues, runtime and status. |
 | `cedarloom poll` | Wakes the watcher for a poll now, at the earliest a minute after its last poll ended. |
 | `cedarloom watch add <owner>` | Watches every repository of a GitHub user or organization (`watch.owners`). |
@@ -27,9 +28,9 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 | `cedarloom merge on \| off <owner/repo>` | Sets `merge` in the repository's section of the machine config. |
 | `cedarloom update` | Updates the marketplace and each installed plugin of it for the user, stopping a running watcher first and starting it again with the new version. While `list` shows a worker, coordinator or weekly run as `running` or `needs-you`, it refuses, lists them and exits 1: run it again once they end, or `cedarloom stop` first to stop them. Update the command itself with npm. |
 | `cedarloom config show` | The config for the current folder, as the loader resolves it: the files it read, each model role with its layer, and the watcher's settings. |
-| `cedarloom config set <key> <value>` | Sets a key of the machine config. The key is a dotted path (`watch.cleanupTime`); the value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key. |
+| `cedarloom config set <key> <value>` | Sets a key of the machine config. The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.level`), under `watch.repos` to the end. The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key. |
 | `cedarloom doctor` | Checks the installed plugins and their versions, the gh login, the machine config, a ruleset in each repository the machine config names, and the watcher. Exits 1 when a check fails. |
 
 Every command that changes the machine config (`watch`, `pause`, `resume`, `merge`, `config set`) writes only the machine config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute). It checks the result with cl-workflow's config loader, the one the watcher uses, and writes nothing that the loader refuses; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
-`list` and `status` read the watcher's own state files; the command keeps none.
+`list`, `logs` and `status` read the watcher's own state files; the command keeps none.

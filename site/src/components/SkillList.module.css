@@ -16,11 +16,11 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0.9rem 1rem;
+  padding: var(--cl-space-lg);
   border: 1px solid var(--cl-line);
-  border-radius: 0.75rem;
+  border-radius: var(--cl-radius-lg);
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .command {

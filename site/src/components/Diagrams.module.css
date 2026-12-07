@@ -117,9 +117,9 @@
   align-self: start;
   padding: 0.7rem 1rem 0.8rem;
   border: 1px solid var(--cl-line);
-  border-radius: 0.75rem;
+  border-radius: var(--cl-radius-lg);
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .title {
@@ -137,7 +137,7 @@
   align-items: center;
   padding: 0 0.5rem;
   border: 1px dashed var(--ifm-color-primary);
-  border-radius: 1rem;
+  border-radius: var(--cl-radius-sm);
   color: var(--ifm-color-primary);
   font-size: 0.75rem;
   font-weight: var(--cl-font-weight-strong);
@@ -398,7 +398,7 @@
     border: 1px solid var(--cl-line);
     border-radius: 2rem;
     background: var(--cl-raised);
-    box-shadow: var(--cl-shadow);
+    box-shadow: var(--cl-shadow-raised);
     color: var(--cl-ink);
     font-size: 0.85rem;
     font-weight: var(--cl-font-weight-strong);
@@ -443,7 +443,7 @@
   border: 1px solid var(--cl-line);
   border-radius: 2rem;
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
   font-weight: var(--cl-font-weight-strong);
   white-space: nowrap;
 }
@@ -471,9 +471,9 @@
   align-items: center;
   padding: 0.6rem 0.85rem;
   border: 1px solid var(--cl-line);
-  border-radius: 0.75rem;
+  border-radius: var(--cl-radius-md);
   background: var(--cl-raised);
-  box-shadow: var(--cl-shadow);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .meter {
@@ -510,7 +510,7 @@
 
 .pills li {
   padding: 0.05rem 0.6rem;
-  border-radius: 1rem;
+  border-radius: var(--cl-radius-sm);
   background: var(--cl-accent-soft);
 }
 
@@ -527,7 +527,7 @@
 /* Exchange: one lane per role, messages top to bottom. */
 .figure .lanes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 0.5rem;
   font-size: 0.875rem;
   font-weight: var(--cl-font-weight-strong);
@@ -547,9 +547,10 @@
 }
 
 /* The lines at the centre of each of the four lanes. */
+/* minmax(0, 1fr): a long word wraps instead of widening its lane past the lines in the background. */
 .figure .messages {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   row-gap: 0.4rem;
   padding: 0.5rem 0;
   background: repeating-linear-gradient(
@@ -616,12 +617,38 @@
 
 .self .message {
   display: inline-block;
+  max-width: 100%;
+  overflow-wrap: break-word;
   padding: 0.35rem 0.6rem;
   border: 2px solid var(--ifm-color-primary);
-  border-radius: 0.5rem;
+  border-radius: var(--cl-radius-md);
   background: var(--cl-accent-soft);
 }
 
 .self .line {
   display: none;
+}
+
+/* Narrow figures: a self message spans the last two lanes, so it never squeezes to one word per line, and shows its
+   lane's name, since its box no longer starts at its lane. !important outranks the inline grid-column. */
+@container (width < 44rem) {
+  .messages > .self {
+    grid-column-start: 3 !important;
+    padding-left: 0;
+    text-align: right;
+  }
+
+  .self .message {
+    text-align: left;
+  }
+
+  .self .srOnly {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    font-weight: var(--cl-font-weight-strong);
+  }
 }
