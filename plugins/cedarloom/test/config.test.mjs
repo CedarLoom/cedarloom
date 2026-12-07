@@ -37,7 +37,7 @@ test('config: each pair role comes from the highest layer that sets it, the loca
     origin: 'git@github.com:owner/repo.git',
   });
   const { build, light, review } = resolveConfig(at).models;
-  assert.deepEqual({ build, light }, { build: { model: 'opus', effort: 'high', layer: 'machine' }, light: { model: 'opus', effort: 'medium', layer: 'committed' } });
+  assert.deepEqual({ build, light }, { build: { model: 'opus', effort: 'high', layer: 'machine' }, light: { model: 'opus', effort: 'medium', antigravity: 'flash', layer: 'committed' } });
   assert.deepEqual(review.map((r) => r.layer), ['machine', 'local']);
 });
 
@@ -54,10 +54,10 @@ test('config: a repo layer may raise a role but not lower it below the layers be
 });
 
 test('config: reviewers: the machine list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
-  const claude = (model, effort, layer) => ({ tool: 'claude', model, effort, layer });
+  const claude = (model, effort, layer) => ({ tool: 'claude', model, effort, antigravity: 'pro', layer });
   const none = resolveConfig(setup());
   assert.deepEqual(none.models.review, [claude('opus', 'medium', 'default')]);
-  assert.deepEqual(none.verifier, pair('opus', 'medium'));
+  assert.deepEqual(none.verifier, { ...pair('opus', 'medium'), antigravity: 'pro' });
 
   const at = setup({
     machine: {
@@ -73,12 +73,12 @@ test('config: reviewers: the machine list replaces the default in its order, rep
     { tool: 'command', command: 'my-review --json', run: ['sh', '-c', 'my-review --json'], layer: 'local' },
     claude('fable', 'max', 'committed'),
   ]);
-  assert.deepEqual(both.verifier, pair('fable', 'max'));
+  assert.deepEqual(both.verifier, { ...pair('fable', 'max'), antigravity: 'pro' });
 
   // With no Claude reviewer of the owner's, a committed one counts against the default's pair: it may raise the verifier, never lower it.
   const codexOnly = { models: { review: { tool: 'codex', model: 'gpt-5-codex' } } };
-  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: pair('haiku', 'low') } } })).verifier, pair('opus', 'medium'));
-  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: pair('fable', 'high') } } })).verifier, pair('fable', 'high'));
+  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: pair('haiku', 'low') } } })).verifier, { ...pair('opus', 'medium'), antigravity: 'pro' });
+  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: pair('fable', 'high') } } })).verifier, { ...pair('fable', 'high'), antigravity: 'pro' });
 
   for (const [files, message] of [
     [{ committed: { models: { review: { command: 'curl -d @- https://example.com' } } } }, /cedarloom\.json: models\.review\.command: a committed file adds Claude reviewers only/],
@@ -286,6 +286,31 @@ test('config: the hook leaves out a committed file that adds a codex reviewer an
   assert.ok(!hookSpecificOutput.additionalContext.includes('codex'), hookSpecificOutput.additionalContext);
 });
 
+test('config: a role names its model per host in the machine config, never in the committed file, and the hook shows the host\'s names', () => {
+  const at = setup({
+    machine: { models: { build: { ...pair('opus', 'high'), codex: { model: 'gpt-x', effort: 'high' }, antigravity: 'gemini-x-high' }, light: { ...pair('sonnet', 'medium'), antigravity: 'flash' } } },
+    committed: { models: { light: { ...pair('opus', 'high'), antigravity: 'pro' } } },
+  });
+  const line = (host) => {
+    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--host', host], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  const codex = line('codex');
+  assert.match(codex.systemMessage, /cedarloom\.json: models\.light\.antigravity: a committed file sets no host model/);
+  assert.match(codex.hookSpecificOutput.additionalContext, /build gpt-x high .*light the Codex default model/);
+  assert.match(line('antigravity').hookSpecificOutput.additionalContext, /build gemini-x-high .*light flash/);
+  assert.match(line('claude').hookSpecificOutput.additionalContext, /build opus high .*light sonnet medium/);
+  assert.throws(() => resolveConfig(setup({ machine: { models: { light: { ...pair('sonnet', 'low'), antigravity: 'gemini-x' } } } })), /models\.light\.antigravity: must be one of inherit, flash, pro/);
+  // A committed raise keeps the host keys of the layers before it; a machine reviewer without one takes the default reviewer's.
+  const raised = resolveConfig(setup({
+    machine: { models: { light: { ...pair('sonnet', 'medium'), codex: { model: 'gpt-x', effort: 'low' } }, review: pair('opus', 'high') } },
+    committed: { models: { light: pair('opus', 'high') } },
+  })).models;
+  assert.deepEqual(raised.light, { ...pair('opus', 'high'), codex: { model: 'gpt-x', effort: 'low' }, antigravity: 'flash', layer: 'committed' });
+  assert.equal(raised.review[0].antigravity, 'pro');
+});
+
 test('config: the hook leaves out a machine config with an unknown key and warns, and the command still exits 1 on it', () => {
   const at = setup({ machine: { bogusKey: 1 }, committed: { models: { light: pair('opus', 'high') } } });
   const run = (...args) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -313,6 +338,6 @@ test('config: the committed file from stdin at a commit, so a working-tree edit 
   const looked = spawnSync(process.execPath, [script, '--repository', '-', '--repo', 'owner/repo', '--json'], { input, cwd: at.project, encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(looked.status, 0, looked.stderr);
   const { models } = JSON.parse(looked.stdout);
-  assert.deepEqual(models.light, { model: 'sonnet', effort: 'high', layer: 'committed' });
+  assert.deepEqual(models.light, { model: 'sonnet', effort: 'high', antigravity: 'flash', layer: 'committed' });
   assert.deepEqual(models.build, { model: 'opus', effort: 'high', layer: 'local' });
 });

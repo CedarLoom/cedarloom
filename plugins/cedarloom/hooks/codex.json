@@ -2,6 +2,15 @@
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/skills/workflow/config.mts\" . --hook --host codex"
+          }
+        ]
+      },
+      {
         "matcher": "startup|clear|compact",
         "hooks": [
           {
@@ -11,15 +20,14 @@
           },
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/hooks/mishap-line.mts\"",
-            "additionalContextLimit": 4000
+            "command": "node \"$PLUGIN_ROOT/hooks/mishap-line.mts\""
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "^Bash$",
         "hooks": [
           {
             "type": "command",

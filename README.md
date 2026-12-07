@@ -112,7 +112,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 
 ### Codex
 
-Codex reads the same plugin, with two limits. The coordinator, the assistant and away mode run only in Claude Code. Trust the plugin's hooks once in `/hooks`, or they do not run.
+Codex reads the same plugin, with two limits. The coordinator, the assistant and away mode run only in Claude Code, and its hooks run once you trust them in `/hooks` ([Hosts](docs/plugins.md#hosts)).
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -123,14 +123,13 @@ In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
 
 ### Antigravity
 
-Antigravity (the app and its `agy` CLI) gets a plugin built from the same plugin; the coordinator, the assistant and away mode run only in Claude Code. Build it from a clone of this repository and install it; run both again after an update:
+Google Antigravity (`agy`) gets the skills, the review agents and the hooks from a build folder of the plugin. Write it from a clone of this repository, and again after an update:
 
 ```sh
-node .github/scripts/hosts.mjs --antigravity ~/.cedarloom-antigravity
-agy plugin install ~/.cedarloom-antigravity
+node .github/scripts/host-files.mjs --build <folder>/cedarloom
 ```
 
-In Antigravity you type `/` and the skill's name, such as `/spec`. What Antigravity gets and lacks: [Hosts](docs/plugins.md#hosts).
+Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it with `agy plugin install <folder>/cedarloom`. You type `/` and the name, such as `/spec`. The coordinator, the assistant and away mode run only in Claude Code ([Hosts](docs/plugins.md#hosts)).
 
 ## All commands
 

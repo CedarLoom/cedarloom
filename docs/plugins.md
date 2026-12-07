@@ -4,19 +4,26 @@ This is the reference for what the CedarLoom plugin does without being asked. It
 
 It also covers which model each step uses (the model map) and Code Mode. Last comes the filter for untrusted issue and pull request text.
 
-Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../README.md#requirements) names.
+Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../README.md#requirements) names. Codex and Antigravity run the same hook scripts ([Hosts](#hosts)).
 
 ## Hosts
 
-Claude Code reads the plugin's own files. [.github/scripts/hosts.mjs](../.github/scripts/hosts.mjs) writes the files of the other hosts from them: Codex's `hooks/codex.json`, committed and checked in CI, and the Antigravity plugin, a build folder (`--antigravity <folder>`).
+The Claude Code files are the source: `hooks/claude-code.json`, `agents/*.md` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/host-files.mjs` writes the other hosts' files from them, and CI fails while a committed one is stale.
 
-| Host | Hooks | Skills | Agents |
+| Host | Hooks | Agents | Where |
 |---|---|---|---|
-| Claude Code | all | all, `/cedarloom:<name>` | plugin agents `cedarloom:<role>` |
-| Codex | working rules, mishap line, GitHub guard on `Bash`, once trusted in `/hooks` | all, `$cedarloom:<name>`; coordinate, assistant and away need Claude Code | general subagents briefed with the agent's lines |
-| Antigravity | working rules, mishap line, GitHub guard on `run_command`, through [hooks/antigravity.mts](../plugins/cedarloom/hooks/antigravity.mts), which turns Antigravity's input and output into Claude Code's | all but coordinate, assistant and away, `/<name>` | plugin subagents `cedarloom-<role>` with Antigravity's tools, on the session's model |
+| Claude Code | working rules, mishap line, model line, GitHub guard (`Bash`, `Monitor`, `PowerShell`), question switch | `agents/*.md` | the plugin folder |
+| Codex | working rules, mishap line, model line, GitHub guard (`Bash`) | `codex/agents/cedarloom-<agent>.toml` | `hooks/codex.json`; Codex loads agents only from `~/.codex/agents/` or a project's `.codex/agents/`, so copy the files there |
+| Antigravity | working rules, mishap line, model line, GitHub guard (`run_command`), question switch (`ask_question`) | `antigravity/agents/<agent>.md` | `antigravity/` (manifest, `hooks.json`, agents); `--build <folder>` writes the installable plugin |
 
-The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Antigravity runs its `SessionStart` hooks once per new session; there a hook that fails, or an agent folder that does not exist, adds a warning to the session, while the guard fails open without one. `agy plugin validate` fails with three errors, one per file in `rules/`, each a rule without a trigger: these files are texts the hooks and skills read, and `agy plugin install` installs the plugin and skips them as rules.
+- Antigravity reads `agents/*.md` too, and refuses the Claude Code agents there, so its files sit in `antigravity/` and the build copies them over a copy of the plugin. The build's `rules/` files have no Antigravity trigger: `agy plugin validate` reports each as a rule that never applies, and the working-rules hook adds the rules instead.
+- Antigravity starts each hook through `hooks/antigravity.mts`, which maps Antigravity's hook input to the shape the scripts read, runs the script in the agent's folder and maps its answer back. A call the guard or the switch lets through gets `{"decision": "allow"}`, which leaves it to Antigravity's own permission check. At session start, a hook that fails or an agent folder that does not exist adds a warning to the session.
+- Skills: each host gets them, typed `/cedarloom:<name>` in Claude Code, `$cedarloom:<name>` in Codex and `/<name>` in Antigravity. A skill with `metadata.claude-only` set to `"true"` (coordinate, assistant, away) needs Claude Code; the Antigravity build leaves out its `SKILL.md`.
+- Each hook checks its feature first on every host, so a feature switched off is off everywhere.
+- Codex runs a plugin hook only once you trust it in `/hooks`; a changed hook needs that again.
+- Not ported: the question switch on Codex, which has no question or plan tool to refuse and no prompt-expansion hook; plan mode on Antigravity, a prompt prefix no hook can refuse.
+- `/cedarloom:away` cannot set the away state on Antigravity, which has no prompt-expansion hook. There the switch follows `mode` and an away set in Claude Code (the machine-wide file of the marketplace install, `~/.claude/plugins/data/cedarloom-cedarloom/ask/all.json`, or `$CLAUDE_PLUGIN_DATA`).
+- Antigravity's hook input does not tell an unattended run apart, so its switch refuses only while away: start an unattended run with `mode` set to `away`. A hook that fails lets the call through, since Antigravity has no `onFailure` block.
 
 ## Features
 
@@ -92,7 +99,7 @@ Rejected work is closed as not planned, with no label. `/cedarloom:setup` lists 
 
 ## GitHub guard
 
-The GitHub guard keeps the owner's GitHub steps out of every session with `features.guard` on, subagents included. Its `PreToolUse` hook for Bash, Monitor and PowerShell (Codex: Bash; Antigravity: `run_command`) refuses these `gh` calls and names what it refused:
+The GitHub guard keeps the owner's GitHub steps out of every session with `features.guard` on, subagents included, on each [host](#hosts). Its `PreToolUse` hook for the shell tools refuses these `gh` calls and names what it refused:
 
 - Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge` and `dismissPullRequestReview`. The [watcher](watcher.md) merges through its own merge step; no hook sees its `gh` child processes.
 - Releases: `gh release create`, `edit`, `delete`, `upload` and `delete-asset`; `gh workflow run`; a `gh api` write to `releases` or a `dispatches` endpoint.
@@ -131,11 +138,12 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 - The committed file holds only `$schema`, `models`, `features` (each only `true`), `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `level`, `readyLabel` and `schedules`, and `//` comment keys. Any other key is refused, naming the file and the key; `mode` and `daysKept` belong in the machine config or its `repos` section, and `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` are machine-only.
 - Of the lists, `trustedAuthors` comes from the last layer that sets it, so a committed list replaces the machine config's list, while `sensitivePaths` adds up over the layers ([Config](watcher.md#config)).
 - `models` holds only `build` and `light`, each `{ model, effort }`, and `review` ([Reviewers](#reviewers)). Any other key is refused.
+- A role entry (`build`, `light` or a Claude reviewer) may name its model on another host: `codex` holds `{ model, effort }` (`effort` optional, one of `minimal`, `low`, `medium`, `high`, `xhigh`), and `antigravity` a model slug from `agy models` for `build` or a tier (`inherit`, `flash`, `pro`) for the others. An entry without a host key keeps the key of the layers before it, a Claude reviewer the default reviewer's; with none the host's default model runs. The session passes the model line's model when it starts a subagent, as in Claude Code. Only the machine config and its `repos` section set them: host model names have no rank, so a committed file, which may not lower a role, sets none. The defaults give the reviewer the tier `pro` and `light` the tier `flash`, which the generated Antigravity agents carry.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
 - The watcher passes `cedarloom.json` as it reads it from the default branch, piped to `--repository -`, and the project's `--repo`, so a local edit or another checked-out branch does not change its lookup.
 - A repo layer (`local` or `committed`) may raise `build` or `light` but not lower it below the value the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - A refused file exits 1 with each error, the file that holds it and the key.
-- `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. A refused machine config or committed file does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
+- `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. `--host codex` or `--host antigravity` names each role's model on that host. A refused machine config or committed file does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
 - The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on the verifier at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugin outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
 ### Reviewers
