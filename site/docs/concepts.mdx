@@ -27,7 +27,7 @@ You see the result as one line, such as `Risk: elevated (dependency major)`, so 
 | elevated | a mistake can break the build, a release or another component, or the change adds a dependency | default |
 | critical | a mistake can weaken security, lose data or money, harm people, or cannot be undone | critical |
 
-When two classes both fit, Claude takes the higher one; unsure whether critical means critical.
+When two classes both fit, Claude takes the higher one. When Claude is unsure whether a task is critical, it treats the task as critical.
 
 To run a task as research without Claude guessing its kind, start with `/cl-workflow:research`. `/cl-workflow:plan` talks a task through with you and writes a plan before any code.
 
@@ -35,7 +35,7 @@ To run a task as research without Claude guessing its kind, start with `/cl-work
 
 The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
 
-- **Default flow** (routine and elevated): one review, one fix and a recheck of that fix, then the pull request. The session watches its checks, makes at most 2 fixes for a red check, and answers each trusted review comment once, until the pull request is merged or handed off with a reason. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
+- **Default flow** (routine and elevated): one review, one fix and a recheck of that fix, then the pull request. The session watches the pull request's checks and fixes a red check at most twice. It answers each trusted review comment once. It stops when the pull request is merged or handed off with a reason. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
 - **Critical flow**: a spec with an acceptance table, which a verifier checks before any code; then the review at a deeper level with up to 2 rounds, and a security review.
 
 | Helper | What it does |
@@ -56,17 +56,31 @@ The task ends with a report that names each check's command and result.
 | Coordinator | a session you open with `/cl-orchestration:coordinate <path> <issues or goal>`: takes the issues, or turns a goal into issues you approve, and starts one worker per issue |
 | Worker | a session, started in the configured runtime, that builds one issue in its own worktree and opens the pull request |
 | Reviewer | fresh review subagents in each build or fix session |
-| Watcher | a background process on your computer: follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts; at a higher [level](#terms) it also builds issues you mark ready and runs weekly audits |
+| Watcher | a background process on your computer. It follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts. At a higher [level](#terms) it also builds issues you mark ready and runs weekly audits. |
 
 The coordinator, the workers and the watcher need the `cl-orchestration` plugin. Without it, you and Claude Code work as usual, with the workflow above.
 
 A guard in `cl-workflow` refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where [`merge`](/settings#merge) allows it.
 
-The guard is a hook: a check that runs before each command. It refuses only the commands it recognizes, so a command written to get around it can still pass. Rulesets on GitHub for the default branch and release tags are what really protect the repository: the guard is a guardrail, the rulesets are a boundary ([terms](#terms)).
+The guard is a hook: a check that runs before each command.
+
+:::warning
+
+The guard refuses only the commands it recognizes, so a command written to get around it can still pass. Protect the default branch and release tags with rulesets on GitHub: the guard is a guardrail, the rulesets are a boundary ([terms](#terms)).
+
+:::
 
 ## Questions and away mode
 
-While you are at the terminal, Claude may ask you questions. When you leave, run `/cl-workflow:away`, or `/cl-workflow:away 2h` for a set time. Away mode applies to every Claude Code session of your user account on this computer. A hook then refuses the question tool and plan mode, so Claude stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working.
+While you are at the terminal, Claude may ask you questions. When you leave, run `/cl-workflow:away`, or `/cl-workflow:away 2h` for a set time.
+
+:::note
+
+Away mode applies to every Claude Code session of your user account on this computer.
+
+:::
+
+In away mode, a hook refuses the question tool and plan mode, so Claude stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working.
 
 `/cl-workflow:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions.
 

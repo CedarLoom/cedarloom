@@ -22,23 +22,29 @@ Each GitHub issue is one piece of work. Open a coordinator session in Claude Cod
 
 Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.
 
-You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. Where the [level](/concepts#terms) is `b` or `c` in your machine config and the watcher runs on that repository, it opens a coordinator for it, at its next read of ready issues (`cedarloom poll` makes the next poll read them). At the default level `a`, it does not.
+You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. At [level](/concepts#terms) `b` or `c` in your machine config, a watcher that runs on that repository opens a coordinator for the issue at its next read of ready issues. `cedarloom poll` makes the next poll read them. At the default level `a`, the watcher leaves ready issues alone.
 
 ## Build to merge
 
 <BuildToMerge />
 
-**Build.** The coordinator writes a brief per issue and starts one worker for it in the configured [runtime](/concepts#terms) (headless by default, or in a terminal window, Orca, T3 Code or Herdr, where you can answer), each in its own worktree. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
+**Build.** The coordinator writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs in the configured [runtime](/concepts#terms): headless by default, or in a terminal window, Orca, T3 Code or Herdr, where you can answer. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
 
 **Review.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets one fix and its re-review in the same run. A question the worker cannot settle safely ends the worker and comes to you.
 
 **Follow-up and merge.** The [watcher](../../docs/watcher.md) takes each pull request once its worker ends. A failed check, a merge conflict or a trusted request for changes starts a follow-up worker, at most twice. The watcher merges only when all of these hold:
 
-- [`merge`](/settings#merge) is on. It is off unless you turn it on.
+- [`merge`](/settings#merge) is on.
 - Every check on the head is green, and GitHub's merge state is clean.
 - The pull request touches no sensitive path: a built-in one such as `.github` or `cedarloom.json`, or one you list in [`sensitivePaths`](/settings#sensitivePaths).
 
 Otherwise the pull request stays open for you, and one the watcher refuses gets the `needs-owner` label.
+
+:::note
+
+`merge` is off unless you turn it on, so by default the watcher merges nothing.
+
+:::
 
 ## Release
 

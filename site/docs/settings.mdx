@@ -15,11 +15,17 @@ The file sits at the root of the repository. Two readers use it:
 - The model map loader, which gives each session its models. It layers the file over CedarLoom's defaults and your machine config.
 - The [watcher](../../docs/watcher.md), which reads it from the default branch, so a change counts once you merge it.
 
-The file holds only the keys below. A committed file with any other key is refused whole:
+The file holds only the keys below.
+
+:::warning
+
+A committed file with any other key is refused whole:
 
 - The loader refuses it and names each wrong key.
 - The session hook names it on one line, leaves the file out and applies the other layers.
 - The watcher logs it and skips that repository.
+
+:::
 
 A key that starts with `//` is a comment. A setting you leave out takes its default. These tables come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line.
 
@@ -29,7 +35,7 @@ The machine-only keys `maxWorkers`, `workerPermissionMode`, `runtime`, `terminal
 
 ## host.json
 
-The watcher's capacity check, `host-capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json`. The machine config's `maxWorkers` replaces its `"auto"` ceiling. Every setting is optional, and an invalid file starts no worker until it is fixed.
+The watcher's capacity check, `host-capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json`. The machine config's `maxWorkers` replaces its `"auto"` ceiling. Every setting is optional. While the file is invalid, no worker starts.
 
 | Setting | Type | Default | What it does, and when to change it |
 |---|---|---|---|
