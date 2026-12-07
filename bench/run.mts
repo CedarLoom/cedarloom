@@ -19,7 +19,7 @@ node bench/run.mts --verify <task>       no model call: the acceptance must fail
 const TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Agent'];
 const ACCEPT_MS = 15 * 60_000, TEST_MS = 5 * 60_000;
 const TEST_ENV = './.github/scripts/plugin-test-env.mjs';
-const plugin = (name: string) => join(ROOT, 'plugins', name);
+const PLUGIN = join(ROOT, 'plugins', 'cedarloom');
 
 // A clone at the commit whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
 async function cloneAt(sha: string, tmp: string): Promise<string> {
@@ -58,10 +58,9 @@ async function passingTests(repo: string, only?: string[]): Promise<Map<string, 
   return passed;
 }
 
-// The settings of the minimal arm: only the GitHub guard and ask entries of cl-workflow's hooks, with the plugin folder written in.
-function minimalSettings(hooksJson: string, root: string) {
+// The settings of the rules and minimal arms: only the plugin's hook entries whose script matches kept, with the plugin folder written in.
+function hookSettings(hooksJson: string, root: string, kept: RegExp) {
   const doc = JSON.parse(hooksJson) as { hooks: Record<string, { matcher?: string; hooks: { args?: string[] }[] }[]> };
-  const kept = /\/hooks\/(github-guard\/github-guard\.mts|ask\/ask\.mjs)$/;
   const hooks: Record<string, unknown[]> = {};
   for (const [event, groups] of Object.entries(doc.hooks)) {
     const left = groups.map((g) => ({ ...g, hooks: g.hooks.filter((h) => h.args?.some((a) => kept.test(a))) })).filter((g) => g.hooks.length);
@@ -71,14 +70,12 @@ function minimalSettings(hooksJson: string, root: string) {
 }
 
 function armFlags(arm: Arm, runDir: string): string[] {
-  if (arm === 'rules') return ['--plugin-dir', plugin('cl-rules')];
-  if (arm === 'full') return ['--plugin-dir', plugin('cl-rules'), '--plugin-dir', plugin('cl-workflow')];
-  if (arm === 'minimal') {
-    const file = join(runDir, 'settings.json');
-    writeFileSync(file, `${JSON.stringify(minimalSettings(readFileSync(join(plugin('cl-workflow'), 'hooks', 'claude-code.json'), 'utf8'), plugin('cl-workflow')), null, 2)}\n`);
-    return ['--settings', file];
-  }
-  return [];
+  if (arm === 'full') return ['--plugin-dir', PLUGIN];
+  const kept = arm === 'rules' ? /\/hooks\/working-rules\.mjs$/ : arm === 'minimal' ? /\/hooks\/(github-guard\/github-guard\.mts|ask\/ask\.mjs)$/ : undefined;
+  if (!kept) return [];
+  const file = join(runDir, 'settings.json');
+  writeFileSync(file, `${JSON.stringify(hookSettings(readFileSync(join(PLUGIN, 'hooks', 'claude-code.json'), 'utf8'), PLUGIN, kept), null, 2)}\n`);
+  return ['--settings', file];
 }
 
 type Line = { type?: unknown; attachment?: { type?: unknown } ; message?: { content?: unknown } };
@@ -88,8 +85,8 @@ const texts = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isA
 // The text blocks of a message.
 const textOf = (l: Line) => (Array.isArray(l.message?.content) ? l.message.content : []).flatMap((b: { type?: unknown; text?: unknown }) => (b?.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n');
 
-// The opening line of the working rules, which the cl-rules hook adds.
-const rulesOpening = () => readFileSync(join(plugin('cl-rules'), 'rules', 'global.md'), 'utf8').split('\n').find((l) => l.trim() && !l.startsWith('#'))?.trim() ?? '';
+// The opening line of the working rules, which the working-rules hook adds.
+const rulesOpening = () => readFileSync(join(PLUGIN, 'rules', 'global.md'), 'utf8').split('\n').find((l) => l.trim() && !l.startsWith('#'))?.trim() ?? '';
 
 // What the session's start records (the attachments before the first answer, never a tool result) show of the CedarLoom elements.
 function startElements(lines: Line[], opening: string) {
@@ -98,7 +95,7 @@ function startElements(lines: Line[], opening: string) {
   const of = (l: Line) => texts(l.attachment).join('\n');
   return {
     rules: start.some((l) => opening !== '' && of(l).includes(opening)),
-    workflowSkill: start.some((l) => l.attachment?.type === 'skill_listing' && /(^|\W)cl-workflow:/.test(of(l))),
+    workflowSkill: start.some((l) => l.attachment?.type === 'skill_listing' && /(^|\W)cedarloom:workflow\b/.test(of(l))),
     hook: start.some((l) => String(l.attachment?.type).startsWith('hook_')),
   };
 }
@@ -139,7 +136,7 @@ type Scan = { usage: { kind: string; name: string; count: number }[]; tokens: Re
 const TOKEN_KEYS = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'] as const;
 
 async function scanOf(configDir: string): Promise<Scan | null> {
-  const r = await run([process.execPath, join(plugin('cl-monitor'), 'scan.mts'), '--since', 'all', '--json'], { cwd: ROOT, timeoutMs: 120_000, env: { PATH: process.env['PATH'] ?? '', HOME: homedir(), CLAUDE_CONFIG_DIR: configDir } });
+  const r = await run([process.execPath, join(PLUGIN, 'scan.mts'), '--since', 'all', '--json'], { cwd: ROOT, timeoutMs: 120_000, env: { PATH: process.env['PATH'] ?? '', HOME: homedir(), CLAUDE_CONFIG_DIR: configDir } });
   if (r.code !== 0) return null;
   const s = JSON.parse(r.stdout) as Scan;
   return s.tokens.length ? s : null;
@@ -199,7 +196,7 @@ async function armRun(task: Task, arm: Arm, o: Opts, baseline: Promise<Map<strin
         const dir = join(transcript, sid, 'subagents');
         reviewFindings = 0;
         for (const meta of existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.meta.json')) : []) {
-          if ((JSON.parse(readFileSync(join(dir, meta), 'utf8')) as { agentType?: unknown }).agentType !== 'cl-workflow:review') continue;
+          if ((JSON.parse(readFileSync(join(dir, meta), 'utf8')) as { agentType?: unknown }).agentType !== 'cedarloom:review') continue;
           const said = jsonl(join(dir, meta.replace(/\.meta\.json$/, '.jsonl'))).filter((l) => l.type === 'assistant').map(textOf).filter((t) => t.trim());
           reviewFindings += findings(said.at(-1) ?? '');
         }
@@ -213,7 +210,7 @@ async function armRun(task: Task, arm: Arm, o: Opts, baseline: Promise<Map<strin
       input_tokens: total('input_tokens'), cache_read_input_tokens: total('cache_read_input_tokens'), cache_creation_input_tokens: total('cache_creation_input_tokens'), output_tokens: total('output_tokens'),
       total_cost_usd: num(out?.['total_cost_usd']), wall_ms: ran.ms, turns: num(out?.['num_turns']), tool_calls: count('tool'),
       diff_lines_outside: outside,
-      review_calls: arm === 'full' ? count('subagent', 'cl-workflow:review') : null, review_findings: arm === 'full' ? reviewFindings : null,
+      review_calls: arm === 'full' ? count('subagent', 'cedarloom:review') : null, review_findings: arm === 'full' ? reviewFindings : null,
       timeout_min: o.timeoutMin, run_dir: runDir,
     };
   } finally {

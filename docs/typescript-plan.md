@@ -15,17 +15,16 @@ The plugin scripts become TypeScript sources that Node.js runs directly: each sc
 
 Measured on `main` at 51f03cb:
 
-| Plugin | Scripts | Lines | Test files | Test lines |
+| Part | Scripts | Lines | Test files | Test lines |
 |---|---|---|---|---|
-| cl-orchestration | 26 | 5,172 | 27 | 6,665 |
-| cl-workflow | 9 | 2,006 | 9 | 2,086 |
-| cl-repo | 3 | 1,033 | 4 | 666 |
-| cl-rules | 1 | 27 | 1 | 44 |
-| cedarloom | 0 | 0 | 0 | 0 |
+| orchestration | 26 | 5,172 | 27 | 6,665 |
+| workflow | 9 | 2,006 | 9 | 2,086 |
+| repository | 3 | 1,033 | 4 | 666 |
+| rules | 1 | 27 | 1 | 44 |
 | Total | 39 | 8,238 | 41 | 9,461 |
 
 - Converted: the 39 `.mjs` files under `plugins/*/` outside `test/`, then the test files (see [Tests](#tests)).
-- Run by `node` from a user's install, as hooks: `cl-workflow/hooks/github-guard/github-guard`, `cl-workflow/hooks/ask/ask`, `cl-workflow/skills/workflow/config` (`--hook`), `cl-rules/hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `debloat/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
+- Run by `node` from a user's install, as hooks: `hooks/github-guard/github-guard`, `hooks/ask/ask`, `skills/workflow/config` (`--hook`), `hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `debloat/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
 - Not converted: `.github/scripts/` (17 `.mjs` files) and `site/` ship in no plugin and follow in the [later series](#later-series).
 
 ## Layout
@@ -155,7 +154,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 - CI, job `checks-core`, step "TypeScript check": `npm ci --ignore-scripts --no-audit --no-fund`, `npx --no -- tsc -p .`, `npx --no -- oxlint plugins`, `node .github/scripts/typescript-sources.mjs`. Locally the same in the dev container (without `--`, npx reads `-p` as its own `--package`).
 - `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed path that no longer exists. Each conversion removes the scripts it converts from the list; the last one empties it, so from then on a new `.mjs` script fails.
 - `plugin-tests` keeps running `node --test` on the sources users run, with no install and no build, on Linux and macOS. From PR 2 it also runs on Node.js 22.18.0 exactly, the lowest supported version, besides the current version.
-- `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folders as they are; both passed on `main` at 1cf4111 with `.mts` files in `cl-workflow` and `cl-orchestration`.
+- `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folder as it is; both passed on `main` at 1cf4111 with `.mts` files in the workflow and orchestration parts.
 - Plugin boundary: its code pattern `[cm]?[jt]s` reads `.mts`, and `import type` counts as an import. Skill lint reads every plugin file once, since no file has an emitted twin. Token budget, skills page, version pins, REUSE (`**` covers `.mts`), forbidden characters: no change. CodeQL already analyzes `javascript-typescript`.
 - `.github/dependabot.yml`: the existing `npm` entry for `/` covers the lint packages.
 
@@ -172,15 +171,15 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 
 | PR | Converts | Scripts | Lines | Type errors |
 |---|---|---|---|---|
-| 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and `hooks/git-program`; cl-workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
+| 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and `hooks/git-program`; workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
 | 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; a `plugin-tests` job on Node.js 22.18.0; README requirement Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, with the error below it and the `node_modules` line | 0 | 0 | 0 |
 | 3 | Oxlint: config, packages and CI step; the seven PR 1 sources refactored to the lint | 0 | 1,353 | 0 |
-| 4 | cl-orchestration merge checks: `policy`, `merge-checks` | 2 | 87 | not counted |
-| 5 | cl-orchestration watcher helpers: `precheck`, `thread`, `merge` | 3 | 47 | not counted |
-| 6 | cl-orchestration remaining coordinate script: `delete-branch` | 1 | 34 | not counted |
-| 7 | cl-workflow remaining: `ask/ask` | 1 | 147 | not counted |
-| 8 | cl-repo: `debloat/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
-| 9 | cl-rules: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
+| 4 | orchestration merge checks: `policy`, `merge-checks` | 2 | 87 | not counted |
+| 5 | orchestration watcher helpers: `precheck`, `thread`, `merge` | 3 | 47 | not counted |
+| 6 | orchestration remaining coordinate script: `delete-branch` | 1 | 34 | not counted |
+| 7 | workflow remaining: `ask/ask` | 1 | 147 | not counted |
+| 8 | repository: `debloat/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
+| 9 | rules: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
 | 10 onward | The tests, one pull request per plugin | 0 | 9,461 | not counted |
 | Later series | `.github/scripts/` and `site/` (see [Later series](#later-series)); the last one replaces this file with a section in Development | 17 in `.github/scripts/` | not counted | not counted |
 

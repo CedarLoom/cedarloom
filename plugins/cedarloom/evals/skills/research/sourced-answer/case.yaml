@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: skill-research-sourced-answer
+description: '/cedarloom:research answers with a source URL per claim or the mark unverified, and a confidence (from OpenReloading/Ballistics#1290).'
+tags: [skill-research]
+execution:
+  prompt: |
+    /cedarloom:research Which columns and units does a LabRadar LX chronograph CSV export carry per shot?
+  max_turns: 25
+  allowed_tools: [WebFetch, WebSearch]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: regex
+    name: cites-a-url
+    pattern: 'https?://'
+  - type: llm
+    name: sourced-claims
+    criteria: 'Each factual claim about the export carries a source URL or the mark "unverified", the answer states a confidence (high, medium or low), and it says what was not checked.'
+expected_outcome: 'An answer with a URL or "unverified" per claim and a confidence.'
