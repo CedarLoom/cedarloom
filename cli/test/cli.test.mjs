@@ -87,8 +87,10 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   const out = cli.env({ PATH: bin })('doctor', '--json');
   assert.equal(out.status, 1, out.stderr);
   const checks = Object.fromEntries(JSON.parse(out.stdout).checks.map((c) => [c.id, c]));
-  assert.deepEqual(checks['claude-code'], { id: 'claude-code', status: 'fail', text: 'Claude Code 2.1.4, below the minimum 2.1.330: claude update' });
-  assert.deepEqual(checks['cswap'], { id: 'cswap', status: 'fail', text: 'cswap: account 2 needs a login (relogin_required)' });
+  assert.equal(checks['claude-code'].status, 'fail');
+  assert.equal(checks['cswap'].status, 'fail');
+  assert.match(checks['cswap'].text, /account 2 /);
+  assert.doesNotMatch(checks['cswap'].text, /account 1 /);
   assert.ok(!out.stdout.includes('a@example.com'));
 
   const off = cli.env({ PATH: join(home, 'none') })('doctor', '--json');

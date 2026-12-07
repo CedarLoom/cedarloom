@@ -360,7 +360,8 @@ function doctor(json: boolean) {
   const login = run('gh', ['api', 'user', '--jq', '.login']);
   line('gh', login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}${login.status === 127 ? '' : ': gh auth login'}`);
 
-  // cswap as the watcher reads it: on the PATH, unless host.json turns usage off. A missing or invalid host.json leaves it on.
+  // cswap as the watcher reads it: on the PATH, unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
+  // shortcut: a JSON host.json that the watcher refuses for another key still turns the check off here; validate it as parseHost does if that misleads.
   let usageOff = false;
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
   const cswap = onPath('cswap');
@@ -371,7 +372,7 @@ function doctor(json: boolean) {
     const out = run(cswap, ['list', '--json'], LIMITS);
     let accounts: unknown;
     try { accounts = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
-    if (out.status !== 0 || !Array.isArray(accounts)) line('cswap', false, `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`);
+    if (out.status !== 0 || !Array.isArray(accounts)) line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`);
     else {
       const relogin = accounts.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
       line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${accounts.length} accounts, none needs a login`);
@@ -386,7 +387,8 @@ function doctor(json: boolean) {
   if (own) {
     let min: number[] | undefined;
     try { min = versionOf(String(JSON.parse(readFileSync(join(own.folder, '.claude-plugin', 'plugin.json'), 'utf8'))?.engines?.['claude-code'] ?? '')); } catch { /* reported below */ }
-    const cc = run('claude', ['--version'], LIMITS);
+    const claude = onPath('claude');
+    const cc = claude ? run(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' };
     const have = cc.status === 0 ? versionOf(cc.stdout) : undefined;
     if (!min) line('claude-code', false, `Claude Code minimum not read from ${PLUGIN}'s plugin.json`);
     else if (!have) line('claude-code', false, cc.status === 127 ? cc.stderr : `claude --version printed no version (exit status ${cc.status})`);
