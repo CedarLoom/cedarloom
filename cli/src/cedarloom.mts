@@ -2,9 +2,9 @@
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -28,11 +28,12 @@ export const USAGE = `usage: cedarloom <command>
   update                           update the plugin and restart a running watcher; refused while its work is in progress
   config show                      the config here, with the layer of each model role
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor                           check the plugin, gh, the machine config, rulesets and the watcher
+  doctor [--json]                  check the plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'doctor' | 'config show' | 'help' | 'version' }
+  | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'config show' | 'help' | 'version' }
+  | { name: 'doctor'; json: boolean }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
@@ -52,9 +53,12 @@ export function parse(argv: string[]): Command {
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
-    case 'start': case 'stop': case 'status': case 'list': case 'poll': case 'update': case 'doctor':
+    case 'start': case 'stop': case 'status': case 'list': case 'poll': case 'update':
       count(1);
       return { name: first };
+    case 'doctor':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
+      return { name: 'doctor', json: second === '--json' };
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'logs': {
@@ -324,30 +328,90 @@ function update() {
   }
 }
 
-function doctor() {
-  let failed = false;
-  const line = (ok: boolean, text: string) => { failed ||= !ok; console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); };
-  const plugins = installed();
-  const own = plugins.get(PLUGIN);
-  if (!own) line(false, `${PLUGIN}@${MARKETPLACE} is not installed for the user`);
-  else line(own.version === VERSION, `${PLUGIN} ${own.version}${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
+// The watcher's state folder, as the watcher finds it: $XDG_STATE_HOME when absolute, else ~/.local/state.
+const stateFolder = () => {
+  const xdg = process.env['XDG_STATE_HOME'];
+  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+};
+// A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
+const onPath = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
+// The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/cedarloom.mts).
+const DISK_FLOOR = 20 * 2 ** 30;
+// The cswap usage states that need a login, as the plugin's skills/coordinate/account-usage.mts names them.
+const LOGIN_STATES = ['relogin_required', 'no_credentials'];
+const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
+const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
+const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
+
+type Check = { id: string; status: 'pass' | 'fail' | 'skipped'; text: string };
+
+// Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
+function doctor(json: boolean) {
+  const checks: Check[] = [];
+  const line = (id: string, ok: boolean | null, text: string) => {
+    const check: Check = { id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text };
+    checks.push(check);
+    if (!json) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip' }[check.status]} ${text}`);
+  };
+  const own = installed().get(PLUGIN);
+  if (!own) line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed for the user`);
+  else line('plugin', own.version === VERSION, `${PLUGIN} ${own.version}${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
   const login = run('gh', ['api', 'user', '--jq', '.login']);
-  line(login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}${login.status === 127 ? '' : ': gh auth login'}`);
-  if (!plugins.has(PLUGIN)) return failed;
-  const cfg = run(process.execPath, [loaderPath(), '--json']);
-  line(cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
-  if (cfg.status === 0) {
-    // The repositories the machine config names; those of watch.owners need discovery, which the watcher does.
-    let doc: { watch?: { repos?: Doc }; repos?: Doc } = {};
-    try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
-    for (const repo of new Set([...Object.keys(doc.watch?.repos ?? {}), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
-      const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
-      line(rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
+  line('gh', login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}${login.status === 127 ? '' : ': gh auth login'}`);
+
+  // cswap as the watcher reads it: on the PATH, unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
+  // shortcut: a JSON host.json that the watcher refuses for another key still turns the check off here; validate it as parseHost does if that misleads.
+  let usageOff = false;
+  try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
+  const cswap = onPath('cswap');
+  if (usageOff) line('cswap', null, 'usage check off: usage.enabled is false in host.json');
+  else if (!cswap) line('cswap', null, 'usage check off: cswap is not on the PATH');
+  else {
+    // Only account numbers and fixed states are shown: cswap's other output can hold addresses.
+    const out = run(cswap, ['list', '--json'], LIMITS);
+    let accounts: unknown;
+    try { accounts = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
+    if (out.status !== 0 || !Array.isArray(accounts)) line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`);
+    else {
+      const relogin = accounts.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
+      line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${accounts.length} accounts, none needs a login`);
     }
   }
-  const running = watcher('status')['running'] === true;
-  line(running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
-  return failed;
+
+  try {
+    const disk = statfsSync(homedir()), free = disk.bavail * disk.bsize;
+    line('disk', free > DISK_FLOOR, `free disk ${gib(free)} in ${homedir()}${free > DISK_FLOOR ? '' : `, at or below the watcher's floor of ${gib(DISK_FLOOR)}: the watcher starts no worker`}`);
+  } catch (e) { line('disk', false, `free disk not read: ${(e as Error).message}`); }
+
+  if (own) {
+    let min: number[] | undefined;
+    try { min = versionOf(String(JSON.parse(readFileSync(join(own.folder, '.claude-plugin', 'plugin.json'), 'utf8'))?.engines?.['claude-code'] ?? '')); } catch { /* reported below */ }
+    const claude = onPath('claude');
+    const cc = claude ? run(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' };
+    const have = cc.status === 0 ? versionOf(cc.stdout) : undefined;
+    if (!min) line('claude-code', false, `Claude Code minimum not read from ${PLUGIN}'s plugin.json`);
+    else if (!have) line('claude-code', false, cc.status === 127 ? cc.stderr : `claude --version printed no version (exit status ${cc.status})`);
+    else line('claude-code', !below(have, min), `Claude Code ${have.join('.')}${below(have, min) ? `, below the minimum ${min.join('.')}: claude update` : ''}`);
+
+    const cfg = run(process.execPath, [loaderPath(), '--json']);
+    line('config', cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
+    if (cfg.status === 0) {
+      // The repositories the machine config names; those of watch.owners need discovery, which the watcher does.
+      let doc: { watch?: { repos?: Doc }; repos?: Doc } = {};
+      try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
+      for (const repo of new Set([...Object.keys(doc.watch?.repos ?? {}), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
+        const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
+        line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
+      }
+    }
+    try {
+      const running = watcher('status')['running'] === true;
+      line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
+    } catch (e) { line('watcher', false, `watcher status not read: ${(e as Error).message}`); }
+  }
+  if (json) console.log(JSON.stringify({ checks }, null, 2));
+  return checks.some((c) => c.status === 'fail');
 }
 
 function main(c: Command) {
@@ -361,7 +425,7 @@ function main(c: Command) {
     case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
-    case 'doctor': if (doctor()) process.exitCode = 1; return;
+    case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'config show': {
       const out = run(process.execPath, [loaderPath(), process.cwd()], { stdio: 'inherit' });
       process.exitCode = out.status;
