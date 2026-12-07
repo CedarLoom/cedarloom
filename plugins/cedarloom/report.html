@@ -36,6 +36,7 @@ h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
 .plot { position: relative; height: 280px; }
 details { margin-top: 8px; color: var(--text-2); }
 summary { cursor: pointer; }
+select { font: inherit; }
 table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; color: var(--text); display: block; overflow-x: auto; }
 th, td { text-align: left; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
 td.n { text-align: right; }
@@ -44,7 +45,7 @@ td.n { text-align: right; }
 </head>
 <body>
 <main>
-  <header><h1>Agent usage report</h1><p class="sub" id="scope"></p></header>
+  <header><h1>Agent usage report</h1><p class="sub" id="scope"></p><label>Project <select id="project"><option value="">All projects</option></select></label></header>
   <section class="tiles" id="tiles"></section>
   <div id="tiles-table"></div>
   <section class="card"><h2>Tokens per model per day</h2><p class="sub">Input, output and cache writes; cache reads left out.</p><div class="plot"><canvas id="tokens"></canvas></div></section>
@@ -55,7 +56,7 @@ td.n { text-align: right; }
   </section>
   <section class="pair">
     <div class="card"><h2>Top tools</h2><p class="sub">Calls, errors marked.</p><div class="plot"><canvas id="tools"></canvas></div></div>
-    <div class="card"><h2>Projects by tokens</h2><p class="sub">Input, output and cache writes.</p><div class="plot"><canvas id="projects"></canvas></div></div>
+    <div class="card"><h2>Projects by tokens</h2><p class="sub">Input, output and cache writes. Click a bar to show that project alone.</p><div class="plot"><canvas id="projects"></canvas></div></div>
   </section>
   <section class="card"><h2>Mishap causes</h2><p class="sub">One row per cause, one cell per day; darker means seen more often.</p><div class="plot" id="heat-plot"><canvas id="heat"></canvas></div></section>
   <section class="card" id="fixes-card" hidden><h2>Did the fixes work?</h2><p class="sub">Seen per week in the 28 days up to the accepted date and the 28 days after. After not lower: removal candidate.</p><div class="plot"><canvas id="fixes"></canvas></div></section>
@@ -80,7 +81,21 @@ Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 Chart.defaults.maintainAspectRatio = false;
 Chart.defaults.animation = false;
 
-const { scan, mishaps } = DATA;
+const { mishaps } = DATA;
+// The project in the URL fragment (#project=<name>), else all projects. A change reloads the page, which draws everything again
+// from the inlined data.
+const PROJECTS = [...new Set([...DATA.scan.usage, ...DATA.scan.tokens].map((r) => r.project))].sort();
+const PROJECT = PROJECTS.find((p) => p === new URLSearchParams(location.hash.slice(1)).get('project')) ?? '';
+const pick = (project) => { location.hash = project ? String(new URLSearchParams({ project })) : ''; };
+addEventListener('hashchange', () => location.reload());
+const inProject = (r) => !PROJECT || r.project === PROJECT;
+const scan = { ...DATA.scan, usage: DATA.scan.usage.filter(inProject), tokens: DATA.scan.tokens.filter(inProject) };
+scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.project}\0${r.session}`)).size;
+{
+  const select = document.getElementById('project');
+  select.append(...PROJECTS.map((p) => new Option(p, p, false, p === PROJECT)));
+  select.addEventListener('change', () => pick(select.value));
+}
 const sum = (rows, f) => rows.reduce((n, r) => n + f(r), 0);
 const spent = (r) => r.input_tokens + r.output_tokens + r.cache_creation_input_tokens;
 // Every UTC day from the first to the last date given, so a day without use shows as zero.
@@ -123,7 +138,7 @@ function table(target, head, rows) {
 // A legend only for two or more series; the title names a single one.
 const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } });
 
-document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.`;
+document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${PROJECT ? ` Showing project ${PROJECT}; the file counts and the mishap charts cover all projects.` : ''}`;
 
 // Stat tiles, each with a sparkline per day.
 const rowsByDay = byDay([...scan.usage, ...scan.tokens]);
@@ -184,7 +199,8 @@ const modelOf = (m) => (models.includes(m) ? m : 'other');
 }
 
 // Ranked horizontal bars of the ten largest; with errors, the error part of each bar is a second, labeled series.
-function ranked(id, rows, unit, withErrors) {
+// A click on a bar passes its name to onPick, when given.
+function ranked(id, rows, unit, withErrors, onPick) {
   const canvas = document.getElementById(id);
   const top = rows.sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, 10);
   const datasets = [{ label: withErrors ? `${unit} without error` : unit, data: top.map((r) => r.count - (r.errors ?? 0)), backgroundColor: SERIES[0], borderColor: SURFACE, borderWidth: 1, borderRadius: withErrors ? 0 : 4, maxBarThickness: 24 }];
@@ -192,7 +208,7 @@ function ranked(id, rows, unit, withErrors) {
   new Chart(canvas, {
     type: 'bar',
     data: { labels: top.map((r) => r.name), datasets },
-    options: { indexAxis: 'y', plugins: { legend: legend(datasets.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.x)}` } } }, scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0, callback: (v) => compact.format(v) } }, y: { stacked: true, grid: { display: false } } } },
+    options: { onClick: onPick && ((_, [bar]) => bar && onPick(top[bar.index].name)), indexAxis: 'y', plugins: { legend: legend(datasets.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.x)}` } } }, scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0, callback: (v) => compact.format(v) } }, y: { stacked: true, grid: { display: false } } } },
   });
   table(canvas, withErrors ? ['Name', unit, 'Errors'] : ['Name', unit], top.map((r) => (withErrors ? [r.name, r.count, r.errors] : [r.name, r.count])));
 }
@@ -212,7 +228,7 @@ ranked('tools', totals('tool'), 'Calls', true);
 {
   const byProject = new Map();
   for (const r of scan.tokens) byProject.set(r.project, (byProject.get(r.project) ?? 0) + spent(r));
-  ranked('projects', [...byProject].map(([name, count]) => ({ name, count })), 'Tokens', false);
+  ranked('projects', [...byProject].map(([name, count]) => ({ name, count })), 'Tokens', false, pick);
 }
 
 // Mishap causes as a heat strip: one row per cause, one cell per day from the first Seen date to today.
