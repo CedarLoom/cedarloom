@@ -355,7 +355,7 @@ describe('bin/cedarloom-app.js', () => {
     const failed = {
       code: 'node.version-unsupported',
       severity: 'error',
-      params: { found: '24.2.0', required: '>=22.18 <23 || >=24.3' },
+      params: { found: '24.2.0', required: '>=26' },
     };
     expect([child.status, JSON.parse(child.stdout), child.stderr]).toEqual([
       1,

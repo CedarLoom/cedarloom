@@ -14,7 +14,7 @@ The `cedarloom` command line creates, edits and switches off workflows and undoe
 
 ## Install
 
-You need Git and Node.js 22 (22.18 or later) or Node.js 24.3 or later.
+You need Git and Node.js 26 or later.
 
 1. Add the cl-workflow plugin, if Claude Code does not have it yet. Type these two lines into the Claude Code prompt, not into your terminal:
 

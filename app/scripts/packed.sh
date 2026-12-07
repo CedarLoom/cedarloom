@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs app as it would be published, installs the tarball in an empty folder outside the workspace and checks it
-# there: the bin runs, the packed manifest names no workspace or catalog version and no workspace package as a
-# dependency, and the license files and the built UI are in place.
+# there: the bin runs with nothing on stderr, the packed manifest names no workspace or catalog version and no
+# workspace package as a dependency, and the license files and the built UI are in place.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -21,9 +21,20 @@ echo '{ "private": true }' >package.json
 # Mirrors minimumReleaseAge in pnpm-workspace.yaml: no version published in the last 3 days.
 before=$(node -p "new Date(Date.now() - 3 * 864e5).toISOString()")
 npm install --ignore-scripts --no-audit --no-fund --before="$before" ./cedarloom-*.tgz
-found=$(npx --no-install cedarloom-app --version)
+# The bin link without npx, so stderr holds the app's output alone and not npm's warnings.
+found=$(./node_modules/.bin/cedarloom-app --version 2>stderr.txt) || {
+  cat stderr.txt >&2
+  exit 1
+}
 if [ "$found" != "$expected" ]; then
   echo "packed: cedarloom-app --version printed $found, expected $expected" >&2
+  cat stderr.txt >&2
+  exit 1
+fi
+# Loading the bundle on a supported Node.js prints no warning, such as one for an experimental API.
+if [ -s stderr.txt ]; then
+  echo "packed: cedarloom-app --version wrote to stderr:" >&2
+  cat stderr.txt >&2
   exit 1
 fi
 

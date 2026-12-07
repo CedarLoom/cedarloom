@@ -15,7 +15,7 @@ The CedarLoom app shows the workflows of the [cl-workflow plugin](https://cedarl
 
 ## Install
 
-You need Git and Node.js 22 (22.18 or later) or 24.3 or later. The app runs with `npx`, which fetches it from npm.
+You need Git and Node.js 26 or later. The app runs with `npx`, which fetches it from npm.
 
 If Claude Code does not have the cl-workflow plugin yet, type these lines into the Claude Code prompt, not into your terminal:
 

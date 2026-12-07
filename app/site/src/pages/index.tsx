@@ -19,7 +19,7 @@ function Install(): ReactNode {
       <Heading as="h2" id="install">
         Install
       </Heading>
-      <p>You need Git and Node.js 22 (22.18 or later) or Node.js 24.3 or later.</p>
+      <p>You need Git and Node.js 26 or later.</p>
       <ol className={styles.steps}>
         <li>
           Add the <Link href="https://cedarloom.github.io/cedarloom/">cl-workflow plugin</Link>, if Claude Code does not
