@@ -57,6 +57,11 @@
       "owner": "cedarloom"
     },
     {
+      "id": "stack-scout",
+      "text": "Reads the changelogs and releases of the tools and dependencies a repository builds on and reports what it could gain or must handle.",
+      "owner": "cedarloom"
+    },
+    {
       "id": "mishap-log",
       "text": "Keeps a log of mishaps ranked by cause and reports which tools, skills and subagents sessions use and which fail.",
       "owner": "cedarloom"

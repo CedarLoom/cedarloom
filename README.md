@@ -104,7 +104,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 | Part | What it gives you | Switch |
 |---|---|---|
 | Workflow | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `features.away`, `features.guard` |
-| Repository | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes. Each change is a plan item you approve first. | none |
+| Repository | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes, and a scout of what its tools and dependencies changed. Each change is a plan item you approve first. The scout is the exception for its own folder `.cedarloom/scout/` and that folder's line in `.git/info/exclude`: it writes both on every run, before it asks you to confirm its sources, and keeps them when you decline. | none |
 | Orchestration | The coordinator, which starts one worker per issue, the [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
 | Runtime adapters | Run the workers in [Orca](docs/adapters/orca.md), [T3 Code](docs/adapters/t3code.md), [Herdr](docs/adapters/herdr.md) or [Paseo](docs/adapters/paseo.md) instead of the default runtime ([Runtime adapters](docs/runtime-adapters.md)). Each needs its runtime app. | `runtime` |
@@ -148,6 +148,7 @@ Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it wit
 | `/skillset` | Reviews the skills and plugins installed for your agents and applies only the changes you approve. |
 | `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
+| `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/mishaps` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
 | `/report [24h \| 7d \| 30d \| all] [--project <name>]` | Shows the most used tools, skills and subagents of your Claude Code sessions, with their errors, and writes a chart page of them and the mishap log. |
 | `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the machine config; `cedarloom start`, `stop`, `status`, `list`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
