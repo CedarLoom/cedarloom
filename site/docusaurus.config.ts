@@ -15,12 +15,12 @@ const site = 'https://cedarloom.github.io/cedarloom/';
 const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
 const next = process.env.SITE_NEXT === 'true';
 const ref = repoRef({next, releaseTag});
-// The other CedarLoom sites from brand/sites.json, the list every site's navbar shows, linked from the navbar and the footer.
+// The top bar every CedarLoom site shares (brand/sites.json), in the navbar and the footer. Each link opens in the
+// same tab, and this site's own entry shows as active on every page.
 const sites: {label: string; url: string; order: number}[] = JSON.parse(readFileSync(resolve(root, 'brand/sites.json'), 'utf8'));
-const moreProjects = sites
-  .filter(({url}) => url !== site)
+const siteLinks = sites
   .sort((a, b) => a.order - b.order)
-  .map(({label, url}) => ({label, href: url}));
+  .map(({label, url}) => ({label, href: url, target: '_self', className: 'site-link'}));
 
 // An async config creator, so the build can read the repository facts first.
 export default async (): Promise<Config> => ({
@@ -81,14 +81,19 @@ export default async (): Promise<Config> => ({
     ],
     navbar: {
       title: 'CedarLoom',
-      logo: {alt: '', src: 'cedarloom-icon.svg'},
+      // the logo and title lead to the CedarLoom home page, on every CedarLoom site
+      logo: {alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self'},
       items: [
-        {to: '/concepts', label: 'Concepts', position: 'left'},
-        {to: '/principles', label: 'Principles', position: 'left'},
-        {to: '/skills', label: 'Skills', position: 'left'},
-        {to: '/lifecycle', label: 'Lifecycle', position: 'left'},
-        {type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left'},
-        {type: 'dropdown', label: 'More', position: 'left', items: moreProjects},
+        // this site's own entry leads to the home of this build, /next/ included
+        ...siteLinks.map((link) => ({
+          ...link,
+          position: 'left' as const,
+          ...(link.href === site && {
+            href: next ? `${site}next/` : site,
+            className: 'site-link navbar__link--active',
+            'aria-current': 'true',
+          }),
+        })),
         // The two builds link each other. Plain links: each build is a separate site to the router.
         {
           type: 'dropdown',
@@ -122,7 +127,7 @@ export default async (): Promise<Config> => ({
             {label: 'License', href: `${repo}/blob/${ref}/LICENSE`},
           ],
         },
-        {title: 'More from CedarLoom', items: moreProjects},
+        {title: 'CedarLoom', items: siteLinks},
       ],
       copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
     },
