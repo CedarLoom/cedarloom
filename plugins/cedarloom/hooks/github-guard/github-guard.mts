@@ -1,6 +1,7 @@
-// PreToolUse guard for Bash, Monitor and PowerShell, and BeforeTool guard for Gemini CLI's run_shell_command: refuses the gh calls that are the owner's to make on GitHub (admin settings,
-// merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, and an error of its
-// own lets the call through. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
+// PreToolUse guard for Bash, Monitor and PowerShell (Gemini CLI: BeforeTool for run_shell_command): refuses the gh calls that are
+// the owner's to make on GitHub (admin settings, merges outside the merge path, releases, the gh token). It fails open: it refuses
+// only what it recognizes, and an error of its own lets the call through. It stops a mistaken session, not one that works around
+// it. Off while the feature guard is off.
 import { text } from 'node:stream/consumers';
 import { hookSettings } from '../../skills/workflow/config.mts';
 

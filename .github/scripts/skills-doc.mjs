@@ -32,7 +32,7 @@ export function skillEntry(text, plugin) {
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.
   const slash = `\`/${name}\` or \`/${plugin}:${name}\``;
   // `user-invocable: false` hides the skill from the / menu: only the agent starts it.
-  const start = user ? `you: ${slash}${hosts}` :flag(fm, 'user-invocable') === false ? 'the agent' : `the agent, or you with ${slash}`;
+  const start = user ? `you: ${slash}${hosts}` : flag(fm, 'user-invocable') === false ? 'the agent' : `the agent, or you with ${slash}`;
   return { name, plugin, purpose, start, when, writes };
 }
 

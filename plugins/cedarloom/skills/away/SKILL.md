@@ -15,7 +15,6 @@ Questions are open by default; the `mode` setting of the machine config (`/cedar
 
 The plugin's hook has already set the state and added a line above as context.
 - A span, or a hook line that names the forms: answer with that line alone.
-- `off`: in Claude Code, when the hook line says off changed nothing, give its reason and stop; Codex skips this check. Else run the [question queue](queue.md), at most 5 questions.
+- `off`: when the hook line says off changed nothing, give its reason and stop. Else run the [question queue](queue.md), at most 5 questions.
 - No such line: the hook did not run; say so in one line.
 
-Codex runs none of the question hooks: there a span changes nothing, and `off` asks the queue in chat.

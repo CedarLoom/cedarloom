@@ -29,8 +29,8 @@ test('hosts: each host gets the ported scripts under its own events, sources and
   });
 });
 
-test('hosts: a Gemini CLI agent names Gemini tools and the extension folder', () => {
-  const agent = geminiAgent(`---\nname: gather\ndescription: "Looks things up."\ntools: Read, Bash, Agent\nmodel: sonnet\n---\n\nRead [x](${R}/rules/x.md).\n`);
-  assert.equal(agent, '---\nname: gather\ndescription: "Looks things up."\nkind: local\ntools:\n  - read_file\n  - run_shell_command\n---\n\nRead [x](~/.gemini/extensions/cedarloom/rules/x.md).\n');
-  assert.throws(() => geminiAgent('---\nname: a\ndescription: "x"\ntools: Teleport\n---\n'), /no Gemini CLI tool for Teleport/);
+test('hosts: a Gemini CLI agent names Gemini tools and the build folder', () => {
+  const agent = geminiAgent(`---\nname: gather\ndescription: "Looks things up."\ntools: Read, Bash, Agent\nmodel: sonnet\n---\n\nRead [x](${R}/rules/x.md).\n`, '/home/u/cedarloom-gemini');
+  assert.equal(agent, '---\nname: gather\ndescription: "Looks things up."\nkind: local\ntools:\n  - read_file\n  - run_shell_command\n---\n\nRead [x](/home/u/cedarloom-gemini/rules/x.md).\n');
+  assert.throws(() => geminiAgent('---\nname: a\ndescription: "x"\ntools: Teleport\n---\n', '/x'), /no Gemini CLI tool for Teleport/);
 });

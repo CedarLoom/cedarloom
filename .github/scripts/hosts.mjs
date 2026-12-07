@@ -1,7 +1,8 @@
 // Writes the files of the other hosts from the Claude Code files of plugins/cedarloom: the Codex hooks file, committed, and the
 // Gemini CLI extension, a build folder (https://geminicli.com/docs/extensions/reference/).
-// Usage: node .github/scripts/hosts.mjs [--check] [--gemini <folder>]   (--check: exit 1 when hooks/codex.json differs)
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+// Usage: node .github/scripts/hosts.mjs [--check] [--gemini <folder>]   (without either: writes hooks/codex.json; --check: exit 1 when it differs;
+// --gemini: builds the extension in a new folder or over an earlier build)
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -12,8 +13,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
 const CLAUDE_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
 
-// The hook scripts every host runs. The away switch (hooks/ask/ask.mjs) reads Claude Code's permission modes and entrypoint and runs there alone.
-const PORTED = ['hooks/working-rules.mjs', 'hooks/mishap-line.mts', 'skills/workflow/config.mts', 'hooks/github-guard/github-guard.mts'];
+// The hook scripts every host runs. The away switch (hooks/ask/ask.mjs) reads Claude Code's permission modes and entrypoint, and the
+// model line (skills/workflow/config.mts) names Claude models: both run in Claude Code alone.
+const PORTED = ['hooks/working-rules.mjs', 'hooks/mishap-line.mts', 'hooks/github-guard/github-guard.mts'];
 
 // Per host: its event for each Claude Code event, its tool for each Claude Code tool, the session sources it knows, and its command line.
 const HOSTS = {
@@ -64,17 +66,15 @@ export function hostHooks(claude, host) {
 // Gemini CLI's tool for each Claude Code tool an agent names (https://geminicli.com/docs/reference/tools/); Agent has none, as a
 // subagent starts no subagent there.
 const GEMINI_TOOLS = { Read: 'read_file', Grep: 'grep_search', Glob: 'glob', Bash: 'run_shell_command', WebFetch: 'web_fetch', WebSearch: 'google_web_search', Write: 'write_file', Edit: 'replace', Skill: 'activate_skill', Agent: null };
-// Where `gemini extensions install` puts the extension; an agent's text names plugin files by it.
-const GEMINI_HOME = '~/.gemini/extensions/cedarloom/';
-
 // A Claude Code agent file as a Gemini CLI subagent (https://geminicli.com/docs/core/subagents/): no model, so the session's runs it.
-export function geminiAgent(text) {
+// Its links name plugin files under home, the absolute folder Gemini CLI loads the extension from.
+export function geminiAgent(text, home) {
   const fm = frontMatter(text);
   const tools = (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean).map((t) => {
     if (!(t in GEMINI_TOOLS)) throw new Error(`agent ${fm.name}: no Gemini CLI tool for ${t}`);
     return GEMINI_TOOLS[t];
   }).filter(Boolean);
-  const body = text.replace(/^---\n[\s\S]*?\n---\n/, '').replaceAll(CLAUDE_ROOT, GEMINI_HOME);
+  const body = text.replace(/^---\n[\s\S]*?\n---\n/, '').replaceAll(CLAUDE_ROOT, `${home}/`);
   return ['---', `name: ${fm.name}`, `description: ${fm.description}`, 'kind: local', ...(tools.length ? ['tools:', ...tools.map((t) => `  - ${t}`)] : []), '---', body].join('\n');
 }
 
@@ -88,12 +88,14 @@ const unquote = (v) => (v ?? '').replace(/^"(.*)"$/, '$1');
 
 // The Gemini CLI extension in folder: the plugin's files without its tests, the manifest, the hooks, the agents and the commands.
 export function buildGemini(folder) {
+  // The folder is replaced whole: only an earlier build of it, never a folder of other files.
+  if (existsSync(folder) && !existsSync(join(folder, 'gemini-extension.json'))) throw new Error(`${folder} exists and holds no gemini-extension.json: name a new folder or an earlier build`);
   rmSync(folder, { recursive: true, force: true });
   cpSync(plugin, folder, { recursive: true, filter: (src) => !['test', 'evals'].includes(src.slice(plugin.length + 1).split('/')[0]) });
   const { version, description } = JSON.parse(read('.claude-plugin/plugin.json'));
   writeFileSync(join(folder, 'gemini-extension.json'), `${JSON.stringify({ name: 'cedarloom', version, description }, null, 2)}\n`);
   writeFileSync(join(folder, 'hooks/hooks.json'), `${JSON.stringify(hostHooks(JSON.parse(read('hooks/claude-code.json')), 'gemini'), null, 2)}\n`);
-  for (const file of readdirSync(join(plugin, 'agents'))) writeFileSync(join(folder, 'agents', file), geminiAgent(read(`agents/${file}`)));
+  for (const file of readdirSync(join(plugin, 'agents'))) writeFileSync(join(folder, 'agents', file), geminiAgent(read(`agents/${file}`), folder));
   mkdirSync(join(folder, 'commands/cedarloom'), { recursive: true });
   for (const name of readdirSync(join(plugin, 'skills'))) {
     const fm = frontMatter(read(`skills/${name}/SKILL.md`));
@@ -108,10 +110,11 @@ const codexHooks = () => `${JSON.stringify(hostHooks(JSON.parse(read('hooks/clau
 if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { check: { type: 'boolean' }, gemini: { type: 'string' } } });
   const file = join(plugin, 'hooks/codex.json');
-  if (!values.check) writeFileSync(file, codexHooks());
-  else if (readFileSync(file, 'utf8') !== codexHooks()) {
-    console.log('::error::plugins/cedarloom/hooks/codex.json differs from hooks/claude-code.json: run node .github/scripts/hosts.mjs');
-    process.exitCode = 1;
-  }
+  if (values.check) {
+    if (readFileSync(file, 'utf8') !== codexHooks()) {
+      console.log('::error::plugins/cedarloom/hooks/codex.json differs from hooks/claude-code.json: run node .github/scripts/hosts.mjs');
+      process.exitCode = 1;
+    }
+  } else if (!values.gemini) writeFileSync(file, codexHooks());
   if (values.gemini) buildGemini(resolve(values.gemini));
 }

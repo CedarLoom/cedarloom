@@ -13,10 +13,10 @@ Claude Code reads the plugin's own files. [.github/scripts/hosts.mjs](../.github
 | Host | Hooks | Skills | Agents |
 |---|---|---|---|
 | Claude Code | all | all, `/cedarloom:<name>` | plugin agents `cedarloom:<role>` |
-| Codex | working rules, model line, mishap line, GitHub guard on `Bash`, once trusted in `/hooks` | all, `$cedarloom:<name>`; coordinate, assistant and away need Claude Code | general subagents briefed with the agent's lines |
-| Gemini CLI | working rules, model line, mishap line, GitHub guard on `run_shell_command` (`BeforeTool`) | all but coordinate, assistant and away, as commands `/cedarloom:<name>` that load the skill | extension subagents with Gemini CLI's tools, on the session's model |
+| Codex | working rules, mishap line, GitHub guard on `Bash`, once trusted in `/hooks` | all, `$cedarloom:<name>`; coordinate, assistant and away need Claude Code | general subagents briefed with the agent's lines |
+| Gemini CLI | working rules, mishap line, GitHub guard on `run_shell_command` (`BeforeTool`) | all but coordinate, assistant and away, as commands `/cedarloom:<name>` that load the skill | extension subagents with Gemini CLI's tools, on the session's model |
 
-The terminal-questions hooks and away mode run only in Claude Code: they read Claude Code's permission modes. Gemini CLI starts no hook on compaction, so a compacted Gemini session loses the working rules until `/clear`.
+The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Gemini CLI starts no hook on compaction, so a compacted Gemini session loses the working rules until `/clear`.
 
 ## Features
 
@@ -44,7 +44,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - `features.rules` set to `false` turns them off. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. The skills then run without the rules their texts name, the risk classes among them.
 - A session with `features.rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
-- Gemini CLI runs the same hook on startup, resume and `/clear`.
+- Gemini CLI runs the same hook on startup and `/clear`.
 - Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); leaving the hook untrusted turns the rules off there.
 
 ## Mishap log
