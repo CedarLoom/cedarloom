@@ -106,7 +106,7 @@ test('cleanup refuses a running worker and unpushed commits, then removes the wo
   const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto').out;
   assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is running; stop it first' }, stderr: '' });
 
-  const git = (...a) => execFileSync('git', ['-C', worktree, '-c', 'user.email=t@example.com', '-c', 'user.name=t', ...a], { stdio: 'pipe' });
+  const git = (...a) => execFileSync('git', ['-C', worktree, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe' });
   writeFileSync(join(worktree, 'x.txt'), 'x\n');
   git('add', 'x.txt');
   git('commit', '-qm', 'x');

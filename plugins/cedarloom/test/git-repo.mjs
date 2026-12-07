@@ -12,6 +12,8 @@ export function initRepo(dir) {
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 't@example.com');
   git('config', 'user.name', 't');
+  git('config', 'commit.gpgsign', 'false');
+  git('config', 'tag.gpgsign', 'false');
   writeFileSync(join(dir, 'README.md'), '# P\n');
   git('add', '-A');
   git('commit', '-qm', 'init');
