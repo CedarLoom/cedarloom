@@ -822,8 +822,10 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
 // Whether job is out of time at now: a coordinator or weekly run coordinatorHours after it started, a follow-up or fix worker
 // WORKER_HOURS after it started or last ran again after it waited. A worker that waited at the last poll, a coordinator's worker
 // and a job that ended have no limit.
-export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, coordinatorHours: number): boolean {
-  if (job.handled || job.stopped || job.ended) return false;
+export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, coordinatorHours: number): boolean {
+  if (job.handled || job.stopped) return false;
+  if (job.outOfTime) return true;
+  if (job.ended) return false;
   if (job.issues !== undefined || job.schedule !== undefined) return now - Date.parse(job.started) >= coordinatorHours * HOUR;
   return Boolean(job.followUp || job.alerts) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
@@ -862,6 +864,7 @@ function cycle(memory: Memory) {
       }
       // For list, which asked alone misses: a coordinator waits without a question posted. Before the gh calls below,
       // which may fail; jobs.json is written after the loop.
+      if (s.status === 'running' || s.status === 'needs-you') delete job.ended;
       if (s.status === 'needs-you') job.waits = true; else if (job.waits) { job.resumed = new Date().toISOString(); delete job.waits; }
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
@@ -1182,7 +1185,7 @@ function stop() {
       // The next start hands a stopped job over without a comment or issue (cycle).
       if (out.stopped) { job.stopped = true; delete job.waits; delete job.ended; }
       // The worker ended on its own before `stop`: keep its result for the next poll, and list no longer reports it running.
-      else if (out.stopped === false && !job.stopped) { job.ended = true; delete job.waits; }
+      else if (out.stopped === false && !job.stopped && !job.outOfTime) { job.ended = true; delete job.waits; }
       return { ...job, ...out };
     } catch (e) {
       let said: unknown;

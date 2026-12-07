@@ -58,6 +58,8 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
     { job: 'live-worker', runtime: adapter, repo: 'o/r', pr: 10, branch: 'feat/live', started, waits: true },
     // Unhandled worker that finished on its own before stop.
     { job: 'done-worker', runtime: adapter, repo: 'o/r', pr: 11, branch: 'feat/done', started, waits: true },
+    // Unhandled worker that already timed out before an earlier end finished handling it.
+    { job: 'done-late', runtime: adapter, repo: 'o/r', pr: 13, branch: 'feat/late', started, outOfTime: true },
     // Running coordinator with one cleaned-up worker (.job still on disk, job.json gone) and one live worker.
     { job: 'live-coord', runtime: adapter, repo: 'o/r', issues: [1, 2], ready: 'cl:ready', branch: 'main', started },
   ]));
@@ -72,6 +74,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
     [
       { job: 'live-worker', stopped: true },
       { job: 'done-worker', stopped: false },
+      { job: 'done-late', stopped: false },
       { job: 'live-coord', stopped: true },
       { job: 'live-coord-worker', stopped: true },
     ],
@@ -86,6 +89,8 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
   assert.equal(byId['done-worker'].stopped, undefined);
   assert.equal(byId['done-worker'].ended, true);
   assert.equal(byId['done-worker'].waits, undefined);
+  assert.equal(byId['done-late'].outOfTime, true);
+  assert.equal(byId['done-late'].ended, undefined);
 
   // list no longer reports any of them as running or needs-you, unblocking cedarloom update.
   const listed = run('list');
@@ -95,6 +100,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
     [
       { job: 'live-worker', status: 'stopped' },
       { job: 'done-worker', status: 'ended' },
+      { job: 'done-late', status: 'out of time' },
       { job: 'live-coord', status: 'stopped' },
     ],
   );
