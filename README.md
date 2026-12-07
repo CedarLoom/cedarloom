@@ -112,7 +112,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 
 ### Codex
 
-Codex reads the same plugin, with two limits. The coordinator runs only in Claude Code, and the away and guard hooks do not run.
+Codex reads the same plugin, with two limits. The coordinator, the assistant and away mode run only in Claude Code. Trust the plugin's hooks once in `/hooks`, or they do not run.
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -120,6 +120,17 @@ codex plugin add cedarloom@cedarloom
 ```
 
 In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
+
+### Gemini CLI
+
+Gemini CLI gets an extension built from the same plugin, with the same limits as Codex. Build it from a clone of this repository and link it:
+
+```sh
+node .github/scripts/hosts.mjs --gemini ~/.cedarloom-gemini
+gemini extensions link ~/.cedarloom-gemini
+```
+
+In Gemini CLI you type `/cedarloom:` and the name, such as `/cedarloom:spec`. What Gemini CLI gets and lacks: [Hosts](docs/plugins.md#hosts).
 
 ## All commands
 

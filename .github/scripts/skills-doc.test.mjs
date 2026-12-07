@@ -25,8 +25,8 @@ test('the when column comes from the field, else from the description after its 
   assert.equal(agentOnly.start, 'the agent');
   const user = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cedarloom');
   assert.equal(user.when, 'On request.');
-  assert.equal(user.start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`)');
-  const claudeOnly = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"', '  codex: "false"']), 'cedarloom');
+  assert.equal(user.start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Gemini CLI `/cedarloom:u`)');
+  const claudeOnly = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"', '  claude-only: "true"']), 'cedarloom');
   assert.equal(claudeOnly.start, 'you: `/u` or `/cedarloom:u`');
 });
 test('the first sentence ends where the earlier /^(.*?\.)(?:\s+(.*))?$/ ended it', () => {
