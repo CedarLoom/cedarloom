@@ -21,15 +21,15 @@ test('the when column comes from the field, else from the description after its 
   const agent = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'metadata:', '  writes: "c"']));
   assert.deepEqual([agent.purpose, agent.when, agent.writes], ['Does a.', 'Use when b.', 'c']);
   assert.match(agent.start, /^the agent/);
-  const agentOnly = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'user-invocable: false', 'metadata:', '  writes: "c"']), 'cl-workflow');
+  const agentOnly = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'user-invocable: false', 'metadata:', '  writes: "c"']), 'cedarloom');
   assert.equal(agentOnly.start, 'the agent');
-  const user = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cl-repo');
+  const user = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cedarloom');
   assert.equal(user.when, 'On request.');
-  assert.equal(user.start, 'you: `/cl-repo:u` or `/u` (Codex `$cl-repo:u`)');
-  const claudeOnly = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"', '  codex: "false"']), 'cl-orchestration');
-  assert.equal(claudeOnly.start, 'you: `/cl-orchestration:u` or `/u`');
-  const builtIn = skillEntry(skill(['name: plan', 'description: "Does p."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cl-workflow');
-  assert.equal(builtIn.start, 'you: `/cl-workflow:plan` (Codex `$cl-workflow:plan`)');
+  assert.equal(user.start, 'you: `/cedarloom:u` or `/u` (Codex `$cedarloom:u`)');
+  const claudeOnly = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"', '  codex: "false"']), 'cedarloom');
+  assert.equal(claudeOnly.start, 'you: `/cedarloom:u` or `/u`');
+  const builtIn = skillEntry(skill(['name: plan', 'description: "Does p."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cedarloom');
+  assert.equal(builtIn.start, 'you: `/cedarloom:plan` (Codex `$cedarloom:plan`)');
 });
 test('the first sentence ends where the earlier /^(.*?\.)(?:\s+(.*))?$/ ended it', () => {
   const FIRST = /^(.*?\.)(?:\s+(.*))?$/;
@@ -69,7 +69,7 @@ test('--check fails on a page that differs from its sources', () => {
     writeFileSync(schema, '{}\n');
     assert.throws(() => execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs'), '--check'], { stdio: 'pipe' }), (e) => e.status === 1 && /site\/static\/schema\/cedarloom\.json differs/.test(e.stdout));
     execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs')]);
-    assert.equal(readFileSync(schema, 'utf8'), readFileSync(join(root, 'plugins/cl-orchestration/skills/coordinate/cedarloom.schema.json'), 'utf8'));
+    assert.equal(readFileSync(schema, 'utf8'), readFileSync(join(root, 'plugins/cedarloom/skills/coordinate/cedarloom.schema.json'), 'utf8'));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

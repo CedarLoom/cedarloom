@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugins as child
-// processes from their install folders, and edits the machine config. It imports no plugin code and keeps no state of its own.
+// The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
+// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 const MARKETPLACE = 'cedarloom';
-// As the loader checks them (cl-workflow's config.mts): a repository as owner/repo, a GitHub login.
+const PLUGIN = 'cedarloom';
+// As the loader checks them (the plugin's config.mts): a repository as owner/repo, a GitHub login.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
@@ -24,10 +25,10 @@ export const USAGE = `usage: cedarloom <command>
   watch remove <owner | owner/repo>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
-  update                           update the plugins and restart a running watcher; refused while its work is in progress
+  update                           update the plugin and restart a running watcher; refused while its work is in progress
   config show                      the config here, with the layer of each model role
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor                           check the plugins, gh, the machine config, rulesets and the watcher
+  doctor                           check the plugin, gh, the machine config, rulesets and the watcher
   --help | --version`;
 
 export type Command =
@@ -101,7 +102,7 @@ export function parse(argv: string[]): Command {
   }
 }
 
-// The keys of a repository's section, as the loader names them (cl-workflow's config.mts).
+// The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
 const REPO_KEYS = ['models', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
 
 // The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
@@ -178,7 +179,7 @@ export function edit(doc: Doc, c: Command): Doc {
   return doc;
 }
 
-// Claude Code's list of installed plugins, as cl-orchestration's adapter/runtime.mts reads it.
+// Claude Code's list of installed plugins.
 const installedList = () => join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
 
 type Install = { folder: string; version: string };
@@ -212,11 +213,11 @@ const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
   if (out.error) return { status: 127, stdout: '', stderr: `${file} did not run: ${out.error.message}` };
   return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
 };
-const loaderPath = () => join(folderOf('cl-workflow'), 'skills', 'workflow', 'config.mts');
+const loaderPath = () => join(folderOf(PLUGIN), 'skills', 'workflow', 'config.mts');
 
 // The watcher script's JSON answer to command. stop exits 1 with its JSON when a worker was not stopped.
 function watcher<T = Record<string, unknown>>(...args: string[]): T {
-  const out = run(process.execPath, [join(folderOf('cl-orchestration'), 'watcher', 'cedarloom.mts'), ...args]);
+  const out = run(process.execPath, [join(folderOf(PLUGIN), 'watcher', 'cedarloom.mts'), ...args]);
   if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
   if (out.status !== 0) process.exitCode = 1;
   return JSON.parse(out.stdout);
@@ -254,7 +255,7 @@ function write(c: Command) {
   writeFileSync(`${target}.tmp`, next);
   renameSync(`${target}.tmp`, target);
   console.log(`written: ${file}`);
-  if (!installed().has('cl-orchestration')) return;
+  if (!installed().has(PLUGIN)) return;
   // The file is written: a failed wake only delays the change to the watcher's next poll.
   try { console.log(`watcher: ${watcher('poll')['watcher']}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
@@ -301,14 +302,14 @@ function stop() {
 }
 
 function start() {
-  const s = watcher('start', '--loader', loaderPath());
+  const s = watcher('start');
   console.log(`watcher started, process ${s['pid']}, log ${s['log']}`);
 }
 
-// Stops a running watcher, updates the marketplace and each installed plugin of it, and starts the watcher again from the new folders.
+// Stops a running watcher, updates the marketplace and the plugin, and starts the watcher again from the new folder.
 // Refuses while work is in progress, which the stop would end.
 function update() {
-  const watched = installed().has('cl-orchestration');
+  const watched = installed().has(PLUGIN);
   const busy = watched ? inProgress(watcher<Job[]>('list')) : [];
   if (busy.length) throw new Error(`not updated: the watcher's work is in progress:\n${busy.map(row).join('\n')}\nRun cedarloom update again once it has ended, or cedarloom stop first to stop it.`);
   const running = watched && watcher('status')['running'] === true;
@@ -316,7 +317,7 @@ function update() {
   const claude = (...args: string[]) => { if (run('claude', args, { stdio: 'inherit' }).status !== 0) throw new Error(`claude ${args.join(' ')} failed`); };
   try {
     claude('plugin', 'marketplace', 'update', MARKETPLACE);
-    for (const name of installed().keys()) claude('plugin', 'update', `${name}@${MARKETPLACE}`, '--scope', 'user');
+    claude('plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user');
   } finally {
     // Also after a failed update: the watcher runs again with what is installed.
     if (running) start();
@@ -327,11 +328,12 @@ function doctor() {
   let failed = false;
   const line = (ok: boolean, text: string) => { failed ||= !ok; console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); };
   const plugins = installed();
-  for (const name of ['cl-workflow', 'cl-orchestration']) if (!plugins.has(name)) line(false, `${name}@${MARKETPLACE} is not installed for the user`);
-  for (const [name, i] of plugins) line(i.version === VERSION, `${name} ${i.version}${i.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
+  const own = plugins.get(PLUGIN);
+  if (!own) line(false, `${PLUGIN}@${MARKETPLACE} is not installed for the user`);
+  else line(own.version === VERSION, `${PLUGIN} ${own.version}${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
   const login = run('gh', ['api', 'user', '--jq', '.login']);
   line(login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}${login.status === 127 ? '' : ': gh auth login'}`);
-  if (!plugins.has('cl-workflow')) return failed;
+  if (!plugins.has(PLUGIN)) return failed;
   const cfg = run(process.execPath, [loaderPath(), '--json']);
   line(cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
   if (cfg.status === 0) {
@@ -343,10 +345,8 @@ function doctor() {
       line(rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
     }
   }
-  if (plugins.has('cl-orchestration')) {
-    const running = watcher('status')['running'] === true;
-    line(running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
-  }
+  const running = watcher('status')['running'] === true;
+  line(running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
   return failed;
 }
 

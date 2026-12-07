@@ -1,6 +1,6 @@
 # Authoring instruction text
 
-Rules for the text the plugins load into a session. `.github/scripts/skill-lint.mjs` checks the budgets.
+Rules for the text the plugin loads into a session. `.github/scripts/skill-lint.mjs` checks the budgets.
 
 ## Budgets
 
@@ -10,10 +10,10 @@ Budgets count the words of the body after the front matter, the same on every ho
 |---|---|---|
 | `SKILL.md` | 1,200 | 3,000 |
 | Skill reference file (any other `.md` in a skill folder) | 1,500 | 3,000 |
-| cl-workflow entry skill: every file in `skills/workflow/` | 450 | 900 |
+| Workflow entry skill: every file in `skills/workflow/` | 450 | 900 |
 | Subagent prompt (`plugins/*/agents/`) | 400 | 600 |
 | Rules file (`plugins/*/rules/`) | 450 | 600 |
-| Working rules (`plugins/cl-rules/rules/global.md`) | 1,099 | 1,099 |
+| Working rules (`plugins/cedarloom/rules/global.md`) | 1,099 | 1,099 |
 | Listed description of a skill or an agent | 300 characters | 1,024 characters |
 
 A file that was over its cap when the budgets began is listed in `AT_SIZE` in the lint at that size: it may shrink, never grow. When it shrinks, lower its entry in the same change.

@@ -49,24 +49,28 @@ test('imports must stay inside the plugin or name a Node built-in or the Claude 
   assert.deepEqual(names('x/a.mjs', "const load = createRequire(import.meta.url);\nconst data = load('../b.json'); const fs = load('node:fs');"), []);
 });
 
-test('Orca is found in cl-workflow and cl-repo, and passes in cl-orchestration, the cedarloom bundle and cl-orca', () => {
+test('Orca is found outside the orchestration parts of a plugin, and passes in them', () => {
   const orca = (path, text) => offences(path, text, path.split('/').slice(0, 2).join('/'));
-  assert.deepEqual(orca('plugins/cl-workflow/skills/a/SKILL.md', 'Run `orca task-create --spec-file spec.md`.'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const handle = process.env.ORCA_TERMINAL_HANDLE;'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const client = new OrcaClient();'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const handle = process.env.CEDARLOOM_ORCA_HANDLE;'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'if (isOrcaWorker()) return;'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const useOrca = true;'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const in_orca = true;'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const client = new IOrcaClient();'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const client = new HTTPOrcaClient();'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-workflow/orca.yaml', 'name: x'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/skills/orca/SKILL.md', 'Runs a task.'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-repo/hooks/a.mjs', 'const trip = majorca_trip; // Majorca'), []);
+  assert.deepEqual(orca('plugins/cedarloom/skills/a/SKILL.md', 'Run `orca task-create --spec-file spec.md`.'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const handle = process.env.ORCA_TERMINAL_HANDLE;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const client = new OrcaClient();'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const handle = process.env.CEDARLOOM_ORCA_HANDLE;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'if (isOrcaWorker()) return;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const useOrca = true;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const in_orca = true;'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const client = new IOrcaClient();'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const client = new HTTPOrcaClient();'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/orca.yaml', 'name: x'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/skills/orca/SKILL.md', 'Runs a task.'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/rules/global.md', 'Runs in Orca.'), ['orca-only-orchestration']);
+  assert.deepEqual(orca('plugins/cedarloom/skills/coordinate/SKILL.md', 'Orca opens a terminal; read `$ORCA_TERMINAL_HANDLE`.'), []);
+  assert.deepEqual(orca('plugins/cedarloom/skills/assistant/SKILL.md', 'Orca opens a terminal.'), []);
+  assert.deepEqual(orca('plugins/cedarloom/watcher/watch.mts', 'const orca = 1;'), []);
+  assert.deepEqual(orca('plugins/cedarloom/rules/worker.md', 'Runs in Orca.'), []);
+  assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const trip = majorca_trip; // Majorca'), []);
   assert.deepEqual(names('a.md', 'Runs in Orca.'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cl-orchestration/skills/coordinate/SKILL.md', 'Orca opens a terminal; read `$ORCA_TERMINAL_HANDLE`.'), []);
-  assert.deepEqual(orca('plugins/cedarloom/.claude-plugin/plugin.json', '{"description": "Installs cl-orchestration, which runs workers in Orca."}'), []);
-  assert.deepEqual(orca('plugins/cl-orca/adapter/orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
+  assert.deepEqual(orca('plugins/cedarloom/adapter/orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
+  assert.deepEqual(orca('plugins/cedarloom/test/fake-orca.mjs', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
 });
 
 test('scan reads tracked files of every folder under plugins, UTF-16 text included, skips images and each plugin\'s changelog, and checks matcher prefixes against the plugin name', () => {
@@ -84,15 +88,10 @@ test('scan reads tracked files of every folder under plugins, UTF-16 text includ
     writeFileSync(join(dir, 'plugins/two/logo.png'), Buffer.from([0, 46, 46, 47, 111, 110, 101, 47, 99]));
     writeFileSync(join(dir, 'plugins/two/orca.png'), Buffer.from([0, 1, 2]));
     writeFileSync(join(dir, 'README.md'), '[one](../one/c.mjs)');
-    for (const [plugin, text] of [['one', 'export const g = 1;\n'], ['two', 'export const g = 1;\n'], ['three', 'export const g = 2;\n']]) {
-      mkdirSync(join(dir, `plugins/${plugin}/hooks`), { recursive: true });
-      writeFileSync(join(dir, `plugins/${plugin}/hooks/git-program.mts`), text);
-    }
     execFileSync('git', ['init', '-q'], { cwd: dir });
     execFileSync('git', ['add', '.'], { cwd: dir });
     assert.deepEqual(scan(dir), {
       'plugins/one/skills/a.md': ['import-outside'],
-      'plugins/three/hooks/git-program.mts': ['differs-from plugins/one/hooks/git-program.mts'],
       'plugins/two/b.mjs': ['import-outside'],
       'plugins/two/docs/CHANGELOG.md': ['import-outside'],
       'plugins/two/hooks/copied.json': ['matcher-prefix'],

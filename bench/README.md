@@ -30,11 +30,11 @@ The bench replays merged tasks of this repository in four arms of Claude Code. I
 | Arm | What loads |
 | --- | --- |
 | `vanilla` | Claude Code with no CedarLoom plugin and no hook. |
-| `rules` | `plugins/cl-rules` (`--plugin-dir`). |
-| `minimal` | The protected hooks only: the GitHub guard and the ask switch. A `--settings` file holds the `github-guard.mts` and `ask.mjs` entries of `plugins/cl-workflow/hooks/claude-code.json`, with the plugin folder written in. |
-| `full` | `plugins/cl-rules` and `plugins/cl-workflow` (`--plugin-dir`). |
+| `rules` | The working-rules hook only. A `--settings` file holds the `working-rules.mjs` entry of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
+| `minimal` | The protected hooks only: the GitHub guard and the ask switch. A `--settings` file holds the `github-guard.mts` and `ask.mjs` entries of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
+| `full` | `plugins/cedarloom` (`--plugin-dir`). |
 
-The plugin folders come from the checkout the runner runs from, not from the task's clone. Every arm runs `claude -p --output-format json` with the same `--model`, `--effort`, `--permission-mode acceptEdits` and `--allowed-tools` (Bash, Read, Edit, Write, Glob, Grep, Skill, Agent). Every arm also gets `--setting-sources project` and `--strict-mcp-config`. Claude Code runs with only `PATH`, `HOME`, the user, shell, locale, terminal and temp variables, so no `CLAUDE_*` variable of a calling session loads its plugins.
+The plugin folder comes from the checkout the runner runs from, not from the task's clone. Every arm runs `claude -p --output-format json` with the same `--model`, `--effort`, `--permission-mode acceptEdits` and `--allowed-tools` (Bash, Read, Edit, Write, Glob, Grep, Skill, Agent). Every arm also gets `--setting-sources project` and `--strict-mcp-config`. Claude Code runs with only `PATH`, `HOME`, the user, shell, locale, terminal and temp variables, so no `CLAUDE_*` variable of a calling session loads its plugins.
 
 The prompt is `bench/prompt.md` followed by the task's `task.md`, the same for every arm. Each clone starts at `start`, with an `origin` that is a local bare repository holding only that commit's history.
 
@@ -60,7 +60,7 @@ A task is a folder with `task.md` (the issue text) and `task.json`:
 1. The diff against `start` is saved to `diff.patch` and counted.
 2. The acceptance `paths` are copied over the clone and `command` runs.
 3. Regressions: each plugin test file outside the acceptance paths runs alone with the test command of `AGENTS.md`, at `start` and after the run. A file that passes at `start` and fails after counts.
-4. The transcript check reads the session's start records: the attachments before the first answer, never a tool result. The run is `invalid` when they show an element the arm lacks: the opening line of `plugins/cl-rules/rules/global.md` outside `rules` and `full`, a `cl-workflow` skill outside `full`, or any hook output in `vanilla`. The clone's own `AGENTS.md` loads in every arm. `check.json` holds what the check saw.
+4. The transcript check reads the session's start records: the attachments before the first answer, never a tool result. The run is `invalid` when they show an element the arm lacks: the opening line of `plugins/cedarloom/rules/global.md` outside `rules` and `full`, the `cedarloom:workflow` skill outside `full`, or any hook output in `vanilla`. The clone's own `AGENTS.md` loads in every arm. `check.json` holds what the check saw.
 
 ## Result fields
 
@@ -68,9 +68,9 @@ One JSON line per run, appended to `<out>/results.jsonl`. A value that cannot be
 
 - Identity: `task`, `type`, `arm`, `model`, `effort`, `pass`, `date`, `claude_code_version`, `bench_commit` (the runner's commit), `session_id`, `timeout_min`, `run_dir`.
 - Outcome: `accepted`, `regressions`, `stopped`, `ok` (accepted and not stopped), `invalid`. `stopped` is true when the final message ends with a question, `is_error` is true, the timeout hit or Claude Code printed no result.
-- Cost: `input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` and `output_tokens`, from `plugins/cl-monitor/scan.mts` for the session, subagents included. `total_cost_usd` is Claude Code's list-price estimate. Also `wall_ms`, `turns` and `tool_calls`.
+- Cost: `input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` and `output_tokens`, from `plugins/cedarloom/scan.mts` for the session, subagents included. `total_cost_usd` is Claude Code's list-price estimate. Also `wall_ms`, `turns` and `tool_calls`.
 - Change: `diff_lines_outside`, the added plus deleted lines in files outside `task.json` `files`, counted before the acceptance files are copied.
-- Review: `review_calls` and `review_findings`, counted in the final messages of `cl-workflow:review` subagents: each line that starts with `Blocking`, `Important` or `Minor` (list marks and bold aside, a "none" line skipped), and each numbered item under a heading that names only one of them. Both are `null` outside the `full` arm.
+- Review: `review_calls` and `review_findings`, counted in the final messages of `cedarloom:review` subagents: each line that starts with `Blocking`, `Important` or `Minor` (list marks and bold aside, a "none" line skipped), and each numbered item under a heading that names only one of them. Both are `null` outside the `full` arm.
 
 The run folder also keeps the command, Claude Code's JSON output and stderr, the acceptance log, the regressions and the transcript.
 
@@ -80,7 +80,7 @@ The run folder also keeps the command, Claude Code's JSON output and stderr, the
 
 - Per task and arm: accepted passes, and the mean and SD over the passes of total tokens, `total_cost_usd` and `wall_ms`.
 - Per arm, paired by task: accepted tasks, regressions, `diff_lines_outside` and cost per accepted task. A task counts as accepted when more than half of its passes are. A total with an unread task reads `-`, and the cut rule leaves it out of its cost test.
-- The cut rules for `full` against `rules` (cl-workflow) and `rules` against `minimal` (the rules text), paired by task. The arm without the element wins a cut when it accepts at least as many tasks, or one fewer at most, and costs at least 20% less in total tokens or in wall time. The element stays when removing it loses two or more tasks. Anything between reads "needs more runs".
+- The cut rules for `full` against `rules` (the workflow) and `rules` against `minimal` (the rules text), paired by task. The arm without the element wins a cut when it accepts at least as many tasks, or one fewer at most, and costs at least 20% less in total tokens or in wall time. The element stays when removing it loses two or more tasks. Anything between reads "needs more runs".
 - `minimal` against `vanilla`: the numbers only. Its hooks are protected and never cut.
 
 ## Limit

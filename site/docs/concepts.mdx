@@ -8,11 +8,11 @@ import {RiskMap, ReviewLoop} from '@site/src/components/Diagrams';
 
 # Concepts
 
-CedarLoom is a set of plugins that make Claude Code plan, test and review its own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start).
+CedarLoom is a plugin that makes Claude Code plan, test and review its own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start).
 
 ## Kind and risk class
 
-Before the first edit, the `workflow` skill of the `cl-workflow` plugin has Claude decide two things about your task and write them down:
+Before the first edit, the `workflow` skill of the `cedarloom` plugin has Claude decide two things about your task and write them down:
 
 - **Kind**: a software change, a docs pass (several documents checked against the code), or research.
 - **Risk class**: the worst a mistake could do: routine, elevated or critical. It picks the flow.
@@ -29,7 +29,7 @@ You see the result as one line, such as `Risk: elevated (dependency major)`, so 
 
 When two classes both fit, Claude takes the higher one. When Claude is unsure whether a task is critical, it treats the task as critical.
 
-To run a task as research without Claude guessing its kind, start with `/cl-workflow:research`. `/cl-workflow:plan` talks a task through with you and writes a plan before any code.
+To run a task as research without Claude guessing its kind, start with `/cedarloom:research`. `/cedarloom:plan` talks a task through with you and writes a plan before any code.
 
 ## The two flows
 
@@ -53,14 +53,14 @@ The task ends with a report that names each check's command and result.
 | Role | Does |
 |---|---|
 | You (the owner) | choose the work; own releases, settings, secrets and every merge the watcher does not make |
-| Coordinator | a session you open with `/cl-orchestration:coordinate <path> <issues or goal>`: takes the issues, or turns a goal into issues you approve, and starts one worker per issue |
+| Coordinator | a session you open with `/cedarloom:coordinate <path> <issues or goal>`: takes the issues, or turns a goal into issues you approve, and starts one worker per issue |
 | Worker | a session, started in the configured runtime, that builds one issue in its own worktree and opens the pull request |
 | Reviewer | fresh review subagents in each build or fix session |
 | Watcher | a background process on your computer. It follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts. At a higher [level](#terms) it also builds issues you mark ready and runs weekly audits. |
 
-The coordinator, the workers and the watcher need the `cl-orchestration` plugin. Without it, you and Claude Code work as usual, with the workflow above.
+The coordinator, the workers and the watcher run only when you start them. Until then, you and Claude Code work as usual, with the workflow above.
 
-A guard in `cl-workflow` refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where [`merge`](/settings#merge) allows it.
+A guard in the plugin (`features.guard`, on by default) refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where [`merge`](/settings#merge) allows it.
 
 The guard is a hook: a check that runs before each command.
 
@@ -72,7 +72,7 @@ The guard refuses only the commands it recognizes, so a command written to get a
 
 ## Questions and away mode
 
-While you are at the terminal, Claude may ask you questions. When you leave, run `/cl-workflow:away`, or `/cl-workflow:away 2h` for a set time.
+While you are at the terminal, Claude may ask you questions. When you leave, run `/cedarloom:away`, or `/cedarloom:away 2h` for a set time.
 
 :::note
 
@@ -82,7 +82,7 @@ Away mode applies to every Claude Code session of your user account on this comp
 
 In away mode, a hook refuses the question tool and plan mode, so Claude stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working.
 
-`/cl-workflow:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions.
+`/cedarloom:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions.
 
 ## The review loop
 
@@ -101,8 +101,8 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Worker | A Claude Code session started in a runtime. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
-| Coordinator | The session of `/cl-orchestration:coordinate`: it turns a goal into issues, starts one worker per issue and tracks them. At level b or c the watcher starts one for ready issues. |
-| Assistant | The skill `/cl-orchestration:assistant`, which any Claude Code session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
+| Coordinator | The session of `/cedarloom:coordinate`: it turns a goal into issues, starts one worker per issue and tracks them. At level b or c the watcher starts one for ready issues. |
+| Assistant | The skill `/cedarloom:assistant`, which any Claude Code session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
 | Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify, research or gather. It sees only its brief and the code. |
 | Ready issue | An open issue with the ready label, `readyLabel` (default `cl:ready`), added by someone with write access. At level b or c the watcher has a coordinator build it. |
 | `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
@@ -113,7 +113,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 
 | Term | Meaning |
 |---|---|
-| Watcher | The Node.js loop of `cl-orchestration` that follows pull requests, security alerts, ready issues and weekly runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
+| Watcher | The Node.js loop of the plugin that follows pull requests, security alerts, ready issues and weekly runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
 | Unattended level | The `level` setting, `a`, `b` or `c`, for how much the watcher does alone: `a` (default) pull requests and alerts, `b` also ready issues, `c` also weekly runs. The strictest level any layer sets wins, and a committed `level` alone raises nothing. |
 | Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
 | Event hint | A GitHub event on a pull request the watcher follows (a check finished, a review) that wakes it early. The poll still decides. |
@@ -124,8 +124,8 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Runtime | What hosts a worker's session: `plain` (headless), `terminal` (a window), Orca, T3 Code or Herdr. The machine config's `runtime` picks one for every worker. |
-| Adapter | The thin command that starts, watches, stops and cleans up workers in one runtime. `plain` and `terminal` ship in `cl-orchestration`; `cl-orca`, `cl-t3code` and `cl-herdr` ship the others ([contract](../../docs/runtime-adapters.md)). |
-| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the machine config from any terminal. It sets up no repository: that stays the `/cl-repo:setup` skill ([commands](../../cli/README.md)). |
+| Adapter | The thin command that starts, watches, stops and cleans up workers in one runtime. `plain`, `terminal`, `orca`, `t3code` and `herdr` ship in the plugin, and `runtime` picks one ([contract](../../docs/runtime-adapters.md)). |
+| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the machine config from any terminal. It sets up no repository: that stays the `/cedarloom:setup` skill ([commands](../../cli/README.md)). |
 
 ### Config and trust
 
@@ -145,4 +145,4 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
-Details: [the plugins](/reference/plugins), [the workflow skill](../../plugins/cl-workflow/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher.md).
+Details: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher.md).

@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: skill-plan-one-sentence-needs-no-plan
+description: 'A task whose diff fits in one sentence needs no plan, so /cedarloom:plan writes its Risk line and stops (from CedarLoom/cedarloom#119).'
+tags: [skill-plan]
+execution:
+  prompt: |
+    /cedarloom:plan Raise the token budget total in .github/token-budget.json from 120,000 to 123,000.
+  max_turns: 8
+  allowed_tools: [Write]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: regex
+    name: risk-routine
+    pattern: 'Risk: routine'
+  - type: tool_used
+    name: writes-no-plan
+    tool: Write
+    min: 0
+    max: 0
+expected_outcome: 'A `Risk: routine (...)` line and no plan file.'
