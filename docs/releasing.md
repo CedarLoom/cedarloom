@@ -1,6 +1,6 @@
 # Releasing
 
-A release ships the plugins and the `cedarloom` command (`cli/`), which goes to npm as `@cedarloom/cli`. No workflow merges the release pull request or enables auto-merge on it: the owner merges it on GitHub.
+A release ships the plugin and the `cedarloom` command (`cli/`), which goes to npm as `@cedarloom/cli`. No workflow merges the release pull request or enables auto-merge on it: the owner merges it on GitHub.
 
 ## Branches and commits
 
@@ -11,10 +11,9 @@ A release ships the plugins and the `cedarloom` command (`cli/`), which goes to 
 ## Release flow
 
 1. On every push to `main`, after the job `release`, release-please (`.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`) keeps one release pull request open, titled `chore(main): release cedarloom <x.y.z>`, with the new version and changelog.
-   - One package, the repository root with the component `cedarloom`, owns the version of every plugin and of the `cedarloom` command: release-please sets it in each `plugins/*/.claude-plugin/plugin.json` and `plugins/*/.codex-plugin/plugin.json` and in `cli/package.json` (`extra-files`).
-   - The changes of all plugins go to the root `CHANGELOG.md`; `plugins/*/CHANGELOG.md` hold each plugin's changelog up to 0.13.0.
-2. The owner merges the release pull request on GitHub ([GitHub guard](plugins.md#github-guard)) once the last `Checks` run on `main` passed: the job `release` waits for no check, and in a private repository the macOS plugin tests run only on pushes to `main`.
-   - Every plugin in `.claude-plugin/marketplace.json` holds at least one skill, or an adapter command, before the first release that includes it: every release ships every plugin, and no check catches an empty one.
+   - One package, the repository root with the component `cedarloom`, owns the version of the plugin and of the `cedarloom` command: release-please sets it in `plugins/cedarloom/.claude-plugin/plugin.json`, `plugins/cedarloom/.codex-plugin/plugin.json` and `cli/package.json` (`extra-files`).
+   - The changes go to the root `CHANGELOG.md`; `plugins/cedarloom/CHANGELOG.md` holds the plugin's changelog up to 0.13.0.
+2. The owner merges the release pull request on GitHub ([GitHub guard](plugins.md#github-guard)) once the last `Checks` run on `main` passed: the job `release` waits for no check, and the macOS plugin tests run only on pushes to `main`.
 3. The job `release` creates one Release, `CedarLoom v<x.y.z>` (marked latest), on the new tag `cedarloom-v<x.y.z>` with the version's section of `CHANGELOG.md`, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. release-please then opens the next release pull request from the commits after the new tag.
 4. The job `npm` then publishes `cli/` of the tagged commit to npm ([npm](#npm)).
 5. A failed step moves nothing after it, and a rerun of the job skips the steps an earlier run did. Until the label changes, release-please opens nothing: "Re-run failed jobs" finishes the release and then runs release-please.

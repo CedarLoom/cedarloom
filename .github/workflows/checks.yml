@@ -61,7 +61,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no -- tsc -p .
           node .github/scripts/typescript-sources.mjs
-      # The chart libraries cl-monitor inlines into its report page equal the installed root devDependencies.
+      # The chart libraries the usage report inlines into its page equal the installed root devDependencies.
       - name: Vendored charts
         run: node .github/scripts/vendor-charts.mjs --check
       # Own skills: front matter, name, quoted description, size, link targets, Codex policy.
@@ -72,7 +72,7 @@ jobs:
       # The CedarLoom Directory reads brand/capabilities.json at a pinned commit.
       - name: Brand capabilities
         run: node --test .github/scripts/brand-capabilities.test.mjs
-      # A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside cl-orchestration, the cedarloom bundle and cl-orca.
+      # A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside the orchestration parts (adapters, watcher, coordinate and assistant skills, worker rules, tests).
       - name: Plugin boundary
         run: node --test .github/scripts/plugin-boundary.test.mjs && node .github/scripts/plugin-boundary.mjs
       # release.yml never lets a later push cancel the release job.
@@ -136,8 +136,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on pull requests once the repository is public; while it is private, on pushes to main only.
-        os: ${{ fromJSON((github.event_name == 'push' || !github.event.repository.private) && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        # macOS runs on pushes to main only.
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         node: ['22.23.4']
         # The lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         include:

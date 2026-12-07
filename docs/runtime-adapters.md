@@ -2,7 +2,7 @@
 
 A runtime hosts a worker's session; its adapter is the thin command that starts, watches, stops and removes one-shot workers there, so CedarLoom works the same whichever runtime runs them ([terms](https://cedarloom.github.io/cedarloom/concepts#terms)). This page is the contract every adapter keeps. Read it when you write an adapter or call one.
 
-cl-orchestration ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). Adapters for other runtimes ship this command as plugins of their own ([Adapter plugins](#adapter-plugins)); the core plugins import none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
+The plugin ships two runtimes that need no runtime app: [the plain adapter](#the-plain-adapter) and [the terminal runtime](#the-terminal-runtime). It ships the adapters for other runtimes too ([Adapters for other runtimes](#adapters-for-other-runtimes)); the rest of the plugin imports none of them. The [watcher](watcher.md) and the coordinator skill start every worker in the runtime the machine config names ([Choose a runtime](#choose-a-runtime)).
 
 ## Choose a runtime
 
@@ -10,13 +10,13 @@ The machine config's `runtime` key ([Config](watcher.md#config)) picks the runti
 
 | `runtime` | Command | Workers |
 |---|---|---|
-| `"plain"` (default) | `node <cl-orchestration folder>/adapter/plain.mts` | headless `claude -p`, no window |
-| `"terminal"` | `node <cl-orchestration folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
-| another name, such as `"orca"`, `"t3code"` or `"herdr"` | `node <plugin folder>/adapter/<name>.mts` of the installed `cl-<name>@cedarloom` ([Adapter plugins](#adapter-plugins)) | the adapter's runtime |
+| `"plain"` (default) | `node <plugin folder>/adapter/plain.mts` | headless `claude -p`, no window |
+| `"terminal"` | `node <plugin folder>/adapter/terminal.mts` | interactive `claude` in a new window of your terminal app, which you can watch and answer |
+| `"orca"`, `"t3code"` or `"herdr"` | `node <plugin folder>/adapter/<name>.mts` ([Adapters for other runtimes](#adapters-for-other-runtimes)) | the adapter's runtime |
 | an absolute path | the path, with the watcher's Node.js when it ends in `.mts`, `.mjs` or `.js`, else as an executable | the adapter's runtime |
 
-- [adapter/runtime.mts](../plugins/cl-orchestration/adapter/runtime.mts) runs a runtime for the watcher and the coordinator. For a name it looks up the plugin's folder at each call, in Claude Code's list of installed plugins: `installed_plugins.json` in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`. Only a user-scope install counts.
-- The loader takes a name of a lower-case letter, then lower-case letters, digits and hyphens, or an absolute path. It checks neither a name's plugin nor a path's file, so a plugin update or removal does not refuse the machine config. A name whose plugin is not installed, or a missing file, fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error. The error for a name says which plugin to install.
+- [adapter/runtime.mts](../plugins/cedarloom/adapter/runtime.mts) runs a runtime for the watcher and the coordinator. It maps a name to `adapter/<name>.mts` beside it and looks up no installed plugin.
+- The loader takes a name of a lower-case letter, then lower-case letters, digits and hyphens, or an absolute path. It checks neither a name's adapter nor a path's file, so a plugin update or removal does not refuse the machine config. A name that is no adapter, or a missing file, fails where the runtime runs: the watcher logs it for each start and worker it affects, and the coordinator reports the error.
 - The watcher records each worker's runtime, the name or the path, in `jobs.json` and reaches the worker through that runtime later, so a changed `runtime` applies to new workers only.
 - Every runtime gets `--permission-mode` with the machine config's `workerPermissionMode`, and `--model` and `--effort` with the `build` role of the repository's resolved config ([Model map](plugins.md#model-map)); the terminal runtime also gets `--terminal-command` when `terminalCommand` is set.
 
@@ -65,13 +65,13 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 - Each job has a folder in `$XDG_STATE_HOME/cedarloom/plain-adapter/<job>/` (`~/.local/state` when `XDG_STATE_HOME` is unset): `job.json` (process id and start time, repository, worktree, branch), `worker.log` (the worker's output) and `worktree/`.
 - `status` reads a worker as running while a process with its id and start time exists, so a process id the system reused after a restart does not count.
 - `stop` sends SIGTERM to the worker's process group and SIGKILL to what remains of it after 10 seconds. A process the worker leaves running after it ends on its own is not tracked.
-- Every git call first refuses a repository whose own config (local or worktree scope, which a worker can write) sets a command or a fetch elsewhere: `filter.*`, `core.sshCommand`, `credential.*`, `url.*.insteadOf`, `include.*` and the others `RUNS` lists in [delete-branch.mjs](../plugins/cl-orchestration/skills/coordinate/delete-branch.mjs). The error names the key and the repository; remove the setting to go on. A submodule's repository has its own config: `cleanup` refuses a worktree whose index holds a checked-out submodule, as `git worktree remove` does, and fetches leave submodules out.
+- Every git call first refuses a repository whose own config (local or worktree scope, which a worker can write) sets a command or a fetch elsewhere: `filter.*`, `core.sshCommand`, `credential.*`, `url.*.insteadOf`, `include.*` and the others `RUNS` lists in [delete-branch.mjs](../plugins/cedarloom/skills/coordinate/delete-branch.mjs). The error names the key and the repository; remove the setting to go on. A submodule's repository has its own config: `cleanup` refuses a worktree whose index holds a checked-out submodule, as `git worktree remove` does, and fetches leave submodules out.
 - `cleanup` counts commits against the `origin` branches as the clone last saw them; a push updates that view.
 - Linux and macOS; `stop` does not work on Windows.
 
 ## The terminal runtime
 
-[plugins/cl-orchestration/adapter/terminal.mts](../plugins/cl-orchestration/adapter/terminal.mts) opens a new window of your terminal app for each worker and runs interactive `claude` there, in the job's worktree, as if you typed it. You watch the worker, answer its permission prompts and questions, and type to it. It needs a logged-in desktop session; Linux and macOS, Windows untested.
+[plugins/cedarloom/adapter/terminal.mts](../plugins/cedarloom/adapter/terminal.mts) opens a new window of your terminal app for each worker and runs interactive `claude` there, in the job's worktree, as if you typed it. You watch the worker, answer its permission prompts and questions, and type to it. It needs a logged-in desktop session; Linux and macOS, Windows untested.
 
 - `start` sets up the worktree as the plain adapter does, with the same git checks, and copies the brief to `.cedarloom/brief.md` in it; info/exclude gets that path too. It writes a launch script and runs the launch prefix with the script's path as the last argument: by default `open -a Terminal` on macOS and `x-terminal-emulator -e` on Linux, else the machine config's `terminalCommand` (an argv list), passed as `--terminal-command '<JSON list>'`. The launcher runs detached and is never waited on, since some terminals' commands run as long as their window stays open; status, stop and cleanup never look at it. `start` returns once the window recorded its worker, and fails after 30 seconds without one, naming the launcher's first output line, so a terminal that opens nothing costs no follow-up.
 - The script records its process id and start time, then runs `exec claude --permission-mode <mode> [--model <model>] [--effort <level>] --settings <job folder>/settings.json "Read .cedarloom/brief.md in this folder and do what it says."`. `claude "<prompt>"` starts working on the prompt at once ([CLI reference](https://code.claude.com/docs/en/cli-reference)).
@@ -95,13 +95,12 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 | Konsole | `["konsole", "-e"]` | no |
 | kitty | `["kitty"]` | no |
 
-## Adapter plugins
+## Adapters for other runtimes
 
-The adapter plugins of the [Orca](../plugins/cl-orca/README.md), [T3 Code](../plugins/cl-t3code/README.md) and [Herdr](../plugins/cl-herdr/README.md) runtimes live in this repository, `plugins/cl-orca`, `plugins/cl-t3code` and `plugins/cl-herdr`, and version with the other plugins. Each README says what its runtime needs.
+The adapters of the [Orca](adapters/orca.md), [T3 Code](adapters/t3code.md) and [Herdr](adapters/herdr.md) runtimes ship in the `cedarloom` plugin, in `plugins/cedarloom/adapter/`, and version with it. Each page says what its runtime needs.
 
-1. Install one at user scope with `/plugin install cl-orca@cedarloom` (or `cl-t3code`, `cl-herdr`).
-2. Set the machine config's `runtime` to its name: `"orca"`, `"t3code"` or `"herdr"`.
+Set the machine config's `runtime` to its name: `"orca"`, `"t3code"` or `"herdr"`. Nothing else needs installing.
 
-The name finds the plugin's current folder each time, so an update needs no change, and workers started before it stay reachable: each adapter keeps its job state in its own state folder, not in the plugin folder.
+The name finds the adapter in the plugin's current folder each time, so an update needs no change, and workers started before it stay reachable: each adapter keeps its job state in its own state folder, not in the plugin folder.
 
 An absolute path to an adapter command also works, but the plugin folder holds the version: set `runtime` again after an update, and run the watcher's `stop` before you update, since a worker keeps the path it started with and the watcher can no longer read, stop or remove it once that folder is gone.
