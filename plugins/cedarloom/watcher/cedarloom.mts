@@ -147,9 +147,12 @@ function reviewThreads(repo: string, n: number): Thread[] {
 
 // Whether the rules of a branch (rulesets, not classic branch protection) require signed commits.
 const signedOnly = (repo: string, branch: string) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n').includes('required_signatures');
-// Whether a commit of the pull request has no verified signature. shortcut: GitHub lists a pull request's first 250 commits only,
-// so later ones go unread; read them through the compare API once a pull request that long needs it.
-const unverified = (repo: string, n: number) => gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[] | select(.commit.verification.verified == false) | .sha').trim() !== '';
+// Whether a commit of the pull request may have no verified signature. GitHub lists a pull request's first 250 commits only, so a
+// full listing counts too: its worker checks every commit locally and re-signs.
+function unverified(repo: string, n: number) {
+  const verified = gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified').split('\n').filter(Boolean);
+  return verified.length >= 250 || verified.includes('false');
+}
 
 // The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.
 function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
@@ -222,7 +225,8 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   }
 }
 
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }>, build: Build, poll: Poll) {
+// d.signed: the rules of the base require signed commits.
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean }, build: Build, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
@@ -488,8 +492,18 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     } catch (e) { note(poll, `${repo} ${base}`, `red at ${defaultHead.oid.slice(0, 7)}, owner issue not opened: ${message(e)}`); }
   }
 
-  // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks.
+  // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
+  const signs = (branch: string) => {
+    // A rules read that fails (a plan without rulesets, say) counts as no signature rule, so it holds no other decision.
+    if (!signed.has(branch)) {
+      try { signed.set(branch, signedOnly(repo, branch)); } catch (e) {
+        signed.set(branch, false);
+        note(poll, `${repo} ${branch} rules`, `not read, taken as no signature rule: ${message(e)}`);
+      }
+    }
+    return signed.get(branch) === true;
+  };
   // Read once a pull request may lose a stale cl:session.
   let coordinated: ((branch: string) => boolean) | undefined;
   for (const pr of prs) {
@@ -517,16 +531,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        const unsigned = () => {
-          // A rules read that fails (a plan without rulesets, say) counts as no signature rule, so it holds no other decision.
-          if (!signed.has(pr.baseRefName)) {
-            try { signed.set(pr.baseRefName, signedOnly(repo, pr.baseRefName)); } catch (e) {
-              signed.set(pr.baseRefName, false);
-              note(poll, `${repo} ${pr.baseRefName} rules`, `not read, taken as no signature rule: ${message(e)}`);
-            }
-          }
-          return signed.get(pr.baseRefName) === true && unverified(repo, pr.number);
-        };
+        const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
         d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -542,7 +547,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
           }
-          startFollowUp(repo, clone(), pr, d, cfg.models.build, poll);
+          startFollowUp(repo, clone(), pr, { ...d, signed: signs(pr.baseRefName) }, cfg.models.build, poll);
           poll.running.add(key(repo, pr.number));
           if (merges) poll.merging.add(repo.toLowerCase());
           line = `${'n' in d ? `follow-up ${d.n}` : 'conflict follow-up'} started: ${d.reasons.join('; ')}`;
