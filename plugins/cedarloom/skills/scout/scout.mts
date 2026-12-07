@@ -2,7 +2,7 @@
 // Usage, from a clone of the repository: node scout.mts
 // Exit 0 ok, 1 refused (a link, tracked files, a folder git does not ignore), 2 a bad line in sources.md, 3 any other failure.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,22 +31,23 @@ const list = (dir: string) => {
   try { return readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
 };
 
-// Whether git ignores every file the skill writes and every file already in the folder: a .gitignore negation outranks info/exclude.
-function allIgnored(root: string, names: string[]) {
-  const paths = ['sources.md', 'last-seen.json', 'report-2000-01-01-0000.md', ...names].map((n) => `${BASE}/${n}`);
-  const r = spawnSync(...gitArgs(root, ['check-ignore', '--', ...paths]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// Whether git ignores the folder itself: git does not descend into an ignored folder, so no negation can expose a file in it.
+// The folder must exist, or a rule for folders only (`dir/`) does not match.
+function ignored(root: string) {
+  const r = spawnSync(...gitArgs(root, ['check-ignore', '--', BASE]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (r.status !== 0 && r.status !== 1) throw new Error(`git check-ignore failed: ${r.error?.message ?? r.stderr.trim()}`);
-  return r.stdout.split('\n').filter(Boolean).length === paths.length;
+  return r.status === 0;
 }
 
-// The folder, local only: a link on its path or in it and tracked files in it are refused; else its line goes into info/exclude.
+// The folder, local only: a link on its path or in it and tracked files in it are refused; else its line goes into info/exclude unless git already ignores it.
 export function prepare(root: string): string {
   const dir = join(root, BASE);
   for (const rel of ['.cedarloom', BASE]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
-  const names = list(dir);
-  for (const name of names) if (isLink(join(dir, name))) throw new Refused(`${BASE}/${name} is a link`);
+  for (const name of list(dir)) if (isLink(join(dir, name))) throw new Refused(`${BASE}/${name} is a link`);
   if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
-  if (!allIgnored(root, names)) {
+  // mode applies to a new folder only; no chmod of an existing one, since a swapped parent link would redirect it.
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!ignored(root)) {
     // --git-path answers relative to the repository root, or absolute in a linked worktree.
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
     mkdirSync(dirname(exclude), { recursive: true });
@@ -59,14 +60,7 @@ export function prepare(root: string): string {
     } finally {
       closeSync(fd);
     }
-    if (!allIgnored(root, names)) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
-  }
-  mkdirSync(dir, { recursive: true });
-  const dirFd = openSync(dir, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  try {
-    fchmodSync(dirFd, 0o700);
-  } finally {
-    closeSync(dirFd);
+    if (!ignored(root)) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
   }
   return dir;
 }

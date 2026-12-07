@@ -45,6 +45,11 @@ test('prepare keeps the folder out of git and refuses a link or tracked files', 
   prepare(root);
   assert.match(readFileSync(join(root, '.git/info/exclude'), 'utf8'), /^\.cedarloom\/scout\/$/m);
 
+  const negated = repo();
+  writeFileSync(join(negated, '.gitignore'), '.cedarloom/scout/*\n!.cedarloom/scout/report-2026*.md\n');
+  prepare(negated);
+  assert.match(readFileSync(join(negated, '.git/info/exclude'), 'utf8'), /^\.cedarloom\/scout\/$/m);
+
   const linked = repo();
   mkdirSync(join(linked, '.cedarloom'));
   symlinkSync(tmpdir(), join(linked, '.cedarloom/scout'));
