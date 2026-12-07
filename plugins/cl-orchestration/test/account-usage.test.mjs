@@ -70,6 +70,8 @@ test('account usage: an account that is off (cswap disable) adds no room unless 
   assert.deepEqual(terms(parsed(row(1, true, 70, false), row(2, false, 0, true)), { b5: 10, b7: null }), [['usage-5h', 1]]);
   assert.deepEqual(terms(parsed(row(1, true, 70, false), row(2, false, 0, false)), { b5: 10, b7: null }), [['usage-5h', 5]]);
   assert.deepEqual(terms(parsed(row(1, true, 70, true)), { b5: 10, b7: null }), [['usage-5h', 1]]);
+  // The burn reading keeps it: cswap may switch away from it between two readings, and its points then still count.
+  assert.deepEqual(Object.keys(snapshotOf(parsed(row(1, true, 70, false), row(2, false, 0, true)), 3, NOW).accounts), ['1', '2']);
 });
 
 test('account usage: a start on a model whose own window is at the target waits while other starts pass, and Codex starts use no account', () => {

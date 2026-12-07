@@ -5,7 +5,7 @@ export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
 const WEEK_MS = 7 * 24 * 3_600_000;
-// shortcut: every account switches away at 90, though `cswap list --json` also names an account's own `threshold`; read it once one account's own line matters to the host limit.
+// shortcut: every account switches away at 90, since `cswap list --json` names an account's own `threshold` only where one is set and never cswap's global line; read both once it does.
 const STOP = 90;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
@@ -63,8 +63,8 @@ export function usageOf(enabled: 'auto' | false, run: () => string | null): Usag
   try { return { state: 'read', accounts: parseCswap(text) }; } catch (e) { return { state: 'unknown', why: (e as Error).message }; }
 }
 
-// The accounts whose reading counts: on, or active (a start runs on it), status ok, at most STALE_S old, with both windows. An account that is off adds no room, so its empty or expired plan holds nothing back.
-const usable = (accounts: Account[]) => accounts.filter((a) => (a.active || !a.disabled) && a.status === 'ok' && a.age <= STALE_S && a.five && a.seven);
+// The accounts whose reading counts: status ok, at most STALE_S old, with both windows.
+const usable = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S && a.five && a.seven);
 
 // This precheck's reading for the burn, by account number; null unless the active account's reading counts.
 export function snapshotOf(usage: Usage, working: number, at: number): Snapshot | null {
@@ -120,7 +120,8 @@ export function usageTerms(usage: Usage, rate: Burn, weeklyReservePct: number, m
   if (LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `account ${active.number} needs a login (${active.status})` }], lead: null, numbers: [] };
   if (active.status !== 'ok' || active.age > STALE_S || !active.five || !active.seven) return { terms: [], lead: `usage unknown: account ${active.number} reads ${active.status === 'ok' ? `${Math.round(active.age)} s old` : active.status}`, numbers: [] };
   const target = 100 - weeklyReservePct, until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
-  const pool = usable(usage.accounts).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
+  // An account that is off (cswap disable) is never switched to, so its room admits no start and waits for no switch; the active one still runs starts.
+  const pool = usable(usage.accounts).filter((a) => a.active || !a.disabled).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
   const terms: UsageTerm[] = [];
   // A start runs on the active account, so one at its limit, or past the weekly target where cswap switches away (STOP), waits for the switch while others' room would admit it.
   const spent = active.five.pct >= 99 || active.seven.pct >= 99 ? 'at its limit' : active.seven.pct >= Math.max(target, STOP) ? 'at its weekly target' : null;
