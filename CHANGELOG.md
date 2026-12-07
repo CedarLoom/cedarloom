@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.19.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.18.0...cedarloom-v0.19.0) (2026-12-07)
+
+
+### Features
+
+* **cedarloom:** Codex guard and Antigravity plugin from one source ([#741](https://github.com/CedarLoom/cedarloom/issues/741)) ([1410833](https://github.com/CedarLoom/cedarloom/commit/1410833b07c7404567cf6ea3047d0a2a69592baa))
+* **cedarloom:** scout reports what the tools and dependencies a repository builds on changed ([#762](https://github.com/CedarLoom/cedarloom/issues/762)) ([d4a8ffb](https://github.com/CedarLoom/cedarloom/commit/d4a8ffbee86dc06eec41927dd510ec4304594a8b))
+* **cedarloom:** session features on Codex and Antigravity from the Claude Code files ([#753](https://github.com/CedarLoom/cedarloom/issues/753)) ([7174e6c](https://github.com/CedarLoom/cedarloom/commit/7174e6cb86b7017b73b8e84902335ede54884272))
+* **cedarloom:** workers commit signed, and the watcher re-signs a pull request that a signature rule blocks ([#731](https://github.com/CedarLoom/cedarloom/issues/731)) ([c2395f0](https://github.com/CedarLoom/cedarloom/commit/c2395f05d1102effdfe1469efaf72a8534744ce3))
+* **cli:** cedarloom doctor checks the Claude Code version, cswap and free disk, with --json ([#758](https://github.com/CedarLoom/cedarloom/issues/758)) ([459ed22](https://github.com/CedarLoom/cedarloom/commit/459ed22fa67a24daba3c3da5d40c9d05094eec70))
+* **site:** enforced-by-code table, concept questions, llms.txt, tested-on line and an accessibility check ([#752](https://github.com/CedarLoom/cedarloom/issues/752)) ([cc4856b](https://github.com/CedarLoom/cedarloom/commit/cc4856b1500fb2aee479c939fe7111ea92ee8aca))
+* **site:** one top bar for every CedarLoom site, with the site's pages in the sidebar ([#754](https://github.com/CedarLoom/cedarloom/issues/754)) ([a284b31](https://github.com/CedarLoom/cedarloom/commit/a284b318977d8b723590d40f86a343fba2de24d1))
+* **skillset:** list installed skills, subagents and MCP servers unused for 30 days ([#751](https://github.com/CedarLoom/cedarloom/issues/751)) ([fa45042](https://github.com/CedarLoom/cedarloom/commit/fa4504271f693945d4fa1c356d8fda1a365d3416))
+
+
+### Bug Fixes
+
+* **cedarloom:** the dependency pass numbers its groups in the order of its list ([#737](https://github.com/CedarLoom/cedarloom/issues/737)) ([feb2eb7](https://github.com/CedarLoom/cedarloom/commit/feb2eb7a7facbc0e7f6f1178ef48f77630945e69))
+* **maintain:** the dependency pass names a risk class, not a removed depth tier ([#733](https://github.com/CedarLoom/cedarloom/issues/733)) ([216f995](https://github.com/CedarLoom/cedarloom/commit/216f9950e4d76b4fffab1b3fe085182ced65f9ca))
+* **site:** the shared top bar names the CedarLoom plugin site Workflow ([#756](https://github.com/CedarLoom/cedarloom/issues/756)) ([e06ee70](https://github.com/CedarLoom/cedarloom/commit/e06ee70147ec42fbe8b8436a9072a2296cda141c))
+
 ## [0.18.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.17.0...cedarloom-v0.18.0) (2026-12-07)
 
 
