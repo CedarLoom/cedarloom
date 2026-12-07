@@ -128,7 +128,7 @@ function reviewErrors(value: unknown, path: string, committed: boolean): string[
     if (!isObject(entry)) { found.push(`${at}: must be an object`); continue; }
     if (entry['command'] !== undefined) {
       found.push(...unknownKeys(entry, at, ['command']));
-      if (!(typeof entry['command'] === 'string' && COMMAND.test(entry['command']))) found.push(`${at}.command: must be a command line of 1 to 1000 characters without a control character`);
+      if (!(typeof entry['command'] === 'string' && COMMAND.test(entry['command']))) found.push(`${at}.command: must be a command line of 1 to 1000 characters, not only spaces, without a control character`);
       if (committed) found.push(`${at}.command: ${machineOnly}`);
       continue;
     }
