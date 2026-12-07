@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { late } from '../watcher/cedarloom.mts';
+import { late, outcomeOf, withPr } from '../watcher/cedarloom.mts';
 
 const started = '2026-12-01T10:00:00Z';
 const at = (time) => Date.parse(`2026-12-01T${time}Z`);
@@ -23,4 +23,18 @@ test('watcher: a follow-up or fix worker is out of time 2 hours after it started
     [{ issues: [3] }, '13:00:00', true],
     [{ schedule: 'maintain' }, '13:00:00', true],
   ]) assert.equal(late({ started, ...job }, at(time), 3), out, JSON.stringify({ job, time }));
+});
+
+test('watcher: a worker with a pull request on its branch but no readable result file ends done, one without stays failed', () => {
+  const job = { pr: 7 };
+  for (const reason of ['the worker ended without .cedarloom/result.json', '.cedarloom/result.json: pr is no string']) {
+    const s = withPr({ status: 'failed', result: null, reason }, 7);
+    assert.equal(s.status, 'done');
+    assert.equal(s.reason, `no result file, pull request #7 found (${reason})`);
+    assert.equal(outcomeOf(job, s.status), null);
+  }
+  // A reason the worker wrote itself stays a failure.
+  const own = { status: 'failed', result: { question: null, reason: 'tests red' } };
+  assert.equal(outcomeOf(job, withPr(own, 7).status), 'failed');
+  assert.equal(outcomeOf({}, 'failed'), 'failed');
 });

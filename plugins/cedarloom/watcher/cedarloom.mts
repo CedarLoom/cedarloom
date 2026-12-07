@@ -95,7 +95,10 @@ function ended(job: Job, outcome: Outcome) {
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
 // stops a waiting worker when a reply starts the next), has none until the watcher merges that pull request.
-const outcomeOf = (job: Job, status: string): Outcome | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? 'failed' : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stopped' | 'pr'>, status: string): Outcome | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? 'failed' : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+// A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but has
+// pull request pr on its branch ended done: the pull request is its result and goes through the normal checks.
+export const withPr = (s: Status, pr: number): Status => (s.status === 'failed' && s.result === null ? { status: 'done', result: null, reason: `no result file, pull request #${pr} found${s.reason ? ` (${s.reason})` : ''}` } : s);
 
 // The JSON of runtime's adapter (adapter/runtime.mts, docs/runtime-adapters.md#choose-a-runtime). cleanup refuses with exit 1 and still prints it.
 function adapter(runtime: string, ...args: string[]) {
@@ -913,6 +916,7 @@ function cycle(memory: Memory) {
         continue;
       }
       if (job.pr === undefined) continue;
+      s = withPr(s, job.pr);
       if (job.outOfTime) {
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         label(job.repo, job.pr);
