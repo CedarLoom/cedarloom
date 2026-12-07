@@ -1,6 +1,6 @@
 // A stand-in for the paseo CLI: the calls the adapter makes, with the --json output shapes of Paseo 0.20.0 (packages/cli/src/commands in
 // getpaseo/paseo), its workspaces, agents and calls kept in the JSON file FAKE_PASEO_STATE. FAKE_PASEO_RUN_STATUS sets the status
-// `agent run` prints (Paseo prints created when the first turn did not start).
+// `agent run` prints (Paseo prints created when the first turn did not start); failWorkspaceArchive in the state fails `workspace archive`.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const file = process.env.FAKE_PASEO_STATE;
@@ -24,6 +24,8 @@ if (noun === 'workspace' && verb === 'create') {
   state.workspaces[id] = { path: option('--path'), archived: false };
   done({ workspaceId: id, project: 'p', name: option('--title'), isolation: 'local', cwd: option('--path'), background: false });
 } else if (noun === 'workspace' && verb === 'archive') {
+  if (state.failWorkspaceArchive) fail('WORKSPACE_ARCHIVE_FAILED', 'Workspace archive failed');
+  if (!state.workspaces[target]) fail('WORKSPACE_ARCHIVE_FAILED', `Workspace not found: ${target}`);
   state.workspaces[target].archived = true;
   for (const agent of Object.values(state.agents)) if (agent.workspace === target) agent.Archived = true;
   done({ workspaceId: target, status: 'archived', archivedAt: '2026-12-07T00:00:00.000Z', removedDirectory: false });

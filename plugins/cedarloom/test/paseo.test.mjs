@@ -41,7 +41,7 @@ function setup(name, more = {}) {
     Object.assign(Object.values(s.agents)[0], fields);
     writeFileSync(paseoState, JSON.stringify(s));
   };
-  return { repo, adapter, brief, paseo, agent };
+  return { repo, adapter, brief, paseo, agent, paseoState };
 }
 
 test('start passes the worker options to paseo agent run, and status maps paseo agent inspect', () => {
@@ -119,4 +119,20 @@ test('cleanup refuses a running worker and unpushed commits, then removes the wo
   assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true }, stderr: '' });
   assert.equal(existsSync(worktree), false);
   assert.equal(paseo().workspaces.ws1.archived, true);
+});
+
+test('a start that cannot archive its workspace keeps the job and the worktree, and cleanup by the job id removes them', () => {
+  const { repo, adapter, brief, paseo, paseoState } = setup('kept', { FAKE_PASEO_RUN_STATUS: 'created' });
+  writeFileSync(paseoState, JSON.stringify({ next: 1, workspaces: {}, agents: {}, calls: [], failWorkspaceArchive: true }));
+  const started = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto');
+  assert.equal(started.code, 2);
+  const job = /run cleanup for job ([0-9a-f-]{36})/.exec(started.stderr)[1];
+  assert.equal(worktrees(repo), 2);
+  // The workspace may still run an agent: cleanup archives it first and removes nothing while it cannot.
+  assert.equal(adapter('cleanup', job).code, 2);
+  assert.equal(worktrees(repo), 2);
+  // A workspace Paseo no longer knows counts as archived.
+  writeFileSync(paseoState, JSON.stringify({ ...paseo(), workspaces: {}, failWorkspaceArchive: false }));
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true }, stderr: '' });
+  assert.equal(worktrees(repo), 1);
 });

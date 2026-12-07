@@ -69,7 +69,7 @@ node adapter/paseo.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force` (or the workspace, for a job whose start recorded no agent), so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree and the job's state, archives the Paseo workspace and prints `{"job", "removed": true}`. When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
+It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force` (or the workspace, for a job whose start recorded no agent; a workspace Paseo no longer knows counts as archived), so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree and the job's state, archives the Paseo workspace and prints `{"job", "removed": true}`. When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
 
 ## How it uses Paseo
 
@@ -94,4 +94,5 @@ Paseo can make worktrees itself, but its worktree modes check out or create a na
 - An agent stays open after its turn: a finished worker stays `done` with its agent idle until `cleanup` or `stop` archives it.
 - Paseo reports a stored agent as `closed` until it loads it again after a daemon restart: an unfinished worker then reads as `failed`, and as `running` again if you resume it in Paseo.
 - Without a running Paseo daemon, `status`, `stop` and `cleanup` fail rather than guess.
+- A `start` that fails and cannot archive its workspace, or that the watcher kills at its two-minute limit, leaves a job that no `jobs.json` holds, and nothing sweeps such jobs: run `node adapter/paseo.mts cleanup <job>` with the job id from the error the watcher logs, or from `$XDG_STATE_HOME/cedarloom/paseo-adapter/` (`~/.local/state` when unset).
 - The worker's environment comes from the Paseo daemon, not from the caller of `start`.

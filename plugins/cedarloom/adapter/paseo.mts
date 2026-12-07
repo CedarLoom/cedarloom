@@ -25,7 +25,7 @@ const jobsDir = () => stateDir('paseo-adapter');
 const plain = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 
 // One paseo call with --json: its parsed stdout. Paseo prints {"error": {code, message}} on stderr, after any progress lines, and exits 1;
-// the code goes on the thrown error.
+// its code and message go on the thrown error.
 function paseo(paseoEnv: Record<string, string>, ...args: string[]): Record<string, unknown> {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !PASEO_VARS.includes(k) && !CALLER_VARS.includes(k))), ...paseoEnv };
   let out: string;
@@ -35,10 +35,13 @@ function paseo(paseoEnv: Record<string, string>, ...args: string[]): Record<stri
     const stderr = String((e as { stderr?: unknown }).stderr ?? '').trim();
     let body: { code?: unknown; message?: unknown } | undefined;
     try { body = (JSON.parse(stderr.slice(Math.max(0, stderr.search(/^\{$/m)))) as { error?: typeof body }).error; } catch { body = undefined; }
-    throw Object.assign(new Error(`paseo ${args.slice(0, 2).join(' ')}: ${String(body?.message ?? (stderr || (e as Error).message))}`), { code: body?.code });
+    throw Object.assign(new Error(`paseo ${args.slice(0, 2).join(' ')}: ${String(body?.message ?? (stderr || (e as Error).message))}`), { code: body?.code, detail: body?.message });
   }
   return JSON.parse(out) as Record<string, unknown>;
 }
+// Paseo refuses to archive a workspace it does not know with this message, under the CLI's generic code (handleArchiveWorkspaceRequest
+// in its server's session.ts); an archived workspace archives again without error.
+const unknownWorkspace = (e: unknown) => (e as { code?: unknown }).code === 'WORKSPACE_ARCHIVE_FAILED' && String((e as { detail?: unknown }).detail).startsWith('Workspace not found: ');
 const id = (printed: Record<string, unknown>, key: string) => {
   const value = printed[key];
   if (typeof value !== 'string' || !value) throw new Error(`paseo printed no ${key}`);
@@ -139,7 +142,13 @@ function cleanup(jobId: string) {
   // agent that started a turn since.
   if (live(agent)) paseo(job.paseoEnv, 'agent', 'archive', job.agent as string);
   // A start that recorded no agent may have left one running in the workspace: archiving the workspace archives it, first.
-  if (job.agent === undefined) paseo(job.paseoEnv, 'workspace', 'archive', job.workspace);
+  if (job.agent === undefined) {
+    try {
+      paseo(job.paseoEnv, 'workspace', 'archive', job.workspace);
+    } catch (e) {
+      if (!unknownWorkspace(e)) throw e;
+    }
+  }
   const removed = removeJob(jobsDir(), jobId, job);
   if (!removed.removed || job.agent === undefined) return removed;
   // After git removed the worktree, so Paseo's archive finds no folder to remove.
