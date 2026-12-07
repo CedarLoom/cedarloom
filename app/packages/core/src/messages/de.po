@@ -116,6 +116,10 @@ msgid "undo.backup-changed"
 msgstr "Die Sicherung von {path} passt nicht mehr zu ihrem gespeicherten Hash, daher kann der Lauf nicht rückgängig gemacht werden."
 
 #. js-lingui-explicit-id
+msgid "undo.unsettled"
+msgstr "Lauf {unsettled} läuft noch, oder er wurde unterbrochen und ist noch nicht abgeschlossen, daher plant die Vorschau kein Rückgängigmachen. Warten Sie, bis er endet, oder führen Sie cedarloom undo {run} --yes aus, das ihn zuerst abschließt und dann Lauf {run} rückgängig macht."
+
+#. js-lingui-explicit-id
 msgid "node.version-unsupported"
 msgstr "Node.js {found} läuft; CedarLoom braucht Node.js {required}."
 

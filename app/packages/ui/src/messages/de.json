@@ -21,6 +21,20 @@
       ]
     ],
     "ui.definitions.empty": ["Keine Workflow-Definitionen."],
+    "ui.diff": ["Änderungen"],
+    "ui.diff.withheld": [
+      [
+        "reason",
+        "select",
+        {
+          "credentials": ["Diese Datei enthält Zugangsdaten: Ihr Text wird nie angezeigt."],
+          "unwritten": ["Dieser Schritt hat nichts geschrieben."],
+          "missing": ["Weder das Projekt noch der Laufspeicher enthält die Texte dieses Schritts noch."],
+          "oversized": ["Diese Änderung ist zu groß, um sie als Diff anzuzeigen."],
+          "other": [["reason"]]
+        }
+      ]
+    ],
     "ui.doctor.check": [
       [
         "id",
@@ -92,6 +106,17 @@
     "ui.runs.back": ["Alle Läufe"],
     "ui.runs.empty": ["Noch keine Läufe."],
     "ui.title": ["CedarLoom"],
+    "ui.undo": ["Rückgängig machen"],
+    "ui.undo.apply": ["Diesen Lauf rückgängig machen"],
+    "ui.undo.done": ["Durch Lauf ", ["run"], " rückgängig gemacht."],
+    "ui.undo.nothing": [
+      "Jede Datei ist bereits so wie vor dem Lauf. Das Rückgängigmachen ändert keine Datei und vermerkt den Lauf als rückgängig gemacht."
+    ],
+    "ui.undo.recorded": [
+      "Das Rückgängigmachen wurde als Lauf ",
+      ["run"],
+      " gespeichert, und seine Schritte vor dem Abbruch haben möglicherweise Dateien geändert."
+    ],
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],
