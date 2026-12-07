@@ -1,7 +1,7 @@
 {
   "name": "cedarloom",
   "displayName": "CedarLoom",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue with a watcher that follows up and merges, adds the working rules, the GitHub guard and the mishap log. Each feature is switched in cedarloom.json.",
   "author": {
     "name": "CedarLoom",
