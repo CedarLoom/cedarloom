@@ -155,15 +155,15 @@ No. CedarLoom is the one `cedarloom` plugin for Claude Code and Codex. The watch
 
 ### Will CedarLoom merge my pull requests?
 
-Not by default. The GitHub guard of the `cedarloom` plugin refuses `gh` merges in every Claude Code session. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
+Not by default. With `features.guard` on (the default), the GitHub guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every Claude Code session. It lets a command pass when the guard itself fails. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
 
 ### Does it spend tokens while nothing happens?
 
-Only when work runs. The workflow adds review subagents to the tasks you give Claude. The watcher runs no model until it starts a worker: a pull request follow-up, a ready issue at level b, or a weekly run at level c.
+Only when work runs. The workflow adds review subagents to the tasks you give Claude. The watcher runs no model until it starts a worker: a pull request follow-up, a security alert fix, a ready issue at level b, or a weekly run at level c.
 
 ### Does it work with Codex?
 
-Partly. Codex runs the working rules and the mishap log of the `cedarloom` plugin, but not the GitHub guard or the terminal-questions hooks ([the plugin](/reference/plugins)).
+Partly. Codex runs the working rules of the `cedarloom` plugin once you trust its hook in `/hooks`, and the mishap log with `features.monitor` on. It runs neither the GitHub guard nor the terminal-questions hooks ([the plugin](/reference/plugins)).
 
 ### How do I turn a part off?
 
