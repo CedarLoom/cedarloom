@@ -49,7 +49,7 @@ It never stores prompt text, assistant text, thinking, tool input or output, fil
 The [watcher](watcher.md) appends one JSON line to `outcomes.jsonl` in its state folder each time one of its workers ends, coordinators and weekly runs apart. A line holds only `day` (UTC), `outcome`, `runtime`, `model` (one word as above, `null` for a coordinator's worker) and `issue` (the issue or pull request number, `null` without one). The outcome is one of:
 
 - `merged`: the watcher merged the pull request; the last worker on it gets the line, when the merge happens;
-- `failed`: the worker failed, or ended without a pull request;
+- `failed`: the worker failed, or ended without a pull request; one that opened a pull request on its branch but left no readable result file counts as done, not failed;
 - `stopped`: `cedarloom stop` stopped it, or something else did before it opened a pull request;
 - `timed out`: the watcher stopped it at its time limit.
 
