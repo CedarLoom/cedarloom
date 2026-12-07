@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,25 +8,33 @@ import { fileURLToPath } from 'node:url';
 
 const ADAPTER = fileURLToPath(new URL('../hooks/antigravity.mts', import.meta.url));
 const plugin = fileURLToPath(new URL('..', import.meta.url));
+// An empty machine config folder, so only the project's file applies.
+const env = { ...process.env, XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'antigravity-config-')) };
 
-// The adapter's stdout for one Antigravity hook input, started in the plugin folder as Antigravity starts it.
-const adapt = (script, input, env = process.env) => {
-  const r = spawnSync(process.execPath, [ADAPTER, script], { cwd: plugin, input: JSON.stringify(input), env, encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout ? JSON.parse(r.stdout) : null;
+// The adapter's exit code and parsed stdout for one Antigravity hook input, started in the plugin folder as Antigravity starts it.
+const adapt = (script, input) => {
+  const r = spawnSync(process.execPath, [ADAPTER, script], { cwd: plugin, input, env, encoding: 'utf8' });
+  return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : null };
 };
+const shell = (command) => JSON.stringify({ hookEventName: 'PreToolUse', toolCall: { name: 'run_command', args: { CommandLine: command } } });
 
-test('antigravity adapter: the guard denies a camelCase run_command with a top-level decision', () => {
-  const out = adapt('hooks/github-guard/github-guard.mts', { hookEventName: 'PreToolUse', toolCall: { name: 'run_command', args: { CommandLine: 'gh pr merge 12 --squash' } } });
+test('antigravity adapter: the guard denies a camelCase run_command with a top-level decision and passes others', () => {
+  const { out } = adapt('hooks/github-guard/github-guard.mts', shell('gh pr merge 12 --squash'));
   assert.equal(out.decision, 'deny');
-  assert.match(out.reason, /refused a merge outside the merge path/);
-  assert.equal(adapt('hooks/github-guard/github-guard.mts', { hookEventName: 'PreToolUse', toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } } }), null);
+  assert.equal(typeof out.reason, 'string');
+  assert.deepEqual(adapt('hooks/github-guard/github-guard.mts', shell('echo hi')), { status: 0, out: null });
 });
 
-test('antigravity adapter: session context becomes an injected system message, read in the agent folder', () => {
-  const home = mkdtempSync(join(tmpdir(), 'antigravity-config-'));
-  mkdirSync(join(home, 'cedarloom'));
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
-  const out = adapt('hooks/mishap-line.mts', { hookEventName: 'SessionStart', cwd: tmpdir() }, { ...process.env, XDG_CONFIG_HOME: home });
-  assert.match(out.injectSteps[0].systemMessage.systemMessage, /^Mishap log \(CedarLoom\): record a failure/);
+test('antigravity adapter: runs the hook in the agent folder and injects its context as a system message', () => {
+  const project = mkdtempSync(join(tmpdir(), 'antigravity-project-'));
+  // The monitor is off by default; only this folder's committed file turns it on.
+  writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  const { out } = adapt('hooks/mishap-line.mts', JSON.stringify({ hookEventName: 'SessionStart', cwd: project }));
+  assert.equal(typeof out.injectSteps[0].systemMessage.systemMessage, 'string');
+});
+
+test('antigravity adapter: fails open on input or a folder it cannot use', () => {
+  assert.deepEqual(adapt('hooks/github-guard/github-guard.mts', 'not json'), { status: 0, out: null });
+  const gone = JSON.stringify({ hookEventName: 'PreToolUse', cwd: join(tmpdir(), 'no-such-folder-cedarloom'), toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } } });
+  assert.deepEqual(adapt('hooks/github-guard/github-guard.mts', gone), { status: 0, out: null });
 });

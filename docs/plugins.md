@@ -17,7 +17,7 @@ Claude Code reads the plugin's own files. [.github/scripts/hosts.mjs](../.github
 | Gemini CLI | working rules, mishap line, GitHub guard on `run_shell_command` (`BeforeTool`) | all but coordinate, assistant and away, as commands `/cedarloom:<name>` that load the skill | extension subagents with Gemini CLI's tools, on the session's model |
 | Antigravity | working rules, mishap line, GitHub guard on `run_command`, through [hooks/antigravity.mts](../plugins/cedarloom/hooks/antigravity.mts), which turns Antigravity's input and output into Claude Code's | all but coordinate, assistant and away, `/<name>` | plugin subagents `cedarloom-<role>` with Antigravity's tools, on the session's model |
 
-The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Gemini CLI starts no hook on compaction, so a compacted Gemini session loses the working rules until `/clear`. Antigravity runs its `SessionStart` hooks once per new session. `agy plugin validate` reports the three files in `rules/` as rules without a trigger: they are texts the hooks and skills read, and the loader skips them as rules.
+The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Gemini CLI starts no hook on compaction, so a compacted Gemini session loses the working rules until `/clear`. Antigravity runs its `SessionStart` hooks once per new session. `agy plugin validate` fails with three errors, one per file in `rules/`, each a rule without a trigger: these files are texts the hooks and skills read, and `agy plugin install` installs the plugin and skips them as rules.
 
 ## Features
 
