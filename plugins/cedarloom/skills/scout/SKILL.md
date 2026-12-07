@@ -9,7 +9,7 @@ metadata:
 
 # Scout
 
-Run in a clone of the repository. `scout` below is `node <skill folder>/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It refuses a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder and the validated `sources.md` as JSON. Run it first; on exit 1 or 2, report its message and stop.
+Run in a clone of the repository. `scout` below is `node <skill folder>/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It refuses a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder and the validated `sources.md` as JSON. Run it first; on a nonzero exit, report its message and stop.
 
 ## Rules
 
@@ -47,6 +47,6 @@ When `scout` prints `"sources": null`, or `"unconfirmed": true`, propose the lis
    - the ranked items, each with the source URL, what changed, why it matters, one proposed step and a confidence;
    - the watch list and the failed sources;
    - up to 3 items worth an issue, each with a draft title.
-6. **Last seen.** Only after the report is written: set the entry of each source that loaded to the newest version or date read, or to today when nothing was new. A failed source keeps its entry.
+6. **Last seen.** Only after the report is written: set the entry of each source that loaded to the newest version or date read, or, when nothing was new, set only its date to today. A failed source keeps its entry.
 
 The run is done when the report is written and given, and `last-seen.json` is updated. A run with nothing to rank still reports the watch list. On the user's word later, file each chosen draft as one issue in the project's repository, with the source URL, what changed, why it matters and the proposed step.

@@ -61,7 +61,7 @@ export function prepare(root: string): string {
 function pageUrl(text: string): string | undefined {
   let url: URL;
   try { url = new URL(text); } catch { return undefined; }
-  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (url.protocol !== 'https:' || url.username || url.password || isIP(host) || !host.includes('.') || /(^|\.)(localhost|local|internal)$/i.test(host)) return undefined;
   return url.href;
 }

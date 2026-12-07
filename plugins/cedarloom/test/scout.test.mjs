@@ -35,7 +35,7 @@ test('parseSources reads the three source forms and the watch list', () => {
 });
 
 test('parseSources refuses a source a shell or a fetch could misread', () => {
-  for (const where of ['`a/b` `../secret`', '`a/b; rm -rf ~` releases', 'http://example.com', 'https://localhost/x', 'https://127.0.0.1/x', 'https://[::1]/x', 'file:///etc/passwd']) {
+  for (const where of ['`a/b` `../secret`', '`a/b; rm -rf ~` releases', 'http://example.com', 'https://localhost/x', 'https://localhost./x', 'https://127.0.0.1/x', 'https://[::1]/x', 'file:///etc/passwd']) {
     assert.throws(() => parseSources(`## Sources\n- \`x\`: X, ${where}`), BadInput, where);
   }
 });
