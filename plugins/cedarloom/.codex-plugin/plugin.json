@@ -1,6 +1,6 @@
 {
   "name": "cedarloom",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Preview for Codex: the skills, the working rules and the mishap line. Picks the flow for each task by its risk class and sets up and maintains a repository; the coordinator, the assistant and the watcher run only in Claude Code. Each feature is switched in cedarloom.json.",
   "author": {
     "name": "CedarLoom",
