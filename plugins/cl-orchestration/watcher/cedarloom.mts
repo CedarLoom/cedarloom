@@ -22,7 +22,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -133,6 +133,11 @@ function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
   if (bases !== 1) return `${bases} merge bases with ${base}`;
   return git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', `refs/remotes/origin/${base}...${head}`).split('\0').filter(Boolean);
 }
+
+// The pull request's diff against base for weakenedTests, from the refs changedFiles fetched. The flags override diff and color
+// settings that would change the format; --text shows the lines of a file a NUL byte or a -diff attribute makes binary.
+const testDiff = (clone: string, base: string, head: string) =>
+  hookFreeGit(clone)('-c', 'core.quotePath=false', 'diff', '--text', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', `refs/remotes/origin/${base}...${head}`);
 
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 function merge(repo: string, n: number, head: string, base: string): string {
@@ -502,9 +507,13 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
       } else if (d.action === 'merge') {
         const files = changedFiles(clone(), base, pr);
         const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
+        const weakened = sensitive.length ? [] : weakenedTests(testDiff(clone(), base, pr.headRefOid));
         if (sensitive.length) {
           label(repo, pr.number);
           line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
+        } else if (weakened.length) {
+          label(repo, pr.number);
+          line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
         } else line = merge(repo, pr.number, pr.headRefOid, base);
       }
       if (d.action !== 'merge') poll.green.delete(at);
