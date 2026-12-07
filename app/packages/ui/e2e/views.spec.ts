@@ -91,6 +91,17 @@ test('the token in the fragment opens the session, leaves the address and each v
   await expect(again.getByRole('tabpanel', { name: 'Doctor' }).getByRole('table')).toBeVisible();
 });
 
+test.describe('with a browser that prefers German', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('the page and the refusal of the server speak German', async ({ page }) => {
+    await page.goto(new URL('/', url).href);
+    await expect(page.getByRole('alert')).toContainText('Keine gültige Sitzung.');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await accessible(page);
+  });
+});
+
 test('without the token the session is refused and no view renders', async ({ page }) => {
   await page.goto(new URL('/', url).href);
   await expect(page.getByRole('alert')).toBeVisible();

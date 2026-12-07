@@ -178,6 +178,7 @@ const pageIo = (stateDir: string) => ({
   platform: 'darwin' as const,
   stderr: () => undefined,
   clock: { now: () => new Date('2026-01-01T00:00:00Z'), newRunId: () => 'r1' },
+  env: {},
 });
 
 // A page an earlier start wrote, its folder changed at `seconds` since the epoch.
@@ -335,6 +336,12 @@ describe('start, usage and version', () => {
     const { result, document } = await started(['--help', '--json']);
     const refusal = { code: 'cli.flag-conflict', params: { flags: '--help, --json' } };
     expect([result, document.refusals]).toEqual([{ exitCode: 2 }, [refusal]]);
+  });
+
+  it('refuses in German when LC_MESSAGES names German and LC_ALL is empty, over an English LANG', async () => {
+    const { io, errors } = appIo(['--nope']);
+    io.env = { LC_ALL: '', LC_MESSAGES: 'de_DE.UTF-8', LANG: 'en_US.UTF-8' };
+    expect([await start(io), errors]).toEqual([{ exitCode: 2 }, ['cedarloom-app hat keine Option --nope.\n']]);
   });
 
   it.each(['--version', '-V'])('prints the version for %s alone on stdout, exit 0', async (flag) => {

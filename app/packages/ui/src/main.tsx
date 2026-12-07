@@ -12,6 +12,7 @@ import {
 import { api } from './api.ts';
 import { createRoot } from 'react-dom/client';
 import { App } from './app.tsx';
+import { language } from './message.ts';
 import { openSession } from './session.ts';
 
 // The accent from brand/tokens.css, mixed toward white (0 to 5) and black (7 to 9) around shade 6, the shade that fills use.
@@ -65,6 +66,9 @@ const cssVariablesResolver: CSSVariablesResolver = () => ({
     '--mantine-primary-color-contrast': 'var(--cl-surface)',
   },
 });
+
+// Screen readers and hyphenation take the language of the text from the page.
+document.documentElement.lang = language;
 
 // A printed link pasted into a tab that shows the page changes only the fragment, which loads no page.
 addEventListener('hashchange', () => {

@@ -32,10 +32,11 @@ pnpm_version() {
   node -e "const want = 'pnpm@' + require('./.github/pnpm/package.json').dependencies.pnpm; if (require('./package.json').packageManager !== want) { console.error('check: packageManager in package.json must be ' + want); process.exit(1); }"
 }
 
-# Each compiled catalog and its generated types match en.po; the compile refuses a message id without a text.
+# Each compiled catalog and its generated types match en.po and de.po; the compile refuses a message id without a text,
+# and an id or argument of one catalog that the other lacks.
 messages_fresh() {
   for package in core app ui; do
-    generated="packages/$package/src/messages/en.json packages/$package/src/messages/catalog.ts"
+    generated="packages/$package/src/messages/en.json packages/$package/src/messages/de.json packages/$package/src/messages/catalog.ts"
     before=$(cat $generated | cksum)
     pnpm --filter "@cedarloom/$package" run messages
     if [ "$(cat $generated | cksum)" != "$before" ]; then

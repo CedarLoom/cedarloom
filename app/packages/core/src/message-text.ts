@@ -89,6 +89,7 @@ const argument = (id: string, params: Params, name: unknown): string => {
   return printable(Array.isArray(value) ? value.join(', ') : String(value));
 };
 
+// German catalogs take it too: CLDR gives German the cardinal plural rules of English.
 const ENGLISH_PLURAL = new Intl.PluralRules('en');
 
 // A select argument picks the branch named by its value, "null" for null; a plural argument its exact branch "=n",

@@ -1,0 +1,76 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: de\n"
+
+#. js-lingui-explicit-id
+msgid "ui.title"
+msgstr "CedarLoom"
+
+#. js-lingui-explicit-id
+msgid "ui.loading"
+msgstr "Wird geladen"
+
+#. js-lingui-explicit-id
+msgid "ui.view"
+msgstr "{view, select, doctor {Diagnose} runs {Läufe} definitions {Workflows} other {{view}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.doctor.check"
+msgstr "{id, select, node {Node.js} project {Projekt} plugin {Plugin} definitions {Workflow-Definitionen} generated {Erzeugte Dateien} other {{id}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.doctor.status"
+msgstr "{status, select, pass {Bestanden} warn {Warnung} fail {Fehlgeschlagen} skipped {Übersprungen} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.doctor.plugin"
+msgstr "{version, select, null {{id} aus {root}} other {{id} {version} aus {root}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.doctor.no-plugin"
+msgstr "Es wurde kein cl-workflow-Plugin gefunden."
+
+#. js-lingui-explicit-id
+msgid "ui.column"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} name {Name} source {Quelle} description {Beschreibung} operation {Operation} path {Pfad} other {{column}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.run.status"
+msgstr "{status, select, running {Läuft} done {Fertig} failed {Fehlgeschlagen} interrupted {Unterbrochen} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.run.empty"
+msgstr "Dieser Lauf hat keine Operationen."
+
+#. js-lingui-explicit-id
+msgid "ui.operation.kind"
+msgstr "{kind, select, create {Anlegen} replace {Ersetzen} delete {Löschen} other {{kind}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.operation.status"
+msgstr "{status, select, pending {Ausstehend} done {Fertig} failed {Fehlgeschlagen} settled {Bereinigt} untouched {Unverändert} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.unreachable"
+msgstr "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.empty"
+msgstr "Noch keine Läufe."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.back"
+msgstr "Alle Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.definitions.empty"
+msgstr "Keine Workflow-Definitionen."
+
+#. js-lingui-explicit-id
+msgid "ui.workflow.source"
+msgstr "{source, select, shipped {Plugin} project {Projekt} other {{source}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.findings"
+msgstr "Befunde"

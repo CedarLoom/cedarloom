@@ -16,14 +16,16 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./core-messages.json": "./dist/core-messages.json",
+    "./core-messages.*.json": "./dist/core-messages.*.json",
+    "./language.js": "./dist/language.js",
     "./node-range.js": "./dist/node-range.js"
   },
   "publishConfig": {
     "access": "public",
     "exports": {
       ".": "./dist/index.js",
-      "./core-messages.json": "./dist/core-messages.json",
+      "./core-messages.*.json": "./dist/core-messages.*.json",
+      "./language.js": "./dist/language.js",
       "./node-range.js": "./dist/node-range.js"
     }
   },
@@ -32,7 +34,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "vite build --ssr src/index.ts --outDir dist --emptyOutDir --target esnext && node --eval \"fs.cpSync('../core/src/messages/en.json', 'dist/core-messages.json')\" && node --eval \"fs.cpSync('../core/src/node-range.js', 'dist/node-range.js')\" && node --eval \"fs.cpSync('../../brand/fonts/OFL.txt', 'dist/OFL.txt')\" && node scripts/copy-ui.ts",
+    "build": "vite build --ssr src/index.ts --outDir dist --emptyOutDir --target esnext && node --eval \"for (const language of ['en', 'de']) fs.cpSync('../core/src/messages/' + language + '.json', 'dist/core-messages.' + language + '.json')\" && node --eval \"for (const file of ['language.js', 'node-range.js']) fs.cpSync('../core/src/' + file, 'dist/' + file)\" && node --eval \"fs.cpSync('../../brand/fonts/OFL.txt', 'dist/OFL.txt')\" && node scripts/copy-ui.ts",
     "prepack": "pnpm run build && node --eval \"if (!fs.existsSync('dist/ui/index.html')) { console.error('pack: dist/ui/index.html is missing; build @cedarloom/ui first'); process.exit(1); }\"",
     "messages": "node ../core/scripts/compile-messages.ts && biome format --write src/messages",
     "typecheck": "tsc",

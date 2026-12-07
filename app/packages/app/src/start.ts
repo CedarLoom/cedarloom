@@ -3,6 +3,8 @@ import { parseArgs } from 'node:util';
 import {
   type Code,
   type CompiledMessage,
+  type Language,
+  localeLanguage,
   messageText,
   type Params,
   printable,
@@ -10,9 +12,11 @@ import {
   printableStack,
   type Refusal,
 } from '@cedarloom/core';
+import coreGerman from '@cedarloom/core/messages/de.json' with { type: 'json' };
 import core from '@cedarloom/core/messages/en.json' with { type: 'json' };
 import { projectRoot, resolvedStoreDir, type StoreClock } from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
+import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
 import { type Redirect, sweepRedirects, writeRedirect } from './redirect.ts';
 import { buildServer } from './server.ts';
@@ -55,8 +59,12 @@ interface Options {
 export type Started = { close: () => Promise<number> } | { exitCode: number };
 
 const BIN = 'cedarloom-app';
-const catalog: Readonly<Record<string, CompiledMessage>> = { ...core.messages, ...own.messages };
-const text = (id: Code | keyof MessagePlaceholders, params: Params): string => `${messageText(catalog, id, params)}\n`;
+const catalogs: Record<Language, Readonly<Record<string, CompiledMessage>>> = {
+  en: { ...core.messages, ...own.messages },
+  de: { ...coreGerman.messages, ...ownGerman.messages },
+};
+const text = (env: AppIo['env'], id: Code | keyof MessagePlaceholders, params: Params): string =>
+  `${messageText(catalogs[localeLanguage(env)], id, params)}\n`;
 const refused = (code: Code, params: Params): { refusal: Refusal } => ({ refusal: { code, params } });
 // stringify leaves DEL, C1, format and separator characters raw, only inside strings, where \u escapes parse equal.
 const documentLine = (result: unknown, refusals: Refusal[]): string =>
@@ -135,7 +143,7 @@ const message = (error: unknown): string => `${printable(error instanceof Error 
  * so a failing page, opener or removal is reported and serving goes on.
  */
 export const openPage = (
-  io: Pick<AppIo, 'stateDir' | 'open' | 'platform' | 'stderr' | 'clock'>,
+  io: Pick<AppIo, 'stateDir' | 'open' | 'platform' | 'stderr' | 'clock' | 'env'>,
   root: string,
   url: string,
   json: boolean,
@@ -146,7 +154,7 @@ export const openPage = (
     redirect = writeRedirect(stateDir, url);
     io.open(redirect.path);
     // Snap-packaged browsers, a Windows browser under WSL and a Chromebook's Linux container cannot read the page.
-    if (io.platform === 'linux' && !json) io.stderr(text('server.open-hint', {}));
+    if (io.platform === 'linux' && !json) io.stderr(text(io.env, 'server.open-hint', {}));
     // A page is written after its token starts, so one older than the token's life by the wall clock holds a dead token,
     // unless the machine slept: the token's monotonic clock can stop then.
     for (const error of sweepRedirects(stateDir, io.clock.now().getTime() - TOKEN_MS, redirect))
@@ -168,24 +176,24 @@ const bindRefusal = (error: unknown, port: number): Refusal | undefined => {
 };
 
 /** The exit code of a closing server: a failure prints its stack escaped on stderr, then cli.internal as text; with --json no second document after the start document. */
-export const closed = (io: Pick<AppIo, 'argv' | 'stderr'>, closing: Promise<void>): Promise<number> =>
+export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Promise<void>): Promise<number> =>
   closing.then(
     () => 0,
     (error: unknown) => {
       io.stderr(`${printableStack(error)}\n`);
-      if (!io.argv.includes('--json')) io.stderr(text('cli.internal', {}));
+      if (!io.argv.includes('--json')) io.stderr(text(io.env, 'cli.internal', {}));
       return 5;
     },
   );
 
 // A refusal as the --json document on stdout, else as text on stderr.
-const report = (io: Pick<AppIo, 'stdout' | 'stderr'>, json: boolean, refusal: Refusal): void => {
+const report = (io: Pick<AppIo, 'stdout' | 'stderr' | 'env'>, json: boolean, refusal: Refusal): void => {
   if (json) io.stdout(documentLine(null, [refusal]));
-  else io.stderr(text(refusal.code, refusal.params));
+  else io.stderr(text(io.env, refusal.code, refusal.params));
 };
 
 /** The exit code of a start that threw: its stack escaped on stderr, then cli.internal as the document or as text. */
-export const crashed = (io: Pick<AppIo, 'argv' | 'stdout' | 'stderr'>, error: unknown): number => {
+export const crashed = (io: Pick<AppIo, 'argv' | 'stdout' | 'stderr' | 'env'>, error: unknown): number => {
   io.stderr(`${printableStack(error)}\n`);
   report(io, io.argv.includes('--json'), { code: 'cli.internal', params: {} });
   return 5;
@@ -204,7 +212,7 @@ const request = (io: AppIo, json: boolean, stop: Stop): Options | Started => {
   // The document carries no text, so it cannot carry the usage.
   if (options.help && json) return stop({ code: 'cli.flag-conflict', params: { flags: '--help, --json' } }, 2);
   if (!options.help) return options;
-  io.stdout(text('help.cedarloom-app', {}));
+  io.stdout(text(io.env, 'help.cedarloom-app', {}));
   return { exitCode: 0 };
 };
 

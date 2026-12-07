@@ -10,6 +10,7 @@ export {
 } from './api.ts';
 export { canonicalHash, canonicalJson, type Hasher, JsonValue } from './canonical-json.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';
+export { type Language, languageOf, localeLanguage } from './language.js';
 export {
   type CompiledMessage,
   messageText,

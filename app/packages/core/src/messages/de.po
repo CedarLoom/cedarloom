@@ -1,0 +1,284 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: de\n"
+
+#. js-lingui-explicit-id
+msgid "store.version-unsupported"
+msgstr "Der CedarLoom-Zustandsspeicher hat die Version {found}, und diese Version von CedarLoom liest nur Version {supported}."
+
+#. js-lingui-explicit-id
+msgid "store.locked"
+msgstr "Der CedarLoom-Zustandsspeicher {path} wird von einem anderen CedarLoom-Prozess verwendet, zum Beispiel von einer laufenden cedarloom-app. Beenden Sie ihn, oder nehmen Sie die Änderung in der UI vor."
+
+#. js-lingui-explicit-id
+msgid "store.unreadable"
+msgstr "Der CedarLoom-Zustandsspeicher {path} lässt sich nicht lesen oder schreiben."
+
+#. js-lingui-explicit-id
+msgid "plan.file-changed"
+msgstr "{path} wurde geändert, nachdem CedarLoom die Datei gelesen hat, daher hat CedarLoom sie nicht überschrieben. Prüfen Sie die Datei und führen Sie den Befehl dann erneut aus."
+
+#. js-lingui-explicit-id
+msgid "plan.stale"
+msgstr "Der Plan hat sich geändert, seit er angezeigt wurde. Prüfen Sie den neuen Plan, bevor Sie ihn anwenden."
+
+#. js-lingui-explicit-id
+msgid "plan.path-outside-roots"
+msgstr "{path} liegt außerhalb der Ordner, in die CedarLoom schreibt: .claude/ und .cedarloom/workflows/ in einem Projekt sowie die Agent-Home-Ordner in ~/.orca/bots/."
+
+#. js-lingui-explicit-id
+msgid "plan.symlink"
+msgstr "{path} ist ein symbolischer Link. CedarLoom schreibt nicht durch Links hindurch."
+
+#. js-lingui-explicit-id
+msgid "plan.not-text"
+msgstr "{path} ist keine UTF-8-Textdatei von höchstens 16 MiB, oder CedarLoom darf sie nicht lesen. CedarLoom schreibt nur Textdateien, die es lesen kann."
+
+#. js-lingui-explicit-id
+msgid "plan.text-mismatch"
+msgstr "Der neue Text von {path} passt nicht zum Hash des Plans, daher kann der Plan nicht angewendet werden. Erstellen Sie den Plan neu."
+
+#. js-lingui-explicit-id
+msgid "plan.name-too-long"
+msgstr "Der Pfad von {path} lässt keinen Platz für die temporären Namen, die CedarLoom daneben schreibt, daher kann der Plan nicht angewendet werden. Verwenden Sie kürzere Namen oder einen Projektordner mit einem kürzeren Pfad."
+
+#. js-lingui-explicit-id
+msgid "plan.path-nested"
+msgstr "{path} und ein anderer Pfad des Plans verwenden einen Namen zugleich als Datei und als Ordner, daher kann der Plan nicht angewendet werden."
+
+#. js-lingui-explicit-id
+msgid "plan.path-through-file"
+msgstr "Ein Ordner auf dem Weg zu {path} ist eine Datei, daher kann CedarLoom {path} nicht schreiben."
+
+#. js-lingui-explicit-id
+msgid "plan.folder-denied"
+msgstr "Die Berechtigungen von {denied} hindern CedarLoom daran, {path} zu lesen oder zu schreiben, daher lässt es {path} unverändert. Prüfen Sie diese Berechtigungen und versuchen Sie es dann erneut."
+
+#. js-lingui-explicit-id
+msgid "plan.name-not-portable"
+msgstr "{path} enthält einen Namen, den Windows nicht wie geschrieben behält (einen mit < > \" | ? * oder einem Steuerzeichen, einem Punkt oder Leerzeichen am Ende, oder einen Gerätenamen wie NUL), daher kann der Plan nicht angewendet werden."
+
+#. js-lingui-explicit-id
+msgid "plan.spelling-clash"
+msgstr "{path} und {other} unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form, und dieses Volume speichert sie als zwei Dateien. CedarLoom behandelt sie als einen Pfad, daher kann der Plan nicht angewendet werden."
+
+#. js-lingui-explicit-id
+msgid "apply.no-hard-links"
+msgstr "{path} liegt auf einem Volume ohne Hardlinks, etwa exFAT, FAT oder manche Netzwerkfreigaben. CedarLoom braucht sie, um eine Datei zu ersetzen oder wiederherzustellen, ohne sie halb geschrieben zu hinterlassen. Verschieben Sie das Projekt auf ein Volume mit Hardlinks, etwa APFS, NTFS oder ext4."
+
+#. js-lingui-explicit-id
+msgid "apply.backup-failed"
+msgstr "Die Sicherung von {path} ist fehlgeschlagen, daher wurde Lauf {run} angehalten und die Datei nicht geändert."
+
+#. js-lingui-explicit-id
+msgid "apply.write-mismatch"
+msgstr "{path} passt nach dem Schreiben nicht zum Plan. Lauf {run} wurde angehalten; die Ansicht Läufe von cedarloom-app zeigt, welche Schritte geschrieben wurden."
+
+#. js-lingui-explicit-id
+msgid "apply.recovered"
+msgstr "{path} war vom unterbrochenen Lauf {run} übrig und wurde bereinigt."
+
+#. js-lingui-explicit-id
+msgid "apply.unsettled"
+msgstr "Der unterbrochene Lauf {run} ist bei {path} noch nicht bereinigt, daher wurde nichts geändert. Prüfen Sie, ob CedarLoom die Dateien dort ändern darf und kein Link im Weg ist, und versuchen Sie es dann erneut."
+
+#. js-lingui-explicit-id
+msgid "recovery.skipped"
+msgstr "{path} war vom unterbrochenen Lauf {run} übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
+
+#. js-lingui-explicit-id
+msgid "run.not-found"
+msgstr "Kein Lauf mit der ID {run}."
+
+#. js-lingui-explicit-id
+msgid "run.already-undone"
+msgstr "Lauf {run} wurde bereits durch Lauf {by} rückgängig gemacht."
+
+#. js-lingui-explicit-id
+msgid "undo.replaced"
+msgstr "Lauf {run} wurde später durch Lauf {by} erneut rückgängig gemacht, daher lässt sich ein älteres Rückgängigmachen davon nicht mehr zurückholen."
+
+#. js-lingui-explicit-id
+msgid "undo.file-changed"
+msgstr "{path} wurde nach dem Lauf geändert, daher würde das Rückgängigmachen diese Änderung verlieren. Nichts wurde wiederhergestellt."
+
+#. js-lingui-explicit-id
+msgid "undo.result-kept"
+msgstr "{path} ist noch so, wie Lauf {run} die Datei hinterlassen hat, und dieses Rückgängigmachen würde Lauf {run} als rückgängig gemacht zählen. Nichts wurde wiederhergestellt."
+
+#. js-lingui-explicit-id
+msgid "undo.backup-missing"
+msgstr "Die Sicherung von {path} fehlt, daher kann der Lauf nicht rückgängig gemacht werden."
+
+#. js-lingui-explicit-id
+msgid "undo.backup-changed"
+msgstr "Die Sicherung von {path} passt nicht mehr zu ihrem gespeicherten Hash, daher kann der Lauf nicht rückgängig gemacht werden."
+
+#. js-lingui-explicit-id
+msgid "node.version-unsupported"
+msgstr "Node.js {found} läuft; CedarLoom braucht Node.js {required}."
+
+#. js-lingui-explicit-id
+msgid "project.path-unresolvable"
+msgstr "Der echte Pfad von {path} lässt sich nicht auflösen, daher kann CedarLoom nicht erkennen, welcher Zustandsspeicher zu diesem Projekt gehört. Nichts wurde geändert."
+
+#. js-lingui-explicit-id
+msgid "project.not-found"
+msgstr "{cwd} liegt nicht im Arbeitsverzeichnis eines Git-Repositorys. Starten Sie CedarLoom in Ihrem Projektordner."
+
+#. js-lingui-explicit-id
+msgid "project.git-unreadable"
+msgstr "{path} ist weder ein Ordner noch eine Datei, die mit \"gitdir: \" beginnt, oder lässt sich nicht lesen, daher kann CedarLoom nicht erkennen, in welchem Projekt dieser Ordner liegt. Nichts wurde geändert."
+
+#. js-lingui-explicit-id
+msgid "plugin.found"
+msgstr "{id} {version, select, null {ohne gespeicherte Version} other {Version {version}}} (Bereich {scope}) in {root} gefunden."
+
+#. js-lingui-explicit-id
+msgid "plugin.not-found"
+msgstr "Das Plugin cl-workflow aus dem CedarLoom-Marketplace ist für dieses Projekt in {pluginsRoot} nicht installiert. Installieren Sie es mit claude plugin marketplace add CedarLoom/cedarloom und dann claude plugin install cl-workflow@cedarloom, oder geben Sie mit --plugin-root einen Plugin-Ordner an."
+
+#. js-lingui-explicit-id
+msgid "plugin.record-unknown"
+msgstr "{file} lässt sich nicht lesen oder hat eine Form, die CedarLoom nicht kennt, daher lässt sich das Plugin nicht finden. Geben Sie den Plugin-Ordner mit --plugin-root an."
+
+#. js-lingui-explicit-id
+msgid "plugin.untrusted"
+msgstr "{id} ist nicht cl-workflow aus dem CedarLoom-Marketplace, daher führt CedarLoom seinen Generator nicht aus."
+
+#. js-lingui-explicit-id
+msgid "plugin.marketplace-untrusted"
+msgstr "Der Marketplace {marketplace} stammt aus {source}, nicht aus dem Repository CedarLoom/cedarloom, daher führt CedarLoom seine Plugins nicht aus. Geben Sie mit --plugin-root einen Plugin-Ordner an, dem Sie vertrauen."
+
+#. js-lingui-explicit-id
+msgid "plugin.too-old"
+msgstr "Das Plugin cl-workflow in {root} ({version, select, null {keine gespeicherte Version} other {Version {version}}}) hat keinen Workflow-Generator. Aktualisieren Sie das Plugin."
+
+#. js-lingui-explicit-id
+msgid "plugin.trust-bypassed"
+msgstr "Der Plugin-Ordner {root} aus --plugin-root wird verwendet. Seine Herkunft wurde nicht geprüft."
+
+#. js-lingui-explicit-id
+msgid "plugin.disabled"
+msgstr "{path, select, null {Keine Einstellungsdatei aktiviert cl-workflow@cedarloom} other {cl-workflow@cedarloom ist in {path} ausgeschaltet}}, daher laufen die für dieses Projekt erzeugten Workflows nicht."
+
+#. js-lingui-explicit-id
+msgid "settings.unreadable"
+msgstr "{path} lässt sich nicht lesen, beginnt mit einer Byte-Order-Mark, ist kein JSON-Objekt, hat einen doppelten Schlüssel, den CedarLoom ändern würde, oder sein enabledPlugins, permissions oder permissions.deny hat den falschen Typ, daher verwendet oder ändert CedarLoom die Datei nicht. Korrigieren Sie zuerst die Datei."
+
+#. js-lingui-explicit-id
+msgid "settings.owner-entry"
+msgstr "{kept, select, false {{key} in {path} wurde außerhalb von CedarLoom gesetzt, und dieser Plan ändert den Wert von true auf false. Machen Sie den Lauf rückgängig, um ihn zurückzusetzen.} other {{key} in {path} wurde außerhalb von CedarLoom gesetzt, geändert oder entfernt, daher hat CedarLoom den Eintrag nicht angefasst. Ändern Sie ihn bei Bedarf selbst.}}"
+
+#. js-lingui-explicit-id
+msgid "definition.invalid"
+msgstr "Die Workflow-Definition {path} hat {count, plural, one {# Problem} other {# Probleme}}. Der Generator generator/generate.mjs des Plugins nennt sie, wenn er vom Stammordner des Projekts aus mit --prefix '''' --out .claude --check darauf ausgeführt wird."
+
+#. js-lingui-explicit-id
+msgid "definition.stale"
+msgstr "Die aus der Workflow-Definition {name} erzeugten Dateien weichen von dem ab, was der Generator des Plugins jetzt schreibt: {paths}. Erzeugen Sie sie mit dem Generator des Plugins neu, und löschen Sie selbst jede aufgeführte Datei, die er nicht schreibt."
+
+#. js-lingui-explicit-id
+msgid "generated.folder-unreadable"
+msgstr "{path} lässt sich nicht lesen, daher wurden die erzeugten Dateien darin nicht geprüft."
+
+#. js-lingui-explicit-id
+msgid "generated.file-unreadable"
+msgstr "{path} lässt sich nicht lesen, daher hat CedarLoom nicht geprüft, ob es eine erzeugte Datei ist."
+
+#. js-lingui-explicit-id
+msgid "definition.not-json"
+msgstr "{path} lässt sich nicht lesen oder ist kein gültiges JSON."
+
+#. js-lingui-explicit-id
+msgid "definition.name-mismatch"
+msgstr "Die Workflow-Definition {file} hat den Namen {name}, der nicht ihr Dateiname ohne .json ist. Benennen Sie die Datei um oder ändern Sie ihr Feld name, sodass beide übereinstimmen."
+
+#. js-lingui-explicit-id
+msgid "generator.failed"
+msgstr "Der Workflow-Generator {reason, select, timeout {endete nicht innerhalb seines Zeitlimits und wurde angehalten} outputLimit {gab mehr als sein Ausgabelimit aus und wurde angehalten} signal {wurde mit dem Signal {signal} beendet} other {endete mit dem Exit-Code {exitCode}}}: {stderr}"
+
+#. js-lingui-explicit-id
+msgid "generator.output-unknown"
+msgstr "Der Workflow-Generator hat eine Ausgabe geschrieben, die CedarLoom nicht lesen kann: {output}"
+
+#. js-lingui-explicit-id
+msgid "definition.not-found"
+msgstr "Keine {source, select, shipped {mitgelieferte Workflow-Definition} other {Workflow-Definition des Projekts}} mit dem Namen {name}."
+
+#. js-lingui-explicit-id
+msgid "workflow.name-invalid"
+msgstr "{name} ist kein gültiger Workflow-Name. Verwenden Sie höchstens {longest} Kleinbuchstaben, Ziffern und einzelne Bindestriche und keinen Namen, den Windows für ein Gerät reserviert, etwa con, nul, com1 oder lpt1."
+
+#. js-lingui-explicit-id
+msgid "edit.target-invalid"
+msgstr "Der Pointer \"{pointer}\" ist keine Stelle, an der {operation} in dieser Definition angewendet werden kann."
+
+#. js-lingui-explicit-id
+msgid "session.host"
+msgstr "Dieser Server antwortet nur unter 127.0.0.1."
+
+#. js-lingui-explicit-id
+msgid "session.origin"
+msgstr "Anfragen von anderen Websites werden abgelehnt."
+
+#. js-lingui-explicit-id
+msgid "session.token"
+msgstr "Dieser Link wurde bereits verwendet oder ist abgelaufen. Starten Sie cedarloom-app erneut für einen neuen Link."
+
+#. js-lingui-explicit-id
+msgid "session.cookie"
+msgstr "Keine gültige Sitzung. Öffnen Sie den Link, den cedarloom-app ausgegeben hat."
+
+#. js-lingui-explicit-id
+msgid "session.csrf"
+msgstr "Der Anfrage fehlt ihre Sitzungsprüfung. Laden Sie die Seite neu."
+
+#. js-lingui-explicit-id
+msgid "server.port-in-use"
+msgstr "Port {port} ist belegt. Wählen Sie mit --port einen anderen, oder lassen Sie die Option weg, um einen freien Port zu verwenden."
+
+#. js-lingui-explicit-id
+msgid "server.listen-failed"
+msgstr "Der Server kann nicht auf {port, plural, =0 {einem freien Port} other {Port #}} von 127.0.0.1 lauschen: Das System antwortete {error}."
+
+#. js-lingui-explicit-id
+msgid "api.bad-request"
+msgstr "Die Anfrage ist ungültig."
+
+#. js-lingui-explicit-id
+msgid "api.bad-fields"
+msgstr "Die Anfrage ist ungültig. Felder mit Fehlern: {issues}"
+
+#. js-lingui-explicit-id
+msgid "api.not-found"
+msgstr "Nicht gefunden."
+
+#. js-lingui-explicit-id
+msgid "api.internal"
+msgstr "In CedarLoom ist etwas schiefgegangen. Die Details stehen im Terminal, in dem cedarloom-app läuft."
+
+#. js-lingui-explicit-id
+msgid "cli.surplus-argument"
+msgstr "{command} nimmt das Argument {argument} nicht an. Führen Sie {command} --help aus, um die Hilfe zu sehen."
+
+#. js-lingui-explicit-id
+msgid "cli.unknown-flag"
+msgstr "{command} hat keine Option {flag}."
+
+#. js-lingui-explicit-id
+msgid "cli.missing-argument"
+msgstr "{command} braucht {argument}."
+
+#. js-lingui-explicit-id
+msgid "cli.bad-value"
+msgstr "{value} ist kein gültiger Wert für {flag}."
+
+#. js-lingui-explicit-id
+msgid "cli.flag-conflict"
+msgstr "Diese Optionen können nicht zusammen verwendet werden: {flags}."
+
+#. js-lingui-explicit-id
+msgid "cli.internal"
+msgstr "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben."

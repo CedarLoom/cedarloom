@@ -1,0 +1,27 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: de\n"
+
+#. js-lingui-explicit-id
+msgid "help.cedarloom-app"
+msgstr ""
+"Aufruf: cedarloom-app [--port <n>] [--no-open] [--plugin-root <dir>] [--json]\n"
+"\n"
+"Startet die CedarLoom-App für das Projekt im aktuellen Ordner: einen lokalen\n"
+"Server auf 127.0.0.1, der bis zu einer Unterbrechung läuft. Gibt seine URL\n"
+"mit einem Einmal-Token aus und öffnet sie im Standardbrowser.\n"
+"\n"
+"Optionen:\n"
+"  --port <n>           Auf Port <n> lauschen. 0, der Standard, nimmt einen\n"
+"                       freien Port.\n"
+"  --no-open            Die URL ausgeben, ohne den Browser zu öffnen.\n"
+"  --plugin-root <dir>  Diesen cl-workflow-Ordner statt des installierten\n"
+"                       Plugins verwenden. Seine Herkunft wird nicht geprüft.\n"
+"  --json               Ein JSON-Dokument statt Text ausgeben.\n"
+"  --help, -h           Diese Hilfe anzeigen.\n"
+"  --version, -V        Die Version von cedarloom-app ausgeben."
+
+#. js-lingui-explicit-id
+msgid "server.open-hint"
+msgstr "Zeigt der Browser statt CedarLoom einen Fehler zu einer Datei, öffnen Sie die oben ausgegebene URL."

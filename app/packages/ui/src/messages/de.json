@@ -1,0 +1,109 @@
+{
+  "messages": {
+    "ui.column": [
+      [
+        "column",
+        "select",
+        {
+          "check": ["Prüfung"],
+          "status": ["Status"],
+          "run": ["Lauf"],
+          "action": ["Aktion"],
+          "subject": ["Gegenstand"],
+          "started": ["Gestartet"],
+          "name": ["Name"],
+          "source": ["Quelle"],
+          "description": ["Beschreibung"],
+          "operation": ["Operation"],
+          "path": ["Pfad"],
+          "other": [["column"]]
+        }
+      ]
+    ],
+    "ui.definitions.empty": ["Keine Workflow-Definitionen."],
+    "ui.doctor.check": [
+      [
+        "id",
+        "select",
+        {
+          "node": ["Node.js"],
+          "project": ["Projekt"],
+          "plugin": ["Plugin"],
+          "definitions": ["Workflow-Definitionen"],
+          "generated": ["Erzeugte Dateien"],
+          "other": [["id"]]
+        }
+      ]
+    ],
+    "ui.doctor.no-plugin": ["Es wurde kein cl-workflow-Plugin gefunden."],
+    "ui.doctor.plugin": [
+      [
+        "version",
+        "select",
+        { "null": [["id"], " aus ", ["root"]], "other": [["id"], " ", ["version"], " aus ", ["root"]] }
+      ]
+    ],
+    "ui.doctor.status": [
+      [
+        "status",
+        "select",
+        {
+          "pass": ["Bestanden"],
+          "warn": ["Warnung"],
+          "fail": ["Fehlgeschlagen"],
+          "skipped": ["Übersprungen"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.findings": ["Befunde"],
+    "ui.loading": ["Wird geladen"],
+    "ui.operation.kind": [
+      ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]
+    ],
+    "ui.operation.status": [
+      [
+        "status",
+        "select",
+        {
+          "pending": ["Ausstehend"],
+          "done": ["Fertig"],
+          "failed": ["Fehlgeschlagen"],
+          "settled": ["Bereinigt"],
+          "untouched": ["Unverändert"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.run.empty": ["Dieser Lauf hat keine Operationen."],
+    "ui.run.status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Läuft"],
+          "done": ["Fertig"],
+          "failed": ["Fehlgeschlagen"],
+          "interrupted": ["Unterbrochen"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.runs.back": ["Alle Läufe"],
+    "ui.runs.empty": ["Noch keine Läufe."],
+    "ui.title": ["CedarLoom"],
+    "ui.unreachable": [
+      "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
+    ],
+    "ui.view": [
+      [
+        "view",
+        "select",
+        { "doctor": ["Diagnose"], "runs": ["Läufe"], "definitions": ["Workflows"], "other": [["view"]] }
+      ]
+    ],
+    "ui.workflow.source": [
+      ["source", "select", { "shipped": ["Plugin"], "project": ["Projekt"], "other": [["source"]] }]
+    ]
+  }
+}

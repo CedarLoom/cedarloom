@@ -8,16 +8,19 @@ const required = manifest.engines.node;
 const found = process.versions.node;
 const json = process.argv.includes('--json');
 
+// The catalog language from language.js of core, English until it loads.
+let language = 'en';
+
 // The catalog of core: from the workspace package, or from the copy the build ships beside the bundle that inlines core.
 function coreCatalog() {
   try {
-    return require('@cedarloom/core/messages/en.json');
+    return require('@cedarloom/core/messages/' + language + '.json');
   } catch {
-    return require('@cedarloom/app/core-messages.json');
+    return require('@cedarloom/app/core-messages.' + language + '.json');
   }
 }
 
-// The English text of a code from the catalog of core, or the code alone when the catalog does not load.
+// The text of a code from the catalog of core in the locale's language, or the code alone when the catalog does not load.
 function messageOf(code, params) {
   let parts;
   try {
@@ -53,14 +56,19 @@ function report(document, problem) {
   else process.stderr.write(messageOf(problem.code, problem.params) + '\n');
 }
 
-// The range check of core, from the workspace package or from the copy the build ships beside the bundle; a failure to
-// load it ends as cli.internal, as a failure to load the bundle does.
-import('@cedarloom/core/node-range.js')
-  .catch(function () {
-    return import('@cedarloom/app/node-range.js');
-  })
-  .then(function (range) {
-    if (range.nodeSupported(found, required)) {
+// A plain module of core, from the workspace package or from the copy the build ships beside the bundle.
+function coreModule(file) {
+  return import('@cedarloom/core/' + file).catch(function () {
+    return import('@cedarloom/app/' + file);
+  });
+}
+
+// The range check and the language of core; a failure to load them ends as cli.internal, as a failure to load the
+// bundle does.
+Promise.all([coreModule('node-range.js'), coreModule('language.js')])
+  .then(function (modules) {
+    language = modules[1].localeLanguage(process.env);
+    if (modules[0].nodeSupported(found, required)) {
       return import('@cedarloom/app').then(function (app) {
         app.run(manifest);
       });
