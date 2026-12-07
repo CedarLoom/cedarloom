@@ -29,8 +29,9 @@ const run = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, i
   cwd: typeof input?.cwd === 'string' ? input.cwd : process.cwd(),
   input: JSON.stringify(mapped),
   encoding: 'utf8',
-  // CLAUDE_PID, inherited from a Claude Code shell, would name that process's window file; without it the switch follows the mode.
-  env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CLAUDE_PID')), CLAUDE_PLUGIN_DATA: data, CLAUDE_CODE_ENTRYPOINT: 'antigravity' },
+  // A CLAUDE_PID no window file has, so the switch follows the mode: an inherited one, or the adapter's process id, could name a
+  // Claude Code process's file.
+  env: { ...process.env, CLAUDE_PID: 'antigravity', CLAUDE_PLUGIN_DATA: data, CLAUDE_CODE_ENTRYPOINT: 'antigravity' },
   timeout: 25_000,
   killSignal: 'SIGKILL',
   windowsHide: true,

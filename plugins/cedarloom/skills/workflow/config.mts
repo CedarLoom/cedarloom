@@ -489,7 +489,8 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       const floor = models[role];
       if (!v) continue;
       if (floor && (layer === 'local' || layer === 'committed') && rank(v) < rank(floor)) lowered.push(`${at}.${role} is ${v.model} ${v.effort}, below ${floor.model} ${floor.effort} from the ${floor.layer} layer`);
-      else models[role] = { model: v.model, effort: v.effort, ...hostModels(v), layer };
+      // A host key the entry does not set stays as the layers before set it.
+      else models[role] = { model: v.model, effort: v.effort, ...hostModels(floor ?? {}), ...hostModels(v), layer };
     }
     if (lowered.length) {
       low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
@@ -498,6 +499,9 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   // A local section that lowers a role is the machine config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'committed') ? 'committed' : 'machine');
+  // A Claude reviewer without a host key takes the default reviewer's, which the generated agent files carry.
+  const base = hostModels((found[0]?.models as { review: HostModels }).review);
+  for (const r of review) if (r.tool === 'claude') Object.assign(r, { ...base, ...hostModels(r) });
   const claude = review.filter((r) => r.tool === 'claude') as (Pair & Reviewer)[];
   const pool: Pair[] = claude.some((r) => r.layer !== 'committed') ? claude : [(found[0]?.models as { review: Pair }).review, ...claude];
   const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));

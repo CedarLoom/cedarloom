@@ -28,6 +28,11 @@ const START_SKIPS = ['hooks/ask/ask.mjs'];
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mjs': 4000 };
+// The Antigravity manifest's description: the coordinator, the assistant and the watcher run only in Claude Code.
+const AGY_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
+// Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
+const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/review-findings\.md\)/g;
+const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule of the repository it breaks)';
 // Claude Code tool names as Antigravity names them; a tool without a counterpart is left out.
 const AGY_TOOLS = { Read: 'read_file', Grep: 'read_file', Glob: 'read_file', Edit: 'edit_file', Write: 'write_file', Bash: 'run_command', WebFetch: 'search_web', WebSearch: 'search_web', Agent: 'invoke_subagent' };
 
@@ -94,7 +99,9 @@ function agents() {
     const role = ROLES[name];
     if (!role) throw new Error(`agents/${file}: add its role to ROLES in host-files.mjs`);
     const fm = frontMatter(text);
-    return { name, description: unquote(fm.description), tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body: text.replace(/^---\n[\s\S]*?\n---\n+/, ''), role };
+    const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
+    if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`agents/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in host-files.mjs`);
+    return { name, description: unquote(fm.description), tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role };
   });
 }
 
@@ -126,7 +133,7 @@ export function files() {
   return [
     ['hooks/codex.json', json(codexHooks())],
     ...list.map((a) => [`codex/agents/cedarloom-${a.name}.toml`, codexAgent(a, models)]),
-    ['antigravity/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: manifest.description })],
+    ['antigravity/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: AGY_DESCRIPTION })],
     ['antigravity/hooks.json', json(antigravityHooks())],
     ...list.map((a) => [`antigravity/agents/${a.name}.md`, antigravityAgent(a, models)]),
   ];
@@ -136,15 +143,19 @@ export function files() {
 // and the committed antigravity/ files at its root. A skill that runs only in Claude Code (metadata.codex "false") loses its
 // SKILL.md; its scripts stay for the parts that import them.
 function build(out) {
+  // The folder is replaced whole, so it must be new or an earlier build, and outside the repository.
+  const earlier = () => { try { return readJson(join(out, 'plugin.json')).name === 'cedarloom'; } catch { return false; } };
+  if (out === root || out.startsWith(`${root}/`) || root.startsWith(`${out}/`) || (existsSync(out) && !earlier())) throw new Error(`--build ${out}: give a new folder outside the repository, or an earlier build`);
   rmSync(out, { recursive: true, force: true });
-  const claudeOnly = readdirSync(join(plugin, 'skills')).filter((n) => frontMatter(readFileSync(join(plugin, 'skills', n, 'SKILL.md'), 'utf8'))?.metadata?.codex === '"false"').map((n) => `skills/${n}/SKILL.md`);
+  const claudeOnly = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).filter((n) => frontMatter(readFileSync(join(plugin, 'skills', n, 'SKILL.md'), 'utf8'))?.metadata?.codex === '"false"').map((n) => `skills/${n}/SKILL.md`);
   const skip = new Set(['agents', 'antigravity', 'codex', 'evals', 'test', '.claude-plugin', '.codex-plugin', 'hooks/claude-code.json', 'hooks/codex.json', ...claudeOnly]);
   cpSync(plugin, out, { recursive: true, filter: (src) => !skip.has(src.slice(plugin.length + 1)) });
   cpSync(join(plugin, 'antigravity'), out, { recursive: true });
 }
 
 if (isMain(import.meta.url)) {
-  const [mode, out] = process.argv.slice(2);
+  const [mode, out, ...extra] = process.argv.slice(2);
+  if (!(mode === undefined || (mode === '--check' && out === undefined) || (mode === '--build' && out)) || extra.length) throw new Error('usage: node .github/scripts/host-files.mjs [--check | --build <folder>]');
   let stale = false;
   for (const [path, content] of files()) {
     const file = join(plugin, path);
@@ -168,9 +179,6 @@ if (isMain(import.meta.url)) {
       else rmSync(join(plugin, dir, f.name));
     }
   }
-  if (mode === '--build') {
-    if (!out) throw new Error('usage: node .github/scripts/host-files.mjs --build <folder>');
-    build(resolve(out));
-  }
+  if (mode === '--build') build(resolve(out));
   if (stale) process.exitCode = 1;
 }
