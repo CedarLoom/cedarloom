@@ -8,10 +8,11 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const HELP = `Usage report page: charts of the usage scan and the mishap log in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
+const HELP = `Usage report page: charts of the usage scan, the mishap log and the watcher's worker outcomes in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
 
 node report.mts [--since <period>] [--project <name>] [--hash-projects]
-  The options are those of scan.mts. The page holds only what scan.mts --json and mishap.mts list --json print.`;
+  The options are those of scan.mts. The page holds only what scan.mts --json and mishap.mts list --json print, and the
+  watcher's worker outcomes counted per day.`;
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
@@ -29,12 +30,30 @@ function json(script: string, args: string[]): unknown {
   return JSON.parse(r.stdout);
 }
 
+const OUTCOMES = new Set(['merged', 'failed', 'stopped', 'timed out']);
+// The watcher's worker ends (watcher/outcomes.jsonl) counted per day and outcome from since (an ISO date) on; a line without a valid
+// day and outcome is skipped, and no other field reaches the page.
+function outcomes(file: string, since: string | null): { day: string; outcome: string; count: number }[] {
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  const counts = new Map<string, number>();
+  for (const line of text.split('\n')) {
+    let end: { day?: unknown; outcome?: unknown };
+    try { end = JSON.parse(line) ?? {}; } catch { continue; }
+    if (typeof end.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(end.day) || (since && end.day < since.slice(0, 10)) || typeof end.outcome !== 'string' || !OUTCOMES.has(end.outcome)) continue;
+    const key = `${end.day}\0${end.outcome}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, count]) => { const [day = '', outcome = ''] = key.split('\0'); return { day, outcome, count }; });
+}
+
 function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
   parseArgs({ args, options: { since: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
-  const data = { scan: json('scan.mts', ['--json', ...args]), mishaps: json('mishap.mts', ['list', '--json']) };
+  const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
+  const data = { scan, mishaps: json('mishap.mts', ['list', '--json']), outcomes: outcomes(join(dir, 'watcher', 'outcomes.jsonl'), scan.since) };
   const file = join(dir, 'report.html');
   // `<` escaped, so no value can end the script element it sits in.
   const parts: Record<string, string> = {

@@ -25,3 +25,21 @@ test('report: the page holds the scan and mishap data but none of the prompt tex
   assert.match(page, /"slug":"flaky-test"/);
   assert.doesNotMatch(page, /MARKER|SECRET|\/home\//);
 });
+
+test('report: the page counts the watcher worker ends per day and outcome', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  const watcher = join(root, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcher, { recursive: true });
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  writeFileSync(join(watcher, 'outcomes.jsonl'), [
+    { day: '2026-11-02', outcome: 'merged', runtime: 'plain', model: 'opus', issue: 7 },
+    { day: '2026-11-01', outcome: 'failed', runtime: 'plain', model: 'opus', issue: 8 },
+    { day: '2026-11-02', outcome: 'merged', runtime: 'orca', model: null, issue: 9 },
+  ].map((end) => `${JSON.stringify(end)}\n`).join(''));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
+  const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
+  assert.deepEqual(data.outcomes, [{ day: '2026-11-01', outcome: 'failed', count: 1 }, { day: '2026-11-02', outcome: 'merged', count: 2 }]);
+});
