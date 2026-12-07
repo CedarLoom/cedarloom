@@ -63,6 +63,15 @@ test('account usage: a stale active reading is unknown, a stale or signed-out ot
   assert.deepEqual(usageTerms(read(account(1, { active: true, p7: 85 }), account(2, { p7: 30 })), { b5: null, b7: 1 }, 20, null, NOW).terms.map((t) => [t.by, t.value]), [['usage-7d', 5]]);
 });
 
+test('account usage: an account that is off (cswap disable) adds no room unless it is the active one, and a row without the flag is on', () => {
+  const row = (number, active, p5, disabled) => ({ number, active, ...(disabled ? { disabled: true } : {}), usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T16:00:00Z' }, sevenDay: { pct: 0, resetsAt: '2026-12-06T02:00:00Z' } } });
+  const parsed = (...rows) => ({ state: 'read', accounts: parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows })) });
+  // Account 2 would add 90 points of 5-hour room if it counted: 110 points at 10 per worker-hour over 2 hours admit 5.
+  assert.deepEqual(terms(parsed(row(1, true, 70, false), row(2, false, 0, true)), { b5: 10, b7: null }), [['usage-5h', 1]]);
+  assert.deepEqual(terms(parsed(row(1, true, 70, false), row(2, false, 0, false)), { b5: 10, b7: null }), [['usage-5h', 5]]);
+  assert.deepEqual(terms(parsed(row(1, true, 70, true)), { b5: 10, b7: null }), [['usage-5h', 1]]);
+});
+
 test('account usage: a start on a model whose own window is at the target waits while other starts pass, and Codex starts use no account', () => {
   const capped = read(account(1, { active: true, models: { [MODEL]: { pct: 90, resetsAt: null } } }));
   assert.deepEqual(terms(capped, NO_BURN, MODEL), [['model-window', 0]]);
