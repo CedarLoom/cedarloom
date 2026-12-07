@@ -1,5 +1,6 @@
 // A stand-in for the paseo CLI: the calls the adapter makes, with the --json output shapes of Paseo 0.20.0 (packages/cli/src/commands in
-// getpaseo/paseo), its workspaces, agents and calls kept in the JSON file FAKE_PASEO_STATE.
+// getpaseo/paseo), its workspaces, agents and calls kept in the JSON file FAKE_PASEO_STATE. FAKE_PASEO_RUN_STATUS sets the status
+// `agent run` prints (Paseo prints created when the first turn did not start).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const file = process.env.FAKE_PASEO_STATE;
@@ -30,7 +31,7 @@ if (noun === 'workspace' && verb === 'create') {
   process.stderr.write(`Using workspace ${option('--workspace')}\n`);
   const id = `agent${state.next++}`;
   state.agents[id] = { Id: id, Status: 'running', Archived: false, PendingPermissions: [], workspace: option('--workspace') };
-  done({ agentId: id, status: 'running', provider: 'claude', cwd: state.workspaces[option('--workspace')].path, title: option('--title') });
+  done({ agentId: id, status: process.env.FAKE_PASEO_RUN_STATUS ?? 'running', provider: 'claude', cwd: state.workspaces[option('--workspace')].path, title: option('--title') });
 } else if (noun === 'agent' && verb === 'inspect') {
   if (!state.agents[target]) fail('AGENT_NOT_FOUND', `Agent not found: ${target}`);
   done(state.agents[target]);

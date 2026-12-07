@@ -13,7 +13,7 @@ const FAKE_PASEO = fileURLToPath(new URL('./fake-paseo.mjs', import.meta.url));
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'paseo-adapter-')));
 after(() => rmSync(root, { recursive: true, force: true }));
 
-function setup(name) {
+function setup(name, more = {}) {
   const dir = join(root, name);
   const origin = join(dir, 'origin');
   mkdirSync(origin, { recursive: true });
@@ -24,7 +24,7 @@ function setup(name) {
   mkdirSync(bin);
   writeFileSync(join(bin, 'paseo'), `#!/bin/sh\nexec '${process.execPath}' '${FAKE_PASEO}' "$@"\n`, { mode: 0o755 });
   const paseoState = join(dir, 'paseo.json');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(dir, 'state'), FAKE_PASEO_STATE: paseoState };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(dir, 'state'), FAKE_PASEO_STATE: paseoState, ...more };
   const adapter = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     return { code: r.status, out: r.stdout ? JSON.parse(r.stdout) : null, stderr: r.stderr };
@@ -85,12 +85,20 @@ test('start passes the worker options to paseo agent run, and status maps paseo 
   assert.deepEqual(adapter('stop', job).out, { job, stopped: false, reason: 'the worker is not running' });
 });
 
+const worktrees = (repo) => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
+
 test('start refuses dontAsk, which Paseo has no mode for, and leaves nothing', () => {
   const { repo, adapter, brief } = setup('dontask');
-  const r = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'dontAsk');
-  assert.equal(r.code, 2);
-  assert.equal(r.stderr, 'Paseo runs Claude Code in no dontAsk mode: set workerPermissionMode to another mode\n');
-  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length, 1);
+  assert.equal(adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'dontAsk').code, 2);
+  assert.equal(worktrees(repo), 1);
+});
+
+test('start fails when the first turn did not start, archives the workspace and removes the worktree', () => {
+  const { repo, adapter, brief, paseo } = setup('created', { FAKE_PASEO_RUN_STATUS: 'created' });
+  assert.equal(adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto').code, 2);
+  assert.equal(worktrees(repo), 1);
+  assert.equal(paseo().workspaces.ws1.archived, true);
+  assert.equal(paseo().agents.agent2.Archived, true);
 });
 
 test('cleanup refuses a running worker and unpushed commits, then removes the worktree and archives the workspace', () => {

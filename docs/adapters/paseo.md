@@ -10,7 +10,7 @@ The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as
 
 ## What the runtime must provide
 
-- A running Paseo daemon, version 0.20.0 or later: the desktop app starts one, else `paseo daemon start`. `start` reaches the daemon that `PASEO_HOST`, else `PASEO_HOME` (default `~/.paseo`), picks; later calls for that job keep those values. A daemon with a password reads it from `PASEO_PASSWORD` in the command's environment.
+- A running Paseo daemon, version 0.20.0 or later: the desktop app starts one, else `paseo daemon start`. `start` reaches the daemon that `PASEO_HOST` or `PASEO_HOME` (default `~/.paseo`) picks, and fails when both are set, as Paseo does; later calls for that job keep those values. A daemon with a password reads it from `PASEO_PASSWORD` in the command's environment.
 - The Claude Code provider working in that daemon (`paseo provider diagnostic claude`).
 - `git` and `paseo` in an absolute folder of the PATH of the command.
 - A repository whose own git config passes the plain adapter's checks ([the plain adapter](../runtime-adapters.md#the-plain-adapter)).
@@ -29,10 +29,10 @@ node adapter/paseo.mts start --repo /work/app --base main --branch feat/login --
 
 It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, as the plain adapter does. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Paseo workspace opens on the worktree, titled with the branch, and a Claude Code agent starts in it with a prompt to follow that brief.
 
-- `--permission-mode <mode>` becomes the agent's Paseo mode, which is Claude Code's [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto` or `bypassPermissions`. Paseo has no `dontAsk` mode for Claude Code, so `start` refuses `dontAsk` with exit 2 and starts nothing. Another value exits 2.
-- `--model <model>` (`haiku`, `sonnet`, `opus` or `fable`) goes to Paseo's `--model`, and `--effort <level>` (`low`, `medium`, `high`, `xhigh` or `max`) to its `--thinking`; another value exits 2. A model that does not offer the effort fails the start with Paseo's error.
+- `--permission-mode <mode>` becomes the agent's Paseo mode, which is Claude Code's [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto` or `bypassPermissions`. Paseo has no `dontAsk` mode for Claude Code, so `start` refuses `dontAsk` with exit 2 and starts nothing, and the config loader refuses a machine config with `runtime` `"paseo"` and `workerPermissionMode` `"dontAsk"`. Another value exits 2.
+- `--model <model>` (`haiku`, `sonnet`, `opus` or `fable`) goes to Paseo's `--model`, and `--effort <level>` (`low`, `medium`, `high`, `xhigh` or `max`) to its `--thinking`; another value exits 2.
 
-The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. When the agent does not start, `start` archives the workspace and removes the worktree; when that archive fails too, the error names the workspace to archive in Paseo.
+The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. Paseo creates the agent even when its first turn does not start (a model that does not offer the effort, say), and then reports it `created`, not `running`: `start` fails then too. When it fails after the workspace opened, it archives the workspace, which archives its agent, and removes the worktree. When that archive fails too, the job stays and the error names it: `cleanup` archives the workspace before it removes the worktree. Each Paseo call has a time limit, 50 seconds for `agent run` and 20 for the others, so a failed start undoes itself within the watcher's two minutes; the job is recorded before the agent starts, so a start killed before it returns leaves a job `cleanup` reaches by its id.
 
 ### status
 
@@ -69,7 +69,7 @@ node adapter/paseo.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force`, so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree and the job's state, archives the Paseo workspace and prints `{"job", "removed": true}`. When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
+It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force` (or the workspace, for a job whose start recorded no agent), so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree and the job's state, archives the Paseo workspace and prints `{"job", "removed": true}`. When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
 
 ## How it uses Paseo
 
@@ -78,10 +78,10 @@ From the Paseo 0.20.0 docs and source, not yet run against a real Paseo. Each ca
 | Step | Paseo command | Fields read |
 |---|---|---|
 | open the workspace | `paseo workspace create --isolation local --path <worktree> --title <branch>` | `workspaceId` |
-| start the agent | `paseo agent run --no-wait --workspace <workspace> --provider claude --title <branch> --mode <mode> [--model <model>] [--thinking <effort>] <prompt>` | `agentId` |
+| start the agent | `paseo agent run --no-wait --workspace <workspace> --provider claude --title <branch> --mode <mode> [--model <model>] [--thinking <effort>] <prompt>` | `agentId`, `status` (`running`, else the first turn did not start) |
 | read its state | `paseo agent inspect <agent>` | `Status`, `Archived`, `PendingPermissions`; error code `AGENT_NOT_FOUND` |
 | end it | `paseo agent archive <agent> --force` (stop), without `--force` (cleanup) | exit status |
-| close the workspace | `paseo workspace archive <workspace>` | exit status |
+| close the workspace, or undo a failed `start` | `paseo workspace archive <workspace>` | exit status |
 
 Sources: [CLI reference](https://github.com/getpaseo/paseo/blob/v0.20.0/public-docs/cli.md), the commands in [packages/cli/src/commands](https://github.com/getpaseo/paseo/tree/v0.20.0/packages/cli/src/commands), the agent states in [agent-lifecycle.ts](https://github.com/getpaseo/paseo/blob/v0.20.0/packages/protocol/src/agent-lifecycle.ts), and the Claude Code modes and thinking options in [providers/claude](https://github.com/getpaseo/paseo/tree/v0.20.0/packages/server/src/server/agent/providers/claude). Paseo prints errors as `{"error": {"code", "message"}}` on stderr with exit status 1.
 
@@ -90,7 +90,7 @@ Paseo can make worktrees itself, but its worktree modes check out or create a na
 ## Known limits
 
 - Not yet tested against a real Paseo: the tests use a fake `paseo` that prints the output shapes above.
-- `workerPermissionMode` `dontAsk` does not work with Paseo; the watcher's workers then fail to start until it is set to another mode.
+- `workerPermissionMode` `dontAsk` does not work with Paseo; the config loader refuses that pair.
 - An agent stays open after its turn: a finished worker stays `done` with its agent idle until `cleanup` or `stop` archives it.
 - Paseo reports a stored agent as `closed` until it loads it again after a daemon restart: an unfinished worker then reads as `failed`, and as `running` again if you resume it in Paseo.
 - Without a running Paseo daemon, `status`, `stop` and `cleanup` fail rather than guess.

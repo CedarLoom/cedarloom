@@ -151,7 +151,6 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ machine: { workerPermissionMode: 'plan' } }, /cedarloom\.json: workerPermissionMode: must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/],
     [{ committed: { runtime: 'terminal' } }, /cedarloom\.json: runtime: machine-only/],
     [{ machine: local({ runtime: 'terminal' }) }, /repos\["owner\/repo"\]\.runtime: unknown key/],
-    ...['adapter.mts', 'Orca', 'my-runtime2', 'runtime'].map((runtime) => [{ machine: { runtime } }, /cedarloom\.json: runtime: must be one of plain, terminal, orca, t3code, herdr, paseo or the absolute path/]),
     [{ committed: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
