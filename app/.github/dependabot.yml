@@ -14,7 +14,9 @@ updates:
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
     groups:
-      npm: { update-types: [minor, patch] }
+      all:
+        patterns:
+          - "*"
   # The site in site/, its own npm project.
   - package-ecosystem: npm
     directory: /site
@@ -22,13 +24,19 @@ updates:
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
     groups:
-      site: { update-types: [minor, patch] }
+      all:
+        patterns:
+          - "*"
   # The pnpm that CI installs.
   - package-ecosystem: npm
     directory: /.github/pnpm
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
+    groups:
+      all:
+        patterns:
+          - "*"
   # The gate tools that scripts/check.sh runs through uvx, and uv for CI.
   - package-ecosystem: pip
     directory: /tools
@@ -36,4 +44,6 @@ updates:
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
     groups:
-      tools: { update-types: [minor, patch] }
+      all:
+        patterns:
+          - "*"
