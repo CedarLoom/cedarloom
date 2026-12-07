@@ -6,7 +6,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The adapters that ship in this folder, each as adapter/<name>.mts.
-export const ADAPTERS = ['plain', 'terminal', 'orca', 't3code', 'herdr'];
+export const ADAPTERS = ['plain', 'terminal', 'orca', 't3code', 'herdr', 'paseo'];
 
 // The program and its leading arguments: a name of ADAPTERS runs its adapter here, a .mts, .mjs or .js path runs with this Node.js,
 // any other path as an executable. Throws when there is nothing to run.

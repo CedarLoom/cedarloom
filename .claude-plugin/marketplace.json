@@ -4,7 +4,7 @@
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"
   },
-  "description": "CedarLoom: one plugin for Claude Code and Codex with the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code and Herdr.",
+  "description": "CedarLoom: one plugin for Claude Code and Codex with the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code, Herdr and Paseo.",
   "plugins": [
     {
       "name": "cedarloom",
