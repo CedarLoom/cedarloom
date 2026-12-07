@@ -1,6 +1,6 @@
 // Structural checks for CedarLoom's plugin skills and the plugin's agents.
 // Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
-// or description budget, or on a skill named like a built-in command, it warns.
+// or description budget, it warns.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -196,7 +196,7 @@ const BUDGETS = [
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cedarloom/agents/review.md': 678,
+  'plugins/cedarloom/agents/review.md': 674,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
@@ -279,31 +279,32 @@ export function pluginFiles() {
     .flatMap(({ name }) => filesIn(join(plugins, name)).filter((p) => !p.slice(plugins.length).split(sep).includes('test')));
 }
 
-// Claude Code's built-in commands and bundled skills (https://code.claude.com/docs/en/commands), `plan` and `review` among them.
-// A plugin skill also starts by its bare name (/name) unless another command takes that name (https://code.claude.com/docs/en/skills).
-export const BUILT_IN = new Set([
-  'add-dir', 'advisor', 'agents', 'artifact-capabilities', 'artifact-diagramming', 'artifacts', 'auto-mode-setup', 'autocompact', 'autofix-pr',
-  'background', 'batch', 'branch', 'btw', 'bug', 'cd', 'chrome', 'claude-api', 'claude-approvals', 'claude-in-chrome', 'clear', 'code-review',
-  'color', 'compact', 'config', 'context', 'copy', 'cost', 'dataviz', 'debug', 'deep-research', 'design', 'design-login', 'design-sync',
-  'desktop', 'diff', 'doctor', 'effort', 'exit', 'export', 'fast', 'feedback', 'fewer-permission-prompts', 'focus', 'fork', 'goal', 'heapdump',
-  'help', 'hooks', 'ide', 'import', 'init', 'insights', 'install-github-app', 'install-slack-app', 'keybindings', 'list-agents', 'login',
-  'logout', 'loop', 'mcp', 'memory', 'mobile', 'model', 'motion', 'output-style', 'passes', 'permissions', 'plan', 'plugin', 'plugin-authoring',
-  'powerup', 'pr-comments', 'privacy-settings', 'radio', 'rate-limit-options', 'recap', 'release-notes', 'reload-plugins', 'reload-skills',
-  'remote-control', 'remote-env', 'rename', 'restart', 'resume', 'review', 'rewind', 'run', 'run-skill-generator', 'sandbox', 'schedule',
-  'scroll-speed', 'security-review', 'setup-bedrock', 'setup-vertex', 'ship', 'simplify', 'skill-doctor', 'skills', 'slides', 'stats',
-  'status', 'statusline', 'steward', 'stickers', 'stop', 'subtask', 'tasks', 'team-onboarding', 'teleport', 'terminal-setup', 'theme', 'tui',
-  'ultraplan', 'ultrareview', 'update-config', 'upgrade', 'usage', 'usage-credits', 'verify', 'vim', 'voice', 'web-setup', 'whiteboard',
-  'workflow-authoring', 'workflows',
+// Claude Code's built-in commands, their aliases and its bundled skills (https://code.claude.com/docs/en/commands), `plan` and `review`
+// among them. A plugin skill also starts by its bare name (/name) unless another command takes that name (https://code.claude.com/docs/en/skills).
+const BUILT_IN = new Set([
+  'access', 'add-dir', 'advisor', 'agents', 'allowed-tools', 'android', 'app', 'artifact-capabilities', 'artifact-diagramming', 'artifacts',
+  'auto-mode-setup', 'autocompact', 'autofix-pr', 'background', 'bashes', 'batch', 'bg', 'branch', 'btw', 'bug', 'cd', 'checkpoint',
+  'checkup', 'chrome', 'claude-api', 'claude-approvals', 'claude-in-chrome', 'clear', 'code-review', 'color', 'compact', 'config', 'context',
+  'continue', 'copy', 'cost', 'dataviz', 'debug', 'deep-research', 'design', 'design-login', 'design-sync', 'desktop', 'diff', 'doctor',
+  'effort', 'exit', 'export', 'fast', 'feedback', 'fewer-permission-prompts', 'focus', 'fork', 'goal', 'heapdump', 'help', 'hooks', 'ide',
+  'import', 'init', 'insights', 'install-github-app', 'install-slack-app', 'ios', 'keybindings', 'list-agents', 'login', 'logout', 'loop',
+  'mcp', 'memory', 'mobile', 'model', 'motion', 'new', 'output-style', 'passes', 'peers', 'permissions', 'plan', 'plugin',
+  'plugin-authoring', 'powerup', 'privacy-settings', 'proactive', 'quit', 'radio', 'rate-limit-options', 'rc', 'recap', 'release-notes',
+  'reload-plugins', 'reload-skills', 'remote-control', 'remote-env', 'rename', 'reset', 'restart', 'resume', 'review', 'rewind', 'routines',
+  'run', 'run-skill-generator', 'sandbox', 'schedule', 'scroll-speed', 'security-review', 'settings', 'setup-bedrock', 'setup-vertex',
+  'share', 'ship', 'simplify', 'skill-doctor', 'skills', 'slides', 'stats', 'status', 'statusline', 'steward', 'stickers', 'stop', 'subtask',
+  'tasks', 'team-onboarding', 'teleport', 'terminal-setup', 'theme', 'tp', 'tui', 'ultrareview', 'undo', 'update', 'update-config',
+  'upgrade', 'usage', 'usage-credits', 'verify', 'voice', 'web-setup', 'whiteboard', 'workflow-authoring', 'workflows',
 ]);
 
-// Skill folders (plugins/<plugin>/skills/<name>) by name: two plugins' skills of one name share the bare form, an error; a skill
-// named like a built-in command keeps only its namespaced form, a warning.
+// Skill folders (plugins/<plugin>/skills/<name>) by name: two plugins' skills of one name, or a skill named like a built-in command,
+// would lose the bare form, an error each.
 export function skillNames(dirs) {
   const byName = Map.groupBy(dirs, (dir) => basename(dir));
-  const errors = [...byName].filter(([, same]) => same.length > 1).map(([name, same]) => `skill name "${name}" is used by ${same.join(' and ')}: give each skill a name of its own`);
-  const warnings = dirs.filter((dir) => BUILT_IN.has(basename(dir)))
-    .map((dir) => `${dir}: "${basename(dir)}" is also a built-in command, so only /${basename(dirname(dirname(dir)))}:${basename(dir)} starts the skill`);
-  return { errors, warnings };
+  return [
+    ...[...byName].filter(([, same]) => same.length > 1).map(([name, same]) => `skill name "${name}" is used by ${same.join(' and ')}: give each skill a name of its own`),
+    ...dirs.filter((dir) => BUILT_IN.has(basename(dir))).map((dir) => `${dir}: "${basename(dir)}" is also a built-in command, which takes /${basename(dir)}: give the skill a name of its own`),
+  ];
 }
 
 export function ownSkills() {
@@ -318,9 +319,8 @@ if (isMain(import.meta.url)) {
   const instructions = [...pluginParts('skills'), ...pluginParts('agents'), ...pluginParts('rules')].flatMap(markdownFiles)
     .map((f) => relative(root, f).split(sep).join('/'));
   const budgets = instructions.map((path) => wordBudget(path, readFileSync(join(root, path), 'utf8')));
-  const names = skillNames(dirs);
-  const errors = [...dirs.flatMap(lintSkill), ...names.errors, ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
-  const warnings = [...names.warnings, ...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
+  const errors = [...dirs.flatMap(lintSkill), ...skillNames(dirs), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
+  const warnings = [...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
   for (const e of errors) console.log(`::error::${e.replace(root + '/', '')}`);
   for (const w of warnings) console.log(`::warning::${w.replace(root + '/', '')}`);
   console.log(`${agents.length} agents, ${dirs.length} skills checked, ${errors.length} errors, ${warnings.length} warnings`);

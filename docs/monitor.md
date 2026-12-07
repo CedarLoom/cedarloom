@@ -1,14 +1,14 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/cedarloom:review`, and a usage report of your Claude Code sessions with `/cedarloom:monitor-report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
+Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
 
 ## Mishap trends
 
-`node mishap.mts list --json` prints one object, `schema_version` 1, with `causes`: per cause its `slug`, `kind`, `status`, `status_date` (the date `/cedarloom:review` set the status, for `done` the accepted date, `null` without one) and `seen` (the dates of its Seen lines). An `accepted` or `done` cause also has `seen_per_week_before` and `seen_per_week_after`: its Seen lines per 7 days in the 28 days up to and including the status date, and in the 28 days after it (`null` until those days are over). Days count in UTC, and `add` writes its dates in UTC. A fix whose cause is seen as often after as before is a candidate for removal. The JSON never holds a cause's text, cost or who, and the script refuses to print any other key.
+`node mishap.mts list --json` prints one object, `schema_version` 1, with `causes`: per cause its `slug`, `kind`, `status`, `status_date` (the date `/mishaps` set the status, for `done` the accepted date, `null` without one) and `seen` (the dates of its Seen lines). An `accepted` or `done` cause also has `seen_per_week_before` and `seen_per_week_after`: its Seen lines per 7 days in the 28 days up to and including the status date, and in the 28 days after it (`null` until those days are over). Days count in UTC, and `add` writes its dates in UTC. A fix whose cause is seen as often after as before is a candidate for removal. The JSON never holds a cause's text, cost or who, and the script refuses to print any other key.
 
 ## Usage report
 
-`/cedarloom:monitor-report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
+`/report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
 
 It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and the [watcher's worker outcomes](#worker-outcomes) counted per day and nothing else, and opens offline from the file, in light and dark. It shows:
 

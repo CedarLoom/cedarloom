@@ -14,10 +14,10 @@ test('merge checks: an owner-only file is one under a path entry or with a name 
   assert.deepEqual(ownerOnly(POLICY, [...others, ...owners]), owners);
 });
 
-test('merge checks: by default, the files that instruct agents, configure editors and hooks, or define a container are the owner\'s', () => {
+test('merge checks: by default, the files that leak secrets, steer agents or change merging are the owner\'s, and the rest of .github and the plugin manifests are not', () => {
   const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const owners = ['AGENTS.md', 'pkg/CLAUDE.md', 'docs/agents/x.md', 'orca.yaml', '.devcontainer/devcontainer.json', '.devcontainer.json', 'web/.devcontainer.json', '.vscode/tasks.json', '.husky/pre-commit', '.githooks/pre-push', 'pkg/.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook-local.toml', '.lefthook.jsonc', '.codex/config.toml', '.cursor/rules/x.mdc', '.claude-plugin/plugin.json', 'Dockerfile', 'docker/Dockerfile.dev', 'app.containerfile', 'compose.yaml', 'docker-compose.override.yml', '.env.local', '.envrc', '.cedarloom/result.json', 'work/.cedarloom/runs/r1/plan.md'];
-  const others = ['README.md', 'src/compose.ts', 'docs/compose.md', 'src/environment.ts', 'docs/agentsx.md', 'docs/AGENTS-guide.md', 'docs/lefthook.md'];
+  const owners = ['AGENTS.md', 'pkg/CLAUDE.md', 'docs/agents/x.md', 'orca.yaml', '.devcontainer/devcontainer.json', '.devcontainer.json', 'web/.devcontainer.json', '.vscode/tasks.json', '.husky/pre-commit', '.githooks/pre-push', 'pkg/.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook-local.toml', '.lefthook.jsonc', '.codex/config.toml', '.cursor/rules/x.mdc', '.github/workflows/x.yml', '.github/dependabot.yml', '.github/CODEOWNERS', 'plugins/cedarloom/skills/coordinate/policy.mjs', 'Dockerfile', 'docker/Dockerfile.dev', 'app.containerfile', 'compose.yaml', 'docker-compose.override.yml', '.env.local', '.envrc', '.cedarloom/result.json', 'work/.cedarloom/runs/r1/plan.md'];
+  const others = ['README.md', '.github/scripts/x.mjs', '.claude-plugin/plugin.json', 'src/compose.ts', 'docs/compose.md', 'src/environment.ts', 'docs/agentsx.md', 'docs/AGENTS-guide.md', 'docs/lefthook.md'];
   assert.deepEqual(ownerOnly(policy, [...others, ...owners]), owners);
 });
 

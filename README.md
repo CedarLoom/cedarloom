@@ -55,10 +55,10 @@ You can just describe a task. These commands start a specific kind of work:
 
 | Command | What it does |
 |---|---|
-| `/cedarloom:plan <task>` | Talks a bigger task through with you and writes a plan before any code. |
-| `/cedarloom:away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/cedarloom:away 2h`. This applies to every Claude Code session on this computer. |
-| `/cedarloom:away off` | Ends away mode and asks you up to 5 of the saved questions. |
-| `/cedarloom:setup` | Prepares a repository and this computer for agents, for example CedarLoom's settings, an `AGENTS.md` file with its commands and a dev container. It shows a plan and changes nothing until you approve it. |
+| `/spec <task>` | Talks a bigger task through with you and writes a spec before any code. |
+| `/away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/away 2h`. This applies to every Claude Code session on this computer. |
+| `/away off` | Ends away mode and asks you up to 5 of the saved questions. |
+| `/setup` | Prepares a repository and this computer for agents, for example CedarLoom's settings, an `AGENTS.md` file with its commands and a dev container. It shows a plan and changes nothing until you approve it. |
 
 [All commands](#all-commands) are listed further down.
 
@@ -108,7 +108,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 | Orchestration | The coordinator, which starts one worker per issue, the [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
 | Runtime adapters | Run the workers in [Orca](docs/adapters/orca.md), [T3 Code](docs/adapters/t3code.md) or [Herdr](docs/adapters/herdr.md) instead of the default runtime ([Runtime adapters](docs/runtime-adapters.md)). Each needs its runtime app. | `runtime` |
-| Monitor | A mishap log, one file per cause, and `/cedarloom:review` to rank the causes and decide on fixes; a [usage report](docs/monitor.md) of the tools, skills and subagents your Claude Code sessions use. | `features.monitor` (off by default) |
+| Monitor | A mishap log, one file per cause, and `/mishaps` to rank the causes and decide on fixes; a [usage report](docs/monitor.md) of the tools, skills and subagents your Claude Code sessions use. | `features.monitor` (off by default) |
 
 ### Codex
 
@@ -119,30 +119,30 @@ codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
 ```
 
-In Codex you type `$` instead of `/` before a command.
+In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
 
 ## All commands
 
 | Command | What it does |
 |---|---|
-| `/cedarloom:research <task>` | Runs the task as research, without Claude guessing the kind of task. |
-| `/cedarloom:plan <task>` | Settles one task with you and writes the plan. |
-| `/cedarloom:away` | Every session on this computer works alone until `off` or for a span. |
-| `/cedarloom:away off` | Comes back and asks you up to 5 saved questions. |
-| `/cedarloom:setup` | Sets up or updates a repository for agents. |
-| `/cedarloom:maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
-| `/cedarloom:audit` | Checks agent instructions, docs or code and lists findings. |
-| `/cedarloom:improve` | Turns audit findings into one change each, for you to approve. |
-| `/cedarloom:debloat` | Cuts text that says nothing from agent instructions and docs. |
-| `/cedarloom:backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
-| `/cedarloom:skills` | Reviews the skills and plugins installed for your agents and applies only the changes you approve. |
-| `/cedarloom:coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
-| `/cedarloom:assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
-| `/cedarloom:review` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
-| `/cedarloom:monitor-report [24h \| 7d \| 30d \| all] [--project <name>]` | Shows the most used tools, skills and subagents of your Claude Code sessions, with their errors, and writes a chart page of them and the mishap log. |
+| `/research <task>` | Runs the task as research, without Claude guessing the kind of task. |
+| `/spec <task>` | Settles one task with you and writes the spec. |
+| `/away` | Every session on this computer works alone until `off` or for a span. |
+| `/away off` | Comes back and asks you up to 5 saved questions. |
+| `/setup` | Sets up or updates a repository for agents. |
+| `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
+| `/audit` | Checks agent instructions, docs or code and lists findings. |
+| `/improve` | Turns audit findings into one change each, for you to approve. |
+| `/debloat` | Cuts text that says nothing from agent instructions and docs. |
+| `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
+| `/skillset` | Reviews the skills and plugins installed for your agents and applies only the changes you approve. |
+| `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
+| `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
+| `/mishaps` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
+| `/report [24h \| 7d \| 30d \| all] [--project <name>]` | Shows the most used tools, skills and subagents of your Claude Code sessions, with their errors, and writes a chart page of them and the mishap log. |
 | `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the machine config; `cedarloom start`, `stop`, `status`, `list`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
-A command also runs by its short name, such as `/research`, unless another command has that name: `/plan` is Claude Code's own, so use `/cedarloom:plan`. The long form always works. What each command writes: [Skills](docs/skills.md).
+Each command also runs by its long form, such as `/cedarloom:spec`, which works even where another plugin has a command of the same name. What each command writes: [Skills](docs/skills.md).
 
 ## Recommended add-on: Ponytail
 

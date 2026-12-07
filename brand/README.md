@@ -1,6 +1,6 @@
 # Brand
 
-This folder holds the CedarLoom name and logos, the social previews, the palette and font tokens, and the capability list.
+This folder holds the CedarLoom name and logos, the social previews, the palette and font tokens, the capability list and the list of the CedarLoom sites.
 
 ## Capabilities
 
@@ -13,3 +13,9 @@ This folder holds the CedarLoom name and logos, the social previews, the palette
   - `owner`: the plugin that owns it, or `@cedarloom/cli` for the `cedarloom` command.
 
 The list names no other product. `.github/scripts/brand-capabilities.test.mjs` checks its shape in CI.
+
+## Sites
+
+`sites.json` lists each CedarLoom site with its `label`, `url` and `order`, the order of its link in every navbar. The plugins docs build their navbar and footer links from it, leaving out their own entry. `sites.test.mjs` checks its shape.
+
+Other CedarLoom sites fetch `sites.json` from `raw.githubusercontent.com` at a pinned commit during their build, as they fetch the tokens. Keep its path and shape stable: those builds name them.

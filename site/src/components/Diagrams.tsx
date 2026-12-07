@@ -199,7 +199,7 @@ const kinds: [IconName, string][] = [
 const riskClasses: [string, string[]][] = [
   ['routine', ['build', 'one review', 'one fix']],
   ['elevated', ['build', 'one review', 'one fix']],
-  ['critical', ['spec', 'plan check', 'review rounds', 'security']],
+  ['critical', ['spec', 'spec check', 'review rounds', 'security']],
 ];
 
 export function RiskMap(): ReactNode {

@@ -67,7 +67,7 @@ test('a skill flag is a bare true or false, read without its trailing blanks', (
 });
 test('the skills table reads the start flags as the lint does', () => {
   const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cedarloom');
-  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/cedarloom:u` or `/u` (Codex `$cedarloom:u`)');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`)');
   assert.equal(entry('user-invocable: false\t').start, 'the agent');
   assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
   assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
@@ -90,13 +90,13 @@ test('issue text handed to a worker needs the author filter', () => {
   assert.match(lintSkill(skill('a', { body: `${body}\nTrusted authors: the owner.` })).join(), /author filter/);
 });
 test('a skill that reads an issue without a worker needs no filter', () => assert.deepEqual(lintSkill(skill('a', { body: 'Read the issue with all its comments.' })), []));
-test('two plugins\' skills of one name fail; a skill named like a built-in command warns', () => {
+test('two plugins\' skills of one name fail, and so does a skill named like a built-in command', () => {
   const dirs = ['plugins/one/skills/a', 'plugins/two/skills/a', 'plugins/two/skills/b', 'plugins/one/skills/review'];
-  assert.deepEqual(skillNames(dirs), {
-    errors: ['skill name "a" is used by plugins/one/skills/a and plugins/two/skills/a: give each skill a name of its own'],
-    warnings: ['plugins/one/skills/review: "review" is also a built-in command, so only /one:review starts the skill'],
-  });
-  assert.deepEqual(skillNames(['plugins/one/skills/a', 'plugins/two/skills/b']), { errors: [], warnings: [] });
+  assert.deepEqual(skillNames(dirs), [
+    'skill name "a" is used by plugins/one/skills/a and plugins/two/skills/a: give each skill a name of its own',
+    'plugins/one/skills/review: "review" is also a built-in command, which takes /review: give the skill a name of its own',
+  ]);
+  assert.deepEqual(skillNames(['plugins/one/skills/a', 'plugins/two/skills/b']), []);
 });
 test('own skills pass', () => assert.deepEqual(ownSkills().flatMap(lintSkill), []));
 test('own agents pass', () => assert.deepEqual(ownAgents().flatMap(lintAgent), []));

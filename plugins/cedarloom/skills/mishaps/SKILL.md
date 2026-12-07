@@ -1,5 +1,5 @@
 ---
-name: review
+name: mishaps
 description: "Ranks the causes in the mishap log by how often they were seen and proposes one change for each of the top five, for you to decide."
 disable-model-invocation: true
 metadata:
