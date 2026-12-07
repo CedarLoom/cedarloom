@@ -1,0 +1,14 @@
+{
+  "id": "665-config-set-dots",
+  "type": "fix",
+  "pr": 699,
+  "issues": [665],
+  "start": "572e6497a41ebd70ef394feb05cbfade0c82f94a",
+  "merge": "7b101d894a61558a22f858606d79cf30c92b7213",
+  "files": ["cli/README.md", "cli/src/cedarloom.mts", "cli/test/cli.test.mjs"],
+  "acceptance": {
+    "ref": "7b101d894a61558a22f858606d79cf30c92b7213",
+    "paths": ["cli/test/cli.test.mjs"],
+    "command": ["node", "--import", "./.github/scripts/plugin-test-env.mjs", "--test", "cli/test/cli.test.mjs"]
+  }
+}

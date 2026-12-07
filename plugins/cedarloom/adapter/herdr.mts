@@ -1,5 +1,5 @@
 // The Herdr runtime adapter (docs/runtime-adapters.md): runs one interactive Claude Code worker per job in a Herdr workspace on a detached git worktree.
-// Usage: node herdr.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] | status <job> | stop <job> | cleanup <job>
+// Usage: node herdr.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -18,6 +18,9 @@ const BRIEF = '.cedarloom/brief.md';
 const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // Claude Code's permission modes a headless worker can work in (plan does no work).
 const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+// The models and efforts the config loader allows for a role; Claude Code's --model and --effort take them.
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The variables that pick the Herdr server's socket (HERDR_SOCKET_PATH, else the session's folder under XDG_CONFIG_HOME or HOME): kept from start, so later calls reach the same server.
 const HERDR_VARS = ['HERDR_SESSION', 'HERDR_SOCKET_PATH', 'XDG_CONFIG_HOME', 'HOME'];
@@ -172,11 +175,13 @@ function exclude(worktree: string, line: string) {
 }
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode } = values;
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   if (mode !== undefined && !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
+  if (model !== undefined && !MODELS.includes(model)) throw new Error(`usage: --model must be one of ${MODELS.join(', ')}`);
+  if (effort !== undefined && !EFFORTS.includes(effort)) throw new Error(`usage: --effort must be one of ${EFFORTS.join(', ')}`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
@@ -216,7 +221,8 @@ function start(argv: string[]) {
     // Names match [a-z][a-z0-9_-]{0,31} and are unique among live agents.
     const agent = `cl-${job.replaceAll('-', '').slice(0, 29)}`;
     // Herdr passes the arguments after -- to claude.
-    herdr(herdrEnv, 'agent', 'start', agent, '--kind', 'claude', '--pane', pane, ...(mode === undefined ? [] : ['--', '--permission-mode', mode]));
+    const flags = [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
+    herdr(herdrEnv, 'agent', 'start', agent, '--kind', 'claude', '--pane', pane, ...(flags.length ? ['--', ...flags] : []));
     // --wait returns once Herdr saw the turn start (or end), so status never reads the idle agent before it as waiting.
     herdr(herdrEnv, 'agent', 'prompt', agent, PROMPT, '--wait', '--until', 'working', '--until', 'blocked', '--until', 'idle', '--until', 'done', '--timeout', '60000');
   } catch (e) {

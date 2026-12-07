@@ -131,7 +131,7 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
 
 // A fix job that ended without a pull request: its adapter job id, its branch, the keys of every alert it covered, the worker's
 // question or the reason it gave up, if any, and pushed: its branch is on origin.
-export type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null; pushed?: boolean };
+type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null; pushed?: boolean };
 
 const link = (repo: string, key: string) => {
   const [, kind, number] = /^\S+ (dependabot|code-scanning)-(\d+)-(?:fix|report)$/.exec(key) ?? [];

@@ -9,10 +9,7 @@
     "plugins/*/skills/**/*.md",
     "plugins/*/agents/**/*.md",
     "plugins/*/rules/**/*.md",
-    "README.md",
-    "docs/agents/**/*.md",
-    ".github/PULL_REQUEST_TEMPLATE.md",
-    ".github/ISSUE_TEMPLATE/*.md"
+    "docs/agents/**/*.md"
   ],
   "budget": {
     "alwaysLoaded": 1200,
@@ -72,7 +69,6 @@
   "baseline": {
     "AGENTS.md": 826,
     "CLAUDE.md": 3,
-    "README.md": 3309,
     "docs/agents/git-and-processes.md": 910,
     "plugins/cedarloom/skills/review/SKILL.md": 377,
     "plugins/cedarloom/rules/worker.md": 715,

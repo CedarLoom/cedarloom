@@ -1,5 +1,5 @@
 // The Orca runtime adapter for CedarLoom (docs/runtime-adapters.md): runs one Claude Code worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] | status <job> | stop <job> | cleanup <job>
+// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,6 +15,9 @@ type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?:
 const RESULT = '.cedarloom/result.json';
 // Claude Code's permission modes a headless worker can work in (plan does no work).
 const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+// The models and efforts the config loader allows for a role; Claude Code's --model and --effort take them.
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const STATE = process.env['XDG_STATE_HOME'];
@@ -202,11 +205,14 @@ function excludeResult(repo: string) {
 }
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode } = values;
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   if (mode !== undefined && !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
+  if (model !== undefined && !MODELS.includes(model)) throw new Error(`usage: --model must be one of ${MODELS.join(', ')}`);
+  if (effort !== undefined && !EFFORTS.includes(effort)) throw new Error(`usage: --effort must be one of ${EFFORTS.join(', ')}`);
+  if (model !== undefined || effort !== undefined) console.error(`--model and --effort are ignored: Orca's agent launch takes no Claude Code flag`);
   // Orca's agent launch takes no Claude Code flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting.
   if (mode !== undefined) console.error(`--permission-mode ${mode} is ignored: Orca's agent permission setting applies`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.

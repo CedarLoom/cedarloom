@@ -1,4 +1,5 @@
-# Version updates for the `uses:` pins (SHA plus version comment) and the TypeScript toolchain in the root package.json.
+# Version updates for the `uses:` pins (SHA plus version comment) and the root package.json: the TypeScript toolchain and the
+# chart libraries of the usage report (after a bump, run node .github/scripts/vendor-charts.mjs and commit the copies).
 # Not covered, bumped by hand: the actionlint image digest in checks.yml, node-version in the workflows and
 # the Node image of .devcontainer/Dockerfile. Each version update waits until the release is 3
 # days old (cooldown): a release withdrawn within that time never reaches a version-update pull request. Security updates

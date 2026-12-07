@@ -15,7 +15,7 @@ const features: FeatureCard[] = [
   {
     name: 'Workflow',
     icon: 'plan',
-    text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops Claude Code from merging, releasing or pushing to your main branch.',
+    text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops Claude Code from merging pull requests, publishing releases and changing GitHub settings through gh.',
     commands: ['/cedarloom:plan', '/cedarloom:away'],
   },
   {
@@ -27,7 +27,7 @@ const features: FeatureCard[] = [
   {
     name: 'Orchestration',
     icon: 'layers',
-    text: 'Optional. A coordinator session that starts one worker per GitHub issue, and a watcher that follows up on their pull requests and merges only where your settings allow.',
+    text: 'Optional. A coordinator session starts one worker per GitHub issue. A watcher follows up on their pull requests and merges only where your settings allow.',
     commands: ['/cedarloom:coordinate'],
   },
   {

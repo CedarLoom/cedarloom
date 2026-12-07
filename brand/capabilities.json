@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "capabilities": [
+    {
+      "id": "working-rules",
+      "text": "Adds the working rules to the context of each session when it starts, clears or compacts.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "risk-classification",
+      "text": "Classifies each change as routine, elevated or critical by the worst outcome of a wrong change.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "build-review-fix",
+      "text": "Runs the build, review and fix flow that the risk class of a change sets.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "independent-review",
+      "text": "Reviews a branch's diff in a fresh subagent that never saw the reasoning behind the change.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "pull-request-lifecycle",
+      "text": "Opens the GitHub pull request, waits on its checks and fixes failures until it is merged or handed off.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "worker-worktrees",
+      "text": "Starts one worker per issue, each in its own git worktree, and tracks it to its pull request.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "watcher",
+      "text": "Watches repositories to start follow-ups on pull requests, merge green ones, act on security alerts and start ready issues.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "github-guard",
+      "text": "Refuses merges, releases, admin operations and token access on GitHub outside the owner's own steps.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "question-switch",
+      "text": "Switches every session between asking the owner questions and working alone with the questions queued.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "repository-setup",
+      "text": "Sets up a repository with agent instructions, checks, release files and labels, applying only the parts the owner picks.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "maintenance-audits",
+      "text": "Audits instructions, docs and code, runs maintenance passes, and applies the approved findings.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "mishap-log",
+      "text": "Keeps a log of mishaps ranked by cause and reports which tools, skills and subagents sessions use and which fail.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "cli",
+      "text": "Starts, stops and steers the watcher and edits the machine config from any terminal.",
+      "owner": "@cedarloom/cli"
+    }
+  ]
+}

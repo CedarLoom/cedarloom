@@ -10,6 +10,16 @@ Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/cedarloo
 
 `/cedarloom:monitor-report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
 
+It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and nothing else, and opens offline from the file, in light and dark. It shows:
+
+- tiles for sessions, tool calls, tool error rate and tokens (input, output and cache writes), each with a sparkline per day;
+- tokens per model per day, and the tool error rate per day;
+- the top skills, subagents and tools with their errors, and the projects by tokens;
+- the mishap causes as a heat strip, one row per cause and one cell per day, with kind, status and Seen count;
+- "Did the fixes work?": per accepted or done cause with both rates, Seen per week before and after; after not lower reads "removal candidate".
+
+Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
+
 The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It counts per project, session and day (UTC):
 
 - tools, MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error;
@@ -21,7 +31,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 ## What is stored
 
-The scan writes no file and makes no network call; nothing leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
+The scan writes no file, the report only its page, and neither makes a network call; nothing leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
 - counts and error counts;

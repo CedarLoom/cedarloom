@@ -1,5 +1,5 @@
 // The T3 Code runtime adapter (docs/runtime-adapters.md): runs one CedarLoom worker per job as a T3 Code thread in a worktree T3 Code creates.
-// Usage: node t3code.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] | status <job> | stop <job> | cleanup <job>
+// Usage: node t3code.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -17,6 +17,9 @@ type Show = { thread: Thread; error: string | null };
 const RESULT = '.cedarloom/result.json';
 // Claude Code's permission modes a headless worker can work in (plan does no work).
 const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+// The models and efforts the config loader allows for a role; Claude Code's --model and --effort take them.
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The thread states with no run left (TERMINAL_RUN_STATUSES in T3 Code's apps/server/src/cli/thread.ts, and idle). Any other state, one a later T3 Code adds included, counts as running,
 // so cleanup never removes a live worktree. T3 Code reports background work that will wake the thread again as waiting.
@@ -130,11 +133,14 @@ const state = ({ thread }: Show) => thread.pendingRequestCount > 0 ? 'needs-you'
 const WITHOUT_RESULT: Record<string, string> = { cancelled: 'stopped', interrupted: 'stopped', rolled_back: 'stopped', failed: 'failed' };
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode } = values;
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   if (mode !== undefined && !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
+  if (model !== undefined && !MODELS.includes(model)) throw new Error(`usage: --model must be one of ${MODELS.join(', ')}`);
+  if (effort !== undefined && !EFFORTS.includes(effort)) throw new Error(`usage: --effort must be one of ${EFFORTS.join(', ')}`);
+  if (model !== undefined || effort !== undefined) console.error(`--model and --effort are ignored: the T3 Code project's own model and effort apply`);
   // A thread starts in its project's default permission mode, which the t3 command cannot change.
   if (mode !== undefined) console.error(`--permission-mode ${mode} is ignored: the T3 Code project's own permission mode applies`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
