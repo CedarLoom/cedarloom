@@ -518,7 +518,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
         const unsigned = () => {
-          if (!signed.has(pr.baseRefName)) signed.set(pr.baseRefName, signedOnly(repo, pr.baseRefName));
+          // A rules read that fails (a plan without rulesets, say) counts as no signature rule, so it holds no other decision.
+          if (!signed.has(pr.baseRefName)) {
+            try { signed.set(pr.baseRefName, signedOnly(repo, pr.baseRefName)); } catch (e) {
+              signed.set(pr.baseRefName, false);
+              note(poll, `${repo} ${pr.baseRefName} rules`, `not read, taken as no signature rule: ${message(e)}`);
+            }
+          }
           return signed.get(pr.baseRefName) === true && unverified(repo, pr.number);
         };
         d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });

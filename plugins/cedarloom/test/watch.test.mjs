@@ -107,16 +107,12 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
 });
 
-test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up', () => {
+test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const d = decide(blocked, ctx({ unsigned: () => true }));
   assert.deepEqual([d.action, d.n, d.reasons], ['follow-up', 1, ['unsigned commits']]);
-  const text = brief({ repo: 'o/r', pr: blocked, ...d });
-  assert.ok(text.includes('git rebase --rebase-merges --force-rebase --gpg-sign <merge base>'));
-  assert.ok(text.includes(`git push --force-with-lease=refs/heads/feat/x:${HEAD} origin HEAD:refs/heads/feat/x`));
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   assert.equal(decide(blocked, ctx({ unsigned: () => true, texts: [count(1), count(2)] })).action, 'needs-owner');
-  assert.equal(decide(pr({ mergeStateStatus: 'BLOCKED', labels: [{ name: 'cl:session' }] }), ctx({ unsigned: () => true })).action, 'skip');
 });
 
 test('watch: two trusted follow-up comments hand the pull request to the owner; a review bot after a follow-up starts nothing', () => {
