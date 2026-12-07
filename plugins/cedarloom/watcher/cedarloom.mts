@@ -21,15 +21,16 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Thread, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
 // yet; ready: its repository's readyLabel; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
-// worker the watcher started on pr; resumed: when it last ran again after it waited (ISO); schedule: the weekly run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; resumed?: string; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
+// worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
+// schedule: the weekly run it is.
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Build = { model: string; effort: string };
 type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
@@ -120,6 +121,14 @@ function texts(repo: string, n: number): Text[] {
   ];
 }
 
+const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } path url body } } } pageInfo { hasNextPage endCursor } } } } }';
+// The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
+function reviewThreads(repo: string, n: number): Thread[] {
+  const [owner = '', name = ''] = repo.split('/');
+  return lines<Thread>('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq',
+    '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | {id, bot: ($c.author.__typename == "Bot"), author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), path: ($c.path // ""), url: ($c.url // ""), body: ($c.body // "")}');
+}
+
 // The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.
 function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
   const git = hookFreeGit(clone);
@@ -195,7 +204,7 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, branch: pr.headRefName, count: countLine(d.n, d.reasons) }, undefined, build, poll);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d) }, undefined, build, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
@@ -301,11 +310,11 @@ function countJob(job: Job, jobs: Job[]) {
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
-// watcher's gh login; unanswered: each needs-owner pull request that waits with resumeOnReply on, by the updatedAt it was last read at
-// and why it waits, so one nobody touched costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
+// watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
+// state and checks, the default branch's head, resumeOnReply and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
 // default branch commit whose owner issue the watcher opened or updated.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { updatedAt: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; cleaned?: number; self?: string };
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -323,10 +332,11 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   }
   return logins;
 }
-// waiting: the workers that wait for an answer, by pull request.
+// waiting: the workers that wait for an answer, by pull request; merging: the repositories with a running conflict follow-up, which
+// holds every other there, so two do not merge the base into overlapping files at once.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
 // (events.mts).
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; handled: string[] };
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; handled: string[] };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
 const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
@@ -420,9 +430,11 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 }
 
 function pollRepo(repo: string, path: string | undefined, poll: Poll) {
-  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup,updatedAt')) as Pr[];
+  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,updatedAt')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
+  // Oldest first: the conflicts an owner's merge leaves are resolved in pull request order.
+  prs.sort((a, b) => a.number - b.number);
   const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
   // `poll` reads the ready issues at once; the next read is 10 minutes after it.
   const issuesDue = poll.asked || Date.now() - (poll.issuesRead.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
@@ -469,7 +481,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
       }
       const quiet = poll.unanswered.get(at);
-      const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (cfg.resumeOnReply && quiet?.updatedAt === pr.updatedAt ? quiet.reason : null);
+      const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, running, waiting !== undefined]);
+      const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       if (skipped) d = { action: 'skip', reason: skipped };
       else {
@@ -480,13 +493,15 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        d = decide(pr, { texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
       if (d.action === 'follow-up') {
         const room = admitted(poll.cfg, poll.running.size);
-        if (!room.fits) line = `follow-up held: ${room.line}`;
+        const merges = conflicted(d.reasons);
+        if (merges && poll.merging.has(repo.toLowerCase())) line = `follow-up held: a conflict follow-up runs in ${repo}`;
+        else if (!room.fits) line = `follow-up held: ${room.line}`;
         else {
           // A reply to a question: the worker that still waits for its answer goes, and so does the label.
           if (d.resume) {
@@ -495,9 +510,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           }
           startFollowUp(repo, clone(), pr, d, cfg.models.build, poll);
           poll.running.add(key(repo, pr.number));
-          line = `follow-up ${d.n} started: ${d.reasons.join('; ')}`;
+          if (merges) poll.merging.add(repo.toLowerCase());
+          line = `${'n' in d ? `follow-up ${d.n}` : 'conflict follow-up'} started: ${d.reasons.join('; ')}`;
         }
       } else if (d.action === 'needs-owner') {
+        if (d.comment) comment(repo, pr.number, d.comment);
         label(repo, pr.number);
       } else if (d.action === 'merge' && !(green?.head === pr.headRefOid && Date.now() - green.since >= POLL)) {
         // A slow workflow may not have reported on a fresh head yet: the head merges once it is green on polls at least POLL apart,
@@ -518,7 +535,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       if (d.action !== 'merge') poll.green.delete(at);
       else if (green?.head !== pr.headRefOid) poll.green.set(at, { head: pr.headRefOid, since: Date.now() });
       if (d.action !== 'skip' && !line.startsWith('merged ')) poll.handled.push(pr.url);
-      if (d.action === 'skip' && cfg.resumeOnReply && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { updatedAt: pr.updatedAt, reason: d.reason });
+      if (d.action === 'skip' && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       note(poll, at, line);
     } catch (e) {
@@ -757,6 +774,7 @@ function cycle(memory: Memory) {
   const jobs = readJson<Job[]>(JOBS, []);
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
+  const merging = new Set<string>();
   for (const job of jobs) {
     try {
       countJob(job, jobs);
@@ -797,7 +815,11 @@ function cycle(memory: Memory) {
         delete job.asked;
         writeJson(JOBS, jobs);
       }
-      if (s.status === 'running') { for (const k of slots(job)) running.add(k); continue; }
+      if (s.status === 'running') {
+        for (const k of slots(job)) running.add(k);
+        if (job.conflict) merging.add(job.repo.toLowerCase());
+        continue;
+      }
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { for (const k of slots(job)) running.add(k); waiting.set(live(job), job); }
       if (job.handled || (s.status === 'needs-you' && job.asked)) continue;
@@ -863,10 +885,11 @@ function cycle(memory: Memory) {
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it.
       for (const k of slots(job)) running.add(k);
+      if (job.conflict && !job.handled) merging.add(job.repo.toLowerCase());
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting, handled: [] };
+  const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, handled: [] };
   memory.asked = false;
   const repos = watched(cfg, memory);
   // The repositories whose poll failed: they keep their listeners.

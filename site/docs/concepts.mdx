@@ -29,7 +29,7 @@ You see the result as one line, such as `Risk: elevated (dependency major)`, so 
 
 When two classes both fit, Claude takes the higher one. When Claude is unsure whether a task is critical, it treats the task as critical.
 
-To run a task as research without Claude guessing its kind, start with `/cedarloom:research`. `/cedarloom:plan` talks a task through with you and writes a plan before any code.
+To run a task as research without Claude guessing its kind, start with `/cedarloom:research`. `/spec` talks a task through with you and writes a spec before any code.
 
 ## The two flows
 
@@ -106,7 +106,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify, research or gather. It sees only its brief and the code. |
 | Ready issue | An open issue with the ready label, `readyLabel` (default `cl:ready`), added by someone with write access. At level b or c the watcher has a coordinator build it. |
 | `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
-| `needs-owner` | A label: the owner decides. The watcher starts nothing for it until you answer or remove the label. |
+| `needs-owner` | A label: the owner decides and merges. Until you answer or remove the label, the watcher starts follow-ups only for a merge conflict or a failed check. |
 | Weekly run | At level c, an audit of a repository that changes nothing: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default. Its report becomes one issue labelled `needs-owner`. |
 
 ### The watcher
@@ -133,7 +133,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 |---|---|
 | Machine config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the machine-only keys such as `runtime`, `maxWorkers` and `watch`. |
 | Repo config | The settings of one repository: the committed `cedarloom.json`, shared with everyone, or the local `repos["<owner/repo>"]` section of the machine config, yours alone ([settings](/settings)). |
-| Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github`, `cedarloom.json`, `AGENTS.md` and more) plus your `sensitivePaths`. |
+| Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github/workflows`, `cedarloom.json`, `AGENTS.md` and more) plus your `sensitivePaths`. |
 | Trusted text | Text by the repository owner, a member or collaborator with write access, or a login in `trustedAuthors`. Only it reaches a worker or is acted on; agent text never counts. |
 
 ### Checking

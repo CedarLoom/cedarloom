@@ -1,5 +1,5 @@
 ---
-name: skills
+name: skillset
 description: "Reviews the skills and plugins installed for Claude Code and Codex, in user scope and in this repository, recommends what to keep, install, replace, remove or relocate, and applies the batch you approve."
 disable-model-invocation: true
 metadata:

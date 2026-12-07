@@ -22,7 +22,7 @@ export default function SkillList(): ReactNode {
           <li key={s.name} className={styles.card}>
             <a className={styles.command} href={`${blob}/plugins/${s.plugin}/skills/${s.name}/SKILL.md`}>
               <code>
-                /{s.plugin}:{s.name}
+                /{s.name}
               </code>
             </a>
             <p className={styles.purpose}>{s.purpose}</p>

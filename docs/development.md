@@ -32,6 +32,7 @@ The required checks:
   - plugin boundary,
   - generated docs,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
+- The shape of `brand/sites.json`, the list of the CedarLoom sites (`brand/sites.test.mjs`).
 - The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package; run the script without `--check` to copy them.
 - The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
 

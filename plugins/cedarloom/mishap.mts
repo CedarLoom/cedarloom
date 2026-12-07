@@ -41,7 +41,7 @@ node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --tex
   --text  up to two plain sentences a person understands without context
   --idea  optional, one line: a proposal only
 Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: no secrets, tokens, personal data or quoted text from outside authors.
-A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in /cedarloom:review.
+A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in /mishaps.
 
 The folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json, else \${XDG_STATE_HOME:-~/.local/state}/cedarloom/mishaps.`;
 
@@ -158,7 +158,7 @@ function list(args: string[]) {
         status,
         status_date: at === undefined ? null : c.date,
         seen,
-        // A done cause keeps its accepted date (the review skill), so both windows sit around the accepted day.
+        // A done cause keeps its accepted date (the mishaps skill), so both windows sit around the accepted day.
         // The status day itself counts before: the change is decided that day, not yet in effect.
         // Before is the 28 days ending with the status day, after the 28 days following it, once all of them are over.
         ...(status === 'accepted' || status === 'done' ? {
