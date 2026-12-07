@@ -23,7 +23,7 @@ mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
 
-test('plain adapter: start runs claude in the permission mode given and refuses another; cleanup removes a finished clean worktree and refuses one with an unpushed commit', async () => {
+test('plain adapter: start runs claude in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-adapter-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -57,9 +57,9 @@ test('plain adapter: start runs claude in the permission mode given and refuses 
   assert.equal(refusedMode.status, 2);
   assert.match(refusedMode.stderr, /--permission-mode must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/);
 
-  const clean = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits').out;
+  const clean = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
   assert.equal((await finished(clean.job)).status, 'done');
-  assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), '-p --permission-mode acceptEdits\n');
+  assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), '-p --permission-mode acceptEdits --model sonnet --effort high\n');
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true } });
   assert.equal(existsSync(clean.worktree), false);
 
