@@ -8,16 +8,15 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 ## Hosts
 
-Claude Code reads the plugin's own files. [.github/scripts/hosts.mjs](../.github/scripts/hosts.mjs) writes the files of the other hosts from them: Codex's `hooks/codex.json`, committed and checked in CI, the Gemini CLI extension (`--gemini <folder>`) and the Antigravity plugin (`--antigravity <folder>`), build folders.
+Claude Code reads the plugin's own files. [.github/scripts/hosts.mjs](../.github/scripts/hosts.mjs) writes the files of the other hosts from them: Codex's `hooks/codex.json`, committed and checked in CI, and the Antigravity plugin, a build folder (`--antigravity <folder>`).
 
 | Host | Hooks | Skills | Agents |
 |---|---|---|---|
 | Claude Code | all | all, `/cedarloom:<name>` | plugin agents `cedarloom:<role>` |
 | Codex | working rules, mishap line, GitHub guard on `Bash`, once trusted in `/hooks` | all, `$cedarloom:<name>`; coordinate, assistant and away need Claude Code | general subagents briefed with the agent's lines |
-| Gemini CLI | working rules, mishap line, GitHub guard on `run_shell_command` (`BeforeTool`) | all but coordinate, assistant and away, as commands `/cedarloom:<name>` that load the skill | extension subagents with Gemini CLI's tools, on the session's model |
 | Antigravity | working rules, mishap line, GitHub guard on `run_command`, through [hooks/antigravity.mts](../plugins/cedarloom/hooks/antigravity.mts), which turns Antigravity's input and output into Claude Code's | all but coordinate, assistant and away, `/<name>` | plugin subagents `cedarloom-<role>` with Antigravity's tools, on the session's model |
 
-The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Gemini CLI starts no hook on compaction, so a compacted Gemini session loses the working rules until `/clear`. Antigravity runs its `SessionStart` hooks once per new session. `agy plugin validate` fails with three errors, one per file in `rules/`, each a rule without a trigger: these files are texts the hooks and skills read, and `agy plugin install` installs the plugin and skips them as rules.
+The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Antigravity runs its `SessionStart` hooks once per new session. `agy plugin validate` fails with three errors, one per file in `rules/`, each a rule without a trigger: these files are texts the hooks and skills read, and `agy plugin install` installs the plugin and skips them as rules.
 
 ## Features
 
@@ -45,7 +44,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - `features.rules` set to `false` turns them off. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. The skills then run without the rules their texts name, the risk classes among them.
 - A session with `features.rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
-- Gemini CLI runs the same hook on startup and `/clear`.
+- Antigravity runs the same hook once per new session.
 - Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); leaving the hook untrusted turns the rules off there.
 
 ## Mishap log
@@ -93,7 +92,7 @@ Rejected work is closed as not planned, with no label. `/cedarloom:setup` lists 
 
 ## GitHub guard
 
-The GitHub guard keeps the owner's GitHub steps out of every session with `features.guard` on, subagents included. Its `PreToolUse` hook for Bash, Monitor and PowerShell (Codex: Bash; Gemini CLI: `BeforeTool` for `run_shell_command`; Antigravity: `run_command`) refuses these `gh` calls and names what it refused:
+The GitHub guard keeps the owner's GitHub steps out of every session with `features.guard` on, subagents included. Its `PreToolUse` hook for Bash, Monitor and PowerShell (Codex: Bash; Antigravity: `run_command`) refuses these `gh` calls and names what it refused:
 
 - Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge` and `dismissPullRequestReview`. The [watcher](watcher.md) merges through its own merge step; no hook sees its `gh` child processes.
 - Releases: `gh release create`, `edit`, `delete`, `upload` and `delete-asset`; `gh workflow run`; a `gh api` write to `releases` or a `dispatches` endpoint.

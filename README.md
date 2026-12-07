@@ -121,27 +121,16 @@ codex plugin add cedarloom@cedarloom
 
 In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
 
-### Gemini CLI
-
-Gemini CLI gets an extension built from the same plugin, with the same limits as Codex. Build it from a clone of this repository and link it:
-
-```sh
-node .github/scripts/hosts.mjs --gemini ~/.cedarloom-gemini
-gemini extensions link ~/.cedarloom-gemini
-```
-
-In Gemini CLI you type `/cedarloom:` and the name, such as `/cedarloom:spec`. What Gemini CLI gets and lacks: [Hosts](docs/plugins.md#hosts).
-
 ### Antigravity
 
-Antigravity (the app and its `agy` CLI) gets a plugin built from the same plugin, with the same limits. Build it from a clone of this repository and install it; run both again after an update:
+Antigravity (the app and its `agy` CLI) gets a plugin built from the same plugin, with the same limits as Codex. Build it from a clone of this repository and install it; run both again after an update:
 
 ```sh
 node .github/scripts/hosts.mjs --antigravity ~/.cedarloom-antigravity
 agy plugin install ~/.cedarloom-antigravity
 ```
 
-In Antigravity you type `/` and the skill's name, such as `/spec`.
+In Antigravity you type `/` and the skill's name, such as `/spec`. What Antigravity gets and lacks: [Hosts](docs/plugins.md#hosts).
 
 ## All commands
 

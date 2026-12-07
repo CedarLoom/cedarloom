@@ -24,15 +24,6 @@ test('github guard: each category refuses its command and names it', () => {
   for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
 });
 
-test('github guard: answers Gemini CLI BeforeTool with a top-level deny', () => {
-  const input = JSON.stringify({ hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command: 'gh pr merge 12 --squash' } });
-  const r = spawnSync(process.execPath, [HOOK], { input, encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  const out = JSON.parse(r.stdout);
-  assert.equal(out.decision, 'deny');
-  assert.match(out.reason, /refused a merge outside the merge path/);
-});
-
 test('github guard: lets every call through while the machine config turns the feature guard off', () => {
   const home = mkdtempSync(join(tmpdir(), 'guard-config-'));
   mkdirSync(join(home, 'cedarloom'));

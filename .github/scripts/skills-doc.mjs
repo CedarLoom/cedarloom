@@ -28,7 +28,7 @@ export function skillEntry(text, plugin) {
   if (!when) throw new Error(`${name}: needs metadata.when or a second sentence in the description`);
   const user = flag(fm, 'disable-model-invocation') === true;
   // `metadata.claude-only: "true"` marks a skill that runs only in Claude Code.
-  const hosts = unquote(metadata['claude-only']) === 'true' ? '' : ` (Codex \`$${plugin}:${name}\`, Gemini CLI \`/${plugin}:${name}\`)`;
+  const hosts = unquote(metadata['claude-only']) === 'true' ? '' : ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`)`;
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.
   const slash = `\`/${name}\` or \`/${plugin}:${name}\``;
   // `user-invocable: false` hides the skill from the / menu: only the agent starts it.
