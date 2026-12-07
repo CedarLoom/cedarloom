@@ -126,14 +126,27 @@ test('watch: two trusted follow-up comments hand the pull request to the owner; 
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
-test('watch: a session, the owner, a draft, a fork or a running follow-up keeps the watcher off the pull request', () => {
+test('watch: a session, a draft, a fork or a running follow-up keeps the watcher off the pull request', () => {
   for (const [over, running] of [
     [{ labels: [{ name: 'cl:session' }] }, false],
-    [{ labels: [{ name: 'needs-owner' }] }, false],
     [{ isDraft: true }, false],
     [{ isCrossRepository: true }, false],
     [{}, true],
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+});
+
+test('watch: a needs-owner pull request with a conflict gets a conflict follow-up per head of the default branch and keeps the label', () => {
+  const owned = pr({ mergeable: 'CONFLICTING', labels: [{ name: 'needs-owner' }] });
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const at = (oid) => ({ defaultHead: { oid, state: 'SUCCESS' } });
+  const first = decide(owned, ctx({ texts: [count(1), count(2)], ...at('b'.repeat(40)) }));
+  assert.equal(first.action, 'follow-up');
+  assert.equal(first.conflict, `main ${'b'.repeat(40)}`);
+  // Only a reply's follow-up (resume) lifts the label.
+  assert.equal(first.resume, undefined);
+  const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
+  assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('b'.repeat(40)) })).action, 'skip');
+  assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('c'.repeat(40)) })).action, 'follow-up');
 });
 
 test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it', () => {
