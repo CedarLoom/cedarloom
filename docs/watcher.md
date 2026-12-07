@@ -148,24 +148,25 @@ The watcher acts only on text from you and your collaborators, the repository ow
 
 ## Sensitive paths
 
-The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the coordinate skill's `policy.mjs`, plus two rules in `merge-checks.mjs`; it holds the files that leak secrets, steer later agents or change who may merge:
+The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the coordinate skill's `policy.mjs`, plus the name and character rules in `merge-checks.mjs`; it holds the files that leak secrets, steer later agents or change who may merge:
 
 | Sensitive path | Matched | Why |
 |---|---|---|
 | `.github/workflows`, `.github/actions` | from the root | They run in CI with the repository's secrets and tokens. |
 | `.github/dependabot.yml`, `.github/dependabot.yaml` | from the root | They decide which dependency updates arrive, and when. |
-| `.github/rulesets` | from the root | Ruleset files, where a tool applies them, decide what a merge requires. |
+| `.github/rulesets`, `.github/settings.yml`, `.github/mergify.yml`, `.github/.kodiak.toml` | from the root | Where a tool or app applies them, they decide what a merge requires, who may merge, or merge on their own. |
+| `.github/renovate.json`, `.github/renovate.json5` | from the root | They decide which dependency updates arrive, and which merge on their own. |
 | `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS` | from the root | They decide who reviews, and whose pull requests the watcher follows up and merges. |
 | `cedarloom.json` | from the root | The repository's CedarLoom config, such as `trustedAuthors` and `sensitivePaths`. |
-| `docs/agents` | from the root | What every agent is told to read. |
+| `docs/agents`, `.github/copilot-instructions.md`, `.github/instructions`, `.github/prompts`, `.github/agents` | from the root | What agents and review bots are told. |
 | `orca.yaml` | from the root | Orca runs its scripts on the host. |
 | `.release-please-manifest.json` | from the root | Every release pull request changes it, so releases stay yours. |
-| `plugins/cl-orchestration/skills/coordinate/policy.mjs`, `.../merge-checks.mjs`, `plugins/cl-orchestration/watcher/watch.mts`, `.../cedarloom.mts` | from the root | The merge rules and the code that applies them, so no pull request loosens them. |
+| `plugins/cl-orchestration/skills/coordinate/` `policy.mjs`, `merge-checks.mjs`, `merge.mjs`, `precheck.mjs`; `plugins/cl-orchestration/watcher/` `watch.mts`, `cedarloom.mts`; `plugins/cl-workflow/skills/workflow/config.mts` | from the root | The watcher's merge decision: the sensitive paths, which checks count as green, whose text counts, the config loader and the merge itself. A change to them reaches a watcher only through a release you merge. |
 | `AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`, `.cursor` | as a segment at any depth | Agents load these instructions and settings, nested ones too. |
 | `.mcp.json`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml` | as a segment at any depth | Their servers, tasks and hooks run commands on the host. |
-| `.devcontainer`, `.devcontainer.json`, names with `dockerfile` or `containerfile`, `*compose*.yml`, `.env*`, lefthook configs | by name at any depth | A container's or a hook's commands run on the host. |
+| `.devcontainer`, `.devcontainer.json`, names with `dockerfile` or `containerfile`, `*compose*.yml` and `.yaml`, `.env*`, lefthook configs | by name at any depth | A container's or a hook's commands run on the host. |
 | `.cedarloom` | as a segment at any depth | It holds a worker's result file. |
-| a path with a quote or a control character | anywhere | No command could quote it safely. |
+| a path with a single quote, a control character or a line break | anywhere | No command could quote it safely. |
 
 The rest of `.github`, such as `.github/scripts` and `.github/ISSUE_TEMPLATE`, and the `.claude-plugin` manifests merge by the normal rules. List a script that a secret-holding workflow runs in `sensitivePaths`. `sensitivePaths` adds to the list at every layer and removes nothing. An entry is a path from the repository root and covers everything below it (`infra`, `deploy/prod/`); a leading `/` or `./`, a `.` or `..` segment and wildcards are refused, since they would match nothing.
 
