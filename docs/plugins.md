@@ -16,7 +16,7 @@ Claude Code reads the plugin's own files. [.github/scripts/hosts.mjs](../.github
 | Codex | working rules, mishap line, GitHub guard on `Bash`, once trusted in `/hooks` | all, `$cedarloom:<name>`; coordinate, assistant and away need Claude Code | general subagents briefed with the agent's lines |
 | Antigravity | working rules, mishap line, GitHub guard on `run_command`, through [hooks/antigravity.mts](../plugins/cedarloom/hooks/antigravity.mts), which turns Antigravity's input and output into Claude Code's | all but coordinate, assistant and away, `/<name>` | plugin subagents `cedarloom-<role>` with Antigravity's tools, on the session's model |
 
-The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Antigravity runs its `SessionStart` hooks once per new session. `agy plugin validate` fails with three errors, one per file in `rules/`, each a rule without a trigger: these files are texts the hooks and skills read, and `agy plugin install` installs the plugin and skips them as rules.
+The terminal-questions hooks and away mode run only in Claude Code, as they read its permission modes, and so does the model line, which names Claude models. Antigravity runs its `SessionStart` hooks once per new session; there a hook that fails, or an agent folder that does not exist, adds a warning to the session, while the guard fails open without one. `agy plugin validate` fails with three errors, one per file in `rules/`, each a rule without a trigger: these files are texts the hooks and skills read, and `agy plugin install` installs the plugin and skips them as rules.
 
 ## Features
 

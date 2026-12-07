@@ -33,6 +33,16 @@ test('antigravity adapter: runs the hook in the agent folder and injects its con
   assert.equal(typeof out.injectSteps[0].systemMessage.systemMessage, 'string');
 });
 
+test('antigravity adapter: at session start a missing agent folder or a failed hook still reaches the session', () => {
+  const missing = JSON.stringify({ hookEventName: 'SessionStart', cwd: join(tmpdir(), 'no-such-folder-cedarloom'), workspacePaths: [join(tmpdir(), 'no-such-folder-cedarloom')] });
+  const rules = adapt('hooks/working-rules.mjs', missing);
+  assert.equal(rules.status, 0);
+  assert.equal(typeof rules.out.injectSteps[0].systemMessage.systemMessage, 'string');
+  const failed = adapt('hooks/no-such-hook.mjs', JSON.stringify({ hookEventName: 'SessionStart', cwd: tmpdir() }));
+  assert.equal(failed.status, 0);
+  assert.equal(typeof failed.out.injectSteps[0].systemMessage.systemMessage, 'string');
+});
+
 test('antigravity adapter: fails open on input or a folder it cannot use', () => {
   assert.deepEqual(adapt('hooks/github-guard/github-guard.mts', 'not json'), { status: 0, out: null });
   const gone = JSON.stringify({ hookEventName: 'PreToolUse', cwd: join(tmpdir(), 'no-such-folder-cedarloom'), toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } } });
