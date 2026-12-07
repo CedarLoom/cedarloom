@@ -27,11 +27,12 @@ import { brief, codeOwners, conflicted, countLine, decide, held, isRed, labelQue
 // failed fix job a fix worker retries, or the issue a coordinator's worker builds; model: the build model it started on; outcome:
 // its line in outcomes.jsonl was written; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
+// ended: `stop` found it already not running, keeping its result for the next poll;
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
 // yet; ready: its repository's readyLabel; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
 // schedule: the weekly run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Build = { model: string; effort: string };
 type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
@@ -71,6 +72,8 @@ const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${escaped(line)}`);
 const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
+// The built-in adapters store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
+const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 
 // The caller's repository variables would point git at another repository, GH_REPO gh at another repository.
 const REPO_VARS = /^(GH_REPO|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
@@ -601,7 +604,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
     } catch (e) {
-      note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`);
+      if (job.handled && job.count === undefined && missingJob(e)) {
+        poll.jobs.splice(poll.jobs.indexOf(job), 1);
+        note(poll, `${repo}#${job.pr} worker ${job.job}`, 'state gone, removed from jobs.json');
+      } else {
+        note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`);
+      }
     }
   }
 
@@ -814,8 +822,8 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
 // Whether job is out of time at now: a coordinator or weekly run coordinatorHours after it started, a follow-up or fix worker
 // WORKER_HOURS after it started or last ran again after it waited. A worker that waited at the last poll, a coordinator's worker
 // and a job that ended have no limit.
-export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'started' | 'waits' | 'resumed'>, now: number, coordinatorHours: number): boolean {
-  if (job.handled || job.stopped) return false;
+export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, coordinatorHours: number): boolean {
+  if (job.handled || job.stopped || job.ended) return false;
   if (job.issues !== undefined || job.schedule !== undefined) return now - Date.parse(job.started) >= coordinatorHours * HOUR;
   return Boolean(job.followUp || job.alerts) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
@@ -829,6 +837,8 @@ function cycle(memory: Memory) {
   for (const job of jobs) {
     try {
       countJob(job, jobs);
+      // Handled jobs have already ended; polling their adapter again is wasted work and leaks slots if their state folder is gone.
+      if (job.handled) continue;
       // A job past its time limit (late) is stopped and ends below as out of time, also when its status or its stop fails (both
       // logged), so a hung one never holds slots, ready issues, a pull request or next week's run. A follow-up or fix worker that
       // waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
@@ -873,7 +883,7 @@ function cycle(memory: Memory) {
       }
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { for (const k of slots(job)) running.add(k); waiting.set(live(job), job); }
-      if (job.handled || (s.status === 'needs-you' && job.asked)) continue;
+      if (s.status === 'needs-you' && job.asked) continue;
       if (job.schedule) {
         // Nobody answers a weekly run: one that waits is stopped. Handled before the report, so a run never files twice.
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`); } }
@@ -942,7 +952,7 @@ function cycle(memory: Memory) {
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it.
       for (const k of slots(job)) running.add(k);
-      if (job.conflict && !job.handled) merging.add(job.repo.toLowerCase());
+      if (job.conflict) merging.add(job.repo.toLowerCase());
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
@@ -983,7 +993,17 @@ function cleanup(watched: [string, string | undefined][]) {
       const { base, cfg: repoCfg } = repoConfig(repo);
       for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase())) {
         try {
-          const s = adapter(job.runtime, 'status', job.job) as Status;
+          let s: Status;
+          try {
+            s = adapter(job.runtime, 'status', job.job) as Status;
+          } catch (e) {
+            if (job.handled && job.count === undefined && missingJob(e)) {
+              jobs.splice(jobs.indexOf(job), 1);
+              log(`${at}: worker ${job.job}: state gone, removed from jobs.json`);
+              continue;
+            }
+            throw e;
+          }
           const state = job.pr === undefined ? null : (JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string }).state;
           const why = retire(job, s.status, state, Date.now(), repoCfg.daysKept);
           if (!why) continue;
@@ -1086,7 +1106,13 @@ function coordinated(job: Job, n: number): Job[] {
     const id = jobId(f, Date.parse(job.started));
     if (id === null) return [];
     let branch = `issue-${n}`;
-    try { const s = adapter(job.runtime, 'status', id) as { branch?: unknown }; if (typeof s.branch === 'string' && BRANCH.test(s.branch)) branch = s.branch; } catch { /* unreadable: its slot keeps the issue's name */ }
+    try {
+      const s = adapter(job.runtime, 'status', id) as { branch?: unknown };
+      if (typeof s.branch === 'string' && BRANCH.test(s.branch)) branch = s.branch;
+    } catch (e) {
+      // The coordinator already cleaned up this worker's state folder: nothing left to track, stop or retire.
+      if (missingJob(e)) return [];
+    }
     return [{ job: id, runtime: job.runtime, repo: job.repo, branch, issue: n, started: job.started }];
   });
 }
@@ -1126,7 +1152,7 @@ function coordinatorHolds(repo: string, poll: Poll): (branch: string) => boolean
       const s = adapter(poll.cfg.runtime, 'status', id) as { status?: unknown; branch?: unknown };
       if (s.status !== 'running' && s.status !== 'needs-you') continue;
       if (typeof s.branch === 'string') branches.add(s.branch); else issues.add(n);
-    } catch { issues.add(n); }
+    } catch (e) { if (!missingJob(e)) issues.add(n); }
   }
   return (branch) => branches.has(branch) || [...issues].some((n) => new RegExp(`^[^/]+/${n}-`).test(branch));
 }
@@ -1154,7 +1180,9 @@ function stop() {
     try {
       const out = adapter(job.runtime, 'stop', job.job) as { stopped?: boolean };
       // The next start hands a stopped job over without a comment or issue (cycle).
-      if (out.stopped) job.stopped = true;
+      if (out.stopped) { job.stopped = true; delete job.waits; delete job.ended; }
+      // The worker ended on its own before `stop`: keep its result for the next poll, and list no longer reports it running.
+      else if (out.stopped === false && !job.stopped) { job.ended = true; delete job.waits; }
       return { ...job, ...out };
     } catch (e) {
       let said: unknown;
@@ -1164,10 +1192,12 @@ function stop() {
       return { ...job, error: text };
     }
   };
+  // Handled jobs have already ended; stopping them again fails when their adapter state is gone.
+  const active = jobs.filter((j) => !j.handled);
+  const workers = active.map(stopOne);
   // A running coordinator's workers are in no jobs.json yet: read once it is stopped, so it starts no more, they stop too.
-  const workers = jobs.map(stopOne);
-  workers.push(...jobs.filter((j) => !j.handled).flatMap((j) => (j.issues ?? []).flatMap((n) => coordinated(j, n))).map(stopOne));
-  if (jobs.length) writeJson(JOBS, jobs);
+  workers.push(...active.flatMap((j) => (j.issues ?? []).flatMap((n) => coordinated(j, n))).map(stopOne));
+  if (active.length) writeJson(JOBS, jobs);
   if (notStopped.length) process.exitCode = 1;
   return { watcher, workers, notStopped };
 }
@@ -1184,7 +1214,7 @@ function list() {
   return readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.issues ? { issues: j.issues } : {}), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.waits ? 'needs-you' : 'running',
+    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.ended ? 'ended' : j.waits ? 'needs-you' : 'running',
   }));
 }
 
