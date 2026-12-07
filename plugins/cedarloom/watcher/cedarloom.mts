@@ -21,7 +21,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Thread, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -118,6 +118,14 @@ function texts(repo: string, n: number): Text[] {
     ...lines<Text>('api', `repos/${repo}/pulls/${n}/reviews`, '--paginate', '--jq', fields('.submitted_at')).map(of('review')),
     ...lines<Text>('api', `repos/${repo}/pulls/${n}/comments`, '--paginate', '--jq', fields('.created_at')).map(of('review comment')),
   ];
+}
+
+const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } path url body } } } pageInfo { hasNextPage endCursor } } } } }';
+// The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
+function reviewThreads(repo: string, n: number): Thread[] {
+  const [owner = '', name = ''] = repo.split('/');
+  return lines<Thread>('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq',
+    '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | {id, bot: ($c.author.__typename == "Bot"), author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), path: ($c.path // ""), url: ($c.url // ""), body: ($c.body // "")}');
 }
 
 // The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.
@@ -420,7 +428,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 }
 
 function pollRepo(repo: string, path: string | undefined, poll: Poll) {
-  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,statusCheckRollup,updatedAt')) as Pr[];
+  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,updatedAt')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
   const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
@@ -480,7 +488,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        d = decide(pr, { texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
@@ -498,6 +506,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           line = `follow-up ${d.n} started: ${d.reasons.join('; ')}`;
         }
       } else if (d.action === 'needs-owner') {
+        if (d.comment) comment(repo, pr.number, d.comment);
         label(repo, pr.number);
       } else if (d.action === 'merge' && !(green?.head === pr.headRefOid && Date.now() - green.since >= POLL)) {
         // A slow workflow may not have reported on a fresh head yet: the head merges once it is green on polls at least POLL apart,

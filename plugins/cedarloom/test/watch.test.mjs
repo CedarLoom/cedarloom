@@ -8,7 +8,7 @@ const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETE
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
+const ctx = (over = {}) => ({ threads: () => [], texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -65,6 +65,21 @@ test('watch: a pull request that would merge waits while the default branch is r
   }
   for (const state of ['PENDING', 'EXPECTED', 'SUCCESS', null]) assert.equal(decide(pr(), ctx(head(state))).action, 'merge', state);
   assert.equal(decide(pr(red), ctx(head('FAILURE'))).action, 'follow-up');
+});
+
+test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const thread = (bot, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
+  const d = decide(blocked, ctx({ threads: () => [thread(true)] }));
+  assert.equal(d.action, 'follow-up');
+  assert.ok(brief({ repo: 'o/r', pr: blocked, ...d }).includes('thread PRRT_1 by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
+  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(true)] })).action, 'needs-owner');
+  // An app outside trustedAuthors is no review bot.
+  assert.equal(decide(blocked, ctx({ threads: () => [thread(true, 'linter[bot]')] })).action, 'needs-owner');
+  const person = decide(blocked, ctx({ threads: () => [thread(false)] }));
+  assert.equal(person.action, 'needs-owner');
+  assert.ok(person.comment.includes('- https://github.com/o/r/pull/7#discussion_r1'));
 });
 
 test('watch: only trusted text after the baseline asks for changes, and only it reaches the brief', () => {
