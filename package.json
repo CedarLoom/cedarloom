@@ -1,9 +1,11 @@
 {
   "name": "cedarloom-build",
   "private": true,
-  "description": "TypeScript toolchain for the plugin scripts, for development and CI only; the plugins install nothing.",
+  "description": "TypeScript toolchain for the plugin scripts and the chart libraries that cl-monitor copies into vendor/, for development and CI only; the plugins install nothing.",
   "devDependencies": {
     "@types/node": "22.20.7",
+    "chart.js": "4.6.2",
+    "chartjs-chart-matrix": "3.1.0",
     "typescript": "7.0.2"
   }
 }
