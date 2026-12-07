@@ -119,6 +119,16 @@ const preview = {
   refusals: [],
   findings: [],
 };
+// A line longer than the view, so the diff block scrolls.
+const diff = {
+  steps: [
+    {
+      path: '.claude/notes.md',
+      diff: `--- /dev/null\n+++ b/.claude/notes.md\n@@ -0,0 +1,1 @@\n+notes ${'n'.repeat(400)}\n`,
+    },
+    { path: '.claude/.credentials.json', withheld: 'credentials' },
+  ],
+};
 type Answers = Record<string, (() => [number, unknown]) | undefined>;
 
 // The Runs view with the API answered by `answers`, by method and path: no recorded run is needed. An unlisted request
@@ -129,6 +139,7 @@ const runsWith = async (page: Page, answers: Answers): Promise<void> => {
     'GET /api/runs': () => [200, { runs: [r1] }],
     'GET /api/runs/r1': () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
     'GET /api/runs/r1/undo': () => [200, preview],
+    'GET /api/runs/r1/diff': () => [200, diff],
     ...answers,
   };
   await page.route('**/api/**', async (route) => {
@@ -159,6 +170,15 @@ test('the Runs view previews the undo of a run, applies it and shows its finding
   await expect(page.locator(':focus')).toContainText('u1');
   await expect(page.getByRole('listitem')).toContainText('.claude/other.md');
   expect(sent).toEqual({ planHash: HASH });
+  await accessible(page);
+});
+
+test('the Runs view shows the diff of each step and withholds a credentials file', async ({ page }) => {
+  await runsWith(page, {});
+  await page.getByRole('button', { name: 'r1' }).click();
+  await expect(page.getByRole('heading', { name: '0 .claude/notes.md' })).toBeVisible();
+  await expect(page.getByText('+notes', { exact: false })).toBeVisible();
+  await expect(page.getByText('This file holds credentials: its text is never shown.')).toBeVisible();
   await accessible(page);
 });
 

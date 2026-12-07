@@ -101,7 +101,15 @@ describe('reads', () => {
     ]);
   });
 
-  it.each(['/api/runs/r2', '/api/runs/r2/undo'])(
+  it('answers GET /api/runs/{id}/diff with the diff of each step', async () => {
+    const { app } = await served();
+    const diff = '--- /dev/null\n+++ b/.claude/notes.md\n@@ -0,0 +1,1 @@\n+notes\n\\ No newline at end of file\n';
+    expect(answer(await get(app, '/api/runs/r1/diff'))).toEqual([200, { steps: [{ path: '.claude/notes.md', diff }] }]);
+  });
+});
+
+describe('run ids', () => {
+  it.each(['/api/runs/r2', '/api/runs/r2/undo', '/api/runs/r2/diff'])(
     'answers GET %s for an unknown run with 404 run.not-found',
     async (url) => {
       const { app } = await served();
@@ -109,16 +117,22 @@ describe('reads', () => {
     },
   );
 
-  it.each(['/api/runs/-r1', '/api/runs/-r1/undo'])('refuses GET %s with 400 api.bad-fields naming id', async (url) => {
-    const { app } = await served();
-    expect(answer(await get(app, url))).toEqual([400, { code: 'api.bad-fields', params: { issues: ['id'] } }]);
-  });
+  it.each(['/api/runs/-r1', '/api/runs/-r1/undo', '/api/runs/-r1/diff'])(
+    'refuses GET %s with 400 api.bad-fields naming id',
+    async (url) => {
+      const { app } = await served();
+      expect(answer(await get(app, url))).toEqual([400, { code: 'api.bad-fields', params: { issues: ['id'] } }]);
+    },
+  );
 
-  it.each(['', '/undo'])('refuses GET /api/runs/{id}%s with an id over the router limit with 400', async (rest) => {
-    const { app } = await served();
-    const reply = await get(app, `/api/runs/${'a'.repeat(101)}${rest}`);
-    expect(answer(reply)).toEqual([400, { code: 'api.bad-request', params: {} }]);
-  });
+  it.each(['', '/undo', '/diff'])(
+    'refuses GET /api/runs/{id}%s with an id over the router limit with 400',
+    async (rest) => {
+      const { app } = await served();
+      const reply = await get(app, `/api/runs/${'a'.repeat(101)}${rest}`);
+      expect(answer(reply)).toEqual([400, { code: 'api.bad-request', params: {} }]);
+    },
+  );
 });
 
 describe('store faults', () => {

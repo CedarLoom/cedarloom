@@ -41,6 +41,7 @@
   "dependencies": {
     "@fastify/helmet": "catalog:",
     "@fastify/swagger": "catalog:",
+    "diff": "catalog:",
     "fastify": "catalog:",
     "fastify-type-provider-zod": "catalog:",
     "zod": "catalog:"

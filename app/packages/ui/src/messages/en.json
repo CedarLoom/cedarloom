@@ -21,6 +21,20 @@
       ]
     ],
     "ui.definitions.empty": ["No workflow definitions."],
+    "ui.diff": ["Changes"],
+    "ui.diff.withheld": [
+      [
+        "reason",
+        "select",
+        {
+          "credentials": ["This file holds credentials: its text is never shown."],
+          "unwritten": ["This step wrote nothing."],
+          "missing": ["Neither the project nor the run store still holds the texts of this step."],
+          "oversized": ["This change is too large to show as a diff."],
+          "other": [["reason"]]
+        }
+      ]
+    ],
     "ui.doctor.check": [
       [
         "id",

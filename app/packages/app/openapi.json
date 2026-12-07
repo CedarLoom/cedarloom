@@ -366,6 +366,35 @@
         ],
         "additionalProperties": false
       },
+      "RunDiffInput": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": { "path": { "type": "string" }, "diff": { "type": "string" } },
+                  "required": ["path", "diff"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": { "type": "string" },
+                    "withheld": { "type": "string", "enum": ["credentials", "unwritten", "missing", "oversized"] }
+                  },
+                  "required": ["path", "withheld"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": ["steps"],
+        "additionalProperties": false
+      },
       "UndoPreviewInput": {
         "type": "object",
         "properties": {
@@ -1592,6 +1621,35 @@
         ],
         "additionalProperties": false
       },
+      "RunDiff": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": { "path": { "type": "string" }, "diff": { "type": "string" } },
+                  "required": ["path", "diff"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": { "type": "string" },
+                    "withheld": { "type": "string", "enum": ["credentials", "unwritten", "missing", "oversized"] }
+                  },
+                  "required": ["path", "withheld"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": ["steps"],
+        "additionalProperties": false
+      },
       "UndoPreview": {
         "type": "object",
         "properties": {
@@ -2564,6 +2622,32 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/runs/{id}/diff": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunDiff" } } }
           },
           "4XX": {
             "description": "Default Response",

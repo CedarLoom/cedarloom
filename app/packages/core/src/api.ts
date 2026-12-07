@@ -29,6 +29,21 @@ export const DoctorResult = DoctorReport.extend({ findings: z.array(Finding) });
 export const RunList = z.strictObject({ runs: z.array(RunSummary) });
 
 /**
+ * Each step of a run in plan order: the unified diff from the text it found to the text it wrote, or why none shows:
+ * a credentials file, a step that wrote nothing, a text neither the project nor the store still holds, or a diff too
+ * large to build.
+ */
+export const RunDiff = z.strictObject({
+  steps: z.array(
+    z.union([
+      z.strictObject({ path: z.string(), diff: z.string() }),
+      z.strictObject({ path: z.string(), withheld: z.enum(['credentials', 'unwritten', 'missing', 'oversized']) }),
+    ]),
+  ),
+});
+export type RunDiff = z.infer<typeof RunDiff>;
+
+/**
  * The undo plan of a run, or the undo refusals that stop it; the keys are always present. findings: what a recovery
  * reported, which only an apply runs.
  */

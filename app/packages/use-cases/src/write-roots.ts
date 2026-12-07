@@ -11,6 +11,19 @@ const withoutTrail = (part: string): string => {
   return part.slice(0, end);
 };
 const isGit = (part: string): boolean => /^(?:\.git|git~\d+)$/i.test(withoutTrail(part));
+
+/**
+ * Whether a project-relative path names a `.credentials.json`, which holds an account's secrets, in any letter case, as
+ * Windows reads it, or by an 8.3 short name such as `CREDEN~1.JSO`.
+ */
+export const isCredentials = (path: string): boolean => {
+  // Upper, then lower case, so letters such as the long s fold as a volume that ignores case folds them.
+  const name = withoutTrail(path.split('/').at(-1) ?? '')
+    .toUpperCase()
+    .toLowerCase();
+  return name === '.credentials.json' || /~\d+\.jso$/.test(name);
+};
+
 // "\\" and ":" separate paths and name alternate data streams on Windows.
 const isName = (part: string): boolean => part !== '' && part !== '.' && part !== '..' && !/[\\:\0]/.test(part);
 

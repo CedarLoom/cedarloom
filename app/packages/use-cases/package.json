@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@cedarloom/core": "workspace:*",
+    "diff": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

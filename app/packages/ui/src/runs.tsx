@@ -1,10 +1,38 @@
-import { Anchor, Button, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Code, Stack, Text, Title } from '@mantine/core';
 import type { Api } from './api.ts';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { Undo } from './undo.tsx';
+
+// Each step's diff, or why it shows none; a long line scrolls, so the block takes the focus to scroll by keyboard.
+const Diffs = ({ client, id }: { client: Api; id: string }): ReactNode => (
+  <Stack align="stretch" w="100%">
+    <Title order={3}>{text('ui.diff')}</Title>
+    <Load request={() => client.GET('/api/runs/{id}/diff', { params: { path: { id } } })}>
+      {({ steps }) =>
+        steps.length === 0 ? (
+          <Text>{text('ui.run.empty')}</Text>
+        ) : (
+          steps.map((step, index) => (
+            // A run may hold more than one operation on a path.
+            <Stack key={String(index)} gap="xs">
+              <Title order={4}>{`${String(index)} ${step.path}`}</Title>
+              {'diff' in step ? (
+                <Code block tabIndex={0}>
+                  {step.diff}
+                </Code>
+              ) : (
+                <Text>{text('ui.diff.withheld', { reason: step.withheld })}</Text>
+              )}
+            </Stack>
+          ))
+        )
+      }
+    </Load>
+  </Stack>
+);
 
 const Run = ({ client, id, back }: { client: Api; id: string; back: () => void }): ReactNode => (
   <Stack align="flex-start">
@@ -29,6 +57,7 @@ const Run = ({ client, id, back }: { client: Api; id: string; back: () => void }
             ])}
             empty={text('ui.run.empty')}
           />
+          <Diffs client={client} id={id} />
           <Undo client={client} id={id} />
         </>
       )}

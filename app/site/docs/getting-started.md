@@ -68,7 +68,7 @@ The Workflows view lists the shipped definitions, which come with the plugin and
 
 ![The Workflows view of the web UI: a table of the definitions with name, source and description, the plugin's dev, full and research and the project's careful, then the findings.](/img/web-ui-workflows-light.png#gh-light-mode-only)![The Workflows view of the web UI: a table of the definitions with name, source and description, the plugin's dev, full and research and the project's careful, then the findings.](/img/web-ui-workflows-dark.png#gh-dark-mode-only)
 
-The Runs view lists the runs recorded for the project, newest first, and a run's id opens its steps:
+The Runs view lists the runs recorded for the project, newest first, and a run's id opens its steps. Under Changes, each step shows the unified diff from the text it found to the text it wrote, a created or removed file in full, so a change can be read before it is undone. The text of a `.credentials.json` never shows:
 
 ![The Runs view of the web UI: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-light.png#gh-light-mode-only)![The Runs view of the web UI: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-dark.png#gh-dark-mode-only)
 

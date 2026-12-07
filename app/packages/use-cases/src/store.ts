@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite';
-import { type Refusal, Run, RunOperation, RunSummary } from '@cedarloom/core';
+import { type Refusal, Run, RunId, RunOperation, RunSummary } from '@cedarloom/core';
 import { ZodError } from 'zod';
 import { entryAt, errorCode } from './project-files.ts';
 
@@ -105,6 +105,22 @@ const runningIds = (db: DatabaseSync): string[] =>
 
 const backupPathIn = (dir: string, runId: string, position: number): string =>
   join(dir, 'backups', runId, String(position));
+
+/** A backup a step made of the file it found with a given hash, and the path the step named. */
+export interface Backup {
+  path: string;
+  backup: string;
+}
+
+// The run id is checked before it becomes a path, as Run.parse checks the ids the other reads give.
+const backupsIn = (db: DatabaseSync, dir: string, hash: string): Backup[] =>
+  db
+    .prepare('SELECT runId, position, path FROM operations WHERE beforeHash = ? ORDER BY rowid')
+    .all(hash)
+    .map(({ runId, position, path }) => ({
+      path: String(path),
+      backup: backupPathIn(dir, RunId.parse(runId), Number(position)),
+    }));
 
 /** The time and the run ids a store uses. */
 export interface StoreClock {
@@ -405,6 +421,9 @@ export class RunStore {
 /** The reads of the run store that plan an undo; a RunView gives them without the store lock. */
 export type StoreReads = Pick<RunStore, 'run' | 'unfinishedUndos' | 'backupPath'>;
 
+/** The reads a RunView gives: those of StoreReads, and the backups the steps made of files with a given hash. */
+export type ViewReads = StoreReads & { backupsOf: (hash: string) => Backup[] };
+
 // Held until close; it stays an empty database, and a reader probes it to learn whether a run is still running.
 const takeLock = (dir: string): Opened<DatabaseSync> => {
   let lock: DatabaseSync | undefined;
@@ -514,12 +533,15 @@ export class RunView {
    * What `read` gives from one snapshot of the store, read as the run store reads it, with the ids of the runs still
    * marked running, whether interrupted or held by another process; a missing store has no runs.
    */
-  reads<T>(read: (store: StoreReads, running: string[]) => T): Opened<T> {
+  reads<T>(read: (store: ViewReads, running: string[]) => T): Opened<T> {
     const db = this.#db;
     const dir = this.#dir;
     const backupPath = (runId: string, position: number): string => backupPathIn(dir, runId, position);
     if (db === null)
-      return { ok: true, value: read({ run: () => undefined, unfinishedUndos: () => [], backupPath }, []) };
+      return {
+        ok: true,
+        value: read({ run: () => undefined, unfinishedUndos: () => [], backupPath, backupsOf: () => [] }, []),
+      };
     // Only a read of the store refuses with its refusal; any other error of `read`, such as of a project file, propagates.
     const fromStore = <R>(get: () => R): R => {
       try {
@@ -528,10 +550,11 @@ export class RunView {
         throw new StoreRefused(readRefusal(error, runsPath(dir)), error);
       }
     };
-    const store: StoreReads = {
+    const store: ViewReads = {
       run: (id) => fromStore(() => runIn(db, id)),
       unfinishedUndos: (id) => fromStore(() => unfinishedUndosOf(db, id)),
       backupPath,
+      backupsOf: (hash) => fromStore(() => backupsIn(db, dir, hash)),
     };
     const probed = this.#probe(db, (): Opened<T> | { thrown: unknown } => {
       try {

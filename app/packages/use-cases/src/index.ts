@@ -10,5 +10,6 @@ export {
   type RunView,
   type StoreClock,
 } from './store.ts';
+export { runDiff } from './run-diff.ts';
 export { previewUndo, undo } from './undo.ts';
 export { listWorkflows, showWorkflow } from './workflows.ts';

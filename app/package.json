@@ -27,7 +27,14 @@
     "ignoreBinaries": [
       "icacls",
       "schemathesis"
-    ]
+    ],
+    "workspaces": {
+      "packages/app": {
+        "ignoreDependencies": [
+          "diff"
+        ]
+      }
+    }
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

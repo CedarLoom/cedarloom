@@ -7,6 +7,8 @@
 export const MESSAGE_IDS = [
   'ui.column',
   'ui.definitions.empty',
+  'ui.diff',
+  'ui.diff.withheld',
   'ui.doctor.check',
   'ui.doctor.no-plugin',
   'ui.doctor.plugin',
@@ -34,6 +36,8 @@ export const MESSAGE_IDS = [
 export interface MessagePlaceholders {
   'ui.column': 'column';
   'ui.definitions.empty': never;
+  'ui.diff': never;
+  'ui.diff.withheld': 'reason';
   'ui.doctor.check': 'id';
   'ui.doctor.no-plugin': never;
   'ui.doctor.plugin': 'id' | 'root' | 'version';

@@ -5,6 +5,7 @@ import {
   Finding,
   Refusal,
   Run,
+  RunDiff,
   RunId,
   RunList,
   type RunSummary,
@@ -25,6 +26,7 @@ import {
   openStore,
   previewUndo,
   type RunStore,
+  runDiff,
   type RunView,
   type StoreClock,
   showWorkflow,
@@ -46,6 +48,7 @@ const BODIES = {
   doctor: DoctorResult.meta({ id: 'DoctorResult' }),
   runs: RunList.meta({ id: 'RunList' }),
   run: Run.meta({ id: 'Run' }),
+  diff: RunDiff.meta({ id: 'RunDiff' }),
   preview: UndoPreview.meta({ id: 'UndoPreview' }),
   apply: UndoApply.meta({ id: 'UndoApply' }),
   applied: UndoApplied.meta({ id: 'UndoApplied' }),
@@ -104,7 +107,10 @@ const undone = (store: RunStore, request: Parameters<typeof undo>[1]): UndoAppli
   return { run: summary(recorded), findings };
 };
 
-/** GET /api/doctor and GET /api/runs: the checks of this installation and the project's runs, newest first. */
+/**
+ * GET /api/doctor, GET /api/runs, GET /api/runs/{id} and GET /api/runs/{id}/diff: the checks of this installation, the
+ * project's runs newest first, a run with its steps, and the diff of each step.
+ */
 const reads = (app: FastifyInstance, project: Project): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/doctor', { schema: { response: { 200: BODIES.doctor, ...ERRORS } } }, async () => {
@@ -120,6 +126,12 @@ const reads = (app: FastifyInstance, project: Project): void => {
     const run = viewed(project, (view) => view.run(id));
     if (!run.ok) return refuse(reply, run.refusal);
     return run.value ?? refuse(reply, { code: 'run.not-found', params: { run: id } });
+  });
+  const diff = { params: RunPath, response: { 200: BODIES.diff, ...ERRORS } };
+  routes.get('/api/runs/:id/diff', { schema: diff }, async ({ params: { id } }, reply) => {
+    const diffed = viewed(project, (view) => runDiff(view, { root: project.root, run: id }));
+    if (!diffed.ok) return refuse(reply, diffed.refusal);
+    return diffed.value ?? refuse(reply, { code: 'run.not-found', params: { run: id } });
   });
 };
 

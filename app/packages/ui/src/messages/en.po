@@ -94,3 +94,11 @@ msgstr "Undone by run {run}."
 #. js-lingui-explicit-id
 msgid "ui.undo.recorded"
 msgstr "The undo was recorded as run {run}, and its steps before the stop may have changed files."
+
+#. js-lingui-explicit-id
+msgid "ui.diff"
+msgstr "Changes"
+
+#. js-lingui-explicit-id
+msgid "ui.diff.withheld"
+msgstr "{reason, select, credentials {This file holds credentials: its text is never shown.} unwritten {This step wrote nothing.} missing {Neither the project nor the run store still holds the texts of this step.} oversized {This change is too large to show as a diff.} other {{reason}}}"
