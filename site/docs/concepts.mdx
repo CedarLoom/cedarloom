@@ -151,15 +151,15 @@ Details: [the plugin](/reference/plugins), [the workflow skill](../../plugins/ce
 
 ### Do I need to run an app or a server?
 
-No. CedarLoom is the one `cedarloom` plugin for Claude Code. The watcher is optional and runs as a Node.js process on your computer, started with `cedarloom start`.
+No. CedarLoom is the one `cedarloom` plugin for Claude Code and Codex. The watcher is optional and runs as a Node.js process on your computer, started with `cedarloom start` of the `cedarloom` CLI.
 
 ### Will CedarLoom merge my pull requests?
 
-Not by default. The GitHub guard of the `cedarloom` plugin refuses `gh` merges in every session. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
+Not by default. The GitHub guard of the `cedarloom` plugin refuses `gh` merges in every Claude Code session. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
 
 ### Does it spend tokens while nothing happens?
 
-No. The workflow adds review subagents to the tasks you give Claude. The watcher runs no model until it starts a worker.
+Only when work runs. The workflow adds review subagents to the tasks you give Claude. The watcher runs no model until it starts a worker: a pull request follow-up, a ready issue at level b, or a weekly run at level c.
 
 ### Does it work with Codex?
 
