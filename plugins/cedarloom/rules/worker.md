@@ -29,10 +29,9 @@ Nobody may be watching: a question goes in the result file (step 5).
 - Stage named paths, never everything at once.
 - No AI attribution in commits, pull requests or comments.
 - Bring a branch up to date by merging the default branch in; never rebase a pushed branch but to re-sign it.
-- Run `git commit`, `git rebase` and `git push` on the host. In a container, run only the project's gates.
-- Before each push, read the base's rules: `gh api repos/{owner/repo}/rules/branches/{base}`. When they include `required_signatures`, each commit of `git rev-list origin/{base}..HEAD` needs a header line starting with `gpgsig` in `git cat-file commit <commit>`. `%G?` prints `N` for a signature git cannot verify.
-- A commit without one: re-sign on the host. Note `git rev-parse HEAD` as the old head. Run `git rebase --rebase-merges --force-rebase --gpg-sign <merge base>`, with the merge base from `git merge-base origin/{base} HEAD`. A redone merge that stops on a conflict takes the original merge's files (`git restore --source=<original merge> --staged --worktree .`) and continues.
-- After the re-sign, `git diff --quiet <old head> HEAD` must pass. Once the branch is on origin, `git merge-base --is-ancestor origin/{branch} <old head>` must pass too. Otherwise end an open rebase with `git rebase --abort` and push nothing.
-- Push a re-signed branch with `--force-with-lease=refs/heads/{branch}:<origin head>`, `<origin head>` from `git rev-parse origin/{branch}`. A branch not on origin yet takes the plain push.
+- Run `git commit`, `git rebase` and `git push` on the host, only the project's gates in a container.
+- Before each push, when `gh api repos/{owner/repo}/rules/branches/{base}` includes `required_signatures`, each commit of `git rev-list origin/{base}..HEAD` needs a `gpgsig` header (`git cat-file commit`; `%G?` misses unverifiable ones).
+- A commit without one: re-sign. Note HEAD as the old head; `git rebase --rebase-merges --force-rebase --gpg-sign $(git merge-base origin/{base} HEAD)`. On a redone merge's conflict, restore the original merge's files (`git restore --source=<merge> --staged --worktree .`) and continue.
+- Then `git diff --quiet <old head> HEAD` and, if pushed, `git merge-base --is-ancestor origin/{branch} <old head>` must pass, else `git rebase --abort` and push nothing. Push with `--force-with-lease=refs/heads/{branch}:<origin/{branch} sha>`; an unpushed branch takes the plain push.
 - Never add or remove a worktree, delete a branch, run `git gc`, `git prune` or `git stash`, or write `git config`: the worktrees share one git directory.
 - Never stop, reset or prune the container engine; remove only containers you started. Change nothing at user scope.
