@@ -42,7 +42,6 @@ html[data-theme] {
   --ifm-h1-font-size: var(--cl-type-display-h1-font-size);
   --ifm-h2-font-size: var(--cl-type-h2-font-size);
   --ifm-h3-font-size: var(--cl-type-h3-font-size);
-  --ifm-heading-line-height: var(--cl-type-display-h1-line-height);
   --ifm-line-height-base: var(--cl-type-body-line-height);
   --ifm-code-font-size: var(--cl-type-code-font-size);
   --ifm-pre-line-height: var(--cl-type-code-line-height);
@@ -50,7 +49,6 @@ html[data-theme] {
   --ifm-spacing-horizontal: var(--cl-space-md);
   --ifm-global-radius: var(--cl-radius-md);
   --ifm-card-border-radius: var(--cl-radius-lg);
-  --ifm-code-border-radius: var(--cl-radius-sm);
   --ifm-badge-border-radius: var(--cl-radius-sm);
   --ifm-navbar-height: 3.75rem;
   --ifm-navbar-shadow: none;
@@ -204,10 +202,16 @@ body {
 }
 
 .theme-doc-markdown h2 {
+  /* Infima sets the size again on .markdown > h2 and h3. */
+  font-size: var(--cl-type-h2-font-size);
   margin-top: 2.5rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--cl-line);
   letter-spacing: -0.01em;
+}
+
+.theme-doc-markdown h3 {
+  font-size: var(--cl-type-h3-font-size);
 }
 
 .theme-doc-markdown h1 + p,
@@ -250,6 +254,7 @@ body {
 
 :not(pre) > code {
   border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
   background: var(--cl-accent-soft);
 }
 
@@ -261,6 +266,11 @@ body {
   --ifm-link-color: var(--cl-ink);
   --ifm-link-hover-color: var(--cl-ink);
   color: var(--cl-ink);
+}
+
+/* Inline code keeps its own fill on the note's accent fill. */
+.theme-admonition :not(pre) > code {
+  background: var(--cl-raised);
 }
 
 /* The heading and icon take the role color, the text stays ink. */

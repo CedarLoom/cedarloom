@@ -629,8 +629,8 @@
   display: none;
 }
 
-/* Narrow figures: a box in the last lanes grows left from the right edge across two lanes, so it never squeezes
-   to one word per line. !important outranks the inline grid-column. */
+/* Narrow figures: a self message spans the last two lanes, so it never squeezes to one word per line, and shows its
+   lane's name, since its box no longer starts at its lane. !important outranks the inline grid-column. */
 @container (width < 44rem) {
   .messages > .self {
     grid-column-start: 3 !important;
@@ -640,5 +640,15 @@
 
   .self .message {
     text-align: left;
+  }
+
+  .self .srOnly {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    font-weight: var(--cl-font-weight-strong);
   }
 }
