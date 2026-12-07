@@ -105,7 +105,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Assistant | The skill `/cl-orchestration:assistant`, which any Claude Code session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
 | Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify, research or gather. It sees only its brief and the code. |
 | Ready issue | An open issue with the ready label, `readyLabel` (default `cl:ready`), added by someone with write access. At level b or c the watcher has a coordinator build it. |
-| `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed. |
+| `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
 | `needs-owner` | A label: the owner decides. The watcher starts nothing for it until you answer or remove the label. |
 | Weekly run | At level c, an audit of a repository that changes nothing: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default. Its report becomes one issue labelled `needs-owner`. |
 
