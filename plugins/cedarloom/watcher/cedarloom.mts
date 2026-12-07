@@ -107,6 +107,9 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
+// A status read that failed on a missing job folder or job.json: each adapter prints the read's error on stderr.
+const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/.exec(message(e))?.[1] === id;
+
 // The loader's JSON.
 const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 
@@ -820,9 +823,10 @@ export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts
   return Boolean(job.followUp || job.alerts) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
 
-function cycle(memory: Memory) {
+export function cycle(memory: Memory) {
   const cfg = loader([]);
   const jobs = readJson<Job[]>(JOBS, []);
+  const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
   const merging = new Set<string>();
@@ -838,6 +842,13 @@ function cycle(memory: Memory) {
       const overdue = late(job, Date.now(), cfg.coordinatorHours);
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
+        // A clean-up removed its folder: nothing can run there, so it holds no slot and leaves jobs.json.
+        if (gone(e, job.job)) {
+          if (!job.handled) ended(job, outcomeOf(job, 'failed') ?? 'failed');
+          dropped.add(job);
+          log(`${job.repo}: worker ${job.job}: job folder gone, dropped`);
+          continue;
+        }
         if (!overdue) throw e;
         log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`);
         s = { status: 'running', result: null };
@@ -945,6 +956,10 @@ function cycle(memory: Memory) {
       if (job.conflict && !job.handled) merging.add(job.repo.toLowerCase());
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
+  }
+  if (dropped.size) {
+    jobs.splice(0, jobs.length, ...jobs.filter((j) => !dropped.has(j)));
+    writeJson(JOBS, jobs);
   }
   const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, handled: [] };
   memory.asked = false;
