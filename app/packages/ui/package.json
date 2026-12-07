@@ -17,6 +17,7 @@
     "@cedarloom/core": "workspace:*",
     "@mantine/core": "catalog:",
     "@mantine/hooks": "catalog:",
+    "@tanstack/react-router": "catalog:",
     "lucide-react": "catalog:",
     "openapi-fetch": "catalog:",
     "react": "catalog:",

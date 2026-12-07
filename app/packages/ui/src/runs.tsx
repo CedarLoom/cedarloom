@@ -1,10 +1,18 @@
 import { Anchor, Button, Code, Stack, Text, Title } from '@mantine/core';
 import type { Api } from './api.ts';
-import { type ReactNode, useState } from 'react';
+import { Link, useLocation, useRouter } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { focused, Load } from './load.tsx';
 import { Undo } from './undo.tsx';
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** On a list's entry, the run it was left for: its link takes the focus back when the list returns. */
+    run?: string;
+  }
+}
 
 // Each step's diff, or why it shows none; a long line scrolls, so the block takes the focus to scroll by keyboard.
 const Diffs = ({ client, id }: { client: Api; id: string }): ReactNode => (
@@ -34,10 +42,11 @@ const Diffs = ({ client, id }: { client: Api; id: string }): ReactNode => (
   </Stack>
 );
 
-const Run = ({ client, id, back }: { client: Api; id: string; back: () => void }): ReactNode => (
+/** A run's operations and its undo, with a link back to the list. */
+export const Run = ({ client, id }: { client: Api; id: string }): ReactNode => (
   <Stack align="flex-start">
     {/* The link that opened the run is gone: focus moves into the run. */}
-    <Button variant="subtle" onClick={back} autoFocus>
+    <Button variant="subtle" component={Link} to="/runs" state={{ run: id }} ref={focused}>
       {text('ui.runs.back')}
     </Button>
     {/* A run that is gone answers with an alert, which takes the focus from the button. */}
@@ -67,20 +76,26 @@ const Run = ({ client, id, back }: { client: Api; id: string; back: () => void }
 
 /** The project's runs, newest first as the server lists them; a run's id opens its operations. */
 export const Runs = ({ client }: { client: Api }): ReactNode => {
-  // The run last opened: its link takes the focus back when the list returns.
-  const [run, setRun] = useState<{ id: string; open: boolean } | null>(null);
-  if (run?.open === true) {
-    return <Run key={run.id} client={client} id={run.id} back={() => setRun({ id: run.id, open: false })} />;
-  }
+  const run = useLocation({ select: ({ state }) => state.run });
+  const { history } = useRouter();
   return (
     // Back from a run whose link cannot come back, the list's alert takes the focus.
-    <Load request={() => client.GET('/api/runs')} focus={run !== null}>
+    <Load request={() => client.GET('/api/runs')} focus={run !== undefined}>
       {({ runs }) => (
         <Listing
           columns={['run', 'action', 'subject', 'status', 'started']}
           rows={runs.map(({ id, action, subject, status, startedAt }) => [
             id,
-            <Anchor component="button" key={id} onClick={() => setRun({ id, open: true })} autoFocus={id === run?.id}>
+            <Anchor
+              key={id}
+              renderRoot={(props) => <Link to="/runs/$id" params={{ id }} {...props} />}
+              // Back to this entry from the run, its link takes the focus; flushed, as the history batches it with the push.
+              onClick={() => {
+                history.replace(history.location.href, { run: id });
+                history.flush();
+              }}
+              ref={id === run ? focused : undefined}
+            >
               {id}
             </Anchor>,
             action,

@@ -4,18 +4,16 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { Failed, Load } from './load.tsx';
+import { Failed, focused, Load } from './load.tsx';
 import { text } from './message.ts';
 
 type Applied = { run: string; findings: Finding[] } | { refusal: ApplyRefusal | null };
-
-// The answer replaces the button that asked for it, so it takes the focus.
-const focused = (node: HTMLElement | null): void => node?.focus();
 
 const Answered = ({ applied }: { applied: Applied }): ReactNode => {
   if ('run' in applied) {
     return (
       <WithFindings findings={applied.findings}>
+        {/* The answer replaces the button that asked for it, so it takes the focus. */}
         <Text tabIndex={-1} ref={focused}>
           {text('ui.undo.done', { run: applied.run })}
         </Text>

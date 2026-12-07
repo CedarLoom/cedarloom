@@ -41,7 +41,10 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
   }
 };
 
-/** GET / answers with `root`'s index.html and GET /assets/* with the files in its assets folder; any other path gets 404. */
+/**
+ * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder;
+ * any other path gets 404.
+ */
 export const uiRoutes = (app: FastifyInstance, root: string): void => {
   const send = async (reply: FastifyReply, scope: string, path: string): Promise<FastifyReply> => {
     const bytes = await readInside(root, scope, path);
@@ -53,6 +56,9 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
   };
   // Files, not API routes: the OpenAPI document leaves them out.
   const schema = { hide: true };
-  app.get('/', { schema }, (_req, reply) => send(reply, '.', 'index.html'));
+  // The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
+  for (const path of ['/', '/runs', '/runs/:id', '/workflows']) {
+    app.get(path, { schema }, (_req, reply) => send(reply, '.', 'index.html'));
+  }
   app.get<{ Params: { '*': string } }>('/assets/*', { schema }, (req, reply) => send(reply, 'assets', req.params['*']));
 };

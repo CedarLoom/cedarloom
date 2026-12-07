@@ -44,9 +44,12 @@ export const Load = <T,>({
   return <Failed message={message} focus={focus} />;
 };
 
+/** A ref that focuses its element when it mounts, as where the element that had the focus is gone. */
+export const focused = (node: HTMLElement | null): void => node?.focus();
+
 /** An alert; with `focus`, it takes the focus when it shows, as where the element that had it is gone. */
 export const Failed = ({ message, focus }: { message: string; focus: boolean }): ReactNode => (
-  <Alert color="red" role="alert" tabIndex={-1} ref={focus ? (node) => node?.focus() : undefined}>
+  <Alert color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
     {message}
   </Alert>
 );

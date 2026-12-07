@@ -58,9 +58,10 @@ const accessible = async (page: Page): Promise<void> => {
   expect(violations).toEqual([]);
 };
 
-// The tab's panel once its request is answered without an error.
-const opened = async (page: Page, tab: string): Promise<void> => {
-  await page.getByRole('tab', { name: tab }).click();
+// The view at `path`, opened by URL, once its request is answered without an error.
+const opened = async (page: Page, path: string, tab: string): Promise<void> => {
+  await page.goto(new URL(path, url).href);
+  await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
   await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -74,10 +75,16 @@ test('the token in the fragment opens the session, leaves the address and each v
   await expect(page.getByRole('tabpanel', { name: 'Doctor' }).getByRole('table')).toBeVisible();
   expect(page.url()).toBe(new URL('/', url).href);
   await accessible(page);
-  await opened(page, 'Runs');
+  await opened(page, '/runs', 'Runs');
   await accessible(page);
-  await opened(page, 'Workflows');
+  await opened(page, '/workflows', 'Workflows');
   await accessible(page);
+  await opened(page, '/', 'Doctor');
+  // A tab changes the URL, and Back returns to the view before it.
+  await page.getByRole('tab', { name: 'Runs' }).click();
+  await expect(page).toHaveURL(new URL('/runs', url).href);
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: 'Doctor', selected: true })).toBeVisible();
   // The printed link opened again: its token is spent, the cookie of the first opening holds.
   const again = await page.context().newPage();
   await again.goto(url);
@@ -131,9 +138,9 @@ const diff = {
 };
 type Answers = Record<string, (() => [number, unknown]) | undefined>;
 
-// The Runs view with the API answered by `answers`, by method and path: no recorded run is needed. An unlisted request
-// fails as one the server never answered.
-const runsWith = async (page: Page, answers: Answers): Promise<void> => {
+// The view at `path`, by default Runs, with the API answered by `answers`, by method and path: no recorded run is
+// needed. An unlisted request fails as one the server never answered.
+const runsWith = async (page: Page, answers: Answers, path = '/runs'): Promise<void> => {
   const all: Answers = {
     'GET /api/session': () => [200, { csrf: 'csrf' }],
     'GET /api/runs': () => [200, { runs: [r1] }],
@@ -149,8 +156,7 @@ const runsWith = async (page: Page, answers: Answers): Promise<void> => {
     const [status, json] = answer();
     return route.fulfill({ status, json });
   });
-  await page.goto(new URL('/', url).href);
-  await page.getByRole('tab', { name: 'Runs' }).click();
+  await page.goto(new URL(path, url).href);
 };
 
 test('the Runs view previews the undo of a run, applies it and shows its findings', async ({ page }) => {
@@ -163,7 +169,7 @@ test('the Runs view previews the undo of a run, applies it and shows its finding
   page.on('request', (request) => {
     if (request.method() === 'POST') sent = request.postDataJSON();
   });
-  await page.getByRole('button', { name: 'r1' }).click();
+  await page.getByRole('link', { name: 'r1' }).click();
   await expect(page.getByRole('table')).toHaveCount(2);
   await accessible(page);
   await page.getByRole('button', { name: 'Undo this run' }).click();
@@ -175,7 +181,7 @@ test('the Runs view previews the undo of a run, applies it and shows its finding
 
 test('the Runs view shows the diff of each step and withholds a credentials file', async ({ page }) => {
   await runsWith(page, {});
-  await page.getByRole('button', { name: 'r1' }).click();
+  await page.getByRole('link', { name: 'r1' }).click();
   await expect(page.getByRole('heading', { name: '0 .claude/notes.md' })).toBeVisible();
   await expect(page.getByText('+notes', { exact: false })).toBeVisible();
   await expect(page.getByText('This file holds credentials: its text is never shown.')).toBeVisible();
@@ -184,7 +190,7 @@ test('the Runs view shows the diff of each step and withholds a credentials file
 
 test("a failed step's 500 shows the run it recorded in an alert that takes the focus", async ({ page }) => {
   await runsWith(page, { 'POST /api/runs/r1/undo': () => [500, { code: 'api.internal', params: {}, run: 'u1' }] });
-  await page.getByRole('button', { name: 'r1' }).click();
+  await page.getByRole('link', { name: 'r1' }).click();
   await page.getByRole('button', { name: 'Undo this run' }).click();
   await expect(page.getByRole('alert')).toBeFocused();
   await expect(page.getByRole('alert')).toContainText('u1');
@@ -192,7 +198,7 @@ test("a failed step's 500 shows the run it recorded in an alert that takes the f
 
 test('a run that is gone shows an alert that takes the focus', async ({ page }) => {
   await runsWith(page, { 'GET /api/runs/r1': () => [404, { code: 'run.not-found', params: { run: 'r1' } }] });
-  await page.getByRole('button', { name: 'r1' }).click();
+  await page.getByRole('link', { name: 'r1' }).click();
   await expect(page.getByRole('alert')).toBeFocused();
 });
 
@@ -202,7 +208,29 @@ test('All runs that fails shows an alert that takes the focus', async ({ page })
     'GET /api/runs': () =>
       listed++ === 0 ? [200, { runs: [r1] }] : [500, { code: 'store.unreadable', params: { path: 'runs.sqlite' } }],
   });
-  await page.getByRole('button', { name: 'r1' }).click();
-  await page.getByRole('button', { name: 'All runs' }).click();
+  await page.getByRole('link', { name: 'r1' }).click();
+  await page.getByRole('link', { name: 'All runs' }).click();
   await expect(page.getByRole('alert')).toBeFocused();
+});
+
+test('a run opened by URL stays on reload, and its list link focuses the run it left', async ({ page }) => {
+  await runsWith(page, {}, '/runs/r1');
+  await expect(page.getByRole('tab', { name: 'Runs', selected: true })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(2);
+  await accessible(page);
+  await page.reload();
+  await expect(page.getByRole('table')).toHaveCount(2);
+  await page.getByRole('link', { name: 'All runs' }).click();
+  await expect(page.getByRole('link', { name: 'r1' })).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(new URL('/runs/r1', url).href);
+  await expect(page.getByRole('table')).toHaveCount(2);
+});
+
+test('browser Back from a run focuses the link of the run it left', async ({ page }) => {
+  await runsWith(page, {});
+  await page.getByRole('link', { name: 'r1' }).click();
+  await expect(page.getByRole('table')).toHaveCount(2);
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'r1' })).toBeFocused();
 });

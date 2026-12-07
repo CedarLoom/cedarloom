@@ -1,14 +1,18 @@
-import { AppShell, Tabs, Title } from '@mantine/core';
-import { History, Stethoscope, Workflow } from 'lucide-react';
+import { AppShell, Title } from '@mantine/core';
+import { RouterProvider } from '@tanstack/react-router';
 import { api } from './api.ts';
-import type { ReactNode } from 'react';
-import { Definitions } from './definitions.tsx';
-import { Doctor } from './doctor.tsx';
+import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { type Answer, Load } from './load.tsx';
-import { Runs } from './runs.tsx';
+import { routerFor } from './views.tsx';
 
-/** The shell: the title, then one tab per view once `session` opens the session, or why it did not. */
+// One router per session: its views reach the server with the session's CSRF value.
+const Routed = ({ csrf }: { csrf: string }): ReactNode => {
+  const [router] = useState(() => routerFor(api({ 'x-cedarloom-csrf': csrf })));
+  return <RouterProvider router={router} />;
+};
+
+/** The shell: the title, then the view the URL names once `session` opens the session, or why it did not. */
 export const App = ({ session }: { session: () => Promise<Answer<{ csrf: string }>> }): ReactNode => (
   <AppShell header={{ height: 56 }} padding="md">
     <AppShell.Header px="md" display="flex" style={{ alignItems: 'center' }}>
@@ -17,35 +21,7 @@ export const App = ({ session }: { session: () => Promise<Answer<{ csrf: string 
       </Title>
     </AppShell.Header>
     <AppShell.Main>
-      <Load request={session}>
-        {({ csrf }) => {
-          const client = api({ 'x-cedarloom-csrf': csrf });
-          return (
-            <Tabs defaultValue="doctor" keepMounted={false}>
-              <Tabs.List>
-                <Tabs.Tab value="doctor" leftSection={<Stethoscope size={16} />}>
-                  {text('ui.view', { view: 'doctor' })}
-                </Tabs.Tab>
-                <Tabs.Tab value="runs" leftSection={<History size={16} />}>
-                  {text('ui.view', { view: 'runs' })}
-                </Tabs.Tab>
-                <Tabs.Tab value="definitions" leftSection={<Workflow size={16} />}>
-                  {text('ui.view', { view: 'definitions' })}
-                </Tabs.Tab>
-              </Tabs.List>
-              <Tabs.Panel value="doctor" pt="md">
-                <Doctor client={client} />
-              </Tabs.Panel>
-              <Tabs.Panel value="runs" pt="md">
-                <Runs client={client} />
-              </Tabs.Panel>
-              <Tabs.Panel value="definitions" pt="md">
-                <Definitions client={client} />
-              </Tabs.Panel>
-            </Tabs>
-          );
-        }}
-      </Load>
+      <Load request={session}>{({ csrf }) => <Routed csrf={csrf} />}</Load>
     </AppShell.Main>
   </AppShell>
 );
