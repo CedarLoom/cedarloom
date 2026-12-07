@@ -1,0 +1,45 @@
+{
+  "id": "pr647",
+  "type": "multi-file",
+  "pr": 647,
+  "issues": [
+    579,
+    580,
+    582
+  ],
+  "start": "e0633cec985f98e536096e7660622943c3aeeaa6",
+  "merge": "4cb5bd50f85f00f85350f9f2866c8f9bb9abcae8",
+  "files": [
+    ".claude-plugin/marketplace.json",
+    "README.md",
+    "docs/skills.md",
+    "plugins/cl-monitor/.claude-plugin/plugin.json",
+    "plugins/cl-monitor/.codex-plugin/plugin.json",
+    "plugins/cl-monitor/README.md",
+    "plugins/cl-monitor/scan.mts",
+    "plugins/cl-monitor/skills/monitor-report/SKILL.md",
+    "plugins/cl-monitor/skills/monitor-report/agents/openai.yaml",
+    "plugins/cl-monitor/test/fixtures/projects/-home-dev-alpha/11111111-1111-4111-8111-111111111111.jsonl",
+    "plugins/cl-monitor/test/fixtures/projects/-home-dev-alpha/11111111-1111-4111-8111-111111111111/subagents/agent-a1.jsonl",
+    "plugins/cl-monitor/test/fixtures/projects/-home-dev-beta/22222222-2222-4222-8222-222222222222.jsonl",
+    "plugins/cl-monitor/test/fixtures/projects/-home-dev-beta/33333333-3333-4333-8333-333333333333.jsonl",
+    "plugins/cl-monitor/test/scan.test.mjs"
+  ],
+  "acceptance": {
+    "ref": "4cb5bd50f85f00f85350f9f2866c8f9bb9abcae8",
+    "paths": [
+      "plugins/cl-monitor/test/scan.test.mjs",
+      "plugins/cl-monitor/test/fixtures/projects/-home-dev-alpha/11111111-1111-4111-8111-111111111111.jsonl",
+      "plugins/cl-monitor/test/fixtures/projects/-home-dev-alpha/11111111-1111-4111-8111-111111111111/subagents/agent-a1.jsonl",
+      "plugins/cl-monitor/test/fixtures/projects/-home-dev-beta/22222222-2222-4222-8222-222222222222.jsonl",
+      "plugins/cl-monitor/test/fixtures/projects/-home-dev-beta/33333333-3333-4333-8333-333333333333.jsonl"
+    ],
+    "command": [
+      "node",
+      "--import",
+      "./.github/scripts/plugin-test-env.mjs",
+      "--test",
+      "plugins/cl-monitor/test/scan.test.mjs"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "pr642",
+  "type": "routine fix",
+  "pr": 642,
+  "issues": [
+    639
+  ],
+  "start": "0a94e8028cf46ddfd19171fa3b66f588821556b9",
+  "merge": "cac9ddbcd45a1020989c6db8114d6ec55dc6f953",
+  "files": [
+    ".github/scripts/skill-lint.test.mjs",
+    "plugins/cl-orchestration/skills/coordinate/host-capacity.mts",
+    "plugins/cl-orchestration/test/host-capacity.test.mjs",
+    "plugins/cl-orchestration/watcher/cedarloom.mts"
+  ],
+  "acceptance": {
+    "ref": "cac9ddbcd45a1020989c6db8114d6ec55dc6f953",
+    "paths": [
+      "plugins/cl-orchestration/test/host-capacity.test.mjs"
+    ],
+    "command": [
+      "node",
+      "--import",
+      "./.github/scripts/plugin-test-env.mjs",
+      "--test",
+      "plugins/cl-orchestration/test/host-capacity.test.mjs"
+    ]
+  }
+}

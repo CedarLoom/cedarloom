@@ -55,6 +55,22 @@ A task is a folder with `task.md` (the issue text) and `task.json`:
 
 `start`, `merge` and `ref` must be in the repository the runner runs from.
 
+Each task replays a merged pull request from its parent commit. Its acceptance is the pull request's test file at `merge`, run with the test command of `AGENTS.md`. A pull request without a test file or check cannot be a task.
+
+| Task | Pull request | Type |
+| --- | --- | --- |
+| `665-config-set-dots` | CedarLoom/cedarloom#699 | fix |
+| `pr644` | CedarLoom/cedarloom#644 | docs |
+| `pr643` | CedarLoom/cedarloom#643 | routine fix |
+| `pr642` | CedarLoom/cedarloom#642 | routine fix |
+| `pr641` | CedarLoom/cedarloom#641 | multi-file |
+| `pr657` | CedarLoom/cedarloom#657 | multi-file |
+| `pr647` | CedarLoom/cedarloom#647 | multi-file |
+| `pr651` | CedarLoom/cedarloom#651 | critical |
+| `pr593` | CedarLoom/cedarloom#593 | critical |
+
+`pr644` is the only docs task, because no other recent docs pull request has a test or check. Its acceptance is the site link check `.github/scripts/site-links.mjs`, run with `node`, taken from the later commit that added it.
+
 ## After a run
 
 1. The diff against `start` is saved to `diff.patch` and counted.

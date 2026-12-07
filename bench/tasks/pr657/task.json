@@ -1,0 +1,30 @@
+{
+  "id": "pr657",
+  "type": "multi-file",
+  "pr": 657,
+  "issues": [
+    654
+  ],
+  "start": "eeccb15e906a623567f629a874a72c02dab1a87c",
+  "merge": "814fd2e85e2e771bac4b8c9817d124fcd690e280",
+  "files": [
+    "docs/plugins.md",
+    "plugins/cl-monitor/README.md",
+    "plugins/cl-monitor/mishap.mts",
+    "plugins/cl-monitor/skills/review/SKILL.md",
+    "plugins/cl-monitor/test/mishap.test.mjs"
+  ],
+  "acceptance": {
+    "ref": "814fd2e85e2e771bac4b8c9817d124fcd690e280",
+    "paths": [
+      "plugins/cl-monitor/test/mishap.test.mjs"
+    ],
+    "command": [
+      "node",
+      "--import",
+      "./.github/scripts/plugin-test-env.mjs",
+      "--test",
+      "plugins/cl-monitor/test/mishap.test.mjs"
+    ]
+  }
+}

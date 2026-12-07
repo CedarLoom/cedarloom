@@ -1,0 +1,28 @@
+{
+  "id": "pr651",
+  "type": "critical",
+  "pr": 651,
+  "issues": [
+    648
+  ],
+  "start": "5d7b1f56166428788a37069331e750937a9d58b4",
+  "merge": "e0633cec985f98e536096e7660622943c3aeeaa6",
+  "files": [
+    "docs/plugins.md",
+    "plugins/cl-workflow/hooks/github-guard/github-guard.mts",
+    "plugins/cl-workflow/test/github-guard.test.mjs"
+  ],
+  "acceptance": {
+    "ref": "e0633cec985f98e536096e7660622943c3aeeaa6",
+    "paths": [
+      "plugins/cl-workflow/test/github-guard.test.mjs"
+    ],
+    "command": [
+      "node",
+      "--import",
+      "./.github/scripts/plugin-test-env.mjs",
+      "--test",
+      "plugins/cl-workflow/test/github-guard.test.mjs"
+    ]
+  }
+}

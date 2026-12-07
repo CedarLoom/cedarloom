@@ -1,0 +1,30 @@
+{
+  "id": "pr644",
+  "type": "docs",
+  "pr": 644,
+  "issues": [
+    522
+  ],
+  "start": "cac9ddbcd45a1020989c6db8114d6ec55dc6f953",
+  "merge": "d614f5f87361341161a9033ebbebff74a629c7a3",
+  "files": [
+    "docs/development.md",
+    "docs/releasing.md",
+    "site/docs/concepts.mdx",
+    "site/docs/lifecycle.mdx",
+    "site/docs/settings.mdx",
+    "site/docusaurus.config.ts",
+    "site/repo-links.ts",
+    "site/src/components/SkillList.tsx"
+  ],
+  "acceptance": {
+    "ref": "5d7b1f56166428788a37069331e750937a9d58b4",
+    "paths": [
+      ".github/scripts/site-links.mjs"
+    ],
+    "command": [
+      "node",
+      ".github/scripts/site-links.mjs"
+    ]
+  }
+}
