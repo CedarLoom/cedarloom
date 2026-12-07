@@ -27,6 +27,7 @@ try {
   const folders = [input.cwd, ...(Array.isArray(input.workspacePaths) ? input.workspacePaths : [])].filter((f): f is string => typeof f === 'string' && f !== '');
   const folder = folders.find(isFolder);
   const notes = folders.length && !folder ? [`cedarloom: no agent folder exists (${folders.join(', ')}), so the project's cedarloom.json was not read.`] : [];
+  for (const note of notes) process.stderr.write(`${note}\n`);
   const run = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], {
     cwd: folder ?? process.cwd(),
     input: JSON.stringify(claude),
