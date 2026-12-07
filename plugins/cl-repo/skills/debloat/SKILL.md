@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "<path | instructions | docs | code> [token budget]"
 metadata:
   when: "On request, when instruction files or docs are above a token budget or grew without saying more."
-  writes: "The approved cuts in the working tree, uncommitted. The protect list and the baseline in .github/token-budget.json. A cut plan in a temporary folder."
+  writes: "The approved cuts in the working tree, uncommitted. The protect list, the baseline and, for a target outside the default, include in .github/token-budget.json. A cut plan in a temporary folder."
 ---
 
 Target: $ARGUMENTS (Codex: the text after the skill name), as in [audit](../audit/SKILL.md), with an optional budget in tokens. No target: ask.
@@ -25,6 +25,8 @@ Target: $ARGUMENTS (Codex: the text after the skill name), as in [audit](../audi
 ## Steps: instructions and docs
 
 1. Measure. `tb measure <files>` gives lines and estimated tokens (4 bytes each) per file, the always-loaded sum, paid in every session, and the listed tokens.
+
+   `tb cut` takes only files in `include` of `.github/token-budget.json`; without one, the `INCLUDE` list in `token-budget.mjs` (instruction files, skills, agents, rules, `docs/agents/`). For another target, ask to write `include`: that list plus the target. It replaces the default.
 
    `budget.alwaysLoaded` caps that sum: the measured value plus about 10 percent, with 5,000 as a target, not a cap. Host limits: Codex cuts the project instruction file that crosses 32 KiB, with a warning, and skips later ones (its global file does not count); Claude Code cuts a nested CLAUDE.md or path-scoped rule above 40,000 characters (https://developers.openai.com/codex/guides/agents-md, https://code.claude.com/docs/en/memory). `tb check` lists dead references. No baseline yet: `tb baseline --write`.
 2. Protect, before judging what to cut. `tb protect --suggest <files>` prints candidates, among them the description line of each listed skill and agent. Read each file in full and add what the patterns miss: rules worded without "never", decisions with their reason, safety steps. Show the list to the user, then store it: `tb protect --add <file>:<start>-<end> ...`.

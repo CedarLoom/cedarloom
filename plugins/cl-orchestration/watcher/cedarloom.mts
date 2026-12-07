@@ -22,7 +22,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, sensitiveFiles, SESSION, skipReason, watchable, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
+import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -33,7 +33,7 @@ import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS
 type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; resumed?: string; issue?: number; issues?: number[]; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Build = { model: string; effort: string };
-type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -108,7 +108,7 @@ function dropLabel(repo: string, n: number, name: string) {
 // The time label name was last added (labeled) or removed (unlabeled) on issue or pull request n, from its events, oldest first.
 function labelTimes(repo: string, n: number) {
   const events = lines<{ event: string; label: string; at: string }>('api', `repos/${repo}/issues/${n}/events`, '--paginate', '--jq', '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
-  return (event: 'labeled' | 'unlabeled', name: string) => events.filter((e) => e.event === event && e.label === name).at(-1)?.at ?? null;
+  return (event: 'labeled' | 'unlabeled', name: string, before?: string | null) => events.filter((e) => e.event === event && e.label === name && (!before || Date.parse(e.at) < Date.parse(before))).at(-1)?.at ?? null;
 }
 
 function texts(repo: string, n: number): Text[] {
@@ -133,6 +133,11 @@ function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
   if (bases !== 1) return `${bases} merge bases with ${base}`;
   return git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', `refs/remotes/origin/${base}...${head}`).split('\0').filter(Boolean);
 }
+
+// The pull request's diff against base for weakenedTests, from the refs changedFiles fetched. The flags override diff and color
+// settings that would change the format; --text shows the lines of a file a NUL byte or a -diff attribute makes binary.
+const testDiff = (clone: string, base: string, head: string) =>
+  hookFreeGit(clone)('-c', 'core.quotePath=false', 'diff', '--text', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', `refs/remotes/origin/${base}...${head}`);
 
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 function merge(repo: string, n: number, head: string, base: string): string {
@@ -450,11 +455,20 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
     } catch (e) { note(poll, `${repo} ${base}`, `red at ${defaultHead.oid.slice(0, 7)}, owner issue not opened: ${message(e)}`); }
   }
 
+  // Read once a pull request may lose a stale cl:session.
+  let coordinated: ((branch: string) => boolean) | undefined;
   for (const pr of prs) {
     const at = `${repo}#${pr.number}`;
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
       const waiting = poll.waiting.get(key(repo, pr.number));
+      // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
+      if (staleSession(pr, { running, waiting: waiting !== undefined, mergers, hours: cfg.sessionHours, now: Date.now() }) && !(coordinated ??= coordinatorHolds(repo, poll))(pr.headRefName)) {
+        comment(repo, pr.number, releaseComment(cfg.sessionHours));
+        dropLabel(repo, pr.number, SESSION);
+        pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
+        log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
+      }
       const quiet = poll.unanswered.get(at);
       const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (cfg.resumeOnReply && quiet?.updatedAt === pr.updatedAt ? quiet.reason : null);
       let d: Decision;
@@ -467,7 +481,7 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        d = decide(pr, { texts: all, trust, headDate, sessionEnd: last('unlabeled', SESSION), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
+        d = decide(pr, { texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
@@ -493,9 +507,13 @@ function pollRepo(repo: string, path: string | undefined, loaderPath: string, po
       } else if (d.action === 'merge') {
         const files = changedFiles(clone(), base, pr);
         const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
+        const weakened = sensitive.length ? [] : weakenedTests(testDiff(clone(), base, pr.headRefOid));
         if (sensitive.length) {
           label(repo, pr.number);
           line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
+        } else if (weakened.length) {
+          label(repo, pr.number);
+          line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
         } else line = merge(repo, pr.number, pr.headRefOid, base);
       }
       if (d.action !== 'merge') poll.green.delete(at);
@@ -990,19 +1008,52 @@ function coordinated(job: Job, n: number): Job[] {
   let files: string[];
   try { files = readdirSync(COORDINATED); } catch { return []; }
   return files.filter((f) => f.toLowerCase() === name).flatMap((f) => {
-    let fd: number;
-    try { fd = openSync(join(COORDINATED, f), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return []; }
-    let id: unknown;
-    try {
-      const stat = fstatSync(fd);
-      if (!stat.isFile() || stat.size > 4096 || stat.mtimeMs < Date.parse(job.started)) return [];
-      ({ job: id } = JSON.parse(readFileSync(fd, 'utf8')) as { job?: unknown });
-    } catch { return []; } finally { closeSync(fd); }
-    if (typeof id !== 'string') return [];
+    const id = jobId(f, Date.parse(job.started));
+    if (id === null) return [];
     let branch = `issue-${n}`;
     try { const s = adapter(job.runtime, 'status', id) as { branch?: unknown }; if (typeof s.branch === 'string' && BRANCH.test(s.branch)) branch = s.branch; } catch { /* unreadable: its slot keeps the issue's name */ }
     return [{ job: id, runtime: job.runtime, repo: job.repo, branch, started: job.started }];
   });
+}
+
+// The job id of the .job file f in COORDINATED, written at or after since (ms), or null: a link or a FIFO in its place is neither
+// followed nor waited on.
+function jobId(f: string, since: number): string | null {
+  let fd: number;
+  try { fd = openSync(join(COORDINATED, f), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > 4096 || stat.mtimeMs < since) return null;
+    const { job: id } = JSON.parse(readFileSync(fd, 'utf8')) as { job?: unknown };
+    return typeof id === 'string' ? id : null;
+  } catch { return null; } finally { closeSync(fd); }
+}
+
+// Whether a coordinator's worker may hold the pull request of branch, for the stale cl:session release: one of any coordinator of repo,
+// the watcher's or one a person runs with the coordinate skill (its .job files, any age), that runs or waits on branch, or whose
+// branch is unknown (no .job file yet, or its status unreadable) and branch is its issue's (`<type>/<number>-<slug>`). Its status is
+// asked in the config's runtime, never the file's.
+function coordinatorHolds(repo: string, poll: Poll): (branch: string) => boolean {
+  const prefix = `${repo.replace('/', '-')}-`.toLowerCase();
+  const branches = new Set<string>();
+  const issues = new Set<string>();
+  for (const k of poll.running) {
+    const n = k.startsWith(`${repo.toLowerCase()}#`) && / worker$/.test(k) ? k.slice(repo.length + 1, -' worker'.length) : k.startsWith(`${repo.toLowerCase()}@issue-`) ? k.slice(repo.length + '@issue-'.length) : null;
+    if (n !== null) issues.add(n);
+  }
+  let files: string[] = [];
+  try { files = readdirSync(COORDINATED); } catch { /* none written yet */ }
+  for (const f of files) {
+    const n = f.toLowerCase().startsWith(prefix) ? /^(\d+)\.job$/.exec(f.slice(prefix.length))?.[1] : undefined;
+    const id = n === undefined ? null : jobId(f, 0);
+    if (n === undefined || id === null) continue;
+    try {
+      const s = adapter(poll.cfg.runtime, 'status', id) as { status?: unknown; branch?: unknown };
+      if (s.status !== 'running' && s.status !== 'needs-you') continue;
+      if (typeof s.branch === 'string') branches.add(s.branch); else issues.add(n);
+    } catch { issues.add(n); }
+  }
+  return (branch) => branches.has(branch) || [...issues].some((n) => new RegExp(`^[^/]+/${n}-`).test(branch));
 }
 
 function stop() {

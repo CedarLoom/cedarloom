@@ -103,6 +103,33 @@ export function workerEnd(s: { status: string; result: { question: string | null
   return { question: stopped ? null : s.result?.question || (waits ? s.reason || 'The worker waits for an answer.' : null), ended: !waits };
 }
 
+// The heading of the comment with which the watcher removes a stale cl:session (staleSession); sessionEnd reads it back.
+export const RELEASED = 'CedarLoom released this pull request:';
+export const releaseComment = (hours: number) => `${RELEASED} it had \`${SESSION}\` with no CedarLoom worker on it and no push, comment or review for ${hours} hours, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${SESSION}\` again and push, comment or review at least every ${hours} hours.`;
+
+// Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,
+// nothing but the label would keep the watcher from handling it (a needs-owner one stays the owner's), and pr has not changed for
+// hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new).
+export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number }): boolean {
+  const labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
+  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers) === null
+    && c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000;
+}
+
+// When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and
+// removal; previous: its last removal before that addition. A removal the watcher made for a stale label (its release comment after
+// the addition, the removal at most RELEASE_GAP later) ended no session that saw the text: the session before it counts.
+const RELEASE_GAP = 5 * 60_000;
+export function sessionEnd(texts: Text[], self: string, labelled: string | null, unlabelled: string | null, previous: string | null): string | null {
+  const end = Date.parse(unlabelled ?? '');
+  const released = texts.some((t) => {
+    const at = Date.parse(t.at);
+    return t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(RELEASED)
+      && (labelled === null || at > Date.parse(labelled)) && at <= end && end - at <= RELEASE_GAP;
+  });
+  return released ? previous : unlabelled;
+}
+
 // Why the watcher leaves the pull request alone this poll, or null.
 export function skipReason(pr: Pr, running: boolean): string | null {
   const labels = pr.labels.map((l) => l.name.toLowerCase());
@@ -193,6 +220,33 @@ export function decide(pr: Pr, c: { texts: Text[]; trust: Trust; headDate: strin
 // files by name, through ownerOnly), the config's sensitivePaths added to them, and paths no command could quote.
 export const sensitiveFiles = (files: string[], sensitivePaths: string[]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files), ...unsafe(files)])];
+
+// A JS or TS test file: named *.test.* or *.spec.*, or under a test, tests or __tests__ folder.
+const TEST_FILE = /(?:\.(?:test|spec)\.(?:[^/]*\.)?|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;
+
+// How a diff (git diff -U0 --text --no-renames, a/ and b/ prefixes) weakens tests, as "<file> <how>": a deleted test file, or an
+// added line in one with .only( or .skip(.
+export function weakenedTests(diff: string): string[] {
+  const hits = new Set<string>();
+  let file = '';
+  let test = false;
+  let hunks = false;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      // "a/<path> b/<path>" with the same path twice, so its length gives the path even when it holds " b/". git quotes a path
+      // with " or \ as "a/<path>" "b/<path>"; a control character, which it escapes otherwise, stops the merge in sensitiveFiles.
+      const paths = line.slice('diff --git '.length);
+      const quoted = paths.startsWith('"');
+      file = quoted ? paths.slice(3, 3 + (paths.length - 9) / 2).replace(/\\(["\\])/g, '$1') : paths.slice(2, 2 + (paths.length - 5) / 2);
+      test = TEST_FILE.test(file);
+      hunks = false;
+    } else if (!test) continue;
+    else if (line.startsWith('@@')) hunks = true;
+    else if (!hunks && line.startsWith('deleted file mode ')) hits.add(`${file} deleted`);
+    else if (hunks && line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${file} adds .${how}(`);
+  }
+  return [...hits];
+}
 
 const quoted = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`).join('\n');
 
