@@ -93,6 +93,9 @@ test('account usage: an account\'s own threshold, else cswap\'s autoswitch.thres
   assert.equal(room(list(92), config), true);
   assert.equal(room(list(90), null), false);
   assert.equal(room(list(89), '{'), true);
+  // cswap does not switch to an account at or past its weekly line of 70: its 90 points of 5-hour room do not count, nor its 7-day room at the week's end.
+  assert.deepEqual(terms(read(account(1, { active: true, p5: 90 }), { ...account(2, { p7: 80 }), line7: 70 })), [['usage-5h', 0]]);
+  assert.deepEqual(terms(read({ ...account(1, { active: true, p7: 75, r7: NOW + 2 * H }), line7: 70 })), [['usage-7d', 0], ['usage-5h', 0]]);
 });
 
 test('account usage: cswap missing, failing, timing out or printing anything but schemaVersion 1 leaves usage off or unknown', () => {

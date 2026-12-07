@@ -31,7 +31,7 @@ const percent = (n: unknown): n is number => typeof n === 'number' && Number.isF
 const clock = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)}Z`;
 
 // cswap's global switch lines from `cswap config list --json` (schemaVersion 1); a setting that is missing or not a percentage is null. A broken document throws.
-export function parseCswapConfig(text: string): SwitchConfig {
+function parseCswapConfig(text: string): SwitchConfig {
   let doc: unknown;
   try { doc = JSON.parse(text); } catch { throw new Error('cswap config printed no JSON'); }
   if (!isObject(doc) || doc['schemaVersion'] !== 1 || !Array.isArray(doc['settings'])) throw new Error('cswap config printed no settings of schemaVersion 1');
@@ -74,7 +74,7 @@ export function parseCswap(text: string, config: SwitchConfig | null = null): Ac
   });
 }
 
-// The usage reading: off when usage is turned off or cswap is not installed (run gives null), unknown when its list fails or prints what parseCswap refuses. A config it cannot read leaves the lines at 90.
+// The usage reading: off when usage is turned off or cswap is not installed (run gives null), unknown when its list fails or prints what parseCswap refuses. A config it cannot read leaves cswap's global lines at 90.
 export function usageOf(enabled: 'auto' | false, run: () => CswapText | null): Usage {
   if (enabled === false) return { state: 'off', why: 'usage.enabled is false' };
   let text: CswapText | null;
@@ -145,18 +145,20 @@ export function usageTerms(usage: Usage, rate: Burn, weeklyReservePct: number, m
   // An account that is off (cswap disable) is never switched to, so its room admits no start and waits for no switch; the active one still runs starts.
   const pool = usable(usage.accounts).filter((a) => a.active || !a.disabled).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
   const terms: UsageTerm[] = [];
-  // A start runs on the active account, so one at its limit, or past both the weekly target and its weekly line where cswap switches away, waits for the switch while another account below its 5-hour line has room.
+  // An account's weekly cap: the target, or its weekly line where cswap switches away from it below that.
+  const cap = (a: Account) => Math.min(target, a.line7);
+  // A start runs on the active account, so one at its limit, or past both the weekly target and its weekly line where cswap switches away, waits for the switch while another account below its lines has room.
   const spent = active.five.pct >= 99 || active.seven.pct >= 99 ? 'at its limit' : active.seven.pct >= Math.max(target, active.line7) ? 'at its weekly target' : null;
-  if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < a.line5 && seven.pct < target)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
-  // A 5-hour window that resets within the look-ahead counts as unused; a week without a reset time starts now.
-  const room5 = pool.filter(({ seven }) => seven.pct < target).reduce((s, { a, five }) => s + Math.max(0, a.line5 - (five.resetsAt !== null && five.resetsAt <= until ? 0 : five.pct)), 0);
+  if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < a.line5 && seven.pct < cap(a))) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
+  // An account at or past its weekly line is no switch target, so its 5-hour room counts for nothing. A 5-hour window that resets within the look-ahead counts as unused; a week without a reset time starts now.
+  const room5 = pool.filter(({ a, seven }) => seven.pct < cap(a)).reduce((s, { a, five }) => s + Math.max(0, a.line5 - (five.resetsAt !== null && five.resetsAt <= until ? 0 : five.pct)), 0);
   const elapsed = (w: Window) => Math.min(1, Math.max(0, 1 - ((w.resetsAt ?? now + WEEK_MS) - until) / WEEK_MS));
-  // Each account's 7-day room is its pace line less its use, at least 0, so one account's overrun holds no other; the line never passes the target, so an account at or past it adds none.
-  const pace = (w: Window) => target * elapsed(w) - w.pct;
-  const room7 = pool.reduce((s, { seven }) => s + Math.max(0, pace(seven)), 0);
+  // Each account's 7-day room is its pace line less its use, at least 0, so one account's overrun holds no other; the line never passes the account's cap, so an account at or past it adds none.
+  const pace = (a: Account, w: Window) => Math.min(target * elapsed(w), cap(a)) - w.pct;
+  const room7 = pool.reduce((s, { a, seven }) => s + Math.max(0, pace(a, seven)), 0);
   const resets = pool.map(({ five }) => five.resetsAt).filter((t): t is number => t !== null);
-  // When room comes back: an account below the target once its own pace line, rising target points a week, passes its use; one at or past the target at its 7-day reset. A week without a reset time starts anew at each reading, so it names no time.
-  const back = pool.flatMap(({ seven }) => (seven.resetsAt === null ? [] : [seven.pct < target ? now + (-pace(seven) / target) * WEEK_MS : seven.resetsAt]));
+  // When room comes back: an account below its cap once its own pace line, rising target points a week, passes its use; one at or past its cap at its 7-day reset. A week without a reset time starts anew at each reading, so it names no time.
+  const back = pool.flatMap(({ a, seven }) => (seven.resetsAt === null ? [] : [seven.pct < cap(a) ? now + (-pace(a, seven) / target) * WEEK_MS : seven.resetsAt]));
   // The 7-day terms come first, so an account past the weekly target, which also leaves no 5-hour room, names the week. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
   if (room7 <= 0) terms.push({ value: 0, by: 'usage-7d', reason: `every account at or over its 7-day pace${back.length ? `, room again about ${clock(Math.max(now, Math.min(...back)))}` : ''}` });
   else if (rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
