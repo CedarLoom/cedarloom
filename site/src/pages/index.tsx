@@ -77,6 +77,10 @@ export default function Home(): ReactNode {
             You need Claude Code 2.1.330 or later, Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, Git and the GitHub CLI.
             CedarLoom is one plugin; there is no separate app to run.
           </p>
+          <p>
+            Tested on: the <code>cedarloom</code> plugin runs its tests on Linux and macOS with Node.js 22. Windows is
+            untested.
+          </p>
           <ol className={styles.steps}>
             <li>
               Start Claude Code in any project and type these two lines at its prompt, one at a time:

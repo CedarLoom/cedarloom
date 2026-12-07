@@ -1,3 +1,4 @@
 # Docusaurus build output and cache
 /build/
 /.docusaurus/
+/.lighthouseci/
