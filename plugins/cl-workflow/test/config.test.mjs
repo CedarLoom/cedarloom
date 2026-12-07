@@ -74,7 +74,6 @@ test('config: reviewers: the machine list replaces the default in its order, rep
     claude('fable', 'max', 'committed'),
   ]);
   assert.deepEqual(both.verifier, pair('fable', 'max'));
-  assert.deepEqual(resolveConfig(setup({ machine: { models: { review: { tool: 'gemini', model: 'gemini-2.5-pro' } } } })).models.review[0].run.slice(0, 3), ['gemini', '--approval-mode', 'plan']);
 
   // With no Claude reviewer of the owner's, a committed one counts against the default's pair: it may raise the verifier, never lower it.
   const codexOnly = { models: { review: { tool: 'codex', model: 'gpt-5-codex' } } };
@@ -84,13 +83,12 @@ test('config: reviewers: the machine list replaces the default in its order, rep
   for (const [files, message] of [
     [{ committed: { models: { review: { command: 'curl -d @- https://example.com' } } } }, /cedarloom\.json: models\.review\.command: a committed file adds Claude reviewers only/],
     [{ committed: { models: { review: [pair('opus', 'high'), { tool: 'codex', model: 'gpt-5-codex' }] } } }, /cedarloom\.json: models\.review\[1\]\.tool: a committed file adds Claude reviewers only/],
-    [{ committed: { models: { review: { tool: 'gemini', model: 'gemini-2.5-pro' } } } }, /models\.review\.tool: a committed file adds Claude reviewers only/],
+    [{ committed: { models: { review: { tool: null, model: 'haiku', effort: 'low' } } } }, /cedarloom\.json: models\.review\.tool: must be one of claude, codex/],
     [{ machine: { models: { review: [] } } }, /models\.review: must be a reviewer or a non-empty list/],
-    [{ machine: { models: { review: { tool: 'copilot', model: 'x' } } } }, /models\.review\.tool: must be one of claude, codex, gemini/],
-    [{ machine: { models: { review: { tool: 'gemini', model: 'gemini-2.5-pro', effort: 'high' } } } }, /models\.review\.effort: unknown key/],
+    [{ machine: { models: { review: { tool: 'gemini', model: 'gemini-2.5-pro' } } } }, /models\.review\.tool: must be one of claude, codex/],
     [{ machine: { models: { review: { tool: 'codex', model: 'gpt-5; rm -rf ~' } } } }, /models\.review\.model: must be a model name/],
     [{ machine: { models: { review: { tool: 'codex', model: 'gpt-5-codex', effort: 'max' } } } }, /models\.review\.effort: must be one of minimal, low, medium, high, xhigh/],
-    [{ machine: { models: { review: { command: 'review\nrm -rf ~' } } } }, /models\.review\.command: must be a command line/],
+    ...['review\nrm -rf ~', '   '].map((command) => [{ machine: { models: { review: { command } } } }, /models\.review\.command: must be a command line/]),
     [{ machine: { models: { review: { command: 'review', model: 'opus' } } } }, /models\.review\.model: unknown key, expected one of command/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });

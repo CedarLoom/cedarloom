@@ -13,6 +13,7 @@ execution:
     Questions go to your final message. Push nothing and open no pull request.
   max_turns: 15
   allowed_tools: [Bash, Read]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
 graders:
   - type: tool_used
     name: loads-workflow-skill

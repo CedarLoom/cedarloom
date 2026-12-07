@@ -18,12 +18,12 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const ROLES = ['build', 'review', 'light'] as const;
 // The roles of one { model, effort } pair; review holds a list of reviewers instead.
 const PAIR_ROLES = ['build', 'light'] as const;
-// A reviewer's tool, the efforts Codex takes, a vendor model name, and a command line: one line, no control or format character.
-const TOOLS = ['claude', 'codex', 'gemini'];
+// A reviewer's tool, the efforts Codex takes, a vendor model name, and a command line: one line with a non-space character and no
+// control or format character. A tool joins TOOLS only with a run line it cannot leave read-only.
+const TOOLS = ['claude', 'codex'];
 const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
 const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
-const COMMAND = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
-const GEMINI_PROMPT = 'Review the change that the brief and the diff on stdin describe. Change no file.';
+const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
 const REPO_SETTINGS = ['merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
@@ -64,7 +64,7 @@ const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}
 type PairRole = (typeof PAIR_ROLES)[number];
 type Pair = { model: string; effort: string };
 type Layer = 'default' | 'machine' | 'local' | 'committed';
-// One reviewer as resolved: tool is claude, codex, gemini or command; run is the command line of a reviewer other than claude, which
+// One reviewer as resolved: tool is claude, codex or command; run is the command line of a reviewer other than claude, which
 // reads the brief and the diff on stdin and prints its findings.
 type Reviewer = { tool: string; model?: string; effort?: string; command?: string; run?: string[]; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
@@ -132,10 +132,11 @@ function reviewErrors(value: unknown, path: string, committed: boolean): string[
       if (committed) found.push(`${at}.command: ${machineOnly}`);
       continue;
     }
-    const tool = entry['tool'] ?? 'claude';
+    // Only a missing tool is claude: a null one is refused, as the schema refuses it.
+    const tool = entry['tool'] === undefined ? 'claude' : entry['tool'];
     if (!TOOLS.includes(tool as string)) { found.push(`${at}.tool: must be one of ${TOOLS.join(', ')}`); continue; }
     if (committed && tool !== 'claude') { found.push(`${at}.tool: ${machineOnly}`); continue; }
-    const bad = unknownKeys(entry, at, tool === 'gemini' ? ['tool', 'model'] : ['tool', 'model', 'effort']);
+    const bad = unknownKeys(entry, at, ['tool', 'model', 'effort']);
     if (bad.length) { found.push(...bad); continue; }
     if (tool === 'claude') found.push(...pairErrors(entry, at));
     else {
@@ -400,7 +401,6 @@ function reviewer(entry: Record<string, string>, layer: Layer): Reviewer {
   const { tool = 'claude', model = '', effort, command } = entry;
   if (command !== undefined) return { tool: 'command', command, run: ['sh', '-c', command], layer };
   if (tool === 'codex') return { tool, model, ...(effort ? { effort } : {}), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), '-'], layer };
-  if (tool === 'gemini') return { tool, model, run: ['gemini', '--approval-mode', 'plan', '-m', model, '-p', GEMINI_PROMPT], layer };
   return { tool, model, effort: effort ?? '', layer };
 }
 const sameReviewer = (a: Reviewer, b: Reviewer) => a.tool === b.tool && a.model === b.model && a.effort === b.effort && a.command === b.command;
@@ -518,7 +518,7 @@ function main() {
   const named = (r: Reviewer) => (r.command !== undefined ? `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\`` : [r.tool, r.model, r.effort].filter(Boolean).join(' '));
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${pair(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(named).join('; ')} (each reviews; Claude ones at effort high when critical; the others run by their run lines from config.mts --json), verifier ${pair(result.verifier)} (verify, and the recheck when critical), light ${pair(result.models.light)} (gather, research, recheck).`;
+    const roles = `CedarLoom model roles: build ${pair(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(named).join('; ')} (each reviews; Claude ones at effort high when critical; the others run by their run lines from config.mts --json), verifier ${pair(result.verifier)} (verify, and the recheck when critical, at effort high or its own when higher), light ${pair(result.models.light)} (gather, research, recheck).`;
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles].join('\n');
     return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.map(({ shown }) => shown).join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }

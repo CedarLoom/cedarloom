@@ -117,16 +117,16 @@ node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--reposit
 
 ### Reviewers
 
-`models.review` holds one reviewer or a list of them. Each reviewer reviews the same diff in step 3 of the workflow and in the critical flow's review, and the reviewers are the docs pass's analysts (two instances of a single one).
+`models.review` holds one reviewer or a list of them. Each reviewer reviews the same diff in step 3 of the workflow and in the critical flow's review, and they are the docs pass's analysts (two instances of a single one; a Claude analyst is a general subagent on its model and effort).
 
 | Entry | Runs |
 |---|---|
-| `{ "model": "opus", "effort": "high" }`, `"tool": "claude"` optional | a fresh `cl-workflow:review` subagent with its read tools, at effort `high` or its own when higher in the critical flow |
+| `{ "model": "opus", "effort": "high" }`, `"tool": "claude"` optional | a fresh `cl-workflow:review` subagent with its read tools (on a host without the plugin's agents, a general subagent briefed with its lines), at effort `high` or its own when higher in the critical flow |
 | `{ "tool": "codex", "model": "<name>", "effort": "<effort>" }` | `codex exec --sandbox read-only --skip-git-repo-check -m <name> -c model_reasoning_effort="<effort>" -` ([Codex CLI reference](https://developers.openai.com/codex/cli/reference)); `effort` is optional, one of `minimal`, `low`, `medium`, `high`, `xhigh` |
-| `{ "tool": "gemini", "model": "<name>" }` | `gemini --approval-mode plan -m <name> -p <line>`, plan mode being read-only ([Gemini CLI plan mode](https://geminicli.com/docs/cli/plan-mode/)) |
 | `{ "command": "<command line>" }` | `sh -c '<command line>'` |
 
-- A model name of `codex` or `gemini` is letters, digits, `.`, `_`, `:` and `-`. A command line is one line of at most 1,000 characters.
+- A `codex` model name is letters, digits, `.`, `_`, `:` and `-`. A command line is one line of at most 1,000 characters, not only spaces.
+- A tool is listed only with a run line it cannot leave read-only. Another tool runs as a `command` entry, read-only as far as your command line makes it.
 - Every reviewer other than a Claude one runs in a new, empty temporary folder, with the brief and then the diff on stdin, and prints its findings. Its `run` line in `--json` is the command the session runs. The folder keeps the repository's own tool settings out of the run, and CedarLoom grants no write access.
 - Findings come in one format: id, file and line, severity, evidence, proposed change. The session drops duplicates, checks each finding at its file and line, and takes or rejects it with a one-line reason. The report and the pull request body list them per reviewer.
 - A reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow, which asks you, naming the reviewer and its error. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).

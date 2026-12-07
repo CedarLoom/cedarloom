@@ -4,7 +4,7 @@ The configured reviewers are on the SessionStart model line. A host without that
 
 1. **Brief.** Each reviewer gets the same brief: the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format below.
 2. **Run each, read-only.** Independent reviewers run in parallel.
-   - A Claude reviewer: a fresh `cl-workflow:review` subagent on the reviewer's model and effort.
+   - A Claude reviewer: a fresh `cl-workflow:review` subagent on the reviewer's model and effort. A host without the plugin's agents: a general subagent briefed with the agent's lines.
    - Any other reviewer: write the brief, then the diff of the range, to one file in a new, empty temporary folder. Run the reviewer's `run` line from `--json` in that folder, with the file on stdin. Its findings are its output. The folder keeps the repository's own tool settings out of the run; CedarLoom grants no write access.
 3. **Cannot run.** A reviewer's tool is missing, logged out or out of quota, or its run exits non-zero: stop the flow and ask, naming the reviewer and its error. No other reviewer stands in for it.
 4. **Findings format.** One entry per finding: id (`<reviewer>-<n>`), file and line, severity (Blocking, Important or Minor), evidence, proposed change.
