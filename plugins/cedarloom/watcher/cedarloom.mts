@@ -107,8 +107,8 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
-// A status read that failed on a missing job folder or job.json: each adapter prints the read's error on stderr.
-const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/.exec(message(e))?.[1] === id;
+// A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
+const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
 
 // The loader's JSON.
 const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
@@ -842,16 +842,15 @@ export function cycle(memory: Memory) {
       const overdue = late(job, Date.now(), cfg.coordinatorHours);
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
-        // A clean-up removed its folder: nothing can run there, so it holds no slot and leaves jobs.json.
+        // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
         if (gone(e, job.job)) {
-          if (!job.handled) ended(job, outcomeOf(job, 'failed') ?? 'failed');
           dropped.add(job);
-          log(`${job.repo}: worker ${job.job}: job folder gone, dropped`);
-          continue;
+          s = { status: 'failed', result: null, reason: 'its job folder is gone' };
+        } else {
+          if (!overdue) throw e;
+          log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`);
+          s = { status: 'running', result: null };
         }
-        if (!overdue) throw e;
-        log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`);
-        s = { status: 'running', result: null };
       }
       if (overdue && (job.outOfTime || s.status === 'running' || (lead && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
@@ -951,14 +950,19 @@ export function cycle(memory: Memory) {
       } else job.asked = true;
       log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${SESSION} off` : ''}`);
     } catch (e) {
-      // A worker whose state cannot be read may still run: no second worker starts beside it.
-      for (const k of slots(job)) running.add(k);
-      if (job.conflict && !job.handled) merging.add(job.repo.toLowerCase());
+      // A worker whose state cannot be read may still run: no second worker starts beside it. One whose job folder is gone runs nowhere.
+      if (!dropped.has(job)) {
+        for (const k of slots(job)) running.add(k);
+        if (job.conflict && !job.handled) merging.add(job.repo.toLowerCase());
+      }
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  if (dropped.size) {
-    jobs.splice(0, jobs.length, ...jobs.filter((j) => !dropped.has(j)));
+  // An end that failed part-way keeps its job, to be ended again next poll.
+  const freed = jobs.filter((j) => dropped.has(j) && j.handled);
+  if (freed.length) {
+    for (const j of freed) log(`${j.repo}: worker ${j.job}: job folder gone, dropped`);
+    jobs.splice(0, jobs.length, ...jobs.filter((j) => !freed.includes(j)));
     writeJson(JOBS, jobs);
   }
   const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, handled: [] };
