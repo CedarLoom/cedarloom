@@ -2,9 +2,8 @@
 
 `/cedarloom:away off` runs what follows.
 
-- **Unattended.** In Claude Code, when the hook line says off changed nothing, stop and give its reason. Codex skips this check.
+- **Unattended.** When the hook line says off changed nothing, stop and give its reason.
 - **Refused question tool.** When the question tool is refused anyway, stop and tell the user to type `/cedarloom:away off` again.
-- **Codex.** Where no question tool exists (Codex runs no question hooks), ask each batch in chat as numbered questions with options and wait for the reply.
 
 The count is 5 (this run's `Question queue:` hook line).
 

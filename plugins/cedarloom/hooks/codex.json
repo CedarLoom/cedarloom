@@ -4,8 +4,27 @@
       {
         "matcher": "startup|clear|compact",
         "hooks": [
-          { "type": "command", "command": "node \"$PLUGIN_ROOT/hooks/working-rules.mjs\"", "additionalContextLimit": 4000 },
-          { "type": "command", "command": "node \"$PLUGIN_ROOT/hooks/mishap-line.mts\"" }
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/hooks/working-rules.mjs\"",
+            "additionalContextLimit": 4000
+          },
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/hooks/mishap-line.mts\"",
+            "additionalContextLimit": 4000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/hooks/github-guard/github-guard.mts\""
+          }
         ]
       }
     ]
