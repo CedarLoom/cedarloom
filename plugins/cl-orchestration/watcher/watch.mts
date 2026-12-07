@@ -195,10 +195,10 @@ export const sensitiveFiles = (files: string[], sensitivePaths: string[]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files), ...unsafe(files)])];
 
 // A JS or TS test file: named *.test.* or *.spec.*, or under a test, tests or __tests__ folder.
-const TEST_FILE = /(?:\.(?:test|spec)\.|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;
+const TEST_FILE = /(?:\.(?:test|spec)\.(?:[^/]*\.)?|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;
 
-// How a diff (git diff -U0 --no-renames, a/ and b/ prefixes) weakens tests, as "<file> <how>": a deleted test file, or an added
-// line in one with .only( or .skip(. A quoted path is not read: sensitiveFiles stops such a pull request first.
+// How a diff (git diff -U0 --text --no-renames, a/ and b/ prefixes) weakens tests, as "<file> <how>": a deleted test file, or an
+// added line in one with .only( or .skip(.
 export function weakenedTests(diff: string): string[] {
   const hits = new Set<string>();
   let file = '';
@@ -206,9 +206,11 @@ export function weakenedTests(diff: string): string[] {
   let hunks = false;
   for (const line of diff.split('\n')) {
     if (line.startsWith('diff --git ')) {
-      // "a/<path> b/<path>" with the same path twice, so its length gives the path even when it holds " b/".
+      // "a/<path> b/<path>" with the same path twice, so its length gives the path even when it holds " b/". git quotes a path
+      // with " or \ as "a/<path>" "b/<path>"; a control character, which it escapes otherwise, stops the merge in sensitiveFiles.
       const paths = line.slice('diff --git '.length);
-      file = paths.slice(2, 2 + (paths.length - 5) / 2);
+      const quoted = paths.startsWith('"');
+      file = quoted ? paths.slice(3, 3 + (paths.length - 9) / 2).replace(/\\(["\\])/g, '$1') : paths.slice(2, 2 + (paths.length - 5) / 2);
       test = TEST_FILE.test(file);
       hunks = false;
     } else if (!test) continue;

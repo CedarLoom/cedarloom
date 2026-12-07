@@ -135,9 +135,9 @@ function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
 }
 
 // The pull request's diff against base for weakenedTests, from the refs changedFiles fetched. The flags override diff and color
-// settings that would change the format.
+// settings that would change the format; --text shows the lines of a file a NUL byte or a -diff attribute makes binary.
 const testDiff = (clone: string, base: string, head: string) =>
-  hookFreeGit(clone)('-c', 'core.quotePath=false', 'diff', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', `refs/remotes/origin/${base}...${head}`);
+  hookFreeGit(clone)('-c', 'core.quotePath=false', 'diff', '--text', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', `refs/remotes/origin/${base}...${head}`);
 
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 function merge(repo: string, n: number, head: string, base: string): string {

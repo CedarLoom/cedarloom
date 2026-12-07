@@ -50,9 +50,10 @@ test('watch: a deleted test file and an added .skip( in one weaken tests, an add
     'diff --git a/src/old.mjs b/src/old.mjs', 'deleted file mode 100644', 'index 587be6b..0000000', '--- a/src/old.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-x',
     'diff --git a/test/a.test.mjs b/test/a.test.mjs', 'index 0f7623e..27b7acd 100644', '--- a/test/a.test.mjs', '+++ b/test/a.test.mjs', "@@ -1,0 +2,2 @@ it('a', () => {});", "+it.skip('b', () => {});", "+it('c', () => {});",
     'diff --git a/test/gone.test.mjs b/test/gone.test.mjs', 'deleted file mode 100644', 'index 975fbec..0000000', '--- a/test/gone.test.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-y',
+    'diff --git "a/test/q\\"x.test.js" "b/test/q\\"x.test.js"', 'deleted file mode 100644', 'index 587be6b..0000000', '--- "a/test/q\\"x.test.js"', '+++ /dev/null', '@@ -1 +0,0 @@', '-x',
     '',
   ].join('\n');
-  assert.deepEqual(weakenedTests(diff), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted']);
+  assert.deepEqual(weakenedTests(diff), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/q"x.test.js deleted']);
 });
 
 test('watch: a pull request that would merge waits while the default branch is red, and merges when it is not', () => {
