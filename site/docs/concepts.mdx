@@ -146,3 +146,25 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
 Details: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher.md).
+
+## Questions
+
+### Do I need to run an app or a server?
+
+No. CedarLoom is the one `cedarloom` plugin for Claude Code. The watcher is optional and runs as a Node.js process on your computer, started with `cedarloom start`.
+
+### Will CedarLoom merge my pull requests?
+
+Not by default. The GitHub guard of the `cedarloom` plugin refuses `gh` merges in every session. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
+
+### Does it spend tokens while nothing happens?
+
+No. The workflow adds review subagents to the tasks you give Claude. The watcher runs no model until it starts a worker.
+
+### Does it work with Codex?
+
+Partly. Codex runs the working rules and the mishap log of the `cedarloom` plugin, but not the GitHub guard or the terminal-questions hooks ([the plugin](/reference/plugins)).
+
+### How do I turn a part off?
+
+Set its switch in the `features` block of `cedarloom.json` in your machine config, or disable the `cedarloom` plugin for a project ([switch off per project](/reference/plugins#switch-off-per-project)).

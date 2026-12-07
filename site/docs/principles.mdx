@@ -52,3 +52,28 @@ A misled worker can reach or send whatever its machine and tokens allow. Run una
 :::
 
 Details: [untrusted input](/reference/plugins#untrusted-input).
+
+## Enforced by code, or by instructions
+
+Some controls of the `cedarloom` plugin are code: a hook or the watcher checks them, whatever the model does. The others are instructions the model follows, which a model can miss. A known gap links to its open issue.
+
+### Enforced by code
+
+| Control | Code | Limit |
+|---|---|---|
+| The GitHub guard refuses `gh` merges, releases, settings changes and token commands in every session and subagent | [`hooks/github-guard/`](../../plugins/cedarloom/hooks/github-guard/github-guard.mts) | Refuses only the forms it recognizes ([CedarLoom/cedarloom#650](https://github.com/CedarLoom/cedarloom/issues/650)); rulesets on GitHub are the boundary |
+| Away mode refuses the question tool and plan mode | [`hooks/ask/`](../../plugins/cedarloom/hooks/ask/ask.mjs) | Off with `features.away` off or `disableAllHooks` |
+| The watcher merges only a head with green checks on two polls, GitHub's merge state `CLEAN` and a green default branch, never with `--admin` or `--auto` | [`skills/coordinate/merge.mjs`](../../plugins/cedarloom/skills/coordinate/merge.mjs) | Only with [`merge`](/settings#merge) on |
+| The watcher refuses a merge that touches a sensitive path, deletes a test file or adds `.only(` or `.skip(` | [`skills/coordinate/merge-checks.mjs`](../../plugins/cedarloom/skills/coordinate/merge-checks.mjs), [`policy.mjs`](../../plugins/cedarloom/skills/coordinate/policy.mjs) | JS and TS test files only |
+| The watcher acts only on trusted text, and never on text with the agent line | [`skills/coordinate/precheck.mjs`](../../plugins/cedarloom/skills/coordinate/precheck.mjs), [`thread.mjs`](../../plugins/cedarloom/skills/coordinate/thread.mjs) | |
+| A committed `cedarloom.json` cannot turn a feature off, turn `merge` on, set machine-only keys, lower a model role or remove a reviewer or sensitive path | [`skills/workflow/config.mts`](../../plugins/cedarloom/skills/workflow/config.mts) | |
+
+### Instructions only
+
+| Control | Instruction | Known gap |
+|---|---|---|
+| The risk line before the first edit, then the review, the fix and its recheck | [`skills/workflow/SKILL.md`](../../plugins/cedarloom/skills/workflow/SKILL.md) | No check that tests ran after the last edit ([CedarLoom/cedarloom#588](https://github.com/CedarLoom/cedarloom/issues/588)) |
+| Each subagent runs on its role's model and effort | [`skills/workflow/reviewers.md`](../../plugins/cedarloom/skills/workflow/reviewers.md) | A call that omits or lowers them runs below its role ([CedarLoom/cedarloom#346](https://github.com/CedarLoom/cedarloom/issues/346)) |
+| A worker reads only the trusted thread of its brief, never an issue's comments itself | [`rules/worker.md`](../../plugins/cedarloom/rules/worker.md) | The session holds your gh login and could read them |
+| A worker never force-pushes, rebases a pushed branch or pushes another branch | [`rules/worker.md`](../../plugins/cedarloom/rules/worker.md) | The guard refuses no `git push`: protect branches with rulesets |
+| The working rules: the smallest change, evidence for each claim, no secrets in output | [`hooks/working-rules.mjs`](../../plugins/cedarloom/hooks/working-rules.mjs) adds them to each session | |

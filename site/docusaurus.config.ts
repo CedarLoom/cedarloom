@@ -21,6 +21,12 @@ const moreProjects = sites
   .filter(({url}) => url !== site)
   .sort((a, b) => a.order - b.order)
   .map(({label, url}) => ({label, href: url}));
+// The GitHub code theme with its light token colors darkened to 4.5:1 on its background, the contrast pages.yml checks.
+const darker: Record<string, string> = {'#999988': '#6a6a5a', '#e3116c': '#c80f5f', '#36acaa': '#1f7a78', '#00a4db': '#00749c', '#d73a49': '#c22d3c'};
+const lightCode = {
+  ...prismThemes.github,
+  styles: prismThemes.github.styles.map((s) => ({...s, style: {...s.style, color: darker[s.style.color ?? ''] ?? s.style.color}})),
+};
 
 // An async config creator, so the build can read the repository facts first.
 export default async (): Promise<Config> => ({
@@ -126,6 +132,6 @@ export default async (): Promise<Config> => ({
       ],
       copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
     },
-    prism: {theme: prismThemes.github, darkTheme: prismThemes.dracula},
+    prism: {theme: lightCode, darkTheme: prismThemes.dracula},
   } satisfies Preset.ThemeConfig,
 });

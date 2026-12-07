@@ -88,6 +88,12 @@ jobs:
           SITE_NEXT: ${{ env.DEPLOY }}
           SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: npm run build
+      # Lighthouse in the runner's Chrome, light and dark mode: fails below an accessibility score of 95 or on a contrast
+      # failure (site/lighthouserc.cjs). Not on a deploy: its build of main serves under /next/, which the audited URLs miss.
+      - if: env.DEPLOY != 'true'
+        name: Accessibility
+        working-directory: next/site
+        run: npm run a11y
       - if: env.DEPLOY == 'true'
         name: Install the release
         working-directory: release/site
