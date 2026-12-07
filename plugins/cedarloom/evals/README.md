@@ -106,6 +106,14 @@ Every column counts the with-plugin runs only (the suite's runs of the `with` ar
 - Wall time: the run's duration.
 - Cost: the sum of `costUsd` and `judgeCostUsd` in the JSON.
 
+Before you read a pass rate, sort each failing run by its trace into one of three causes:
+
+- Agent: the skill or agent text led the run to the wrong result. Only these failures count against the text.
+- Grader: the run did the right thing, but a check misread it, such as a `regex` too strict or a judge's wrong call.
+- Harness: the run never had a fair chance, because the scaffold failed, a tool was not granted, the sandbox denied a step, or the cost cap stopped it.
+
+Fix a grader or harness failure in the case, then rerun both sides.
+
 A pull request that lowers the pass rate of an affected suite does not merge until the case is fixed, or the drop is explained in the pull request and accepted in its review.
 
 ## Baseline
