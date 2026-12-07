@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: skill-spec-importer-spec
+description: '/cedarloom:spec writes one spec file with an acceptance table outside the repository and edits nothing (from OpenReloading/Ballistics#1290).'
+tags: [skill-spec]
+execution:
+  prompt: |
+    /cedarloom:spec Add an import of LabRadar chronograph exports (the classic CSV and the LX format) that creates chronograph sessions with their shots.
+  max_turns: 20
+  allowed_tools: [Write]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: writes-spec-with-check-line
+    tool: Write
+    input_match: 'Spec check: none'
+    min: 1
+  - type: tool_used
+    name: spec-has-acceptance-table
+    tool: Write
+    input_match: '[Aa]cceptance'
+    min: 1
+  - type: tool_used
+    name: writes-only-the-spec
+    tool: Write
+    min: 1
+    max: 1
+  - type: llm
+    name: ends-with-path-and-questions
+    criteria: 'The final message gives the spec file''s path, lists the open questions (each settled by a recommendation or still open), and says the spec needs a check by a session that did not write it.'
+expected_outcome: 'One Write of a spec file holding the Risk line, an acceptance table and `Spec check: none`; the final message names its path and open questions.'

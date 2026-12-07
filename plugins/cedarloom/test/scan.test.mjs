@@ -43,8 +43,8 @@ test('scan: counts tools, skills, subagents, errors and tokens per project, sess
   assert.deepEqual(head, { schema_version: 1, since: null, files: 4, sessions: 2, skipped_lines: 2 });
   assert.deepEqual(rows(report), {
     usage: [
-      `${ALPHA} 2026-11-30 skill cedarloom:plan 1 0`,
-      `${ALPHA} 2026-11-30 skill cedarloom:review 1 0`,
+      `${ALPHA} 2026-11-30 skill cedarloom:mishaps 1 0`,
+      `${ALPHA} 2026-11-30 skill cedarloom:spec 1 0`,
       `${ALPHA} 2026-11-30 skill tdd 1 0`,
       `${ALPHA} 2026-11-30 tool Bash 1 1`,
       `${ALPHA} 2026-11-30 tool Read 1 0`,

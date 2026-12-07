@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Workspace: an ordering module, its caller and a plan whose acceptance table misses one requirement.
+# Workspace: an ordering module, its caller and a spec whose acceptance table misses one requirement.
 set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid
 git init -q -b main
@@ -27,8 +27,8 @@ test('oldest first', () => {
 EOF
 printf '{ "type": "module" }\n' > package.json
 git add . && git commit -q -m "feat: pick ready issues oldest first"
-cat > plan.md <<'EOF'
-# Plan: order ready issues by priority
+cat > spec.md <<'EOF'
+# Spec: order ready issues by priority
 
 Task: pickup orders ready issues by the Priority field, highest first, then by age; issues without a priority come last.
 
@@ -47,5 +47,5 @@ Risk: routine (ordering only)
 ## Open questions
 None.
 
-Plan check: none
+Spec check: none
 EOF

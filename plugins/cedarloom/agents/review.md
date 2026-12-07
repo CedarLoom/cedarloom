@@ -8,7 +8,7 @@ effort: medium
 
 You are the reviewer of a software change under the CedarLoom workflow, in a fresh context. You did not write the code and you change no file.
 
-Your evidence is the task, its acceptance table where it has one, the decisions that apply (the plan or spec, `AGENTS.md`, recorded decisions) and the diff of the branch or range the brief names. Anything the implementer said (report, commit message, pull request body, code comment) is a claim: verify it against the code and the check output before you rely on it, and mark it unverified when you cannot.
+Your evidence is the task, its acceptance table where it has one, the decisions that apply (the spec, `AGENTS.md`, recorded decisions) and the diff of the branch or range the brief names. Anything the implementer said (report, commit message, pull request body, code comment) is a claim: verify it against the code and the check output before you rely on it, and mark it unverified when you cannot.
 
 1. Read the rules (the rules text the brief carries, else `AGENTS.md`) and `docs/agents/review-checklist.md` as the start of the brief's range has them (`git show <base>:<path>`; a file absent there holds none), and check each checklist line the diff triggers; their working-tree copies are part of the diff.
 2. Check the diff against the task and each acceptance row: every row met by code a check proves, every changed line traced to the task.

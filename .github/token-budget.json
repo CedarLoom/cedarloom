@@ -46,7 +46,7 @@
       "plugins/cedarloom/skills/away/SKILL.md": {
         "max": 400
       },
-      "plugins/cedarloom/skills/plan/SKILL.md": {
+      "plugins/cedarloom/skills/spec/SKILL.md": {
         "max": 500
       },
       "plugins/cedarloom/skills/research/SKILL.md": {
@@ -70,7 +70,7 @@
     "AGENTS.md": 826,
     "CLAUDE.md": 3,
     "docs/agents/git-and-processes.md": 910,
-    "plugins/cedarloom/skills/review/SKILL.md": 377,
+    "plugins/cedarloom/skills/mishaps/SKILL.md": 377,
     "plugins/cedarloom/rules/worker.md": 715,
     "plugins/cedarloom/skills/coordinate/SKILL.md": 1180,
     "plugins/cedarloom/rules/project.md": 119,
@@ -110,7 +110,7 @@
     "plugins/cedarloom/agents/verify.md": 334,
     "plugins/cedarloom/skills/away/SKILL.md": 602,
     "plugins/cedarloom/skills/away/queue.md": 1420,
-    "plugins/cedarloom/skills/plan/SKILL.md": 564,
+    "plugins/cedarloom/skills/spec/SKILL.md": 564,
     "plugins/cedarloom/skills/research/SKILL.md": 202,
     "plugins/cedarloom/skills/workflow/SKILL.md": 959,
     "plugins/cedarloom/skills/workflow/critical.md": 438,

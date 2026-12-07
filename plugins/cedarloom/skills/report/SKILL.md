@@ -1,5 +1,5 @@
 ---
-name: monitor-report
+name: report
 description: "Shows the most used tools, skills and subagents of your Claude Code sessions for a period, with their error counts, from the local transcripts, and writes a chart page of them and the mishap log."
 argument-hint: "[24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]"
 disable-model-invocation: true

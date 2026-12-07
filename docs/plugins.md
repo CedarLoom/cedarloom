@@ -15,7 +15,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `rules` | on | the [working rules](#working-rules) added at session start |
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
-| `monitor` | off | the [mishap line](#mishap-log) at session start and the usage report `/cedarloom:monitor-report` |
+| `monitor` | off | the [mishap line](#mishap-log) at session start and the usage report `/report` |
 
 - The block sits in the machine config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local repo config) and in the committed `cedarloom.json`. Each feature comes from the last layer that sets it.
 - The committed file may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a committed `false`. Turn a feature off in the machine config or its `repos` section.
@@ -40,7 +40,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - With it on, its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session.
 - The log keeps one Markdown file per cause, named by its slug. A cause recorded again gets one line under `## Seen`, so the line count ranks the causes.
 - The folder is `monitor.folder` (an absolute path) in the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, else `$XDG_STATE_HOME/cedarloom/mishaps` (`~/.config` and `~/.local/state` when a variable is unset or not absolute).
-- `/cedarloom:review` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line with the date after you decide; `list --json` gives each cause's Seen dates and its Seen rate in the 28 days before and after an accepted fix. It changes nothing else.
+- `/mishaps` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line with the date after you decide; `list --json` gives each cause's Seen dates and its Seen rate in the 28 days before and after an accepted fix. It changes nothing else.
 
 ## Terminal questions
 
@@ -142,7 +142,7 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 - A reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow, which asks you, naming the reviewer and its error. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 - Layers: the machine config's list replaces the default reviewer. The local repo config and the committed file add reviewers after it, each reviewer once, and never remove one.
 - Trust: a `command` entry and a tool other than `claude` come only from the machine config or its local repo config. The committed file adds Claude reviewers only, so a cloned repository can neither run a command nor send code to a tool you did not choose. The loader refuses anything else, naming the file and the key.
-- The verifier, the model and effort of the critical flow's plan check and recheck, is the strongest Claude reviewer. While only the committed file lists a Claude reviewer, the default reviewer counts too, so that file can raise the verifier, never lower it.
+- The verifier, the model and effort of the critical flow's spec check and recheck, is the strongest Claude reviewer. While only the committed file lists a Claude reviewer, the default reviewer counts too, so that file can raise the verifier, never lower it.
 
 One Claude reviewer plus Codex, in the machine config:
 
@@ -190,7 +190,7 @@ Every switch except the features and one environment variable is a Claude Code s
 - The plugin: `"cedarloom@cedarloom": false` under `enabledPlugins` removes all skills, agents and hooks of CedarLoom in the project ([`enabledPlugins`](https://code.claude.com/docs/en/settings-reference)).
 - A copy loaded with `--plugin-dir` has its own key, `cedarloom@inline`, which the `@cedarloom` key does not reach. With only `"cedarloom@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
 - The `workflow` skill: `Skill(cedarloom:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only skill of the plugin the model can call on its own. `/cedarloom:research` loads it first and stops when that load is refused.
-- The typed entries `away`, `plan` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`, or `away` with `features.away`; the `workflow` skill deny stops `research`, not `away` and `plan`.
+- The typed entries `away`, `spec` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`, or `away` with `features.away`; the `workflow` skill deny stops `research`, not `away` and `plan`.
 - One agent: `Agent(cedarloom:<agent>)`, with the agents `gather`, `recheck`, `research`, `review` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
 
 ## Code Mode (optional)

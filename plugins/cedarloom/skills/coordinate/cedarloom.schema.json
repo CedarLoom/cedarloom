@@ -93,7 +93,7 @@
             { "$ref": "#/$defs/reviewer" },
             { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/reviewer" } }
           ],
-          "description": "The reviewers of a change, each reviewing the same diff; the docs pass runs them as its analysts. A repository file adds reviewers to those of your machine config and never removes one. The strongest Claude reviewer also runs the critical flow's plan check and recheck."
+          "description": "The reviewers of a change, each reviewing the same diff; the docs pass runs them as its analysts. A repository file adds reviewers to those of your machine config and never removes one. The strongest Claude reviewer also runs the critical flow's spec check and recheck."
         },
         "light": {
           "$ref": "#/$defs/pair",
@@ -131,7 +131,7 @@
           "type": "boolean",
           "enum": [true],
           "default": false,
-          "description": "true adds the mishap line to each session and runs the usage report of /cedarloom:monitor-report."
+          "description": "true adds the mishap line to each session and runs the usage report of /report."
         }
       },
       "description": "The features this repository turns on, over your machine config. This file may only turn a feature on; your machine config or its repos section turns one off."
