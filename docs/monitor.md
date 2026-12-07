@@ -48,10 +48,10 @@ The [watcher](watcher.md) appends one JSON line to `outcomes.jsonl` in its state
 
 - `merged`: the watcher merged the pull request; the last worker on it gets the line, when the merge happens;
 - `failed`: the worker failed, or ended without a pull request;
-- `stopped`: `cedarloom stop` or its runtime stopped it;
+- `stopped`: `cedarloom stop` stopped it, or something else did before it opened a pull request;
 - `timed out`: the watcher stopped it at its time limit.
 
-A worker that ended done gets no line until the watcher merges its pull request. The report page counts the lines per day and outcome from the start of its period and drops every other field; the merge rate is merged of all ends.
+Each worker gets one line at most. One with a pull request that ended done, or was stopped other than by `cedarloom stop` (the watcher stops a waiting worker when a reply starts the next), gets none until the watcher merges that pull request: a pull request merged by hand or closed leaves none. The report page counts the lines per day and outcome from the start of its period to today and drops every other field; the merge rate is merged of all ends. The lines name no repository, so `--project` does not narrow them.
 
 ## JSON output
 

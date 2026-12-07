@@ -31,16 +31,18 @@ function json(script: string, args: string[]): unknown {
 }
 
 const OUTCOMES = new Set(['merged', 'failed', 'stopped', 'timed out']);
-// The watcher's worker ends (watcher/outcomes.jsonl) counted per day and outcome from since (an ISO date) on; a line without a valid
-// day and outcome is skipped, and no other field reaches the page.
+// The watcher's worker ends (watcher/outcomes.jsonl) counted per day and outcome from since (an ISO date) to today; a line without a
+// real day in that span and a known outcome is skipped, and no other field reaches the page.
 function outcomes(file: string, since: string | null): { day: string; outcome: string; count: number }[] {
   let text = '';
   try { text = readFileSync(file, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   const counts = new Map<string, number>();
+  const today = new Date().toISOString().slice(0, 10);
+  const real = (day: string) => /^\d{4}-\d\d-\d\d$/.test(day) && new Date(Date.parse(day) || 0).toISOString().slice(0, 10) === day;
   for (const line of text.split('\n')) {
     let end: { day?: unknown; outcome?: unknown };
     try { end = JSON.parse(line) ?? {}; } catch { continue; }
-    if (typeof end.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(end.day) || (since && end.day < since.slice(0, 10)) || typeof end.outcome !== 'string' || !OUTCOMES.has(end.outcome)) continue;
+    if (typeof end.day !== 'string' || !real(end.day) || end.day > today || (since && end.day < since.slice(0, 10)) || typeof end.outcome !== 'string' || !OUTCOMES.has(end.outcome)) continue;
     const key = `${end.day}\0${end.outcome}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }

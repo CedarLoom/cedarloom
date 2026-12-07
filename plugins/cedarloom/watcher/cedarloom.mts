@@ -24,12 +24,13 @@ import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.
 import { brief, codeOwners, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Trust } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
-// failed fix job a fix worker retries, or the issue a coordinator's worker builds; model: the build model it started on; started: when the watcher started it (ISO); count: its count comment while not yet posted;
+// failed fix job a fix worker retries, or the issue a coordinator's worker builds; model: the build model it started on; outcome:
+// its line in outcomes.jsonl was written; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
 // yet; ready: its repository's readyLabel; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
 // worker the watcher started on pr; resumed: when it last ran again after it waited (ISO); schedule: the weekly run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Build = { model: string; effort: string };
 type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
@@ -81,16 +82,19 @@ const writeJson = (file: string, value: unknown) => { writeFileSync(`${file}.tmp
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 
 // One JSON line per worker end in outcomes.jsonl, which the report page counts per day: these keys and nothing else, a model only as
-// one word, as the usage scan stores names. Coordinators and weekly runs are no workers. A failed write loses the line, not the poll.
+// one word, as the usage scan stores names. Coordinators and weekly runs are no workers, and a worker gets one line at most. A failed
+// write loses the line, not the poll.
 type Outcome = 'merged' | 'failed' | 'stopped' | 'timed out';
 function ended(job: Job, outcome: Outcome) {
-  if (job.issues !== undefined || job.schedule !== undefined) return;
+  if (job.issues !== undefined || job.schedule !== undefined || job.outcome) return;
+  job.outcome = true;
   const model = job.model === undefined ? null : /^[\w.:@-]{1,100}$/.test(job.model) ? job.model : 'other';
   const line = { day: new Date().toISOString().slice(0, 10), outcome, runtime: job.runtime, model, issue: job.issue ?? job.pr ?? null };
   try { appendFileSync(OUTCOMES, `${JSON.stringify(line)}\n`); } catch (e) { log(`${job.repo}: worker ${job.job}: outcome not written: ${message(e)}`); }
 }
-// The outcome of a worker that ended; a done one with a pull request has none until the watcher merges it.
-const outcomeOf = (job: Job, status: string): Outcome | null => (job.outOfTime ? 'timed out' : job.stopped || status === 'stopped' ? 'stopped' : status === 'failed' || job.pr === undefined ? 'failed' : null);
+// The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
+// stops a waiting worker when a reply starts the next), has none until the watcher merges that pull request.
+const outcomeOf = (job: Job, status: string): Outcome | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? 'failed' : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
 
 // The JSON of runtime's adapter (adapter/runtime.mts, docs/runtime-adapters.md#choose-a-runtime). cleanup refuses with exit 1 and still prints it.
 function adapter(runtime: string, ...args: string[]) {
@@ -528,7 +532,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         } else {
           line = merge(repo, pr.number, pr.headRefOid, base);
           // The merge is the outcome of the last worker on the pull request, a coordinator's by its branch.
-          const worker = line.startsWith('merged ') ? poll.jobs.findLast((j) => j.repo === repo && (j.pr === pr.number || (j.pr === undefined && !j.alerts && j.branch === pr.headRefName))) : undefined;
+          const worker = line.startsWith('merged ') ? poll.jobs.findLast((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === pr.number || (j.pr === undefined && !j.alerts && j.branch === pr.headRefName))) : undefined;
           if (worker) ended(worker, 'merged');
         }
       }
@@ -707,8 +711,12 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
       let status = 'unknown';
       try { status = (adapter(worker.runtime, 'status', worker.job) as Status).status; } catch { /* unreadable: handled, as one that ended */ }
       const done = !['running', 'needs-you'].includes(status);
-      // A done one's pull request, by its branch, merges later; an unreadable one has no outcome.
-      if (status === 'failed' || status === 'stopped') ended(worker, status);
+      // Its pull request, by its branch, stands for it as in cycle; an unreadable one has no outcome.
+      if (done && status !== 'unknown') {
+        prOf(worker);
+        const outcome = outcomeOf(worker, status);
+        if (outcome) ended(worker, outcome);
+      }
       jobs.push(done ? { ...worker, handled: true } : worker);
     }
     dropLabel(job.repo, n, SESSION);
