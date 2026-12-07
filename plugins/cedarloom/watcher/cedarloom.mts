@@ -751,13 +751,13 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
   for (const n of [...job.issues]) {
     for (const worker of coordinated(job, n)) {
       if (jobs.some((j) => j.job === worker.job)) continue;
-      let status = 'unknown';
-      try { status = (adapter(worker.runtime, 'status', worker.job) as Status).status; } catch { /* unreadable: handled, as one that ended */ }
-      const done = !['running', 'needs-you'].includes(status);
+      let s: Status | null = null;
+      try { s = adapter(worker.runtime, 'status', worker.job) as Status; } catch { /* unreadable: handled, as one that ended */ }
+      const done = !s || !['running', 'needs-you'].includes(s.status);
       // Its pull request, by its branch, stands for it as in cycle; an unreadable one has no outcome.
-      if (done && status !== 'unknown') {
+      if (s && done) {
         prOf(worker);
-        const outcome = outcomeOf(worker, status);
+        const outcome = outcomeOf(worker, worker.pr === undefined ? s.status : withPr(s, worker.pr).status);
         if (outcome) ended(worker, outcome);
       }
       jobs.push(done ? { ...worker, handled: true } : worker);
