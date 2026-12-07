@@ -84,10 +84,15 @@ export default async (): Promise<Config> => ({
       // the logo and title lead to the CedarLoom home page, on every CedarLoom site
       logo: {alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self'},
       items: [
+        // this site's own entry leads to the home of this build, /next/ included
         ...siteLinks.map((link) => ({
           ...link,
           position: 'left' as const,
-          ...(link.href === site && {className: 'site-link navbar__link--active'}),
+          ...(link.href === site && {
+            href: next ? `${site}next/` : site,
+            className: 'site-link navbar__link--active',
+            'aria-current': 'true',
+          }),
         })),
         // The two builds link each other. Plain links: each build is a separate site to the router.
         {
