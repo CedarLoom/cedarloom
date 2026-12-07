@@ -149,6 +149,7 @@ In Antigravity you type `/` and the skill's name, such as `/spec`. What Antigrav
 | `/skillset` | Reviews the skills and plugins installed for your agents and applies only the changes you approve. |
 | `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
+| `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/mishaps` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
 | `/report [24h \| 7d \| 30d \| all] [--project <name>]` | Shows the most used tools, skills and subagents of your Claude Code sessions, with their errors, and writes a chart page of them and the mishap log. |
 | `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the machine config; `cedarloom start`, `stop`, `status`, `list`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
