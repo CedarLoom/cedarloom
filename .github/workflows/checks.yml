@@ -81,6 +81,9 @@ jobs:
       # The docs/skills.md table is generated from the skills' front matter.
       - name: Skills page
         run: node --test .github/scripts/skills-doc.test.mjs && node .github/scripts/skills-doc.mjs --check
+      # The Codex and Antigravity files of the plugin are generated from its Claude Code hooks, agents and manifest.
+      - name: Host files
+        run: node .github/scripts/host-files.mjs --check
       # The site's pages link repository files by relative path, so a release build links them at its tag.
       - name: Site links
         run: node .github/scripts/site-links.mjs

@@ -27,7 +27,7 @@ When the user asks for it or names several tasks for one branch: build them one 
 
 ## Roles and texts
 
-- Subagents run on the SessionStart model line: each Claude reviewer on its model and effort; recheck, gather and research on `light`. This session builds and fixes. A host without plugin agents: a general subagent briefed with the agent's lines.
+- Subagents run on the SessionStart model line: each Claude reviewer on its model and effort; recheck, gather and research on `light`. This session builds and fixes. Codex: the `cedarloom-<agent>` role where its file is installed, else a general subagent briefed with the agent's lines.
 - Read-only lookups (searches, logs, CI output, pull request status) go to `cedarloom:gather`; independent items, one subagent each in parallel.
 - GitHub texts: write only a kind's fields; `node <this skill's folder>/text.mts <kind> <fields file> <out file>` writes the `--body-file`. A project template wins: fill its sections, then `text.mts check <file> <template>`.
 - Questions go where the task brief sends them, else one issue per task in the project's tracker, else the report.

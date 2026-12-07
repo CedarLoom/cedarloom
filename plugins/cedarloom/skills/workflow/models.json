@@ -1,7 +1,7 @@
 {
   "models": {
     "build": { "model": "opus", "effort": "medium" },
-    "review": { "model": "opus", "effort": "medium" },
-    "light": { "model": "sonnet", "effort": "medium" }
+    "review": { "model": "opus", "effort": "medium", "antigravity": "pro" },
+    "light": { "model": "sonnet", "effort": "medium", "antigravity": "flash" }
   }
 }

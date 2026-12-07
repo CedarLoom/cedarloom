@@ -1,9 +1,10 @@
-// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]   or   node config.mts [<project path>] --hook
+// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]   or   node config.mts [<project path>] --hook [--host <host>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the machine
 // config, its repos["<owner/repo>"] section (the local repo config) and the committed file: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
 // SessionStart hook's JSON: a refused machine config or committed file is named in one warning and left out, and the other layers apply.
+// --host (claude, codex or antigravity) names the models the hook's host runs.
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -25,6 +26,11 @@ const TOOLS = ['claude', 'codex'];
 const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
 const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
+// The hosts the plugin runs on. A role entry names its model on another host under that host's key: codex { model, effort }, and
+// antigravity a model slug for a session it starts (build) or a subagent tier for the others. Without one the host's default runs.
+const HOSTS = ['claude', 'codex', 'antigravity'] as const;
+const HOST_KEYS = ['codex', 'antigravity'];
+const TIERS = ['inherit', 'flash', 'pro'];
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
@@ -69,11 +75,13 @@ const WEEKLY = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/;
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
 
 type PairRole = (typeof PAIR_ROLES)[number];
-type Pair = { model: string; effort: string };
+type Host = (typeof HOSTS)[number];
+type HostModels = { codex?: { model: string; effort?: string }; antigravity?: string };
+type Pair = { model: string; effort: string } & HostModels;
 type Layer = 'default' | 'machine' | 'local' | 'committed';
 // One reviewer as resolved: tool is claude, codex or command; run is the command line of a reviewer other than claude, which
 // reads the brief and the diff on stdin and prints its findings.
-type Reviewer = { tool: string; model?: string; effort?: string; command?: string; run?: string[]; layer: Layer };
+type Reviewer = { tool: string; model?: string; effort?: string; command?: string; run?: string[]; layer: Layer } & HostModels;
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
 type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string };
@@ -147,9 +155,9 @@ function reviewErrors(value: unknown, path: string, committed: boolean): string[
     const tool = entry['tool'] === undefined ? 'claude' : entry['tool'];
     if (!TOOLS.includes(tool as string)) { found.push(`${at}.tool: must be one of ${TOOLS.join(', ')}`); continue; }
     if (committed && tool !== 'claude') { found.push(`${at}.tool: ${machineOnly}`); continue; }
-    const bad = unknownKeys(entry, at, ['tool', 'model', 'effort']);
+    const bad = unknownKeys(entry, at, ['tool', 'model', 'effort', ...(tool === 'claude' ? HOST_KEYS : [])]);
     if (bad.length) { found.push(...bad); continue; }
-    if (tool === 'claude') found.push(...pairErrors(entry, at));
+    if (tool === 'claude') found.push(...pairErrors(entry, at), ...hostErrors(entry, at, TIERS, committed));
     else {
       if (!(typeof entry['model'] === 'string' && VENDOR_MODEL.test(entry['model']))) found.push(`${at}.model: must be a model name of letters, digits, ., _, : and -`);
       if (entry['effort'] !== undefined && !CODEX_EFFORTS.includes(entry['effort'] as string)) found.push(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
@@ -166,6 +174,25 @@ function pairErrors(value: Record<string, unknown>, at: string): string[] {
   return found;
 }
 
+// The errors of a role entry's host keys at path; antigravity is one of tiers, or a model slug where tiers is null. Host model
+// names have no rank, so a committed file, which may not lower a role, sets none.
+function hostErrors(value: Record<string, unknown>, at: string, tiers: string[] | null, committed: boolean): string[] {
+  const found: string[] = [];
+  const codex = value['codex'];
+  if (codex !== undefined) {
+    const bad = unknownKeys(codex, `${at}.codex`, ['model', 'effort']);
+    if (bad.length || !isObject(codex)) found.push(...bad);
+    else {
+      if (!(typeof codex['model'] === 'string' && VENDOR_MODEL.test(codex['model']))) found.push(`${at}.codex.model: must be a model name of letters, digits, ., _, : and -`);
+      if (codex['effort'] !== undefined && !CODEX_EFFORTS.includes(codex['effort'] as string)) found.push(`${at}.codex.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
+    }
+  }
+  const agy = value['antigravity'];
+  if (agy !== undefined && !(tiers ? tiers.includes(agy as string) : typeof agy === 'string' && VENDOR_MODEL.test(agy))) found.push(`${at}.antigravity: must be ${tiers ? `one of ${tiers.join(', ')}` : 'a model name from agy models'}`);
+  if (committed) for (const key of HOST_KEYS) if (value[key] !== undefined) found.push(`${at}.${key}: a committed file sets no host model, set it in the machine config or its repos section`);
+  return found;
+}
+
 // The errors of one models section at path, each "<path>...: <rule>"; committed applies the committed file's reviewer rule.
 function modelErrors(models: unknown, path: string, committed = false): string[] {
   const found = unknownKeys(models, path, [...ROLES]);
@@ -175,9 +202,10 @@ function modelErrors(models: unknown, path: string, committed = false): string[]
     const value = models[role];
     if (value === undefined) continue;
     const at = `${path}.${role}`;
-    const bad = unknownKeys(value, at, ['model', 'effort']);
+    const bad = unknownKeys(value, at, ['model', 'effort', ...HOST_KEYS]);
     if (bad.length || !isObject(value)) { found.push(...bad); continue; }
-    found.push(...pairErrors(value, at));
+    // build runs a session, the other roles subagents.
+    found.push(...pairErrors(value, at), ...hostErrors(value, at, role === 'build' ? null : TIERS, committed));
   }
   return found;
 }
@@ -413,7 +441,7 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
   const committed = skipCommitted ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
   const committedDoc = committed ? readCommitted(committed) : undefined;
   if (committed && committedDoc !== undefined) found.push({ layer: 'committed', path: named(committed), at: 'models', models: committedDoc['models'] ?? {}, settings: committedDoc });
-  const errors = found.flatMap(({ path, at, models }) => modelErrors(models, at).map((e) => `${path}: ${e}`));
+  const errors = found.flatMap(({ layer, path, at, models }) => modelErrors(models, at, layer === 'committed').map((e) => `${path}: ${e}`));
   if (errors.length) throw new Refused(errors.join('\n'));
   return found;
 }
@@ -421,11 +449,14 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
 const rank = (v: Pair) => MODELS.indexOf(v.model) * EFFORTS.length + EFFORTS.indexOf(v.effort);
 
 // A checked reviewer entry as resolved, with its command line when its tool is not claude.
-function reviewer(entry: Record<string, string>, layer: Layer): Reviewer {
+// The host keys a role entry sets.
+const hostModels = (entry: HostModels): HostModels => ({ ...(entry.codex ? { codex: entry.codex } : {}), ...(entry.antigravity ? { antigravity: entry.antigravity } : {}) });
+
+function reviewer(entry: Record<string, string> & HostModels, layer: Layer): Reviewer {
   const { tool = 'claude', model = '', effort, command } = entry;
   if (command !== undefined) return { tool: 'command', command, run: ['sh', '-c', command], layer };
   if (tool === 'codex') return { tool, model, ...(effort ? { effort } : {}), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), '-'], layer };
-  return { tool, model, effort: effort ?? '', layer };
+  return { tool, model, effort: effort ?? '', ...hostModels(entry), layer };
 }
 const sameReviewer = (a: Reviewer, b: Reviewer) => a.tool === b.tool && a.model === b.model && a.effort === b.effort && a.command === b.command;
 
@@ -450,7 +481,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     const listed = (section as { review?: unknown }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'machine') review.length = 0;
-      for (const r of [listed].flat().map((e) => reviewer(e as Record<string, string>, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
+      for (const r of [listed].flat().map((e) => reviewer(e as Record<string, string> & HostModels, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
     }
     const lowered: string[] = [];
     for (const role of PAIR_ROLES) {
@@ -458,7 +489,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       const floor = models[role];
       if (!v) continue;
       if (floor && (layer === 'local' || layer === 'committed') && rank(v) < rank(floor)) lowered.push(`${at}.${role} is ${v.model} ${v.effort}, below ${floor.model} ${floor.effort} from the ${floor.layer} layer`);
-      else models[role] = { model: v.model, effort: v.effort, layer };
+      else models[role] = { model: v.model, effort: v.effort, ...hostModels(v), layer };
     }
     if (lowered.length) {
       low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
@@ -498,7 +529,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   return {
     files,
     models: { ...models, review } as Resolved['models'],
-    verifier: { model: verifier.model, effort: verifier.effort },
+    verifier: { model: verifier.model, effort: verifier.effort, ...hostModels(verifier) },
     features,
     mode,
     merge,
@@ -555,17 +586,18 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, json, hook } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook';
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json))) throw new Refused(usage);
+  const { repository, repo, json, hook, host } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook [--host claude|codex|antigravity]';
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   const lookup = { project: positionals[0] ?? null, repository, repo };
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.') : { result: resolveConfig(lookup), warnings: [] };
-  const pair = (v: Pair) => `${v.model} ${v.effort}`;
+  // A role's model on the hook's host; another host without its key runs its default model.
+  const pair = (v: Pair) => (host === 'claude' ? `${v.model} ${v.effort}` : host === 'codex' ? (v.codex ? [v.codex.model, v.codex.effort].filter(Boolean).join(' ') : 'the Codex default model') : (v.antigravity ?? 'the Antigravity default model'));
   // A command shown in full would fill every session's context; its run line is in --json.
-  const named = (r: Reviewer) => (r.command !== undefined ? `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\`` : [r.tool, r.model, r.effort].filter(Boolean).join(' '));
+  const named = (r: Reviewer) => (r.command !== undefined ? `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\`` : r.tool === 'claude' && host !== 'claude' ? `review agent ${pair(r as Pair)}` : [r.tool, r.model, r.effort].filter(Boolean).join(' '));
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const roles = `CedarLoom model roles: build ${pair(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(named).join('; ')} (each reviews; Claude ones at effort high when critical; the others run by their run lines from config.mts --json), verifier ${pair(result.verifier)} (verify, and the recheck when critical, at effort high or its own when higher), light ${pair(result.models.light)} (gather, research, recheck).`;

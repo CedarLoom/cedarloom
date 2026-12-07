@@ -56,8 +56,8 @@ test('config: a repo layer may raise a role but not lower it below the layers be
 test('config: reviewers: the machine list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
   const claude = (model, effort, layer) => ({ tool: 'claude', model, effort, layer });
   const none = resolveConfig(setup());
-  assert.deepEqual(none.models.review, [claude('opus', 'medium', 'default')]);
-  assert.deepEqual(none.verifier, pair('opus', 'medium'));
+  assert.deepEqual(none.models.review, [{ ...claude('opus', 'medium', 'default'), antigravity: 'pro' }]);
+  assert.deepEqual(none.verifier, { ...pair('opus', 'medium'), antigravity: 'pro' });
 
   const at = setup({
     machine: {
@@ -77,7 +77,7 @@ test('config: reviewers: the machine list replaces the default in its order, rep
 
   // With no Claude reviewer of the owner's, a committed one counts against the default's pair: it may raise the verifier, never lower it.
   const codexOnly = { models: { review: { tool: 'codex', model: 'gpt-5-codex' } } };
-  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: pair('haiku', 'low') } } })).verifier, pair('opus', 'medium'));
+  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: pair('haiku', 'low') } } })).verifier, { ...pair('opus', 'medium'), antigravity: 'pro' });
   assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: pair('fable', 'high') } } })).verifier, pair('fable', 'high'));
 
   for (const [files, message] of [
@@ -284,6 +284,24 @@ test('config: the hook leaves out a committed file that adds a codex reviewer an
   assert.match(hookSpecificOutput.additionalContext, /reviewers claude opus high; command `my-review` \(/);
   assert.match(hookSpecificOutput.additionalContext, /verifier opus high/);
   assert.ok(!hookSpecificOutput.additionalContext.includes('codex'), hookSpecificOutput.additionalContext);
+});
+
+test('config: a role names its model per host in the machine config, never in the committed file, and the hook shows the host\'s names', () => {
+  const at = setup({
+    machine: { models: { build: { ...pair('opus', 'high'), codex: { model: 'gpt-x', effort: 'high' }, antigravity: 'gemini-x-high' }, light: { ...pair('sonnet', 'medium'), antigravity: 'flash' } } },
+    committed: { models: { light: { ...pair('opus', 'high'), antigravity: 'pro' } } },
+  });
+  const line = (host) => {
+    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--host', host], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  const codex = line('codex');
+  assert.match(codex.systemMessage, /cedarloom\.json: models\.light\.antigravity: a committed file sets no host model/);
+  assert.match(codex.hookSpecificOutput.additionalContext, /build gpt-x high .*light the Codex default model/);
+  assert.match(line('antigravity').hookSpecificOutput.additionalContext, /build gemini-x-high .*light flash/);
+  assert.match(line('claude').hookSpecificOutput.additionalContext, /build opus high .*light sonnet medium/);
+  assert.throws(() => resolveConfig(setup({ machine: { models: { light: { ...pair('sonnet', 'low'), antigravity: 'gemini-x' } } } })), /models\.light\.antigravity: must be one of inherit, flash, pro/);
 });
 
 test('config: the hook leaves out a machine config with an unknown key and warns, and the command still exits 1 on it', () => {
