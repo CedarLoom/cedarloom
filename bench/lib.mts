@@ -1,6 +1,7 @@
 // Shared parts of the bench scripts: the arms, task and result files, and child processes run without a shell.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
 
 export const BENCH = import.meta.dirname;
@@ -76,12 +77,29 @@ export function program(name: string): string | null {
   return null;
 }
 
-export type Ran = { code: number | null; stdout: string; stderr: string; timedOut: boolean; ms: number };
+type Ran = { code: number | null; stdout: string; stderr: string; timedOut: boolean; ms: number };
 
-// The process groups still running: each child runs in its own group, which a Ctrl-C of the runner does not reach, so the runner ends them.
+// The process groups still running and the temporary folders still kept: each child runs in its own group, which a Ctrl-C of
+// the runner does not reach, so on SIGINT or SIGTERM the runner ends the groups and removes the folders itself.
 const groups = new Set<number>();
+const temps = new Set<string>();
 const killGroup = (pid: number) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* the group has ended */ } };
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { for (const pid of groups) killGroup(pid); process.exit(130); });
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) process.once(signal, () => {
+  for (const pid of groups) killGroup(pid);
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+  process.exit(code);
+});
+
+// A new temporary folder, removed by removeTemp or on an interrupt.
+export function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  temps.add(dir);
+  return dir;
+}
+export function removeTemp(dir: string) {
+  rmSync(dir, { recursive: true, force: true });
+  temps.delete(dir);
+}
 
 // Runs argv in its own process group without a shell; at the timeout the whole group gets SIGKILL.
 export function run(argv: string[], opts: { cwd: string; timeoutMs: number; input?: string; env?: NodeJS.ProcessEnv }): Promise<Ran> {

@@ -11,8 +11,10 @@ const sd = (xs: number[]) => {
 };
 const known = (xs: (number | null)[]) => xs.filter((x): x is number => x !== null);
 const fmt = (x: number | null, digits = 0) => (x === null ? '-' : x.toFixed(digits));
+const secs = (ms: number | null) => (ms === null ? null : ms / 1000);
 const spread = (xs: number[], digits = 0) => `${fmt(mean(xs), digits)} (${fmt(sd(xs), digits)})`;
-const sum = (xs: (number | null)[]) => known(xs).reduce((s, x) => s + x, 0);
+// A total over the tasks, or null when any task's value is unread: a missing task never counts as 0.
+const sum = (xs: (number | null)[]) => (xs.every((x) => x !== null) ? (xs as number[]).reduce((s, x) => s + x, 0) : null);
 
 // The paired numbers of one arm over the tasks: a task counts as accepted when more than half of its passes are.
 function armStats(runs: Result[], arm: Arm, tasks: string[]) {
@@ -26,7 +28,7 @@ function armStats(runs: Result[], arm: Arm, tasks: string[]) {
     cost,
     regressions: sum(per.map((rs) => mean(known(rs.map((r) => r.regressions))))),
     diff: sum(per.map((rs) => mean(known(rs.map((r) => r.diff_lines_outside))))),
-    costPerAccepted: accepted ? cost / accepted : null,
+    costPerAccepted: accepted && cost !== null ? cost / accepted : null,
   };
 }
 
@@ -37,9 +39,9 @@ function cut(runs: Result[], withArm: Arm, without: Arm, element: string) {
   const tasks = paired(runs, [withArm, without]);
   if (!tasks.length) return `- ${element} (${withArm} against ${without}): no paired task.`;
   const w = armStats(runs, withArm, tasks), wo = armStats(runs, without, tasks);
-  const cheaper = wo.tokens <= 0.8 * w.tokens || wo.wall <= 0.8 * w.wall;
+  const cheaper = (w.tokens !== null && wo.tokens !== null && wo.tokens <= 0.8 * w.tokens) || (w.wall !== null && wo.wall !== null && wo.wall <= 0.8 * w.wall);
   const verdict = wo.accepted >= w.accepted - 1 && cheaper ? `cut ${element}` : w.accepted - wo.accepted >= 2 ? `keep ${element}` : 'needs more runs';
-  return `- ${element} (${withArm} against ${without}, ${tasks.length} tasks): accepted ${w.accepted} against ${wo.accepted}, tokens ${fmt(w.tokens)} against ${fmt(wo.tokens)}, wall ${fmt(w.wall / 1000)} s against ${fmt(wo.wall / 1000)} s. Verdict: ${verdict}.`;
+  return `- ${element} (${withArm} against ${without}, ${tasks.length} tasks): accepted ${w.accepted} against ${wo.accepted}, tokens ${fmt(w.tokens)} against ${fmt(wo.tokens)}, wall ${fmt(secs(w.wall))} s against ${fmt(secs(wo.wall))} s. Verdict: ${verdict}.`;
 }
 
 function summary(folder: string) {
@@ -69,7 +71,7 @@ function summary(folder: string) {
   const mv = paired(runs, ['minimal', 'vanilla']);
   if (mv.length) {
     const m = armStats(runs, 'minimal', mv), va = armStats(runs, 'vanilla', mv);
-    lines.push(`- protected hooks (minimal against vanilla, ${mv.length} tasks, never cut): accepted ${m.accepted} against ${va.accepted}, tokens ${fmt(m.tokens)} against ${fmt(va.tokens)}, wall ${fmt(m.wall / 1000)} s against ${fmt(va.wall / 1000)} s.`);
+    lines.push(`- protected hooks (minimal against vanilla, ${mv.length} tasks, never cut): accepted ${m.accepted} against ${va.accepted}, tokens ${fmt(m.tokens)} against ${fmt(va.tokens)}, wall ${fmt(secs(m.wall))} s against ${fmt(secs(va.wall))} s.`);
   }
   const text = `${lines.join('\n')}\n`;
   writeFileSync(join(folder, 'summary.md'), text);

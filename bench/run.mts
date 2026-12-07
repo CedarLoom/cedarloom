@@ -1,10 +1,10 @@
 // Runs one task in the arms of Claude Code side by side and appends one result line per arm to <out>/results.jsonl.
 // Usage: node bench/run.mts <task> [--arms a,b] [--model m] [--effort e] [--pass n] [--timeout-min n] [--out folder] | --verify <task> | --help
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { type Arm, BENCH, git, options, parseArms, type Result, ROOT, readTask, run, type Task, tokensOf, whole } from './lib.mts';
+import { type Arm, BENCH, git, options, parseArms, removeTemp, type Result, ROOT, readTask, run, type Task, tempDir, tokensOf, whole } from './lib.mts';
 
 const HELP = `node bench/run.mts <task> [options]   runs the task in each arm and prints a table
 node bench/run.mts --verify <task>       no model call: the acceptance must fail on start and pass on merge
@@ -85,6 +85,9 @@ type Line = { type?: unknown; attachment?: { type?: unknown } ; message?: { cont
 const jsonl = (file: string): Line[] => readFileSync(file, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l) as Line]; } catch { return []; } });
 const texts = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(texts) : v && typeof v === 'object' ? Object.values(v).flatMap(texts) : []);
 
+// The text blocks of a message.
+const textOf = (l: Line) => (Array.isArray(l.message?.content) ? l.message.content : []).flatMap((b: { type?: unknown; text?: unknown }) => (b?.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n');
+
 // The opening line of the working rules, which the cl-rules hook adds.
 const rulesOpening = () => readFileSync(join(plugin('cl-rules'), 'rules', 'global.md'), 'utf8').split('\n').find((l) => l.trim() && !l.startsWith('#'))?.trim() ?? '';
 
@@ -103,12 +106,27 @@ function startElements(lines: Line[], opening: string) {
 const invalidFor = (arm: Arm, seen: ReturnType<typeof startElements>) =>
   (seen.rules && arm !== 'rules' && arm !== 'full') || (seen.workflowSkill && arm !== 'full') || (seen.hook && arm === 'vanilla');
 
-// Review findings: the lines of a final message that start with a severity, list marks and bold aside.
-const findings = (text: string) => text.split('\n').filter((l) => /^\s*(?:[-*]\s+)?(?:\*\*)?(?:Blocking|Important|Minor)\b/.test(l)).length;
+// Review findings in a final message: each line that starts with a severity (list marks and bold aside, "none" lines skipped),
+// and each numbered item at the line start under a heading that names only a severity (### Blocking, then **1. ...).
+// shortcut: unnumbered items under a severity heading count 0, since their sub-bullets look the same; count them if reviewers write so.
+function findings(text: string): number {
+  let n = 0, section = false;
+  for (const line of text.split('\n')) {
+    const bare = line.replace(/^\s*(?:#+\s*|[-*]\s+|\d+\.\s+)?(?:\*\*)?/, '');
+    const severity = /^(?:Blocking|Important|Minor)\b/.test(bare) && !/^\w+\W*(?:none|no findings)\b/i.test(bare);
+    if (/^\s*#/.test(line)) {
+      section = /^(?:Blocking|Important|Minor)[*:\s]*$/.test(bare);
+      if (severity && !section) n++;
+    } else if (severity) n++;
+    else if (section && /^(?:\*\*)?\d+\.\s/.test(line)) n++;
+  }
+  return n;
+}
 
-// Copies the session's transcript, subagents included, from Claude Code's projects folder into the run folder; false when none was written.
+// Copies the session's transcript, subagents included, into the run folder; false when none was written. The child runs without
+// CLAUDE_CONFIG_DIR (childEnv), so it writes to ~/.claude/projects whatever the runner's environment sets.
 function keepTranscript(sid: string, into: string): boolean {
-  const projects = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
+  const projects = join(homedir(), '.claude', 'projects');
   const folder = existsSync(projects) ? readdirSync(projects).find((f) => existsSync(join(projects, f, `${sid}.jsonl`))) : undefined;
   if (!folder) return false;
   mkdirSync(into, { recursive: true });
@@ -131,7 +149,7 @@ async function armRun(task: Task, arm: Arm, o: Opts, baseline: Promise<Map<strin
   const date = new Date().toISOString();
   const runDir = join(o.out, task.id, `p${o.pass}-${arm}-${date.replace(/[:.]/g, '-')}`);
   mkdirSync(runDir, { recursive: true });
-  const tmp = mkdtempSync(join(tmpdir(), `bench-${arm}-`));
+  const tmp = tempDir(`bench-${arm}-`);
   try {
     const repo = await cloneAt(task.start, tmp);
     const sid = randomUUID();
@@ -182,8 +200,8 @@ async function armRun(task: Task, arm: Arm, o: Opts, baseline: Promise<Map<strin
         reviewFindings = 0;
         for (const meta of existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.meta.json')) : []) {
           if ((JSON.parse(readFileSync(join(dir, meta), 'utf8')) as { agentType?: unknown }).agentType !== 'cl-workflow:review') continue;
-          const last = jsonl(join(dir, meta.replace(/\.meta\.json$/, '.jsonl'))).filter((l) => l.type === 'assistant' && texts((l.message?.content as { type?: unknown; text?: unknown }[] | undefined)?.filter((b) => b?.type === 'text')).join('').trim()).at(-1);
-          reviewFindings += findings(texts((last?.message?.content as { type?: unknown }[] | undefined)?.filter((b) => b?.type === 'text')).join('\n'));
+          const said = jsonl(join(dir, meta.replace(/\.meta\.json$/, '.jsonl'))).filter((l) => l.type === 'assistant').map(textOf).filter((t) => t.trim());
+          reviewFindings += findings(said.at(-1) ?? '');
         }
       }
     }
@@ -199,7 +217,7 @@ async function armRun(task: Task, arm: Arm, o: Opts, baseline: Promise<Map<strin
       timeout_min: o.timeoutMin, run_dir: runDir,
     };
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    removeTemp(tmp);
   }
 }
 
@@ -213,7 +231,7 @@ function table(results: Result[]) {
 }
 
 async function verify(task: Task) {
-  const tmp = mkdtempSync(join(tmpdir(), 'bench-verify-'));
+  const tmp = tempDir('bench-verify-');
   try {
     const at = async (sha: string, name: string) => {
       mkdirSync(join(tmp, name));
@@ -225,7 +243,7 @@ async function verify(task: Task) {
     console.log(`${task.id}: start ${start ? 'passes' : 'fails'} (must fail), merge ${merge ? 'passes' : 'fails'} (must pass)`);
     if (start || !merge) process.exitCode = 1;
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    removeTemp(tmp);
   }
 }
 
@@ -239,12 +257,14 @@ async function main(argv: string[]) {
   const version = (await run(['claude', '--version'], { cwd: ROOT, timeoutMs: 30_000 })).stdout.match(/^\S+/)?.[0] ?? null;
   const o: Opts = { model: v['model'] as string, effort: v['effort'] as string, pass: whole('pass', v['pass']), timeoutMin: whole('timeout-min', v['timeout-min']), out: resolve(v['out'] as string), version, commit: (await git(ROOT, ['rev-parse', 'HEAD'])).trim() };
   mkdirSync(o.out, { recursive: true });
-  const baseTmp = mkdtempSync(join(tmpdir(), 'bench-base-'));
+  const baseTmp = tempDir('bench-base-');
   try {
-    const baseline = cloneAt(task.start, baseTmp).then((repo) => passingTests(repo));
-    // The arms read the baseline only after their run: until then a failure must not end the process as unhandled.
-    baseline.catch(() => {});
-    // Each arm ends before the shared baseline clone goes; a failed arm writes no result line, so a campaign runs it again.
+    // A baseline that fails gives null regressions; it never costs an arm its finished run.
+    const baseline = cloneAt(task.start, baseTmp).then((repo) => passingTests(repo)).catch((e: Error) => {
+      console.error(`bench: no regression baseline: ${e.message}`);
+      return null;
+    });
+    // Each arm ends before the shared baseline clone goes; a failed arm writes no result line, so a campaign started again runs it.
     const settled = await Promise.allSettled(arms.map(async (arm) => {
       const r = await armRun(task, arm, o, baseline);
       appendFileSync(join(o.out, 'results.jsonl'), `${JSON.stringify(r)}\n`);
@@ -255,7 +275,7 @@ async function main(argv: string[]) {
     const failed = settled.flatMap((s, i) => (s.status === 'rejected' ? [`${arms[i]}: ${(s.reason as Error).message}`] : []));
     if (failed.length) throw new Error(`arms failed, no result written: ${failed.join('; ')}`);
   } finally {
-    rmSync(baseTmp, { recursive: true, force: true });
+    removeTemp(baseTmp);
   }
 }
 

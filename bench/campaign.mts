@@ -37,7 +37,8 @@ function main(argv: string[]) {
   let runs = 0;
   for (let pass = 1; pass <= passes; pass++) {
     for (const task of tasks) {
-      const done = new Set(readResults(join(out, 'results.jsonl')).filter((r) => r.task === task.id && r.model === v['model'] && r.effort === v['effort'] && r.pass === pass).map((r) => r.arm));
+      // A run whose transcript check could not run (invalid null) counts for nothing in the summary, so it runs again.
+      const done = new Set(readResults(join(out, 'results.jsonl')).filter((r) => r.task === task.id && r.model === v['model'] && r.effort === v['effort'] && r.pass === pass && r.invalid !== null).map((r) => r.arm));
       let missing = arms.filter((a) => !done.has(a));
       if (!missing.length) continue;
       const { stop, metered } = usageStop(stopAt);
