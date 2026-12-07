@@ -8,8 +8,6 @@ Every workflow:
 - Runs its jobs only in `CedarLoom/cedarloom` (`if: github.repository == 'CedarLoom/cedarloom'`), so a fork or a copy runs none. `dependency-review` also skips in a private repository, CodeQL and Scorecard in one that is not public.
 - Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins and the root `package.json` weekly.
 
-CodeQL runs on pushes to `main`, weekly, and on a pull request only when it changes a `ts`, `mts`, `js`, `mjs`, `cjs` or `tsx` file or `.github/workflows/`.
-
 The required checks:
 
 - `checks`, `conventional` and `dependency-review` are the ones to keep green. A job change keeps these names: a branch rule requires a check by its name, and a required check that no job reports stays pending and blocks the merge.
@@ -27,19 +25,20 @@ The required checks:
 
 - `actionlint` and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
-- No `2.1.x` version other than `2.1.330`, the Claude Code minimum in the README's Requirements, written into the step (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows and the `plugin-checks` pin apart).
-- The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `npx --no -- tsc -p .`, which type-checks the `.mts` files under `plugins/` and `cli/src/` and writes nothing (`noEmit`). Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
+- No `2.1.x` version other than `2.1.330`, the Claude Code minimum in the README's Requirements, written into the step (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows, the `plugin-checks` pin and `bench/README.md` apart).
+- The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `npx --no -- tsc -p .`, which type-checks the `.mts` files under `plugins/`, `cli/src/` and `bench/` and writes nothing (`noEmit`). Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
   - generated docs,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
+- The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cl-monitor/vendor/` differs from its root `devDependencies` package; run the script without `--check` to copy them.
 - The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
-- imports a package that is neither a `node:` module nor `claude-code`,
+- imports a package that is neither a `node:` module nor `claude-code` (the two chart libraries in `plugins/cl-monitor/vendor/` apart, which its report page inlines),
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - is a `hooks/git-program.mts` that differs from another plugin's copy (each plugin keeps its own, since none may import another's),
 - breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails in every plugin folder but `plugins/cl-orchestration`, the bundle `plugins/cedarloom` that installs it and the Orca adapter `plugins/cl-orca`; `cl-workflow`, `cl-repo` and `cl-rules` work without Orca.
@@ -76,6 +75,10 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 `pages.yml` builds the site in `site/` on pull requests. After each run of `release.yml` (every push to `main`) and on a manual run from `main`, it deploys two builds to GitHub Pages from GitHub Actions (`actions/upload-pages-artifact`, `actions/configure-pages`, `actions/deploy-pages`, environment `github-pages`): the newest published `cedarloom-v*` release at the root and `main` under `/next/`. The build reads `SITE_RELEASE_TAG` (the release tag, shown as the latest release and the ref of its links to repository files) and `SITE_NEXT=true` (the `/next/` build: its base URL, `noindex` on every page with no sitemap, and links to repository files at `main`). Each build's version menu links the other. Only the deploy job can write to Pages. It serves only with the repository's Pages source set to GitHub Actions (Settings > Pages > Build and deployment > Source).
 
 `brand/tokens.json` is the token source of the CedarLoom sites, in the Design Tokens Format: fonts, text styles, spacing, radii, sizes, and the colors and shadow light and dark. The description of each text, border, focus and mark color holds its contrast ratios. `node brand/build-tokens.mjs` writes every token to `brand/tokens.css` as a `--cl-` custom property, which the site imports; the site's `npm run build` runs it with `--check` first and fails while `tokens.css` is stale. Albert Sans is self-hosted from `brand/fonts/`, with its license `OFL.txt`. Other sites fetch `brand/tokens.json` and `brand/fonts/` at a pinned commit during their build, so these paths stay put.
+
+## Bench
+
+`bench/` replays merged tasks in four arms of Claude Code (no CedarLoom, the rules, the protected hooks, rules and workflow) and compares acceptance, tokens, cost and time, on your own credential, not in CI: [Bench](../bench/README.md).
 
 ## Evals
 

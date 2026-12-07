@@ -17,7 +17,7 @@ Install the plugin with `/plugin install cl-orca@cedarloom`, then set the machin
 
 Each prints one JSON object. A usage, git or Orca error prints a message on stderr and exits 2.
 
-`start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch) and starts Claude Code in it with the brief as its first prompt. It prints the job id and the worktree path Orca chose. When the start fails after Orca made the worktree and the worktree does not come off again, the error names the job, and `stop` and `cleanup` reach it. It checks a `--permission-mode` value (`default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2), then ignores it with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)).
+`start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch) and starts Claude Code in it with the brief as its first prompt. It prints the job id and the worktree path Orca chose. When the start fails after Orca made the worktree and the worktree does not come off again, the error names the job, and `stop` and `cleanup` reach it. It checks a `--permission-mode` value (`default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2), then ignores it with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)). It checks `--model` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) the same way and ignores both with one line on stderr.
 
 ```sh
 $ node adapter/orca.mts start --repo /work/app --base main --branch fix/login --brief-file brief.md
@@ -59,6 +59,7 @@ The worker is found by its terminal's pane key, which survives an Orca restart, 
 ## Known limits
 
 - **Permissions.** Orca's agent permission setting (Settings, Agents) decides what a worker may do: Orca starts Claude Code with its flag, and `orca worktree create` takes no Claude Code flag of its own. So `--permission-mode`, and the CedarLoom watcher's `workerPermissionMode`, have no effect with Orca. We recommend its auto choice, with which Orca starts Claude Code with `--permission-mode auto`: Claude Code then decides itself which calls need a person, and those show as `needs-you`. At Orca's default, full access, Orca passes `--dangerously-skip-permissions`: the worker runs every tool without asking.
+- **Model and effort.** `orca worktree create` takes no Claude Code flag, so `--model` and `--effort`, and the CedarLoom `build` role, have no effect with Orca: the worker runs on the model Orca's agent launch and your Claude Code settings give.
 - **No detached worktree.** Orca checks out a new local branch, named from the job id, at the remote head. The worker still pushes `HEAD:refs/heads/<branch>`; `cleanup` deletes that local branch with the worktree, unless Orca no longer knows the worktree.
 - **The brief is on a command line.** Orca passes it to Claude Code as an argument, so other users of the machine can read it in the process list, and a brief longer than the system's argument limit (about 1 MB on macOS) fails to start.
 - **Processes left behind.** A process the worker starts and that outlives its Claude Code, such as a command still running when Claude Code crashed, is not tracked; `stop` ends what runs in the worker's terminal.

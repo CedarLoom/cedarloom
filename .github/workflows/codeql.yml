@@ -5,17 +5,8 @@ name: CodeQL
 on:
   push:
     branches: [main]
-  # Not a required check: a required check that the paths filter skips would stay pending.
   pull_request:
     branches: [main]
-    paths:
-      - '**/*.ts'
-      - '**/*.mts'
-      - '**/*.js'
-      - '**/*.mjs'
-      - '**/*.cjs'
-      - '**/*.tsx'
-      - '.github/workflows/**'
   schedule:
     - cron: '37 4 * * 3'
 

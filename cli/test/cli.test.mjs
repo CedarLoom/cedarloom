@@ -21,11 +21,14 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['watch', 'add', 'acme/site', 'src/site'], { name: 'watch add', target: 'acme/site', path: resolve('src/site') }],
     [['watch', 'remove', 'acme/site'], { name: 'watch remove', target: 'acme/site' }],
     [['config', 'show'], { name: 'config show' }],
+    [['logs'], { name: 'logs', follow: false, lines: 50 }],
+    [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
+    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.level', 'b'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'level'], value: 'b' }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', '']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -42,7 +45,7 @@ function setup(machine) {
   writeFileSync(file, machine);
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  return { file, cli: (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' }) };
+  return { home, file, cli: (...args) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' }) };
 }
 
 test('cli: config set writes only what the loader accepts, and names the machine config in a refusal', () => {
@@ -57,6 +60,18 @@ test('cli: config set writes only what the loader accepts, and names the machine
   assert.equal(set.status, 0, set.stderr);
   assert.equal(cli('pause', 'acme/site').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
+});
+
+test('cli: logs prints the last lines of the watcher log, or that there is none', () => {
+  const { home, cli } = setup('{}');
+  const none = cli('logs');
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(none.stdout.trim().split('\n').length, 1);
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'watcher.log'), 'a\nb\nc\n');
+  const out = cli('logs', '-n', '2');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout, 'b\nc\n');
 });
 
 test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped', () => {

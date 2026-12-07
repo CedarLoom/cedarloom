@@ -27,7 +27,7 @@ node adapter/herdr.mts start --repo /work/app --base main --branch feat/login --
 {"job":"3f2c…","worktree":"/home/me/.local/state/cedarloom/herdr-adapter/3f2c…/worktree","branch":"feat/login"}
 ```
 
-It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Herdr workspace opens on the worktree, labelled with the branch, and Claude Code starts in it with a prompt to follow that brief. `--permission-mode <mode>` starts Claude Code in that [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2. Without it, Claude Code starts in the mode its settings give. The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. When `start` fails after the workspace opened and Herdr cannot close it, the error names the workspace and the job, and `stop` and `cleanup` reach that job.
+It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Herdr workspace opens on the worktree, labelled with the branch, and Claude Code starts in it with a prompt to follow that brief. `--permission-mode <mode>` starts Claude Code in that [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2. Without it, Claude Code starts in the mode its settings give. `--model <model>` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort <level>` (`low`, `medium`, `high`, `xhigh` or `max`) start it on that model and effort; another value exits 2. The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. When `start` fails after the workspace opened and Herdr cannot close it, the error names the workspace and the job, and `stop` and `cleanup` reach that job.
 
 ### status
 
@@ -72,7 +72,7 @@ From the Herdr 0.9.5 docs and source, not yet run against a real Herdr:
 | Step | Herdr command | Fields read |
 |---|---|---|
 | open the workspace | `herdr workspace create --cwd <worktree> --label <branch>` | `.result.workspace.workspace_id`, `.result.root_pane.pane_id` |
-| start the agent | `herdr agent start <name> --kind claude --pane <pane>`, with `-- --permission-mode <mode>` when `start` got one (Herdr passes what follows `--` to `claude`) | exit status |
+| start the agent | `herdr agent start <name> --kind claude --pane <pane>`, with `--` and then `--permission-mode <mode>`, `--model <model>` and `--effort <level>` for those `start` got (Herdr passes what follows `--` to `claude`) | exit status |
 | give it the brief | `herdr agent prompt <name> <text> --wait --until working --until blocked --until idle --until done --timeout 60000` | exit status |
 | read its state | `herdr pane list` | `.result.panes[]`: `pane_id`, `cwd`, `foreground_cwd`, `agent`, `agent_status` |
 | end it | `herdr pane close <pane>` | error code `pane_not_found` |

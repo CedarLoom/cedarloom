@@ -1,7 +1,8 @@
 // The terminal runtime (docs/runtime-adapters.md#the-terminal-runtime): runs one interactive `claude` per job in a new window of the
 // user's terminal app, in a detached git worktree set up as the plain adapter does, so the user can watch and answer it.
 // Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode>
-//   [--terminal-command <JSON argv>] | status <job> | stop <job> | cleanup <job>; `record <job folder> <pid>` is the launch script's own call.
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] | status <job> | stop <job> | cleanup <job>;
+//   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -56,7 +57,7 @@ export function terminalStatus({ alive, state, message, result, error }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, mode, brief, values }) => {
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, flags, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
@@ -89,7 +90,7 @@ function start(argv: string[]) {
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
-      `exec ${quoted(claude)} --permission-mode ${quoted(mode)} --settings ${quoted(join(dir, 'settings.json'))} ${quoted(PROMPT)}`,
+      `exec ${quoted(claude)} ${flags.map(quoted).join(' ')} --settings ${quoted(join(dir, 'settings.json'))} ${quoted(PROMPT)}`,
       '',
     ].join('\n'), { mode: 0o700 });
     writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
