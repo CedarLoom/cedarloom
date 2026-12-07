@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "title": "CedarLoom repository settings (cedarloom.json at the repository root)",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^//": {}
+  },
+  "$defs": {
+    "pair": {
+      "title": "{ model, effort }",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "required": ["model", "effort"],
+      "properties": {
+        "model": {
+          "enum": ["haiku", "sonnet", "opus", "fable"],
+          "description": "Which model runs the step. Use a stronger one for planning, building and review, a cheaper one for reading and lookups."
+        },
+        "effort": {
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "description": "How much thinking the model spends. Raise it for a step that misses problems, lower it to save time and cost."
+        }
+      }
+    },
+    "reviewer": {
+      "title": "{ tool, model, effort }",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "required": ["model", "effort"],
+      "properties": {
+        "tool": {
+          "enum": ["claude"],
+          "default": "claude",
+          "description": "The reviewer's tool. A repository file adds Claude reviewers only; another tool or a command goes in your machine config."
+        },
+        "model": {
+          "enum": ["haiku", "sonnet", "opus", "fable"],
+          "description": "Which model reviews."
+        },
+        "effort": {
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "description": "How much thinking the reviewer spends."
+        }
+      }
+    },
+    "weekly": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        {
+          "enum": [false]
+        }
+      ]
+    },
+    "paths": {
+      "title": "array of paths",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$"
+      }
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The address of this schema, so an editor checks and completes the file."
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "build": {
+          "$ref": "#/$defs/pair",
+          "description": "The model of a session CedarLoom starts to build, such as a worker. A session you start runs on your model."
+        },
+        "review": {
+          "anyOf": [
+            { "$ref": "#/$defs/reviewer" },
+            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/reviewer" } }
+          ],
+          "description": "The reviewers of a change, each reviewing the same diff; the docs pass runs them as its analysts. A repository file adds reviewers to those of your machine config and never removes one. The strongest Claude reviewer also runs the critical flow's plan check and recheck."
+        },
+        "light": {
+          "$ref": "#/$defs/pair",
+          "description": "Lookups, research and the recheck of a fix in the default flow."
+        }
+      },
+      "description": "The model and effort of each role in this project, over CedarLoom's defaults and your machine config. A repository file may raise build and light, never lower them, and may add reviewers. Change a role only when its cost or quality needs it."
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "rules": {
+          "type": "boolean",
+          "enum": [true],
+          "default": true,
+          "description": "true adds the working rules to each session at its start, after /clear and after compaction."
+        },
+        "guard": {
+          "type": "boolean",
+          "enum": [true],
+          "default": true,
+          "description": "true keeps the GitHub guard, which refuses the gh calls that are the owner's: merges outside the merge path, releases, admin settings and the gh token."
+        },
+        "away": {
+          "type": "boolean",
+          "enum": [true],
+          "default": true,
+          "description": "true keeps the away hook: /cedarloom:away, and the question tool and plan mode refused while away or where nobody answers."
+        },
+        "monitor": {
+          "type": "boolean",
+          "enum": [true],
+          "default": false,
+          "description": "true adds the mishap line to each session and runs the usage report of /cedarloom:monitor-report."
+        }
+      },
+      "description": "The features this repository turns on, over your machine config. This file may only turn a feature on; your machine config or its repos section turns one off."
+    },
+    "merge": {
+      "type": "boolean",
+      "default": false,
+      "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your machine config turns merge on and no layer turns it off."
+    },
+    "sensitivePaths": {
+      "$ref": "#/$defs/paths",
+      "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards."
+    },
+    "trustedAuthors": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Add a review bot only if you trust its text; a bot counts only when listed."
+    },
+    "alerts": {
+      "type": "boolean",
+      "default": true,
+      "description": "false keeps the watcher from reading this repository's security alerts."
+    },
+    "resumeOnReply": {
+      "type": "boolean",
+      "default": true,
+      "description": "true lets your reply to a worker's question on a pull request lift needs-owner and start the follow-up worker with your answer. false keeps every needs-owner pull request for you to take up by hand. false in any config layer wins."
+    },
+    "level": {
+      "enum": ["a", "b", "c"],
+      "default": "a",
+      "description": "How much the watcher does here unattended. a: follow-ups, merges and alerts on open pull requests. b: also a coordinator for issues labelled readyLabel by a person with write access. c: also the weekly audit runs of schedules. The strictest level any config layer sets wins, and this file alone raises nothing: the watcher works at b or c only where your machine config sets it too."
+    },
+    "readyLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50,
+      "pattern": "^(?![\\s-])(?!.*\\s$)(?![Cc][Ll]:[Ss][Ee][Ss][Ss][Ii][Oo][Nn]$)(?![Nn][Ee][Ee][Dd][Ss]-[Oo][Ww][Nn][Ee][Rr]$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+      "default": "cl:ready",
+      "description": "The label that marks an issue as ready for the watcher's coordinator at level b or c. The watcher creates it, takes it off an issue it picks and puts cl:session on instead. The last config layer that sets it wins."
+    },
+    "schedules": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "maintain": {
+          "$ref": "#/$defs/weekly",
+          "default": "Mon 04:00",
+          "description": "When the watcher runs the maintain skill as recurring audit-only."
+        },
+        "backlog": {
+          "$ref": "#/$defs/weekly",
+          "default": "Thu 04:00",
+          "description": "When the watcher runs the backlog skill as audit-only."
+        }
+      },
+      "description": "The watcher's weekly audit runs at level c, in the time of the machine it runs on. Each changes nothing and files its report as one issue labelled needs-owner, or comments on the one still open. false turns a run off, and false in any config layer wins; a time comes from the last layer that sets it."
+    }
+  }
+}

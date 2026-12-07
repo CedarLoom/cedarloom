@@ -33,11 +33,11 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
   }
 });
 
-// A Claude Code config whose installed plugin list names this repository's cl-workflow and cl-orchestration, a machine config
-// holding machine, and an empty watcher state; returns a run of the command line.
+// A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a machine config holding machine,
+// and an empty watcher state; returns a run of the command line.
 function setup(machine) {
   const home = mkdtempSync(join(tmpdir(), 'cli-'));
-  const list = { version: 2, plugins: Object.fromEntries(['cl-workflow', 'cl-orchestration'].map((p) => [`${p}@cedarloom`, [{ scope: 'user', installPath: join(PLUGINS, p), version: '0.0.0' }]])) };
+  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } };
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');

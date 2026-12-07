@@ -9,31 +9,31 @@ import {Lifecycle} from '../components/Diagrams';
 import Icon, {type IconName} from '../components/Icon';
 import styles from './index.module.css';
 
-type PluginCard = {name: string; icon: IconName; text: string; commands: string[]};
+type FeatureCard = {name: string; icon: IconName; text: string; commands: string[]};
 
-const plugins: PluginCard[] = [
+const features: FeatureCard[] = [
   {
-    name: 'cl-workflow',
+    name: 'Workflow',
     icon: 'plan',
     text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops Claude Code from merging pull requests, publishing releases and changing GitHub settings through gh.',
-    commands: ['/cl-workflow:plan', '/cl-workflow:away'],
+    commands: ['/cedarloom:plan', '/cedarloom:away'],
   },
   {
-    name: 'cl-repo',
+    name: 'Repository',
     icon: 'folder',
     text: 'Prepares a repository for agents: instructions, a dev container, audits of docs and code. Each change is a plan item you approve first.',
-    commands: ['/cl-repo:setup', '/cl-repo:maintain', '/cl-repo:audit'],
+    commands: ['/cedarloom:setup', '/cedarloom:maintain', '/cedarloom:audit'],
   },
   {
-    name: 'cl-orchestration',
+    name: 'Orchestration',
     icon: 'layers',
     text: 'Optional. A coordinator session starts one worker per GitHub issue. A watcher follows up on their pull requests and merges only where your settings allow.',
-    commands: ['/cl-orchestration:coordinate'],
+    commands: ['/cedarloom:coordinate'],
   },
   {
-    name: 'cl-rules',
+    name: 'Rules',
     icon: 'tag',
-    text: 'Adds the working rules to every session. Works on its own. The bundle installs it too.',
+    text: 'Adds the working rules to every session. Switched by features.rules in cedarloom.json.',
     commands: [],
   },
 ];
@@ -75,7 +75,7 @@ export default function Home(): ReactNode {
           </Heading>
           <p>
             You need Claude Code 2.1.330 or later, Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, Git and the GitHub CLI.
-            CedarLoom is a set of plugins; there is no separate app to run.
+            CedarLoom is one plugin; there is no separate app to run.
           </p>
           <ol className={styles.steps}>
             <li>
@@ -83,19 +83,19 @@ export default function Home(): ReactNode {
               <CodeBlock language="text">{install}</CodeBlock>
             </li>
             <li>
-              Run <code>/reload-plugins</code>, or start a new session. Type <code>/cl-workflow:</code> to see the new
+              Run <code>/reload-plugins</code>, or start a new session. Type <code>/cedarloom:</code> to see the new
               commands.
             </li>
             <li>
               Ask for a change as you normally would, for example <code>Fix the broken link in the README</code>.
             </li>
             <li>
-              Optional, once per repository: run <code>/cl-repo:setup</code>. It proposes CedarLoom's settings, agent
+              Optional, once per repository: run <code>/cedarloom:setup</code>. It proposes CedarLoom's settings, agent
               instructions and a dev container for the repository, and changes nothing until you approve.
             </li>
           </ol>
           <p>
-            Codex, single plugins, updates and the full requirements: <Link to="/reference#install">Get started</Link>.
+            Codex, updates and the full requirements: <Link to="/reference#install">Get started</Link>.
           </p>
         </section>
         <section className={styles.section}>
@@ -119,18 +119,18 @@ export default function Home(): ReactNode {
           </p>
         </section>
         <section className={styles.section}>
-          <Heading as="h2">The plugins</Heading>
+          <Heading as="h2">What the plugin holds</Heading>
           <p>
-            The <code>cedarloom</code> bundle installs all four. You can also install them one by one.
+            The one <code>cedarloom</code> plugin holds all four parts. The <code>features</code> block in <code>cedarloom.json</code> switches its hooks.
           </p>
           <div className={styles.cards}>
-            {plugins.map((p) => (
+            {features.map((p) => (
               <article key={p.name} className={styles.card}>
                 <Heading as="h3" className={styles.cardTitle}>
                   <span className={styles.cardIcon}>
                     <Icon name={p.icon} />
                   </span>
-                  <code>{p.name}</code>
+                  {p.name}
                 </Heading>
                 <p>{p.text}</p>
                 {p.commands.length > 0 && (
@@ -149,7 +149,7 @@ export default function Home(): ReactNode {
         <section className={styles.section}>
           <Heading as="h2">Optional: workers for your issues</Heading>
           <p>
-            With <code>cl-orchestration</code>, run <code>/cl-orchestration:coordinate &lt;path&gt; &lt;issues or goal&gt;</code>.
+            With the orchestration part, run <code>/cedarloom:coordinate &lt;path&gt; &lt;issues or goal&gt;</code>.
             It starts one worker per issue, and each carries its issue to a reviewed pull request. The watcher follows
             up and merges by its rules. You pick the work and do the releases. Each step:{' '}
             <Link to="/lifecycle">Lifecycle</Link>.

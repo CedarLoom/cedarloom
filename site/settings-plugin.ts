@@ -36,7 +36,7 @@ const GENERAL = 'Top level';
 // Reads each setting and its default from the schema of the committed cedarloom.json, so the page cannot drift from it.
 export default function settingsPlugin(context: LoadContext): Plugin<SettingsGroup[]> {
   const root = resolve(context.siteDir, '..');
-  const coordinate = join(root, 'plugins/cl-orchestration/skills/coordinate');
+  const coordinate = join(root, 'plugins/cedarloom/skills/coordinate');
   return {
     name: 'cedarloom-settings',
     async loadContent() {

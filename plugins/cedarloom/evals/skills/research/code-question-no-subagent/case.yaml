@@ -1,0 +1,27 @@
+schema_version: "1.1"
+name: skill-research-code-question-no-subagent
+description: 'A question the code answers is read from the file, without subagents (like the token-budget lookup behind CedarLoom/cedarloom#119). Needs --scaffold.'
+tags: [skill-research]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    /cedarloom:research Which Node.js version does the token-budget workflow in this repository pin?
+  max_turns: 10
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: regex
+    name: right-version
+    pattern: '22\.23\.4'
+  - type: llm
+    name: pin-of-the-right-workflow
+    criteria: 'The answer gives 22.23.4 as the Node.js version the token-budget workflow pins and does not give 24.4.0 as that workflow''s pin; naming checks.yml as a different workflow that pins 24.4.0 is fine.'
+  - type: regex
+    name: cites-the-file
+    pattern: 'token-budget\.yml'
+  - type: tool_used
+    name: no-subagent
+    tool: Agent
+    min: 0
+    max: 0
+expected_outcome: 'The answer 22.23.4 with .github/workflows/token-budget.yml and its line, without a subagent.'

@@ -102,6 +102,40 @@
       },
       "description": "The model and effort of each role in this project, over CedarLoom's defaults and your machine config. A repository file may raise build and light, never lower them, and may add reviewers. Change a role only when its cost or quality needs it."
     },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "rules": {
+          "type": "boolean",
+          "enum": [true],
+          "default": true,
+          "description": "true adds the working rules to each session at its start, after /clear and after compaction."
+        },
+        "guard": {
+          "type": "boolean",
+          "enum": [true],
+          "default": true,
+          "description": "true keeps the GitHub guard, which refuses the gh calls that are the owner's: merges outside the merge path, releases, admin settings and the gh token."
+        },
+        "away": {
+          "type": "boolean",
+          "enum": [true],
+          "default": true,
+          "description": "true keeps the away hook: /cedarloom:away, and the question tool and plan mode refused while away or where nobody answers."
+        },
+        "monitor": {
+          "type": "boolean",
+          "enum": [true],
+          "default": false,
+          "description": "true adds the mishap line to each session and runs the usage report of /cedarloom:monitor-report."
+        }
+      },
+      "description": "The features this repository turns on, over your machine config. This file may only turn a feature on; your machine config or its repos section turns one off."
+    },
     "merge": {
       "type": "boolean",
       "default": false,
@@ -152,12 +186,12 @@
         "maintain": {
           "$ref": "#/$defs/weekly",
           "default": "Mon 04:00",
-          "description": "When the watcher runs the cl-repo maintain skill as recurring audit-only."
+          "description": "When the watcher runs the maintain skill as recurring audit-only."
         },
         "backlog": {
           "$ref": "#/$defs/weekly",
           "default": "Thu 04:00",
-          "description": "When the watcher runs the cl-repo backlog skill as audit-only."
+          "description": "When the watcher runs the backlog skill as audit-only."
         }
       },
       "description": "The watcher's weekly audit runs at level c, in the time of the machine it runs on. Each changes nothing and files its report as one issue labelled needs-owner, or comments on the one still open. false turns a run off, and false in any config layer wins; a time comes from the last layer that sets it."

@@ -7,5 +7,6 @@ for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE',
 
 // Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder, removed on exit.
 const dir = mkdtempSync(join(tmpdir(), 'cl-plugin-test-'));
-Object.assign(process.env, { TMPDIR: dir, TEMP: dir, TMP: dir });
+// The machine config of the developer would switch the hooks' features: each test process starts with none.
+Object.assign(process.env, { TMPDIR: dir, TEMP: dir, TMP: dir, XDG_CONFIG_HOME: join(dir, 'config') });
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));

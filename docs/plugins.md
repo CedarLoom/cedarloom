@@ -1,54 +1,64 @@
-# The plugins
+# The plugin
 
-This is the reference for what the CedarLoom plugins do without being asked. They do it through hooks: small scripts Claude Code runs before a command or when a session starts. A hook refuses the command or adds text to the session. The page covers each hook, its settings and its limits. Read it when you want to change a setting or need to know exactly what a guard refuses. To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
+This is the reference for what the CedarLoom plugin does without being asked. It does it through hooks: small scripts Claude Code runs before a command or when a session starts. A hook refuses the command or adds text to the session. The page covers each hook, its settings and its limits. Read it when you want to change a setting or need to know exactly what a guard refuses. To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
 
 It also covers which model each step uses (the model map) and Code Mode. Last comes the filter for untrusted issue and pull request text.
 
-| Plugin | Hooks | Settings |
-|---|---|---|
-| `cl-workflow` | [Terminal questions](#terminal-questions), [GitHub guard](#github-guard) | `mode` |
-| `cl-orchestration` | none | none |
-| `cl-repo` | none | none |
-| `cl-rules` | [Working rules](#working-rules) | `rules` |
-| `cl-monitor` | [Mishap log](#mishap-log) | none |
+Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../README.md#requirements) names. Codex runs the working rules and mishap log hooks, but neither the terminal-questions hooks nor the GitHub guard.
 
-Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../README.md#requirements) names. Codex runs the working rules and mishap log hooks, but neither the terminal-questions hooks nor the GitHub guard. Set options with `/plugin` (Installed tab, Configure options) or under `pluginConfigs` in `$HOME/.claude/settings.json`, then start a new session.
+## Features
+
+The plugin has one `features` block in `cedarloom.json`. Each feature switches one hook and what depends on it:
+
+| Feature | Default | Switches |
+|---|---|---|
+| `rules` | on | the [working rules](#working-rules) added at session start |
+| `guard` | on | the [GitHub guard](#github-guard) hook |
+| `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
+| `monitor` | off | the [mishap line](#mishap-log) at session start and the usage report `/cedarloom:monitor-report` |
+
+- The block sits in the machine config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local repo config) and in the committed `cedarloom.json`. Each feature comes from the last layer that sets it.
+- The committed file may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a committed `false`. Turn a feature off in the machine config or its `repos` section.
+- Each hook reads its feature first and exits silently when it is off. The usage report script refuses with a message while `monitor` is off.
+- The coordinator, the assistant, the watcher and the review agents have no switch: they run only when started.
+- `/cedarloom:setup` sets the features on every host. It asks which to turn on. The `/plugin` Configure screen shows no CedarLoom settings.
+- The key `mode` (`here` by default, or `away`) sets how a session starts ([terminal questions](#terminal-questions)).
 
 ## Working rules
 
-- cl-rules adds the working rules in [rules/global.md](../plugins/cl-rules/rules/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
+- With `features.rules` on, the plugin adds the working rules in [rules/global.md](../plugins/cedarloom/rules/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
 - Subagents get no copy and work from their brief and agent definition.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
-- cl-workflow and cl-repo depend on cl-rules ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)): cl-workflow's skills name a working-rules section where they need the rule instead of repeating it.
-- The option `rules` set to `false` turns them off in Claude Code. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. cl-workflow then runs without the rules its texts name, the risk classes among them.
-- A session without cl-rules or with `rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
-- Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); Codex has no plugin options, so leaving the hook untrusted turns the rules off there.
+- The skills name a working-rules section where they need the rule instead of repeating it.
+- `features.rules` set to `false` turns them off. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. The skills then run without the rules their texts name, the risk classes among them.
+- A session with `features.rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
+- Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); leaving the hook untrusted turns the rules off there.
 
 ## Mishap log
 
-- cl-monitor is opt-in: it works alone, and the bundle `cedarloom` does not install it.
-- Its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session.
+- The monitor is opt-in: `features.monitor` is off by default.
+- With it on, its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session.
 - The log keeps one Markdown file per cause, named by its slug. A cause recorded again gets one line under `## Seen`, so the line count ranks the causes.
 - The folder is `monitor.folder` (an absolute path) in the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, else `$XDG_STATE_HOME/cedarloom/mishaps` (`~/.config` and `~/.local/state` when a variable is unset or not absolute).
-- `/cl-monitor:review` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line with the date after you decide; `list --json` gives each cause's Seen dates and its Seen rate in the 28 days before and after an accepted fix. It changes nothing else.
+- `/cedarloom:review` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line with the date after you decide; `list --json` gives each cause's Seen dates and its Seen rate in the 28 days before and after an accepted fix. It changes nothing else.
 
 ## Terminal questions
 
-With cl-workflow on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away.
+With `features.away` on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away.
 
-- The option `mode` sets how a session starts: `here` (default) or `away`; any other value starts away. A job sets it in user settings or a `--settings` file (project settings do not set plugin options). Merge the `pluginConfigs` key into the existing settings object rather than replacing the file:
+- The key `mode` sets how a session starts: `here` (default) or `away`; the loader refuses any other value. Set it in the machine config or its `repos` section; the committed file may not set it. A key in the machine config looks like this:
 
   ```json
   {
-    "pluginConfigs": { "cl-workflow@cedarloom": { "options": { "mode": "away" } } }
+    "mode": "away"
   }
   ```
-- `/cl-workflow:away` takes every session of this plugin install on this machine away at once, workers' included, and each that starts or resumes meanwhile, until `/cl-workflow:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end, where the away ends on its own. A span that ends before the current away, or text it cannot read, changes nothing. Each away line names the folder and process that set it. `off` typed in any interactive session, an Orca chat included, ends the away of every session, and the away the mode started that session in; a session the mode started away elsewhere stays away until `off` there. The command sets the away in any session where it expands, a headless one too (`claude -p` or a stream-json message); only an `off` in a session a person answers in ([owner questions](#owner-questions)) ends it. The hook cannot tell a prompt you type from one a host types for you: a worker's session reads as interactive too, so an `off` that reaches its prompt ends every session's away.
+- `/cedarloom:away` takes every session of this plugin install on this machine away at once, workers' included, and each that starts or resumes meanwhile, until `/cedarloom:away off`; `30` or `30m` (minutes), `2h` or `until 07:30` (local time, the next such time) set an end, where the away ends on its own. A span that ends before the current away, or text it cannot read, changes nothing. Each away line names the folder and process that set it. `off` typed in any interactive session, an Orca chat included, ends the away of every session, and the away the mode started that session in; a session the mode started away elsewhere stays away until `off` there. The command sets the away in any session where it expands, a headless one too (`claude -p` or a stream-json message); only an `off` in a session a person answers in ([owner questions](#owner-questions)) ends it. The hook cannot tell a prompt you type from one a host types for you: a worker's session reads as interactive too, so an `off` that reaches its prompt ends every session's away.
 - While away, the `PreToolUse` hook refuses both, giving the rule as its reason: open questions with recommendations go where the task brief sends them, else into one issue per task in the project's tracker, else the report; safe, reversible recommendations are taken and the work goes on; no chat-text interviews. It does the same in a session nobody answers in ([owner questions](#owner-questions)), and when it cannot start ([`onFailure: "block"`](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)).
-- `/cl-workflow:away off` comes back and asks up to 5 [owner questions](#owner-questions), then says how many remain; when already here, it only asks them.
+- `/cedarloom:away off` comes back and asks up to 5 [owner questions](#owner-questions), then says how many remain; when already here, it only asks them.
 - A `SessionStart` hook starts a new process or a resumed conversation in the mode and, while away or where the entrypoint shows nobody answers (`CLAUDE_CODE_ENTRYPOINT` unset or `sdk-*`), adds the state as one line. Here, it adds the here line on a resume, compaction or fork, to correct an earlier away line, and nothing on startup or `/clear`. `/clear`, compaction and a fork keep the state. A `UserPromptExpansion` hook sets the state when a prompt's command expands ([hooks reference](https://code.claude.com/docs/en/hooks#userpromptexpansion)), so the same text in a scheduled task, a `/loop` iteration or another session's message sets nothing.
-- The state is one machine-wide file (`ask/all.json`) and one file per Claude Code process (`ask/<CLAUDE_PID>.json`: the away the mode started it in, or here once `off` ended it) in the plugin's data folder, `~/.claude/plugins/data/<id>/`, one per plugin install and user account ([plugins reference](https://code.claude.com/docs/en/plugins-reference#environment-variables)). A process file it cannot read, or none where the mode is not `here`, means away until off; a machine-wide file it cannot read means away until off, none means no machine-wide away whatever the mode. A session under another OS user, in a container with its own home, with another Claude Code config folder (`CLAUDE_CONFIG_DIR`) or with a copy loaded by `--plugin-dir` (its own id, `cl-workflow@inline`) does not see the machine-wide file. `CLAUDE_PID` is set in the Bash tool too, so a model could change the state by writing or deleting a file.
-- On Windows (untested) the hooks start `node` without a shell, so `node.exe` itself must be on the PATH: with only a `.cmd` or `.bat` shim, `/cl-workflow:away` cannot keep its state.
+- The state is one machine-wide file (`ask/all.json`) and one file per Claude Code process (`ask/<CLAUDE_PID>.json`: the away the mode started it in, or here once `off` ended it) in the plugin's data folder, `~/.claude/plugins/data/<id>/`, one per plugin install and user account ([plugins reference](https://code.claude.com/docs/en/plugins-reference#environment-variables)). A process file it cannot read, or none where the mode is `away`, means away until off; a machine-wide file it cannot read means away until off, none means no machine-wide away whatever the mode. A session under another OS user, in a container with its own home, with another Claude Code config folder (`CLAUDE_CONFIG_DIR`) or with a copy loaded by `--plugin-dir` (its own id, `cedarloom@inline`) does not see the machine-wide file. `CLAUDE_PID` is set in the Bash tool too, so a model could change the state by writing or deleting a file.
+- On Windows (untested) the hooks start `node` without a shell, so `node.exe` itself must be on the PATH: with only a `.cmd` or `.bat` shim, `/cedarloom:away` cannot keep its state.
 - `disableAllHooks` turns the hooks off.
 
 ## Owner questions
@@ -63,13 +73,13 @@ An owner question waits as an issue labeled `cl:needs-human` in the repository, 
 | `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; you choose whether it starts |
 | `cl:triage` | filed through the issue template; read it before adding another label |
 
-Rejected work is closed as not planned, with no label. `/cl-repo:setup` lists the labels the repository lacks and creates the ones you approve.
+Rejected work is closed as not planned, with no label. `/cedarloom:setup` lists the labels the repository lacks and creates the ones you approve.
 
-`/cl-workflow:away off` asks in batches this repository's `cl:needs-human` issues, then the local queue, where it writes the answer line. No hook input tells a typed command from a piped one, so `off` changes nothing outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value): there the question tool and plan mode stay refused.
+`/cedarloom:away off` asks in batches this repository's `cl:needs-human` issues, then the local queue, where it writes the answer line. No hook input tells a typed command from a piped one, so `off` changes nothing outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value): there the question tool and plan mode stay refused.
 
 ## GitHub guard
 
-The GitHub guard keeps the owner's GitHub steps out of every Claude Code session with cl-workflow on, subagents included. Its `PreToolUse` hook for Bash, Monitor and PowerShell refuses these `gh` calls and names what it refused:
+The GitHub guard keeps the owner's GitHub steps out of every Claude Code session with `features.guard` on, subagents included. Its `PreToolUse` hook for Bash, Monitor and PowerShell refuses these `gh` calls and names what it refused:
 
 - Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge` and `dismissPullRequestReview`. The [watcher](watcher.md) merges through its own merge step; no hook sees its `gh` child processes.
 - Releases: `gh release create`, `edit`, `delete`, `upload` and `delete-asset`; `gh workflow run`; a `gh api` write to `releases` or a `dispatches` endpoint.
@@ -89,7 +99,7 @@ A call that only prints help passes: `gh help <command>`, and a refused call wit
 Every CedarLoom caller takes a subagent's or a started session's model and effort from one map of three roles: the workflow's subagents, its reviewers and the workers the coordinator starts.
 
 ```sh
-node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]
+node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]
 ```
 
 | Role | Default | Runs |
@@ -98,14 +108,14 @@ node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--reposit
 | `review` | one Claude reviewer, opus medium | the reviewers of a change and the docs pass's analysts ([Reviewers](#reviewers)) |
 | `light` | sonnet medium | lookups, research, the recheck of a fix in the default flow |
 
-- It prints each role's model and effort with the layer that set it, the reviewers and the verifier, then the [watcher](watcher.md#config)'s settings; `--json` prints `{ files, models, verifier, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours, sessionHours, resumeOnReply, level, readyLabel, schedules, watch }`.
+- It prints each role's model and effort with the layer that set it, the reviewers and the verifier, then the [watcher](watcher.md#config)'s settings; `--json` prints `{ files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours, sessionHours, resumeOnReply, level, readyLabel, schedules, watch }`.
 - It reads four layers, later ones overriding earlier ones role by role (the reviewers: [Reviewers](#reviewers)):
-  1. `default`: `plugins/cl-workflow/skills/workflow/models.json`.
+  1. `default`: `plugins/cedarloom/skills/workflow/models.json`.
   2. `machine`: the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), its top-level `models`.
   3. `local`: the local repo config, `repos["<owner/repo>"].models` of the machine config. The project's owner/repo comes from `--repo`, else from its `origin` remote (in a fork's clone, the fork), read as gh reads it: an `https`, `ssh` or `git` URL or `[user@]host:path` on github.com or `GH_HOST` (an ssh alias of it included), whose path is exactly `owner/repo` (a `.git` suffix dropped). Names match without case. A project without such an origin has no local layer. With a `repos` section the lookup runs git, and a git that fails otherwise refuses it.
   4. `committed`: the project's `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.
-- The machine config holds `$schema`, `models`, `repos` (each entry `{ models, merge, sensitivePaths, trustedAuthors, alerts, resumeOnReply, daysKept, level, readyLabel, schedules }`), `monitor` for [cl-monitor](#mishap-log), which reads and checks it alone, and the watcher's `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `daysKept`, `level`, `readyLabel`, `schedules`, `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` ([Config](watcher.md#config)). Any other key, a `repos` or `watch.repos` key or `watch.exclude` or `watch.paused` entry that is not `owner/repo`, a `watch.owners` entry that is no GitHub login, or one repository or owner named twice in one of them is refused.
-- The committed file holds only `$schema`, `models`, `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `level`, `readyLabel` and `schedules`, and `//` comment keys. Any other key is refused, naming the file and the key; `daysKept`, `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` are machine-only.
+- The machine config holds `$schema`, `models`, `repos` (each entry `{ models, features, mode, merge, sensitivePaths, trustedAuthors, alerts, resumeOnReply, daysKept, level, readyLabel, schedules }`), `monitor` for the [mishap log](#mishap-log), which reads and checks it alone, `features` and `mode`, and the watcher's `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `daysKept`, `level`, `readyLabel`, `schedules`, `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` ([Config](watcher.md#config)). Any other key, a `repos` or `watch.repos` key or `watch.exclude` or `watch.paused` entry that is not `owner/repo`, a `watch.owners` entry that is no GitHub login, or one repository or owner named twice in one of them is refused.
+- The committed file holds only `$schema`, `models`, `features` (each only `true`), `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `level`, `readyLabel` and `schedules`, and `//` comment keys. Any other key is refused, naming the file and the key; `mode` and `daysKept` belong in the machine config or its `repos` section, and `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` are machine-only.
 - Of the lists, `trustedAuthors` comes from the last layer that sets it, so a committed list replaces the machine config's list, while `sensitivePaths` adds up over the layers ([Config](watcher.md#config)).
 - `models` holds only `build` and `light`, each `{ model, effort }`, and `review` ([Reviewers](#reviewers)). Any other key is refused.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
@@ -113,7 +123,7 @@ node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--reposit
 - A repo layer (`local` or `committed`) may raise `build` or `light` but not lower it below the value the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - A refused file exits 1 with each error, the file that holds it and the key.
 - `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. A refused machine config or committed file does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
-- The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on the verifier at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugins outside the defaults file, the resolver, the schema, the agent files, tests and evals.
+- The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on the verifier at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugin outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
 ### Reviewers
 
@@ -121,7 +131,7 @@ node plugins/cl-workflow/skills/workflow/config.mts [<project path> | [--reposit
 
 | Entry | Runs |
 |---|---|
-| `{ "model": "opus", "effort": "high" }`, `"tool": "claude"` optional | a fresh `cl-workflow:review` subagent with its read tools (on a host without the plugin's agents, a general subagent briefed with its lines), at effort `high` or its own when higher in the critical flow |
+| `{ "model": "opus", "effort": "high" }`, `"tool": "claude"` optional | a fresh `cedarloom:review` subagent with its read tools (on a host without the plugin's agents, a general subagent briefed with its lines), at effort `high` or its own when higher in the critical flow |
 | `{ "tool": "codex", "model": "<name>", "effort": "<effort>" }` | `codex exec --sandbox read-only --skip-git-repo-check -m <name> -c model_reasoning_effort="<effort>" -` ([Codex CLI reference](https://developers.openai.com/codex/cli/reference)); `effort` is optional, one of `minimal`, `low`, `medium`, `high`, `xhigh` |
 | `{ "command": "<command line>" }` | `sh -c '<command line>'` |
 
@@ -152,9 +162,9 @@ One Claude reviewer plus Codex, in the machine config:
 Agents write GitHub texts as field values; one script fills the template of the text's kind, lints it and writes the file for `--body-file`.
 
 ```sh
-node plugins/cl-workflow/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
-node plugins/cl-workflow/skills/workflow/text.mts <kind> <fields file> <out file> # fill, lint, write
-node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
+node plugins/cedarloom/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
+node plugins/cedarloom/skills/workflow/text.mts <kind> <fields file> <out file> # fill, lint, write
+node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
 ```
 
 - Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
@@ -174,13 +184,14 @@ node plugins/cl-workflow/skills/workflow/text.mts check <file> [<template file>]
 
 ## Switch off per project
 
-Every switch except one environment variable is a Claude Code setting: in `.claude/settings.json` it holds for everyone in the project, in `.claude/settings.local.json` for you alone, and managed settings override both ([Settings files](https://code.claude.com/docs/en/settings)). A rule denied at one level cannot be allowed at another ([Permissions](https://code.claude.com/docs/en/permissions)).
+Every switch except the features and one environment variable is a Claude Code setting: in `.claude/settings.json` it holds for everyone in the project, in `.claude/settings.local.json` for you alone, and managed settings override both ([Settings files](https://code.claude.com/docs/en/settings)). A rule denied at one level cannot be allowed at another ([Permissions](https://code.claude.com/docs/en/permissions)).
 
-- The plugin: `"cl-workflow@cedarloom": false` under `enabledPlugins` removes all `cl-workflow` skills and agents in the project ([`enabledPlugins`](https://code.claude.com/docs/en/settings-reference)). `cl-orchestration` and the bundle `cedarloom` depend on it, so they do not load either and report the dependency as disabled; `cl-repo` keeps working. `"cl-rules@cedarloom": false` does the same to `cl-workflow`, `cl-repo` and everything that depends on them ([Dependencies](https://code.claude.com/docs/en/plugins/dependencies)).
-- A copy loaded with `--plugin-dir` has its own key, `cl-workflow@inline`, which the `@cedarloom` key does not reach. With only `"cl-workflow@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
-- The `workflow` skill: `Skill(cl-workflow:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only `cl-workflow` skill the model can call on its own. `/cl-workflow:research` loads it first and stops when that load is refused.
-- The typed entries `away`, `plan` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`; the `workflow` skill deny stops `research`, not `away` and `plan`.
-- One agent: `Agent(cl-workflow:<agent>)`, with the agents `gather`, `recheck`, `research`, `review` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
+- A feature: `features.rules`, `features.guard`, `features.away` and `features.monitor` in the machine config or its `repos` section ([Features](#features)); the committed file only turns a feature on.
+- The plugin: `"cedarloom@cedarloom": false` under `enabledPlugins` removes all skills, agents and hooks of CedarLoom in the project ([`enabledPlugins`](https://code.claude.com/docs/en/settings-reference)).
+- A copy loaded with `--plugin-dir` has its own key, `cedarloom@inline`, which the `@cedarloom` key does not reach. With only `"cedarloom@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
+- The `workflow` skill: `Skill(cedarloom:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only skill of the plugin the model can call on its own. `/cedarloom:research` loads it first and stops when that load is refused.
+- The typed entries `away`, `plan` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`, or `away` with `features.away`; the `workflow` skill deny stops `research`, not `away` and `plan`.
+- One agent: `Agent(cedarloom:<agent>)`, with the agents `gather`, `recheck`, `research`, `review` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
 
 ## Code Mode (optional)
 
@@ -188,7 +199,7 @@ Every switch except one environment variable is a Claude Code setting: in `.clau
 
 - It needs Claude Code at the [minimum version](../README.md#requirements) on the native build, an interactive terminal session and a supported model; its [requirements](https://code.claude.com/docs/en/code-mode#requirements) list the models and the settings that block it.
 - Turn it on: set `"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"` in the `env` block of `$HOME/.claude/settings.json`; Claude Code ignores it in a project's settings. A Code Mode session resumes only with it on.
-- The hooks of these plugins keep working: each tool call the code makes still reaches the `PreToolUse` hooks, and a hook that fails or times out refuses that call.
+- The hooks of the plugin keep working: each tool call the code makes still reaches the `PreToolUse` hooks, and a hook that fails or times out refuses that call.
 
 ## Untrusted input
 

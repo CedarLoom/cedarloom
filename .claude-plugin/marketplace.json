@@ -4,60 +4,12 @@
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"
   },
-  "description": "CedarLoom: the cl-workflow, cl-repo, cl-orchestration, cl-rules and cl-monitor plugins for Claude Code and Codex, the cedarloom bundle that installs the first three (cl-workflow and cl-repo bring cl-rules), and the runtime adapter plugins for Orca, T3 Code and Herdr.",
+  "description": "CedarLoom: one plugin for Claude Code and Codex with the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code and Herdr.",
   "plugins": [
     {
       "name": "cedarloom",
       "source": "./plugins/cedarloom",
-      "description": "Installs the CedarLoom plugins cl-workflow, cl-repo and cl-orchestration together.",
-      "category": "development"
-    },
-    {
-      "name": "cl-workflow",
-      "source": "./plugins/cl-workflow",
-      "description": "Picks the flow for each task by its risk class (a software change, a docs pass or research) and starts the review, recheck, verify and research agents it needs.",
-      "category": "development"
-    },
-    {
-      "name": "cl-repo",
-      "source": "./plugins/cl-repo",
-      "description": "Sets up and maintains a repository: its agent setup, audits, fixes and maintenance passes.",
-      "category": "development"
-    },
-    {
-      "name": "cl-orchestration",
-      "source": "./plugins/cl-orchestration",
-      "description": "Starts one worker per issue from a coordinator session; the watcher follows up on and merges their pull requests; the assistant reports status and files or starts issues on your word. Installs cl-workflow with it.",
-      "category": "development"
-    },
-    {
-      "name": "cl-rules",
-      "source": "./plugins/cl-rules",
-      "description": "Adds the working rules to each session; works with no other CedarLoom plugin installed. cl-workflow and cl-repo depend on it.",
-      "category": "development"
-    },
-    {
-      "name": "cl-monitor",
-      "source": "./plugins/cl-monitor",
-      "description": "Keeps a mishap log, one file per cause, a review that ranks the causes for you to decide, and a usage report of the tools, skills and subagents of Claude Code sessions. Works alone; the bundle leaves it out.",
-      "category": "development"
-    },
-    {
-      "name": "cl-orca",
-      "source": "./plugins/cl-orca",
-      "description": "The Orca runtime adapter: the watcher and the coordinator start their workers in Orca worktrees once the machine config's runtime names it.",
-      "category": "development"
-    },
-    {
-      "name": "cl-t3code",
-      "source": "./plugins/cl-t3code",
-      "description": "The T3 Code runtime adapter: the watcher and the coordinator start their workers as T3 Code threads once the machine config's runtime names it.",
-      "category": "development"
-    },
-    {
-      "name": "cl-herdr",
-      "source": "./plugins/cl-herdr",
-      "description": "The Herdr runtime adapter: the watcher and the coordinator start their workers as agents in Herdr workspaces once the machine config's runtime names it.",
+      "description": "Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue with a watcher that follows up and merges, adds the working rules, the GitHub guard and the mishap log. Each feature is switched in cedarloom.json.",
       "category": "development"
     }
   ]
