@@ -33,7 +33,7 @@ The required checks:
   - generated docs,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
 - The shape of `brand/sites.json`, the list of the CedarLoom sites (`brand/sites.test.mjs`).
-- The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package; run the script without `--check` to copy them.
+- The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package. Its error names the one command that copies them, `npm ci --ignore-scripts --no-audit --no-fund && node .github/scripts/vendor-charts.mjs`. A Dependabot bump of chart.js or chartjs-chart-matrix fails it. When `dependabot[bot]` is in `trustedAuthors` of `cedarloom.json`, the watcher starts a follow-up worker for the failed check ([Watcher](watcher.md#what-it-does)), which can fix it with that command and push the copies to the same branch.
 - The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):

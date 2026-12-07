@@ -20,7 +20,7 @@ for (const [copy, source] of Object.entries(FILES)) {
   const to = join(root, 'plugins/cedarloom/vendor', copy);
   if (!check) copyFileSync(from, to);
   else if (!readFileSync(from).equals(readFileSync(to))) {
-    console.log(`::error::${to} differs from node_modules/${source}: run node .github/scripts/vendor-charts.mjs`);
+    console.log(`::error::${to} differs from node_modules/${source}: run npm ci --ignore-scripts --no-audit --no-fund && node .github/scripts/vendor-charts.mjs, then commit plugins/cedarloom/vendor/`);
     stale++;
   }
 }
