@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageOf, usageTerms, type Burn, type Usage, type UsageTerm } from './account-usage.mts';
+import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageOf, usageTerms, type Burn, type CswapText, type Usage, type UsageTerm } from './account-usage.mts';
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
 export const HARD_MAX = 64;
@@ -180,8 +180,8 @@ const run = (path: string, args: string[], env: Record<string, string> = {}) =>
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
 
-// The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and one `cswap list --json` (null when cswap is not installed).
-export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; cswap: () => string | null; total: number; free: number; load: number; parallelism: number; diskFree: number };
+// The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and one `cswap list --json` with one `cswap config list --json` (null when cswap is not installed; config null when it fails).
+export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; cswap: () => CswapText | null; total: number; free: number; load: number; parallelism: number; diskFree: number };
 export const readings = (): Readings => {
   const disk = statfsSync(homedir());
   return {
@@ -191,7 +191,14 @@ export const readings = (): Readings => {
     sysctl: () => system('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']),
     procVmstat: () => readFileSync('/proc/vmstat', 'utf8'),
     // cswap is a user tool: found in PATH's absolute folders, it reads its accounts under HOME.
-    cswap: () => { const path = program('cswap', (process.env['PATH'] ?? '').split(delimiter)); return path ? run(path, ['list', '--json'], { HOME: homedir() }) : null; },
+    cswap: () => {
+      const path = program('cswap', (process.env['PATH'] ?? '').split(delimiter));
+      if (!path) return null;
+      const list = run(path, ['list', '--json'], { HOME: homedir() });
+      let config: string | null = null;
+      try { config = run(path, ['config', 'list', '--json'], { HOME: homedir() }); } catch { /* the default lines apply */ }
+      return { list, config };
+    },
     total: totalmem(),
     free: freemem(),
     load: loadavg()[0] ?? NaN,

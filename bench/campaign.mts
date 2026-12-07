@@ -17,7 +17,8 @@ const HELP = `node bench/campaign.mts --model <m> --passes <n> [options]
 // Why the campaign stops before the next run, or null to go on: the active account's 5-hour or 7-day window, whichever is higher.
 function usageStop(stopAt: number): { stop: string | null; metered: boolean } {
   const cswap = program('cswap');
-  const usage = usageOf('auto', () => (cswap ? execFileSync(cswap, ['list', '--json'], { encoding: 'utf8', timeout: 5_000, killSignal: 'SIGKILL', env: childEnv(), windowsHide: true }) : null));
+  // The stop reads the windows alone, so cswap's switch lines (its config) do not matter here.
+  const usage = usageOf('auto', () => (cswap ? { list: execFileSync(cswap, ['list', '--json'], { encoding: 'utf8', timeout: 5_000, killSignal: 'SIGKILL', env: childEnv(), windowsHide: true }), config: null } : null));
   if (usage.state === 'off') return { stop: null, metered: false };
   if (usage.state === 'unknown') return { stop: `usage unknown: ${usage.why}`, metered: true };
   const active = usage.accounts.find((a) => a.active);

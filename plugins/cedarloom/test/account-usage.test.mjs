@@ -5,7 +5,7 @@ import { burn, nextUsageSamples, parseCswap, parseUsageSamples, snapshotOf, usag
 const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
 // An account whose week is half over two hours from now, so its pace line then stands at 45 of the target 90.
 const account = (number, { active = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 2 * H + 3.5 * DAY, status = 'ok', age = 60, models = {} } = {}) =>
-  ({ number, active, status, age, five: { pct: p5, resetsAt: r5 }, seven: { pct: p7, resetsAt: r7 }, models });
+  ({ number, active, status, age, five: { pct: p5, resetsAt: r5 }, seven: { pct: p7, resetsAt: r7 }, models, line5: 90, line7: 90 });
 const read = (...accounts) => ({ state: 'read', accounts });
 const NO_BURN = { b5: null, b7: null };
 // [by, value] of each usage term, for a start on model.
@@ -84,13 +84,24 @@ test('account usage: a start on a model whose own window is at the target waits 
 // The model names come from cswap's scoped windows; the gate matches any of them.
 const MODEL = 'model-a', OTHER = 'model-b';
 
+test('account usage: an account\'s own threshold, else cswap\'s autoswitch.threshold, else 90 is its 5-hour line', () => {
+  const list = (p5, threshold) => JSON.stringify({ schemaVersion: 1, accounts: [{ number: 1, active: true, ...(threshold === undefined ? {} : { threshold }), usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T16:00:00Z' }, sevenDay: { pct: 0, resetsAt: '2026-12-06T02:00:00Z' } } }] });
+  const config = JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95 }] });
+  // No measured burn: room only gates, so no term means room.
+  const room = (list, config) => terms(usageOf('auto', () => ({ list, config }))).length === 0;
+  assert.equal(room(list(75, 70), config), false);
+  assert.equal(room(list(92), config), true);
+  assert.equal(room(list(90), null), false);
+  assert.equal(room(list(89), '{'), true);
+});
+
 test('account usage: cswap missing, failing, timing out or printing anything but schemaVersion 1 leaves usage off or unknown', () => {
   assert.equal(usageOf('auto', () => null).state, 'off');
   assert.equal(usageOf(false, () => { throw new Error('not run'); }).state, 'off');
   assert.equal(usageOf('auto', () => { throw Object.assign(new Error('exit 1'), { status: 1 }); }).state, 'unknown');
   assert.equal(usageOf('auto', () => { throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }); }).state, 'unknown');
-  for (const text of ['{"schemaVersion": 1, "accounts": [', '{"schemaVersion": 2, "accounts": []}', '{"schemaVersion": 1, "accounts": [{"number": 1, "active": true, "usageStatus": "ok"}]}']) assert.equal(usageOf('auto', () => text).state, 'unknown', text);
-  for (const lead of [usageTerms(usageOf('auto', () => '{'), NO_BURN, 10, null, NOW).lead]) assert.ok(lead);
+  for (const text of ['{"schemaVersion": 1, "accounts": [', '{"schemaVersion": 2, "accounts": []}', '{"schemaVersion": 1, "accounts": [{"number": 1, "active": true, "usageStatus": "ok"}]}']) assert.equal(usageOf('auto', () => ({ list: text, config: null })).state, 'unknown', text);
+  for (const lead of [usageTerms(usageOf('auto', () => ({ list: '{', config: null })), NO_BURN, 10, null, NOW).lead]) assert.ok(lead);
 });
 
 test('account usage: the burn reading keeps account numbers and percentages only', () => {
