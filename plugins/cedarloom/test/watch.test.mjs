@@ -8,7 +8,7 @@ const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETE
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
+const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -105,6 +105,18 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z'), true).map((t) => t.body), ['rename foo']);
   // A session's end moves the baseline: what it saw is answered.
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
+});
+
+test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up', () => {
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const d = decide(blocked, ctx({ unsigned: () => true }));
+  assert.deepEqual([d.action, d.n, d.reasons], ['follow-up', 1, ['unsigned commits']]);
+  const text = brief({ repo: 'o/r', pr: blocked, ...d });
+  assert.ok(text.includes('git rebase --rebase-merges --force-rebase --gpg-sign <merge base>'));
+  assert.ok(text.includes(`git push --force-with-lease=refs/heads/feat/x:${HEAD} origin HEAD:refs/heads/feat/x`));
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  assert.equal(decide(blocked, ctx({ unsigned: () => true, texts: [count(1), count(2)] })).action, 'needs-owner');
+  assert.equal(decide(pr({ mergeStateStatus: 'BLOCKED', labels: [{ name: 'cl:session' }] }), ctx({ unsigned: () => true })).action, 'skip');
 });
 
 test('watch: two trusted follow-up comments hand the pull request to the owner; a review bot after a follow-up starts nothing', () => {

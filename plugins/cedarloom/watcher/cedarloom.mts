@@ -145,6 +145,12 @@ function reviewThreads(repo: string, n: number): Thread[] {
     '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | {id, bot: ($c.author.__typename == "Bot"), author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), path: ($c.path // ""), url: ($c.url // ""), body: ($c.body // "")}');
 }
 
+// Whether the rules of a branch (rulesets, not classic branch protection) require signed commits.
+const signedOnly = (repo: string, branch: string) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n').includes('required_signatures');
+// Whether a commit of the pull request has no verified signature. shortcut: GitHub lists a pull request's first 250 commits only,
+// so later ones go unread; read them through the compare API once a pull request that long needs it.
+const unverified = (repo: string, n: number) => gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[] | select(.commit.verification.verified == false) | .sha').trim() !== '';
+
 // The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.
 function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
   const git = hookFreeGit(clone);
@@ -482,6 +488,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     } catch (e) { note(poll, `${repo} ${base}`, `red at ${defaultHead.oid.slice(0, 7)}, owner issue not opened: ${message(e)}`); }
   }
 
+  // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks.
+  const signed = new Map<string, boolean>();
   // Read once a pull request may lose a stale cl:session.
   let coordinated: ((branch: string) => boolean) | undefined;
   for (const pr of prs) {
@@ -509,7 +517,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
+        const unsigned = () => {
+          if (!signed.has(pr.baseRefName)) signed.set(pr.baseRefName, signedOnly(repo, pr.baseRefName));
+          return signed.get(pr.baseRefName) === true && unverified(repo, pr.number);
+        };
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
