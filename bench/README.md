@@ -1,0 +1,88 @@
+# Bench
+
+The bench replays merged tasks of this repository in four arms of Claude Code. It compares the arms by acceptance, tokens, cost and time. It needs Node.js and a signed-in `claude`, and nothing else. Results stay on your machine under `bench/runs/`, which git ignores.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `node bench/run.mts <task>` | Runs one task in the arms side by side, each in its own temporary clone, and prints a table of pass, tokens, cost and time per arm. |
+| `node bench/run.mts --verify <task>` | Makes no model call: the acceptance must fail on `start` and pass on `merge`. Exits 1 otherwise. |
+| `node bench/campaign.mts --model <m> --passes <n>` | Runs every task in every arm for each pass. It skips a run already in `results.jsonl`, so a stopped campaign resumes. |
+| `node bench/summary.mts <folder>` | Prints the summary of a results folder and writes it to `<folder>/summary.md`. |
+
+`<task>` is an id under `bench/tasks/` or a task folder. Options of `run.mts`, each recorded in the result line:
+
+- `--arms`: comma list of the arms (default all four).
+- `--model` (default `opus`) and `--effort` (default `high`): the same for every arm.
+- `--pass <n>`: the pass number (default 1).
+- `--timeout-min`: minutes each arm may run (default 45).
+- `--out <folder>`: the results folder (default `bench/runs`).
+
+`campaign.mts` takes the same options, plus:
+
+- `--passes <n>`: the number of passes.
+- `--stop-at <pct>` (default 80): stops before the next run when the active `cswap` account's 5-hour or 7-day window is at or above it. An unreadable reading stops too.
+- `--max-runs <n>` (default 20): without `cswap`, stops after that many runs.
+
+## The arms
+
+| Arm | What loads |
+| --- | --- |
+| `vanilla` | Claude Code with no CedarLoom plugin and no hook. |
+| `rules` | `plugins/cl-rules` (`--plugin-dir`). |
+| `minimal` | The protected hooks only: the GitHub guard and the ask switch. A `--settings` file holds the `github-guard.mts` and `ask.mjs` entries of `plugins/cl-workflow/hooks/claude-code.json`, with the plugin folder written in. |
+| `full` | `plugins/cl-rules` and `plugins/cl-workflow` (`--plugin-dir`). |
+
+The plugin folders come from the checkout the runner runs from, not from the task's clone. Every arm runs `claude -p --output-format json` with the same `--model`, `--effort`, `--permission-mode acceptEdits` and `--allowed-tools` (Bash, Read, Edit, Write, Glob, Grep, Skill, Agent). Every arm also gets `--setting-sources project` and `--strict-mcp-config`. Claude Code runs with only `PATH`, `HOME`, the user, shell, locale, terminal and temp variables, so no `CLAUDE_*` variable of a calling session loads its plugins.
+
+The prompt is `bench/prompt.md` followed by the task's `task.md`, the same for every arm. Each clone starts at `start`, with an `origin` that is a local bare repository holding only that commit's history.
+
+## Isolation
+
+On Claude Code 2.1.334, a run with `CLAUDE_CONFIG_DIR` set to a new empty folder fails to sign in on the subscription login (`Not logged in`, `api_error: no_credential`). So no config folder is set. The arms isolate with `--plugin-dir`, `--settings` and `--setting-sources project`, which keep user-level plugins, skills and settings out.
+
+Claude Code writes each session's transcript to `~/.claude/projects/` as usual. The runner copies it, subagents included, into the run folder.
+
+## Tasks
+
+A task is a folder with `task.md` (the issue text) and `task.json`:
+
+- `id`, `type`, `pr`, `issues`.
+- `start`: the commit the run starts at. `merge`: the commit that merged the pull request.
+- `files`: the files the pull request changed.
+- `acceptance`: `ref` (a commit), `paths` (files copied from `ref` over the clone after the run) and `command` (the argv that judges the result; exit 0 passes).
+
+`start`, `merge` and `ref` must be in the repository the runner runs from.
+
+## After a run
+
+1. The diff against `start` is saved to `diff.patch` and counted.
+2. The acceptance `paths` are copied over the clone and `command` runs.
+3. Regressions: each plugin test file outside the acceptance paths runs alone with the test command of `AGENTS.md`, at `start` and after the run. A file that passes at `start` and fails after counts.
+4. The transcript check reads the session's start records: the attachments before the first answer, never a tool result. The run is `invalid` when they show an element the arm lacks: the opening line of `plugins/cl-rules/rules/global.md` outside `rules` and `full`, a `cl-workflow` skill outside `full`, or any hook output in `vanilla`. The clone's own `AGENTS.md` loads in every arm. `check.json` holds what the check saw.
+
+## Result fields
+
+One JSON line per run, appended to `<out>/results.jsonl`. A value that cannot be read is `null`, never estimated.
+
+- Identity: `task`, `type`, `arm`, `model`, `effort`, `pass`, `date`, `claude_code_version`, `bench_commit` (the runner's commit), `session_id`, `timeout_min`, `run_dir`.
+- Outcome: `accepted`, `regressions`, `stopped`, `ok` (accepted and not stopped), `invalid`. `stopped` is true when the final message ends with a question, `is_error` is true, the timeout hit or Claude Code printed no result.
+- Cost: `input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` and `output_tokens`, from `plugins/cl-monitor/scan.mts` for the session, subagents included. `total_cost_usd` is Claude Code's list-price estimate. Also `wall_ms`, `turns` and `tool_calls`.
+- Change: `diff_lines_outside`, the added plus deleted lines in files outside `task.json` `files`, counted before the acceptance files are copied.
+- Review: `review_calls` and `review_findings`, the lines that start with `Blocking`, `Important` or `Minor` in the final messages of `cl-workflow:review` subagents. Both are `null` outside the `full` arm.
+
+The run folder also keeps the command, Claude Code's JSON output and stderr, the acceptance log, the regressions and the transcript.
+
+## Summary
+
+`summary.md` names the commit, model, Claude Code version and date. It leaves out runs that are invalid or unchecked. It shows:
+
+- Per task and arm: accepted passes, and the mean and SD over the passes of total tokens, `total_cost_usd` and `wall_ms`.
+- Per arm, paired by task: accepted tasks, regressions, `diff_lines_outside` and cost per accepted task. A task counts as accepted when more than half of its passes are.
+- The cut rules for `full` against `rules` (cl-workflow) and `rules` against `minimal` (the rules text), paired by task. The arm without the element wins a cut when it accepts at least as many tasks, or one fewer at most, and costs at least 20% less in total tokens or in wall time. The element stays when removing it loses two or more tasks. Anything between reads "needs more runs".
+- `minimal` against `vanilla`: the numbers only. Its hooks are protected and never cut.
+
+## Limit
+
+The tasks may sit in the model's training data. That affects every arm alike.
