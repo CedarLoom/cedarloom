@@ -17,6 +17,8 @@ test('watcher: a follow-up or fix worker is out of time 2 hours after it started
     [{ followUp: true, resumed: '2026-12-01T11:00:00Z' }, '13:00:00', true],
     [{ issues: [3], waits: true }, '13:00:00', true],
     [{ alerts: ['dependabot-1'], stopped: true }, '12:00:00', false],
+    [{ alerts: ['dependabot-1'], ended: true }, '12:00:00', false],
+    [{ alerts: ['dependabot-1'], outOfTime: true, ended: true }, '11:00:00', true],
     // A coordinator's worker, joined to the jobs with its coordinator's start, has no limit.
     [{ pr: 9 }, '23:00:00', false],
     [{ issues: [3] }, '12:00:00', false],
