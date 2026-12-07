@@ -68,7 +68,7 @@ The `cl-orchestration` plugin starts a Claude Code worker for each issue you han
 
 1. In a Claude Code session, run `/cl-orchestration:coordinate <repository path> <issue numbers>`, or give it a goal instead of numbers. It turns a goal into issues once you approve them.
 2. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
-3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path or one that weakens tests. Releases always stay yours. At its default level it does nothing else; set `level` to `"b"` and it also builds the issues you mark `cl:ready`, at `"c"` it also runs weekly audits.
+3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. At its default level it does nothing else; set `level` to `"b"` and it also builds the issues you mark `cl:ready`, at `"c"` it also runs weekly audits.
 
 `/cl-orchestration:coordinate <repository path> status` shows where the workers stand.
 

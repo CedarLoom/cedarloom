@@ -32,10 +32,10 @@ No agent makes these choices; they stay with you, the owner:
 - releases and tags
 - repository settings, rulesets, secrets and tokens
 - spend limits and user-scope settings
-- a merge the watcher does not make: with [`merge`](/settings#merge) off, or of a pull request that touches a sensitive path or weakens tests
+- a merge the watcher does not make: with [`merge`](/settings#merge) off, or of a pull request that touches a sensitive path, deletes a JS or TS test file or adds `.only(` or `.skip(` to one
 - the design of critical work
 
-A worker that meets one of these ends with the question, and the coordinator brings it to you. Waiting never counts as a yes: the pull request stays open for you.
+A worker that meets one of these ends with the question, and the coordinator brings it to you. A merge the watcher refuses comes with no question: the pull request gets the label `needs-owner`, and the watcher's log names the file and the reason. Waiting never counts as a yes: the pull request stays open for you.
 
 ## Untrusted input
 
