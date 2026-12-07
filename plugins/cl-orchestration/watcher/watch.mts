@@ -116,12 +116,18 @@ export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; me
     && c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000;
 }
 
-// When the last session on the pull request ended, for decide's baseline: null when its cl:session was released (the watcher's release
-// comment is newer than the label's last addition), as that session may have seen none of the text.
-export function sessionEnd(texts: Text[], self: string, labelled: string | null, unlabelled: string | null): string | null {
-  const released = texts.some((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(RELEASED)
-    && (labelled === null || Date.parse(t.at) > Date.parse(labelled)));
-  return released ? null : unlabelled;
+// When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and
+// removal; previous: its last removal before that addition. A removal the watcher made for a stale label (its release comment after
+// the addition, the removal at most RELEASE_GAP later) ended no session that saw the text: the session before it counts.
+const RELEASE_GAP = 5 * 60_000;
+export function sessionEnd(texts: Text[], self: string, labelled: string | null, unlabelled: string | null, previous: string | null): string | null {
+  const end = Date.parse(unlabelled ?? '');
+  const released = texts.some((t) => {
+    const at = Date.parse(t.at);
+    return t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(RELEASED)
+      && (labelled === null || at > Date.parse(labelled)) && at <= end && end - at <= RELEASE_GAP;
+  });
+  return released ? previous : unlabelled;
 }
 
 // Why the watcher leaves the pull request alone this poll, or null.

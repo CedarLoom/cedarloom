@@ -181,8 +181,10 @@ test('watch: a cl:session pull request with no worker and 3 quiet hours is relea
   // The released session ended at the removal, but the review it left unanswered still starts a follow-up.
   const review = say('collab', 'COLLABORATOR', 'rename this', '2026-12-01T09:30:00Z', 'review comment');
   const release = say('me', 'OWNER', `${releaseComment(2)}${AGENT}`, '2026-12-01T12:00:00Z');
-  const end = sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T12:00:01Z');
-  assert.equal(end, null);
+  const end = sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T12:00:01Z', '2026-12-01T07:00:00Z');
+  assert.equal(end, '2026-12-01T07:00:00Z');
   assert.equal(decide(pr(), ctx({ texts: [review, release], sessionEnd: end })).action, 'follow-up');
-  assert.equal(sessionEnd([review, release], 'me', '2026-12-01T12:30:00Z', '2026-12-01T13:00:00Z'), '2026-12-01T13:00:00Z');
+  // A later session's own end counts, and so does a live session's end after a removal that failed.
+  assert.equal(sessionEnd([review, release], 'me', '2026-12-01T12:30:00Z', '2026-12-01T13:00:00Z', '2026-12-01T12:00:01Z'), '2026-12-01T13:00:00Z');
+  assert.equal(sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T14:00:00Z', null), '2026-12-01T14:00:00Z');
 });
