@@ -22,6 +22,8 @@ test('machine checks: Podman answers, and its running machine\'s disk is under 8
   assert.deepEqual(results(disk(80)), [['Podman answers', true], ['Podman VM disk', false]]);
   // No Podman machine: outside Linux nothing is checked, on Linux Podman runs natively and only answers.
   assert.deepEqual(readings(podman({ 'machine list': '', info: exit(125) }), false), []);
+  // A failed machine list outside Linux is no empty list: Podman does not answer.
+  assert.deepEqual(results(readings(podman({ 'machine list': exit(125), info: 'arm64' }), false)), [['Podman answers', false]]);
   assert.deepEqual(results(readings(podman({ 'machine list': exit(125), info: 'amd64' }), true)), [['Podman answers', true]]);
 });
 
@@ -31,6 +33,8 @@ test('machine incident: one notification at its start and one at its recovery, w
   assert.ok(opened.incident);
   assert.match(opened.notification, /Podman answers.*exit 125.*podman info/);
   assert.equal(step(opened.incident, failed).notification, null);
+  // A poll that does not read the failed check keeps the incident open.
+  assert.deepEqual(step(opened.incident, []), { incident: opened.incident, notification: null });
   const closed = step(opened.incident, [{ check: 'Podman answers', ok: true, value: 'answers', command: 'podman info' }]);
   assert.equal(closed.incident, null);
   assert.match(closed.notification, /Podman answers.*podman info/);
