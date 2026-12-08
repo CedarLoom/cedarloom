@@ -215,7 +215,7 @@ test('config: readyIssues and schedules switch on only in the machine config or 
   const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
   const none = resolved(undefined, undefined);
   assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
-    readyIssues: { enabled: false, label: 'cl:ready' },
+    readyIssues: { enabled: false, label: 'cl:ready', maxOpenPullRequests: 5, batch: 2 },
     schedules: { enabled: true, minRoom: 30, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
   });
   for (const [machine, committed, enabled] of [
@@ -246,6 +246,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
     [{ machine: { coordinatorHours: 4, repos: { 'owner/repo': { coordinatorHours: 4 } } } }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
+    ...[0, 101, 2.5, '3'].flatMap((n) => ['maxOpenPullRequests', 'batch'].map((limit) => [{ machine: { readyIssues: { [limit]: n } } }, new RegExp(`readyIssues\\.${limit}: must be a whole number from 1 to 100`)])),
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyIssues: { label } } }, /readyIssues\.label: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
@@ -286,6 +287,15 @@ test('config: a committed file may only switch off, raise merges.count or name a
   assert.equal(resolved(local(count(10)), count(11)).merges.count, 11);
   assert.throws(() => resolved(undefined, count(24)), /cedarloom\.json: schedules\.runs\.maintain\.merges\.count: 24 is below 25 .* a committed file may only raise it/);
   assert.throws(() => resolved(local(count(40)), count(30)), /merges\.count: 30 is below 40/);
+});
+
+test('config: a committed file may only lower readyIssues.maxOpenPullRequests and readyIssues.batch', () => {
+  const ready = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).readyIssues;
+  const local = (readyIssues) => ({ repos: { 'owner/repo': { readyIssues } } });
+  assert.deepEqual(ready(local({ maxOpenPullRequests: 8, batch: 3 }), { readyIssues: { maxOpenPullRequests: 4, batch: 1 } }), { enabled: false, label: 'cl:ready', maxOpenPullRequests: 4, batch: 1 });
+  assert.equal(ready(local({ batch: 3 }), { readyIssues: { batch: 3 } }).batch, 3);
+  assert.throws(() => ready(undefined, { readyIssues: { maxOpenPullRequests: 6 } }), /cedarloom\.json: readyIssues\.maxOpenPullRequests: 6 is above 5 .* a committed file may only lower it/);
+  assert.throws(() => ready(local({ batch: 3 }), { readyIssues: { batch: 4 } }), /readyIssues\.batch: 4 is above 3/);
 });
 
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {

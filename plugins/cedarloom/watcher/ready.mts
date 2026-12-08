@@ -8,23 +8,41 @@ import { NEEDS_OWNER, QUESTION, SESSION } from './watch.mts';
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository).
 export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[] };
 
-// The issues a coordinator takes now, oldest first, and why each other one waits. trusted(login): write access to the repository;
-// room: the workers the cap allows now.
-export function pick(issues: ReadyIssue[], { trusted, room }: { trusted: (login: string) => boolean; room: number }): { picked: number[]; skipped: { number: number; reason: string }[] } {
+// The priority labels with their descriptions, highest first; an issue with neither comes after both.
+export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2: starts before unlabelled ready issues']] as const;
+const rank = (issue: ReadyIssue) => {
+  const labels = issue.labels.map((l) => l.name.toLowerCase());
+  const at = PRIORITIES.findIndex(([p]) => labels.includes(p));
+  return at < 0 ? PRIORITIES.length : at;
+};
+
+// The issues a coordinator takes now, by priority and then oldest first, and why each other one waits. trusted(login): write access
+// to the repository; room: the issues the worker cap, readyIssues.batch and readyIssues.maxOpenPullRequests allow now; waits: what
+// an issue past the room waits for, the tightest of the three.
+export function pick(issues: ReadyIssue[], { trusted, room, waits }: { trusted: (login: string) => boolean; room: number; waits: string }): { picked: number[]; skipped: { number: number; reason: string }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string }[] = [];
-  for (const issue of [...issues].sort((a, b) => a.number - b.number)) {
+  for (const issue of [...issues].sort((a, b) => rank(a) - rank(b) || a.number - b.number)) {
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const reason = labels.includes(SESSION) ? `a coordinator holds it (${SESSION})`
       : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access`
       : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}`
-      : picked.length >= room ? 'it waits for room under the worker cap'
+      : picked.length >= room ? `it waits for ${waits}`
       : null;
     if (reason) skipped.push({ number: issue.number, reason });
     else picked.push(issue.number);
   }
   return { picked, skipped };
+}
+
+// What a repository may start now: room, the tightest of the worker room (workers), readyIssues.batch, and readyIssues.maxOpenPullRequests
+// (max) less the open pull requests of the watcher's login (self) without needs-owner; waits, what an issue past room waits for.
+export function limits({ workers, batch, max, prs, self }: { workers: number; batch: number; max: number; prs: { author: { login: string } | null; labels: { name: string }[] }[]; self: string }): { room: number; waits: string } {
+  const open = prs.filter((pr) => pr.author?.login === self && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)).length;
+  const [room, waits] = ([[workers, 'room under the worker cap'], [batch, `the next batch (readyIssues.batch ${batch})`], [max - open, `fewer open pull requests (${open} of the watcher's open without ${NEEDS_OWNER}, readyIssues.maxOpenPullRequests ${max})`]] as const)
+    .reduce((a, b) => (b[0] < a[0] ? b : a));
+  return { room: Math.max(room, 0), waits };
 }
 
 // The coordinator's brief: the coordinate skill (skill: its SKILL.md) on clone for the issues, unattended. workflow: the
