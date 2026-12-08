@@ -34,6 +34,8 @@ Outside the repository the skill writes this file alone. Propose its keys as one
 - `features`: ask which features to turn on, one multiSelect question with one option each, preselecting the current values (defaults: `rules`, `guard` and `away` on, `monitor` off). `rules` adds the working rules to each session, `guard` refuses the owner's gh calls (merges outside the merge path, releases, admin settings, the gh token), `away` keeps the `away` command and refuses questions while away or where nobody answers, as far as the host lets a hook (your host notes), `monitor` adds the mishap line and the usage report. Write only the values that differ from the defaults.
 - `mode` (`here` default, or `away`), recommending `here`: how each new session starts.
 
+The watcher's settings below and [Watcher start and stop](#watcher-start-and-stop) apply only with Claude Code selected: the watcher starts Claude Code sessions.
+
 - `watch.owners` (GitHub logins whose repositories the watcher discovers) or `watch.repos` (`{ "<owner/repo>": "<absolute path of its clone>" }`), recommending `watch.repos` with this repository.
 - `merge` per repository, in `repos["<owner/repo>"]`, recommending off: on, the watcher merges a trusted pull request once its checks are green.
 - `alerts` (default on: fix workers for security alerts) and `level` (`"a"` default; `"b"` also builds the issues marked ready), for every repository or in a repository's section.
@@ -53,7 +55,7 @@ Resolve `<plugin folder>` when the skill runs: the `installPath` of the `"scope"
 
 ## Labels
 
-`labels.mjs` below is `node <skill folder>/labels.mjs` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`); it holds the label set and each label's meaning.
+`labels.mjs` below is `node <skill folder>/labels.mjs` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`); it holds the label set and each label's meaning.
 
 - Read only: `gh label list -R <owner/repo> --limit 1000 --json name | labels.mjs missing` prints each missing label with its meaning; each is a plan item.
 - Apply: `labels.mjs create <owner/repo> <label>...` with the approved labels. Name each command it prints as not created in the report.
