@@ -308,27 +308,29 @@ const quoted = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`).
 
 // A GitHub Actions run of a pull request's head that did not pass, with its jobs, in the REST API's fields.
 type RunStep = { name: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
-type RunJob = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; steps?: RunStep[] };
+export type RunJob = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; steps?: RunStep[] };
 export type WorkflowRun = { id: number; name: string; conclusion: string | null; run_attempt: number; jobs: RunJob[] };
 // The last lines of a failed step, for the brief.
 export type StepLog = { run: string; job: string; step: string; lines: string[] };
 
 const failedStep = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure');
+// A step that ended cancelled (a time-out, a fail-fast stop) shows the job ran its code, so it lost no runner.
+const ranCode = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure' || s.conclusion === 'cancelled');
 
-// Whether a run failed outside the code: it was cancelled or failed to start, or a job of it ended with no failed step (a lost
-// runner) and each job with a failed step started after that (a gate job over the others; a fail-fast job started before).
+// Whether a run failed outside the code: it was cancelled or failed to start, or a job of it ended with no failed or cancelled
+// step (a lost runner) and each job with a failed step started after that (a gate job over the others; a fail-fast job started before).
 export function infrastructure(run: WorkflowRun): boolean {
   if (run.conclusion === 'cancelled' || run.conclusion === 'startup_failure') return true;
-  const lost = run.jobs.filter((j) => (j.conclusion === 'cancelled' || j.conclusion === 'failure') && !failedStep(j));
+  const lost = run.jobs.filter((j) => (j.conclusion === 'cancelled' || j.conclusion === 'failure') && !ranCode(j));
   const end = Math.max(...lost.map((j) => Date.parse(j.completed_at ?? '')));
   return lost.length > 0 && run.jobs.filter(failedStep).every((j) => Date.parse(j.started_at ?? '') >= end);
 }
 
 // The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, and each failed
-// check is a job of a run that failed outside the code and was not rerun yet.
+// check is a job that did not pass in a run that failed outside the code and was not rerun yet.
 export function reruns(d: FollowUp, runs: WorkflowRun[]): WorkflowRun[] {
   const infra = runs.filter((r) => r.run_attempt === 1 && infrastructure(r));
-  const jobs = new Set(infra.flatMap((r) => r.jobs.map((j) => j.name)));
+  const jobs = new Set(infra.flatMap((r) => r.jobs.filter((j) => !['success', 'skipped', 'neutral'].includes(j.conclusion ?? '')).map((j) => j.name)));
   return d.reasons.length === 1 && d.failed.length > 0 && d.failed.every((name) => jobs.has(name)) ? infra : [];
 }
 

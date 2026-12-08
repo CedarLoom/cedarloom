@@ -21,7 +21,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries, or the issue a coordinator's worker builds; model: the build model it started on; outcome:
@@ -237,12 +237,23 @@ const NOT_PASSED = ['failure', 'timed_out', 'cancelled', 'startup_failure'];
 function failedRuns(repo: string, head: string): WorkflowRun[] {
   type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string };
   const newest = new Map<string, Listing>();
-  for (const r of JSON.parse(gh('api', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs')) as Listing[]) {
+  for (const r of lines<Listing>('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs[]')) {
     const k = `${r.workflow_id} ${r.event}`;
     if (!newest.has(k) || (newest.get(k)?.created_at ?? '') < r.created_at) newest.set(k, r);
   }
   return [...newest.values()].filter((r) => NOT_PASSED.includes(r.conclusion ?? ''))
-    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: JSON.parse(gh('api', `repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, '--jq', '.jobs')) }));
+    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: lines<RunJob>('api', '--paginate', `repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, '--jq', '.jobs[]') }));
+}
+
+// Reruns the failed jobs of runs and returns them; a refused rerun returns none, so a worker takes over (reruns before it stay).
+function rerunAll(repo: string, runs: WorkflowRun[], poll: Poll, at: string): WorkflowRun[] {
+  try {
+    for (const r of runs) gh('run', 'rerun', String(r.id), '--failed', '-R', repo);
+    return runs;
+  } catch (e) {
+    note(poll, `${at} rerun`, `refused, a worker follows up: ${message(e)}`);
+    return [];
+  }
 }
 
 // The last lines of each failed step of runs; a log that cannot be read (expired, say) gives that as its line.
@@ -570,15 +581,16 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
       if (d.action === 'follow-up') {
-        const runs = d.failed.length ? failedRuns(repo, pr.headRefOid) : [];
-        const rerun = reruns(d, runs);
+        // Runs that cannot be read (a token without Actions access, say) leave the worker without logs.
+        let runs: WorkflowRun[] = [];
+        if (d.failed.length) try { runs = failedRuns(repo, pr.headRefOid); } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
+        // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
+        const reran = rerunAll(repo, reruns(d, runs), poll, at);
         const room = admitted(poll.cfg, poll.running.size);
         const merges = conflicted(d.reasons);
-        if (rerun.length) {
-          // The count goes first, so a rerun GitHub refuses (a startup failure from a broken workflow file, say) still uses up the follow-up.
-          comment(repo, pr.number, countLine(d, rerun.map((r) => r.name)));
-          for (const r of rerun) gh('run', 'rerun', String(r.id), '--failed', '-R', repo);
-          line = `follow-up${'n' in d ? ` ${d.n}` : ''}: reran ${rerun.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
+        if (reran.length) {
+          comment(repo, pr.number, countLine(d, reran.map((r) => r.name)));
+          line = `follow-up${'n' in d ? ` ${d.n}` : ''}: reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
         } else if (merges && poll.merging.has(repo.toLowerCase())) line = `follow-up held: a conflict follow-up runs in ${repo}`;
         else if (!room.fits) line = `follow-up held: ${room.line}`;
         else {
