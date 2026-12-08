@@ -13,7 +13,7 @@
     "lint": "oxlint",
     "format": "biome check --write .",
     "format:check": "biome ci .",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "knip": "knip --max-issues 0",
     "jscpd": "jscpd .",
     "licenses": "pnpm licenses list --recursive --json | node scripts/licenses.ts",
@@ -39,6 +39,7 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "jscpd": "catalog:",
     "knip": "catalog:",
     "lefthook": "catalog:",

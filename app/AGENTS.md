@@ -4,7 +4,7 @@
 
 Node.js 26, pnpm 12 and uv. Install with `pnpm install --frozen-lockfile --ignore-scripts`.
 
-- `pnpm run check`: every gate ([scripts/check.sh](scripts/check.sh)), the one to run before a pull request is opened or marked ready. Its step `packed` ([scripts/packed.sh](scripts/packed.sh)) builds `ui`, then `app` into its `dist` folder with Vite, which inlines `core` and `use-cases` (with the UI in `dist/ui` and the fonts' `OFL.txt`), packs it, installs the tarball in an empty folder (the third-party dependencies come from the npm registry) and runs `cedarloom-app --version` from there. It checks that the packed `package.json` holds no `workspace:` or `catalog:` version and names no workspace package as a dependency, and that the package holds `LICENSE`.
+- `pnpm run check`: every gate ([scripts/check.sh](scripts/check.sh)), the one to run before a pull request is opened or marked ready. Its step `packed` ([scripts/packed.sh](scripts/packed.sh)) builds `ui`, then `app` into its `dist` folder with Vite, which inlines `core` and `use-cases` (with the UI in `dist/ui` and the fonts' `OFL.txt`), packs it, installs the tarball in an empty folder (the third-party dependencies come from the npm registry) and runs `cedarloom-app --version` from there. It checks that the packed `package.json` holds no `workspace:` or `catalog:` version and names no workspace package as a dependency, and that the package holds `LICENSE`. Its step `changed-coverage` needs `origin/main`, like `check:changed`.
 - `pnpm run check:changed`: the fast checks of [lefthook.yml](lefthook.yml) on the files changed against `origin/main`. It fails when `origin/main` or the merge base is missing: run `git fetch origin main` (with `--unshallow` in a shallow clone) and repeat.
 - `pnpm run build` builds every package, `ui` before `app`: the `app` build copies `packages/ui/dist` into `packages/app/dist/ui`, the folder its server serves `/` and `/assets/*` from, and leaves `dist/ui` absent when `packages/ui/dist` does not exist.
 - Single gates, each as `pnpm run <name>`: `typecheck`, `lint`, `format:check` (`format` writes), `test`, `knip`, `jscpd`, `licenses`. Keep `run`: `pnpm licenses` alone is pnpm's built-in command.
@@ -50,7 +50,8 @@ Each package's `tsconfig.json` sets the `lib` and `types` of its layer, so typec
 
 - Do not add tests by default. Add one only when it fails if your change is reverted, hardcodes its expected values (never computed by production code, locale files or mocks), and runs at the single layer that owns the behavior.
 - Never test copy or translations, CSS classes, constants, third-party libraries, private state, timing or call counts. When you touch such a test, delete it instead of updating it.
-- There are no coverage thresholds.
+- Coverage has floors, in percent of lines. `pnpm run test` measures it with vitest and fails when a package falls below its floor in `thresholds` of [vitest.config.ts](vitest.config.ts). The step `changed-coverage` of `pnpm run check` ([scripts/changed-coverage.ts](scripts/changed-coverage.ts)) fails when the lines changed against `origin/main` (in CI against `HEAD^1`) fall below its `FLOOR`; it counts only the lines that coverage measures, so a change outside its `include` (such as `packages/ui` or `scripts/`) passes. Raise a floor when coverage rises; never lower one.
+- A test written only to reach a floor breaks the rules above: it does not fail when a change is reverted.
 
 ## Public content
 

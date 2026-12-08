@@ -27,9 +27,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Two commits: HEAD^1 is the base of a pull request's merge commit, or main's commit before a push.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: zizmor version
         id: zizmor
         run: |
@@ -49,6 +51,8 @@ jobs:
       - name: Install uv
         run: python -m pip install --require-hashes --no-deps -r tools/uv-requirements.txt
       - run: pnpm run check
+        env:
+          COVERAGE_BASE: HEAD^1
       # Schemathesis against the running server and openapi.json, from tools/schemathesis-requirements.txt.
       - name: Schemathesis
         run: |
