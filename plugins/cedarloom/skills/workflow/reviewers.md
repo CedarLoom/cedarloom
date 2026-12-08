@@ -2,7 +2,7 @@
 
 The configured reviewers are on the SessionStart model line. A host without that line reads them from `node <this skill's folder>/config.mts . --json` (`models.review`).
 
-1. **Brief.** Each reviewer gets the same brief: the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format below.
+1. **Brief.** Each reviewer gets the same brief: the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path, the built-in review commands of your host notes and the findings format below.
 2. **Run each.** Independent reviewers run in parallel.
    - A Claude reviewer: a fresh `cedarloom:review` subagent on the reviewer's model and effort. A host without the plugin's agents: a general subagent briefed with the agent's lines.
    - Any other reviewer: write the brief, then the diff of the range, to one file in a new, empty temporary folder. Run the reviewer's `run` line from `--json` in that folder, with the file on stdin. Its findings are its output. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` runs with the user's permissions, read-only only as far as its command line makes it.

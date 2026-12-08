@@ -10,7 +10,7 @@ metadata:
 
 # Research
 
-Typed as `/cedarloom:research <task>`. No task given and none open in the conversation: ask for it, or without terminal questions stop and say it is missing.
+Typed as the `research` command with the task. No task given and none open in the conversation: ask for it, or without terminal questions stop and say it is missing.
 
 1. Where the skill `cedarloom:workflow` is not installed or its load is refused, say so and stop.
 2. Load the skill `cedarloom:workflow` and follow its research playbook; an item of another kind in the task runs by its own flow.

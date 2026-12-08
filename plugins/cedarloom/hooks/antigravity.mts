@@ -1,22 +1,48 @@
 // Usage, as an Antigravity hook command: node ./hooks/antigravity.mts <script from the plugin folder> [<argument>...]
+//   or, as the away skill's command from the agent's folder: node <plugin folder>/hooks/antigravity.mts --away [<span>|off]
 // Runs a hook script of the plugin with Antigravity's hook input mapped to the shape the script reads, in the agent's folder, and
 // maps its output back: additionalContext to an injected system message, a deny to Antigravity's deny, and no decision to allow,
 // which leaves the call to the default policy (Antigravity refuses a PreToolUse answer without a decision). Antigravity starts hook
 // commands in the plugin folder and logs a non-zero exit as a hook error that lets the call through. At session start a failure, or
 // an agent folder that does not exist, also reaches the session as a warning.
+// --away runs the away command, which Antigravity has no prompt-expansion hook for, through the question switch's own hook logic,
+// and prints its line.
 import { spawnSync } from 'node:child_process';
 import { statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
 const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 const inject = (context: string) => process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }));
+// A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure throws.
+function runScript(script: string, args: string[], input: object, folder: string) {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], {
+    cwd: folder,
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    timeout: 25_000,
+    killSignal: 'SIGKILL',
+    windowsHide: true,
+  });
+  process.stderr.write(run.stderr ?? '');
+  if (run.error) throw run.error;
+  if (run.status !== 0) throw new Error(`it exited with ${run.status ?? run.signal}`);
+  return run.stdout.trim() ? JSON.parse(run.stdout) : {};
+}
 
 const [script, ...args] = process.argv.slice(2);
 let event = '';
-try {
+if (script === '--away') {
+  try {
+    // A person types the skill's command, so the input reads as attended, as Antigravity's question switch reads every session.
+    const input = { hook_event_name: 'UserPromptExpansion', command_name: 'cedarloom:away', command_args: args.join(' '), cwd: process.cwd(), permission_mode: 'default' };
+    const line = runScript('hooks/ask/ask.mjs', ['--host', 'antigravity'], input, process.cwd()).hookSpecificOutput?.additionalContext;
+    process.stdout.write(`${line ?? 'The away feature is off, so nothing changed.'}\n`);
+  } catch (error) {
+    process.stderr.write(`cedarloom: the away command failed (${(error as Error).message}); nothing changed.\n`);
+    process.exitCode = 1;
+  }
+} else try {
   if (!script) throw new Error('usage: node hooks/antigravity.mts <hook script> [args]');
   const input = JSON.parse(await text(process.stdin));
   event = input?.hookEventName ?? '';
@@ -36,23 +62,7 @@ try {
     // No input field tells an unattended run apart, so the question switch reads every session as one a person answers in.
     ...(event === 'PreToolUse' ? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine }, permission_mode: 'default' } : {}),
   };
-  // The away state of Claude Code's marketplace install, so an away set there holds here too.
-  const data = process.env['CLAUDE_PLUGIN_DATA'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
-  const run = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], {
-    cwd: folder ?? process.cwd(),
-    input: JSON.stringify(mapped),
-    encoding: 'utf8',
-    // A CLAUDE_PID no window file has, so the switch follows the mode: an inherited one, or the adapter's process id, could name a
-    // Claude Code process's file.
-    env: { ...process.env, CLAUDE_PID: 'antigravity', CLAUDE_PLUGIN_DATA: data, CLAUDE_CODE_ENTRYPOINT: 'antigravity' },
-    timeout: 25_000,
-    killSignal: 'SIGKILL',
-    windowsHide: true,
-  });
-  process.stderr.write(run.stderr ?? '');
-  if (run.error) throw run.error;
-  if (run.status !== 0) throw new Error(`it exited with ${run.status ?? run.signal}`);
-  const out = run.stdout.trim() ? JSON.parse(run.stdout) : {};
+  const out = runScript(script, args, mapped, folder ?? process.cwd());
   const hook = out.hookSpecificOutput ?? {};
   // A warning meant for the user only, never the model, goes to the hook log.
   if (out.systemMessage) process.stderr.write(`${out.systemMessage}\n`);

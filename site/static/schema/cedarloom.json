@@ -125,7 +125,7 @@
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the away hook: /cedarloom:away, and the question tool and plan mode refused while away or where nobody answers."
+          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers."
         },
         "monitor": {
           "type": "boolean",

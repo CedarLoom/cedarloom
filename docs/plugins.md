@@ -10,21 +10,26 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 The Claude Code files are the source: `hooks/claude-code.json`, `agents/*.md` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/host-files.mjs` writes the other hosts' files from them, and CI fails while a committed one is stale.
 
-| Host | Hooks | Agents | Where |
-|---|---|---|---|
-| Claude Code | working rules, mishap line, model line, GitHub guard (`Bash`, `Monitor`, `PowerShell`), question switch | `agents/*.md` | the plugin folder |
-| Codex | working rules, mishap line, model line, GitHub guard (`Bash`) | `codex/agents/cedarloom-<agent>.toml` | `hooks/codex.json`; Codex loads agents only from `~/.codex/agents/` or a project's `.codex/agents/`, so copy the files there |
-| Antigravity | working rules, mishap line, model line, GitHub guard (`run_command`), question switch (`ask_question`) | `antigravity/agents/<agent>.md` | `antigravity/` (manifest, `hooks.json`, agents); `--build <folder>` writes the installable plugin |
+Each host has its notes, `hosts/<host>.md`: its command prefix, how questions and away work there, and its built-in review commands. The model line's `SessionStart` hook (`config.mts --hook`, with `--host codex` or `--host antigravity` on those hosts) adds the active host's notes to each session. The rules, skills, agents and hook lines every host loads name no host's command prefix, tool or built-in command, and refer to "your host notes" instead: the `Host-neutral text` step of `checks-core` fails on such a name outside `hosts/`, the host hook files and the generated host folders.
 
-- Antigravity reads `agents/*.md` too, and refuses the Claude Code agents there, so its files sit in `antigravity/` and the build copies them over a copy of the plugin. The build's `rules/` files have no Antigravity trigger: `agy plugin validate` reports each as a rule that never applies, and the working-rules hook adds the rules instead.
-- Antigravity starts each hook through `hooks/antigravity.mts`, which maps Antigravity's hook input to the shape the scripts read, runs the script in the agent's folder and maps its answer back. A call the guard or the switch lets through gets `{"decision": "allow"}`, which leaves it to Antigravity's own permission check. At session start, a hook that fails or an agent folder that does not exist adds a warning to the session.
-- Skills: each host gets them, typed `/cedarloom:<name>` in Claude Code, `$cedarloom:<name>` in Codex and `/<name>` in Antigravity. A skill with `metadata.claude-only` set to `"true"` (coordinate, assistant, away) needs Claude Code; the Antigravity build leaves out its `SKILL.md`.
-- A Claude reviewer runs the built-in `/code-review` command, and `/security-review` for a critical change or when its brief asks, in Claude Code only; on the other hosts it reviews without them.
+This table is the source of the differences between hosts:
+
+| Feature | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Skills | yes, typed `/cedarloom:<name>` | yes, typed `$cedarloom:<name>` | partial: typed `/<name>`; the coordinator and the assistant need Claude Code (`metadata.claude-only`), so the build leaves out their `SKILL.md` |
+| Review agents | yes, `agents/*.md` | yes, `codex/agents/cedarloom-<agent>.toml`; Codex loads agents only from `~/.codex/agents/` or a project's `.codex/agents/`, so copy the files there | yes, `antigravity/agents/<agent>.md` |
+| Built-in review commands | yes: a Claude reviewer runs `/code-review`, and `/security-review` for a critical change or when its brief asks | no: Codex has none, so a Claude reviewer reviews without them | no: Antigravity has none, so a Claude reviewer reviews without them |
+| Working rules, mishap line, model line, host notes | yes | yes, once you trust the hooks in `/hooks`; each arrives whole within an `additionalContextLimit` of 4,000 tokens ([Codex hooks](https://learn.chatgpt.com/docs/hooks)) | yes |
+| GitHub guard | yes (`Bash`, `Monitor`, `PowerShell`) | yes (`Bash`) | yes (`run_command`) |
+| Question switch | yes: `AskUserQuestion` and `EnterPlanMode` refused while away or where nobody answers | no: Codex has no question or plan tool to refuse. While away, the start line and the host notes tell the session to ask nothing: an instruction no hook enforces | partial: `ask_question` refused while away; plan mode is a prompt prefix no hook can refuse. The hook input does not tell an unattended run apart, so the switch refuses only while away: start an unattended run with `mode` set to `away` |
+| Away command | yes: `/cedarloom:away` sets the state through the `UserPromptExpansion` hook | no: Codex has no prompt-expansion hook, so `$cedarloom:away` cannot set the state, and a session sees the state only at its start | partial: `/away` runs `node <plugin folder>/hooks/antigravity.mts --away [<span>\|off]`, which runs the prompt-expansion hook's logic. The model can run it too: the host notes tell it to run it only for a typed `/away` |
+| Away state | one machine-wide file and one file per Claude Code process in the plugin's data folder ([terminal questions](#terminal-questions)) | the mode and the machine-wide file of Claude Code's marketplace install (`~/.claude/plugins/data/cedarloom-cedarloom/ask/all.json`, under `CLAUDE_CONFIG_DIR` when set, or `$CLAUDE_PLUGIN_DATA`); no file per process | as on Codex, so `off` ends only the machine-wide away: a `mode` of `away` keeps every Antigravity session away |
+| Coordinator, assistant | yes | no | no |
+
+- Antigravity reads `agents/*.md` too, and refuses the Claude Code agents there, so its files sit in `antigravity/` (manifest, `hooks.json`, agents) and `node .github/scripts/host-files.mjs --build <folder>` copies them over a copy of the plugin, the installable plugin. The build's `rules/` files have no Antigravity trigger: `agy plugin validate` reports each as a rule that never applies, and the working-rules hook adds the rules instead.
+- Antigravity starts each hook through `hooks/antigravity.mts`, which maps Antigravity's hook input to the shape the scripts read, runs the script in the agent's folder and maps its answer back. A call the guard or the switch lets through gets `{"decision": "allow"}`, which leaves it to Antigravity's own permission check. At session start, a hook that fails or an agent folder that does not exist adds a warning to the session. A hook that fails lets the call through, since Antigravity has no `onFailure` block.
 - Each hook checks its feature first on every host, so a feature switched off is off everywhere.
 - Codex runs a plugin hook only once you trust it in `/hooks`; a changed hook needs that again.
-- Not ported: the question switch on Codex, which has no question or plan tool to refuse and no prompt-expansion hook; plan mode on Antigravity, a prompt prefix no hook can refuse.
-- `/cedarloom:away` cannot set the away state on Antigravity, which has no prompt-expansion hook. There the switch follows `mode` and an away set in Claude Code (the machine-wide file of the marketplace install, `~/.claude/plugins/data/cedarloom-cedarloom/ask/all.json`, or `$CLAUDE_PLUGIN_DATA`).
-- Antigravity's hook input does not tell an unattended run apart, so its switch refuses only while away: start an unattended run with `mode` set to `away`. A hook that fails lets the call through, since Antigravity has no `onFailure` block.
 
 ## Features
 
@@ -52,8 +57,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - `features.rules` set to `false` turns them off. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. The skills then run without the rules their texts name, the risk classes among them.
 - A session with `features.rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
-- Antigravity runs the same hook once per new session.
-- Codex runs the same hook once you trust it in `/hooks`, with an `additionalContextLimit` of 4,000 tokens so the text arrives whole ([Codex hooks](https://learn.chatgpt.com/docs/hooks)); leaving the hook untrusted turns the rules off there.
+- Codex and Antigravity run the same hook ([Hosts](#hosts)); leaving it untrusted in Codex turns the rules off there.
 
 ## Mishap log
 
@@ -65,7 +69,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 ## Terminal questions
 
-With `features.away` on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away.
+With `features.away` on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away. This section states Claude Code; what the switch does on Codex and Antigravity: [Hosts](#hosts).
 
 - The key `mode` sets how a session starts: `here` (default) or `away`; the loader refuses any other value. Set it in the machine config or its `repos` section; the committed file may not set it. A key in the machine config looks like this:
 
@@ -144,7 +148,7 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 - The watcher passes `cedarloom.json` as it reads it from the default branch, piped to `--repository -`, and the project's `--repo`, so a local edit or another checked-out branch does not change its lookup.
 - A repo layer (`local` or `committed`) may raise `build` or `light` but not lower it below the value the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - A refused file exits 1 with each error, the file that holds it and the key.
-- `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. `--host codex` or `--host antigravity` names each role's model on that host. A refused machine config or committed file does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
+- `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. `--host codex` or `--host antigravity` names each role's model on that host. That host's notes (`hosts/<host>.md`, `claude` without `--host`) follow the line. A refused machine config or committed file does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
 - The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on the verifier at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugin outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
 ### Reviewers

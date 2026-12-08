@@ -3,6 +3,11 @@
     "SessionStart": [
       {
         "type": "command",
+        "command": "node ./hooks/antigravity.mts hooks/ask/ask.mjs --host antigravity",
+        "timeout": 30
+      },
+      {
+        "type": "command",
         "command": "node ./hooks/antigravity.mts skills/workflow/config.mts . --hook --host antigravity",
         "timeout": 30
       },
@@ -23,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/antigravity.mts hooks/ask/ask.mjs",
+            "command": "node ./hooks/antigravity.mts hooks/ask/ask.mjs --host antigravity",
             "timeout": 30
           }
         ]

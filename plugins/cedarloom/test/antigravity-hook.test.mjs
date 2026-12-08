@@ -8,13 +8,17 @@ import { fileURLToPath } from 'node:url';
 
 const ADAPTER = fileURLToPath(new URL('../hooks/antigravity.mts', import.meta.url));
 
-// The adapter's answer to an Antigravity hook input for one plugin script, with the machine config given.
-function answer(script, input, machine = {}) {
+// A machine config folder holding machine.
+function machineConfig(machine = {}) {
   const config = mkdtempSync(join(tmpdir(), 'agy-config-'));
   mkdirSync(join(config, 'cedarloom'));
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
+  return config;
+}
+// The adapter's answer to an Antigravity hook input for one plugin script (with its hooks.json arguments), with the machine config given.
+function answer(script, input, machine = {}, config = machineConfig(machine)) {
   const cwd = mkdtempSync(join(tmpdir(), 'agy-project-'));
-  const run = spawnSync(process.execPath, [ADAPTER, script], { input: JSON.stringify({ cwd, ...input }), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
+  const run = spawnSync(process.execPath, [ADAPTER, ...script.split(' ')], { input: JSON.stringify({ cwd, ...input }), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
   assert.equal(run.status, 0, run.stderr);
   return JSON.parse(run.stdout);
 }
@@ -35,8 +39,18 @@ test('antigravity adapter: the working rules arrive as an injected system messag
 
 test('antigravity adapter: the question tool is refused while the mode is away and allowed while here', () => {
   const ask = { hookEventName: 'PreToolUse', toolCall: { id: 't2', name: 'ask_question', args: { questions: [] } } };
-  assert.equal(answer('hooks/ask/ask.mjs', ask, { mode: 'away' }).decision, 'deny');
-  assert.deepEqual(answer('hooks/ask/ask.mjs', ask), { decision: 'allow' });
+  assert.equal(answer('hooks/ask/ask.mjs --host antigravity', ask, { mode: 'away' }).decision, 'deny');
+  assert.deepEqual(answer('hooks/ask/ask.mjs --host antigravity', ask), { decision: 'allow' });
+});
+
+test('antigravity adapter: --away 2h refuses the question tool in the next session, and --away off allows it again', () => {
+  const config = machineConfig();
+  const away = (arg) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
+  const ask = { hookEventName: 'PreToolUse', toolCall: { id: 't3', name: 'ask_question', args: { questions: [] } } };
+  assert.equal(away('2h').status, 0);
+  assert.equal(answer('hooks/ask/ask.mjs --host antigravity', ask, {}, config).decision, 'deny');
+  assert.equal(away('off').status, 0);
+  assert.deepEqual(answer('hooks/ask/ask.mjs --host antigravity', ask, {}, config), { decision: 'allow' });
 });
 
 // The adapter's exit code and stdout for a raw input, with an empty machine config, started where Antigravity starts it.
