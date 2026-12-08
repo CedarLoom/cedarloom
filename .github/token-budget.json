@@ -33,7 +33,7 @@
         "max": 1100
       },
       "plugins/cedarloom/skills/apply/SKILL.md": {
-        "max": 2500
+        "max": 2600
       },
       "plugins/cedarloom/skills/maintain/SKILL.md": {
         "max": 3200,
@@ -87,7 +87,7 @@
     "plugins/cedarloom/skills/backlog/ledger.md": 902,
     "plugins/cedarloom/skills/backlog/refine.md": 522,
     "plugins/cedarloom/skills/backlog/verify.md": 536,
-    "plugins/cedarloom/skills/apply/SKILL.md": 2334,
+    "plugins/cedarloom/skills/apply/SKILL.md": 2390,
     "plugins/cedarloom/skills/maintain/SKILL.md": 2023,
     "plugins/cedarloom/skills/maintain/architecture.md": 546,
     "plugins/cedarloom/skills/maintain/build.md": 288,

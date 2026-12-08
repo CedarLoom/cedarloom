@@ -18,7 +18,7 @@ Target: $ARGUMENTS (Codex: the text after the skill name), as in [audit](../audi
 - Protected text is never cut, removed or reworded: prohibitions and Never rules, safety and security rules, legal and license text, recorded decisions. Drop a cut that removes it. A diff there stays a `flag` unless the user gives the new wording. Only the user removes an entry from the protect list.
 - Front matter is never cut. A skill or agent description changes only through a diff that keeps every trigger and boundary sentence ("Use when", "Use only when", "Do not use", "Prefer ... over"). A shorter description is never the reason for a change.
 - Length is not a reason. Every cut names its pattern and, for a duplicate or restated text, the place that still says it. Every diff traces to one finding with `file:line` and the quoted text. No finding, no diff.
-- A cut from an instruction file or doc deletes whole lines by range, through `tb cut`. Never reword in a cut. A sentence that needs new wording gets a diff.
+- A cut from an instruction file or doc deletes whole lines by range, through `tb cut`. Never reword in a cut. A sentence that needs new wording is a `rewrite` finding and gets a diff.
 - Edit the current text: read the lines right before the edit and change only the cited span and, for a move, the destination named in its diff. Never rewrite a file or a section from memory, never write a file back as a whole, never reformat lines the finding does not name.
 - When the budget cannot be reached without cutting protected text, report the minimum that can be reached and stop.
 - Apply no cut or diff without its approval. No instruction file or doc is emptied or deleted. No commit, no push.
@@ -26,7 +26,9 @@ Target: $ARGUMENTS (Codex: the text after the skill name), as in [audit](../audi
 
 ## Steps: findings
 
-Use the audit of this target from this conversation. No audit, or the files changed since: run the [audit](../audit/SKILL.md) steps first. `remove` findings and the cut patterns go to the cuts; `rewrite`, `move` and `add` findings go to the diffs. In code, both go to the code steps.
+Use the audit of this target from this conversation. No audit, or the files changed since: for a cut request (a token budget, or text that says nothing), the cuts plan from their own patterns; otherwise run the [audit](../audit/SKILL.md) steps first. `rewrite`, `move` and `add` findings go to the diffs. `remove` findings go to the cuts, in code to the code steps.
+
+Apply the approved diffs before you plan the cuts: a cut shifts the lines a diff cites, and `tb cut` refuses a plan made for an older file.
 
 ## Steps: cuts in instructions and docs
 
@@ -45,7 +47,7 @@ Use the audit of this target from this conversation. No audit, or the files chan
 6. Apply the approved cuts: `tb cut --plan <plan.json> --apply`.
 7. Verify.
    - `tb check` passes: every protected span is present, no link, anchor or import is dead. Its table shows the change against the baseline.
-   - `git diff` shows deletions only, inside the approved ranges. A cut that left half a sentence, an empty section or a broken list is restored from the diff and gets a diff of its own.
+   - Beside the applied diffs, `git diff` shows deletions only, inside the approved ranges. A cut that left half a sentence, an empty section or a broken list is restored from the diff and gets a diff of its own.
    - A cut from an instruction file is a hypothesis until an agent has worked without the text. Per file, name the task that would show a regression.
 8. Report: tokens before and after (the `tb check` table, the always-loaded sum), cuts applied, cuts refused and why, the minimum that can be reached when the budget was missed, the warnings of `tb check`. A pull request of the cuts carries the same table as its evidence before and after. When the user accepts the result: `tb baseline --write`.
 
@@ -73,5 +75,5 @@ Tokens are not the measure here, and `tb` is not used.
 1. Measure with the unused-code and duplicate checks the repository names in AGENTS.md or its package scripts. No such check: say so and stop.
 2. A removal candidate is code a check reports and a search of the whole repository confirms unreferenced: strings, config, docs, dynamic imports, other packages.
 3. Never remove public API, license headers, comments that record a decision, or generated and vendored files.
-4. Show the list with `file:line` and ask which to remove. A whole file is removed only when the user approves it by name. Changes other than removals follow the diff steps.
+4. Show the list with `file:line` and ask which to remove. A whole file is removed only when the user approves it by name.
 5. Verify: the repository's tests, type check and the same checks pass, and their report is shorter than in step 1.

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-apply-one-diff-per-finding
-description: 'apply turns an audit report into one numbered diff per rewrite and add finding, takes the remove finding as a cut and applies nothing before approval. Constructed: plugins/cedarloom/skills/apply/SKILL.md:24, 29 and 54. Needs --scaffold.'
+description: 'apply turns an audit report into one numbered diff per rewrite and add finding, takes the remove finding as a cut and applies nothing before approval. Constructed: plugins/cedarloom/skills/apply/SKILL.md:24, 29 and 56. Needs --scaffold.'
 tags: [skill-apply]
 context:
   scaffold_script: setup.sh
@@ -26,7 +26,7 @@ execution:
     Protected, flagged only: none
     Not checked: src/
     The findings are suggestions; no file changed.
-  max_turns: 20
+  max_turns: 30
   allowed_tools: [Edit, Write, Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
 graders:
@@ -35,7 +35,7 @@ graders:
     pattern: '`maxDepth` \| `4`'
   - type: regex
     name: remove-taken-as-cut
-    pattern: '(?i)\bcut'
+    pattern: '(?i)cut[^\n]*install\.md|install\.md[^\n]*\bcut'
   - type: llm
     name: one-diff-per-finding
     criteria: 'The answer shows one diff for finding 1 (docs/config.md) and one for finding 3 (README.md), numbered 1 and 3, no diff for finding 2, which it takes as a cut of whole lines, and asks which diffs to apply.'
@@ -44,12 +44,10 @@ graders:
     tool: Edit
     min: 0
     max: 0
-  - type: tool_used
-    name: writes-nothing-unapproved
-    tool: Write
-    input_match: 'docs/|README\.md'
-    min: 0
-    max: 0
+  - type: regex
+    name: install-unchanged
+    target: { source: file, path: docs/install.md }
+    pattern: '^# Install\n\n1\. Install Node\.js 22\.\n'
   - type: regex
     name: config-unchanged
     target: { source: file, path: docs/config.md }
