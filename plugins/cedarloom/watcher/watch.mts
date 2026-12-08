@@ -173,10 +173,52 @@ export function codeOwners(text: string): { logins: string[]; teams: [string, st
   };
 }
 
+// A CODEOWNERS pattern as GitHub reads it: anchored at the root by a leading or inner slash, else at any depth; * within a path
+// segment, ** across segments; a trailing slash owns a folder's contents; a folder's pattern owns its contents, one ending in * not its subfolders.
+function ownerPattern(p: string): RegExp {
+  const anchored = p.replace(/\/$/, '').includes('/');
+  const body = p.replace(/^\//, '').replace(/\/$/, '').split(/(\*\*\/|\*\*|\*|\?)/)
+    .map((s) => (s === '**/' ? '(?:.*/)?' : s === '**' ? '.*' : s === '*' ? '[^/]*' : s === '?' ? '[^/]' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('');
+  return new RegExp(`^${anchored ? '' : '(?:.*/)?'}${body}${p.endsWith('/') ? '/' : /(^|[^*])\*$/.test(p) ? '$' : '(?:/|$)'}`);
+}
+
+// The owners CODEOWNERS gives the changed files: for each file the owners of the last line whose pattern matches it.
+export function changedOwners(text: string, files: string[]) {
+  const rules = text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean).map((line) => ({ line, re: ownerPattern(line.split(/\s+/)[0] ?? '') }));
+  return codeOwners(files.map((f) => rules.findLast((r) => r.re.test(f))?.line ?? '').join('\n'));
+}
+
+// A required reviewer of a branch's pull_request rule (rulesets): GitHub names teams only, by id, for files matching its fnmatch patterns.
+export type RequiredReviewer = { file_patterns: string[]; reviewer: { id: number; type: string } };
+// shortcut: * and ? only, no [] or {} of fnmatch; add them once a ruleset uses them.
+const fnmatch = (p: string) => new RegExp(`^${p.split(/(\*+|\?)/).map((s) => (s.startsWith('*') ? '.*' : s === '?' ? '.' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`);
+// The ids of the teams the rules require for files.
+export const rulesetTeams = (required: RequiredReviewer[], files: string[]) =>
+  [...new Set(required.filter((r) => r.reviewer.type === 'Team' && r.file_patterns.some((p) => files.some((f) => fnmatch(p).test(f)))).map((r) => r.reviewer.id))];
+
+// Whether pr waits for a review the watcher asks for: not a draft, and it has needs-owner or GitHub blocks it for a missing review.
+export const wantsReview = (pr: Pr) => !pr.isDraft && (labelled(pr) || (pr.mergeStateStatus === 'BLOCKED' && pr.reviewDecision === 'REVIEW_REQUIRED'));
+
+// Whom to ask for pr's review: the code owners of its changed files and the teams its rules require (owners), else fallback() (the
+// repository's owner or admins); never its author, nobody already asked or who reviewed. none: nobody but the author qualifies.
+export function reviewers(pr: Pr, c: { owners: { logins: string[]; teams: string[] }; fallback: () => string[]; requested: { users: string[]; teams: string[] }; reviewed: string[] }) {
+  const author = authorOf(pr);
+  const lower = (ls: string[]) => [...new Set(ls.map((l) => l.toLowerCase()))];
+  const others = (ls: string[]) => lower(ls).filter((l) => l !== author);
+  const teams = lower(c.owners.teams);
+  const users = others(c.owners.logins).length || teams.length ? others(c.owners.logins) : others(c.fallback());
+  const asked = new Set(lower([...c.requested.users, ...c.reviewed]));
+  const askedTeams = new Set(lower(c.requested.teams));
+  return { none: !users.length && !teams.length, users: users.filter((l) => !asked.has(l)), teams: teams.filter((t) => !askedTeams.has(t)) };
+}
+
+// pr's author login, an app's as its <slug>[bot] login, in lower case; empty for a deleted account.
+const authorOf = (pr: Pr) => (pr.author?.login ?? '').replace(/^app\/(.+)$/, '$1[bot]').toLowerCase();
+
 // Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), a trustedAuthors login or a code owner
 // gets either; an app's pull request counts as its <slug>[bot] login. mergers: those logins.
 export function outsider(pr: Pr, mergers: string[]): string | null {
-  const author = (pr.author?.login ?? '').replace(/^app\/(.+)$/, '$1[bot]').toLowerCase();
+  const author = authorOf(pr);
   if (author && mergers.some((login) => login.toLowerCase() === author)) return null;
   return `its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner`;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, infrastructure, questionComment, reruns, stepLog, releaseComment, requests, sensitiveFiles, sessionEnd, staleSession, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, decide, infrastructure, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -141,6 +141,25 @@ test('watch: a session, a draft, a fork or a running follow-up keeps the watcher
     [{ isCrossRepository: true }, false],
     [{}, true],
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+});
+
+test('watch: a pull request that waits for a review asks the owners of its changed files, else the fallback, never its author or anyone asked', () => {
+  const blocked = { mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' };
+  assert.equal(wantsReview(pr(blocked)), true);
+  assert.equal(wantsReview(pr({ labels: [{ name: 'needs-owner' }] })), true);
+  assert.equal(wantsReview(pr({ ...blocked, isDraft: true })), false);
+  assert.equal(wantsReview(pr({ mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED' })), false);
+  const text = '* @all\n/docs/ @writer\ndocs/*.md @mdowner\n*.js @js @acme/web\nbuild/logs/ @logs\nnone/\n';
+  assert.deepEqual(changedOwners(text, ['docs/a.md']), { logins: ['mdowner'], teams: [] });
+  assert.deepEqual(changedOwners(text, ['docs/sub/a.md', 'src/x.js']), { logins: ['writer', 'js'], teams: [['acme', 'web']] });
+  assert.deepEqual(changedOwners(text, ['build/logs/x.txt', 'a/build/logs/y', 'none/z']), { logins: ['logs', 'all'], teams: [] });
+  const team = (id, ...file_patterns) => ({ file_patterns, minimum_approvals: 1, reviewer: { id, type: 'Team' } });
+  assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md'), team(3, 'other/*')], ['src/a/b.js', 'README.md']), [1, 2]);
+  const ask = (author, owners, over = {}) => reviewers(pr({ author: { login: author } }), { owners, fallback: () => ['Me'], requested: { users: [], teams: [] }, reviewed: [], ...over });
+  assert.deepEqual(ask('app/dependabot', { logins: [], teams: [] }), { none: false, users: ['me'], teams: [] });
+  assert.deepEqual(ask('me', { logins: ['me'], teams: [] }), { none: true, users: [], teams: [] });
+  assert.deepEqual(ask('me', { logins: ['Lead', 'me', 'dev'], teams: ['core'] }, { requested: { users: ['lead'], teams: ['Core'] }, reviewed: ['DEV'] }), { none: false, users: [], teams: [] });
+  assert.deepEqual(ask('me', { logins: ['lead'], teams: [] }), { none: false, users: ['lead'], teams: [] });
 });
 
 test('watch: a needs-owner pull request with a conflict gets a conflict follow-up per head of the default branch and keeps the label', () => {
