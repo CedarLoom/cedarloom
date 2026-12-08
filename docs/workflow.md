@@ -117,13 +117,16 @@ Fails when: nobody answers terminal questions. The session then asks nothing in 
 
 READMEs, docs sites, changelogs, skill texts and product copy: several documents checked against the code. Its text: [docs.md](../plugins/cedarloom/skills/workflow/docs.md).
 
-1. **Inventory**: the session lists each document, its generator when it has one, and the facts it states. For a generated document, the session edits its source, then regenerates it.
+1. **Inventory**: the session lists each document, its generator when it has one, and the facts it states. It also lists each topic of those documents with its quick and its in-depth document, or "none". For a generated document, the session edits its source, then regenerates it.
 2. **Analysts**: the configured reviewers, run as in the [review loop](review-loop.md#reviewers), read the documents separately; a Claude analyst is a general subagent on its model and effort. Each gets the documents with the code they describe, the repository's `AGENTS.md` and its writing rules. With one reviewer, two instances of it run. They return findings in one format (id, document and line, kind, current text, evidence, proposed change) and edit nothing.
    - A finding is a statement the code, config or an official source contradicts, a missing current feature, or a stale name or version.
    - Copy that misses its reader is a finding too, as is text that records who decided, when, or a tracker reference.
+   - Levels: a listed topic that lacks its quick or its in-depth document, or both, is a finding. So are two levels that state a fact differently.
+   - Where the project keeps a host table to link, host-specific text in a page meant for every host is a finding. Such text is a command prefix, a tool name or a host claim.
+   - The quick level explains the concepts first, one screen per concept, and links to the in-depth level. The in-depth level states every rule, setting, default, limit and failure case, and links back.
    - With copy or marketing skills installed, each analyst gets their paths for the copy findings.
-3. **Decide**: the session alone checks each finding at its cited file, line or URL, takes or rejects it with a one-line reason, and makes every edit.
-4. **Check**: the repository's docs build, text checks and generated-file checks. The report lists the findings taken and rejected, per analyst.
+3. **Decide**: the session alone checks each finding at its cited file, line or URL, takes or rejects it with a one-line reason, and makes every edit. It writes a missing level only when the pass's scope includes that topic; otherwise its finding stays open.
+4. **Check**: the repository's docs build, text checks and generated-file checks. The report lists the findings taken, rejected and left open, per analyst.
 
 Fails when: an analyst cannot run (its tool is missing, logged out or out of quota, or exits non-zero). The pass stops and asks, naming it.
 
