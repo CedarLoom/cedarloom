@@ -23,6 +23,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'show'], { name: 'config show' }],
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
+    [['report', '7d', '--project', 'x'], { name: 'report', since: '7d', project: 'x', hashProjects: false }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
@@ -34,6 +35,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
   for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
+  assert.throws(() => parse(['report', '3w']), /^Error: report \[24h \| 7d \| 30d \| all\]/);
 });
 
 // A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a machine config holding machine,
