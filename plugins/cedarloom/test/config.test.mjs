@@ -115,6 +115,7 @@ test('config: reviewers: the machine list replaces the default in its order, rep
     [{ machine: { models: { review: [[candidate('codex', 'gpt-5; rm -rf ~', 'low')]] } } }, /models\.review\[0\]\[0\]\.model: must be a model name/],
     [{ machine: { models: { review: [[candidate('codex', 'gpt-5-codex', 'max')]] } } }, /models\.review\[0\]\[0\]\.effort: must be one of minimal, low, medium, high, xhigh/],
     [{ machine: { models: { review: [[candidate('antigravity', 'gemini-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.effort: unknown key, expected one of host, model/],
+    [{ machine: { models: { review: [[candidate('opencode', 'claude-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.model: must be provider\/model/],
     ...['review\nrm -rf ~', '   '].map((command) => [{ machine: { models: { review: [{ command }] } } }, /models\.review\[0\]\.command: must be a command line/]),
     [{ machine: { models: { review: [{ command: 'review', model: 'opus' }] } } }, /models\.review\[0\]\.model: unknown key, expected one of command/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
@@ -321,7 +322,7 @@ test('config: the hook names each role\'s first candidate on its host, else the 
   const at = setup({
     machine: {
       models: {
-        build: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high'), candidate('antigravity', 'gemini-x-high')],
+        build: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high'), candidate('antigravity', 'gemini-x-high'), candidate('opencode', 'anthropic/claude-x', 'high')],
         light: pair('sonnet', 'medium'),
         review: [[candidate('antigravity', 'gemini-x-high'), candidate('codex', 'gpt-x', 'low'), candidate('claude', 'opus', 'high')]],
       },
@@ -335,9 +336,10 @@ test('config: the hook names each role\'s first candidate on its host, else the 
   };
   assert.match(line('codex'), /build gpt-x high .*reviewers codex gpt-x low .*verifier the Codex default model .*light the Codex default model/);
   assert.match(line('antigravity'), /build gemini-x-high .*reviewers antigravity gemini-x-high .*light the Antigravity default model/);
+  assert.match(line('opencode'), /build anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
   assert.match(line('claude'), /build opus high .*reviewers codex gpt-x low .*verifier opus high .*light sonnet medium/);
   // Each host's session gets its own notes after the model line.
-  for (const [host, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']]) assert.match(line(host), new RegExp(`\\n# Host notes: ${name}\\n`));
+  for (const [host, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]) assert.match(line(host), new RegExp(`\\n# Host notes: ${name}\\n`));
 });
 
 test('config: the hook leaves out a machine config with an unknown key and warns, and the command still exits 1 on it', () => {
