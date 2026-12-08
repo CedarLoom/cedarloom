@@ -15,7 +15,7 @@
 
 CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you. A risky task gets more checks than a small one. It is for developers who already use Claude Code on GitHub repositories.
 
-It is one free plugin. You install it inside Claude Code; there is no separate app to run.
+It is one free plugin. You install it inside Claude Code; there is no separate app to run. How it works: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
 
 ## Quick start
 

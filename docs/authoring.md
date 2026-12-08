@@ -1,6 +1,6 @@
 # Authoring instruction text
 
-Rules for the text the plugin loads into a session. `.github/scripts/skill-lint.mjs` checks the budgets.
+Rules for the text the plugin loads into a session. `.github/scripts/skill-lint.mjs` checks the budgets. Which controls are instructions and which are code: [Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions).
 
 ## Budgets
 

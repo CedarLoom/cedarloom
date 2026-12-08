@@ -117,7 +117,7 @@ export default async (): Promise<Config> => ({
     footer: {
       links: [
         {
-          title: 'Reference',
+          title: 'In depth',
           items: [
             {label: 'Get started', to: '/reference'},
             {label: 'The plugin', to: '/reference/plugins'},

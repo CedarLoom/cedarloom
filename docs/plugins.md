@@ -1,8 +1,8 @@
 # The plugin
 
-This is the reference for what the CedarLoom plugin does without being asked. It does it through hooks: small scripts Claude Code runs before a command or when a session starts. A hook refuses the command or adds text to the session. The page covers each hook, its settings and its limits. Read it when you want to change a setting or need to know exactly what a guard refuses. To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
+The plugin acts without being asked through hooks: small scripts Claude Code runs before a command or when a session starts, which refuse the command or add text to the session. This page states each hook with its settings and limits, the model map that gives each step its model, Code Mode and the filter for untrusted issue and pull request text. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
 
-It also covers which model each step uses (the model map) and Code Mode. Last comes the filter for untrusted issue and pull request text.
+To install CedarLoom, start with [Get started](../README.md); for the commands you type, see [Skills](skills.md).
 
 Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../README.md#requirements) names. Codex and Antigravity run the same hook scripts ([Hosts](#hosts)).
 
