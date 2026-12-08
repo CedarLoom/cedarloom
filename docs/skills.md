@@ -1,6 +1,6 @@
 # Skills
 
-A skill is a set of instructions Claude loads for one kind of work. This page lists every CedarLoom skill: what it is for, who starts it, when it runs and what it writes.
+A skill is a set of instructions Claude loads for one kind of work. This page lists every CedarLoom skill: what it is for, who starts it, when it runs and what it writes. The quick list: [Skills](https://cedarloom.github.io/cedarloom/skills).
 
 The `cedarloom` plugin ([install](../README.md#install)) brings these skills to Claude Code and Codex. A skill that "you" start never starts on its own. In Claude Code a skill starts by its bare name, such as `/audit`, or by its namespaced form `/cedarloom:audit`, which works even where another plugin has a command of that name; Codex takes `$cedarloom:audit`.
 

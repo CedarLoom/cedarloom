@@ -1,5 +1,7 @@
 # Security policy
 
+This policy states which versions get fixes and how to report a vulnerability. How CedarLoom treats untrusted input: [Principles](https://cedarloom.github.io/cedarloom/principles#untrusted-input).
+
 ## Supported versions
 
 Fixes go into the latest release of the plugins on the `stable` branch.

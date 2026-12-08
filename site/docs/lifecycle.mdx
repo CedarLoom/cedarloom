@@ -24,6 +24,8 @@ Given issue numbers, it takes those issues. Given a goal, it splits the goal int
 
 You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. At [level](/concepts#terms) `b` or `c` in your machine config, a watcher that runs on that repository opens a coordinator for the issue at its next read of ready issues. `cedarloom poll` makes the next poll read them. At the default level `a`, the watcher leaves ready issues alone.
 
+In depth: [Ready issues](../../docs/watcher.md#ready-issues)
+
 ## Build to merge
 
 <BuildToMerge />
@@ -47,6 +49,10 @@ Otherwise the pull request stays open for you, and one the watcher refuses gets 
 
 :::
 
+In depth: [What the watcher does](../../docs/watcher.md#what-it-does)
+
 ## Release
 
 Releases and tags are yours. No worker or watcher creates one. You merge the release pull request on GitHub, and CI then creates the release.
+
+In depth: [Release flow](../../docs/releasing.md#release-flow)

@@ -70,6 +70,8 @@ The guard refuses only the commands it recognizes, so a command written to get a
 
 :::
 
+In depth: [GitHub guard](/reference/plugins#github-guard), [the watcher](../../docs/watcher.md#what-it-does)
+
 ## Questions and away mode
 
 While you are at the terminal, Claude may ask you questions. When you leave, run `/cedarloom:away`, or `/cedarloom:away 2h` for a set time.
@@ -84,6 +86,8 @@ In away mode, a hook refuses the question tool and plan mode, so Claude stops as
 
 `/cedarloom:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions.
 
+In depth: [Terminal questions](/reference/plugins#terminal-questions)
+
 ## The review loop
 
 Before it pushes, the session that built a change has fresh review subagents check it. A sensitive change (CI, guards, data formats, money, agent instructions) gets a deeper review and a security review.
@@ -91,6 +95,8 @@ Before it pushes, the session that built a change has fresh review subagents che
 <ReviewLoop />
 
 The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed.
+
+In depth: [Reviewers](/reference/plugins#reviewers)
 
 ## Terms
 
@@ -145,7 +151,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
-Details: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher.md).
+In depth: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher.md).
 
 ## Questions
 
