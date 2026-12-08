@@ -152,7 +152,7 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     // On another host the mode away is the only sign of a run nobody watches, so off there changes nothing.
     const refused = unattended(input) ?? (host !== 'claude' && startsAway(configMode()) ? 'the mode setting is away, which on this host marks a run nobody watches' : null);
     if (refused) {
-      say(event, { additionalContext: `The away command's off changed nothing: ${refused}. Typed into an interactive terminal session, it ends the away. ${refusal(input, now)}` });
+      say(event, { additionalContext: `The away command's off changed nothing: ${refused}.${host === 'claude' ? ' Typed into an interactive terminal session, it ends the away.' : ''} ${refusal(input, now)}` });
     } else {
       // An attended off ends the away of every session, and the away the mode started this one in.
       rmSync(machine, { force: true });
