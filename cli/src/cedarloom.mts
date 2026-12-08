@@ -468,8 +468,10 @@ const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
 function openPrs(): string[] {
   if (listedPrs) return listedPrs;
+  // Read before the cache is set: a failure reaches each kind that lists pull requests.
+  const repos = watchedRepos();
   listedPrs = [];
-  for (const repo of watchedRepos()) {
+  for (const repo of repos) {
     try {
       for (const pr of JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', PR_FIELDS)) as Pr[]) {
         prs.set(`${repo}#${pr.number}`, pr);
@@ -600,7 +602,7 @@ function script(steps: Step[]): string {
     '  "$@" || { echo "FAILED $kind $target: exit status $?"; failed=1; }',
     '}',
     ...steps.filter((s) => s.command).map((s) => `step ${[s.kind, s.target, ...(s.command ?? [])].map(quoted).join(' ')}`),
-    ...(byHand.length ? ["cat <<'END'", 'Steps no script can take:', ...byHand, 'END'] : []),
+    ...(byHand.length ? [`printf '%s\\n' ${['Steps no script can take:', ...byHand].map(quoted).join(' ')}`] : []),
     'exit $failed',
     '',
   ].join('\n');
