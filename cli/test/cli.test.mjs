@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -96,6 +96,38 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
 
   const off = cli.env({ PATH: join(home, 'none') })('doctor', '--json');
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
+});
+
+test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing host in one row', () => {
+  const { home, cli } = setup('{}');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  const codex = join(home, 'codex');
+  // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
+  symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'));
+  writeFileSync(join(codex, 'config.toml'), [
+    '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
+    '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
+    '[hooks.state."cedarloom@cedarloom:hooks/codex.json:session_start:0:0"]', 'trusted_hash = "sha256:a"', '',
+  ].join('\n'));
+  const out = cli.env({ PATH: bin, CODEX_HOME: codex })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const rows = JSON.parse(out.stdout).rows;
+  const state = (host, key) => rows.find((r) => r.host === host && r.key === key)?.state;
+  assert.equal(state('claude-code', 'version'), 'differs');
+  assert.equal(state('codex', 'version'), 'match');
+  assert.equal(state('codex', 'enabled'), 'match');
+  assert.equal(state('codex', 'source'), 'differs');
+  assert.equal(state('codex', 'hooks'), 'differs');
+  assert.equal(state('codex', 'models.build'), 'match');
+  assert.deepEqual(rows.filter((r) => r.host === 'antigravity').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+
+  // Without Claude Code's install, the Codex one resolves the config.
+  const codexOnly = JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
+  assert.deepEqual(codexOnly.filter((r) => r.host === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+  assert.equal(codexOnly.find((r) => r.host === 'codex' && r.key === 'features.guard')?.state, 'match');
 });
 
 test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped or ended', () => {
