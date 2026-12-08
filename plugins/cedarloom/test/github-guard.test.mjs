@@ -73,6 +73,7 @@ test('github guard: a help call passes, a help word gh does not read as help is 
     'gh pr merge 12 --body > /dev/null --help',
     "gh pr merge '>' --body --help --squash",
     'gh pr merge 12 -- -h',
+    'gh pr merge 12 >out\r--help',
   ]) assert.ok(guard(command), command);
 });
 
@@ -84,6 +85,38 @@ test('github guard: an option value or a redirection before the subcommand hides
     'gh -X DELETE api repos/o/r',
     'gh pr --body x merge 12',
   ]) assert.ok(guard(command), command);
+});
+
+test('github guard: a redirection in any shell form hides no refused call', () => {
+  for (const command of [
+    'gh 2>&1 pr merge 12',
+    '2>&1 gh pr merge 12',
+    'gh &>x pr merge 12',
+    'gh >| x pr merge 12',
+    'gh pr merge>x 12',
+    'gh api>x -X DELETE repos/o/r',
+    'gh {x}>/dev/null pr merge 12',
+    "gh -X '>' api -X DELETE repos/o/r",
+    "gh api --jq '5'>x -X DELETE repos/o/r",
+    'gh api --jq \\5>x -X DELETE repos/o/r',
+    "sh -c 'gh api --jq {x}>/dev/null -X DELETE repos/o/r'",
+    "sh -c 'gh pr view 1 &>x gh pr merge 12'",
+    "gh 2>'&' pr merge 12",
+    'gh <<- EOF pr merge 12',
+    "true >''| gh pr merge 12",
+    "gh <<<'' pr merge 12",
+    "gh <<-'' pr merge 12\n",
+    'gh <<<- pr merge 12',
+    'gh api --jq 12>x -X DELETE repos/o/r',
+    'gh api --jq {x}>/dev/null &>/dev/null -X DELETE repos/o/r',
+    'gh pr merge 12 >! --help',
+    'gh api &>/dev/null --jq 12<>! -X DELETE repos/o/r',
+  ]) assert.ok(guard(command), command);
+  assert.equal(guard('gh pr view 12 >out.json 2>&1'), null);
+});
+
+test('github guard: gh release new is refused like gh release create', () => {
+  assert.match(guard('gh release new v1'), /refused a release/);
 });
 
 test('github guard: it fails open on input it cannot read', () => {
