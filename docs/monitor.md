@@ -1,6 +1,6 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code, Codex and Antigravity sessions with `cedarloom report` ([CLI](../cli/README.md)). The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
+Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code, Codex and Antigravity sessions with `cedarloom report` ([CLI](../cli/README.md)), which finds the plugin in Claude Code's plugin list. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
 
 ## Mishap trends
 

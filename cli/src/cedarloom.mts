@@ -131,11 +131,11 @@ function report(args: string[]): Command {
     const arg = args[i] ?? '', value = args[i + 1];
     if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
     else if (arg === '--hash-projects') c.hashProjects = true;
-    else if (value && (arg === '--since' || arg === '--host' || arg === '--project')) {
+    else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--host' || arg === '--project')) {
       if (arg === '--since') c.since = value;
       else c[arg === '--host' ? 'host' : 'project'] = value;
       i++;
-    } else throw new Usage(REPORT_USAGE);
+    } else throw new Usage(`report: not an argument here: ${arg}`);
   }
   return c;
 }
