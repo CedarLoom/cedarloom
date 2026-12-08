@@ -1,8 +1,9 @@
 // Usage: node hosts.mts <agent>... (the selected agents: claude, codex, antigravity)
-// Prints the hosts on this machine (version, account switcher, room now) and the model roles setup proposes, then, after "models:",
-// the models section to write into the machine config as JSON: the roles it already sets and those that gained a fallback. Each
-// role keeps its candidates, and a role that starts on Claude gains one fallback on another selected host whose model list reads:
-// Claude's account limits are what a fallback covers. It reads no sign-in: cswap's accounts are counted by number, never by address.
+// Prints the hosts on this machine (version, account switcher, room now) and the model roles setup proposes in each mode, then, after
+// "balanced:" and "strict:", the keys to write into the machine config as JSON: the roles it already sets and those that changed.
+// Balanced names each role by its grade, whose row runs on each proposed host; strict names each role by a candidate list that gains the
+// grade's row on each proposed host it lacks. The proposed hosts are Claude and each other selected host whose model list reads and
+// holds every model of its grade rows. It reads no sign-in: cswap's accounts are counted by number, never by address.
 // A machine config the loader refuses: the hosts, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,58 +13,40 @@ import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
 import { counted, LINE_5H, LINE_7D } from '../coordinate/account-usage.mts';
 import { parseCswap } from '../coordinate/host-usage.mts';
-import { EFFORTS, listedModels, MODELS, resolveConfig } from '../workflow/config.mts';
+import { GRADES, listedModels, rank, resolveConfig } from '../workflow/config.mts';
 
 type Candidate = { host: string; model: string; effort?: string };
-type Reviewer = Candidate[] | { command: string };
-type Models = { build: Candidate[]; review: Reviewer[]; light: Candidate[] };
-// The model names of each other host whose list reads.
-type Lists = { codex?: string[]; antigravity?: string[] };
+type Grade = (typeof GRADES)[number];
+type Value = Grade | Candidate[];
+type Reviewer = Value | { command: string };
+type Models = { build: Value; review: Reviewer[]; light: Value };
+type Table = Partial<Record<string, Record<Grade, { model: string; effort?: string }>>>;
 
 const described = (c: Candidate) => [c.host, c.model, c.effort].filter(Boolean).join(' ');
 const plain = ({ host, model, effort }: { host: string; model: string; effort?: string | undefined }): Candidate => (effort === undefined ? { host, model } : { host, model, effort });
+const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
+const row = (host: string, grade: Grade, table: Table) => plain({ ...(table[host]?.[grade] as { model: string; effort?: string }), host });
 
-// The listed model of a family whose effort suffix is the nearest at or above effort, else the family's highest.
-function nearest(list: string[], prefix: string, effort: string | undefined): string | undefined {
-  const ranked = list.filter((m) => m.startsWith(prefix)).map((m) => ({ m, e: EFFORTS.indexOf(m.slice(m.lastIndexOf('-') + 1)) })).filter(({ e }) => e >= 0).sort((a, b) => a.e - b.e);
-  return (ranked.find(({ e }) => e >= EFFORTS.indexOf(effort ?? '')) ?? ranked.at(-1))?.m;
+// The weakest grade whose Claude row ranks at least the list's first Claude candidate, so a list never moves to a weaker model;
+// undefined where no grade does or the list names no Claude candidate.
+function gradeOf(list: Candidate[], table: Table): Grade | undefined {
+  const first = list.find((c) => c.host === 'claude');
+  return first && GRADES.find((g) => rank(row('claude', g, table)) >= rank(first));
 }
 
-// One fallback for a Claude candidate: on Antigravity the same Claude model, else the strongest one below it, and a Gemini model for
-// light; else Codex's first listed model.
-// shortcut: Codex's first listed model stands for the closest one; rank Codex models once a role needs a specific one.
-function fallback(c: Candidate, role: keyof Models, lists: Lists): Candidate | undefined {
-  const families = role === 'light' ? ['gemini-'] : MODELS.slice(0, MODELS.indexOf(c.model) + 1).reverse().map((m) => `claude-${m}-`);
-  for (const prefix of families) {
-    const model = nearest(lists.antigravity ?? [], prefix, c.effort);
-    if (model) return { host: 'antigravity', model };
-  }
-  const codex = lists.codex?.[0];
-  return codex ? plain({ host: 'codex', model: codex, effort: c.effort === 'max' ? 'xhigh' : c.effort }) : undefined;
+// A role in each mode: balanced its grade (a list without one stays), strict its list with its grade's row on each host it lacks.
+const balanced = (v: Value, table: Table): Value => (isGrade(v) ? v : (gradeOf(v, table) ?? v));
+function strict(v: Value, hosts: string[], table: Table): Candidate[] {
+  const list = isGrade(v) ? [] : v;
+  const grade = isGrade(v) ? v : gradeOf(v, table);
+  return grade ? [...list, ...hosts.filter((h) => !list.some((c) => c.host === h)).map((h) => row(h, grade, table))] : list;
 }
 
-// A list that starts on Claude and has no candidate on another readable host gains that host's fallback.
-function withFallback(list: Candidate[], role: keyof Models, lists: Lists): Candidate[] {
-  const [first] = list;
-  if (first?.host !== 'claude' || list.some((c) => c.host in lists)) return list;
-  const extra = fallback(first, role, lists);
-  return extra ? [...list, extra] : list;
-}
-
-// The proposed roles: build, light and the first candidate-list reviewer each gain a fallback; command reviewers stay.
-export function propose(current: Models, lists: Lists): Models {
-  const first = current.review.findIndex(Array.isArray);
-  const review = (r: Reviewer, i: number) => {
-    if (i !== first || !Array.isArray(r)) return r;
-    const added = withFallback(r, 'review', lists);
-    // A reviewer equal to another one merges with it on reload, so the fallback stays out.
-    return current.review.some((s) => JSON.stringify(s) === JSON.stringify(added)) ? r : added;
-  };
-  return {
-    build: withFallback(current.build, 'build', lists),
-    review: current.review.map(review),
-    light: withFallback(current.light, 'light', lists),
-  };
+// The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
+export function propose(current: Models, mode: 'balanced' | 'strict', hosts: string[], table: Table): Models {
+  const one = (v: Value): Value => (mode === 'balanced' ? balanced(v, table) : strict(v, hosts, table));
+  const review = current.review.map((r) => (isGrade(r) || Array.isArray(r) ? one(r) : r)).filter((r, i, all) => all.findIndex((s) => JSON.stringify(s) === JSON.stringify(r)) === i);
+  return { build: one(current.build), review, light: one(current.light) };
 }
 
 // cswap's room now among all its accounts: the ones with a fresh reading, on, under both switch lines, and per model group the ones
@@ -99,12 +82,12 @@ function hostRow(host: 'claude' | 'codex' | 'antigravity', file: string) {
   }
 }
 
-// The derived verifier, by the loader itself from the proposal alone, which also checks the proposal.
-function verifierOf(models: Models): string {
+// The derived verifier, by the loader itself from the keys a mode writes over the grade table alone, which also checks them.
+function verifierOf(doc: object, grades: Table): string {
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-setup-'));
   try {
     mkdirSync(join(folder, 'cedarloom'));
-    writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models }));
+    writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...doc, grades }));
     return described(resolveConfig({ project: null, env: { XDG_CONFIG_HOME: folder }, skipCommitted: true }).verifier);
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -116,46 +99,57 @@ function main() {
   const selected = process.argv.slice(2);
   const unknown = selected.filter((a) => !(a in bins));
   if (!selected.length || unknown.length) throw new Error(`usage: node hosts.mts <agent>..., each of ${Object.keys(bins).join(', ')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
-  const lists: Lists = {};
-  const unread: string[] = [];
+  const others: { host: string; names: string[] | undefined }[] = [];
   const lines = ['CedarLoom setup: hosts on this machine', '', ` ${'host'.padEnd(12)}${'version'.padEnd(10)}${'switcher'.padEnd(30)}room now`];
   for (const host of ['claude', 'codex', 'antigravity'] as const) {
     const file = program(bins[host]);
     if (!file) continue;
     const r = hostRow(host, file);
     r.room.forEach((room, i) => lines.push(i ? ` ${''.padEnd(52)}${room}` : ` ${r.host.padEnd(12)}${r.version.padEnd(10)}${r.switcher.padEnd(30)}${room}`));
-    if (host === 'claude' || !selected.includes(host)) continue;
-    const names = listedModels(host, process.env);
-    if (names) lists[host] = names;
-    else unread.push(host);
+    if (host !== 'claude' && selected.includes(host)) others.push({ host, names: listedModels(host, process.env) });
   }
   // The table comes first, so a refused machine config still shows the hosts.
   console.log(lines.join('\n'));
   lines.length = 0;
   // The machine layer over the defaults: the roles setup writes, without a repository's layers.
-  const resolved = resolveConfig({ project: null, skipCommitted: true }).models;
-  const current: Models = {
-    build: resolved.build.candidates.map(plain),
-    review: resolved.review.map((r) => ('command' in r ? { command: r.command } : r.candidates.map(plain))),
-    light: resolved.light.candidates.map(plain),
-  };
-  const models = propose(current, lists);
+  const config = resolveConfig({ project: null, skipCommitted: true });
+  const { models: resolved, grades } = config;
+  const value = (r: { grade?: Grade; candidates: Candidate[] }): Value => r.grade ?? r.candidates.map(plain);
+  const current: Models = { build: value(resolved.build), review: resolved.review.map((r) => ('command' in r ? { command: r.command } : value(r))), light: value(resolved.light) };
+  const notProposed: string[] = [];
+  const hosts = ['claude'];
+  for (const { host, names } of others) {
+    const missing = GRADES.map((g) => grades[host as 'codex']?.[g]?.model ?? '').filter((m) => !names?.includes(m));
+    if (!names) notProposed.push(`${host} (no model list read)`);
+    else if (missing.length) notProposed.push(`${host} (lists no model ${missing.join(', ')} of its grade rows; set grades.${host} in the machine config)`);
+    else hosts.push(host);
+  }
   // A role the machine config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
   const set = { build: resolved.build.layer !== 'default', review: resolved.review.some((r) => r.layer !== 'default'), light: resolved.light.layer !== 'default' };
-  const written = Object.fromEntries((Object.keys(models) as (keyof Models)[]).filter((role) => set[role] || JSON.stringify(models[role]) !== JSON.stringify(current[role])).map((role) => [role, models[role]]));
-
-  lines.push('', 'Proposed roles (first with room wins)');
-  const list = (role: string, cs: Candidate[]) => cs.forEach((c, i) => lines.push(` ${(i ? '' : role).padEnd(10)}${i + 1} ${described(c)}`));
-  list('build', models.build);
-  models.review.forEach((r, i) => {
-    const head = ` ${(i ? '' : 'review').padEnd(10)}reviewer ${i + 1}: `;
-    if (!Array.isArray(r)) lines.push(`${head}command ${r.command} (kept)`);
-    else r.forEach((c, j) => lines.push(j ? `${''.padEnd(head.length)}> ${described(c)}` : `${head}${described(c)}`));
+  const changed = (models: Models) => Object.fromEntries((Object.keys(models) as (keyof Models)[]).filter((role) => set[role] || JSON.stringify(models[role]) !== JSON.stringify(current[role])).map((role) => [role, models[role]]));
+  const modes = (['balanced', 'strict'] as const).map((mode) => {
+    const models = propose(current, mode, hosts, grades);
+    const written = changed(models);
+    // Only a grade reads hosts, so strict leaves them as they are.
+    const withHosts = mode === 'balanced' && (hosts.length > 1 || config.hosts.length > 1);
+    return { mode, models, doc: { ...(withHosts ? { hosts } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
-  list('light', models.light);
-  lines.push(` ${'verifier'.padEnd(10)}${verifierOf(models)} (derived)`);
-  if (unread.length) lines.push('', `Not proposed: ${unread.join(', ')} (no model list read).`);
-  lines.push('', Object.keys(written).length ? `models:\n${JSON.stringify(written, null, 2)}` : 'models: unchanged');
+
+  const shown = (v: Value) => (isGrade(v) ? [`${v}: ${hosts.map((h) => described(row(h, v, grades))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
+  for (const { mode, models, doc } of modes) {
+    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each host, ties in this order: ${hosts.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
+    const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));
+    role('build', models.build);
+    models.review.forEach((r, i) => {
+      const head = ` ${(i ? '' : 'review').padEnd(10)}reviewer ${i + 1}: `;
+      if (!isGrade(r) && !Array.isArray(r)) lines.push(`${head}command ${r.command} (kept)`);
+      else shown(r).forEach((line, j) => lines.push(`${j ? ''.padEnd(head.length) : head}${line}`));
+    });
+    role('light', models.light);
+    lines.push(` ${'verifier'.padEnd(10)}${verifierOf(doc, grades)} (derived)`);
+  }
+  if (notProposed.length) lines.push('', `Not proposed: ${notProposed.join('; ')}.`);
+  for (const { mode, doc } of modes) lines.push('', Object.keys(doc).length ? `${mode}:\n${JSON.stringify(doc, null, 2)}` : `${mode}: unchanged`);
   console.log(lines.join('\n'));
 }
 

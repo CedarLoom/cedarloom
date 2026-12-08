@@ -131,8 +131,11 @@ function agents() {
 // A TOML multi-line basic string.
 const tomlText = (s) => `"""\n${s.replace(/\\/g, '\\\\').replace(/"""/g, '""\\"')}"""`;
 
-// The first candidate on host of a role in the defaults; review's across its reviewers in order.
-const firstOn = (models, role, host) => models[role].flat().find((c) => c.host === host);
+// The first candidate on host of a role in the defaults, a grade's row on host included; review's across its reviewers in order.
+function firstOn({ models, grades }, role, host) {
+  const entries = typeof models[role] === 'string' ? [models[role]] : models[role];
+  return entries.flatMap((e) => (typeof e === 'string' ? (grades[host]?.[e] ? [{ ...grades[host][e], host }] : []) : [e].flat())).find((c) => c.host === host);
+}
 
 // Each agent as a Codex agent role, on its role's first Codex candidate where the defaults name one.
 function codexAgent({ name, description, body, role }, models) {
@@ -164,7 +167,7 @@ function opencodeAgent({ description, tools, body, role }, models) {
 
 // Every committed file: path from the plugin folder, content.
 export function files() {
-  const { models } = readJson(join(plugin, 'skills/workflow/models.json'));
+  const models = readJson(join(plugin, 'skills/workflow/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
   const list = agents();
   return [

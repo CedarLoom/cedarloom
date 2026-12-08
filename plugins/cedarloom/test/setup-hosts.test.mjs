@@ -2,32 +2,28 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cswapRoom, propose } from '../skills/setup/hosts.mts';
 
-const opus = { host: 'claude', model: 'opus', effort: 'medium' };
-const sonnet = { host: 'claude', model: 'sonnet', effort: 'medium' };
+const claude = (model, effort) => ({ host: 'claude', model, effort });
 const command = { command: 'agy -p "$(cat)" --model gemini-4-neon-high' };
-const current = { build: [opus], review: [[opus], command, [sonnet]], light: [sonnet] };
+const table = {
+  claude: { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'sonnet', effort: 'medium' }, fast: { model: 'haiku', effort: 'medium' } },
+  codex: { frontier: { model: 'gpt-a', effort: 'high' }, standard: { model: 'gpt-b', effort: 'medium' }, fast: { model: 'gpt-c', effort: 'medium' } },
+};
+const current = { build: 'frontier', review: ['frontier', command, [claude('sonnet', 'medium')]], light: [claude('opus', 'medium')] };
 
-test('setup hosts: build and the first reviewer gain an Opus on Antigravity, light a Gemini model, other reviewers stay', () => {
-  const antigravity = ['gemini-4-neon-high', 'gemini-4-neon-medium', 'claude-opus-5-5-low', 'claude-opus-5-5-medium'];
-  const agyOpus = { host: 'antigravity', model: 'claude-opus-5-5-medium' };
-  assert.deepEqual(propose(current, { antigravity, codex: ['gpt-6.2-sol'] }), {
-    build: [opus, agyOpus],
-    review: [[opus, agyOpus], command, [sonnet]],
-    light: [sonnet, { host: 'antigravity', model: 'gemini-4-neon-medium' }],
-  });
+test('setup hosts: balanced names each role by the weakest grade that keeps its Claude model, keeps a list no grade reaches and merges equal reviewers', () => {
+  assert.deepEqual(propose(current, 'balanced', ['claude', 'codex'], table), { build: 'frontier', review: ['frontier', command, 'standard'], light: 'frontier' });
+  const fable = [claude('fable', 'max')];
+  assert.deepEqual(propose({ ...current, build: fable, review: ['frontier', [claude('opus', 'high')]] }, 'balanced', ['claude'], table), { build: fable, review: ['frontier'], light: 'frontier' });
 });
 
-test('setup hosts: without Antigravity Codex is the fallback, without a readable host or family nothing is added, a list with a fallback stays, Fable max takes the highest Opus', () => {
-  assert.deepEqual(propose(current, { codex: ['gpt-6.2-sol'] }).build, [opus, { host: 'codex', model: 'gpt-6.2-sol', effort: 'medium' }]);
-  assert.deepEqual(propose(current, {}), current);
-  const agy = ['claude-opus-5-5-low', 'claude-opus-5-5-medium', 'claude-opus-5-5-high', 'gemini-pro-orchestrator'];
-  const fable = { host: 'claude', model: 'fable', effort: 'max' };
-  assert.deepEqual(propose({ ...current, build: [fable] }, { antigravity: agy }).build, [fable, { host: 'antigravity', model: 'claude-opus-5-5-high' }]);
-  assert.deepEqual(propose(current, { antigravity: agy }).light, [sonnet]);
-  const kept = [opus, { host: 'codex', model: 'gpt-6.1-sol', effort: 'high' }];
-  assert.deepEqual(propose({ ...current, build: kept }, { antigravity: ['claude-opus-5-5-medium'], codex: ['gpt-6.2-sol'] }).build, kept);
-  const pair = [opus, { host: 'antigravity', model: 'claude-opus-5-5-medium' }];
-  assert.deepEqual(propose({ ...current, review: [[opus], pair] }, { antigravity: ['claude-opus-5-5-medium'] }).review, [[opus], pair]);
+test('setup hosts: strict keeps each list and adds its grade\'s row on each proposed host it lacks', () => {
+  assert.deepEqual(propose(current, 'strict', ['claude', 'codex'], table), {
+    build: [claude('opus', 'high'), { host: 'codex', model: 'gpt-a', effort: 'high' }],
+    review: [[claude('opus', 'high'), { host: 'codex', model: 'gpt-a', effort: 'high' }], command, [claude('sonnet', 'medium'), { host: 'codex', model: 'gpt-b', effort: 'medium' }]],
+    light: [claude('opus', 'medium'), { host: 'codex', model: 'gpt-a', effort: 'high' }],
+  });
+  const kept = [claude('opus', 'high'), { host: 'codex', model: 'gpt-x', effort: 'xhigh' }];
+  assert.deepEqual(propose({ ...current, build: kept }, 'strict', ['claude', 'codex'], table).build, kept);
 });
 
 test('setup hosts: room counts the accounts under both switch lines and per model group, leaving out disabled accounts and stale readings, without reading an address', () => {

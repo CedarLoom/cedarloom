@@ -895,7 +895,7 @@ function compare(): Row[] {
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
   if (!loaderFile) return rows;
   const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
-  type Resolved = { files: Record<string, string>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
+  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = (args: string[], options: SpawnSyncOptions = {}): Resolved => {
     const out = run(process.execPath, [loaderFile, ...args, '--json'], options);
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
@@ -918,14 +918,16 @@ function compare(): Row[] {
   };
   for (const host of installedHosts) {
     for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
-    // A candidate's model and effort; a role's first candidate on the host, else the host's default, as the loader's session line names it.
+    // A candidate's model and effort; a graded role's row on the host, else its first candidate there, else the host's default, as the
+    // loader's session line names it.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
-    const pair = (v: Doc) => model((v['candidates'] as Doc[]).find((c) => c['host'] === (host === 'claude-code' ? 'claude' : host)));
-    // Each reviewer as its candidate list in order, or a command by its text.
-    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
+    const own = host === 'claude-code' ? 'claude' : host;
+    const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['host'] === own));
+    // Each reviewer as its grade, its candidate list in order, or a command by its text.
+    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? v['grade'] : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
     const fix = (role: string, layer: unknown) => (layer === 'machine' ? `cedarloom config set models.${role} null` : `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`);
-    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested.models[role]), pair(actual.models[role]), fix(role, actual.models[role]['layer'])));
+    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role]['layer'])));
     rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default')?.['layer'])));
     rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
