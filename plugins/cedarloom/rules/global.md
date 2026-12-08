@@ -37,12 +37,14 @@ The worst outcome of a wrong change sets the care it gets.
 
 ## 5. Surgical changes
 
+- Build a new requirement in as if it had been there from the start. Reshape the code it touches; add no flag, branch or wrapper beside the old design.
+- In the code your change touches, remove dead code, redundant checks and stale references first, then add. Leave that code simpler, or no larger.
 - Finish what the change breaks (callers, tests, configuration, docs). Remove what your own change left unused.
-- Leave adjacent code, comments and formatting as they are; report unrelated problems and leave them in place.
+- Leave code outside the change, its comments and formatting as they are; report unrelated problems and leave them in place.
 
 ## 6. Verify in proportion
 
-- Before you start, name the smallest check that can fail (for a bug, the reproduction). For a behavior change, run it before and after. Run checks to completion and fix what your change broke; skipping, deleting or loosening a check is the user's call. Add a test only where a silent regression is costly, unless project test rules differ. It calls real code and fails when the change is reverted.
+- Before you start, name the smallest check that can fail (for a bug, the reproduction). For a behavior change, run it before and after. Run checks to completion and fix what your change broke; skipping, deleting or loosening a check is the user's call. Add a test only where a silent regression is costly, unless project test rules differ. It calls real code and fails when the change is reverted. It asserts what callers observe, takes its expected value from the requirement, and keeps passing when only internals change.
 - Report each check as passed, failed or not run. Only a passed check supports "done".
 
 ## 7. Safe by default

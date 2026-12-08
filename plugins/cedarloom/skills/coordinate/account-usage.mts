@@ -4,9 +4,8 @@
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
-const WEEK_MS = 7 * 24 * 3_600_000;
-// shortcut: every account switches away at 90, since `cswap list --json` names an account's own `threshold` only where one is set and never cswap's global line; read both once it does.
-const STOP = 90;
+// The switch lines: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window, and the week is not paced. They assume cswap's autoswitch.threshold 90 and autoswitch.weeklyThreshold 95.
+const LINE_5H = 90, LINE_7D = 95;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 export type Window = { pct: number; resetsAt: number | null };
@@ -110,8 +109,8 @@ export function burn(samples: BurnSample[]): Burn {
   return { b5: rate(samples.reduce((s, x) => s + x.points5, 0)), b7: rate(samples.reduce((s, x) => s + x.points7, 0)) };
 }
 
-// The usage terms of the host limit, each a total of workers, and the lead of the report when usage is unknown. model: the start's model, whose own window on the active account (cswap's scoped windows) gates it; null for the agent's default; codex for a Codex start, which no account pays for. A 5-hour room is clamped at 0 per account, since auto-switch leaves an account past its stop.
-export function usageTerms(usage: Usage, rate: Burn, weeklyReservePct: number, model: string | null, now: number): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
+// The usage terms of the host limit, each a total of workers, and the lead of the report when usage is unknown. model: the start's model, whose own window on the active account (cswap's scoped windows) gates it; null for the agent's default; codex for a Codex start, which no account pays for. Each room is clamped at 0 per account, since auto-switch leaves an account past its line.
+export function usageTerms(usage: Usage, rate: Burn, model: string | null, now: number): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
   if (model === 'codex') return { terms: [], lead: null, numbers: ['usage: not for a Codex start'] };
   if (usage.state === 'off') return { terms: [], lead: null, numbers: [`usage: off (${usage.why})`] };
   if (usage.state === 'unknown') return { terms: [], lead: `usage unknown: ${usage.why}`, numbers: [] };
@@ -119,29 +118,28 @@ export function usageTerms(usage: Usage, rate: Burn, weeklyReservePct: number, m
   if (!active) return { terms: [], lead: 'usage unknown: no active account', numbers: [] };
   if (LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `account ${active.number} needs a login (${active.status})` }], lead: null, numbers: [] };
   if (active.status !== 'ok' || active.age > STALE_S || !active.five || !active.seven) return { terms: [], lead: `usage unknown: account ${active.number} reads ${active.status === 'ok' ? `${Math.round(active.age)} s old` : active.status}`, numbers: [] };
-  const target = 100 - weeklyReservePct, until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
+  const until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
   // An account that is off (cswap disable) is never switched to, so its room admits no start and waits for no switch; the active one still runs starts.
   const pool = usable(usage.accounts).filter((a) => a.active || !a.disabled).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
   const terms: UsageTerm[] = [];
-  // A start runs on the active account, so one at its limit, or past the weekly target where cswap switches away (STOP), waits for the switch while others' room would admit it.
-  const spent = active.five.pct >= 99 || active.seven.pct >= 99 ? 'at its limit' : active.seven.pct >= Math.max(target, STOP) ? 'at its weekly target' : null;
-  if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < STOP && seven.pct < target)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
-  // A 5-hour window that resets within the look-ahead counts as unused; a week without a reset time starts now.
-  const room5 = pool.filter(({ seven }) => seven.pct < target).reduce((s, { five }) => s + Math.max(0, STOP - (five.resetsAt !== null && five.resetsAt <= until ? 0 : five.pct)), 0);
-  const elapsed = (w: Window) => Math.min(1, Math.max(0, 1 - ((w.resetsAt ?? now + WEEK_MS) - until) / WEEK_MS));
-  // Each account's 7-day room is its pace line less its use, at least 0, so one account's overrun holds no other; the line never passes the target, so an account at or past it adds none.
-  const pace = (w: Window) => target * elapsed(w) - w.pct;
-  const room7 = pool.reduce((s, { seven }) => s + Math.max(0, pace(seven)), 0);
-  const resets = pool.map(({ five }) => five.resetsAt).filter((t): t is number => t !== null);
-  // When room comes back: an account below the target once its own pace line, rising target points a week, passes its use; one at or past the target at its 7-day reset. A week without a reset time starts anew at each reading, so it names no time.
-  const back = pool.flatMap(({ seven }) => (seven.resetsAt === null ? [] : [seven.pct < target ? now + (-pace(seven) / target) * WEEK_MS : seven.resetsAt]));
-  // The 7-day terms come first, so an account past the weekly target, which also leaves no 5-hour room, names the week. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
-  if (room7 <= 0) terms.push({ value: 0, by: 'usage-7d', reason: `every account at or over its 7-day pace${back.length ? `, room again about ${clock(Math.max(now, Math.min(...back)))}` : ''}` });
-  else if (rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
-  if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every account at its stop${resets.length ? `, earliest reset ${clock(Math.min(...resets))}` : ''}` });
+  // A start runs on the active account, so one at or past either line waits for the switch while others' room would admit it.
+  const spent = active.five.pct >= LINE_5H ? 'at its 5-hour line' : active.seven.pct >= LINE_7D ? 'at its 7-day line' : null;
+  if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < LINE_5H && seven.pct < LINE_7D)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
+  // A 5-hour window that resets within the look-ahead counts as unused; an account at its 7-day line adds no 5-hour room, and one at its 5-hour line until after the look-ahead adds no 7-day room.
+  const resets5 = (five: Window) => five.resetsAt !== null && five.resetsAt <= until;
+  const room5 = pool.filter(({ seven }) => seven.pct < LINE_7D).reduce((s, { five }) => s + Math.max(0, LINE_5H - (resets5(five) ? 0 : five.pct)), 0);
+  const room7 = pool.filter(({ five }) => five.pct < LINE_5H || resets5(five)).reduce((s, { seven }) => s + Math.max(0, LINE_7D - seven.pct), 0);
+  const earliest = (w: 'five' | 'seven') => {
+    const resets = pool.map((p) => p[w].resetsAt).filter((t): t is number => t !== null);
+    return resets.length ? `, earliest reset ${clock(Math.max(now, Math.min(...resets)))}` : '';
+  };
+  // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. 7-day room left only on accounts at their 5-hour line leaves no 5-hour room either, so the 5-hour term names it. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
+  if (pool.every(({ seven }) => seven.pct >= LINE_7D)) terms.push({ value: 0, by: 'usage-7d', reason: `every account at its 7-day line${earliest('seven')}` });
+  else if (room7 > 0 && rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
+  if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every account at its 5-hour line${earliest('five')}` });
   else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
   const own = model === null ? undefined : active.models[model];
-  if (own && own.pct >= target) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window of account ${active.number} is at ${own.pct}` });
+  if (own && own.pct >= LINE_7D) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window of account ${active.number} is at ${own.pct}` });
   const shown = (b: number | null) => (b === null ? 'unknown' : b.toFixed(1));
   return { terms, lead: null, numbers: [`usage: ${pool.length} accounts, 5-hour room ${room5.toFixed(0)}, 7-day room ${room7.toFixed(0)}, burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour`] };
 }
