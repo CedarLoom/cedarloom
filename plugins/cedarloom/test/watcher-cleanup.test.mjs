@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { cleanBranches, retire } from '../watcher/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, retire } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -53,6 +53,36 @@ test('watcher cleanup: deletes a branch only when its tip is in a merged head an
   assert.deepEqual(result.deleted.sort(), ['behind', 'squashed']);
   assert.deepEqual(result.kept.map((k) => k.branch).sort(), ['develop', 'extra', 'held', 'unknown']);
   assert.deepEqual(git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').toString().trim().split('\n').sort(), ['behind-head', 'develop', 'extra', 'held', 'main', 'open', 'unknown']);
+});
+
+test('watcher cleanup: removes a clean agent worktree whose HEAD a merged head holds, then its branch goes', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-agents-')));
+  const dir = join(root, 'clone');
+  mkdirSync(dir);
+  const git = initRepo(dir);
+  const agents = join(dir, '.claude', 'worktrees');
+  const add = (name, path = join(agents, name)) => {
+    git('worktree', 'add', '-q', '-b', name, path);
+    writeFileSync(join(path, `${name}.txt`), `${name}\n`);
+    git('-C', path, 'add', `${name}.txt`);
+    git('-C', path, 'commit', '-qm', name);
+    return { path, head: git('-C', path, 'rev-parse', 'HEAD').toString().trim() };
+  };
+  const merged = add('agent-merged');
+  const untracked = add('agent-untracked');
+  writeFileSync(join(untracked.path, 'new.txt'), 'new\n');
+  const unmerged = add('agent-unmerged');
+  const busy = add('agent-busy');
+  const outside = add('orca-merged', join(root, 'orca'));
+  const prs = { 'agent-merged': merged, 'agent-untracked': untracked, 'agent-busy': busy, 'orca-merged': outside };
+  const mergedOf = (name) => (prs[name] ? [{ number: 1, headRefOid: prs[name].head }] : []);
+
+  const result = cleanAgentWorktrees(hookFreeGit, dir, mergedOf, [join(busy.path, 'src')]);
+  assert.deepEqual(result.removed, [merged.path]);
+  assert.deepEqual(result.kept.map((k) => k.worktree).sort(), [busy.path, untracked.path, unmerged.path].sort());
+  assert.equal(existsSync(merged.path), false);
+  for (const path of [untracked.path, unmerged.path, busy.path, outside.path]) assert.equal(existsSync(path), true, path);
+  assert.deepEqual(cleanBranches(hookFreeGit(dir), 'main', mergedOf).deleted, ['agent-merged']);
 });
 
 test('watcher cleanup: only an ended, handled worker goes, once its pull request closed or daysKept days after its start', () => {

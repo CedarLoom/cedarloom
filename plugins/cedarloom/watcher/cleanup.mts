@@ -1,10 +1,14 @@
 // The watcher's daily cleanup (docs/watcher.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
-// of a merged pull request goes, and when the next run is due. It never deletes work that only this machine holds.
+// of a merged pull request goes, which agent worktree goes, and when the next run is due. It never deletes work that only this machine holds.
+import { realpathSync } from 'node:fs';
+import { join, sep } from 'node:path';
+
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
 
 const DAY = 86_400_000;
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
+const failure = (e: unknown) => `not checked: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`;
 
 // Why the worker of job goes now, or null to keep it. Only an ended worker whose end the watcher has dealt with (its question and
 // count comment posted) goes: once its pull request is merged or closed, or daysKept days after it started. state: its pull
@@ -38,10 +42,45 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
       const was = /(\S+)\)\.?$/m.exec(out)?.[1] ?? '';
       deleted.push(/^[0-9a-f]{4,}$/.test(was) && oid.startsWith(was) ? branch : `${branch}, which held ${was} when deleted, not the checked ${oid}: restore it with git branch ${branch} ${was}`);
     } catch (e) {
-      kept.push({ branch, why: `not checked: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}` });
+      kept.push({ branch, why: failure(e) });
     }
   }
   return { deleted, kept };
+}
+
+// Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed or untracked file, whose
+// HEAD is in the head of a merged pull request of its branch (mergedOf) or, detached, in an origin branch, and that no process works
+// in (cwds: the working folders of this machine's processes). Worktrees elsewhere stay. Run it before cleanBranches, which then takes
+// the branch of each removed worktree. gitAt: a git runner in a folder. Returns what went and what stayed, why.
+export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, mergedOf: (branch: string) => Merged[], cwds: string[]) {
+  const git = gitAt(clone);
+  const agents = join(realpathSync(clone), '.claude', 'worktrees') + sep;
+  const removed: string[] = [], kept: { worktree: string; why: string }[] = [];
+  for (const lines of git('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0'))) {
+    const field = (key: string) => lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1);
+    const worktree = field('worktree') ?? '';
+    if (!worktree.startsWith(agents)) continue;
+    const keep = (why: string) => kept.push({ worktree, why });
+    try {
+      if (cwds.some((dir) => dir === worktree || dir.startsWith(worktree + sep))) { keep('a process works in it'); continue; }
+      const changed = gitAt(worktree)('status', '--porcelain', '--untracked-files=all');
+      if (changed) { keep(`changed or untracked files in ${changed.split('\n').length} paths`); continue; }
+      const head = field('HEAD') ?? '';
+      const branch = field('branch')?.slice('refs/heads/'.length);
+      if (branch !== undefined) {
+        const prs = BRANCH.test(branch) ? mergedOf(branch) : [];
+        // is-ancestor fails for a head this clone does not have, which keeps the worktree too.
+        if (!prs.some((pr) => { try { git('merge-base', '--is-ancestor', head, pr.headRefOid); return true; } catch { return false; } })) { keep(`its branch ${branch} is in the head of no merged pull request`); continue; }
+      } else if (lines.includes('detached')) {
+        const unpushed = Number(git('rev-list', '--count', head, '--not', '--remotes=origin'));
+        if (unpushed) { keep(`detached with ${unpushed} commits that no origin branch holds`); continue; }
+      } else { keep('neither on a branch nor detached'); continue; }
+      // Without --force, git refuses a worktree that is locked, holds a submodule or changed since the status check.
+      git('worktree', 'remove', worktree);
+      removed.push(worktree);
+    } catch (e) { keep(failure(e)); }
+  }
+  return { removed, kept };
 }
 
 // The first time of day time (HH:MM, local) after last (ms).
