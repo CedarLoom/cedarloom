@@ -18,7 +18,7 @@ export const USAGE = `usage: cedarloom <command>
 
   start | stop | status            start, stop or check the watcher (stop also stops its workers)
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
-  list                             the watcher's workers, coordinators and weekly runs
+  list                             the watcher's workers, coordinators and scheduled runs
   poll                             wake the watcher for a poll now
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
@@ -120,10 +120,10 @@ export function parse(argv: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 
 // The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
-// to the next key of a repository's section under repos (repos.o/site.github.io.level is repos, o/site.github.io, level), to
+// to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos, o/site.github.io, merge), to
 // the end under watch.repos, whose entries are clone paths.
 function keyPath(text: string): string[] {
   const parts = text.split('.');
@@ -299,7 +299,7 @@ function logs(follow: boolean, lines: number) {
 // A job of the watcher's `list`.
 export type Job = { repo: string; pr?: number; alerts?: string[]; issues?: number[]; schedule?: string; runtime: string; status: string; job: string };
 const row = (j: Job) => {
-  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} weekly ${j.schedule}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
+  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
   return [what, j.runtime, j.status, j.job].join('\t');
 };
 
@@ -309,7 +309,7 @@ function list() {
   for (const j of jobs) console.log(row(j));
 }
 
-// The jobs an update keeps running: a worker, coordinator or weekly run that runs or waits for an answer.
+// The jobs an update keeps running: a worker, coordinator or scheduled run that runs or waits for an answer.
 export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
 
 function stop() {

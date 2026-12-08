@@ -1,30 +1,60 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { due } from '../watcher/schedules.mts';
+import { due, scheduled, slot } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
 
-test('schedules: a weekly run is due on the first poll after its time, once a week, once after missed weeks, and only at level c', () => {
-  const run = (last, now, more = {}) => due({ level: 'c', when: 'Mon 04:00', last, now, ...more });
-  // Last week's run, then this Monday before and after 04:00.
-  assert.equal(run(at(1, 4, 3), at(7, 3, 59)), false);
-  assert.equal(run(at(1, 4, 3), at(7, 4, 0)), true);
-  assert.equal(run(at(1, 4, 3), at(10, 12)), true);
+test('schedules: a scheduled run is due on the first poll after its time, once a week, once after missed weeks', () => {
+  const run = (last, now) => due({ at: 'Mon 04:00', last, now });
+  // Last week's run (30 November, a Monday), then this Monday before and after 04:00.
+  assert.equal(run(at(0, 4, 3), at(7, 3, 59)), false);
+  assert.equal(run(at(0, 4, 3), at(7, 4, 0)), true);
+  assert.equal(run(at(0, 4, 3), at(10, 12)), true);
   // Already started this week, also after a restart later in the week.
   assert.equal(run(at(7, 4, 3), at(7, 4, 6)), false);
   assert.equal(run(at(7, 4, 3), at(13, 23, 59)), false);
   assert.equal(run(at(7, 4, 3), at(14, 4, 0)), true);
-  // Missed for three weeks while the machine was off: due once; started then, not again until next Monday.
+  // Missed for three weeks while the machine was off: due once; started then, not again within six days.
   assert.equal(run(at(-14, 4, 3), at(9, 8)), true);
   assert.equal(run(at(9, 8), at(9, 8, 3)), false);
-  // First seen at level c on a Tuesday: waits for the next Monday.
-  assert.equal(run(at(8, 10), at(13, 12)), false);
-  assert.equal(run(at(8, 10), at(14, 4, 1)), true);
-  // Never seen, turned off, or below level c: never due.
+  assert.equal(run(at(9, 8), at(14, 4, 1)), false);
+  assert.equal(run(at(9, 8), at(21, 4, 1)), true);
+  // First seen on a Tuesday: the watcher stores Monday's time, and the run waits for the next Monday.
+  assert.equal(slot('Mon 04:00', at(8, 10)), at(7, 4));
+  assert.equal(run(at(7, 4), at(13, 12)), false);
+  assert.equal(run(at(7, 4), at(14, 4, 1)), true);
+  // Never seen: never due.
   assert.equal(run(undefined, at(14, 5)), false);
-  assert.equal(run(at(1, 4, 3), at(10, 12), { when: false }), false);
-  for (const level of ['a', 'b']) assert.equal(run(at(1, 4, 3), at(10, 12), { level }), false);
-  assert.equal(due({ level: 'c', when: 'Thu 04:00', last: at(7, 4, 3), now: at(10, 4, 0) }), true);
-  assert.equal(due({ level: 'c', when: 'Sun 23:30', last: at(7, 4, 3), now: at(13, 23, 29) }), false);
+  assert.equal(due({ at: 'Thu 04:00', last: at(3, 4, 3), now: at(10, 4, 0) }), true);
+  assert.equal(due({ at: 'Sun 23:30', last: at(7, 4, 3), now: at(13, 23, 29) }), false);
+});
+
+test('schedules: a time moved later after this period\'s run starts no second run in that period', () => {
+  // Started Monday at 04:00; a committed file then names Wednesday, the next month's 3rd, or 2w Wednesday.
+  for (const when of ['Wed 04:00', 'Sun 03:00', '9th 04:00', '2w Wed 04:00']) assert.equal(due({ at: when, last: at(7, 4), now: at(10, 5) }), false, when);
+  assert.equal(due({ at: 'Wed 04:00', last: at(7, 4), now: at(16, 5) }), true);
+});
+
+test('schedules: a monthly run is due once a month on its day; every 2 weeks, once per two weeks', () => {
+  assert.equal(slot('1st 04:00', at(10, 12)), at(1, 4));
+  assert.equal(slot('28th 04:00', at(10, 12)), new Date(2026, 10, 28, 4).getTime());
+  assert.equal(due({ at: '1st 04:00', last: new Date(2026, 10, 1, 4, 3).getTime(), now: at(1, 4) }), true);
+  assert.equal(due({ at: '1st 04:00', last: at(1, 4, 3), now: at(20, 4) }), false);
+  assert.equal(due({ at: '1st 04:00', last: at(1, 4, 3), now: new Date(2027, 0, 1, 4).getTime() }), true);
+  // Every 2 weeks: first seen, stored as last Monday's time, then due two Mondays on, and again two weeks later.
+  const biweekly = (last, now) => due({ at: '2w Mon 04:00', last, now });
+  assert.equal(biweekly(at(7, 4), at(14, 4, 1)), false);
+  assert.equal(biweekly(at(7, 4), at(21, 4, 1)), true);
+  assert.equal(biweekly(at(21, 4, 1), at(28, 4, 1)), false);
+  assert.equal(biweekly(at(21, 4, 1), at(35, 4, 1)), true);
+});
+
+test('schedules: a run is switched on only while schedules, the run and its time trigger are', () => {
+  const run = { enabled: true, time: { on: true, at: 'Mon 04:00' }, merges: { on: false, count: 25 } };
+  const of = (schedules, r) => scheduled({ enabled: schedules, minRoom: 30, runs: { maintain: r, backlog: run } }, 'maintain');
+  assert.equal(of(true, run), true);
+  assert.equal(of(false, run), false);
+  assert.equal(of(true, { ...run, enabled: false }), false);
+  assert.equal(of(true, { ...run, time: { on: false, at: 'Mon 04:00' } }), false);
 });

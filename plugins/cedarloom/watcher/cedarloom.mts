@@ -1,6 +1,6 @@
-// The watcher (docs/watcher.md): polls the open pull requests, security alerts and, at level b or c, ready issues of the watched repositories
-// (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and, at
-// level c, weekly runs through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
+// The watcher (docs/watcher.md): polls the open pull requests, security alerts and, where readyIssues is on, ready issues of the watched repositories
+// (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and the
+// scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. No agent runs
 // until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start | stop | end | status | list | poll
@@ -23,7 +23,7 @@ import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Han
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
-import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
+import { due, runBrief, runReport, RUNS, runTitle, scheduled, slot, type Run, type Schedules } from './schedules.mts';
 import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
@@ -32,14 +32,14 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, 
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
-// yet; ready: its repository's readyLabel; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
+// yet; ready: its repository's readyIssues.label; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
-// schedule: the weekly run it is.
+// schedule: the scheduled run it is.
 type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -90,7 +90,7 @@ const writeJson = (file: string, value: unknown) => { writeFileSync(`${file}.tmp
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 
 // One JSON line per worker end in outcomes.jsonl, which the report page counts per day: these keys and nothing else, a model only as
-// one word, as the usage scan stores names. Coordinators and weekly runs are no workers, and a worker gets one line at most. A failed
+// one word, as the usage scan stores names. Coordinators and scheduled runs are no workers, and a worker gets one line at most. A failed
 // write loses the line, not the poll.
 type Outcome = 'merged' | 'failed' | 'stopped' | 'timed out';
 function ended(job: Job, outcome: Outcome) {
@@ -390,8 +390,8 @@ function countJob(job: Job, jobs: Job[]) {
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
-// state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
-// labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
+// state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
+// labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
 // default branch commit whose owner issue the watcher opened or updated; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews).
 type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; reviewsAsked: Map<string, string>; cleaned?: number; self?: string };
@@ -747,20 +747,20 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     }
   }
 
-  // Weekly runs, on each poll that read the config.
+  // Scheduled runs, on each poll that read the config.
   if (configRead) {
-    try { pollSchedules(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} weekly runs`, message(e)); }
+    try { pollSchedules(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e)); }
   }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
-  if (cfg.level !== 'a' && issuesDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
-  else if (cfg.level !== 'a' && issuesDue) {
-    try { pollIssues(repo, clone, base, cfg.readyLabel, writes, cfg.models.build, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
+  if (cfg.readyIssues.enabled && issuesDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
+  else if (cfg.readyIssues.enabled && issuesDue) {
+    try { pollIssues(repo, clone, base, cfg.readyIssues.label, writes, cfg.models.build, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
 }
 
-// At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
-// and no open issue blocks (ready.mts pick), as many as the cap allows, one slot per issue. Its issues are claimed once it runs: readyLabel off, cl:session
+// Where readyIssues is on: one coordinator per repository for its open issues with its label that a person with write access marked ready
+// and no open issue blocks (ready.mts pick), as many as the cap allows, one slot per issue. Its issues are claimed once it runs: the label off, cl:session
 // on, and jobs.json holds them.
 function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, build: Build, poll: Poll) {
   const at = `${repo} ready issues`;
@@ -785,7 +785,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   const cap = admitted(poll.cfg, poll.running.size, build);
   const room = cap.limit - poll.running.size - (cap.limitedBy === 'ceiling' ? 0 : 1);
   if (room < 1) return note(poll, at, `coordinator held: ${cap.line}`);
-  // Who last added readyLabel, from the timeline, read again only once the issue changed.
+  // Who last added the label, from the timeline, read again only once the issue changed.
   const labeler = (n: number, updatedAt: string) => {
     const at = `${key(repo, n)} ${ready.toLowerCase()}`;
     const known = poll.labelers.get(at);
@@ -813,30 +813,31 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   note(poll, at, `coordinator ${job.job} started for ${picked.map((n) => `#${n}`).join(', ')}${unclaimed.length ? `; ${unclaimed.length} not labelled` : ''}`);
 }
 
-// At level c: each weekly run that is due (schedules.mts due) starts as one job, within the cap, while no earlier run of it still runs.
-// schedules.json keeps when each last started, or when the watcher saw it turned on at level c, so a restart starts nothing twice and
-// a run turned on waits for its time; a run turned off or below level c leaves it. A start that fails is logged and counts as this
-// week's run.
+// Each scheduled run that is switched on and due (schedules.mts) starts as one job, on its models or else models.build, within the
+// cap, while no earlier run of it still runs. schedules.json keeps when each last started, or the latest time of it when the watcher
+// saw it switched on, so a restart starts nothing twice and a run switched on waits for its next time; a run switched off leaves it.
+// A start that fails is logged and counts as this time's run.
 function pollSchedules(repo: string, clone: () => string, base: string, cfg: Config, poll: Poll) {
   const last = readJson<Record<string, string>>(SCHEDULES, {});
   const now = Date.now();
   for (const run of Object.keys(RUNS) as Run[]) {
     const at = `${repo} ${run} run`;
     const k = `${repo.toLowerCase()} ${run}`;
-    const on = cfg.level === 'c' && cfg.schedules[run] !== false;
+    const r = cfg.schedules.runs[run];
+    const on = scheduled(cfg.schedules, run);
     if (on === (last[k] === undefined)) {
-      if (on) last[k] = new Date(now).toISOString();
+      if (on) last[k] = new Date(slot(r.time.at, now)).toISOString();
       else delete last[k];
       writeJson(SCHEDULES, last);
       continue;
     }
-    if (!due({ level: cfg.level, when: cfg.schedules[run], last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
+    if (!due({ at: r.time.at, last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
     // A run held by a pause starts once on the first poll after the resume.
     if (isPaused(cfg, repo)) { note(poll, at, `due, held: ${PAUSED}`); continue; }
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
     const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
-    const room = admitted(poll.cfg, poll.running.size, cfg.models.build);
+    const room = admitted(poll.cfg, poll.running.size, r.models ? { candidates: r.models } : cfg.models.build);
     if (!room.fits) { note(poll, at, `held: ${room.line}`); continue; }
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);
@@ -844,11 +845,11 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
       const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, room.candidate, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job}`);
-    } catch (e) { note(poll, at, `not started, runs again next week: ${message(e)}`); }
+    } catch (e) { note(poll, at, `not started, runs again at its next time: ${message(e)}`); }
   }
 }
 
-// The end of a weekly run: a done one's summary goes to the owner as one issue labelled needs-owner, or as a comment on the open issue
+// The end of a scheduled run: a done one's summary goes to the owner as one issue labelled needs-owner, or as a comment on the open issue
 // an earlier run filed. Any other end, and a filing that fails, files nothing; the next week runs again.
 function endRun(job: Job & { schedule: Run }, s: Status): string {
   const summary = s.result?.summary;
@@ -883,8 +884,8 @@ function unfinished(repo: string, n: number): boolean {
 }
 
 // The end of a coordinator: its workers join jobs.json, so the cap counts those that still run, stop and the daily cleanup reach them,
-// and one that still runs is handled as any worker when it ends (cycle). Each of its issues loses the claim (cl:session, and readyLabel where the claim left it). One it left unfinished (above)
-// goes to the owner with needs-owner, never back to readyLabel, so neither a failing coordinator nor a worker that outlived it starts
+// and one that still runs is handled as any worker when it ends (cycle). Each of its issues loses the claim (cl:session, and the ready label where the claim left it). One it left unfinished (above)
+// goes to the owner with needs-owner, never back to the ready label, so neither a failing coordinator nor a worker that outlived it starts
 // again: after `stop` silently, after any other end with one comment. Each issue dealt with leaves job.issues, so a failed call
 // retries only the rest. Its session is stopped, so none stays open in an interactive runtime.
 function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Job[], status: string): string {
@@ -955,7 +956,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 
-// Whether job is out of time at now: a coordinator or weekly run coordinatorHours after it started, a follow-up or fix worker
+// Whether job is out of time at now: a coordinator or scheduled run coordinatorHours after it started, a follow-up or fix worker
 // WORKER_HOURS after it started or last ran again after it waited. A worker that waited at the last poll, a coordinator's worker
 // and a job that ended have no limit.
 export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, coordinatorHours: number): boolean {
@@ -1031,7 +1032,7 @@ export function cycle(memory: Memory) {
       if (s.status === 'needs-you') { for (const k of slots(job)) running.add(k); waiting.set(live(job), job); }
       if (s.status === 'needs-you' && job.asked) continue;
       if (job.schedule) {
-        // Nobody answers a weekly run: one that waits is stopped. Handled before the report, so a run never files twice.
+        // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`); } }
         job.handled = true;
         writeJson(JOBS, jobs);

@@ -208,47 +208,87 @@ test('config: each feature and the mode come from the last layer that sets them;
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: level is the strictest any layer sets, and a while the owner sets none; readyLabel comes from the last layer that sets it', () => {
+test('config: readyIssues and schedules switch on only in the machine config or its repos section, off in any layer wins, values come from the last layer', () => {
   const resolved = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
-  for (const [machine, committed, level] of [
-    [undefined, undefined, 'a'],
-    [{ level: 'b' }, undefined, 'b'],
-    [local({ level: 'b' }), undefined, 'b'],
-    [undefined, { level: 'b' }, 'a'],
-    [{ level: 'b' }, { level: 'b' }, 'b'],
-    [{ level: 'b' }, { level: 'a' }, 'a'],
-    [{ level: 'b', ...local({ level: 'a' }) }, undefined, 'a'],
-    [{ level: 'a', ...local({ level: 'b' }) }, undefined, 'a'],
-    [undefined, { level: 'c' }, 'a'],
-    [{ level: 'c' }, undefined, 'c'],
-    [local({ level: 'c' }), { level: 'c' }, 'c'],
-    [{ level: 'c' }, { level: 'b' }, 'b'],
-    [{ level: 'b' }, { level: 'c' }, 'b'],
-    [{ level: 'b', ...local({ level: 'c' }) }, undefined, 'b'],
-  ]) assert.equal(resolved(machine, committed).level, level, JSON.stringify({ machine, committed }));
-  assert.equal(resolved({ readyLabel: 'ready', ...local({ readyLabel: 'agent: go' }) }, undefined).readyLabel, 'agent: go');
-  assert.equal(resolved({ readyLabel: 'ready' }, { readyLabel: 'build me' }).readyLabel, 'build me');
+  const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
+  const none = resolved(undefined, undefined);
+  assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
+    readyIssues: { enabled: false, label: 'cl:ready' },
+    schedules: { enabled: true, minRoom: 30, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
+  });
+  for (const [machine, committed, enabled] of [
+    [{ readyIssues: { enabled: true } }, undefined, true],
+    [local({ readyIssues: { enabled: true } }), undefined, true],
+    [{ readyIssues: { enabled: true }, ...local({ readyIssues: { enabled: false } }) }, undefined, false],
+    [{ readyIssues: { enabled: false }, ...local({ readyIssues: { enabled: true } }) }, undefined, false],
+    [{ readyIssues: { enabled: true } }, { readyIssues: { enabled: false } }, false],
+  ]) assert.equal(resolved(machine, committed).readyIssues.enabled, enabled, JSON.stringify({ machine, committed }));
+  assert.equal(resolved({ readyIssues: { label: 'ready' }, ...local({ readyIssues: { label: 'agent: go' } }) }, undefined).readyIssues.label, 'agent: go');
+  // A run switched on locally, its time trigger switched off by the committed file: the time stays.
+  const maintain = { enabled: true, time: { on: true, at: 'Tue 05:00' }, merges: { on: true, count: 10 }, models: pair('opus', 'high') };
+  const on = resolved({ schedules: { minRoom: 50 }, ...local({ schedules: { runs: { maintain } } }) }, { schedules: { runs: { maintain: { time: { on: false }, merges: { count: 12 } } } } }).schedules;
+  assert.deepEqual(on, { enabled: true, minRoom: 50, runs: { maintain: { enabled: true, time: { on: false, at: 'Tue 05:00' }, merges: { on: true, count: 12 }, models: pair('opus', 'high') }, backlog: run('Thu 04:00') } });
+  assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { enabled: false } }).schedules.enabled, false);
+  assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { runs: { maintain: { enabled: false } } } }).schedules.runs.maintain.enabled, false);
+});
+
+test('config: the old watcher keys and a malformed readyIssues or schedules are refused', () => {
   for (const [files, message] of [
-    [{ committed: { level: 'd' } }, /cedarloom\.json: level: must be one of a, b, c/],
+    [{ committed: { level: 'b' } }, /cedarloom\.json: level: unknown key/],
+    [{ machine: { readyLabel: 'cl:ready' } }, /readyLabel: unknown key/],
+    [{ machine: { repos: { 'owner/repo': { level: 'c' } } } }, /repos\["owner\/repo"\]\.level: unknown key/],
+    [{ machine: { schedules: { maintain: 'Mon 04:00' } } }, /schedules\.maintain: unknown key, expected one of enabled, minRoom, runs/],
+    [{ machine: { schedules: { runs: { security: { enabled: true } } } } }, /schedules\.runs\.security: unknown key, expected one of maintain, backlog/],
+    [{ machine: { schedules: ['Mon 04:00'] } }, /schedules: must be an object/],
+    [{ machine: { readyIssues: { enabled: 'yes' } } }, /readyIssues\.enabled: must be true or false/],
+    ...[-1, 101, 2.5, '30'].map((room) => [{ machine: { schedules: { minRoom: room } } }, /schedules\.minRoom: must be a whole number from 0 to 100/]),
+    ...[0, 1001, 2.5].map((count) => [{ machine: { schedules: { runs: { maintain: { merges: { count } } } } } }, /merges\.count: must be a whole number from 1 to 1000/]),
+    [{ machine: { schedules: { runs: { maintain: { models: [candidate('codex', 'gpt-x', 'high')] } } } } }, /schedules\.runs\.maintain\.models: must name a Claude candidate/],
+    [{ machine: { schedules: { runs: { maintain: { models: pair('opus', 'huge') } } } } }, /schedules\.runs\.maintain\.models\[0\]\.effort: must be one of/],
     [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
-    [{ machine: local({ coordinatorHours: 4 }) }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
+    [{ machine: { coordinatorHours: 4, repos: { 'owner/repo': { coordinatorHours: 4 } } } }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
-    [{ machine: local({ level: 2 }) }, /repos\["owner\/repo"\]\.level: must be one of a, b, c/],
-    ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyLabel: label } }, /readyLabel: must be a label name of 1 to 50 characters/]),
+    ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyIssues: { label } } }, /readyIssues\.label: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: schedules: each weekly run is off once a layer turns it off, else at the time the last layer sets', () => {
-  const resolved = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).schedules;
-  assert.deepEqual(resolved(undefined, undefined), { maintain: 'Mon 04:00', backlog: 'Thu 04:00' });
-  assert.deepEqual(resolved({ schedules: { maintain: 'Sat 22:30' }, repos: { 'owner/repo': { schedules: { maintain: 'Sun 01:00' } } } }, undefined), { maintain: 'Sun 01:00', backlog: 'Thu 04:00' });
-  assert.deepEqual(resolved({ schedules: { backlog: false } }, { schedules: { backlog: 'Fri 09:00', maintain: false } }), { maintain: false, backlog: false });
-  for (const [files, message] of [
-    ...['Mon 4:00', 'mon 04:00', 'Monday 04:00', 'Mon 24:00', 'Mon 04:60', 'Mon  04:00', '', true, null, 7].map((time) => [{ committed: { schedules: { maintain: time } } }, /cedarloom\.json: schedules\.maintain: must be false or a weekday and time as "Mon 04:00"/]),
-    [{ machine: { repos: { 'owner/repo': { schedules: { plan: 'Mon 04:00' } } } } }, /repos\["owner\/repo"\]\.schedules\.plan: unknown key, expected one of maintain, backlog/],
-    [{ machine: { schedules: ['Mon 04:00'] } }, /schedules: must be an object/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+test('config: a run time takes a weekday, every 2 weeks or a day of the month from 1st to 28th', () => {
+  const at = (when) => resolveConfig({ ...setup({ machine: { schedules: { runs: { backlog: { time: { at: when } } } } } }), repo: 'owner/repo' }).schedules.runs.backlog.time.at;
+  for (const when of ['Sun 23:59', '2w Tue 04:00', '1st 00:00', '2nd 04:00', '3rd 04:00', '4th 04:00', '11th 04:00', '12th 04:00', '13th 04:00', '21st 04:00', '22nd 04:00', '23rd 04:00', '28th 04:00']) assert.equal(at(when), when);
+  for (const when of ['Mon 4:00', 'mon 04:00', 'Monday 04:00', 'Mon 24:00', 'Mon 04:60', 'Mon  04:00', '29th 04:00', '31st 04:00', '1th 04:00', '11st 04:00', '12nd 04:00', '13rd 04:00', '2w 1st 04:00', '3w Mon 04:00', '', true, 7]) {
+    assert.throws(() => at(when), /schedules\.runs\.backlog\.time\.at: must be a weekday and time as "Mon 04:00"/, String(when));
+  }
+});
+
+test('config: a committed file may only switch off, raise merges.count or name a later or rarer time', () => {
+  const resolved = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).schedules.runs.maintain;
+  const time = (when) => ({ schedules: { runs: { maintain: { time: { at: when } } } } });
+  const count = (n) => ({ schedules: { runs: { maintain: { merges: { count: n } } } } });
+  const local = (settings) => ({ repos: { 'owner/repo': settings } });
+  for (const [path, value] of [
+    ['readyIssues.enabled', { readyIssues: { enabled: true } }],
+    ['schedules.enabled', { schedules: { enabled: true } }],
+    ['schedules.runs.maintain.enabled', { schedules: { runs: { maintain: { enabled: true } } } }],
+    ['schedules.runs.maintain.time.on', { schedules: { runs: { maintain: { time: { on: true } } } } }],
+    ['schedules.runs.maintain.merges.on', { schedules: { runs: { maintain: { merges: { on: true } } } } }],
+  ]) assert.throws(() => resolved(undefined, value), new RegExp(`cedarloom\\.json: ${path.replaceAll('.', '\\.')}: a committed file may only switch off`));
+  for (const [path, value] of [
+    ['readyIssues.label', { readyIssues: { label: 'go' } }],
+    ['schedules.minRoom', { schedules: { minRoom: 80 } }],
+    ['schedules.runs.maintain.models', { schedules: { runs: { maintain: { models: pair('fable', 'max') } } } }],
+  ]) assert.throws(() => resolved(undefined, value), new RegExp(`cedarloom\\.json: ${path.replaceAll('.', '\\.')}: set it in the machine config or its repos section`));
+  // Later in the period or rarer than the time before it, from the default or the local layer.
+  for (const [before, after] of [[undefined, 'Mon 04:00'], [undefined, 'Mon 05:00'], [undefined, 'Sun 00:00'], [undefined, '2w Mon 03:00'], [undefined, '1st 00:00'], ['Wed 04:00', 'Wed 04:00'], ['2w Tue 04:00', '2w Fri 04:00'], ['2w Sun 04:00', '3rd 04:00'], ['10th 04:00', '11th 01:00']]) {
+    assert.equal(resolved(before && local(time(before)), time(after)).time.at, after, `${before} to ${after}`);
+  }
+  for (const [before, after] of [[undefined, 'Mon 03:59'], ['Wed 04:00', 'Tue 23:00'], ['2w Mon 04:00', 'Sun 04:00'], ['1st 04:00', 'Sun 04:00'], ['1st 04:00', '2w Sun 04:00'], ['10th 04:00', '9th 23:00']]) {
+    assert.throws(() => resolved(before && local(time(before)), time(after)), /cedarloom\.json: schedules\.runs\.maintain\.time\.at: .* a committed file may only name a later or rarer time/, `${before} to ${after}`);
+  }
+  assert.equal(resolved(undefined, count(25)).merges.count, 25);
+  assert.equal(resolved(local(count(10)), count(11)).merges.count, 11);
+  assert.throws(() => resolved(undefined, count(24)), /cedarloom\.json: schedules\.runs\.maintain\.merges\.count: 24 is below 25 .* a committed file may only raise it/);
+  assert.throws(() => resolved(local(count(40)), count(30)), /merges\.count: 30 is below 40/);
 });
 
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {

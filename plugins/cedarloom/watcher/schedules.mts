@@ -1,10 +1,14 @@
-// The watcher's weekly runs at level c (docs/watcher.md#weekly-runs), without I/O: when a run is due, the brief it gets and the issue
-// it leaves. Each run is a skill audit that changes nothing; the owner runs the approved part in a session.
+// The watcher's scheduled runs (docs/watcher.md#scheduled-runs), without I/O: whether a run is on and due, the brief it gets and the
+// issue it leaves. Each run is a skill audit that changes nothing; the owner runs the approved part in a session.
+import type { Host } from '../skills/coordinate/host-usage.mts';
 import { PUBLIC } from './alerts.mts';
 
 // Each run's skill and its arguments.
 export const RUNS = { maintain: 'recurring audit-only', backlog: 'audit-only' } as const;
 export type Run = keyof typeof RUNS;
+type Candidate = { host: Host; model: string; effort?: string };
+export type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
+export type Schedules = { enabled: boolean; minRoom: number; runs: Record<Run, ScheduledRun> };
 // What a run does beyond its skill: the backlog run reads only trusted text, which its fetch filters (backlog.mts --trusted-only).
 const EXTRA: Record<Run, string[]> = {
   maintain: [],
@@ -15,29 +19,52 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // GitHub takes an issue body or comment of at most 65,536 characters.
 const MAX_SUMMARY = 60_000;
 
-// The latest time at or before now that falls on when ("Mon 04:00", the loader checked it), in machine time.
-function lastSlot(when: string, now: number): number {
-  const [day = '', time = ''] = when.split(' ');
+const DAY = 86_400_000;
+// The least time between two starts of a run: its period less a day, so a committed later or rarer time adds no start within one
+// period. A start more than a day late can skip the next time.
+const GAP = { weekly: 6 * DAY, biweekly: 13 * DAY, monthly: 27 * DAY };
+const kindOf = (at: string) => (at.startsWith('2w ') ? 'biweekly' : /^\d/.test(at) ? 'monthly' : 'weekly');
+
+// Whether the run is switched on: schedules, the run and its time trigger. The watcher starts runs by their time alone.
+export const scheduled = (schedules: Schedules, run: Run) => schedules.enabled && schedules.runs[run].enabled && schedules.runs[run].time.on;
+
+// The latest time at or before now that falls on at ("Mon 04:00", "2w Tue 04:00" or "1st 04:00", the loader checked it): its
+// weekday or day of the month and its time, in machine time.
+export function slot(at: string, now: number): number {
+  const [day = '', time = ''] = at.split(' ').slice(-2);
   const [hours = 0, minutes = 0] = time.split(':').map(Number);
-  const slot = new Date(now);
-  slot.setDate(slot.getDate() - ((slot.getDay() - DAYS.indexOf(day) + 7) % 7));
-  slot.setHours(hours, minutes, 0, 0);
-  if (slot.getTime() > now) slot.setDate(slot.getDate() - 7);
-  return slot.getTime();
+  const s = new Date(now);
+  if (kindOf(at) === 'monthly') {
+    // Days 1 to 28 exist in every month.
+    s.setDate(parseInt(day, 10));
+    s.setHours(hours, minutes, 0, 0);
+    if (s.getTime() > now) s.setMonth(s.getMonth() - 1);
+    return s.getTime();
+  }
+  s.setDate(s.getDate() - ((s.getDay() - DAYS.indexOf(day) + 7) % 7));
+  s.setHours(hours, minutes, 0, 0);
+  if (s.getTime() > now) s.setDate(s.getDate() - 7);
+  return s.getTime();
 }
 
-// Whether a weekly run starts now: at level c, turned on (when is not false), and not started since its latest time, so a run missed
-// for weeks starts once. last: when it last started, or when the watcher first saw it at level c; undefined: never, and it waits.
-export function due({ level, when, last, now }: { level: string; when: string | false; last: number | undefined; now: number }): boolean {
-  return level === 'c' && when !== false && last !== undefined && last < lastSlot(when, now);
+// Whether a switched-on run starts now: not started since its latest time (every 2 weeks: since the time a week before it) nor
+// within its gap, so a run missed for weeks starts once. last: when it last started, or the latest time when the watcher first saw
+// it on, so it waits for its next time; undefined: never, and it waits.
+export function due({ at, last, now }: { at: string; last: number | undefined; now: number }): boolean {
+  if (last === undefined) return false;
+  const kind = kindOf(at);
+  const s = new Date(slot(at, now));
+  // setDate keeps the local time across a daylight saving change.
+  if (kind === 'biweekly') s.setDate(s.getDate() - 7);
+  return last < s.getTime() && now - last >= GAP[kind];
 }
 
 // The run's brief: the skill (its SKILL.md in this plugin) on the worker's own worktree, audit only.
 export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: string }): string {
   return [
-    `# CedarLoom weekly run: ${run} on ${repo}`,
+    `# CedarLoom scheduled run: ${run} on ${repo}`,
     '',
-    `The watcher started you for the weekly \`${run} ${RUNS[run]}\` run of ${repo}. Nobody is watching or answers: work alone and ask nothing.`,
+    `The watcher started you for the scheduled \`${run} ${RUNS[run]}\` run of ${repo}. Nobody is watching or answers: work alone and ask nothing.`,
     '',
     `Read \`${skill}\` and follow its steps with the arguments \`${RUNS[run]}\`: \`<skill folder>\` is that file's folder. These changes win over the skill:`,
     '',
@@ -55,5 +82,5 @@ export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: 
 export const runTitle = (run: Run) => `CedarLoom weekly ${run} audit`;
 export function runReport(run: Run, summary: string): string {
   const text = summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY)}\n\n(Cut at ${MAX_SUMMARY} characters.)` : summary;
-  return `The watcher's weekly \`${run} ${RUNS[run]}\` run audits only: it was told to change nothing. Run the part you approve in a session with \`/cedarloom:${run}\`, then close this issue: while it is open, the next run's report goes here as a comment.\n\n${text}`;
+  return `The watcher's scheduled \`${run} ${RUNS[run]}\` run audits only: it was told to change nothing. Run the part you approve in a session with \`/cedarloom:${run}\`, then close this issue: while it is open, the next run's report goes here as a comment.\n\n${text}`;
 }
