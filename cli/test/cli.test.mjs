@@ -277,3 +277,20 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
   assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
 });
+
+test('cli: report prints the usage table and the chart page path, and a refused period exits 1 with its message', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  mkdirSync(join(home, 'claude', 'projects', 'p'), { recursive: true });
+  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
+  writeFileSync(join(home, 'claude', 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);
+  const run = cli.env({ HOME: home, CODEX_HOME: join(home, 'codex') });
+
+  const out = run('report', 'all');
+  assert.equal(out.status, 0, out.stderr);
+  assert.ok(out.stdout.includes('| skill | daily | Claude Code | 1 | 0 |'), out.stdout);
+  assert.ok(out.stdout.endsWith(`${join(home, 'state', 'cedarloom', 'report.html')}\n`), out.stdout);
+
+  const refused = run('report', '--since', '3w');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
+});
