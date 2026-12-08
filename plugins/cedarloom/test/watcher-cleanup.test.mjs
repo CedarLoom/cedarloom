@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { cleanBranches, retire } from '../watcher/cleanup.mts';
+import { cleanBranches, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -71,4 +71,77 @@ test('watcher cleanup: only an ended, handled worker goes, once its pull request
     [{ handled: false }, 'done', 'MERGED', 0],
     [{ count: 'CedarLoom follow-up 1 of 2: x' }, 'done', 'MERGED', 0],
   ]) assert.equal(retire(job(over), status, state, now, days), null, JSON.stringify({ over, status, state, days }));
+});
+
+const DAY = 86_400_000;
+const fill = (dir, file = 'f') => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, file), 'x'.repeat(10_000)); };
+
+test('watcher cleanup: a finished worker loses ignored dependency folders a day after its last change, a running one or a recent change keeps them', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-deps-')));
+  const repo = join(root, 'clone');
+  mkdirSync(repo);
+  const git = initRepo(repo);
+  writeFileSync(join(repo, '.gitignore'), 'node_modules/\n.venv/\ndist\nbuild/\n.turbo\n*.pyc\n');
+  fill(join(repo, 'build'), 'tracked.txt');
+  git('add', '-f', '.gitignore', 'build/tracked.txt');
+  git('commit', '-qm', 'ignore');
+  const wt = join(root, 'wt');
+  git('worktree', 'add', '-q', '--detach', wt);
+  fill(join(wt, 'node_modules', 'a'));
+  fill(join(wt, 'packages', 'p', 'dist'));
+  fill(join(wt, '.venv', 'lib'));
+  fill(join(wt, 'build'), 'gen.o');
+  fill(join(wt, 'dist-repo', 'dist', '.git'));
+  writeFileSync(join(wt, 'dist-repo', '.gitignore'), '');
+  const outside = join(root, 'outside');
+  fill(outside);
+  symlinkSync(outside, join(wt, '.turbo'));
+  writeFileSync(join(wt, 'packages', 'dist'), 'a file');
+  // Not ignored, though all it holds is.
+  fill(join(wt, 'tools', '.venv'), 'x.pyc');
+  writeFileSync(join(wt, 'tools', '.gitignore'), '!.venv/\n');
+  const job = { handled: true };
+  const present = () => ['node_modules', 'packages/p/dist', '.venv', 'build/tracked.txt', 'build/gen.o', 'dist-repo/dist/.git', '.turbo', 'outside/f', 'packages/dist', 'tools/.venv']
+    .filter((p) => existsSync(p.startsWith('outside') ? join(root, p) : join(wt, p)));
+  const all = present();
+  const later = Date.now() + 2 * DAY;
+
+  assert.deepEqual(pruneDependencies(job, 'running', wt, hookFreeGit(wt), [], later).removed, []);
+  assert.deepEqual(pruneDependencies(job, 'done', wt, hookFreeGit(wt), [join(wt, 'node_modules', 'a', 'f')], later).removed, []);
+  assert.deepEqual(pruneDependencies(job, 'done', wt, hookFreeGit(wt), [], Date.now()).removed, []);
+  assert.throws(() => pruneDependencies(job, 'done', repo, hookFreeGit(repo), [], later), /linked worktree/);
+  assert.deepEqual(present(), all);
+
+  const out = pruneDependencies(job, 'done', wt, hookFreeGit(wt), [], later);
+  assert.deepEqual(out.removed.map((r) => r.path).sort(), [join(wt, '.venv'), join(wt, 'node_modules'), join(wt, 'packages', 'p', 'dist')]);
+  assert.ok(out.removed.every((r) => r.bytes >= 10_000));
+  assert.deepEqual(present(), ['build/tracked.txt', 'build/gen.o', 'dist-repo/dist/.git', '.turbo', 'outside/f', 'packages/dist', 'tools/.venv']);
+});
+
+test('watcher cleanup: a session scratch folder goes 3 days after its last change, unless a process holds it, its session is open or its transcript changed', () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-sessions-')));
+  const root = join(base, 'claude-1');
+  const config = join(base, 'config');
+  const id = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+  const session = (n) => join(root, '-proj', id(n));
+  for (const n of [1, 2, 3, 4, 5]) fill(session(n));
+  fill(join(root, '-proj', 'not-a-session'));
+  fill(join(base, 'elsewhere', id(6)));
+  symlinkSync(join(base, 'elsewhere', id(6)), join(root, '-proj', id(6)));
+  const later = Date.now() + 4 * DAY;
+  // 2: a process holds a file; 3: its transcript changed an hour ago; 4: its session is open (this process).
+  fill(join(config, 'projects', '-other'), `${id(3)}.jsonl`);
+  utimesSync(join(config, 'projects', '-other', `${id(3)}.jsonl`), new Date(later - 3_600_000), new Date(later - 3_600_000));
+  mkdirSync(join(config, 'sessions'));
+  writeFileSync(join(config, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: id(4) }));
+  // 5: a change an hour ago.
+  utimesSync(join(session(5), 'f'), new Date(later - 3_600_000), new Date(later - 3_600_000));
+  const held = [join(session(2), 'f')];
+
+  assert.deepEqual(sweepSessions(root, [config], held, Date.now()).removed, []);
+  const out = sweepSessions(root, [config], held, later);
+  assert.deepEqual(out.removed.map((r) => r.path), [session(1)]);
+  assert.ok(out.removed[0].bytes >= 10_000);
+  assert.deepEqual([2, 3, 4, 5, 6].filter((n) => existsSync(session(n))), [2, 3, 4, 5, 6]);
+  assert.ok(existsSync(join(root, '-proj', 'not-a-session', 'f')) && existsSync(join(base, 'elsewhere', id(6), 'f')));
 });

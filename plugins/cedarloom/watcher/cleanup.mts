@@ -1,16 +1,43 @@
 // The watcher's daily cleanup (docs/watcher.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
-// of a merged pull request goes, and when the next run is due. It never deletes work that only this machine holds.
+// of a merged pull request goes, which dependency folders of a kept worker and which old session scratch folders go, and when the next
+// run is due. It never deletes work that only this machine holds.
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, sep } from 'node:path';
+
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
+type Removal = { path: string; bytes: number };
+type Failure = { path: string; why: string };
 
 const DAY = 86_400_000;
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
+const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
+const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-// Why the worker of job goes now, or null to keep it. Only an ended worker whose end the watcher has dealt with (its question and
-// count comment posted) goes: once its pull request is merged or closed, or daysKept days after it started. state: its pull
-// request's state, null without one.
+// An ended worker whose end the watcher has dealt with: its question and count comment posted.
+const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
+const inside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
+const reason = (e: unknown) => String((e as Error).message).split('\n')[0] ?? '';
+
+// The newest change below path, path included (mtime or ctime, as an extract keeps old mtimes), its disk use and whether a .git is
+// inside. It never follows a link.
+export function walk(path: string): { newest: number; bytes: number; git: boolean } {
+  const st = lstatSync(path);
+  const out = { newest: Math.max(st.mtimeMs, st.ctimeMs), bytes: st.blocks * 512, git: false };
+  if (!st.isDirectory()) return out;
+  for (const name of readdirSync(path)) {
+    const inner = walk(join(path, name));
+    out.newest = Math.max(out.newest, inner.newest);
+    out.bytes += inner.bytes;
+    out.git ||= name === '.git' || inner.git;
+  }
+  return out;
+}
+
+// Why the worker of job goes now, or null to keep it. Only a finished worker goes: once its pull request is merged or closed, or
+// daysKept days after it started. state: its pull request's state, null without one.
 export function retire(job: { started: string; handled?: boolean; count?: string }, status: string, state: string | null, now: number, daysKept: number): string | null {
-  if (!['done', 'failed', 'stopped'].includes(status) || !job.handled || job.count !== undefined) return null;
+  if (!finished(job, status)) return null;
   if (state === 'MERGED' || state === 'CLOSED') return `its pull request is ${state.toLowerCase()}`;
   const age = now - Date.parse(job.started);
   return age >= daysKept * DAY ? `ended, started ${Math.floor(age / DAY)} days ago` : null;
@@ -42,6 +69,70 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
     }
   }
   return { deleted, kept };
+}
+
+// Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, once nothing in its worktree changed for 24
+// hours and no process holds a path in it (held). Only a folder git ignores, reached through no link, that holds no .git, goes.
+// worktree: the one its runtime's status names, which must be a linked worktree whose top it is, never the user's own clone; git
+// runs in it.
+export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, git: Git, held: string[], now: number) {
+  const removed: Removal[] = [], failed: Failure[] = [];
+  if (!finished(job, status)) return { removed, failed };
+  if (!isAbsolute(worktree)) throw new Error(`${worktree} is no absolute path`);
+  if (!existsSync(worktree)) return { removed, failed };
+  if (!lstatSync(worktree).isDirectory()) throw new Error(`${worktree} is no folder`);
+  const top = realpathSync(worktree);
+  if (git('rev-parse', '--show-toplevel').trim() !== top || git('rev-parse', '--absolute-git-dir') === git('rev-parse', '--path-format=absolute', '--git-common-dir')) throw new Error(`${worktree} is no linked worktree's top`);
+  if (held.some((path) => inside(path, top)) || now - walk(top).newest < DAY) return { removed, failed };
+  // Ignored folders whole, each with a trailing slash; a folder that holds a tracked file is not one, a link has no slash.
+  for (const entry of git('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory').split('\0')) {
+    if (!entry.endsWith('/') || !DEPENDENCIES.has(basename(entry))) continue;
+    const path = join(top, entry.slice(0, -1));
+    try {
+      if (!lstatSync(path).isDirectory() || realpathSync(path) !== path) continue;
+      // --directory also lists a folder that only holds ignored files.
+      try { git('check-ignore', '-q', '--', entry); } catch { continue; }
+      const { bytes, git: repository } = walk(path);
+      if (repository) continue;
+      rmSync(path, { recursive: true });
+      removed.push({ path, bytes });
+    } catch (e) { failed.push({ path, why: reason(e) }); }
+  }
+  return { removed, failed };
+}
+
+// Removes each Claude Code session scratch folder root/<project>/<session>/ once nothing in it changed for 3 days, no process holds
+// a path in it (held), no live session of configDirs names it and its transcript <configDir>/projects/*/<session>.jsonl did not
+// change for 3 days; a transcript Claude Code already deleted counts as unchanged. root must be this user's own folder.
+export function sweepSessions(root: string, configDirs: string[], held: string[], now: number) {
+  const removed: Removal[] = [], failed: Failure[] = [];
+  if (!existsSync(root)) return { removed, failed };
+  const st = lstatSync(root);
+  if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${root} is no folder of this user`);
+  const top = realpathSync(root);
+  const listed = (dir: string) => { try { return readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; } };
+  const projects = configDirs.flatMap((dir) => listed(join(dir, 'projects')).map((name) => join(dir, 'projects', name)));
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
+  // Claude Code's <configDir>/sessions/<pid>.json of each open session; a pid taken over by another process only keeps more.
+  const live = new Set(configDirs.flatMap((dir) => listed(join(dir, 'sessions')).filter((name) => name.endsWith('.json')).map((name) => {
+    const record = JSON.parse(readFileSync(join(dir, 'sessions', name), 'utf8')) as { pid?: unknown; sessionId?: unknown };
+    return typeof record.pid === 'number' && typeof record.sessionId === 'string' && alive(record.pid) ? record.sessionId : '';
+  })));
+  const changed = (file: string) => { try { const s = statSync(file); return Math.max(s.mtimeMs, s.ctimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw e; } };
+  // A directory entry of a link is no directory.
+  for (const project of readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory())) {
+    for (const session of listed(join(top, project.name)).filter((name) => SESSION.test(name))) {
+      const path = join(top, project.name, session);
+      try {
+        if (!lstatSync(path).isDirectory() || live.has(session) || held.some((p) => inside(p, path))) continue;
+        const { newest, bytes } = walk(path);
+        if (now - newest < 3 * DAY || projects.some((dir) => now - changed(join(dir, `${session}.jsonl`)) < 3 * DAY)) continue;
+        rmSync(path, { recursive: true });
+        removed.push({ path, bytes });
+      } catch (e) { failed.push({ path, why: reason(e) }); }
+    }
+  }
+  return { removed, failed };
 }
 
 // The first time of day time (HH:MM, local) after last (ms).

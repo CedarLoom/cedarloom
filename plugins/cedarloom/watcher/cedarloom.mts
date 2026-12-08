@@ -5,8 +5,8 @@
 // until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start | stop | end | status | list | poll
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program, startTime } from '../adapter/plain.mts';
@@ -20,7 +20,7 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
+import { cleanBranches, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
@@ -36,7 +36,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, 
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
 // schedule: the weekly run it is.
 type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
 type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
@@ -1136,12 +1136,35 @@ export function cycle(memory: Memory) {
   return { cfg, repos, handled: poll.handled, unread };
 }
 
+// The paths every process of this user holds open, working folders included, from one lsof run.
+const openPaths = () => exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n']).split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
+const MIB = 2 ** 20;
+const logRemovals = (at: string, out: { removed: { path: string; bytes: number }[]; failed: { path: string; why: string }[] }) => {
+  for (const r of out.removed) log(`${at}: removed ${r.path} (${(r.bytes / MIB).toFixed(1)} MiB on disk)`);
+  for (const f of out.failed) log(`${at}: ${f.path} not removed: ${f.why}`);
+};
+// Claude Code's session scratch root, as its CLAUDE_CODE_TMPDIR documents it, and its config folders: each ~/.claude* folder and
+// CLAUDE_CONFIG_DIR.
+const scratchRoot = () => {
+  const set = process.env['CLAUDE_CODE_TMPDIR'];
+  return join(set && isAbsolute(set) ? set : process.platform === 'darwin' ? '/tmp' : tmpdir(), `claude-${process.getuid?.()}`);
+};
+const configDirs = () => {
+  const set = process.env['CLAUDE_CONFIG_DIR'];
+  const dirs = readdirSync(homedir()).filter((name) => name.startsWith('.claude')).map((name) => join(homedir(), name))
+    .filter((dir) => { try { return statSync(dir).isDirectory(); } catch { return false; } });
+  return set && isAbsolute(set) ? [...dirs, set] : dirs;
+};
+
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
-// deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
-// machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
+// deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
+// keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
+// this machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too.
 function cleanup(watched: [string, string | undefined][]) {
   log('cleanup started');
+  let held: string[] | undefined;
+  try { held = openPaths(); } catch (e) { log(`cleanup: open files not read, dependency and session folders kept: ${message(e)}`); }
   const jobs = readJson<Job[]>(JOBS, []);
   const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
   for (const job of jobs) if (!repos.has(job.repo.toLowerCase())) repos.set(job.repo.toLowerCase(), [job.repo, undefined]);
@@ -1167,11 +1190,14 @@ function cleanup(watched: [string, string | undefined][]) {
           }
           const state = job.pr === undefined ? null : (JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string }).state;
           const why = retire(job, s.status, state, Date.now(), repoCfg.daysKept);
-          if (!why) continue;
-          // The adapter refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
-          const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
-          if (out.removed) jobs.splice(jobs.indexOf(job), 1);
-          log(`${at}: worker ${job.job}: ${why}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
+          if (why) {
+            // The adapter refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
+            const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
+            log(`${at}: worker ${job.job}: ${why}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
+            if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
+          }
+          // A runtime without a worktree yet reports none.
+          if (held && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), held, Date.now()));
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`); }
       }
       writeJson(JOBS, jobs);
@@ -1197,6 +1223,9 @@ function cleanup(watched: [string, string | undefined][]) {
       const names = exec(path, ['ps', '-a', '--filter', 'status=exited', '--format', '{{.Names}}']).split('\n').filter(Boolean);
       if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`); }
+  }
+  if (held && process.getuid) {
+    try { logRemovals('cleanup: session scratch', sweepSessions(scratchRoot(), configDirs(), held, Date.now())); } catch (e) { log(`cleanup: session scratch: ${message(e)}`); }
   }
   for (const path of new Set([DIR, ...clones])) {
     try {
