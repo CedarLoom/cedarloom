@@ -1,6 +1,6 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
+Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code and Antigravity sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
 
 ## Mishap trends
 
@@ -8,7 +8,9 @@ Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`
 
 ## Usage report
 
-`/report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
+`/report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: per agent, the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
+
+It reads the Claude Code transcripts in `${CLAUDE_CONFIG_DIR:-~/.claude}/projects` and the Antigravity conversations of the app and its `agy` CLI, one SQLite database each in `~/.gemini/antigravity/conversations` and `~/.gemini/antigravity-cli/conversations`, opened read-only; a folder that does not exist is skipped. Neither format is a documented interface: the Antigravity reader follows `agy` 1.5.25. A subagent's conversation counts for the session that started it. Antigravity records no cache writes, so its rows hold `null` there.
 
 It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and the [watcher's worker outcomes](#worker-outcomes) counted per day and nothing else, and opens offline from the file, in light and dark. It shows:
 
@@ -38,9 +40,10 @@ The scan writes no file, the report only its page, and neither makes a network c
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
 - counts and error counts;
 - the start of the period and the day of each count;
-- session ids, from the transcript file names;
+- the agent, `claude` or `antigravity`;
+- session ids, from the transcript and conversation file names;
 - model names and token totals;
-- a project label: the transcript folder name, which Claude Code derives from the project's path, or with `--hash-projects` the first 12 hex digits of its SHA-256.
+- a project label: the transcript folder name, which Claude Code derives from the project's path (Antigravity: the same name for its first workspace, `other` without one), or with `--hash-projects` the first 12 hex digits of its SHA-256.
 
 It never stores prompt text, assistant text, thinking, tool input or output, file contents, file paths, shell commands or secrets. It reads a tool input in memory only to find a name. No setting adds a field beyond this list.
 
@@ -57,12 +60,12 @@ Each worker gets one line at most. One with a pull request that ended done, or w
 
 ## JSON output
 
-`node scan.mts --json` prints one object, `schema_version` 1:
+`node scan.mts --json` prints one object, `schema_version` 2:
 
 | Field | Value |
 |---|---|
 | `schema_version` | `1`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
-| `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
-| `usage` | one row per project, session, day, kind and name: `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |
-| `tokens` | one row per project, session, day and model: `project`, `session`, `day`, `model`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+| `files`, `sessions`, `skipped_lines` | transcript files and Antigravity databases read, sessions counted, lines that were not JSON and steps that were not readable |
+| `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |
+| `tokens` | one row per agent, project, session, day and model: `agent`, `project`, `session`, `day`, `model`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
