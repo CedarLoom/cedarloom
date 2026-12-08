@@ -2,9 +2,10 @@
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -817,6 +818,33 @@ function tomlTables(text: string): Map<string, Record<string, string>> {
   return tables;
 }
 
+// Codex's fingerprint of a plugin folder (plugin_fingerprint.rs in codex-rs/hooks): a plugin hook's trust holds while its
+// trusted_content_hash equals it, so any change to the folder, a plugin update included, needs trust again. null where Codex cannot
+// fingerprint the folder and skips the hooks.
+function codexFingerprint(root: string): string | null {
+  const hash = createHash('sha256').update('codex-plugin-bundle-v1');
+  const length = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  try {
+    if (!lstatSync(root).isDirectory()) return null;
+    const pending = [root];
+    for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+      const name = Buffer.from(relative(root, path));
+      if (path !== root && /^(__pycache__|\.venv)$|\.(pyc|egg-info)$/.test(basename(path))) continue;
+      hash.update(length(name.length)).update(name);
+      const stat = lstatSync(path);
+      if (stat.isDirectory()) {
+        hash.update('directory');
+        pending.push(...readdirSync(path).sort((a, b) => Buffer.compare(Buffer.from(b), Buffer.from(a))).map((entry) => join(path, entry)));
+      } else if (stat.isFile()) {
+        const bytes = readFileSync(path);
+        if (bytes.length !== stat.size) return null;
+        hash.update('file').update(length(stat.size)).update(bytes);
+      } else return null;
+    }
+  } catch { return null; }
+  return `sha256:${hash.digest('hex')}`;
+}
+
 const readJson = (file: string): unknown => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
 const versionText = (text: string) => versionOf(text)?.join('.') ?? null;
 
@@ -863,15 +891,15 @@ function compare(): Row[] {
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // Codex names a trusted plugin hook <plugin id>:<hooks file>:<event in snake case>:<group>:<hook>.
-    // shortcut: a trusted hook that changed since needs trust again, which Codex checks by a hash this does not compute; compare it if that misleads.
     const hooks = (readJson(join(cache, codexVersion, 'hooks', 'codex.json')) as { hooks?: Record<string, { hooks?: unknown[] }[]> } | undefined)?.hooks ?? {};
     const keys = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g, i) => (g.hooks ?? []).map((_, k) => `hooks.state."${id}:hooks/codex.json:${event.replace(/(?<=.)([A-Z])/g, '_$1').toLowerCase()}:${i}:${k}"`)));
+    const fingerprint = codexFingerprint(join(cache, codexVersion));
     rows.push(
       compared('codex', 'installed', true, true, ''),
       compared('codex', 'version', latest, codexVersion, versionFix(`codex plugin marketplace upgrade ${MARKETPLACE} && codex plugin add ${id}`)),
       compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
       compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
-      compared('codex', 'hooks', true, keys.length ? keys.every((k) => tables.get(k)?.['trusted_hash'] && tables.get(k)?.['enabled'] !== 'false') : null, keys.length ? 'trust the CedarLoom hooks in Codex: /hooks' : `hooks/codex.json not read in ${join(cache, codexVersion)}: codex plugin remove ${id} && codex plugin add ${id}`),
+      compared('codex', 'hooks', true, keys.length ? keys.every((k) => tables.get(k)?.['trusted_hash'] && fingerprint !== null && tables.get(k)?.['trusted_content_hash'] === fingerprint && tables.get(k)?.['enabled'] !== 'false') : null, keys.length ? 'trust the CedarLoom hooks in Codex: /hooks' : `hooks/codex.json not read in ${join(cache, codexVersion)}: codex plugin remove ${id} && codex plugin add ${id}`),
     );
   }
 
