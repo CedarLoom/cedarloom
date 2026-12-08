@@ -1,0 +1,5 @@
+{
+  "plugin": { "lines": 81, "branches": 78, "functions": 86 },
+  "cli": { "lines": 91, "branches": 62, "functions": 84 },
+  "changedLines": 80
+}
