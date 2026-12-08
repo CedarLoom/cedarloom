@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { cleanBranches, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanBranches, cleanUnlisted, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -144,4 +145,34 @@ test('watcher cleanup: a session scratch folder goes 3 days after its last chang
   assert.ok(out.removed[0].bytes >= 10_000);
   assert.deepEqual([2, 3, 4, 5, 6].filter((n) => existsSync(session(n))), [2, 3, 4, 5, 6]);
   assert.ok(existsSync(join(root, '-proj', 'not-a-session', 'f')) && existsSync(join(base, 'elsewhere', id(6), 'f')));
+});
+
+test('watcher cleanup: an unlisted job folder goes through the adapter once daysKept days old; a dirty, a young and a listed one stay', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-unlisted-')));
+  const repo = join(root, 'clone');
+  mkdirSync(repo);
+  const git = initRepo(repo);
+  // HEAD is on an origin branch, as after a push.
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const jobs = join(root, 'state', 'cedarloom', 'plain-adapter');
+  const now = Date.now();
+  const folder = (job, days, dirty = false) => {
+    const worktree = join(jobs, job, 'worktree');
+    git('worktree', 'add', '-q', '--detach', worktree, 'main');
+    if (dirty) writeFileSync(join(worktree, 'notes.txt'), 'only here\n');
+    // A started time no process has: the worker ended.
+    writeFileSync(join(jobs, job, 'job.json'), JSON.stringify({ job, pid: process.pid, started: 'ended', repo, worktree, branch: 'main' }));
+    const at = (now - days * 86_400_000) / 1000;
+    for (const path of [worktree, join(jobs, job, 'job.json'), join(jobs, job)]) utimesSync(path, at, at);
+    return job;
+  };
+  const clean = folder('00000000-0000-4000-8000-000000000001', 8);
+  const dirty = folder('00000000-0000-4000-8000-000000000002', 8, true);
+  const young = folder('00000000-0000-4000-8000-000000000003', 6);
+  const listed = folder('00000000-0000-4000-8000-000000000004', 8);
+  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '..', 'adapter', 'plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
+  const result = cleanUnlisted(jobs, new Set([listed]), now, 7, remove);
+  assert.deepEqual(result.removed, [clean]);
+  assert.deepEqual(result.kept.map((k) => k.job), [dirty]);
+  assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
 });

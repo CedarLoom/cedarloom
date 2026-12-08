@@ -1,7 +1,7 @@
 // The watcher's daily cleanup (docs/watcher.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
-// of a merged pull request goes, which dependency folders of a kept worker and which old session scratch folders go, and when the next
-// run is due. It never deletes work that only this machine holds.
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+// of a merged pull request goes, which job folder no jobs.json record lists, which dependency folders of a kept worker and which old
+// session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
+import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, sep } from 'node:path';
 
 type Git = (...args: string[]) => string;
@@ -10,9 +10,11 @@ type Removal = { path: string; bytes: number };
 type Failure = { path: string; why: string };
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
-const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// The job ids the adapters give and Claude Code's session ids: a job or session folder's name.
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // An ended worker whose end the watcher has dealt with: its question and count comment posted.
 const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
@@ -121,7 +123,7 @@ export function sweepSessions(root: string, configDirs: string[], held: string[]
   const changed = (file: string) => { try { const s = statSync(file); return Math.max(s.mtimeMs, s.ctimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw e; } };
   // A directory entry of a link is no directory.
   for (const project of readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory())) {
-    for (const session of listed(join(top, project.name)).filter((name) => SESSION.test(name))) {
+    for (const session of listed(join(top, project.name)).filter((name) => ID.test(name))) {
       const path = join(top, project.name, session);
       try {
         if (!lstatSync(path).isDirectory() || live.has(session) || held.some((p) => inside(p, path))) continue;
@@ -133,6 +135,33 @@ export function sweepSessions(root: string, configDirs: string[], held: string[]
     }
   }
   return { removed, failed };
+}
+
+// Hands each job folder in root that no jobs.json record lists to remove, the adapter's cleanup, which refuses a running worker and
+// work only this machine holds. A folder goes daysKept days, and at least an hour, after its last change (the newest mtime of the
+// folder and its entries: job.json, a log the worker writes, the worktree's top level), so a job another process still starts stays;
+// a link or another name stays untouched. Returns what went and what stayed, why.
+export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, remove: (id: string) => { removed: boolean; reason?: string }) {
+  let entries: Dirent[];
+  try { entries = readdirSync(root, { withFileTypes: true }); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { removed: [], kept: [] };
+    throw e;
+  }
+  const removed: string[] = [], kept: { job: string; why: string }[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !ID.test(entry.name) || listed.has(entry.name)) continue;
+    try {
+      const dir = join(root, entry.name);
+      const changed = Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs));
+      if (now - changed < Math.max(daysKept * DAY, HOUR)) continue;
+      const out = remove(entry.name);
+      if (out.removed) removed.push(entry.name);
+      else kept.push({ job: entry.name, why: out.reason ?? 'refused' });
+    } catch (e) {
+      kept.push({ job: entry.name, why: String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' });
+    }
+  }
+  return { removed, kept };
 }
 
 // The first time of day time (HH:MM, local) after last (ms).
