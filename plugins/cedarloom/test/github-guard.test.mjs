@@ -115,6 +115,55 @@ test('github guard: a redirection in any shell form hides no refused call', () =
   assert.equal(guard('gh pr view 12 >out.json 2>&1'), null);
 });
 
+test('github guard: a here-document body that feeds a program reading data passes', () => {
+  for (const command of [
+    "cat > notes.md <<'EOF'\nThe owner runs:\ngh pr merge 12\nEOF",
+    "python3 - <<'EOF'\ntext = '''\n- `gh repo edit` is the owner's\n'''\nEOF",
+    'gh issue create --title t --body-file - <<EOF\nthen gh release create v1\nEOF',
+    "gh pr create --title t --body \"$(cat <<'EOF'\ngh repo edit --visibility public\nEOF\n)\"",
+    "sudo tee notes.md <<'EOF' >/dev/null\ngh pr merge 12\nEOF\ngit commit -F - <<'EOF' || true\ngh secret set TOKEN\nEOF",
+    'node <<EOF\nconsole.log(1)\ngh pr merge 12\nEOF',
+    "cat <<-'EOF' > notes.md\n\tgh pr merge 12\n\tEOF",
+  ]) assert.equal(guard(command), null, command);
+});
+
+test('github guard: a here-document body a shell may run is read as commands', () => {
+  for (const command of [
+    'sh <<EOF\ngh pr merge 12\nEOF',
+    "bash -s <<'EOF'\ngh pr merge 12\nEOF",
+    ". /dev/stdin <<'EOF'\ngh pr merge 12\nEOF",
+    "unknown-tool <<'EOF'\ngh pr merge 12\nEOF",
+    "xargs -0 sh -c <<'EOF'\ngh pr merge 12\nEOF",
+    "env -S 'cat' <<'EOF'\ngh pr merge 12\nEOF",
+    "cat <<'EOF' | sh\ngh pr merge 12\nEOF",
+    "{ cat <<'EOF'; } | sh\ngh pr merge 12\nEOF",
+    "cat <<'EOF' > >(sh)\ngh pr merge 12\nEOF",
+    "source <(cat <<'EOF'\ngh pr merge 12\nEOF\n)",
+    "$(cat <<'EOF'\ngh pr merge 12\nEOF\n)",
+    "bash -c \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"",
+    "eval \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"",
+    "bash <<< \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"",
+    "echo \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\" | sh",
+    "sh -c \"cat <<'EOF'\ngh pr merge 12\nEOF\" | sh",
+    "function cat { sh; }; cat <<'EOF'\ngh pr merge 12\nEOF",
+    "coproc cat <<'EOF'\ngh pr merge 12\nEOF",
+    'cat <<EOF\n$(gh pr merge 12)\nEOF',
+    "cat <<EOF\nit's `gh pr merge 12` that's\nEOF",
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+});
+
+test('github guard: a row after a here-document body or a delimiter shells read apart is read as a command', () => {
+  for (const command of [
+    "cat <<'EOF'\nx\nEOF\ngh pr merge 12",
+    "cat <<-'EOF'\nx\n\tEOF\ngh pr merge 12",
+    "cat <<'A'; sh <<'B'\nx\nA\ngh pr merge 12\nB",
+    'cat <<EOF\nE\\\nOF\ngh pr merge 12\nEOF',
+    "cat <<$'EOF'\nEOF\ngh pr merge 12\n$EOF",
+    "cat <<'EOF' \"$(echo \"(\" )\"\nx\nEOF\n# )\"\ngh pr merge 12\nEOF",
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+  assert.match(guard("gh api graphql -F query=@- <<'EOF'\nmutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }\nEOF"), /refused a merge/);
+});
+
 test('github guard: gh release new is refused like gh release create', () => {
   assert.match(guard('gh release new v1'), /refused a release/);
 });
