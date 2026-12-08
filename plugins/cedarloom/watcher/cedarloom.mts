@@ -837,7 +837,8 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     const k = `${repo.toLowerCase()} ${run}`;
     const r = cfg.schedules.runs[run];
     const on = scheduled(cfg.schedules, run);
-    const was = last[k] === undefined ? undefined : Date.parse(last[k]);
+    // A value that is no time (a hand edit) counts as never seen.
+    const was = last[k] === undefined || Number.isNaN(Date.parse(last[k])) ? undefined : Date.parse(last[k]);
     const keep = kept({ on, last: was, at: r.time.at, now });
     if (keep !== was && keep !== undefined) {
       last[k] = new Date(keep).toISOString();
