@@ -1,6 +1,6 @@
 // The usage report page: runs the usage scan and the mishap list as JSON and writes one HTML page with their charts, the chart
 // libraries and the data inlined, so it opens offline from the file.
-// Usage: node report.mts [--since <period>] [--project <name>] [--hash-projects] | --help
+// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] | --help
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 
 const HELP = `Usage report page: charts of the usage scan, the mishap log and the watcher's worker outcomes in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
 
-node report.mts [--since <period>] [--project <name>] [--hash-projects]
+node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects]
   The options are those of scan.mts. The page holds only what scan.mts --json and mishap.mts list --json print, and the
   watcher's worker outcomes counted per day.`;
 
@@ -51,7 +51,7 @@ function outcomes(file: string, since: string | null): { day: string; outcome: s
 
 function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
-  parseArgs({ args, options: { since: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
+  parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
   const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
