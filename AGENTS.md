@@ -8,14 +8,11 @@ The plugin (in `plugins/cedarloom/`, Node.js alone, no install): `node --import 
 
 The CLI (in `cli/`): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs`.
 
-The changed-files check, for each area the change touches:
-- `plugins/`: TypeScript check ([Checks](docs/development.md#checks)), then the plugin tests above.
-- `cli/`: TypeScript check, then the CLI tests above.
-- `plugins/` and `.github/`: the scripts of the `checks-core` job in [checks.yml](.github/workflows/checks.yml) that cover the changed files.
+The changed-files check: `node .github/scripts/check.mjs --changed origin/main`. It runs the `checks-core` steps that need no container, the TypeScript check, and the plugin and CLI tests where the change touches their area ([Checks](docs/development.md#checks)); without `--changed` it runs all of them.
 
 ## Before you push
 
-- Run the changed-files check after your last edit, right before every push. Never use `--no-verify`.
+- Run `node .github/scripts/check.mjs --changed origin/main` after your last edit, right before every push. Never use `--no-verify`.
 - Don't poll CI: wait with `gh run watch <run-id> --interval 30 --compact --exit-status` or `gh pr checks --watch --interval 30`.
 - main stays releasable. A red main is fixed before anything else merges.
 

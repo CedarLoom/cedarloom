@@ -37,62 +37,12 @@ jobs:
           version: 1.31.1
           advanced-security: false
           inputs: .github
-      # Em dash and emoji in tracked text files; lockfiles, PNG files and the generated changelogs (release-please's breaking-changes heading has U+26A0) excluded.
-      - name: Forbidden characters
-        run: |
-          # git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects).
-          rc=0
-          git grep -nIP '\x{2014}|[\x{1F000}-\x{1FAFF}\x{2300}-\x{23FF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}]|\x{FE0F}' -- . ':!*package-lock.json' ':!*.png' ':!*CHANGELOG.md' || rc=$?
-          if [ "$rc" -eq 0 ]; then echo "::error::em dash or emoji found"; exit 1; fi
-          if [ "$rc" -ne 1 ]; then echo "::error::git grep failed ($rc)"; exit 1; fi
-      # One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the bench README (the version its isolation was tried on) are exempt.
-      - name: Claude Code version
-        run: |
-          rc=0
-          git grep -nIP '(?<![\d.])2\.1\.(?!330(?!\d))\d+' -- . ':!*CHANGELOG.md' ':!.github/claude-code' ':!*.test.*' ':!*/test/*' ':!.github/workflows' ':!*package-lock.json' ':!*package.json' ':!bench/README.md' || rc=$?
-          if [ "$rc" -eq 0 ]; then echo "::error::a Claude Code version other than the minimum 2.1.330 found"; exit 1; fi
-          if [ "$rc" -ne 1 ]; then echo "::error::git grep failed ($rc)"; exit 1; fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.23.4
-      # tsc type-checks the .mts sources Node runs as they are (noEmit); every plugin script outside the unconverted list is a .mts.
-      - name: TypeScript check
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npx --no -- tsc -p .
-          node .github/scripts/typescript-sources.mjs
-      # The chart libraries the usage report inlines into its page equal the installed root devDependencies.
-      - name: Vendored charts
-        run: node .github/scripts/vendor-charts.mjs --check
-      # Own skills: front matter, name, quoted description, size, link targets, Codex policy.
-      - name: Skill lint
-        run: node --test .github/scripts/skill-lint.test.mjs && node .github/scripts/skill-lint.mjs
-      - name: PR title pattern
-        run: node --test .github/scripts/pr-title.test.mjs
-      # The CedarLoom Directory reads brand/capabilities.json at a pinned commit.
-      - name: Brand capabilities
-        run: node --test .github/scripts/brand-capabilities.test.mjs
-      # A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside the orchestration parts (adapters, watcher, coordinate and assistant skills, worker rules, tests).
-      - name: Plugin boundary
-        run: node --test .github/scripts/plugin-boundary.test.mjs && node .github/scripts/plugin-boundary.mjs
-      # release.yml never lets a later push cancel the release job.
-      - name: Release workflows
-        run: node --test .github/scripts/release-workflows.test.mjs
-      # The docs/skills.md table is generated from the skills' front matter.
-      - name: Skills page
-        run: node --test .github/scripts/skills-doc.test.mjs && node .github/scripts/skills-doc.mjs --check
-      # The Codex and Antigravity files of the plugin are generated from its Claude Code hooks, agents and manifest.
-      - name: Host files
-        run: node .github/scripts/host-files.mjs --check
-      # The site's pages link repository files by relative path, so a release build links them at its tag.
-      - name: Site links
-        run: node .github/scripts/site-links.mjs
-      # brand/sites.json, the top bar every CedarLoom site shares.
-      - name: Site list
-        run: node --test brand/sites.test.mjs
-      # The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-      - name: Token budget
-        run: node --test .github/scripts/token-budget-block.test.mjs && node plugins/*/skills/debloat/token-budget.mjs check --budget-only
+      # The steps that need no container: forbidden characters, Claude Code version, TypeScript and the .github/scripts checks.
+      - name: Core checks
+        run: node .github/scripts/check.mjs --only core
 
   # Each plugin as Claude Code reads it: manifest and skill front matter (strict), the marketplace file, the mod tests, an install of each plugin. Claude Code is pinned by `.github/claude-code/package-lock.json` at the minimum in the README's Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand.
   plugin-checks:
@@ -161,11 +111,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Plugin tests
-        run: |
-          shopt -s failglob
-          for dir in plugins/*/test; do
-            node --import ./.github/scripts/plugin-test-env.mjs --test "$dir"/*.test.mjs
-          done
+        run: node .github/scripts/check.mjs --only plugin
 
   # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
   # into an empty prefix and run.
@@ -183,7 +129,7 @@ jobs:
         with:
           node-version: 22.23.4
       - name: Tests
-        run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs
+        run: node .github/scripts/check.mjs --only cli
       - name: Pack, install and run
         run: | # zizmor: ignore[adhoc-packages] the package just packed
           npm ci --ignore-scripts --no-audit --no-fund

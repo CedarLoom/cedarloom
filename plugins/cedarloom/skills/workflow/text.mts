@@ -15,7 +15,7 @@ const PARAGRAPH_SENTENCES = 6;
 const SAME_WORDS = 6;
 const SAME_SHARE = 0.8;
 
-// The CI's forbidden characters (.github/workflows/checks.yml): the em dash and the emoji blocks.
+// The CI's forbidden characters (.github/scripts/check.mjs): the em dash and the emoji blocks.
 const EM_DASH = /\u2014/u;
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]|\u{FE0F}/u;
 const EMOTICON = /(^|\s)(?:[:;=]-?[()DPp]|<3|\^_\^)(?=\s|[.,!?]?$)/;

@@ -151,7 +151,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 
 ## Checks
 
-- CI, job `checks-core`, step "TypeScript check": `npm ci --ignore-scripts --no-audit --no-fund`, `npx --no -- tsc -p .`, `npx --no -- oxlint plugins`, `node .github/scripts/typescript-sources.mjs`. Locally the same in the dev container (without `--`, npx reads `-p` as its own `--package`).
+- Step "TypeScript check" of `.github/scripts/check.mjs`, which job `checks-core` runs and a local check runs the same way: `npm ci --ignore-scripts --no-audit --no-fund`, `tsc -p .`, `npx --no -- oxlint plugins`, `node .github/scripts/typescript-sources.mjs`.
 - `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed path that no longer exists. Each conversion removes the scripts it converts from the list; the last one empties it, so from then on a new `.mjs` script fails.
 - `plugin-tests` keeps running `node --test` on the sources users run, with no install and no build, on Linux and macOS. From PR 2 it also runs on Node.js 22.18.0 exactly, the lowest supported version, besides the current version.
 - `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folder as it is; both passed on `main` at 1cf4111 with `.mts` files in the workflow and orchestration parts.
