@@ -36,7 +36,7 @@ Run each one the mode selects and the repository supports; read a reference file
 - `hardening`: security and reliability: [hardening.md](hardening.md).
 - `build`: build, tooling and CI: [build.md](build.md).
 - `docs`: the `drift` audit of this plugin's audit skill: follow [its steps](../audit/SKILL.md) with the target `drift`.
-- `instructions`: the `instructions` audit of the same skill. Claude Code: `/skill-doctor` for unused skills and their context cost.
+- `instructions`: the `instructions` audit of the same skill. Where your host notes name a skill audit command, run it too.
 - `tests`, last because it is the longest: speed, flakiness and a mutation audit: [test-audit.md](test-audit.md). It sets the time and memory bounds for the run.
 - `hygiene`: merged branches and worktrees, stopped containers, tickets in the project's tracker that the merged work already closed. Open requests and sessions that went sideways: suggest a triage skill and a retro skill, when installed; the user starts them.
 

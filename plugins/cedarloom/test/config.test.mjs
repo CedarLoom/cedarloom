@@ -336,6 +336,8 @@ test('config: the hook names each role\'s first candidate on its host, else the 
   assert.match(line('codex'), /build gpt-x high .*reviewers codex gpt-x low .*verifier the Codex default model .*light the Codex default model/);
   assert.match(line('antigravity'), /build gemini-x-high .*reviewers antigravity gemini-x-high .*light the Antigravity default model/);
   assert.match(line('claude'), /build opus high .*reviewers codex gpt-x low .*verifier opus high .*light sonnet medium/);
+  // Each host's session gets its own notes after the model line.
+  for (const [host, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']]) assert.match(line(host), new RegExp(`\\n# Host notes: ${name}\\n`));
 });
 
 test('config: the hook leaves out a machine config with an unknown key and warns, and the command still exits 1 on it', () => {

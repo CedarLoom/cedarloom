@@ -9,6 +9,7 @@
     "plugins/*/skills/**/*.md",
     "plugins/*/agents/**/*.md",
     "plugins/*/rules/**/*.md",
+    "plugins/*/hosts/**/*.md",
     "docs/agents/**/*.md"
   ],
   "budget": {
@@ -16,7 +17,10 @@
     "listed": 400,
     "files": {
       "plugins/cedarloom/rules/project.md": 600,
-      "plugins/cedarloom/rules/global.md": 1800
+      "plugins/cedarloom/rules/global.md": 1800,
+      "plugins/cedarloom/hosts/claude.md": 300,
+      "plugins/cedarloom/hosts/codex.md": 300,
+      "plugins/cedarloom/hosts/antigravity.md": 300
     },
     "skills": {
       "default": {

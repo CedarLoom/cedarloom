@@ -36,13 +36,13 @@ Read the four controls from the target. Ask once, in one question, for the missi
 
 Interaction sets how often you ask, never the evidence bar. When `viewerPermission` in the inventory is not `TRIAGE`, `WRITE`, `MAINTAIN` or `ADMIN`, run audit-only and say so: `bl apply --apply` refuses to write.
 
-Examples:
+Examples, each after the `backlog` command:
 
-- `/cedarloom:backlog quick minimal label:bug`: a fast pass over the bug issues; doubtful closes are asked one by one, the rest in one approval of the dry run.
-- `/cedarloom:backlog deep balanced`: the default, the whole open backlog, product decisions asked in batches.
-- `/cedarloom:backlog exhaustive collaborative`: a full reset, closed issues and releases included, each feature cluster discussed.
-- `/cedarloom:backlog standard audit-only`: the report and the plan, nothing written to GitHub.
-- `/cedarloom:backlog resume`: continues from the ledger.
+- `quick minimal label:bug`: a fast pass over the bug issues; doubtful closes are asked one by one, the rest in one approval of the dry run.
+- `deep balanced`: the default, the whole open backlog, product decisions asked in batches.
+- `exhaustive collaborative`: a full reset, closed issues and releases included, each feature cluster discussed.
+- `standard audit-only`: the report and the plan, nothing written to GitHub.
+- `resume`: continues from the ledger.
 
 ## Passes
 

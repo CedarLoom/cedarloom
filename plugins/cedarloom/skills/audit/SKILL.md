@@ -60,4 +60,4 @@ The findings are suggestions; no file changed.
 
 - Must fix: wrong, contradictory or dangerous. Should fix: costs context or misleads. Nice to have: the rest.
 - Confidence: high when a search or a second location proves it, medium when it rests on reading the wording, low when only a behavior test can show it.
-- `remove` findings are cut with `/cedarloom:debloat`; `rewrite`, `move` and `add` findings are applied with `/cedarloom:improve`.
+- `remove` findings are cut with the `debloat` command; `rewrite`, `move` and `add` findings are applied with the `improve` command.

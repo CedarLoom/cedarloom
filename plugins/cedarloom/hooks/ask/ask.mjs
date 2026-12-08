@@ -1,16 +1,25 @@
+// Usage, as a hook command: node ask.mjs [--host claude|codex|antigravity]
 // The question tool's switch for three hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
-// UserPromptExpansion sets it for /cedarloom:away, PreToolUse refuses while away or where nobody answers.
+// UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers.
+// On another host than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
+// process, and no entrypoint that tells an unattended run apart.
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
+import { parseArgs } from 'node:util';
 import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mts';
 import { awayEnd, configMode, configSettings, machineBy, machineEnd, machineFile, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 
 // Off while the feature away is off: no state, no refusal.
 if (!configSettings().features.away) process.exit(0);
 
+const { host } = parseArgs({ options: { host: { type: 'string', default: 'claude' } } }).values;
+if (!['claude', 'codex', 'antigravity'].includes(host)) throw new Error(`--host ${host}: must be claude, codex or antigravity`);
+if (host !== 'claude') process.env.CLAUDE_PLUGIN_DATA ||= join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
 const dir = windowDir();
-const file = windowFile();
+// An inherited CLAUDE_PID, or this process's parent, could name a Claude Code process's file.
+const file = host === 'claude' ? windowFile() : null;
 const machine = machineFile();
 
 // The permission modes a person can answer in. Any other value, a mode added later too, refuses until it is judged.
@@ -19,6 +28,7 @@ const ATTENDED = new Set(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermi
 // Claude Code sets it before hooks run and keeps a host's own name. Python Agent SDK: sdk-py over any value. TypeScript SDK: sdk-ts
 // only where unset. claude -p: sdk-cli only where unset or cli, so a child of an IDE or orchestrator keeps the parent's value.
 function unattendedEntrypoint() {
+  if (host !== 'claude') return null;
   const entrypoint = process.env.CLAUDE_CODE_ENTRYPOINT;
   if (!entrypoint) return 'CLAUDE_CODE_ENTRYPOINT is unset, which no Claude Code session leaves';
   if (/^sdk-/i.test(entrypoint)) return 'the session runs headless or under an Agent SDK (CLAUDE_CODE_ENTRYPOINT starts with sdk-)';
@@ -92,7 +102,7 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
   const mode = configMode();
   // A new process or a resumed conversation starts in the mode. A quit process's file goes too, unless it holds an away and is
   // younger than STALE: a live session in another process id namespace keeps it.
-  if (input.source === 'startup' || input.source === 'resume') {
+  if (host === 'claude' && (input.source === 'startup' || input.source === 'resume')) {
     if (dir) {
       rmSync(file, { force: true });
       let entries = [];
@@ -121,16 +131,16 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
   const args = String(input.command_args ?? '');
   const end = awayUntil(args, now);
   if (end === undefined) {
-    say(event, { additionalContext: `/cedarloom:away read no span in "${args}", so nothing changed: use ${FORMS}.` });
+    say(event, { additionalContext: `The away command read no span in "${args}", so nothing changed: use ${FORMS}.` });
   } else if (!machine) {
-    throw new Error('the plugin has no data folder (CLAUDE_PLUGIN_DATA), so /cedarloom:away cannot keep its state');
+    throw new Error('the plugin has no data folder (CLAUDE_PLUGIN_DATA), so the away command cannot keep its state');
   } else if (end !== null) {
     // Only off ends an away sooner, so another session that types a short span cannot open the question tool.
     // shortcut: two commands within the same milliseconds both read the old end, and the later rename wins, a shorter span too;
     // a lock file would close it, once that is seen.
     const current = machineEnd(now);
     if (current !== null && end < current) {
-      say(event, { additionalContext: `/cedarloom:away ${args.trim()} would end before the current away, so nothing changed. ${awayLine(now)}` });
+      say(event, { additionalContext: `The away command with ${args.trim()} would end before the current away, so nothing changed. ${awayLine(now)}` });
     } else {
       save({ awayUntil: end === Infinity ? SESSION : new Date(end).toISOString(), by: `${input.cwd ?? '?'}, process ${processId()}` }, machine);
       say(event, { additionalContext: awayLine(now) });
@@ -139,13 +149,14 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
     // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, such as
     // a worker's, reads as attended.
-    const refused = unattended(input);
+    // On another host the mode away is the only sign of a run nobody watches, so off there changes nothing.
+    const refused = unattended(input) ?? (host !== 'claude' && startsAway(configMode()) ? 'the mode setting is away, which on this host marks a run nobody watches' : null);
     if (refused) {
-      say(event, { additionalContext: `/cedarloom:away off changed nothing: ${refused}. Typed into an interactive terminal session, it ends the away. ${refusal(input, now)}` });
+      say(event, { additionalContext: `The away command's off changed nothing: ${refused}.${host === 'claude' ? ' Typed into an interactive terminal session, it ends the away.' : ''} ${refusal(input, now)}` });
     } else {
       // An attended off ends the away of every session, and the away the mode started this one in.
       rmSync(machine, { force: true });
-      save({ here: true });
+      if (file) save({ here: true });
       say(event, { additionalContext: `${HERE}\n${QUEUE_LINE}` });
     }
   }

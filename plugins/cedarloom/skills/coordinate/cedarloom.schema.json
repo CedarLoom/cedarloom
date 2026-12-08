@@ -98,7 +98,7 @@
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true adds the working rules to each session at its start, after /clear and after compaction."
+          "description": "true adds the working rules to each session at its start, after the context is cleared and after compaction."
         },
         "guard": {
           "type": "boolean",
@@ -110,7 +110,7 @@
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the away hook: /cedarloom:away, and the question tool and plan mode refused while away or where nobody answers."
+          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the host lets a hook refuse them (none on Codex)."
         },
         "monitor": {
           "type": "boolean",

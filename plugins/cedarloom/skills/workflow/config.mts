@@ -4,7 +4,8 @@
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
 // SessionStart hook's JSON: a refused machine config or committed file is named in one warning and left out, and the other layers apply.
-// --host (claude, codex or antigravity) names the models the hook's host runs: each role's first candidate on that host.
+// --host (claude, codex or antigravity) names the models the hook's host runs: each role's first candidate on that host; the hook
+// adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -631,7 +632,9 @@ function main() {
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent, Claude ones at effort high when critical; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical, at effort high or its own when higher), light ${onHost(result.models.light)} (gather, research, recheck).`;
-    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles].join('\n');
+    // The host notes: what differs per host, which the shared rules, skills and agents leave out.
+    const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
+    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles, notes].join('\n');
     return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.map(({ shown }) => shown).join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   if (json) return console.log(JSON.stringify(result, null, 2));

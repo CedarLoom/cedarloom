@@ -21,13 +21,12 @@ const TOOLS = {
   'hooks/github-guard/github-guard.mts': { codex: 'Bash', antigravity: 'run_command' },
   'hooks/ask/ask.mjs': { codex: null, antigravity: 'ask_question' },
 };
-// SessionStart scripts each host leaves out: the question switch's start state, as above; Antigravity starts every session in
-// the mode and reads an away from the machine-wide file.
-const START_SKIPS = ['hooks/ask/ask.mjs'];
+// The scripts that take the host they run on.
+const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mjs'];
 // The events the other hosts have; UserPromptExpansion has no counterpart.
 const EVENTS = ['SessionStart', 'PreToolUse'];
-// Codex cuts SessionStart context above about 2,500 tokens; the working rules arrive whole under this limit.
-const CONTEXT_LIMITS = { 'hooks/working-rules.mjs': 4000 };
+// Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
+const CONTEXT_LIMITS = { 'hooks/working-rules.mjs': 4000, 'skills/workflow/config.mts': 4000 };
 // The Antigravity manifest's description: the coordinator, the assistant and the watcher run only in Claude Code.
 const AGY_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
@@ -49,8 +48,7 @@ function handlers(host) {
     for (const group of hooks[event] ?? []) {
       for (const { args } of group.hooks) {
         const script = args[0].replace('${CLAUDE_PLUGIN_ROOT}/', '');
-        const rest = script === 'skills/workflow/config.mts' ? [...args.slice(1), '--host', host] : args.slice(1);
-        if (event === 'SessionStart' && START_SKIPS.includes(script)) continue;
+        const rest = HOST_ARG.includes(script) ? [...args.slice(1), '--host', host] : args.slice(1);
         if (event === 'PreToolUse') {
           if (!(script in TOOLS)) throw new Error(`${script}: add its ${host} tool to TOOLS in host-files.mjs`);
           if (TOOLS[script][host] === null) continue;

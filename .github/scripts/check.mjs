@@ -18,7 +18,7 @@ const CI = Boolean(process.env.CI);
 const node = (...args) => [process.execPath, ...args];
 const testEnv = ['--import', './.github/scripts/plugin-test-env.mjs', '--test'];
 // git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
-const noMatch = (pattern, pathspecs) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', '.', ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
+const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
 // The test files in the given folders; a step with none fails rather than passing with no test run.
 function tests(...dirs) {
   const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs')).map(f => `${d}/${f}`) : []));
@@ -31,6 +31,8 @@ const GROUPS = {
     ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*package-lock.json', ':!*.png', ':!*CHANGELOG.md'])]],
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the bench README (the version its isolation was tried on) are exempt.
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!330(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*package-lock.json', ':!*package.json', ':!bench/README.md'])]],
+    // The rules, skills, agents and hook lines every host loads hold on every host: a host's command prefix (Antigravity's bare slash apart), tool or built-in command belongs in its notes, plugins/*/hosts/<host>.md. The host hook files are exempt; the generated host folders lie outside the scope.
+    ['Host-neutral text', [noMatch('/cedarloom:|\\$cedarloom:|AskUserQuestion|EnterPlanMode|ask_question|run_command|/code-review|/security-review|/skill-doctor|(?<![\\w.-])/(?:clear|compact)\\b', [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts'], [':(glob)plugins/*/rules/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit); every plugin script outside the unconverted list is a .mts.
     ['TypeScript check', [['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], node('node_modules/typescript/bin/tsc', '-p', '.'), node('.github/scripts/typescript-sources.mjs')]],
     // The chart libraries the usage report inlines into its page equal the installed root devDependencies.

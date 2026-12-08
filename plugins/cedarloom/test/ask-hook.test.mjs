@@ -42,7 +42,7 @@ const config = (settings) => {
 const mode = (value) => config({ mode: value });
 const decision = (data, fields = {}, env = {}) => run(data, { ...QUESTION, ...fields }, env)?.permissionDecision ?? 'none';
 const file = (data) => join(data, 'ask', '4242.json');
-// The machine-wide window that /cedarloom:away writes.
+// The machine-wide window that the away command writes.
 const machine = (data) => join(data, 'ask', 'all.json');
 const scratch = () => mkdtempSync(join(tmpdir(), 'ask-'));
 
@@ -50,7 +50,7 @@ test('ask hook: questions are open by default; /cedarloom:away refuses them unti
   const data = scratch();
   assert.equal(run(data, start('startup')), null);
   assert.equal(decision(data), 'none');
-  assert.match(run(data, typed('')).additionalContext, /^Away until \/cedarloom:away off:/);
+  assert.match(run(data, typed('')).additionalContext, /^Away until off:/);
   assert.equal(decision(data), 'deny');
   assert.match(run(data, off).additionalContext, /^Here:/);
   assert.equal(decision(data), 'none');
@@ -61,7 +61,7 @@ test('ask hook: /cedarloom:away refuses the question tool in every process, also
   run(data, typed(''));
   assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
   const line = run(data, start('startup'), { CLAUDE_PID: '4444' }).additionalContext;
-  assert.match(line, /^Away until \/cedarloom:away off:/);
+  assert.match(line, /^Away until off:/);
   assert.ok(line.includes('/home/user/proj') && line.includes('4242'), line);
   run(data, off, { CLAUDE_PID: '4343' });
   for (const pid of ['4242', '4343', '4444']) assert.equal(decision(data, {}, { CLAUDE_PID: pid }), 'none', pid);
@@ -100,7 +100,7 @@ test('ask hook: an unreadable span changes nothing', () => {
 test('ask hook: the mode away starts a new process or a resumed conversation away; here starts it here', () => {
   for (const source of ['startup', 'resume']) {
     const data = scratch();
-    assert.match(run(data, start(source), mode('away')).additionalContext, /^Away until \/cedarloom:away off:/, source);
+    assert.match(run(data, start(source), mode('away')).additionalContext, /^Away until off:/, source);
     assert.equal(decision(data, {}, mode('away')), 'deny', source);
     run(data, off, mode('away'));
     // /clear and compaction keep the state; a resumed conversation starts in the mode again.
@@ -114,7 +114,7 @@ test('ask hook: the mode away starts a new process or a resumed conversation awa
 });
 
 test('ask hook: the SessionStart line comes from the state and the entrypoint, as its input names no permission mode', () => {
-  assert.match(run(scratch(), start('startup'), mode('away')).additionalContext, /^Away until \/cedarloom:away off:/);
+  assert.match(run(scratch(), start('startup'), mode('away')).additionalContext, /^Away until off:/);
   assert.match(run(scratch(), start('startup'), { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }).additionalContext, /^Nobody answers in this session \(the session runs headless/);
 });
 
@@ -130,7 +130,7 @@ test('ask hook: an unset mode starts here, away starts away until off', () => {
     assert.equal(decision(data, {}, env), 'none');
   }
   const data = scratch();
-  assert.match(run(data, start('startup'), mode('away')).additionalContext, /^Away until \/cedarloom:away off:/);
+  assert.match(run(data, start('startup'), mode('away')).additionalContext, /^Away until off:/);
   assert.equal(readFileSync(file(data), 'utf8'), '{"awayUntil":"session"}\n');
   assert.equal(decision(data, {}, mode('away')), 'deny');
 });
@@ -250,4 +250,18 @@ test('ask hook: off typed under a host that starts its own sessions, as a chat a
   run(data, typed('2h'), { CLAUDE_PID: '4343' });
   run(data, { ...off, permission_mode: 'bypassPermissions' }, host);
   assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
+});
+
+test('ask hook: on another host the start line follows the mode and the machine-wide away, with no file per process and no entrypoint', () => {
+  const host = (data, env) => {
+    const r = spawnSync(process.execPath, [HOOK, '--host', 'codex'], { input: JSON.stringify(start('startup')), env: { ...ENV, CLAUDE_CODE_ENTRYPOINT: '', CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  };
+  const data = scratch();
+  assert.equal(host(data, mode('here')), null);
+  assert.match(host(data, mode('away')), /^Away until off:/);
+  assert.equal(existsSync(file(data)), false);
+  run(data, typed('2h'));
+  assert.match(host(data, mode('here')), /^Away until \d/);
 });

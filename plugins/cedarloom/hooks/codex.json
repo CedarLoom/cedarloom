@@ -6,7 +6,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/skills/workflow/config.mts\" . --hook --host codex"
+            "command": "node \"$PLUGIN_ROOT/hooks/ask/ask.mjs\" --host codex"
+          },
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/skills/workflow/config.mts\" . --hook --host codex",
+            "additionalContextLimit": 4000
           }
         ]
       },

@@ -29,7 +29,7 @@ Target: $ARGUMENTS (Codex: the text after the skill name), as in [audit](../audi
    - Move: the text moves unchanged. Name the destination (a path-scoped rule, a skill, a linked doc, a tool's config). The old place keeps at most a one-line pointer.
    - Add: only what the finding shows is missing. Facts come from the repository, cited with `file:line`, not from memory.
    - Code: the change keeps the behavior. Name the tests that cover it.
-   - `remove` findings are not applied here. List them for `/cedarloom:debloat`.
+   - `remove` findings are not applied here. List them for the `debloat` command.
 3. Show the diffs and ask which to apply: all, some by number, none.
 4. Apply the approved diffs file by file. Before the first diff, from the repository root (`git rev-parse --show-toplevel`), record outside the repository: `git status --porcelain --untracked-files=all`, `git hash-object` of each file it lists that exists, and for instructions and docs `node <skill folder>/../debloat/token-budget.mjs measure --json` and the failures of the same script's `check` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Before each diff, read the cited lines again: when they no longer match the quote, skip the diff and report it.
 5. Verify. A failure undoes that diff and is reported; a fix is a new diff shown for approval.
