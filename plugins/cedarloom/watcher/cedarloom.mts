@@ -1183,7 +1183,7 @@ export function cycle(memory: Memory) {
 
 // The machine checks (machine.mts), before each poll. Each failed check is logged; a notification goes out at an incident's start
 // and at its recovery, and a Podman that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
-async function checkMachine(machine: { incident: Incident | null }) {
+export async function checkMachine(machine: { incident: Incident | null }) {
   let podman: string;
   try { podman = program('podman'); } catch { podman = ''; }
   const run = (args: string[]) => execFileSync(podman, args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
