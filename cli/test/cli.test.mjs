@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -23,6 +23,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'show'], { name: 'config show' }],
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
+    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', key: ['maxWorkers'], value: 2 }],
@@ -30,7 +31,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.level', 'b'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'level'], value: 'b' }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -132,6 +133,50 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
 test('cli: update names a worker or coordinator that runs or waits for an answer as kept running, not one that stopped or ended', () => {
   const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
+});
+
+test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure and goes on', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': '/tmp/o-r' } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  // A check that failed and passed on its rerun is green.
+  const rollup = [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-01-01T00:00:00Z' }, { name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-01-01T01:00:00Z' }];
+  const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2" in
+  "api user") echo me;;
+  "api repos/CedarLoom/cedarloom/releases/latest") echo cedarloom-v0.0.0;;
+  "pr list") echo '${JSON.stringify([pr(1, 'CLEAN'), pr(2, 'DIRTY')])}';;
+  "pr view") if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
+  "pr merge") echo "$@" > '${home}/merge'; exit 1;;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const todo = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const listed = todo('todo', '--json');
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(JSON.parse(listed.stdout).steps.map((s) => [s.kind, s.target, s.command ?? s.page]), [
+    ['watcher', '', ['cedarloom', 'start']],
+    ['merge', 'o/r#1', ['gh', 'pr', 'merge', '1', '-R', 'o/r', '--squash', '--match-head-commit', 'abc']],
+    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
+  ]);
+
+  const file = join(home, 'todo.sh');
+  assert.equal(todo('todo', '--script', file).status, 0);
+  const bash = (input) => spawnSync('bash', [file], { env: { PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
+  // No to the watcher's start, yes to the merge, which fails; the step to take by hand still follows.
+  const first = bash('n\ny\n');
+  assert.equal(first.status, 1, first.stderr);
+  assert.equal(readFileSync(join(home, 'merge'), 'utf8'), 'pr merge 1 -R o/r --squash --match-head-commit abc\n');
+  assert.ok(first.stdout.trimEnd().endsWith('https://github.com/o/r/pull/2)'), first.stdout);
+
+  // Merged and closed by now: the merge step is not run again, and the step by hand is not printed.
+  rmSync(join(home, 'merge'));
+  writeFileSync(join(home, 'merged'), '');
+  const second = bash('n\ny\n');
+  assert.equal(second.status, 0, second.stdout);
+  assert.ok(!existsSync(join(home, 'merge')));
+  assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
 test('cli: update restarts a running watcher, and its running worker keeps running and stays the watcher\'s', () => {
