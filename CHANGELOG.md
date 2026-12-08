@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.21.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.20.0...cedarloom-v0.21.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **monitor:** the usage scan reads Codex and Antigravity sessions besides Claude Code ([#874](https://github.com/CedarLoom/cedarloom/issues/874))
+* **config:** a model role is a ranked list of host, model and effort candidates ([#856](https://github.com/CedarLoom/cedarloom/issues/856))
+
+### Features
+
+* **cedarloom:** host notes per host, host-neutral shared text, and away on Antigravity ([#854](https://github.com/CedarLoom/cedarloom/issues/854)) ([6254d5f](https://github.com/CedarLoom/cedarloom/commit/6254d5fbe2a9e38ce07999f91655e09ae7dfd0d5))
+* **config:** a model role is a ranked list of host, model and effort candidates ([#856](https://github.com/CedarLoom/cedarloom/issues/856)) ([6ad775c](https://github.com/CedarLoom/cedarloom/commit/6ad775cf1d306a2cca199aef4967b4228f619eab))
+* **monitor:** the usage scan reads Codex and Antigravity sessions besides Claude Code ([#874](https://github.com/CedarLoom/cedarloom/issues/874)) ([b5deb46](https://github.com/CedarLoom/cedarloom/commit/b5deb46d09f9e3e0e32f0a7eeeac9bb8432ffb8e))
+* **setup:** detect agy and offer Antigravity as a selectable agent ([#858](https://github.com/CedarLoom/cedarloom/issues/858)) ([86339e0](https://github.com/CedarLoom/cedarloom/commit/86339e085f37a8c567f3fd268df068f297c3ab1b))
+* **setup:** setup finds the hosts and proposes role candidates with fallbacks ([#859](https://github.com/CedarLoom/cedarloom/issues/859)) ([37f3d1d](https://github.com/CedarLoom/cedarloom/commit/37f3d1d39cbed3174792e08e0eb99cfcb8b20a92))
+* **watcher:** a running coordinator takes no worker-cap slot ([#863](https://github.com/CedarLoom/cedarloom/issues/863)) ([9da0aff](https://github.com/CedarLoom/cedarloom/commit/9da0affdfd0040c5a2cd922639c0d4886a5a989e))
+* **watcher:** usage room per host, account and model from each host's own reader ([#861](https://github.com/CedarLoom/cedarloom/issues/861)) ([1208194](https://github.com/CedarLoom/cedarloom/commit/1208194c9ac190fedff2ef51feab4feee91eeafd))
+
+
+### Bug Fixes
+
+* **guard:** read redirections by shell rules and refuse gh release new ([#879](https://github.com/CedarLoom/cedarloom/issues/879)) ([69dea8c](https://github.com/CedarLoom/cedarloom/commit/69dea8c755b96f2fe20fd5775dab103aa06c787e))
+* **watcher:** the host capacity check counts Antigravity sessions ([#880](https://github.com/CedarLoom/cedarloom/issues/880)) ([74d3676](https://github.com/CedarLoom/cedarloom/commit/74d3676772a019a34eb0b9eb708626c0b888825d))
+
 ## [0.20.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.19.0...cedarloom-v0.20.0) (2026-12-08)
 
 
