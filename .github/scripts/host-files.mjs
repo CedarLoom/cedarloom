@@ -27,8 +27,8 @@ const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mjs'];
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mjs': 4000, 'skills/workflow/config.mts': 4000 };
-// The Antigravity manifest's description.
-const AGY_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
+// The Antigravity manifest's description: the watcher runs only in Claude Code.
+const AGY_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/review-findings\.md\)/g;
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule of the repository it breaks)';

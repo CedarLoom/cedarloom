@@ -17,6 +17,7 @@ This table is the source of the differences between hosts:
 | Feature | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | Skills | yes, typed `/cedarloom:<name>` | yes, typed `$cedarloom:<name>` | yes, typed `/<name>` |
+| Coordinator | yes | yes, in a session whose mode lets it write the state folder, reach the network and call `gh` ([what each mode allows](runtime-adapters.md#command)) | yes, as on Codex |
 | Review agents | yes, `agents/*.md` | yes, `codex/agents/cedarloom-<agent>.toml`; Codex loads agents only from `~/.codex/agents/` or a project's `.codex/agents/`, so copy the files there | yes, `antigravity/agents/<agent>.md` |
 | Built-in review commands | yes: a Claude reviewer runs `/code-review`, and `/security-review` for a critical change or when its brief asks; `/cedarloom:maintain` runs `/skill-doctor` | no: Codex has none, so a Claude reviewer reviews without them | no: Antigravity has none, so a Claude reviewer reviews without them |
 | Working rules, mishap line, model line, host notes | yes | yes, once you trust the hooks in `/hooks`; each arrives whole within an `additionalContextLimit` of 4,000 tokens ([Codex hooks](https://learn.chatgpt.com/docs/hooks)) | yes |

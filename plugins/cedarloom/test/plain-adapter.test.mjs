@@ -10,9 +10,10 @@ import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
 
-// A stand-in for each host's CLI: it prints its arguments to its output, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+// A stand-in for each host's CLI: it prints its arguments to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
 echo "$@"
+echo notice >&2
 brief=$(cat .cedarloom/brief.md)
 if [ "$brief" = commit ]; then
   echo x > x.txt
@@ -59,9 +60,10 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
 
   const clean = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
   assert.equal((await finished(clean.job)).status, 'done');
-  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.json'), 'utf8');
+  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
   assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\n`);
+  assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), 'notice\n');
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true } });
   assert.equal(existsSync(clean.worktree), false);
 

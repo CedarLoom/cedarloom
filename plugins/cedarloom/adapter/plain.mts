@@ -193,7 +193,7 @@ function start(argv: string[]) {
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');
     // The CLI's JSON output, with the run's token usage.
-    const output = openSync(join(dir, 'output.json'), 'a');
+    const output = openSync(join(dir, 'output.jsonl'), 'a');
     const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: workerEnv(), detached: true, stdio: ['ignore', output, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
