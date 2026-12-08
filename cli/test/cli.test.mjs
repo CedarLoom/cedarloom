@@ -179,7 +179,33 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
-test('cli: update restarts a running watcher, and its running worker keeps running and stays the watcher\'s', () => {
+test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const waitFor = (done) => { for (const end = Date.now() + 60_000; Date.now() < end && !done();) Atomics.wait(pause, 0, 0, 200); };
+  const started = run('start');
+  assert.equal(started.status, 0, started.stderr);
+  const pid = Number(/process (\d+)/.exec(started.stdout)[1]);
+  try {
+    // Its signal handlers are set before it logs its start.
+    waitFor(() => existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));
+    process.kill(pid, 'SIGTERM');
+    waitFor(() => run('status').stdout.includes('watcher: not running'));
+    const status = run('status').stdout;
+    assert.match(status, /^last end: \S+ ended: signal SIGTERM$/m);
+    assert.equal(readFileSync(log, 'utf8').match(/ ended: /g).length, 1);
+  } finally {
+    try { process.kill(pid, 'SIGKILL'); } catch { /* ended */ }
+  }
+});
+
+test('cli: update restarts a running watcher,and its running worker keeps running and stays the watcher\'s', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
