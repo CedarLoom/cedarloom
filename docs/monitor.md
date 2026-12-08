@@ -72,11 +72,11 @@ Each worker gets one line at most. One with a pull request that ended done, or w
 
 ## JSON output
 
-`node scan.mts --json` prints one object, `schema_version` 2:
+`node scan.mts --json` prints one object, `schema_version` 3:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `2`; a change to the fields below raises it |
+| `schema_version` | `3`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
 | `usage` | one row per host, project, session, day, kind and name: `host`, `project`, `repo` (the session's repository or `null`), `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |

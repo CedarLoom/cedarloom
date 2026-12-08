@@ -21,7 +21,7 @@ It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes
 days, session ids, model names, repository and project labels and token totals only.
 It runs while the feature monitor is on in cedarloom.json.`;
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 // Every key the output may hold; the output is checked against it before it is printed.
 const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
