@@ -18,7 +18,7 @@ const WRAPPERS = new Map(Object.entries({
   nice: new Set(['-n']),
   stdbuf: new Set(['-i', '-o', '-e']),
   watch: new Set(['-n', '--interval']),
-  sudo: new Set(['-u', '-g', '-C', '-D', '-p']),
+  sudo: new Set(['-u', '-g', '-C', '-D', '-p', '-h', '-r', '-t', '-R', '-T', '-U']),
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
   xargs: new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a']),
 }));
@@ -27,8 +27,8 @@ const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // Programs that read a here-document body as their input, not as shell commands.
 const DATA = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python3']);
-// Words that make a later command run another program or read its output.
-const REDEFINE = new Set(['function', 'alias', 'coproc']);
+// Programs besides SHELLS and EVALS that run a file or a text as commands, change what a later command runs, or read its output.
+const RUNS = new Set(['function', 'alias', 'coproc', '.', 'source', 'hash', 'enable', 'pwsh', 'powershell']);
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
 // starts one, and whether zsh's ! or | after > or >& belongs to the operator.
 type Reading = { prefix: RegExp; amp: boolean; zsh: boolean };
@@ -83,7 +83,8 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   let keep = false;
   const docs: Doc[] = [];
   let pending: Doc[] = [];
-  const found: Sub[] = [];
+  // The substitutions inside double quotes, with the simple command and the index of the word that holds each.
+  const found: (Sub & { words: string[]; at: number })[] = [];
   // bash, zsh, dash and ksh read a delimiter written with $'...' or $"..." differently.
   const heredoc = (delim: string, dash: boolean) => {
     if (dollar || !/^[\w.-]+$/.test(delim)) keep = true;
@@ -109,7 +110,12 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   const cut = () => {
     end();
     target = false;
-    if (REDEFINE.has(words[0] ?? '')) code = true;
+    // A command that runs a file or a text, as a script written by a here-document, or redefines a program; zsh redefines one
+    // through its functions, aliases and galiases arrays.
+    const run = unwrap(words);
+    const head = typeof run === 'string' ? '' : run[0] ?? '';
+    const name = program(head);
+    if (typeof run === 'string' || SHELLS.has(name) || EVALS.has(name) || RUNS.has(name) || (head.includes('/') && !DATA.has(name)) || words.some((w) => /^(functions|aliases|galiases)\[/.test(w))) code = true;
     if (words.length) out.push(words);
     words = [];
   };
@@ -169,14 +175,14 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
             if (line[k] === '(') depth++;
             else if (line[k] === ')' && --depth === 0) break;
           }
-          found.push({ text: line.slice(j + 2, k), skip: !redirection && !target });
+          found.push({ text: line.slice(j + 2, k), skip: !redirection && !target, words, at: words.length });
           word += line.slice(j, k + 1);
           j = k;
           continue;
         } else if (line[j] === '`') {
           const close = line.indexOf('`', j + 1);
           const stop = close < 0 ? line.length : close;
-          found.push({ text: line.slice(j + 1, stop), skip: !redirection && !target });
+          found.push({ text: line.slice(j + 1, stop), skip: !redirection && !target, words, at: words.length });
           word += line.slice(j, stop + 1);
           j = stop;
           continue;
@@ -227,18 +233,25 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     } else {
       // <<- takes a target like <<, and so do zsh's >! >>! >&! &>!.
       const more = (c === '-' && open(/(^|[^<])<<$/)) || (c === '!' && shell.zsh && open(/(^|[^<])>&?$/));
+      // ${ ... } may hold a << that is no here-document, or run commands (ksh's ${ cmd; }).
+      if (c === '$' && line[i + 1] === '{') code = true;
       word += c;
       if (more) operator = word.length;
     }
   }
   cut();
-  for (const sub of found) subs.push({ text: sub.text, skip: sub.skip && !code });
+  // A substitution's output is data only as an argument of a DATA program.
+  for (const { text, skip: free, words: around, at } of found) {
+    const run = feeds(around);
+    subs.push({ text, skip: free && !code && run >= 0 && at > run });
+  }
   for (const doc of docs) {
-    const run = unwrap(doc.words);
-    if (code || keep || typeof run === 'string' || !DATA.has(program(run[0] ?? ''))) out.push(...commands(doc.body, subs, shell, !code && !keep));
-    // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it.
+    // The shell runs each substitution in an unquoted body, whatever reads the body; reading from its start keeps a quote before it
+    // from hiding it.
     // shortcut: each read runs to the body's end, quadratic in the substitutions (1,500 take 3 s); bound it when such bodies occur.
-    else if (!doc.quoted) for (const m of doc.body.matchAll(/\$\(|`/g)) out.push(...commands(doc.body.slice(m.index), subs, shell, false));
+    if (!doc.quoted) for (const m of doc.body.matchAll(/\$[({]|`/g)) out.push(...commands(doc.body.slice(m.index + m[0].length), subs, shell, false));
+    // zsh ends a { } group at a } that follows a command without ;.
+    if (code || keep || feeds(doc.words) < 0 || doc.words.includes('{') || doc.words.includes('}')) out.push(...commands(doc.body, subs, shell, !code && !keep));
   }
   return out;
 }
@@ -268,6 +281,12 @@ function unwrap(words: string[]): string[] | string {
     } else break;
   }
   return words.slice(i);
+}
+
+// The index of the program a simple command runs after its keywords, assignments and wrappers when it is a DATA program, else -1.
+function feeds(words: string[]) {
+  const run = unwrap(words);
+  return typeof run !== 'string' && DATA.has(program(run[0] ?? '')) ? words.length - run.length : -1;
 }
 
 // The words of a gh call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for any

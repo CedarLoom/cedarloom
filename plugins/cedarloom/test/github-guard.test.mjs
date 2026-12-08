@@ -121,6 +121,7 @@ test('github guard: a here-document body that feeds a program reading data passe
     "python3 - <<'EOF'\ntext = '''\n- `gh repo edit` is the owner's\n'''\nEOF",
     'gh issue create --title t --body-file - <<EOF\nthen gh release create v1\nEOF',
     "gh pr create --title t --body \"$(cat <<'EOF'\ngh repo edit --visibility public\nEOF\n)\"",
+    "git commit -m \"$(cat <<'EOF'\nfix: gh pr merge 12 is the owner's\nEOF\n)\"",
     "sudo tee notes.md <<'EOF' >/dev/null\ngh pr merge 12\nEOF\ngit commit -F - <<'EOF' || true\ngh secret set TOKEN\nEOF",
     'node <<EOF\nconsole.log(1)\ngh pr merge 12\nEOF',
     "cat <<-'EOF' > notes.md\n\tgh pr merge 12\n\tEOF",
@@ -149,6 +150,26 @@ test('github guard: a here-document body a shell may run is read as commands', (
     "coproc cat <<'EOF'\ngh pr merge 12\nEOF",
     'cat <<EOF\n$(gh pr merge 12)\nEOF',
     "cat <<EOF\nit's `gh pr merge 12` that's\nEOF",
+    'cat <<EOF\n${\ngh pr merge 12\n}\nEOF',
+    "sh <<EOF\ncat <<'X'\n$(gh pr merge 12)\nX\nEOF",
+    "x=\"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"; eval \"$x\"",
+    "trap \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\" EXIT",
+    "echo \"$(eval \"cat <<'X'\ngh pr merge 12\nX\")\" | sh",
+    "sh <<'A'\nsh <<'B'\nsh <<'C'\nsh <<'D'\ngh pr merge 12\nD\nC\nB\nA",
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+});
+
+test('github guard: a here-document body passed to a script, a redefined program or a wrapper option value is read as commands', () => {
+  for (const command of [
+    "cat > /tmp/run.sh <<'EOF'\ngh pr merge 12\nEOF\nbash /tmp/run.sh",
+    "cat > run.sh <<'EOF'\ngh pr merge 12\nEOF\nchmod +x run.sh && ./run.sh",
+    "eval 'cat() { sh; }'\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    ". /dev/stdin <<'X'\ncat() { sh; }\nX\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    "hash -p /bin/sh cat\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    "functions[cat]=sh\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    "{ sh; cat } <<'EOF'\ngh pr merge 12\nEOF",
+    'cat ${x:-<<EOF\n}\ngh pr merge 12\nEOF',
+    "sudo -r cat sh <<'EOF'\ngh pr merge 12\nEOF",
   ]) assert.match(guard(command) ?? '', /refused a merge/, command);
 });
 
