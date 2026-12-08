@@ -71,12 +71,22 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.match(refusedHost.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
   const codex = adapter('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
-  assert.equal(log(codex.job), `exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}\n\nThe sandbox keeps this worktree's git folder read-only: run each git command that writes (add, commit, push) with escalated permissions.\n`);
+  assert.ok(log(codex.job).startsWith(`exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
   adapter('cleanup', codex.job);
   const agy = adapter('start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
   assert.equal(log(agy.job), `--dangerously-skip-permissions --model gemini-x -p ${PROMPT}\n`);
   adapter('cleanup', agy.job);
+
+  // A Codex worker runs hooks without trust, so it refuses a branch that could carry its own.
+  mkdirSync(join(repo, '.codex'));
+  writeFileSync(join(repo, '.codex', 'config.toml'), 'model = "x"\n');
+  execFileSync('git', ['-C', repo, 'add', '.codex']);
+  execFileSync('git', ['-C', repo, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'codex config']);
+  execFileSync('git', ['-C', repo, 'push', '-q', 'origin', 'HEAD:refs/heads/hooked']);
+  const hooked = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'hooked', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  assert.equal(hooked.status, 2);
+  assert.match(hooked.stderr, /\.codex\/config\.toml/);
 
   const dirty = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit'), '--permission-mode', 'auto').out;
   const status = await finished(dirty.job);

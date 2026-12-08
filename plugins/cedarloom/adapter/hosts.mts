@@ -1,6 +1,6 @@
 // The hosts a worker runs on and the command line of each one's CLI (docs/runtime-adapters.md#command): every adapter checks its
 // --host, --permission-mode, --model and --effort here.
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { HOSTS, type Host } from '../skills/coordinate/host-usage.mts';
 import { CODEX_EFFORTS, EFFORTS, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
@@ -45,21 +45,21 @@ export function flags({ host, mode, model, effort }: Worker): string[] {
 }
 
 // With --dangerously-bypass-hook-trust, Codex would also run hooks the branch itself carries, unreviewed and outside its sandbox: a
-// Codex worker does not start on a worktree whose .codex folder is a link or names hooks.
+// Codex worker does not start on a worktree whose .codex is no folder or holds anything that can name hooks. Nothing is read: a
+// config's text can hide a key in escapes, and a link could point anywhere.
 export function refuseBranchHooks(w: Worker, worktree: string) {
   if (w.host !== 'codex') return;
   const dir = join(worktree, '.codex');
-  let folder;
-  try { folder = lstatSync(dir); } catch { return; }
-  const config = join(dir, 'config.toml');
-  if (!folder.isDirectory() || existsSync(join(dir, 'hooks.json')) || (existsSync(config) && /hooks/i.test(readFileSync(config, 'utf8')))) {
-    throw new Error('the branch carries Codex hooks (.codex/hooks.json, hooks in .codex/config.toml, or a .codex that is no folder), which a Codex worker would run unreviewed: start it on another host');
+  const there = (path: string) => { try { lstatSync(path); return true; } catch { return false; } };
+  if (!there(dir)) return;
+  if (!lstatSync(dir).isDirectory() || ['hooks.json', 'hooks', 'config.toml'].some((name) => there(join(dir, name)))) {
+    throw new Error('the branch carries a .codex that is no folder, or .codex/hooks.json, .codex/hooks or .codex/config.toml, which a Codex worker could run as hooks unreviewed: start it on another host');
   }
 }
 
 // The worker's first prompt from text: Codex's workspace-write sandbox keeps a linked worktree's git folder read-only, and its
 // auto-reviewer approves a git write only when the worker asks for escalated permissions.
-export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nThe sandbox keeps this worktree's git folder read-only: run each git command that writes (add, commit, push) with escalated permissions.` : text);
+export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nIf the sandbox refuses a git command that writes (add, commit, push), as it keeps this worktree's git folder read-only, rerun it with escalated permissions.` : text);
 
 // The arguments after the host's program for a worker that starts on text: print runs one turn and ends, session stays open for a
 // person to watch and answer. extra: options of Claude Code's session (its --settings).
