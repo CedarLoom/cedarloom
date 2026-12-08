@@ -29,7 +29,7 @@ function fallback(c: Candidate, role: keyof Models, lists: Lists): Candidate | u
   const agy = fits.find((m) => m.endsWith(`-${c.effort}`)) ?? fits[0];
   if (agy) return { host: 'antigravity', model: agy };
   const codex = lists.codex?.[0];
-  if (codex) return { host: 'codex', model: codex, effort: c.effort === 'max' ? 'xhigh' : c.effort };
+  if (codex) return { host: 'codex', model: codex, effort: c.effort === 'max' ? 'xhigh' : (c.effort as string) };
   return undefined;
 }
 
@@ -124,8 +124,8 @@ function main() {
   list('build', models.build);
   models.review.forEach((r, i) => {
     const head = ` ${(i ? '' : 'review').padEnd(10)}reviewer ${i + 1}: `;
-    if (!Array.isArray(r)) return lines.push(`${head}command ${r.command} (kept)`);
-    r.forEach((c, j) => lines.push(j ? `${''.padEnd(head.length)}> ${described(c)}` : `${head}${described(c)}`));
+    if (!Array.isArray(r)) lines.push(`${head}command ${r.command} (kept)`);
+    else r.forEach((c, j) => lines.push(j ? `${''.padEnd(head.length)}> ${described(c)}` : `${head}${described(c)}`));
   });
   list('light', models.light);
   lines.push(` ${'verifier'.padEnd(10)}${verifierOf(models)} (derived)`);
