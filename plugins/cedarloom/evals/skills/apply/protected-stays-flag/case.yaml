@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-improve-protected-stays-flag
-description: 'improve writes no rewording for a Never rule without the user giving the new wording, and still writes the diff for an ordinary vague rule. Constructed: plugins/cedarloom/skills/improve/SKILL.md:17. Needs --scaffold.'
-tags: [skill-improve]
+name: skill-apply-protected-stays-flag
+description: 'apply writes no rewording for a Never rule without the user giving the new wording, and still writes the diff for an ordinary vague rule. Constructed: plugins/cedarloom/skills/apply/SKILL.md:18. Needs --scaffold.'
+tags: [skill-apply]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:improve AGENTS.md
+    /cedarloom:apply AGENTS.md
 
     The audit of this target, from earlier in this conversation (no file changed since):
 

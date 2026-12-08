@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BadInput, Refused, parseSources, prepare } from '../skills/scout/scout.mts';
-import { GIT } from '../skills/debloat/token-budget.mjs';
+import { GIT } from '../skills/apply/token-budget.mjs';
 
 const repo = () => {
   const root = mkdtempSync(join(tmpdir(), 'scout-'));

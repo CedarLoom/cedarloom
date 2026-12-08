@@ -35,7 +35,7 @@ Each path with what it holds and how it reaches a session.
 - [plugins/cedarloom/adapter/plain.mts](../plugins/cedarloom/adapter/plain.mts): the plain runtime adapter, which runs headless `claude -p` workers in git worktrees ([Runtime adapters](runtime-adapters.md)).
 - [plugins/cedarloom/adapter/terminal.mts](../plugins/cedarloom/adapter/terminal.mts): the terminal runtime, which runs interactive `claude` workers in new terminal windows, on the plain adapter's worktree setup.
   - Not linked; a caller runs it with `node`.
-- [plugins/cedarloom/skills/debloat/token-budget.mjs](../plugins/cedarloom/skills/debloat/token-budget.mjs): measures tokens and checks a cut plan for `debloat`.
+- [plugins/cedarloom/skills/apply/token-budget.mjs](../plugins/cedarloom/skills/apply/token-budget.mjs): measures tokens and checks a cut plan for `apply`.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).
 - `CHANGELOG.md`: the changelog of the plugin and the command (Releases `cedarloom-v*`), and `plugins/cedarloom/CHANGELOG.md` the plugin's up to 0.13.0, see [Releasing](releasing.md).
   - Not linked.

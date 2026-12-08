@@ -55,7 +55,7 @@ const GROUPS = {
     // brand/sites.json, the top bar every CedarLoom site shares.
     ['Site list', [node('--test', 'brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/debloat/token-budget.mjs', 'check', '--budget-only')]],
+    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/apply/token-budget.mjs', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks under Node.js alone: no app and no install.
   plugin: [['Plugin tests', [tests(...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`))]]],

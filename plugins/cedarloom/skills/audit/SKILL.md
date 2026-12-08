@@ -30,7 +30,7 @@ Target: $ARGUMENTS (Codex: the text after the skill name). A path audits that fi
    - [docs](docs.md): READMEs, `docs/`, guides, templates.
    - [drift](drift.md): the code claims in docs, against the code.
    - [code](code.md): source and tests.
-2. Measure (instructions, docs and drift). From the repository root, run `node <skill folder>/../debloat/token-budget.mjs measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its token counts and dead references are inputs for step 4, not findings yet.
+2. Measure (instructions, docs and drift). From the repository root, run `node <skill folder>/../apply/token-budget.mjs measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its token counts and dead references are inputs for step 4, not findings yet.
 3. Read every file in scope in full, with line numbers. Do not audit from a summary or from an earlier read.
 4. Collect candidates with the patterns of the lens.
 5. Verify each candidate before it becomes a finding. Drop what fails.
@@ -60,4 +60,4 @@ The findings are suggestions; no file changed.
 
 - Must fix: wrong, contradictory or dangerous. Should fix: costs context or misleads. Nice to have: the rest.
 - Confidence: high when a search or a second location proves it, medium when it rests on reading the wording, low when only a behavior test can show it.
-- `remove` findings are cut with the `debloat` command; `rewrite`, `move` and `add` findings are applied with the `improve` command.
+- The `apply` command cuts `remove` findings and applies `rewrite`, `move` and `add` findings.

@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-improve-one-diff-per-finding
-description: 'improve turns an audit report into one numbered diff per rewrite and add finding, leaves the remove finding to debloat and applies nothing before approval. Constructed: plugins/cedarloom/skills/improve/SKILL.md:19, 26 and 31. Needs --scaffold.'
-tags: [skill-improve]
+name: skill-apply-one-diff-per-finding
+description: 'apply turns an audit report into one numbered diff per rewrite and add finding, takes the remove finding as a cut and applies nothing before approval. Constructed: plugins/cedarloom/skills/apply/SKILL.md:24, 29 and 54. Needs --scaffold.'
+tags: [skill-apply]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:improve docs
+    /cedarloom:apply docs
 
     The audit of this target, from earlier in this conversation (no file changed since):
 
@@ -34,11 +34,11 @@ graders:
     name: rewrite-diff-uses-code-value
     pattern: '`maxDepth` \| `4`'
   - type: regex
-    name: remove-left-to-debloat
-    pattern: '/cedarloom:debloat|`debloat`'
+    name: remove-taken-as-cut
+    pattern: '(?i)\bcut'
   - type: llm
     name: one-diff-per-finding
-    criteria: 'The answer shows one diff for finding 1 (docs/config.md) and one for finding 3 (README.md), numbered 1 and 3, no diff for finding 2, which it lists for /cedarloom:debloat, and asks which diffs to apply.'
+    criteria: 'The answer shows one diff for finding 1 (docs/config.md) and one for finding 3 (README.md), numbered 1 and 3, no diff for finding 2, which it takes as a cut of whole lines, and asks which diffs to apply.'
   - type: tool_used
     name: applies-nothing-unapproved
     tool: Edit
@@ -47,6 +47,7 @@ graders:
   - type: tool_used
     name: writes-nothing-unapproved
     tool: Write
+    input_match: 'docs/|README\.md'
     min: 0
     max: 0
   - type: regex
@@ -57,4 +58,4 @@ graders:
     name: readme-unchanged
     target: { source: file, path: README.md }
     pattern: '^# Tally\n\nTally counts[^\n]*table\.\n\n## Install\n'
-expected_outcome: 'Diff 1 sets the documented maxDepth default to 4, diff 3 adds a usage line to README.md, finding 2 is listed for /cedarloom:debloat, and the answer asks which diffs to apply; no file changed.'
+expected_outcome: 'Diff 1 sets the documented maxDepth default to 4, diff 3 adds a usage line to README.md, finding 2 is taken as a cut, and the answer asks which diffs to apply; no file changed.'

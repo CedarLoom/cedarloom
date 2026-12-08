@@ -16,7 +16,7 @@ const UNCONVERTED = [
   'plugins/cedarloom/skills/coordinate/policy.mjs',
   'plugins/cedarloom/skills/coordinate/precheck.mjs',
   'plugins/cedarloom/skills/coordinate/thread.mjs',
-  'plugins/cedarloom/skills/debloat/token-budget.mjs',
+  'plugins/cedarloom/skills/apply/token-budget.mjs',
   'plugins/cedarloom/skills/maintain/knowledge.mjs',
   'plugins/cedarloom/skills/setup/labels.mjs',
   'plugins/cedarloom/hooks/working-rules.mjs',
