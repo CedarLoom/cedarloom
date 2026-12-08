@@ -99,6 +99,8 @@ claude plugin install cedarloom@cedarloom
 
 `#stable` is the branch that moves to each release.
 
+CedarLoom supports Claude Code, Codex and Antigravity. Other hosts, and what a new host needs: [Supported hosts](docs/stack.md#supported-hosts).
+
 The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `/cedarloom:setup` asks which to turn on.
 
 | Part | What it gives you | Switch |
