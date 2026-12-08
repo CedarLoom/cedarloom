@@ -48,7 +48,7 @@ Check every kind against the inventory. Each finding cites its evidence: the rec
    - subagent: the name from the inventory.
    - MCP server: a `tool` row named `mcp__<server>__<tool>`; a plugin's server is `plugin_<plugin>_<server>`, each character outside `A-Za-z0-9_-` replaced by `_`.
 
-   List the items with zero uses, grouped by kind, each with its path or listing entry. Mark an item `new` instead when its SKILL.md, agent file or `.mcp.json` was modified less than 30 days ago; a server in `<claude config>` has no date of its own. Codex-only items get no verdict: the scan reads Claude Code sessions only. When the scan refuses (it runs only while `features.monitor` in `cedarloom.json` is on) or fails, say use is unknown, quote its reason and mark nothing unused. Verdict: remove each unused item the user picks at the approval, with the command of its kind; the rest keep.
+   List the items with zero uses, grouped by kind, each with its path or listing entry. Mark an item `new` instead when its SKILL.md, agent file or `.mcp.json` was modified less than 30 days ago; a server in `<claude config>` has no date of its own. Codex-only items get no verdict. When the scan refuses (it runs only while `features.monitor` in `cedarloom.json` is on) or fails, say use is unknown, quote its reason and mark nothing unused. Verdict: remove each unused item the user picks at the approval, with the command of its kind; the rest keep.
 
 ## 3. Discovery
 

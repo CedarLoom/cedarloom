@@ -1,6 +1,6 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
+Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code and Codex sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
 
 ## Mishap trends
 
@@ -22,12 +22,23 @@ The project picker above the tiles, or a click on a bar of the projects by token
 
 Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
-The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It counts per project, session and day (UTC):
+The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It also reads the Codex session logs in `$CODEX_HOME/sessions` (default `~/.codex/sessions`), compressed ones (`.jsonl.zst`) included, when that folder exists; a subagent's log counts for the session that started it. It counts per agent (`claude` or `codex`), project, session and day (UTC):
 
 - tools, MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error;
 - skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder);
 - subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none);
 - tokens per model: input, output, cache write and cache read.
+
+For Codex, read from the logs of Codex 0.174.0:
+
+- tools: each `tools.<name>(...)` call in a script of the code mode `exec` tool, else the tool called; a failed script, a rejected tool call or a command with a non-zero exit code counts as one error for each tool and skill of that call;
+- skills: a skill the user names (`$<skill>`), and a tool call whose input names a `SKILL.md` file (named by its folder);
+- subagents: the `agent_type` of a `spawn_agent` call (`default` when it names none);
+- tokens per model, from the `token_count` events: input (without the cached part), output, cache write and cache read.
+
+Codex records no error state for a call outside a code mode script, such as `spawn_agent`: its error count is not recorded and stays 0.
+
+The project of a Codex session is its working folder, spelled as Claude Code spells its transcript folders: each character outside `A-Za-z0-9` becomes `-`. A session in the same folder gets the same project label from both agents.
 
 It skips records it does not know and counts the lines it cannot parse. `--project` keeps the projects whose folder name contains the text, in any case, or whose label is the text. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): the plugin keeps no price table.
 
@@ -40,7 +51,8 @@ The scan writes no file, the report only its page, and neither makes a network c
 - the start of the period and the day of each count;
 - session ids, from the transcript file names;
 - model names and token totals;
-- a project label: the transcript folder name, which Claude Code derives from the project's path, or with `--hash-projects` the first 12 hex digits of its SHA-256.
+- the agent, `claude` or `codex`;
+- a project label: the transcript folder name, which Claude Code derives from the project's path, or for Codex that name derived from the session's working folder; with `--hash-projects` the first 12 hex digits of its SHA-256.
 
 It never stores prompt text, assistant text, thinking, tool input or output, file contents, file paths, shell commands or secrets. It reads a tool input in memory only to find a name. No setting adds a field beyond this list.
 
@@ -57,12 +69,12 @@ Each worker gets one line at most. One with a pull request that ended done, or w
 
 ## JSON output
 
-`node scan.mts --json` prints one object, `schema_version` 1:
+`node scan.mts --json` prints one object, `schema_version` 2:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `1`; a change to the fields below raises it |
+| `schema_version` | `2`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
-| `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
-| `usage` | one row per project, session, day, kind and name: `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |
-| `tokens` | one row per project, session, day and model: `project`, `session`, `day`, `model`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+| `files`, `sessions`, `skipped_lines` | transcript files and Codex session logs read, sessions counted, lines that were not JSON |
+| `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |
+| `tokens` | one row per agent, project, session, day and model: `agent`, `project`, `session`, `day`, `model`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
