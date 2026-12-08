@@ -1,5 +1,6 @@
-// What setup warns about on GitHub: a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
-// moving the release tags, or force pushes to and deletion of the branch stable. A warning blocks nothing.
+// What setup warns about: on GitHub, a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
+// moving the release tags, or force pushes to and deletion of the branch stable. On an Apple silicon Mac, a Podman machine without
+// Rosetta. A warning blocks nothing.
 // Usage: node warnings.mts <owner/repo> [<a release tag, such as app-v1.0.0>]
 // Exit 0 with one warning per line (no line: nothing found), 2 usage error.
 import { execFileSync } from 'node:child_process';
@@ -58,6 +59,13 @@ export function warnings(facts: Facts): string[] {
   return found;
 }
 
+// What `podman machine inspect` says about a machine.
+export type Machine = { Name?: string; Rosetta?: boolean };
+
+// On Apple silicon, a Podman machine without Rosetta runs amd64 containers under qemu user emulation, which is slow and whose
+// crashes write core files of many gigabytes.
+export const rosettaWarnings = (machines: Machine[]): string[] => machines.filter((m) => m.Rosetta !== true).map((m) => `The Podman machine ${m.Name ?? '(unnamed)'} runs without Rosetta, so amd64 containers run under qemu emulation: set rosetta = true under [machine] in containers.conf, then restart the machine.`);
+
 type Gh = (args: string[]) => string;
 const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Error).message || '').split('\n')[0]?.replace(/[\p{Cc}\p{Cf}]/gu, '?') ?? '';
 
@@ -90,6 +98,19 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   } else {
     const gh: Gh = (args) => execFileSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
     const { facts, failed } = gather(repo, tag, gh);
-    for (const line of [...failed, ...warnings(facts)]) console.log(line);
+    const machine: string[] = [];
+    // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
+    const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
+    if (podman) {
+      const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
+      try {
+        // Rosetta applies to applehv machines only; no such machine: nothing to check.
+        const names = ((run(['list', '--format', 'json']) ?? []) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
+        if (names.length) machine.push(...rosettaWarnings(run(['inspect', ...names]) as Machine[]));
+      } catch (e) {
+        machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
+      }
+    }
+    for (const line of [...failed, ...warnings(facts), ...machine]) console.log(line);
   }
 }
