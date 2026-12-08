@@ -70,7 +70,7 @@ Follow [config.md](config.md): the repo config, committed or local, and the mach
 ## 5. Warnings
 
 Read only, shown at the top of the plan and again in the report; none stops the run:
-- `node <skill folder>/warnings.mts <owner/repo> [<release tag>]` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`), with the newest release's tag, or the first tag a planned release config gives. It prints one warning per line: a gh login that is an admin of the repository, no active ruleset that blocks deleting or moving the release tags, or force pushes to and deletion of a branch `stable`, and each read that failed.
+- `node <skill folder>/warnings.mts <owner/repo> [<release tag>]` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`), with the newest release's tag, or the first tag a planned release config gives. It prints one warning per line: a gh login that is an admin of the repository, no active ruleset that blocks deleting or moving the release tags, or force pushes to and deletion of a branch `stable`, on an Apple silicon Mac a Podman machine without Rosetta, and each read that failed.
 - A local repo config ([config.md](config.md#repo-config)), once.
 - Each key the loader refuses or no longer knows ([config.md](config.md#current-config)).
 - Always, this line: "On a machine other people use too, run agents in a sandbox or under a separate OS user."

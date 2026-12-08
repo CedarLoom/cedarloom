@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, decide, infrastructure, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, decide, infraReruns, infrastructure, questionComment, rateGate, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -287,6 +287,10 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   const d = { n: 1, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
   assert.deepEqual(reruns(d, [lost]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [{ ...lost, run_attempt: 2 }]), []);
+  // A red default branch: a run whose only failed job lost its runner is rerun once; a failed step or a second attempt is not.
+  assert.deepEqual(infraReruns([lost]).map((r) => r.id), [9]);
+  assert.deepEqual(infraReruns([lost, { ...failFast, id: 8 }]), []);
+  assert.deepEqual(infraReruns([{ ...lost, run_attempt: 2 }]), []);
   assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
   // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
@@ -299,4 +303,31 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
   assert.match(brief({ repo: 'o/r', pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
   assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
+});
+
+test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minute, doubled per limit in a row, and logs it once', () => {
+  let clock = Date.parse('2026-12-08T10:00:00Z');
+  const ran = [];
+  const logged = [];
+  const call = rateGate((name) => {
+    ran.push(name);
+    if (name === 'secondary') throw Object.assign(new Error('failed'), { stderr: 'gh: You have exceeded a secondary rate limit (HTTP 403)' });
+    if (name === 'too many') throw Object.assign(new Error('failed'), { stderr: 'gh: Too Many Requests (HTTP 429)' });
+    if (name === 'denied') throw Object.assign(new Error('failed'), { stderr: 'gh: Resource not accessible by integration (HTTP 403)' });
+    return 'ok';
+  }, (line) => logged.push(line), () => clock);
+  assert.throws(() => call('denied'));
+  assert.equal(call('a'), 'ok');
+  assert.throws(() => call('secondary'));
+  clock += 59_000;
+  assert.throws(() => call('b'));
+  clock += 1_000;
+  assert.throws(() => call('too many'));
+  clock += 119_000;
+  assert.throws(() => call('c'));
+  clock += 1_000;
+  assert.equal(call('d'), 'ok');
+  assert.throws(() => call('secondary'));
+  assert.deepEqual(ran, ['denied', 'a', 'secondary', 'too many', 'd', 'secondary']);
+  assert.deepEqual(logged.map((line) => /no GitHub call until (\S+)$/.exec(line)?.[1]), ['2026-12-08T10:01:00.000Z', '2026-12-08T10:03:00.000Z', '2026-12-08T10:04:00.000Z']);
 });

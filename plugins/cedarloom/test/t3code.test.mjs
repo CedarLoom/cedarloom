@@ -48,7 +48,7 @@ function setup() {
 test('status maps the states of t3 thread show and the result file', () => {
   const { repo, brief, adapter, thread } = setup();
   // An existing branch that is checked out locally too: T3 Code would refuse it as --branch.
-  const { out: started } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief);
+  const { out: started } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief);
   assert.equal(started.branch, 'main');
   assert.equal(existsSync(join(started.worktree, 'README.md')), true);
   const status = () => adapter('status', started.job).out;
@@ -73,8 +73,8 @@ test('status maps the states of t3 thread show and the result file', () => {
 
 test('cleanup refuses a running worker and unpushed work, then removes the worktree, its branch and its checkpoint refs', () => {
   const { repo, brief, git, adapter, thread } = setup();
-  const { out: job } = adapter('start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief);
-  adapter('start', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', brief);
+  const { out: job } = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief);
+  adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', brief);
 
   assert.deepEqual(adapter('cleanup', job.job), { code: 1, out: { job: job.job, removed: false, reason: 'the worker is running; stop it first' } });
 
@@ -94,7 +94,7 @@ test('cleanup refuses a running worker and unpushed work, then removes the workt
 
 test('start refuses an unknown permission mode and starts the thread with a known one', () => {
   const { repo, brief, adapter } = setup();
-  const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief, '--permission-mode', mode], { env: adapter.env }).status;
+  const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief, '--permission-mode', mode], { env: adapter.env }).status;
   assert.equal(start('plan'), 2);
   assert.deepEqual(readdirSync(adapter.env.FAKE_T3_DIR), []);
   assert.equal(start('acceptEdits'), 0);
@@ -106,7 +106,7 @@ test('start refuses a FIFO in place of info/exclude instead of waiting on it', (
   const exclude = join(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
   rmSync(exclude, { force: true });
   execFileSync('mkfifo', [exclude]);
-  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief], { env: adapter.env, encoding: 'utf8', timeout: 20_000 });
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief], { env: adapter.env, encoding: 'utf8', timeout: 20_000 });
   assert.deepEqual([r.status, r.stderr], [2, `${exclude} is no regular file\n`]);
   assert.deepEqual(readdirSync(adapter.env.FAKE_T3_DIR), []);
 });

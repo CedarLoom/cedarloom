@@ -40,7 +40,7 @@ function setup() {
     return state;
   };
   writeFileSync(join(root, 'brief.md'), '- a brief that starts with a dash\n');
-  const started = adapter('start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', join(root, 'brief.md'));
+  const started = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', join(root, 'brief.md'));
   assert.equal(started.code, 0);
   adapter.env = env;
   return { git, adapter, orca, repo, root, ...started.out };
@@ -135,6 +135,6 @@ test('orca adapter: start adds a repository Orca does not know and refuses an un
   const { adapter, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
 
-  const args = [SCRIPT, 'start', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
+  const args = [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);
 });
