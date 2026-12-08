@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -23,7 +23,7 @@ mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
 
-test('plain adapter: start runs the host\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree and refuses one with an unpushed commit', async () => {
+test('plain adapter: start runs the host\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-adapter-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -95,6 +95,14 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(rooted.status, 2);
   assert.match(rooted.stderr, /^the main checkout has /);
   rmSync(join(repo, '.codex'), { recursive: true });
+
+  const beside = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
+  assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
+  assert.equal((await finished(beside.job)).status, 'done');
+  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job, 'job.json')), true);
+  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true } });
+  assert.equal(existsSync(beside.worktree), false);
+  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job)), false);
 
   const dirty = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit'), '--permission-mode', 'auto').out;
   const status = await finished(dirty.job);

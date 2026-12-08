@@ -1,7 +1,7 @@
 // The Paseo runtime adapter (docs/adapters/paseo.md): runs one Claude Code, Codex or Antigravity agent per job in a Paseo workspace, on
 // a detached git worktree set up as the plain adapter does.
 // Usage: node paseo.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>]
-//   [--effort <level>] | status <job> | stop <job> | cleanup <job>
+//   [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { prompt, type Host } from './hosts.mts';
 import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, stateDir, writeBrief, writeJob, type Result } from './plain.mts';

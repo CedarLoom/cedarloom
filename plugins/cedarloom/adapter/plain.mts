@@ -1,7 +1,7 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no runtime app.
 // The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -128,12 +128,16 @@ export function writeBrief(worktree: string, brief: number) {
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: number; values: Record<string, string | undefined> };
 
 // A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
-// root, adds excluded (paths in the worktree) to the repository's info/exclude, refuses a Codex worker that could run hooks
-// unreviewed, then runs launch, which starts the worker and writes job.json. A launch that throws takes the worktree and the job
-// folder with it, unless its error sets keepJob. options: the runtime's own string options.
+// root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, adds excluded (paths in the
+// worktree) to the repository's info/exclude, refuses a Codex worker that could run hooks unreviewed, then runs launch, which starts
+// the worker and writes job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob.
+// options: the runtime's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'host', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }])), strict: true });
-  const { repo, branch, base, 'brief-file': briefFile } = values as Record<string, string | undefined>;
+  const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'host', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
+  const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
+  const { 'worktrees-beside-clone': beside, ...rest } = parsed;
+  const values = rest as Record<string, string | undefined>;
+  const { repo, branch, base, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
@@ -149,9 +153,11 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 
   const job = randomUUID();
   const dir = join(root, job);
-  const worktree = join(dir, 'worktree');
+  // Beside the checkout's top folder as git resolves it, never inside a checkout --repo names a subfolder of; git makes the folders up to the worktree.
+  const worktree = beside ? join(`${git(repo, 'rev-parse', '--show-toplevel')}.worktrees`, job) : join(dir, 'worktree');
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   try {
+    mkdirSync(dir, { recursive: true });
     // Keeps the runtime's files out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
     let text = '';

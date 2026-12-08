@@ -1,5 +1,5 @@
 // The Herdr runtime adapter (docs/runtime-adapters.md): runs one interactive Claude Code, Codex or Antigravity worker per job in a Herdr workspace on a detached git worktree.
-// Usage: node herdr.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
+// Usage: node herdr.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -171,8 +171,8 @@ function exclude(worktree: string, line: string) {
 }
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, host: { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile } = values;
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, host: { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'worktrees-beside-clone': beside } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   const worker = workerOf(values);
@@ -189,11 +189,15 @@ function start(argv: string[]) {
 
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  let worktree = join(dir, 'worktree');
+  // The folder Claude Code asks to trust: beside the checkout's top folder as git resolves it, never inside a checkout --repo names a
+  // subfolder of. git makes the folders up to the worktree.
+  const parent = beside ? `${git(repo, 'rev-parse', '--show-toplevel')}.worktrees` : jobsDir();
+  let worktree = beside ? join(parent, job) : join(dir, 'worktree');
   // Herdr creates no detached worktree (`herdr worktree create` checks out or makes a named branch): git does, and Herdr runs the agent in it.
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   let workspace: string | undefined;
   try {
+    mkdirSync(dir, { recursive: true });
     // Herdr reports a pane's folder as the system resolves it, links included.
     worktree = realpathSync(worktree);
     refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
@@ -232,7 +236,7 @@ function start(argv: string[]) {
     }
     git(repo, 'worktree', 'remove', '--force', worktree);
     rmSync(dir, { recursive: true, force: true });
-    if ((e as { code?: unknown }).code === 'agent_not_ready') throw new Error(`${(e as Error).message}; ${cli} asked for input at startup, often its folder trust question: trust ${jobsDir()} in it once`);
+    if ((e as { code?: unknown }).code === 'agent_not_ready') throw new Error(`${(e as Error).message}; ${cli} asked for input at startup, often its folder trust question: trust ${parent} in it once`);
     throw e;
   }
   return { job, worktree, branch };
