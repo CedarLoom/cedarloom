@@ -26,6 +26,8 @@ test('setup hosts: without Antigravity Codex is the fallback, without a readable
   assert.deepEqual(propose(current, { antigravity: agy }).light, [sonnet]);
   const kept = [opus, { host: 'codex', model: 'gpt-6.1-sol', effort: 'high' }];
   assert.deepEqual(propose({ ...current, build: kept }, { antigravity: ['claude-opus-5-5-medium'], codex: ['gpt-6.2-sol'] }).build, kept);
+  const pair = [opus, { host: 'antigravity', model: 'claude-opus-5-5-medium' }];
+  assert.deepEqual(propose({ ...current, review: [[opus], pair] }, { antigravity: ['claude-opus-5-5-medium'] }).review, [[opus], pair]);
 });
 
 test('setup hosts: room counts the accounts under both switch lines and per model group, leaving out disabled accounts and stale readings, without reading an address', () => {

@@ -1,8 +1,9 @@
-// Usage: node hosts.mts
+// Usage: node hosts.mts <agent>... (the selected agents: claude, codex, antigravity)
 // Prints the hosts on this machine (version, account switcher, room now) and the model roles setup proposes, then, after "models:",
 // the models section to write into the machine config as JSON: the roles it already sets and those that gained a fallback. Each
-// role keeps its candidates and gains one fallback on another host whose model list reads. It reads no sign-in: cswap's accounts are
-// counted by number, never by address. A machine config the loader refuses: the hosts, then its errors, and exit 1.
+// role keeps its candidates, and a role that starts on Claude gains one fallback on another selected host whose model list reads:
+// Claude's account limits are what a fallback covers. It reads no sign-in: cswap's accounts are counted by number, never by address.
+// A machine config the loader refuses: the hosts, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -51,9 +52,15 @@ function withFallback(list: Candidate[], role: keyof Models, lists: Lists): Cand
 // The proposed roles: build, light and the first candidate-list reviewer each gain a fallback; command reviewers stay.
 export function propose(current: Models, lists: Lists): Models {
   const first = current.review.findIndex(Array.isArray);
+  const review = (r: Reviewer, i: number) => {
+    if (i !== first || !Array.isArray(r)) return r;
+    const added = withFallback(r, 'review', lists);
+    // A reviewer equal to another one merges with it on reload, so the fallback stays out.
+    return current.review.some((s) => JSON.stringify(s) === JSON.stringify(added)) ? r : added;
+  };
   return {
     build: withFallback(current.build, 'build', lists),
-    review: current.review.map((r, i) => (i === first && Array.isArray(r) ? withFallback(r, 'review', lists) : r)),
+    review: current.review.map(review),
     light: withFallback(current.light, 'light', lists),
   };
 }
@@ -105,6 +112,9 @@ function verifierOf(models: Models): string {
 
 function main() {
   const bins = { claude: 'claude', codex: 'codex', antigravity: 'agy' } as const;
+  const selected = process.argv.slice(2);
+  const unknown = selected.filter((a) => !(a in bins));
+  if (!selected.length || unknown.length) throw new Error(`usage: node hosts.mts <agent>..., each of ${Object.keys(bins).join(', ')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
   const lists: Lists = {};
   const unread: string[] = [];
   const lines = ['CedarLoom setup: hosts on this machine', '', ` ${'host'.padEnd(12)}${'version'.padEnd(10)}${'switcher'.padEnd(30)}room now`];
@@ -113,7 +123,7 @@ function main() {
     if (!file) continue;
     const r = hostRow(host, file);
     r.room.forEach((room, i) => lines.push(i ? ` ${''.padEnd(52)}${room}` : ` ${r.host.padEnd(12)}${r.version.padEnd(10)}${r.switcher.padEnd(30)}${room}`));
-    if (host === 'claude') continue;
+    if (host === 'claude' || !selected.includes(host)) continue;
     const names = listedModels(host, process.env);
     if (names) lists[host] = names;
     else unread.push(host);
