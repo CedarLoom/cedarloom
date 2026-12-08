@@ -7,6 +7,9 @@ services:
     userns_mode: keep-id:uid=1000,gid=1000
     # an init process reaps the exited children of test runs
     init: true
+    # no core dumps: a crash under emulation can write files that fill the Podman machine's disk
+    ulimits:
+      core: 0
     # WORKSPACE and GIT_COMMON come from .env, written by initializeCommand; host paths are kept so git worktree paths match
     # on both sides. The shared .git is read-only: git runs on the host, and hooks or config written in the container would
     # run there. Shared SELinux label (z): containers of other worktrees mount the same .git.

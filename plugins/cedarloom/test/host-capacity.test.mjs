@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../skills/coordinate/host-capacity.mts';
 import { readHost } from '../skills/coordinate/host-usage.mts';
 
@@ -190,10 +191,21 @@ const window = (pct) => ({ pct, resetsAt: Date.now() + 4 * H });
 const account = (host, id, p5, { models = {}, active = true } = {}) => ({ host, id, active, disabled: false, status: 'ok', age: 0, five: window(p5), seven: { pct: 10, resetsAt: Date.now() + 72 * H }, models });
 const readings = (...hosts) => reader({ room: 5, usage: (wanted) => hosts.filter((h) => wanted.includes(h.host)) });
 
-test('host capacity: Claude without cswap reads unknown and starts by the other terms', async () => {
+test('host capacity: Claude without cswap reads the signed-in account through Claude Code\'s get_usage, and unknown without claude', async () => {
+  // The answer captured from Claude Code 2.1.334, its spend settings cleared; the stand-in answers only a get_usage request and stays up as Claude Code does.
+  const answer = fileURLToPath(new URL('fixtures/claude/get-usage.jsonl', import.meta.url));
+  const claude = folder({ claude: `#!/bin/sh\nread line\ncase "$line" in *'"subtype":"get_usage"'*) /bin/cat '${answer}' ;; esac\nexec /bin/sleep 30\n` });
+  chmodSync(join(claude, 'claude'), 0o755);
   const path = process.env.PATH;
-  process.env.PATH = folder();
-  try { assert.equal((await readHost('claude')).state, 'unknown'); } finally { process.env.PATH = path; }
+  try {
+    process.env.PATH = claude;
+    assert.deepEqual(await readHost('claude'), { host: 'claude', reader: 'claude get_usage', state: 'read', accounts: [{
+      host: 'claude', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0,
+      five: { pct: 72, resetsAt: 1796773200780 }, seven: { pct: 53, resetsAt: 1797080400780 }, models: { fable: { five: null, seven: { pct: 0, resetsAt: 1797080400000 } } },
+    }] });
+    process.env.PATH = folder();
+    assert.equal((await readHost('claude')).state, 'unknown');
+  } finally { process.env.PATH = path; }
 });
 
 test('host capacity: an Antigravity account with room admits a Gemini candidate while every Claude account is at its line', () => {

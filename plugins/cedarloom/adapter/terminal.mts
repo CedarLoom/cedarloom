@@ -1,7 +1,7 @@
 // The terminal runtime (docs/runtime-adapters.md#the-terminal-runtime): runs one interactive `claude` per job in a new window of the
 // user's terminal app, in a detached git worktree set up as the plain adapter does, so the user can watch and answer it.
 // Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] | status <job> | stop <job> | cleanup <job>;
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
