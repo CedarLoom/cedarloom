@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { hookSettings } from '../../skills/workflow/config.mts';
 import { SESSION } from './window.mts';
 
-// One file per Claude Code process (CLAUDE_PID, which it sets for hook commands): /clear and compaction keep the state.
+// One file per Claude Code process (CLAUDE_PID, which it sets for hook commands): clearing the context and compaction keep the state.
 export const windowDir = () => (process.env['CLAUDE_PLUGIN_DATA'] ? join(process.env['CLAUDE_PLUGIN_DATA'], 'ask') : null);
 export const processId = () => process.env['CLAUDE_PID'] ?? String(process.ppid);
 export const windowFile = () => { const dir = windowDir(); return dir && join(dir, `${processId()}.json`); };

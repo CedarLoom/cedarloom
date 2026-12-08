@@ -31,7 +31,7 @@ Absent: propose it with each key that has a value, the committed file also with 
 
 Outside the repository the skill writes this file alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. With `models` only when the user asks; the features, the mode and the watcher's settings, each asked:
 
-- `features`: ask which features to turn on, one multiSelect question with one option each, preselecting the current values (defaults: `rules`, `guard` and `away` on, `monitor` off). `rules` adds the working rules to each session, `guard` refuses the owner's gh calls (merges outside the merge path, releases, admin settings, the gh token), `away` keeps the `away` command and refuses questions where nobody answers, `monitor` adds the mishap line and the usage report. Write only the values that differ from the defaults.
+- `features`: ask which features to turn on, one multiSelect question with one option each, preselecting the current values (defaults: `rules`, `guard` and `away` on, `monitor` off). `rules` adds the working rules to each session, `guard` refuses the owner's gh calls (merges outside the merge path, releases, admin settings, the gh token), `away` keeps the `away` command and refuses questions while away or where nobody answers, as far as the host lets a hook (your host notes), `monitor` adds the mishap line and the usage report. Write only the values that differ from the defaults.
 - `mode` (`here` default, or `away`), recommending `here`: how each new session starts.
 
 - `watch.owners` (GitHub logins whose repositories the watcher discovers) or `watch.repos` (`{ "<owner/repo>": "<absolute path of its clone>" }`), recommending `watch.repos` with this repository.

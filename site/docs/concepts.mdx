@@ -78,17 +78,17 @@ In depth: [GitHub guard](/reference/plugins#github-guard), [the watcher](../../d
 
 ## Questions and away mode
 
-While you are at the terminal, the agent may ask you questions. When you leave, run the `away` command, or `away 2h` for a set time, with your host's command prefix.
+While you are at the terminal, the agent may ask you questions. When you leave, run the `away` command, or `away 2h` for a set time, with your host's command prefix. Codex cannot set away mode: set it in Claude Code or Antigravity.
 
 :::note
 
-Away mode applies to every session of the plugin on your user account on this computer.
+Away mode applies to every session of the plugin on your user account on this computer. A Codex session reads it only at its start.
 
 :::
 
 In away mode, the agent stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working. Where the host lets a hook, the hook refuses the question tool and plan mode. Each host's limits are in [the table of hosts](/reference/plugins#hosts).
 
-`away off`, typed in any session where your host lets it, ends away mode everywhere and asks you up to 5 of the saved questions.
+`away off`, typed in any session where your host lets it, ends away mode everywhere and asks you up to 5 of the saved questions. A session the `mode` setting started away stays away until you type `off` in that session; on Antigravity, `off` changes nothing while `mode` is `away`.
 
 In depth: [Questions and away](../../docs/questions.md), [Terminal questions](/reference/plugins#terminal-questions)
 
@@ -173,7 +173,7 @@ Only when work runs. The workflow adds review subagents to the tasks you give Cl
 
 ### Does it work with Codex?
 
-Partly. Codex runs the skills, the review agents and the hooks of the `cedarloom` plugin once you trust them in `/hooks`; the coordinator and the assistant need Claude Code, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
+Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the coordinator and the assistant need Claude Code, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
 
 ### How do I turn a part off?
 
