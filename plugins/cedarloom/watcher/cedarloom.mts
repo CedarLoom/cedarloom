@@ -1192,7 +1192,7 @@ function cleanup(watched: [string, string | undefined][]) {
       const mergedOf = (branch: string) => (JSON.parse(gh('pr', 'list', '-R', repo, '--head', branch, '--state', 'merged', '--json', 'number,headRefName,headRefOid,isCrossRepository')) as Pr[])
         .filter((pr) => pr.headRefName === branch && !pr.isCrossRepository && COMMIT.test(pr.headRefOid));
       try {
-        const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds());
+        const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds);
         if (agents.removed.length) log(`${at}: removed agent worktrees ${agents.removed.join(', ')}`);
         for (const k of agents.kept) log(`${at}: kept agent worktree ${k.worktree}: ${k.why}`);
       } catch (e) { log(`${at}: agent worktrees not checked: ${message(e)}`); }

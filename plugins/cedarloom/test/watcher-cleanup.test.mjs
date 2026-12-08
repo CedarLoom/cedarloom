@@ -73,15 +73,28 @@ test('watcher cleanup: removes a clean agent worktree whose HEAD a merged head h
   writeFileSync(join(untracked.path, 'new.txt'), 'new\n');
   const unmerged = add('agent-unmerged');
   const busy = add('agent-busy');
+  // A local file that a self-ignoring .gitignore hides from the untracked files.
+  const ignored = add('agent-ignored');
+  writeFileSync(join(ignored.path, '.gitignore'), '.gitignore\nlocal.env\n');
+  writeFileSync(join(ignored.path, 'local.env'), 'KEY=1\n');
   const outside = add('orca-merged', join(root, 'orca'));
-  const prs = { 'agent-merged': merged, 'agent-untracked': untracked, 'agent-busy': busy, 'orca-merged': outside };
+  // Outside, but its gitdir file names it through .claude/worktrees/ and `..`.
+  const escape = add('escape-merged', join(root, 'escape'));
+  writeFileSync(join(dir, '.git', 'worktrees', 'escape', 'gitdir'), `${agents}/../../../escape/.git\n`);
+  // Detached: one at a commit an origin branch holds, one with a commit no origin branch holds.
+  git('update-ref', 'refs/remotes/origin/main', 'main');
+  const pushed = join(agents, 'agent-pushed'), local = join(agents, 'agent-local');
+  git('worktree', 'add', '-q', '--detach', pushed, 'main');
+  git('worktree', 'add', '-q', '--detach', local, 'main');
+  git('-C', local, 'commit', '-q', '--allow-empty', '-m', 'local');
+  const prs = { 'agent-merged': merged, 'agent-untracked': untracked, 'agent-busy': busy, 'agent-ignored': ignored, 'orca-merged': outside, 'escape-merged': escape };
   const mergedOf = (name) => (prs[name] ? [{ number: 1, headRefOid: prs[name].head }] : []);
 
-  const result = cleanAgentWorktrees(hookFreeGit, dir, mergedOf, [join(busy.path, 'src')]);
-  assert.deepEqual(result.removed, [merged.path]);
-  assert.deepEqual(result.kept.map((k) => k.worktree).sort(), [busy.path, untracked.path, unmerged.path].sort());
-  assert.equal(existsSync(merged.path), false);
-  for (const path of [untracked.path, unmerged.path, busy.path, outside.path]) assert.equal(existsSync(path), true, path);
+  const result = cleanAgentWorktrees(hookFreeGit, dir, mergedOf, () => [join(busy.path, 'src')]);
+  assert.deepEqual(result.removed.sort(), [merged.path, pushed].sort());
+  assert.deepEqual(result.kept.map((k) => k.worktree).sort(), [busy.path, ignored.path, local, untracked.path, unmerged.path].sort());
+  for (const path of [merged.path, pushed]) assert.equal(existsSync(path), false, path);
+  for (const path of [untracked.path, unmerged.path, busy.path, ignored.path, local, outside.path, escape.path]) assert.equal(existsSync(path), true, path);
   assert.deepEqual(cleanBranches(hookFreeGit(dir), 'main', mergedOf).deleted, ['agent-merged']);
 });
 
