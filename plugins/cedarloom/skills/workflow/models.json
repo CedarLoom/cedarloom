@@ -1,7 +1,7 @@
 {
   "models": {
-    "build": { "model": "opus", "effort": "medium" },
-    "review": { "model": "opus", "effort": "medium", "antigravity": "pro" },
-    "light": { "model": "sonnet", "effort": "medium", "antigravity": "flash" }
+    "build": [{ "host": "claude", "model": "opus", "effort": "medium" }],
+    "review": [[{ "host": "claude", "model": "opus", "effort": "medium" }]],
+    "light": [{ "host": "claude", "model": "sonnet", "effort": "medium" }]
   }
 }

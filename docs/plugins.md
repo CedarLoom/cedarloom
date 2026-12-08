@@ -125,11 +125,11 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 
 | Role | Default | Runs |
 |---|---|---|
-| `build` | opus medium | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
-| `review` | one Claude reviewer, opus medium | the reviewers of a change and the docs pass's analysts ([Reviewers](#reviewers)) |
-| `light` | sonnet medium | lookups, research, the recheck of a fix in the default flow |
+| `build` | claude opus medium | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
+| `review` | one reviewer, claude opus medium | the reviewers of a change and the docs pass's analysts ([Reviewers](#reviewers)) |
+| `light` | claude sonnet medium | lookups, research, the recheck of a fix in the default flow |
 
-- It prints each role's model and effort with the layer that set it, the reviewers and the verifier, then the [watcher](watcher.md#config)'s settings; `--json` prints `{ files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours, sessionHours, resumeOnReply, level, readyLabel, schedules, watch }`.
+- It prints each role's candidates in order with the layer that set it, the reviewers and the verifier, then the [watcher](watcher.md#config)'s settings; `--json` prints `{ files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours, sessionHours, resumeOnReply, level, readyLabel, schedules, watch }`.
 - It reads four layers, later ones overriding earlier ones role by role (the reviewers: [Reviewers](#reviewers)):
   1. `default`: `plugins/cedarloom/skills/workflow/models.json`.
   2. `machine`: the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), its top-level `models`.
@@ -138,42 +138,54 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 - The machine config holds `$schema`, `models`, `repos` (each entry `{ models, features, mode, merge, sensitivePaths, trustedAuthors, alerts, resumeOnReply, daysKept, level, readyLabel, schedules }`), `monitor` for the [mishap log](#mishap-log), which reads and checks it alone, `features` and `mode`, and the watcher's `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `daysKept`, `level`, `readyLabel`, `schedules`, `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` ([Config](watcher.md#config)). Any other key, a `repos` or `watch.repos` key or `watch.exclude` or `watch.paused` entry that is not `owner/repo`, a `watch.owners` entry that is no GitHub login, or one repository or owner named twice in one of them is refused.
 - The committed file holds only `$schema`, `models`, `features` (each only `true`), `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `level`, `readyLabel` and `schedules`, and `//` comment keys. Any other key is refused, naming the file and the key; `mode` and `daysKept` belong in the machine config or its `repos` section, and `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` are machine-only.
 - The lists `trustedAuthors` and `sensitivePaths` add up over the layers: a repository layer adds entries and never removes one ([Config](watcher.md#config)).
-- `models` holds only `build` and `light`, each `{ model, effort }`, and `review` ([Reviewers](#reviewers)). Any other key is refused.
-- A role entry (`build`, `light` or a Claude reviewer) may name its model on another host: `codex` holds `{ model, effort }` (`effort` optional, one of `minimal`, `low`, `medium`, `high`, `xhigh`), and `antigravity` a model slug from `agy models` for `build` or a tier (`inherit`, `flash`, `pro`) for the others. An entry without a host key keeps the key of the layers before it, a Claude reviewer the default reviewer's; with none the host's default model runs. The session passes the model line's model when it starts a subagent, as in Claude Code. Only the machine config and its `repos` section set them: host model names have no rank, so a committed file, which may not lower a role, sets none. The defaults give the reviewer the tier `pro` and `light` the tier `flash`, which the generated Antigravity agents carry.
+- `models` holds only `build` and `light`, each a candidate list, and `review` ([Reviewers](#reviewers)). Any other key is refused.
+- A candidate list is a non-empty list of `{ host, model, effort }`, first one first, so a run can fall back to the next candidate when the first has no room. A single object is refused. Each layer that sets a role replaces its whole list.
+
+  | `host` | `model` | `effort` |
+  |---|---|---|
+  | `claude` | `haiku`, `sonnet`, `opus` or `fable` | `low`, `medium`, `high`, `xhigh` or `max` |
+  | `codex` | a model name Codex's `model/list` gives | `minimal`, `low`, `medium`, `high` or `xhigh` |
+  | `antigravity` | a model slug `agy models` gives | none: the slug names it |
+
+- A Codex or Antigravity model name is letters, digits, `.`, `_`, `:` and `-`. Where its host's list can be read at load (`agy models`, or `model/list` of `codex app-server`, each from an absolute folder of `PATH`, within 15 seconds), a model the host does not list is refused; where it cannot, the name is taken as it is.
+- Only the machine config and its `repos` section name a Codex or Antigravity candidate. The committed file names Claude candidates only: another host's model names have no rank, and a cloned repository must not send code to a host you did not choose. The defaults are Claude candidates only, so a machine config that names no other host runs Claude Code only.
+- On each host a role runs its first candidate on that host, else the host's default model: the session passes that model when it starts a subagent, as in Claude Code. The generated Codex and Antigravity agents carry their role's first default candidate on their host, else none, so they run the host's default. The watcher's runtimes start Claude Code on `build`'s first Claude candidate, and start no worker where `build` has none.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
 - The watcher passes `cedarloom.json` as it reads it from the default branch, piped to `--repository -`, and the project's `--repo`, so a local edit or another checked-out branch does not change its lookup.
-- A repo layer (`local` or `committed`) may raise `build` or `light` but not lower it below the value the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
+- A repo layer (`local` or `committed`) may raise `build` or `light` but not lower it: each of its Claude candidates ranks at least the first Claude candidate the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`low`, `medium`, `high`, `xhigh`, `max`).
 - A refused file exits 1 with each error, the file that holds it and the key.
-- `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. `--host codex` or `--host antigravity` names each role's model on that host. A refused machine config or committed file does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
+- `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. `--host codex` or `--host antigravity` names each role's first candidate on that host, else the host's default model. A refused machine config or committed file does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the machine config also leaves out its local repo config. The other modes and the watcher still refuse the file.
 - The plugin's agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which runs only in the critical flow, on the verifier at `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugin outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
 ### Reviewers
 
-`models.review` holds one reviewer or a list of them. Each reviewer reviews the same diff in step 3 of the workflow and in the critical flow's review, and they are the docs pass's analysts (two instances of a single one; a Claude analyst is a general subagent on its model and effort).
+`models.review` holds a non-empty list of reviewers. Each reviewer reviews the same diff in step 3 of the workflow and in the critical flow's review, and they are the docs pass's analysts (two instances of a single one; a Claude analyst is a general subagent on its model and effort).
 
-| Entry | Runs |
+| Reviewer | Runs |
 |---|---|
-| `{ "model": "opus", "effort": "high" }`, `"tool": "claude"` optional | a fresh `cedarloom:review` subagent with its read tools (on a host without the plugin's agents, a general subagent briefed with its lines), at effort `high` or its own when higher in the critical flow |
-| `{ "tool": "codex", "model": "<name>", "effort": "<effort>" }` | `codex exec --sandbox read-only --skip-git-repo-check -m <name> -c model_reasoning_effort="<effort>" -` ([Codex CLI reference](https://developers.openai.com/codex/cli/reference)); `effort` is optional, one of `minimal`, `low`, `medium`, `high`, `xhigh` |
+| a candidate list, such as `[{ "host": "claude", "model": "opus", "effort": "high" }]` | its first candidate that runs on the session's host: one on that host as a fresh `cedarloom:review` subagent with its read tools (on a host without the plugin's agents, a general subagent briefed with its lines), a Claude one at effort `high` or its own when higher in the critical flow; or a Codex one elsewhere by its run line, `codex exec --sandbox read-only --skip-git-repo-check -m <model> -c model_reasoning_effort="<effort>" -` ([Codex CLI reference](https://developers.openai.com/codex/cli/reference)). With neither, a review subagent on the host's default model. |
 | `{ "command": "<command line>" }` | `sh -c '<command line>'` |
 
-- A `codex` model name is letters, digits, `.`, `_`, `:` and `-`. A command line is one line of at most 1,000 characters, not only spaces.
-- A tool is listed only with a run line it cannot leave read-only. Another tool runs as a `command` entry, read-only as far as your command line makes it.
-- Every reviewer other than a Claude one runs in a new, empty temporary folder, with the brief and then the diff on stdin, and prints its findings. Its `run` line in `--json` is the command the session runs. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` runs with your permissions.
+- A command line is one line of at most 1,000 characters, not only spaces.
+- A host gets a run line only where it cannot leave the run read-only. An Antigravity candidate runs only in Antigravity. Another tool runs as a `command` entry, read-only as far as your command line makes it.
+- Every reviewer that runs by a run line runs in a new, empty temporary folder, with the brief and then the diff on stdin, and prints its findings. Its `run` line in `--json` is the command the session runs. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` runs with your permissions.
 - Findings come in one format: id, file and line, severity, evidence, proposed change. The session drops duplicates, checks each finding at its file and line, and takes or rejects it with a one-line reason. The report and the pull request body list them per reviewer.
 - A reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow, which asks you, naming the reviewer and its error. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 - Layers: the machine config's list replaces the default reviewer. The local repo config and the committed file add reviewers after it, each reviewer once, and never remove one.
-- Trust: a `command` entry and a tool other than `claude` come only from the machine config or its local repo config. The committed file adds Claude reviewers only, so a cloned repository can neither run a command nor send code to a tool you did not choose. The loader refuses anything else, naming the file and the key.
-- The verifier, the model and effort of the critical flow's spec check and recheck, is the strongest Claude reviewer. While only the committed file lists a Claude reviewer, the default reviewer counts too, so that file can raise the verifier, never lower it.
+- Trust: a `command` entry and a Codex or Antigravity candidate come only from the machine config or its local repo config. The committed file adds reviewers of Claude candidates only, so a cloned repository can neither run a command nor send code to a host you did not choose. The loader refuses anything else, naming the file and the key.
+- The verifier, the model and effort of the critical flow's spec check and recheck, is the strongest Claude candidate of the reviewers. While only the committed file names a Claude candidate, the default reviewer's count too, so that file can raise the verifier, never lower it. On another host the verifier runs on the host's default model.
 
-One Claude reviewer plus Codex, in the machine config:
+A Claude reviewer, and a Codex reviewer that falls back to Claude, in the machine config:
 
 ```json
 {
   "models": {
     "review": [
-      { "tool": "claude", "model": "opus", "effort": "high" },
-      { "tool": "codex", "model": "gpt-5-codex", "effort": "high" }
+      [{ "host": "claude", "model": "opus", "effort": "high" }],
+      [
+        { "host": "codex", "model": "gpt-5-codex", "effort": "high" },
+        { "host": "claude", "model": "sonnet", "effort": "high" }
+      ]
     ]
   }
 }

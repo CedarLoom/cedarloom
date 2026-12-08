@@ -779,16 +779,16 @@ function compare(): Row[] {
   };
   for (const host of installedHosts) {
     for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
-    const pair = (v: Doc) => {
-      const codex = v['codex'] as { model?: string; effort?: string } | undefined;
-      return host === 'claude-code' ? `${v['model']} ${v['effort']}` : host === 'codex' ? (codex ? [codex.model, codex.effort].filter(Boolean).join(' ') : 'default') : String(v['antigravity'] ?? 'default');
-    };
-    // As the loader's session line names a reviewer: a Claude one by its model on the host, another tool by its own model, a command by its text.
-    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : v['tool'] === 'claude' ? pair(v) : [v['tool'], v['model'], v['effort']].filter(Boolean).join(' '))).join('; ');
+    // A candidate's model and effort; a role's first candidate on the host, else the host's default, as the loader's session line names it.
+    const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
+    const pair = (v: Doc) => model((v['candidates'] as Doc[]).find((c) => c['host'] === (host === 'claude-code' ? 'claude' : host)));
+    // Each reviewer as its candidate list in order, or a command by its text.
+    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
+    const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
     const fix = (role: string, layer: unknown) => (layer === 'machine' ? `cedarloom config set models.${role} null` : `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`);
     for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested.models[role]), pair(actual.models[role]), fix(role, actual.models[role]['layer'])));
     rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default')?.['layer'])));
-    rows.push(compared(host, 'verifier', pair(suggested.verifier), pair(actual.verifier), 'follows models.review: the strongest Claude reviewer'));
+    rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: HostName[] = ['claude-code', 'codex', 'antigravity'];
   return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
