@@ -201,8 +201,9 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const skipped = held(pr, c.running, c.waiting, c.resume !== null, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
-  // A needs-owner pull request gets follow-ups for a conflict, a failed check and unsigned commits, keeps the label and never merges. A reply to the
-  // question that set the label lifts it and brings the change requests along (held let it through).
+  // A needs-owner pull request gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
+  // add the label, it waits. While its question waits for a reply, only a conflict follow-up starts. A reply to the question that set
+  // the label lifts it and brings the change requests along (held let it through).
   const owner = labelled(pr);
   const question = c.resume && owner ? labelQuestion(c.texts, c.self, c.resume) : null;
   const answer = question ? replies(c.texts, c.trust, question) : [];
@@ -220,7 +221,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
   const baseline = Math.max(...(counted.length ? counted : [Date.parse(c.headDate)]), ...conflicts.map((t) => Date.parse(t.at)), ...(c.sessionEnd ? [Date.parse(c.sessionEnd)] : []));
   const requested = requests(c.texts, c.trust, baseline, counted.length > 0);
-  const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : owner ? [] : requested;
+  const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
   const checks = checkStates(pr.statusCheckRollup);
   const failed = checks.filter((x) => x.state === 'red' && FAILED.includes(x.conclusion)).map((x) => x.name);
   const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
@@ -244,21 +245,23 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     if (!owner) return { action: 'needs-owner', reason: `a conflict follow-up ran at ${at} and still ${conflict[0]}` };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
-  if (owner) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
+  if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
   // Green and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to save API calls).
   const threads = checks.length && !unready.length && pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision) ? c.threads() : [];
   if (threads.length) {
     // A worker answers a review bot's thread only: an app in trustedAuthors. Any other thread is the owner's to resolve.
     const others = threads.filter((t) => !(t.bot && t.author !== null && c.trust.trustedAuthors.includes(t.author)));
-    if (others.length) return { action: 'needs-owner', reason: `${others.length} review thread(s) by a person or an app outside trustedAuthors`, comment: `CedarLoom leaves these review threads to you: a person or an app outside \`trustedAuthors\` opened them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
+    if (others.length) return owner ? { action: 'skip', reason: `${waits}: ${others.length} review thread(s) by a person or an app outside trustedAuthors` } : { action: 'needs-owner', reason: `${others.length} review thread(s) by a person or an app outside trustedAuthors`, comment: `CedarLoom leaves these review threads to you: a person or an app outside \`trustedAuthors\` opened them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
-    if (followUps(c.texts, c.trust).some((t) => t.body.includes(onHead))) return { action: 'needs-owner', reason: `a follow-up answered the ${onHead} and ${threads.length} stay unresolved` };
-    if (counted.length >= MAX_FOLLOW_UPS) return { action: 'needs-owner', reason: `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` };
+    const left = followUps(c.texts, c.trust).some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
+      : counted.length >= MAX_FOLLOW_UPS ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
+    if (left) return owner ? { action: 'skip', reason: `${waits}: ${left}` } : { action: 'needs-owner', reason: left };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counted.length + 1, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
   }
+  if (owner) return { action: 'skip', reason: waits };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
   if (!checks.length) return { action: 'wait', reason: 'no checks on the head' };

@@ -82,6 +82,18 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   assert.ok(person.comment.includes('- https://github.com/o/r/pull/7#discussion_r1'));
 });
 
+test('watch: a needs-owner pull request gets a review bot thread follow-up, unless its question waits for a reply', () => {
+  const owned = pr({ headRefOid: 'abc', mergeStateStatus: 'BLOCKED', reviewDecision: '', labels: [{ name: 'needs-owner' }] });
+  const thread = { id: 'PRRT_1', bot: true, author: 'coderabbitai[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
+  const c = { trust: { ...trust, trustedAuthors: ['coderabbitai[bot]'] }, threads: () => [thread] };
+  const d = decide(owned, ctx(c));
+  assert.equal(d.action, 'follow-up');
+  assert.deepEqual(d.threads, [thread]);
+  assert.deepEqual(d.reasons, ['1 unresolved review thread(s) at abc']);
+  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
+  assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
+});
+
 test('watch: only trusted text after the baseline asks for changes, and only it reaches the brief', () => {
   const texts = [
     say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z'),
@@ -195,8 +207,10 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   // A label set before the question, or set again after a removal, has another reason: the follow-up cap, a sensitive path, the owner.
   skipped({ resume: { labelled: '2026-12-01T09:00:00Z', unlabelled: null } });
   skipped({ resume: { labelled: '2026-12-01T11:00:00Z', unlabelled: '2026-12-01T10:45:00Z' } });
-  // A question someone else posted is no question of the watcher's.
-  skipped({ texts: [say('collab', 'COLLABORATOR', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z'), reply] });
+  // A question someone else posted is no question of the watcher's: the reply is a change request and lifts nothing.
+  const other = decide(owned, ctx({ texts: [say('collab', 'COLLABORATOR', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z'), reply], resume: labels }));
+  assert.equal(other.action, 'follow-up');
+  assert.equal(other.resume, undefined);
   // The reply's follow-up counts toward the cap of 2.
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
   skipped({ texts: [count(1), count(2), question, reply] });
