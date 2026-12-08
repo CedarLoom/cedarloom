@@ -128,9 +128,9 @@ export function writeBrief(worktree: string, brief: number) {
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: number; values: Record<string, string | undefined> };
 
 // A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
-// root, adds excluded (paths in the worktree) to the repository's info/exclude, then runs launch, which starts the worker and writes
-// job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob. options: the runtime's
-// own string options.
+// root, adds excluded (paths in the worktree) to the repository's info/exclude, refuses a Codex worker that could run hooks
+// unreviewed, then runs launch, which starts the worker and writes job.json. A launch that throws takes the worktree and the job
+// folder with it, unless its error sets keepJob. options: the runtime's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
   const { values } = parseArgs({ args: argv, options: Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'host', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }])), strict: true });
   const { repo, branch, base, 'brief-file': briefFile } = values as Record<string, string | undefined>;
@@ -172,6 +172,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
         closeSync(fd);
       }
     }
+    refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     launch({ job, dir, worktree, repo, branch, worker, brief, values });
   } catch (e) {
     // A launch whose runtime may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
@@ -188,7 +189,6 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
     const cli = program(PROGRAMS[worker.host]);
-    refuseBranchHooks(worker, worktree);
     writeBrief(worktree, brief);
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');

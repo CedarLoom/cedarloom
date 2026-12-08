@@ -146,8 +146,8 @@ export function estimate(samples: Sample[]): { bytes: number; workers: number; f
 type Term = { value: number; by: LimitedBy; reason: string };
 const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'model-window', 'account'];
 
-// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. candidate: the start's host and model, whose host's burn is burn; null takes no usage term.
-export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; candidate: Candidate | null; diskFloor: number; now: number }): Decision {
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; others, those of them on another host than the candidate's, which its usage terms leave out; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. candidate: the start's host and model, whose host's burn is burn; null takes no usage term.
+export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; others: number; candidate: Candidate | null; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;
   const ceiling = input.config === null ? 0 : Math.min(HARD_MAX, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
@@ -173,7 +173,8 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
     numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, swap, `load ${m.load.toFixed(1)} of ${m.cores} cores`, `disk ${gib(m.diskFree)} free`);
   }
   const u = usageTerms(usage, input.burn, input.candidate, now);
-  terms.push(...u.terms);
+  // A usage term counts the candidate host's workers: the workers on other hosts come on top.
+  terms.push(...u.terms.map((t) => ({ ...t, value: input.others + t.value })));
   numbers.push(...u.numbers);
   const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));
   return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers };
@@ -272,7 +273,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const base = [...kept.swap].reverse().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
   const tried: { c: C | null; d: Decision }[] = [];
   for (const c of candidates.length ? candidates : [null]) {
-    const d = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.host]?.samples ?? []) : []), config, working, candidate: c, diskFloor, now: at });
+    const d = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.host]?.samples ?? []) : []), config, working, others: c ? Object.entries(byHost).reduce((sum, [h, n]) => sum + (h === c.host ? 0 : n ?? 0), 0) : 0, candidate: c, diskFloor, now: at });
     tried.push({ c, d });
     // Only a usage term differs between candidates: past any other, the next one is held alike.
     if (working < d.limit || !USAGE_BY.includes(d.limitedBy)) break;

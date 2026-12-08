@@ -196,7 +196,7 @@ function start(argv: string[]) {
   try {
     // Herdr reports a pane's folder as the system resolves it, links included.
     worktree = realpathSync(worktree);
-    refuseBranchHooks(worker, worktree);
+    refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     // Keeps the brief and the result file out of the worker's commits and out of cleanup's count of untracked files.
     exclude(worktree, `/${BRIEF}`);
     exclude(worktree, `/${RESULT}`);

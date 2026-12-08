@@ -224,9 +224,11 @@ function admitted(poll: Poll, build: Build, claude = false) {
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   // The running workers on each host. shortcut: a coordinator's workers count on no host, as their hosts are not recorded; count them
   // once the coordinator records each worker's host.
-  const held = new Map<Host, Set<string>>();
-  for (const j of poll.jobs) if (!j.handled && j.host && j.issues === undefined && running.has(live(j))) held.set(j.host, (held.get(j.host) ?? new Set()).add(live(j)));
-  const byHost = Object.fromEntries([...held].map(([h, keys]) => [h, keys.size]));
+  // Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull request counts under its own host.
+  const held = new Map<string, Host>();
+  for (const j of poll.jobs) if (!j.handled && j.host && j.issues === undefined && running.has(live(j))) held.set(live(j), j.host);
+  const byHost: Partial<Record<Host, number>> = {};
+  for (const h of held.values()) byHost[h] = (byHost[h] ?? 0) + 1;
   return capacity({ folder: DIR, working: running.size, byHost, diskFloor: DISK_FLOOR, candidates }, { ...measured, config });
 }
 
