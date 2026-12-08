@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -30,7 +30,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
-    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.level', 'b'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'level'], value: 'b' }],
+    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
   for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
@@ -180,6 +180,32 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
+test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const waitFor = (done) => { for (const end = Date.now() + 60_000; Date.now() < end && !done();) Atomics.wait(pause, 0, 0, 200); };
+  const started = run('start');
+  assert.equal(started.status, 0, started.stderr);
+  const pid = Number(/process (\d+)/.exec(started.stdout)[1]);
+  try {
+    // Its signal handlers are set before it logs its start.
+    waitFor(() => existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));
+    process.kill(pid, 'SIGTERM');
+    waitFor(() => run('status').stdout.includes('watcher: not running'));
+    const status = run('status').stdout;
+    assert.match(status, /^last end: \S+ ended: signal SIGTERM$/m);
+    assert.equal(readFileSync(log, 'utf8').match(/ ended: /g).length, 1);
+  } finally {
+    try { process.kill(pid, 'SIGKILL'); } catch { /* ended */ }
+  }
+});
+
 test('cli: update restarts a running watcher, and its running worker keeps running and stays the watcher\'s', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
@@ -220,4 +246,34 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   } finally {
     for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch { /* ended */ } }
   }
+});
+
+test('cli: doctor advises on a plugin its marketplace no longer lists and a skill unused for 30 days', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const claude = join(home, 'claude');
+  const market = join(home, 'market');
+  mkdirSync(join(market, '.claude-plugin'), { recursive: true });
+  writeFileSync(join(market, '.claude-plugin', 'marketplace.json'), JSON.stringify({ name: 'hub', plugins: [{ name: 'helper' }] }));
+  writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { installLocation: market } }));
+  const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
+  list.plugins['old-helper@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '0.3.0' }];
+  writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
+  const skill = (name, days) => {
+    mkdirSync(join(claude, 'skills', name), { recursive: true });
+    writeFileSync(join(claude, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n---\n`);
+    const at = new Date(Date.now() - days * 86_400_000);
+    utimesSync(join(claude, 'skills', name, 'SKILL.md'), at, at);
+  };
+  skill('dusty', 40);
+  skill('daily', 40);
+  skill('fresh', 2);
+  mkdirSync(join(claude, 'projects', 'p'), { recursive: true });
+  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
+  writeFileSync(join(claude, 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
+  const advice = JSON.parse(out.stdout).checks.filter((c) => c.status === 'advice').map((c) => c.text);
+  assert.ok(advice.some((t) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
+  assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
+  assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
 });

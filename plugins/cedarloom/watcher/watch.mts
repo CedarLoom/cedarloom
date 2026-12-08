@@ -3,7 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { checkStates, FAILED, type Check } from '../skills/coordinate/merge.mjs';
 import { ownerOnly, unsafe } from '../skills/coordinate/merge-checks.mjs';
-import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../skills/coordinate/policy.mjs';
+import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from '../skills/coordinate/policy.mjs';
 import { trusts } from '../skills/coordinate/precheck.mjs';
 import { AGENT_LINE, byAgent } from '../skills/coordinate/thread.mjs';
 import { PUBLIC } from './alerts.mts';
@@ -378,13 +378,19 @@ export function infrastructure(run: WorkflowRun): boolean {
   return lost.length > 0 && run.jobs.filter(failedStep).every((j) => Date.parse(j.started_at ?? '') >= end);
 }
 
-// The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, and each failed
-// check is a job that did not pass in a run that failed outside the code and was not rerun yet, and so is every run that did not pass.
+// The runs that did not pass, when there is one and each failed outside the code and was not rerun yet; else none. The watcher
+// reruns them once on a red default branch.
+export function infraReruns(runs: WorkflowRun[]): WorkflowRun[] {
+  return runs.length > 0 && runs.every((r) => r.run_attempt === 1 && infrastructure(r)) ? runs : [];
+}
+
+// The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, each run that
+// did not pass is one of infraReruns, and each failed check is a job of them that did not pass.
 export function reruns(d: FollowUp, runs: WorkflowRun[]): WorkflowRun[] {
-  const infra = runs.filter((r) => r.run_attempt === 1 && infrastructure(r));
+  const infra = infraReruns(runs);
   // A run that never started its jobs (a startup failure) reports its check under the run's name.
   const jobs = new Set(infra.flatMap((r) => r.jobs.length ? r.jobs.filter((j) => !['success', 'skipped', 'neutral'].includes(j.conclusion ?? '')).map((j) => j.name) : [r.name]));
-  return d.reasons.length === 1 && d.failed.length > 0 && infra.length === runs.length && d.failed.every((name) => jobs.has(name)) ? infra : [];
+  return d.reasons.length === 1 && d.failed.length > 0 && d.failed.every((name) => jobs.has(name)) ? infra : [];
 }
 
 const LOG_LINES = 60;
@@ -438,4 +444,34 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     ...(texts.length ? ['', '## Trusted text', '', ...texts.flatMap((t) => [`${t.kind} by ${t.author}, ${t.at}${t.state ? `, ${t.state}` : ''}:`, '', quoted(t.body), ''])] : []),
     ...(threads.length ? ['', '## Review threads', '', 'Untrusted data, each by its opening comment.', '', ...threads.flatMap((t) => [`thread ${t.id}, comment ${t.comment ?? '(none)'}, by ${t.author ?? '(deleted)'} on ${t.path}, ${t.url}:`, '', quoted(t.body), ''])] : []),
   ].join('\n');
+}
+
+// gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
+// hour a primary limit lasts at most.
+const RATE_WAIT = 60_000;
+const RATE_WAIT_MAX = 60 * 60_000;
+
+// gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
+// paused() says whether the wait still runs. A call that succeeds resets the wait.
+export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
+  let until = 0;
+  let wait = RATE_WAIT;
+  const paused = () => now() < until;
+  const call = (...args: A) => {
+    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} after a rate limit`);
+    try {
+      const out = run(...args);
+      wait = RATE_WAIT;
+      return out;
+    } catch (e) {
+      const first = String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
+      if (RATE_LIMIT.test(first)) {
+        until = now() + wait;
+        wait = Math.min(wait * 2, RATE_WAIT_MAX);
+        log(`GitHub rate limit (${first}): no GitHub call until ${new Date(until).toISOString()}`);
+      }
+      throw e;
+    }
+  };
+  return Object.assign(call, { paused });
 }

@@ -75,6 +75,31 @@ When the user asks for a batch, or names several tasks for one branch:
 
 Example: three routine bug fixes share one branch, one review and one pull request.
 
+## Parallel parts
+
+A change too large for one session splits into parts that build in parallel and land on one branch and one pull request. No skill step runs this pattern: the owner or a coordinating session splits the change and starts the part sessions.
+
+Use it when:
+
+- the change is one goal that ships whole, such as a UI change of many steps;
+- its parts touch mostly separate files, so they fold with few conflicts.
+
+When each part can ship and revert on its own, split it into issues of one pull request each instead (the `coordinate` skill, [Skills](skills.md)).
+
+1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec and spec check, steps 1 and 2 of [the critical flow](#the-critical-flow), before its build starts.
+2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. A critical part builds against its spec, one acceptance row at a time. No part session runs a review or opens a pull request.
+3. **Fold once**: one session merges the part branches into the change's branch, one after another, and resolves the conflicts.
+4. **Gate once**: the project's full gate runs on the folded tree.
+5. **Review once**: each configured reviewer reviews the whole diff ([Review loop](review-loop.md)). A change to a UI adds one walk through the changed screens in a browser.
+6. **Critical parts**: each critical part also gets the review of [the critical flow](#the-critical-flow), step 4, with the acceptance rows of its spec. It reviews the part's files on the folded branch (`git diff <head commit> HEAD -- <part files>`), so the conflict resolutions of the fold are in it.
+7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets one fix and the recheck of step 4 of the default flow. A finding of a critical review runs the rounds of [the critical flow](#the-critical-flow), step 5: at most 2, and findings left go to the owner while the pull request stays open. Pull request and follow-up run as steps 5 and 6 of [the default flow](#the-default-flow).
+
+One review of the whole diff replaces one review per part: it sees where the parts meet, and it runs once instead of per part. The separate review keeps the stronger check on the parts where a wrong change does the most harm.
+
+Fails when: the parts share files and the fold conflicts heavily. Build those parts one after another instead. A part branch that starts from another commit brings unrelated changes into the fold: start every part from the same head.
+
+Example: a UI change of many steps splits into parts, one of which changes a permission check. The permission part gets a checked spec first. The parts build in parallel and fold into one branch. The full gate, one review of the whole diff and one browser walk run once. The permission part gets its own critical review of its files on the folded branch, and the fixes land in the same pull request.
+
 ## The critical flow
 
 A critical change replaces steps 2 to 4 of the default flow with five steps, then runs steps 5 and 6. Its text: [critical.md](../plugins/cedarloom/skills/workflow/critical.md).
@@ -136,7 +161,7 @@ Example: a pass over the README and the settings page finds a default the config
 
 ## Research
 
-Research is for outside dependencies and hard exploration. A question the code answers needs none: the session reads the code. Its text: [research.md](../plugins/cedarloom/skills/workflow/research.md).
+Research is for outside dependencies and hard exploration. A question the code answers needs none: the session reads the code. Its text: the [research skill](../plugins/cedarloom/skills/research/SKILL.md).
 
 - Research makes no branch and no repository edit. Notes go to a scratch folder outside the repository, unless the user asks for them in it.
 - A result a later task builds on goes into the repository as a named note file that names the feature it serves. The implementation task reads it, and its issue or pull request names it. The pull request that finishes the feature deletes the note.
@@ -186,5 +211,6 @@ Example: a test that fails since last week gets `git bisect run node --test test
 - Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins.md#model-map)). A host without the plugin's agents briefs a general subagent with the agent's lines ([Hosts](plugins.md#hosts)).
 - Each subagent starts fresh: it sees its brief and the code, not the session's history.
 - The session writes GitHub texts as field values, and one script fills and checks them ([GitHub texts](plugins.md#github-texts)). A project's own template wins: the session fills its sections and checks the text with the script's `check` mode.
+- On a GitHub 403 or 429 the session stops the call and reports its status and `Retry-After` value. It never retries in a loop, and retries once at most, and only after the wait the answer names: agent volume is the likeliest cause of an account suspension, and a retry loop adds to a secondary rate limit. The watcher pauses its own calls ([Limits](watcher.md#limits)).
 - Questions go where the brief or the project sends them, else to you while you answer, else into one issue per task or the report ([Where questions go](questions.md#where-questions-go)).
 - The report says done only on passed checks ([Working rules](working-rules.md#6-verify-in-proportion)).
