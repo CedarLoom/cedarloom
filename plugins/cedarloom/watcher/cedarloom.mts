@@ -56,7 +56,7 @@ const DISCOVERY = 60 * 60_000;
 const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
-// The adapters whose job folders, each with its worktree, lie in <state>/cedarloom/<runtime>-adapter/.
+// The adapters whose job folders lie in <state>/cedarloom/<runtime>-adapter/.
 const UNLISTED_RUNTIMES = ['plain', 'terminal', 'paseo', 'herdr', 't3code'];
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
 const DISK_FLOOR = 20 * 2 ** 30;
@@ -1193,8 +1193,13 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
       for (const k of kept) log(`${at}: kept branch ${k.branch}: ${k.why}`);
     } catch (e) { log(`${at}: ${message(e)}`); }
   }
-  const listed = new Set(jobs.map((j) => j.job));
-  for (const runtime of UNLISTED_RUNTIMES) {
+  // The workers of a coordinator, one the watcher runs still or one a person runs, have only its .job files (any age) until it ends.
+  let coordinatorFiles: string[] | null = [];
+  try { coordinatorFiles = readdirSync(COORDINATED).filter((f) => f.endsWith('.job')); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') { log(`cleanup: ${COORDINATED} not read, no unlisted job folder removed: ${message(e)}`); coordinatorFiles = null; }
+  }
+  const listed = new Set([...jobs.map((j) => j.job), ...(coordinatorFiles ?? []).flatMap((f) => jobId(f, 0) ?? [])]);
+  for (const runtime of coordinatorFiles ? UNLISTED_RUNTIMES : []) {
     try {
       const { removed, kept } = cleanUnlisted(join(DIR, '..', `${runtime}-adapter`), listed, Date.now(), daysKept, (id) => adapter(runtime, 'cleanup', id) as { removed: boolean; reason?: string });
       if (removed.length) log(`cleanup: ${runtime} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);

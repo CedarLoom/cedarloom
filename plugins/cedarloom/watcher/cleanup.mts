@@ -8,6 +8,7 @@ type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 // The job ids the adapters give: a job folder's name.
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -51,8 +52,9 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
 }
 
 // Hands each job folder in root that no jobs.json record lists to remove, the adapter's cleanup, which refuses a running worker and
-// work only this machine holds. A folder goes daysKept days after its last change (its mtime: job.json written, a file added) or
-// later; a link or another name stays untouched. Returns what went and what stayed, why.
+// work only this machine holds. A folder goes daysKept days, and at least an hour, after its last change (the newest mtime of the
+// folder and its entries: job.json, a log the worker writes, the worktree's top level), so a job another process still starts stays;
+// a link or another name stays untouched. Returns what went and what stayed, why.
 export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, remove: (id: string) => { removed: boolean; reason?: string }) {
   let entries: Dirent[];
   try { entries = readdirSync(root, { withFileTypes: true }); } catch (e) {
@@ -63,7 +65,9 @@ export function cleanUnlisted(root: string, listed: Set<string>, now: number, da
   for (const entry of entries) {
     if (!entry.isDirectory() || !JOB_ID.test(entry.name) || listed.has(entry.name)) continue;
     try {
-      if (now - lstatSync(join(root, entry.name)).mtimeMs < daysKept * DAY) continue;
+      const dir = join(root, entry.name);
+      const changed = Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs));
+      if (now - changed < Math.max(daysKept * DAY, HOUR)) continue;
       const out = remove(entry.name);
       if (out.removed) removed.push(entry.name);
       else kept.push({ job: entry.name, why: out.reason ?? 'refused' });

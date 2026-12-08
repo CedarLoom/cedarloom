@@ -90,7 +90,7 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
     // A started time no process has: the worker ended.
     writeFileSync(join(jobs, job, 'job.json'), JSON.stringify({ job, pid: process.pid, started: 'ended', repo, worktree, branch: 'main' }));
     const at = (now - days * 86_400_000) / 1000;
-    utimesSync(join(jobs, job), at, at);
+    for (const path of [worktree, join(jobs, job, 'job.json'), join(jobs, job)]) utimesSync(path, at, at);
     return job;
   };
   const clean = folder('00000000-0000-4000-8000-000000000001', 8);
