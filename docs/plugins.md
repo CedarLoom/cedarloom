@@ -203,6 +203,20 @@ node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>]  
 - Word counts skip code blocks; a code span or a URL counts as one word.
 - The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
 
+## Review threads
+
+Sessions and the watcher's follow-up workers read, answer and resolve review threads through one script, run from a clone of the repository (gh picks the repository from it, or from `GH_REPO`).
+
+```sh
+node plugins/cedarloom/skills/workflow/threads.mts list <pr>                     # the unresolved threads, as JSON
+node plugins/cedarloom/skills/workflow/threads.mts reply <pr> <comment id> <file> # post the file's text as a reply
+node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...         # resolve threads
+```
+
+- `list` prints each thread by its opening comment: `id` (the thread), `comment` (the comment id `reply` takes), `path`, `line` (GitHub's thread line, which may be null), `outdated`, `author` (an app as `<slug>[bot]`), `bot`, `url`, `body`. The watcher reads the threads with the same query.
+- `reply` ends the text with the agent line, once, and prints the reply's URL.
+- Exit 2 is a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
+
 ## Switch off per project
 
 Every switch except the features and one environment variable is a Claude Code setting: in `.claude/settings.json` it holds for everyone in the project, in `.claude/settings.local.json` for you alone, and managed settings override both ([Settings files](https://code.claude.com/docs/en/settings)). A rule denied at one level cannot be allowed at another ([Permissions](https://code.claude.com/docs/en/permissions)).
