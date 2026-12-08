@@ -434,6 +434,12 @@ const real = (path: string) => { try { return realpathSync(path); } catch { retu
 // The newest version folder in folder, as Codex's plugin cache holds them.
 const newest = (folder: string) => entries(folder).filter((v) => versionOf(v)).sort((a, b) => (below(versionOf(a) ?? [], versionOf(b) ?? []) ? -1 : 1)).at(-1);
 const UNUSED_DAYS = 30;
+// The name front matter of a skill's or subagent's file, else fallback.
+const nameIn = (file: string, fallback: string) => {
+  try { return /^name:\s*["']?([^"'\n]+?)["']?\s*$/m.exec(readFileSync(file, 'utf8').split(/^---\s*$/m)[1] ?? '')?.[1] ?? fallback; } catch { return fallback; }
+};
+// Folders without the ones that are the same folder by real path, as from the home folder.
+const distinct = (folders: string[]) => [...new Map(folders.map((f) => [real(f), f])).values()];
 
 // Doctor's advice on the installed skills, plugins, subagents and MCP servers of Claude Code and Codex, each with its evidence:
 // loaded twice, stale plugin record, no lock entry, record bloat and, with the plugin's usage scan, unused for 30 days.
@@ -457,6 +463,7 @@ function skillFindings(plugin: string | undefined): Check[] {
     const catalog = location && join(location, '.claude-plugin', 'marketplace.json');
     const listed = catalog ? (readJson(catalog) as { plugins?: { name?: string }[] } | undefined)?.plugins : undefined;
     if (!location) advise(`skills:stale:${id}`, `stale plugin record: ${id} (marketplace ${market} is not in ${marketsFile})`);
+    else if (!existsSync(location)) advise(`skills:stale:${id}`, `stale plugin record: ${id} (marketplace ${market}'s folder ${location} is gone)`);
     else if (Array.isArray(listed) && !listed.some((p) => p.name === name)) advise(`skills:stale:${id}`, `stale plugin record: ${id} (${catalog} does not list ${name})`);
   }
 
@@ -480,34 +487,36 @@ function skillFindings(plugin: string | undefined): Check[] {
     return cache && version ? [[`${id[1]}@${id[2]}`, join(cache, version)]] : [];
   });
   const hosts: [string, [string, string][], string[]][] = [
-    ['Claude Code', claudePlugins, [join(claudeDir, 'skills'), join(cwd, '.claude', 'skills')]],
-    ['Codex', codexPlugins, [join(agents, 'skills'), join(codexHome, 'skills'), join(cwd, '.agents', 'skills')]],
+    ['Claude Code', claudePlugins, distinct([join(claudeDir, 'skills'), join(cwd, '.claude', 'skills')])],
+    ['Codex', codexPlugins, distinct([join(agents, 'skills'), join(codexHome, 'skills'), join(cwd, '.agents', 'skills')])],
   ];
   // shortcut: matches skills by folder name only, not by front matter name or SKILL.md text; compare those if a copy goes unseen.
   for (const [host, plugins, folders] of hosts) {
     for (const [id, root] of plugins) {
-      for (const skill of entries(join(root, 'skills'))) {
+      for (const skill of entries(join(root, 'skills')).filter((f) => existsSync(join(root, 'skills', f, 'SKILL.md')))) {
         for (const folder of folders.filter((f) => existsSync(join(f, skill, 'SKILL.md')))) advise(`skills:twice:${host}:${id}:${skill}`, `loaded twice: ${skill} in ${host}, by plugin ${id} (${join(root, 'skills', skill)}) and the folder ${join(folder, skill)}`);
       }
     }
   }
 
-  // A global skill is tracked when it lies in the skills CLI's folder with an entry in its lock file.
+  // A global skill is tracked when the skills CLI's lock file has an entry of its name.
   // shortcut: reads Claude Code's and the skills CLI's global folders, not Codex's own; add it if Codex skills go unseen.
   const lockFile = join(agents, '.skill-lock.json');
   const lock = (readJson(lockFile) as { skills?: Record<string, unknown> } | undefined)?.skills ?? {};
-  const store = real(join(agents, 'skills'));
   const seen = new Set<string>();
   for (const folder of [join(agents, 'skills'), join(claudeDir, 'skills')]) {
     for (const name of entries(folder)) {
       const path = join(folder, name), target = real(path);
       if (!existsSync(join(path, 'SKILL.md')) || seen.has(target)) continue;
       seen.add(target);
-      if (dirname(target) !== store || !Object.hasOwn(lock, basename(target))) advise(`skills:no-lock:${path}`, `no lock entry: ${name} (${path}${target === path ? '' : ` -> ${target}`}, not in ${lockFile}): nothing updates it`);
+      if (!Object.hasOwn(lock, name) && !Object.hasOwn(lock, basename(target))) advise(`skills:no-lock:${path}`, `no lock entry: ${name} (${path}${target === path ? '' : ` -> ${target}`}, not in ${lockFile}): nothing updates it`);
     }
   }
 
-  if (!plugin) return found;
+  if (!plugin) {
+    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${PLUGIN}@${MARKETPLACE} is not installed for the user, and its usage scan with it` });
+    return found;
+  }
   const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
   let rows: unknown;
   try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
@@ -515,35 +524,43 @@ function skillFindings(plugin: string | undefined): Check[] {
     found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`}` });
     return found;
   }
-  // Uses per kind and name over every host; an MCP server counts by its tools, mcp__<server>__<tool>.
-  const used = new Set(rows.filter((r): r is Doc => isObject(r) && Number(r['count']) > 0).map((r) => {
-    const server = /^mcp__(.+?)__/.exec(String(r['name']))?.[1];
-    return r['kind'] === 'tool' && server ? `mcp\0${server}` : `${r['kind']}\0${r['name']}`;
-  }));
+  // Uses per kind and name over every host; an MCP server counts by its tools, mcp__<server>__<tool>, where Claude Code writes each
+  // character of the server's name outside A-Za-z0-9_- as _.
+  const counted = rows.filter((r): r is Doc => isObject(r) && Number(r['count']) > 0);
+  const used = new Set(counted.map((r) => `${r['kind']}\0${r['name']}`));
+  const tools = counted.filter((r) => r['kind'] === 'tool').map((r) => String(r['name']));
+  const isUsed = (kind: string, names: string[]) => (kind === 'mcp' ? names.some((n) => tools.some((t) => t.startsWith(`mcp__${n.replace(/[^A-Za-z0-9_-]/g, '_')}__`))) : names.some((n) => used.has(`${kind}\0${n}`)));
   const cutoff = Date.now() - UNUSED_DAYS * 86_400_000;
   const old = (file: string) => { try { return statSync(file).mtimeMs < cutoff; } catch { return false; } };
-  // Each item as its kind, the names a use may carry, its file (null: no date of its own) and its listing entry.
-  const items: [kind: string, names: string[], file: string | null, entry: string][] = [];
+  // Each item as its kind, the names a use may carry (the first one shown), its file and its listing entry. A skill counts by its
+  // name front matter and, as a read of its SKILL.md stores it, its folder name.
+  const items: [kind: string, names: string[], file: string, entry: string][] = [];
   for (const [, plugins, folders] of hosts) {
-    for (const folder of folders) for (const skill of entries(folder)) items.push(['skill', [skill], join(folder, skill, 'SKILL.md'), join(folder, skill)]);
+    for (const folder of folders) {
+      for (const skill of entries(folder)) {
+        const file = join(folder, skill, 'SKILL.md');
+        items.push(['skill', [nameIn(file, skill), skill], file, join(folder, skill)]);
+      }
+    }
     for (const [id, root] of plugins) {
       const name = id.split('@')[0];
-      for (const skill of entries(join(root, 'skills'))) items.push(['skill', [`${name}:${skill}`, skill], join(root, 'skills', skill, 'SKILL.md'), join(root, 'skills', skill)]);
-      for (const agent of entries(join(root, 'agents')).filter((f) => f.endsWith('.md'))) items.push(['subagent', [`${name}:${agent.slice(0, -3)}`], join(root, 'agents', agent), join(root, 'agents', agent)]);
+      for (const skill of entries(join(root, 'skills'))) {
+        const file = join(root, 'skills', skill, 'SKILL.md');
+        items.push(['skill', [`${name}:${nameIn(file, skill)}`, skill], file, join(root, 'skills', skill)]);
+      }
+      for (const agent of entries(join(root, 'agents')).filter((f) => f.endsWith('.md'))) items.push(['subagent', [`${name}:${nameIn(join(root, 'agents', agent), agent.slice(0, -3))}`], join(root, 'agents', agent), join(root, 'agents', agent)]);
     }
   }
-  for (const folder of [join(claudeDir, 'agents'), join(cwd, '.claude', 'agents')]) {
-    for (const agent of entries(folder).filter((f) => f.endsWith('.md'))) items.push(['subagent', [agent.slice(0, -3)], join(folder, agent), join(folder, agent)]);
+  for (const folder of distinct([join(claudeDir, 'agents'), join(cwd, '.claude', 'agents')])) {
+    for (const agent of entries(folder).filter((f) => f.endsWith('.md'))) items.push(['subagent', [nameIn(join(folder, agent), agent.slice(0, -3))], join(folder, agent), join(folder, agent)]);
   }
-  const claudeConfig = join(process.env['CLAUDE_CONFIG_DIR'] || homedir(), '.claude.json');
-  const config = readJson(claudeConfig) as { mcpServers?: Doc; projects?: Record<string, { mcpServers?: Doc }> } | undefined;
-  for (const [servers, entry, file] of [[config?.mcpServers, claudeConfig, null], [config?.projects?.[cwd]?.mcpServers, claudeConfig, null], [(readJson(join(cwd, '.mcp.json')) as { mcpServers?: Doc } | undefined)?.mcpServers, join(cwd, '.mcp.json'), join(cwd, '.mcp.json')]] as const) {
-    for (const server of Object.keys(servers ?? {})) items.push(['mcp', [server], file, `${entry} mcpServers.${server}`]);
-  }
+  // shortcut: reads the servers of the repository's .mcp.json only: those in ~/.claude.json have no date of their own to tell a new one.
+  const mcpFile = join(cwd, '.mcp.json');
+  for (const server of Object.keys((readJson(mcpFile) as { mcpServers?: Doc } | undefined)?.mcpServers ?? {})) items.push(['mcp', [server], mcpFile, `${mcpFile} mcpServers.${server}`]);
   const listed = new Set<string>();
   for (const [kind, names, file, entry] of items) {
     const key = `${kind}\0${names[0]}`;
-    if (listed.has(key) || (file !== null && !old(file)) || names.some((n) => used.has(`${kind}\0${n}`))) continue;
+    if (listed.has(key) || !old(file) || isUsed(kind, names)) continue;
     listed.add(key);
     advise(`skills:unused:${kind}:${names[0]}`, `unused for ${UNUSED_DAYS} days: ${names[0]} (${kind === 'mcp' ? 'MCP server' : kind}, ${entry})`);
   }
