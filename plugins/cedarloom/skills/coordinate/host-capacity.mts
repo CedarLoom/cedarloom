@@ -24,8 +24,10 @@ export const SWAP_BURST = 8 * 2 ** 30;
 export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
 const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
-// shortcut: every claude or codex session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
-const AGENTS = ['claude', 'codex'];
+// shortcut: every Claude Code, Codex or Antigravity session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
+// Antigravity's CLI runs as agy, or from the Homebrew cask as antigravity under its cask folder. Its desktop app is no session: Antigravity
+// on macOS, and antigravity on Linux, whose ps prints no folder.
+const AGENTS = ['claude', 'codex', 'agy'];
 
 // cores: every core, for the "auto" ceiling and the load.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
@@ -55,8 +57,10 @@ export function parsePs(text: string): { pid: number; bytes: number; codex: bool
     const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*)$/.exec(line);
     if (!found) throw new Error('ps output unreadable');
     const [, pid, ppid, kib, comm] = found;
-    const name = String(comm).trim().split('/').at(-1) ?? '';
-    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(name), codex: name === 'codex' };
+    const path = String(comm).trim();
+    const name = path.split('/').at(-1) ?? '';
+    const agent = AGENTS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/'));
+    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent, codex: name === 'codex' };
   });
   if (!rows.length) throw new Error('ps output empty');
   const byPid = new Map(rows.map((row) => [row.pid, row]));
