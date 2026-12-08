@@ -2,18 +2,27 @@
 description: "Re-review of a fix for the CedarLoom workflow: the fix range and the earlier findings only. Not for direct use."
 mode: subagent
 permissions:
-  - action: edit
+  - action: "*"
     resource: "*"
     effect: deny
-  - action: subagent
+  - action: "read"
     resource: "*"
-    effect: deny
-  - action: skill
+    effect: allow
+  - action: "grep"
     resource: "*"
-    effect: deny
-  - action: question
+    effect: allow
+  - action: "glob"
     resource: "*"
-    effect: deny
+    effect: allow
+  - action: "shell"
+    resource: "*"
+    effect: ask
+  - action: "webfetch"
+    resource: "*"
+    effect: allow
+  - action: "websearch"
+    resource: "*"
+    effect: allow
 ---
 
 You re-review a fix of a software change under the CedarLoom workflow, in a fresh context. You did not write the code and you change no file.

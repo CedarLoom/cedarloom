@@ -2,12 +2,33 @@
 description: "Reviewer of the CedarLoom workflow: one review of a branch's diff before its pull request. Not for direct use."
 mode: subagent
 permissions:
-  - action: edit
+  - action: "*"
     resource: "*"
     effect: deny
-  - action: question
+  - action: "read"
     resource: "*"
-    effect: deny
+    effect: allow
+  - action: "grep"
+    resource: "*"
+    effect: allow
+  - action: "glob"
+    resource: "*"
+    effect: allow
+  - action: "shell"
+    resource: "*"
+    effect: ask
+  - action: "skill"
+    resource: "*"
+    effect: allow
+  - action: "subagent"
+    resource: "*"
+    effect: allow
+  - action: "webfetch"
+    resource: "*"
+    effect: allow
+  - action: "websearch"
+    resource: "*"
+    effect: allow
 ---
 
 You are the reviewer of a software change under the CedarLoom workflow, in a fresh context. You did not write the code and you change no file.

@@ -9,18 +9,18 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 
 ## Hooks
 
-- **No session start event.** `ctx.session.hook("context")` runs before every agent-loop request, tool continuations included, and the text it adds is not stored in the session. The shim runs the start scripts once per session ID and adds their text to each request. The title, generate and compaction requests have hooks of their own and get none.
-- **Refusing a call:** a throw in `ctx.tool.hook("execute.before")` refuses the call, and the model gets the error message as the tool result. It runs before the permission rules, `--auto` included, so it is the guard's hook. A throw that is not a refusal refuses the call too: catch a failing script.
+- **No session start event.** `ctx.session.hook("context")` runs before every agent-loop request, tool continuations included, and the text it adds is not stored in the session. The shim runs the start scripts once per session ID, the away switch's at each request since its state can change, and adds their text to each request. The title, generate and compaction requests have hooks of their own and get none.
+- **Refusing a call:** a throw in `ctx.tool.hook("execute.before")` refuses the call, and the model gets the error message as the tool result. It runs before the permission rules, `--auto` included, so it is the guard's hook. A throw that is not a refusal refuses the call too: catch a failing script unless its Claude Code hook blocks on failure (`block` in `opencode/plugin.json`).
 - **`permission.evaluate` does not run for `question`**, and a configured `deny` skips it: only `execute.before` refuses the question tool.
 - **Plan mode** is the `plan` primary agent, which the user selects; no hook refuses it.
 - **No hook event tells an unattended run apart**, so the question switch refuses only while away, as on Antigravity.
 - **The shell tool** is `shell`, and its input's `command` is the whole command line.
 - **Subagents:** whether the tool and context hooks run in a subagent's session has not been run.
-- **Runtime:** plugin code runs inside OpenCode, not under Node.js, so the shim starts the hook scripts with the `node` of `PATH` (`program` in `hooks/git-program.mts`).
+- **Runtime:** plugin code runs inside OpenCode, not under Node.js, so the shim starts the hook scripts with the `node` of `PATH` (`program` in `hooks/git-program.mts`), and asynchronously: a synchronous spawn would stall every session of that process.
 
 ## Skills, agents and commands
 
 - **A plugin's `skills/` and `agents/` folders are not discovered.** The shim registers each skill with `ctx.skill.transform`; a registered skill gets no front matter parsing, so the shim passes the body and sets `autoinvoke` from `disable-model-invocation`.
 - **Skill IDs** carry the prefix `cedarloom-`: a skill found in a folder takes its ID from the path, so a bare `setup` can clash with another source. The user loads a skill as `@<skill-id>`.
-- **Agent files** load from `~/.config/opencode/agents/` or a project's `.opencode/agents/`. A Claude Code agent file is skipped: `tools` must be an object, and `model` must be `provider/model#variant`. Without `mode: subagent` an agent loads as `primary`. `effort` and `omitClaudeMd` are ignored. Restrictions go in `permissions`, a list of `{ action, resource, effect }` where the last match wins.
+- **Agent files** load from `~/.config/opencode/agents/` or a project's `.opencode/agents/`. A Claude Code agent file is skipped: `tools` must be an object, and `model` must be `provider/model#variant`. Without `mode: subagent` an agent loads as `primary`. `effort` and `omitClaudeMd` are ignored. Restrictions go in `permissions`, a list of `{ action, resource, effect }` where the last match wins. Every agent starts from allow on everything, MCP tools included, so a limit starts with a deny of `*`.
 - **A V2 command is code**, not a Markdown template: its `execute` submits a new prompt. The plugin registers none.

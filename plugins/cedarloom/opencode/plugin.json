@@ -1,37 +1,50 @@
 {
   "hooks": {
     "SessionStart": [
-      [
-        "hooks/ask/ask.mjs",
-        "--host",
-        "opencode"
-      ],
-      [
-        "skills/workflow/config.mts",
-        ".",
-        "--hook",
-        "--host",
-        "opencode"
-      ],
-      [
-        "hooks/working-rules.mjs"
-      ],
-      [
-        "hooks/mishap-line.mts"
-      ]
-    ],
-    "PreToolUse": {
-      "question": [
-        [
+      {
+        "args": [
           "hooks/ask/ask.mjs",
           "--host",
           "opencode"
         ]
+      },
+      {
+        "args": [
+          "skills/workflow/config.mts",
+          ".",
+          "--hook",
+          "--host",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "hooks/working-rules.mjs"
+        ]
+      },
+      {
+        "args": [
+          "hooks/mishap-line.mts"
+        ]
+      }
+    ],
+    "PreToolUse": {
+      "question": [
+        {
+          "args": [
+            "hooks/ask/ask.mjs",
+            "--host",
+            "opencode"
+          ],
+          "block": true
+        }
       ],
       "shell": [
-        [
-          "hooks/github-guard/github-guard.mts"
-        ]
+        {
+          "args": [
+            "hooks/github-guard/github-guard.mts"
+          ]
+        }
       ]
     }
   },

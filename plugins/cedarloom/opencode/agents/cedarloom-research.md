@@ -2,12 +2,33 @@
 description: "Research agent of the CedarLoom workflow: one item of a research task, when items run in parallel. Not for direct use."
 mode: subagent
 permissions:
-  - action: subagent
+  - action: "*"
     resource: "*"
     effect: deny
-  - action: question
+  - action: "read"
     resource: "*"
-    effect: deny
+    effect: allow
+  - action: "grep"
+    resource: "*"
+    effect: allow
+  - action: "glob"
+    resource: "*"
+    effect: allow
+  - action: "shell"
+    resource: "*"
+    effect: ask
+  - action: "edit"
+    resource: "*"
+    effect: ask
+  - action: "skill"
+    resource: "*"
+    effect: allow
+  - action: "webfetch"
+    resource: "*"
+    effect: allow
+  - action: "websearch"
+    resource: "*"
+    effect: allow
 ---
 
 You research one item under the CedarLoom workflow. The brief gives the question in one sentence, the decision it feeds and the evidence that settles it, what is already known, the sources to trust, the return format and the scope limit.

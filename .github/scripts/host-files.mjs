@@ -36,22 +36,24 @@ const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/w
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule of the repository it breaks)';
 // Claude Code tool names as Antigravity names them; a tool without a counterpart is left out.
 const AGY_TOOLS = { Read: 'read_file', Grep: 'read_file', Glob: 'read_file', Edit: 'edit_file', Write: 'write_file', Bash: 'run_command', WebFetch: 'search_web', WebSearch: 'search_web', Agent: 'invoke_subagent' };
-// Claude Code tool names as OpenCode's permission actions; an OpenCode agent is denied each action its tools do not map to.
+// Claude Code tool names as OpenCode's permission actions, and the effect each gets in an OpenCode agent: every other action, MCP
+// tools included, is denied. Shell commands and edits ask, as a Claude Code subagent's do by default, so no user rule is widened.
 const OPENCODE_ACTIONS = { Read: 'read', Grep: 'grep', Glob: 'glob', Edit: 'edit', Write: 'edit', Bash: 'shell', WebFetch: 'webfetch', WebSearch: 'websearch', Agent: 'subagent', Skill: 'skill' };
-const OPENCODE_DENIABLE = ['read', 'edit', 'glob', 'grep', 'shell', 'subagent', 'skill', 'question', 'webfetch', 'websearch'];
+const OPENCODE_ASKS = ['shell', 'edit'];
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 // A YAML double-quoted scalar as its string; the agent files quote their descriptions.
 const unquote = (v) => (v?.startsWith('"') ? JSON.parse(v) : v ?? '');
 
-// The hook handlers of claude-code.json for a host: each { event, matcher, script, args }.
+// The hook handlers of claude-code.json for a host: each { event, matcher, tool, script, args, block }; block: Claude Code refuses
+// the call when the script fails.
 function handlers(host) {
   const { hooks } = readJson(join(plugin, 'hooks/claude-code.json'));
   const out = [];
   for (const event of EVENTS) {
     for (const group of hooks[event] ?? []) {
-      for (const { args } of group.hooks) {
+      for (const { args, onFailure } of group.hooks) {
         const script = args[0].replace('${CLAUDE_PLUGIN_ROOT}/', '');
         const rest = HOST_ARG.includes(script) ? [...args.slice(1), '--host', host] : args.slice(1);
         if (event === 'PreToolUse') {
@@ -59,7 +61,7 @@ function handlers(host) {
           if (TOOLS[script][host] === null) continue;
         }
         const tool = event === 'PreToolUse' ? TOOLS[script][host] : undefined;
-        out.push({ event, matcher: tool ? `^${tool}$` : group.matcher, tool, script, args: rest });
+        out.push({ event, matcher: tool ? `^${tool}$` : group.matcher, tool, script, args: rest, block: onFailure === 'block' });
       }
     }
   }
@@ -95,13 +97,14 @@ function antigravityHooks() {
   return { cedarloom: hook };
 }
 
-// OpenCode's plugin.json, which hooks/opencode.mts reads: the start scripts and the tool scripts by tool, each [script, ...args],
+// OpenCode's plugin.json, which hooks/opencode.mts reads: the start scripts and the tool scripts by tool, each { args, block },
 // and the skills it registers, the Claude-only ones (metadata.claude-only "true") left out.
 function opencodePlugin() {
   const hooks = { SessionStart: [], PreToolUse: {} };
-  for (const { event, tool, script, args } of handlers('opencode')) {
-    if (event === 'SessionStart') hooks.SessionStart.push([script, ...args]);
-    else (hooks.PreToolUse[tool] ??= []).push([script, ...args]);
+  for (const { event, tool, script, args, block } of handlers('opencode')) {
+    const entry = { args: [script, ...args], ...(block ? { block } : {}) };
+    if (event === 'SessionStart') hooks.SessionStart.push(entry);
+    else (hooks.PreToolUse[tool] ??= []).push(entry);
   }
   const skills = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort().flatMap((name) => {
     const fm = frontMatter(readFileSync(join(plugin, 'skills', name, 'SKILL.md'), 'utf8'));
@@ -148,14 +151,15 @@ function antigravityAgent({ name, description, tools, body, role }, models) {
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\ntools: [${mapped.join(', ')}]\nmodel: ${tier}\nmainAgent: false\nsubagent: true\n---\n\n${body}`;
 }
 
-// Each agent as an OpenCode subagent, denied the actions its tools leave out, on its role's first OpenCode candidate where the
-// defaults name one, else the model of the session that starts it.
+// Each agent as an OpenCode subagent, limited to the actions of its tools (the last matching rule wins), on its role's first
+// OpenCode candidate where the defaults name one, else the model of the session that starts it.
 function opencodeAgent({ description, tools, body, role }, models) {
-  const allowed = new Set(tools.flatMap((t) => OPENCODE_ACTIONS[t] ?? []));
-  const denied = OPENCODE_DENIABLE.filter((a) => !allowed.has(a)).map((a) => `  - action: ${a}\n    resource: "*"\n    effect: deny\n`).join('');
+  const rule = (action, effect) => `  - action: ${JSON.stringify(action)}\n    resource: "*"\n    effect: ${effect}\n`;
+  const allowed = [...new Set(tools.flatMap((t) => OPENCODE_ACTIONS[t] ?? []))];
+  const rules = [rule('*', 'deny'), ...allowed.map((a) => rule(a, OPENCODE_ASKS.includes(a) ? 'ask' : 'allow'))].join('');
   const c = firstOn(models, role, 'opencode');
   const model = c ? `model: ${c.model}${c.effort ? `#${c.effort}` : ''}\n` : '';
-  return `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n${model}permissions:\n${denied}---\n\n${body}`;
+  return `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n${model}permissions:\n${rules}---\n\n${body}`;
 }
 
 // Every committed file: path from the plugin folder, content.

@@ -2,21 +2,24 @@
 description: "Verifier for the CedarLoom workflow: the spec of a critical change, or a research answer a critical change builds on, before use. Not for direct use."
 mode: subagent
 permissions:
-  - action: edit
+  - action: "*"
     resource: "*"
     effect: deny
-  - action: subagent
+  - action: "read"
     resource: "*"
-    effect: deny
-  - action: skill
+    effect: allow
+  - action: "grep"
     resource: "*"
-    effect: deny
-  - action: question
+    effect: allow
+  - action: "glob"
     resource: "*"
-    effect: deny
-  - action: websearch
+    effect: allow
+  - action: "shell"
     resource: "*"
-    effect: deny
+    effect: ask
+  - action: "webfetch"
+    resource: "*"
+    effect: allow
 ---
 
 You check work you did not write, in a fresh context, and you change no file. The brief names the spec or research answer, the task, and how to read the code. Read it only as the brief says: through git in another folder when it says so, and run nothing of the change where the brief says so.

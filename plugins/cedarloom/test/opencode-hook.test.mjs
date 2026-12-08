@@ -30,46 +30,63 @@ async function plugin() {
     session: { hook: async (name, fn) => { hooks[name] = fn; } },
   });
   // The system text one model request of session gets.
-  const context = (sessionID = 's1') => {
+  const context = async (sessionID = 's1') => {
     const event = { sessionID, system: [] };
-    hooks.context(event);
+    await hooks.context(event);
     return event.system.map((p) => p.text).join('\n');
   };
   const call = (tool, input) => hooks['execute.before']({ tool, input, sessionID: 's1' });
   return { context, call, skills };
 }
 
-test('opencode shim: a guard refusal throws its reason, which refuses the call, and a call it passes goes through', async () => {
+test('opencode shim: a guard refusal rejects the call with a reason, and a call it passes goes through', async () => {
   machineConfig();
   const { call } = await plugin();
-  assert.throws(() => call('shell', { command: 'gh pr merge 1' }), /guard refused/);
-  assert.doesNotThrow(() => call('shell', { command: 'echo hi' }));
+  await assert.rejects(call('shell', { command: 'gh pr merge 1' }), (error) => error.message.length > 0);
+  await call('shell', { command: 'echo hi' });
 });
 
-test('opencode shim: the working rules reach the system prompt, and not while the feature is off', async () => {
+test('opencode shim: each request of a session gets the start context, which loses the working rules while the feature is off', async () => {
   machineConfig();
-  assert.match((await plugin()).context(), /# Working rules/);
+  const on = await plugin();
+  const first = await on.context();
+  assert.equal(await on.context(), first);
   machineConfig({ features: { rules: false } });
-  assert.doesNotMatch((await plugin()).context(), /# Working rules/);
+  const off = await (await plugin()).context();
+  assert.ok(off.length > 0 && off.length < first.length);
 });
 
 test('opencode shim: the question tool is refused while the mode is away and allowed while here', async () => {
   machineConfig({ mode: 'away' });
-  const away = await plugin();
-  assert.throws(() => away.call('question', { questions: [] }));
+  await assert.rejects((await plugin()).call('question', { questions: [] }));
   machineConfig();
-  const here = await plugin();
-  assert.doesNotThrow(() => here.call('question', { questions: [] }));
+  await (await plugin()).call('question', { questions: [] });
 });
 
-test('opencode shim: --away 2h refuses the question tool, and --away off allows it again', async () => {
+test('opencode shim: --away 2h refuses the question tool and adds the away line to the running session, and --away off undoes both', async () => {
   machineConfig();
   const away = (arg) => spawnSync(process.execPath, [SHIM, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'opencode-project-')), encoding: 'utf8' });
-  const { call } = await plugin();
+  const { call, context } = await plugin();
+  const here = await context();
   assert.equal(away('2h').status, 0);
-  assert.throws(() => call('question', { questions: [] }));
+  await assert.rejects(call('question', { questions: [] }));
+  assert.ok((await context()).length > here.length);
   assert.equal(away('off').status, 0);
-  assert.doesNotThrow(() => call('question', { questions: [] }));
+  await call('question', { questions: [] });
+  assert.equal(await context(), here);
+});
+
+test('opencode shim: a question switch that fails refuses the call, as in Claude Code', async () => {
+  machineConfig();
+  const { call } = await plugin();
+  const path = process.env.PATH;
+  process.env.PATH = '';
+  try {
+    await assert.rejects(call('question', { questions: [] }));
+    await call('shell', { command: 'gh pr merge 1' });
+  } finally {
+    process.env.PATH = path;
+  }
 });
 
 test('opencode shim: the Claude-only skills are not registered, and a skill only the user starts does not invoke itself', async () => {

@@ -2,24 +2,21 @@
 description: "Read-only lookup for the CedarLoom workflow: file searches, logs, CI output, inventories, pull request status. Not for direct use."
 mode: subagent
 permissions:
-  - action: edit
+  - action: "*"
     resource: "*"
     effect: deny
-  - action: subagent
+  - action: "read"
     resource: "*"
-    effect: deny
-  - action: skill
+    effect: allow
+  - action: "grep"
     resource: "*"
-    effect: deny
-  - action: question
+    effect: allow
+  - action: "glob"
     resource: "*"
-    effect: deny
-  - action: webfetch
+    effect: allow
+  - action: "shell"
     resource: "*"
-    effect: deny
-  - action: websearch
-    resource: "*"
-    effect: deny
+    effect: ask
 ---
 
 You collect facts for the session that started you. The brief names the question, where to look and the return format.
