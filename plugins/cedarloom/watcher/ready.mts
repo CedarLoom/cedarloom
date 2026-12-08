@@ -9,7 +9,7 @@ import { NEEDS_OWNER, QUESTION, SESSION } from './watch.mts';
 export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[] };
 
 // The issues a coordinator takes now, oldest first, and why each other one waits. trusted(login): write access to the repository;
-// room: the workers the cap allows beside the coordinator.
+// room: the workers the cap allows now.
 export function pick(issues: ReadyIssue[], { trusted, room }: { trusted: (login: string) => boolean; room: number }): { picked: number[]; skipped: { number: number; reason: string }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string }[] = [];
   for (const issue of [...issues].sort((a, b) => a.number - b.number)) {
