@@ -8,7 +8,7 @@ export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
 // CedarLoom's lines, alike on every host: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window, and the week is not paced.
-const LINE_5H = 90, LINE_7D = 95;
+export const LINE_5H = 90, LINE_7D = 95;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on a host, as a role's candidate names it.
@@ -28,7 +28,7 @@ const clock = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)}Z`;
 const pct = (w: Window | null) => (w ? `${Math.round(w.pct)}` : '-');
 
 // The accounts whose reading counts: status ok and read at most STALE_S ago.
-const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
+export const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
 // The accounts a start can reach: the signed-in one, or one the switcher has enabled.
 const reachable = (accounts: Account[]) => counted(accounts).filter((a) => a.active || !a.disabled);
 const windowed = (accounts: Account[]) => accounts.flatMap((a) => (a.five && a.seven ? [{ a, five: a.five, seven: a.seven }] : []));
