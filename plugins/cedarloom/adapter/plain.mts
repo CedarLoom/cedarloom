@@ -1,6 +1,6 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
 // The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -133,12 +133,14 @@ export function writeBrief(worktree: string, brief: number) {
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; flags: string[]; brief: number; values: Record<string, string | undefined> };
 
 // A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
-// root, adds excluded (paths in the worktree) to the repository's info/exclude, then runs launch, which starts the worker and writes
+// root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, adds excluded (paths in the worktree) to the repository's info/exclude, then runs launch, which starts the worker and writes
 // job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob. options: the runtime's
 // own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }])), strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = values as Record<string, string | undefined>;
+  const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
+  const { values } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
+  const { 'worktrees-beside-clone': beside, ...rest } = values;
+  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = rest as Record<string, string | undefined>;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   if (!mode || !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
@@ -156,9 +158,11 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 
   const job = randomUUID();
   const dir = join(root, job);
-  const worktree = join(dir, 'worktree');
+  // git makes the folders up to the worktree.
+  const worktree = beside ? join(`${resolve(repo)}.worktrees`, job) : join(dir, 'worktree');
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   try {
+    mkdirSync(dir, { recursive: true });
     // Keeps the runtime's files out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
     let text = '';
@@ -179,7 +183,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
         closeSync(fd);
       }
     }
-    launch({ job, dir, worktree, repo, branch, flags, brief, values });
+    launch({ job, dir, worktree, repo, branch, flags, brief, values: rest as Record<string, string | undefined> });
   } catch (e) {
     // A launch whose runtime may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
     if ((e as { keepJob?: unknown }).keepJob) throw e;
