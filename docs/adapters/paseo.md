@@ -1,6 +1,6 @@
 # CedarLoom Paseo adapter
 
-Run CedarLoom's workers in [Paseo](https://paseo.sh). Each worker is a Claude Code agent in its own Paseo workspace, on its own git worktree. You can watch it and answer its permission requests from the Paseo app on your desktop or phone, while CedarLoom starts, watches, stops and cleans it up through one command.
+Run CedarLoom's workers in [Paseo](https://paseo.sh). Each worker is a Claude Code, Codex or Antigravity agent in its own Paseo workspace, on its own git worktree. You can watch it and answer its permission requests from the Paseo app on your desktop or phone, while CedarLoom starts, watches, stops and cleans it up through one command.
 
 This adapter keeps the [runtime adapter contract](../runtime-adapters.md) of CedarLoom; its reference is [the plain adapter](../runtime-adapters.md#the-plain-adapter), whose worktree setup, result file and cleanup it shares.
 
@@ -11,7 +11,7 @@ The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as
 ## What the runtime must provide
 
 - A running Paseo daemon, version 0.20.0 or later: the desktop app starts one, else `paseo daemon start`. `start` reaches the daemon that `PASEO_HOST` or `PASEO_HOME` (default `~/.paseo`) picks, and fails when both are set, as Paseo does; later calls for that job keep those values. A daemon with a password reads it from `PASEO_PASSWORD` in the command's environment.
-- The Claude Code provider working in that daemon (`paseo provider diagnostic claude`).
+- The worker host's provider working in that daemon (`paseo provider diagnostic claude`, `codex` or `antigravity`).
 - `git` and `paseo` in an absolute folder of the PATH of the command.
 - A repository whose own git config passes the plain adapter's checks ([the plain adapter](../runtime-adapters.md#the-plain-adapter)).
 - Linux or macOS.
@@ -23,14 +23,14 @@ Each subcommand prints one JSON object. A usage, git or Paseo error prints a mes
 ### start
 
 ```sh
-node adapter/paseo.mts start --repo /work/app --base main --branch feat/login --brief-file /tmp/brief.md --permission-mode auto
+node adapter/paseo.mts start --repo /work/app --base main --branch feat/login --brief-file /tmp/brief.md --host claude --permission-mode auto
 {"job":"3f2c…","worktree":"/home/me/.local/state/cedarloom/paseo-adapter/3f2c…/worktree","branch":"feat/login"}
 ```
 
-It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, as the plain adapter does, also beside the clone with `--worktrees-beside-clone`. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Paseo workspace opens on the worktree, titled with the branch, and a Claude Code agent starts in it with a prompt to follow that brief.
+It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, as the plain adapter does, also beside the clone with `--worktrees-beside-clone`. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Paseo workspace opens on the worktree, titled with the branch, and an agent of the `--host` provider starts in it with a prompt to follow that brief.
 
-- `--permission-mode <mode>` becomes the agent's Paseo mode, which is Claude Code's [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto` or `bypassPermissions`. Paseo has no `dontAsk` mode for Claude Code, so `start` refuses `dontAsk` with exit 2 and starts nothing, and the config loader refuses a machine config with `runtime` `"paseo"` and `workerPermissionMode` `"dontAsk"`. Another value exits 2.
-- `--model <model>` (`haiku`, `sonnet`, `opus` or `fable`) goes to Paseo's `--model`, and `--effort <level>` (`low`, `medium`, `high`, `xhigh` or `max`) to its `--thinking`; another value exits 2.
+- `--permission-mode <mode>` becomes the agent's Paseo mode. For Claude Code it is the same [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto` or `bypassPermissions`. Paseo has no `dontAsk` mode for Claude Code, so `start` refuses `dontAsk` with exit 2 and starts nothing, and the config loader refuses a machine config with `runtime` `"paseo"` and `workerPermissionMode` `"dontAsk"`. For Codex, `auto` becomes `auto-review` (Codex's auto-reviewer answers approvals) and `bypassPermissions` becomes `full-access`; for Antigravity, `auto` stays `auto` and `bypassPermissions` becomes `full-access`. Another value exits 2.
+- `--model <model>` goes to Paseo's `--model`, and `--effort <level>` to its `--thinking`, with the values of [Command](../runtime-adapters.md#command); another value exits 2.
 
 The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. Paseo creates the agent even when its first turn does not start (a model that does not offer the effort, say), and then reports it `created`, not `running`: `start` fails then too. When it fails after the workspace opened, it archives the workspace, which archives its agent, and removes the worktree. When that archive fails too, the job stays and the error names it: `cleanup` archives the workspace before it removes the worktree. Each Paseo call has a time limit, 50 seconds for `agent run` and 20 for the others, so a failed start undoes itself within the watcher's two minutes; the job is recorded before the agent starts, so a start killed before it returns leaves a job `cleanup` reaches by its id.
 
@@ -78,7 +78,7 @@ From the Paseo 0.20.0 docs and source, not yet run against a real Paseo. Each ca
 | Step | Paseo command | Fields read |
 |---|---|---|
 | open the workspace | `paseo workspace create --isolation local --path <worktree> --title <branch>` | `workspaceId` |
-| start the agent | `paseo agent run --no-wait --workspace <workspace> --provider claude --title <branch> --mode <mode> [--model <model>] [--thinking <effort>] <prompt>` | `agentId`, `status` (`running`, else the first turn did not start) |
+| start the agent | `paseo agent run --no-wait --workspace <workspace> --provider <host> --title <branch> --mode <mode> [--model <model>] [--thinking <effort>] <prompt>` | `agentId`, `status` (`running`, else the first turn did not start) |
 | read its state | `paseo agent inspect <agent>` | `Status`, `Archived`, `PendingPermissions`; error code `AGENT_NOT_FOUND` |
 | end it | `paseo agent archive <agent> --force` (stop), without `--force` (cleanup) | exit status |
 | close the workspace, or undo a failed `start` | `paseo workspace archive <workspace>` | exit status |
@@ -89,6 +89,7 @@ Paseo can make worktrees itself, but its worktree modes check out or create a na
 
 ## Known limits
 
+- **Codex hook trust.** Paseo starts Codex itself, so a Codex worker gets no `--dangerously-bypass-hook-trust`: Codex skips the CedarLoom hooks, the GitHub guard included, until you trust them again in its `/hooks` after a plugin update ([Command](../runtime-adapters.md#command)).
 - Not yet tested against a real Paseo: the tests use a fake `paseo` that prints the output shapes above.
 - `workerPermissionMode` `dontAsk` does not work with Paseo; the config loader refuses that pair.
 - An agent stays open after its turn: a finished worker stays `done` with its agent idle until `cleanup` or `stop` archives it.

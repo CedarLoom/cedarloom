@@ -1,7 +1,8 @@
-// The plain runtime adapter (docs/runtime-adapters.md): runs one headless `claude -p` worker per job in a detached git worktree, with no runtime app.
+// The plain runtime adapter (docs/runtime-adapters.md): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
+// detached git worktree, with no runtime app.
 // The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here;
 // the Orca, Herdr and T3 Code runtimes share its container removal.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -10,17 +11,12 @@ import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:pa
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 
 export const RESULT = '.cedarloom/result.json';
-// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
-// config loader allows them for workerPermissionMode.
-const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
-// The models and efforts the config loader allows for a role; Claude Code's --model and --effort take them.
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const STATE = process.env['XDG_STATE_HOME'];
@@ -116,8 +112,7 @@ export function readResult(worktree: string): Result | null {
   }
 }
 
-// The brief of a runtime that starts its worker with a prompt (terminal, Paseo): the worker reads it from its worktree, where Claude
-// Code reads without asking.
+// The brief every worker reads from its worktree, where each host reads without asking; its prompt names it.
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // Copies the open brief to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom or at the brief must
@@ -129,25 +124,25 @@ export function writeBrief(worktree: string, brief: number) {
   writeFileSync(join(worktree, BRIEF), readFileSync(brief), { flag: 'wx' });
 }
 
-// What a runtime's launch gets: the job, its folder and worktree, the checked arguments, claude's flags from them, the other options
+// What a runtime's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
 // and the brief, open for reading.
-export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; flags: string[]; brief: number; values: Record<string, string | undefined> };
+export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: number; values: Record<string, string | undefined> };
 
 // A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
-// root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, adds excluded (paths in the worktree) to the repository's info/exclude, then runs launch, which starts the worker and writes
-// job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob. options: the runtime's
-// own string options.
+// root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, adds excluded (paths in the
+// worktree) to the repository's info/exclude, refuses a Codex worker that could run hooks unreviewed, then runs launch, which starts
+// the worker and writes job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob.
+// options: the runtime's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
-  const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
-  const { values } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
-  const { 'worktrees-beside-clone': beside, ...rest } = values;
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = rest as Record<string, string | undefined>;
+  const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'host', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
+  const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
+  const { 'worktrees-beside-clone': beside, ...rest } = parsed;
+  const values = rest as Record<string, string | undefined>;
+  const { repo, branch, base, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
-  if (!mode || !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
-  if (model !== undefined && !MODELS.includes(model)) throw new Error(`usage: --model must be one of ${MODELS.join(', ')}`);
-  if (effort !== undefined && !EFFORTS.includes(effort)) throw new Error(`usage: --effort must be one of ${EFFORTS.join(', ')}`);
-  const flags = ['--permission-mode', mode, ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
+  if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
+  const worker = workerOf(values);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
@@ -184,7 +179,8 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
         closeSync(fd);
       }
     }
-    launch({ job, dir, worktree, repo, branch, flags, brief, values: rest as Record<string, string | undefined> });
+    refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+    launch({ job, dir, worktree, repo, branch, worker, brief, values });
   } catch (e) {
     // A launch whose runtime may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
     if ((e as { keepJob?: unknown }).keepJob) throw e;
@@ -198,15 +194,16 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 }
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT], ({ job, dir, worktree, repo, branch, flags, brief }) => {
-    const claude = program('claude');
-    // Detached: the worker outlives this call in its own process group. The brief goes in on stdin, so no text of it is read as an option.
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
+    const cli = program(PROGRAMS[worker.host]);
+    writeBrief(worktree, brief);
+    // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');
-    const child = spawn(claude, ['-p', ...flags], { cwd: worktree, env: workerEnv(), detached: true, stdio: [brief, log, log], windowsHide: true });
+    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: workerEnv(), detached: true, stdio: ['ignore', log, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);
-    if (child.pid === undefined) throw new Error('claude did not start');
+    if (child.pid === undefined) throw new Error(`${PROGRAMS[worker.host]} did not start`);
     const pid = child.pid;
     child.unref();
     try {
