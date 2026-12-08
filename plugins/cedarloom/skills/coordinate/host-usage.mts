@@ -81,8 +81,9 @@ export function parseClaudeUsage(answer: unknown): Account {
   };
   const models: Record<string, Windows> = {};
   for (const l of Array.isArray(limits['limits']) ? limits['limits'] : []) {
-    if (!isObject(l) || l['kind'] !== 'weekly_scoped') continue;
-    const model = isObject(l['scope']) && isObject(l['scope']['model']) ? l['scope']['model']['display_name'] : undefined;
+    // A limit scoped to a surface rather than a model is no model's window.
+    if (!isObject(l) || l['kind'] !== 'weekly_scoped' || !isObject(l['scope']) || !isObject(l['scope']['model'])) continue;
+    const model = l['scope']['model']['display_name'];
     if (typeof model !== 'string' || !model) throw new Error('claude sent a model window without a name');
     models[model.toLowerCase()] = { five: null, seven: window(l, 'percent') };
   }
@@ -161,15 +162,14 @@ export function parseAgyUsage(usageText: string, modelsText: string): Account {
   return { host: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models };
 }
 
-// The child environment: the user's tools read their accounts under HOME, or the folder their own variable names, find their
-// helpers on PATH, and Claude Code finds its sign-in in the macOS keychain by USER.
-const env = () => ({ LC_ALL: 'C', HOME: homedir(), PATH: process.env['PATH'] ?? '', ...Object.fromEntries(['USER', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))) });
+// The child environment: the user's tools read their accounts under HOME and find their helpers on PATH.
+const env = () => ({ LC_ALL: 'C', HOME: homedir(), PATH: process.env['PATH'] ?? '', ...(process.env['CODEX_HOME'] ? { CODEX_HOME: process.env['CODEX_HOME'] } : {}) });
 const call = async (file: string, args: string[]) => (await promisify(execFile)(file, args, { encoding: 'utf8', env: env(), timeout: CALL_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true })).stdout;
 
 // A program that answers JSON lines only while its stdin stays open: it gets the first line, and each line it prints goes to reply,
-// which sends more lines, returns the answer, or throws to refuse.
-function converse(file: string, args: string[], name: string, first: object, reply: (message: Record<string, unknown>, send: (message: object) => void) => unknown): Promise<unknown> {
-  const child = spawn(file, args, { env: env(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+// which sends more lines, returns the answer, or throws to refuse. It runs in the home folder, so no project's settings apply.
+function converse(file: string, args: string[], childEnv: NodeJS.ProcessEnv, name: string, first: object, reply: (message: Record<string, unknown>, send: (message: object) => void) => unknown): Promise<unknown> {
+  const child = spawn(file, args, { cwd: homedir(), env: childEnv, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
   const lines = createInterface({ input: child.stdout });
   let timer: NodeJS.Timeout | undefined;
@@ -195,15 +195,16 @@ function converse(file: string, args: string[], name: string, first: object, rep
 }
 
 // codex app-server: initialize, then account/rateLimits/read.
-const appServer = (file: string) => converse(file, ['app-server'], 'codex app-server', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'cedarloom', version: '0' } } }, (message, send) => {
+const appServer = (file: string) => converse(file, ['app-server'], env(), 'codex app-server', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'cedarloom', version: '0' } } }, (message, send) => {
   if (message['error'] !== undefined && (message['id'] === 1 || message['id'] === 2)) throw new Error('codex app-server refused the rate limits read');
   if (message['id'] === 1) { send({ jsonrpc: '2.0', method: 'initialized' }); send({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read' }); }
   return message['id'] === 2 ? (message['result'] ?? null) : undefined;
 });
 
-// A Claude Code session that runs no hook, MCP server or model turn and keeps no transcript answers the get_usage control request.
-const CLAUDE_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}'];
-const claudeUsage = (file: string) => converse(file, CLAUDE_ARGS, 'claude', { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } }, (message) => {
+// A Claude Code session that reads only the user's settings, runs no hook, MCP server or model turn and keeps no transcript answers
+// the get_usage control request. It gets the whole environment, as the workers do, so it reads the sign-in they use.
+const CLAUDE_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}'];
+const claudeUsage = (file: string) => converse(file, CLAUDE_ARGS, process.env, 'claude', { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } }, (message) => {
   const response = message['type'] === 'control_response' && isObject(message['response']) && message['response']['request_id'] === 'usage' ? message['response'] : undefined;
   if (!response) return undefined;
   if (response['subtype'] !== 'success') throw new Error('claude refused the usage read');
@@ -237,7 +238,7 @@ export async function readHost(host: Host, now = Date.now()): Promise<HostUsage>
 export function readUsage(hosts: Host[]): HostUsage[] {
   if (!hosts.length) return [];
   try {
-    const read = JSON.parse(execFileSync(process.execPath, [SELF, ...hosts], { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
+    const read = JSON.parse(execFileSync(process.execPath, [SELF, ...hosts], { encoding: 'utf8', env: process.env, stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
     if (Array.isArray(read) && read.length === hosts.length) return read as HostUsage[];
   } catch { /* each host reads unknown below */ }
   return hosts.map((host) => ({ host, reader: 'host-usage.mts', state: 'unknown', why: 'the usage readers failed' }));
