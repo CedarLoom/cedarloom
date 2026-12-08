@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -129,7 +129,49 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   assert.equal(codexOnly.find((r) => r.host === 'codex' && r.key === 'features.guard')?.state, 'match');
 });
 
-test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped or ended', () => {
+test('cli: update names a worker or coordinator that runs or waits for an answer as kept running, not one that stopped or ended', () => {
   const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
+});
+
+test('cli: update restarts a running watcher, and its running worker keeps running and stays the watcher\'s', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  // gh answers every call with an empty list; claude records its arguments.
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`);
+  chmodSync(join(bin, 'gh'), 0o755);
+  chmodSync(join(bin, 'claude'), 0o755);
+  // A runtime whose one worker runs throughout.
+  const adapter = join(home, 'adapter.mjs');
+  writeFileSync(adapter, `const [cmd, id] = process.argv.slice(2);
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', branch: 'feat/1-x', result: null } : { job: id, stopped: true }));
+`);
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', runtime: adapter, repo: 'o/r', pr: 1, branch: 'feat/1-x', started: new Date().toISOString() }]));
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).pid;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const pids = new Set();
+  try {
+    const started = run('start');
+    assert.equal(started.status, 0, started.stderr);
+    pids.add(pid());
+    const updated = run('update');
+    pids.add(pid());
+    assert.equal(updated.status, 0, updated.stderr);
+    assert.match(updated.stdout, /o\/r#1\t.*\trunning\tw1/);
+    assert.equal(pids.size, 2, 'the watcher runs again as a new process');
+    // The new watcher's first poll read the worker: wait for its end.
+    const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
+    for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
+    assert.ok(polled(), 'the new watcher ended a poll');
+    assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
+    assert.equal(run('list').stdout, `o/r#1\t${adapter}\trunning\tw1\n`);
+  } finally {
+    for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch { /* ended */ } }
+  }
 });

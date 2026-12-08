@@ -1,8 +1,9 @@
 // The watcher (docs/watcher.md): polls the open pull requests, security alerts and, at level b or c, ready issues of the watched repositories
 // (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and, at
 // level c, weekly runs through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
-// everything on `stop`. No agent runs until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
-// Usage: node cedarloom.mts start | stop | status | list | poll
+// everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. No agent runs
+// until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
+// Usage: node cedarloom.mts start | stop | end | status | list | poll
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -1247,22 +1248,34 @@ function coordinatorHolds(repo: string, poll: Poll): (branch: string) => boolean
   return (branch) => branches.has(branch) || [...issues].some((n) => new RegExp(`^[^/]+/${n}-`).test(branch));
 }
 
-function stop() {
+// Ends the watcher process, waiting for a poll that runs, and with kill, kills it after STOP_WAIT. Without kill a watcher still in its
+// poll is left to end after it (`ending`): a kill mid-poll can leave a worker started but not yet in jobs.json.
+function endWatcher(kill: boolean): 'not running' | 'stopped' | 'ending' {
   const w = readJson<Watcher | null>(WATCHER, null);
-  let watcher = 'not running';
-  // A watcher that ends between the check and the signal is no error: the workers still get stopped.
+  if (!w || !alive(w)) return 'not running';
+  // A watcher that ends between the check and the signal is no error.
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
-  if (w && alive(w)) {
-    signal(w.pid, 'SIGTERM');
-    const pause = new Int32Array(new SharedArrayBuffer(4));
-    for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
-    if (alive(w)) {
-      signal(w.pid, 'SIGKILL');
-      // Its event listeners outlive a killed watcher: they run in its process group (detached start), whose id is its process id.
-      try { process.kill(-w.pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
-    }
-    watcher = 'stopped';
-  }
+  signal(w.pid, 'SIGTERM');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
+  if (!alive(w)) return 'stopped';
+  if (!kill) return 'ending';
+  signal(w.pid, 'SIGKILL');
+  // Its event listeners outlive a killed watcher: they run in its process group (detached start), whose id is its process id.
+  try { process.kill(-w.pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+  return 'stopped';
+}
+
+// The watcher alone, for `cedarloom update`: its workers keep running, and the next start reads them from jobs.json. Exits 1 while it
+// still ends its poll.
+function end() {
+  const watcher = endWatcher(false);
+  if (watcher === 'ending') process.exitCode = 1;
+  return { watcher };
+}
+
+function stop() {
+  const watcher = endWatcher(true);
   // An adapter that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
   const notStopped: { job: string; repo: string; pr?: number; message: string }[] = [];
   const jobs = readJson<Job[]>(JOBS, []);
@@ -1322,11 +1335,11 @@ const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === real
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
   try {
-    if (rest.length) throw new Error('usage: cedarloom.mts start | stop | status | list | poll');
-    const commands: Record<string, () => unknown> = { start, stop, status, list, poll: wakeNow };
+    if (rest.length) throw new Error('usage: cedarloom.mts start | stop | end | status | list | poll');
+    const commands: Record<string, () => unknown> = { start, stop, end, status, list, poll: wakeNow };
     if (command === 'run') await run();
     else if (Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
-    else throw new Error('usage: cedarloom.mts start | stop | status | list | poll');
+    else throw new Error('usage: cedarloom.mts start | stop | end | status | list | poll');
   } catch (e) {
     console.error(message(e));
     process.exitCode = 2;
