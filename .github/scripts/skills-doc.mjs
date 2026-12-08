@@ -27,7 +27,7 @@ export function skillEntry(text, plugin) {
   const when = unquote(metadata.when) || rest;
   if (!when) throw new Error(`${name}: needs metadata.when or a second sentence in the description`);
   const user = flag(fm, 'disable-model-invocation') === true;
-  const hosts = ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`)`;
+  const hosts = ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`, OpenCode \`@${plugin}-${name}\`)`;
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.
   const slash = `\`/${name}\` or \`/${plugin}:${name}\``;
   // `user-invocable: false` hides the skill from the / menu: only the agent starts it.

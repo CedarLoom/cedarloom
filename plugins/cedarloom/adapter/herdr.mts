@@ -189,7 +189,7 @@ function start(argv: string[]) {
 
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  // The folder the CLI asks to trust: beside the checkout's top folder as git resolves it, never inside a checkout --repo names a
+  // The folder Claude Code asks to trust: beside the checkout's top folder as git resolves it, never inside a checkout --repo names a
   // subfolder of. git makes the folders up to the worktree.
   const parent = beside ? `${git(repo, 'rev-parse', '--show-toplevel')}.worktrees` : jobsDir();
   let worktree = beside ? join(parent, job) : join(dir, 'worktree');
@@ -200,7 +200,7 @@ function start(argv: string[]) {
     mkdirSync(dir, { recursive: true });
     // Herdr reports a pane's folder as the system resolves it, links included.
     worktree = realpathSync(worktree);
-    refuseBranchHooks(worker, worktree);
+    refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     // Keeps the brief and the result file out of the worker's commits and out of cleanup's count of untracked files.
     exclude(worktree, `/${BRIEF}`);
     exclude(worktree, `/${RESULT}`);

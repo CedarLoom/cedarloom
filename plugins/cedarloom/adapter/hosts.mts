@@ -14,8 +14,8 @@ const UNATTENDED = ['auto', 'bypassPermissions'];
 // The CLI each host runs.
 export const PROGRAMS: Record<Host, string> = { claude: 'claude', codex: 'codex', antigravity: 'agy' };
 
-// Whether host can run a worker in workerPermissionMode mode.
-export const runs = (host: Host, mode: string) => host === 'claude' || UNATTENDED.includes(mode);
+// Whether host can run a worker in workerPermissionMode mode; a config host outside HOSTS (OpenCode) runs none.
+export const runs = (host: string, mode: string) => host === 'claude' || (HOSTS.includes(host as Host) && UNATTENDED.includes(mode));
 
 // The worker an adapter's start options name; throws a usage error for a value its host does not take.
 export function workerOf(values: { host?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }): Worker {
@@ -44,16 +44,18 @@ export function flags({ host, mode, model, effort }: Worker): string[] {
   return [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 }
 
-// With --dangerously-bypass-hook-trust, Codex would also run hooks the branch itself carries, unreviewed and outside its sandbox: a
-// Codex worker does not start on a worktree whose .codex is no folder or holds anything that can name hooks. Nothing is read: a
-// config's text can hide a key in escapes, and a link could point anywhere.
-export function refuseBranchHooks(w: Worker, worktree: string) {
+// With --dangerously-bypass-hook-trust, Codex would also run hooks the branch itself carries, unreviewed and outside its sandbox, and
+// in a linked worktree those of the main checkout too: a Codex worker does not start where either one's .codex is no folder or holds
+// anything that can name hooks. Nothing is read: a config's text can hide a key in escapes, and a link could point anywhere.
+// main: the main checkout, the folder that holds the repository's common git folder.
+export function refuseBranchHooks(w: Worker, worktree: string, main: string) {
   if (w.host !== 'codex') return;
-  const dir = join(worktree, '.codex');
   const there = (path: string) => { try { lstatSync(path); return true; } catch { return false; } };
-  if (!there(dir)) return;
-  if (!lstatSync(dir).isDirectory() || ['hooks.json', 'hooks', 'config.toml'].some((name) => there(join(dir, name)))) {
-    throw new Error('the branch carries a .codex that is no folder, or .codex/hooks.json, .codex/hooks or .codex/config.toml, which a Codex worker could run as hooks unreviewed: start it on another host');
+  for (const [checkout, what] of [[worktree, 'the branch'], [main, 'the main checkout']] as const) {
+    const dir = join(checkout, '.codex');
+    if (there(dir) && (!lstatSync(dir).isDirectory() || ['hooks.json', 'hooks', 'config.toml'].some((name) => there(join(dir, name))))) {
+      throw new Error(`${what} has a .codex that is no folder, or .codex/hooks.json, .codex/hooks or .codex/config.toml, which a Codex worker could run as hooks unreviewed: start it on another host`);
+    }
   }
 }
 

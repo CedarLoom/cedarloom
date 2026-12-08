@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -86,9 +86,17 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   execFileSync('git', ['-C', repo, 'add', '.codex']);
   execFileSync('git', ['-C', repo, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'codex config']);
   execFileSync('git', ['-C', repo, 'push', '-q', 'origin', 'HEAD:refs/heads/hooked']);
+  execFileSync('git', ['-C', repo, 'reset', '-q', '--hard', 'HEAD~1']);
   const hooked = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'hooked', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   assert.equal(hooked.status, 2);
-  assert.match(hooked.stderr, /\.codex\/config\.toml/);
+  assert.match(hooked.stderr, /^the branch has .*\.codex\/config\.toml/);
+  // In a linked worktree, Codex also reads the main checkout's .codex.
+  mkdirSync(join(repo, '.codex'));
+  writeFileSync(join(repo, '.codex', 'hooks.json'), '{}\n');
+  const rooted = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  assert.equal(rooted.status, 2);
+  assert.match(rooted.stderr, /^the main checkout has /);
+  rmSync(join(repo, '.codex'), { recursive: true });
 
   const beside = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
   assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));

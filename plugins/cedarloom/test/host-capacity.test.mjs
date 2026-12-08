@@ -12,7 +12,7 @@ const OFF = { state: 'off', why: 'usage.enabled is false' };
 const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto' };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
 const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
-const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, candidate: { host: 'claude', model: 'opus' }, diskFloor: 20 * GiB, now: 0, ...fields });
+const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, others: 0, candidate: { host: 'claude', model: 'opus' }, diskFloor: 20 * GiB, now: 0, ...fields });
 
 test('host capacity: little available memory starts fewer workers, plenty starts more up to the cores', () => {
   assert.equal(decide().limit, 2);
@@ -233,4 +233,15 @@ test('host capacity: each host\'s usage sample counts that host\'s workers', () 
   capacity({ folder: dir, working: 3, byHost: { claude: 1, codex: 2 }, diskFloor: GiB, candidates: [OPUS, codex] }, measure(dir, ['claude', 'codex'], read));
   const saved = JSON.parse(readFileSync(join(dir, 'usage-samples.json'), 'utf8'));
   assert.deepEqual([saved.claude.reading.working, saved.codex.reading.working], [1, 2]);
+});
+
+test('host capacity: a usage term holds the candidate host\'s workers alone, beside the workers on other hosts', () => {
+  // 80 points of Claude 5-hour room at 40 per worker-hour over the 2-hour look-ahead: one Claude worker.
+  const usage = { state: 'on', hosts: [{ host: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 10)] }] };
+  const fields = { machine: machine({ available: 40 * GiB }), usage, burn: { b5: 40, b7: null } };
+  // One Codex worker runs: the Claude start fits.
+  assert.deepEqual([decide({ ...fields, working: 1, others: 1 }).limit, decide({ ...fields, working: 1, others: 1 }).limitedBy], [2, 'usage-5h']);
+  // One Claude worker runs: the Claude start is held.
+  const held = decide({ ...fields, working: 1, others: 0 });
+  assert.deepEqual([held.limit, held.limitedBy], [1, 'usage-5h']);
 });

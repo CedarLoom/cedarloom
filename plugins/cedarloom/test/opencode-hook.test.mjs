@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import shim from '../hooks/opencode.mts';
+
+const SHIM = fileURLToPath(new URL('../hooks/opencode.mts', import.meta.url));
+
+// A machine config folder holding machine, set for the scripts the shim starts.
+function machineConfig(machine = {}) {
+  const config = mkdtempSync(join(tmpdir(), 'opencode-config-'));
+  mkdirSync(join(config, 'cedarloom'));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
+  process.env.XDG_CONFIG_HOME = config;
+  process.env.CLAUDE_PLUGIN_DATA = join(config, 'data');
+  return config;
+}
+// The hooks and skills setup registers with a fake OpenCode context in a new project folder.
+async function plugin() {
+  const hooks = {};
+  const skills = new Map();
+  const editor = { add: (s) => skills.set(s.id, { ...s }), update: (id, fn) => fn(skills.get(id)) };
+  await shim.setup({
+    location: { directory: mkdtempSync(join(tmpdir(), 'opencode-project-')) },
+    skill: { transform: async (fn) => fn(editor) },
+    tool: { hook: async (name, fn) => { hooks[name] = fn; } },
+    session: { hook: async (name, fn) => { hooks[name] = fn; } },
+  });
+  // The system text one model request of session gets.
+  const context = async (sessionID = 's1') => {
+    const event = { sessionID, system: [] };
+    await hooks.context(event);
+    return event.system.map((p) => p.text).join('\n');
+  };
+  const call = (tool, input) => hooks['execute.before']({ tool, input, sessionID: 's1' });
+  return { context, call, skills };
+}
+
+test('opencode shim: a guard refusal rejects the call with a reason, and a call it passes goes through', async () => {
+  machineConfig();
+  const { call } = await plugin();
+  await assert.rejects(call('shell', { command: 'gh pr merge 1' }), (error) => error.message.length > 0);
+  await call('shell', { command: 'echo hi' });
+});
+
+test('opencode shim: each request of a session gets the start context, which loses the working rules while the feature is off', async () => {
+  machineConfig();
+  const on = await plugin();
+  const first = await on.context();
+  assert.equal(await on.context(), first);
+  machineConfig({ features: { rules: false } });
+  const off = await (await plugin()).context();
+  assert.ok(off.length > 0 && off.length < first.length);
+});
+
+test('opencode shim: the question tool is refused while the mode is away and allowed while here', async () => {
+  machineConfig({ mode: 'away' });
+  await assert.rejects((await plugin()).call('question', { questions: [] }));
+  machineConfig();
+  await (await plugin()).call('question', { questions: [] });
+});
+
+test('opencode shim: --away 2h refuses the question tool and adds the away line to the running session, and --away off undoes both', async () => {
+  machineConfig();
+  const away = (arg) => spawnSync(process.execPath, [SHIM, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'opencode-project-')), encoding: 'utf8' });
+  const { call, context } = await plugin();
+  const here = await context();
+  assert.equal(away('2h').status, 0);
+  await assert.rejects(call('question', { questions: [] }));
+  assert.ok((await context()).length > here.length);
+  assert.equal(away('off').status, 0);
+  await call('question', { questions: [] });
+  assert.equal(await context(), here);
+});
+
+test('opencode shim: a question switch that fails refuses the call, as in Claude Code', async () => {
+  machineConfig();
+  const { call } = await plugin();
+  const path = process.env.PATH;
+  process.env.PATH = '';
+  try {
+    await assert.rejects(call('question', { questions: [] }));
+    await call('shell', { command: 'gh pr merge 1' });
+  } finally {
+    process.env.PATH = path;
+  }
+});
+
+test('opencode shim: a skill only the user starts does not invoke itself', async () => {
+  machineConfig();
+  const { skills } = await plugin();
+  assert.equal(skills.get('cedarloom-away').autoinvoke, false);
+  assert.equal(skills.has('cedarloom-workflow'), true);
+});

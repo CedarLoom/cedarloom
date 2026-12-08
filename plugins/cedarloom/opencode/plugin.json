@@ -1,0 +1,128 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "args": [
+          "hooks/ask/ask.mjs",
+          "--host",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "skills/workflow/config.mts",
+          ".",
+          "--hook",
+          "--host",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "hooks/working-rules.mjs"
+        ]
+      },
+      {
+        "args": [
+          "hooks/mishap-line.mts"
+        ]
+      }
+    ],
+    "PreToolUse": {
+      "question": [
+        {
+          "args": [
+            "hooks/ask/ask.mjs",
+            "--host",
+            "opencode"
+          ],
+          "block": true
+        }
+      ],
+      "shell": [
+        {
+          "args": [
+            "hooks/github-guard/github-guard.mts"
+          ]
+        }
+      ]
+    }
+  },
+  "skills": [
+    {
+      "name": "assistant",
+      "description": "Answers you from any session: where the watcher and its workers stand, the issues you ask it to file, and work started on an issue only on your word. Load it in an Orca bot chat, T3 Code, Claude Code Remote Control or a terminal.",
+      "autoinvoke": false
+    },
+    {
+      "name": "audit",
+      "description": "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence. Changes nothing.",
+      "autoinvoke": false
+    },
+    {
+      "name": "away",
+      "description": "Works alone in every session of your user account on this machine: refuses the question tool and plan mode until off or for a span. Off comes back and asks up to 5 queued owner questions.",
+      "autoinvoke": false
+    },
+    {
+      "name": "backlog",
+      "description": "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve.",
+      "autoinvoke": false
+    },
+    {
+      "name": "coordinate",
+      "description": "Turns a goal into issues, or takes given issues, starts one worker per issue in the configured runtime and tracks them; the watcher follows up on and merges their pull requests. Start it with a repository path, then issue numbers or a goal.",
+      "autoinvoke": false
+    },
+    {
+      "name": "debloat",
+      "description": "Cuts text that carries no information from agent instructions and docs by line range, keeps protected text and measures tokens before and after. In code it removes what the repository's checks prove unused.",
+      "autoinvoke": false
+    },
+    {
+      "name": "improve",
+      "description": "Turns audit findings for agent instructions, docs or code into one diff per finding and applies the diffs you approve.",
+      "autoinvoke": false
+    },
+    {
+      "name": "maintain",
+      "description": "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger.",
+      "autoinvoke": false
+    },
+    {
+      "name": "mishaps",
+      "description": "Ranks the causes in the mishap log by how often they were seen and proposes one change for each of the top five, for you to decide.",
+      "autoinvoke": false
+    },
+    {
+      "name": "report",
+      "description": "Shows the most used tools, skills and subagents of your Claude Code, Codex and Antigravity sessions for a period, with their error counts, from the local transcripts, and writes a chart page of them and the mishap log.",
+      "autoinvoke": false
+    },
+    {
+      "name": "research",
+      "description": "Runs one task as research by the research playbook.",
+      "autoinvoke": false
+    },
+    {
+      "name": "scout",
+      "description": "Reads the changelogs, releases, docs and blogs of the tools and dependencies a repository builds on, ranks what the project could gain or must handle, and reports, for you to decide.",
+      "autoinvoke": false
+    },
+    {
+      "name": "setup",
+      "description": "Sets up CedarLoom for a repository and this machine in Claude Code, Codex and Antigravity: machine and repo config, watcher, warnings, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup.",
+      "autoinvoke": false
+    },
+    {
+      "name": "spec",
+      "description": "Settles one task with you and writes the spec the workflow builds against: goal, scope, risk class, the steps, an acceptance table and the open questions.",
+      "autoinvoke": false
+    },
+    {
+      "name": "workflow",
+      "description": "Picks the flow for a task by its risk class: the default flow for routine and elevated changes, the critical flow for critical ones, and research, docs passes and batches. Use before the first edit in a repository, before issue or pull request work, and before research with two or more items.",
+      "autoinvoke": true
+    }
+  ]
+}
