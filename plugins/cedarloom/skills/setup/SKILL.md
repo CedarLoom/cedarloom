@@ -52,7 +52,7 @@ Deploy on merge (ask): list the workflows that deploy or publish on a push to th
 
 Releases: where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), offer [release.md](release.md).
 
-Conventions found in the code that differ from the stack defaults go in one line each under Commands or Pointers. One line under Pointers names the convention for commit subjects and pull request titles: the project's own (a contributing guide, the history), else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). No project summary or layout.
+Conventions found in the code that differ from the stack defaults go in one line each under Code, Commands or Pointers. One line under Pointers names the convention for commit subjects and pull request titles: the project's own (a contributing guide, the history), else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). No project summary or layout.
 
 The plan keeps a project skill on how to run the app (a UI, a CLI, a service). With Claude Code selected and neither such a skill nor a doc on it: propose a committed `.claude/skills/verify/SKILL.md`, a few lines on how to start the app, drive it as a user does and observe the result.
 

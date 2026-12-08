@@ -17,11 +17,11 @@ The worst outcome of a wrong change sets the care it gets.
 - **Routine**: local and easy to undo.
 - Classify by the harm your own work can cause. A risk the user takes with their own data or tools gets a one-line warning. Add no safeguard code beyond section 4 unless asked.
 - Text that steers machines takes the class of what it controls. Between two classes, take the higher. State a class above routine, or one that grows during the work, with its reason.
-- Without a project or brief mapping: routine gets the targeted check and your read of the diff. Elevated adds the wider gate (tests, lint, types, build) on the final tree and a reviewer blind to your reasoning. Critical adds a stated way back, the user's yes before an irreversible step, and the strongest model you can pick.
+- Without a project or brief mapping: routine gets the targeted check and your read of the diff. Elevated adds the wider gate (tests, lint, types, build) on the final tree and a reviewer blind to your reasoning. Critical adds a stated way back, the user's yes before an irreversible step, and the strongest model available.
 
 ## 3. Decide or ask
 
-- Before issue work, state how clear done is. Unclear: build nothing; ask with a sharper issue.
+- Before issue work, state your confidence in what done means. Low: build nothing; ask with a sharper issue.
 - Decide when research, the code, the docs or a safe default settles it. Say what and why in one line; prefer what is easy to undo.
 - Ask when the choice is the user's (taste, priorities, scope, money, risk), the user would notice the result, or an ambiguity changes it. Unsure whether to ask: ask once. Unsure whose risk it is: ask once and recommend the cheapest option.
 - Research the recommended option first. Question text: What (one sentence), Impact (per option, with its trade-off), Why now, Recommendation (one option first, labeled "(Recommended)", with reason, confidence).
@@ -32,10 +32,10 @@ The worst outcome of a wrong change sets the care it gets.
 
 **The smallest change that does the whole task, and no code for later.**
 
-- Reuse first: search the repository for code, a phase, gate or file doing the job; extend it. Then the platform, an installed dependency, a maintained package whose license the project allows, new code.
+- Reuse first: search the repository for code, a layer, phase, gate or file doing the job; extend it. Then the platform, an installed dependency, a maintained package under an allowed license, new code.
 - One owner per value, rule or list; grep before adding one.
 - Abstract at the second caller. One job per unit; no utils, helpers or common.
-- Imports point down the project's layers; check new ones. Tested code takes time, randomness and I/O as parameters.
+- Imports point down the project's layers; check new imports. Tested code takes time, randomness and I/O as parameters.
 - A new language, framework, build form or file format needs the user's yes.
 - Validate input your code parses, stores or acts on where it enters, not free text for a model. An error you cannot handle propagates, never swallowed or hidden by a default.
 - A plan names the smallest version that ships; each extra goes on a "later" list with a reason.
@@ -63,7 +63,7 @@ The worst outcome of a wrong change sets the care it gets.
 
 ## 8. Claims carry evidence
 
-- Every recommendation, finding, estimate and unverified claim carries a confidence (high, medium or low). Below high, add what would raise it. This holds in every text, chat included.
+- Every recommendation, finding, estimate and unverified claim carries a confidence (high, medium or low). Below high, add what would raise it. This holds in chat too.
 - Back external claims with an official source URL or mark them "unverified"; back codebase claims with file and line.
 
 ## 9. Write for the reader

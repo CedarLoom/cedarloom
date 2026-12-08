@@ -39,7 +39,7 @@ Example: deleting old rows from a production table is critical: it loses data an
 
 ## 3. Decide or ask
 
-Before work on an issue, the session states how clear done is. When it is unclear, the session builds nothing and asks, with a sharper version of the issue to accept or edit.
+Before work on an issue, the session states its confidence in what done means. When it is low, the session builds nothing and asks, with a sharper version of the issue to accept or edit.
 
 The session decides what research, the code, the docs or a safe default settles. It asks when the choice is the user's, when the user would notice the result, or when an ambiguity changes it. When it asks, the question format, where questions go and what happens while nobody answers: [Questions and away](questions.md).
 
@@ -47,7 +47,7 @@ The session decides what research, the code, the docs or a safe default settles.
 
 The smallest change that does the whole task, and no code for later.
 
-- Reuse comes before writing. The session searches the repository for code, a phase, a gate or a file that does the job, and extends it instead of adding a twin. Then come the platform, an installed dependency, a maintained package under a license the project allows, and new code.
+- Reuse comes before writing. The session searches the repository for code, a layer, a phase, a gate or a file that does the job. It extends that instead of adding a twin. Then come the platform, an installed dependency, a maintained package under a license the project allows, and new code.
 - Each value, rule or list has one owner that others read from; the session greps for it before adding one.
 - An abstraction waits for the second caller. Each unit has one job, and none is named utils, helpers or common.
 - Imports point down the project's layers, and the session checks each new import against them. Code that gets a test takes time, randomness and I/O as parameters.
