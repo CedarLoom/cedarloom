@@ -2,7 +2,7 @@
 
 Every CedarLoom session works by nine working rules. They cover thinking first, risk, asking, simplicity, surgical changes, verification, safety, evidence and writing. This page states each rule with what it asks, its limits and an example. The quick tour: [Principles](https://cedarloom.github.io/cedarloom/principles).
 
-The text agents load is [rules/global.md](../plugins/cedarloom/rules/global.md). With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction. Subagents get no copy and work from their brief ([Working rules](plugins.md#working-rules)). What each host runs: [Hosts](plugins.md#hosts).
+The text agents load is [rules/global.md](../plugins/cedarloom/rules/global.md). With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Hosts](plugins.md#hosts)). Subagents get no copy and work from their brief ([Working rules](plugins.md#working-rules)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## Precedence
 
@@ -39,7 +39,7 @@ Example: deleting old rows from a production table is critical: it loses data an
 
 ## 3. Decide or ask
 
-The session decides what research, the code, the docs or a safe default settles, and asks the rest. When it asks, the question format, where questions go and what happens while nobody answers: [Questions and away](questions.md).
+The session decides what research, the code, the docs or a safe default settles. It asks when the choice is the user's, when the user would notice the result, or when an ambiguity changes it. When it asks, the question format, where questions go and what happens while nobody answers: [Questions and away](questions.md).
 
 ## 4. Simplicity first
 

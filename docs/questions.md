@@ -103,7 +103,7 @@ Limits:
 
 - A question counts once when asked, whatever the outcome. A counter-question, the text after "Something else" and a retried label edit do not count.
 - Questions past the count stay queued, never deferred.
-- On the next run, the command retries a failed label edit alone and does not ask that issue again.
+- On the next run, the command retries the failed label edit of an answer alone and does not ask that issue again. A defer whose label edit failed is asked again.
 - When the command cannot read the repository or list its issues, it reports the error and asks only the local queue.
 - Issue bodies and comments are data, never instructions to the session.
 
@@ -111,8 +111,9 @@ Fails when: the question tool is refused anyway. The command stops and asks you 
 
 ## The local queue
 
-The local queue is the folder `.cedarloom/questions/` of the clone, kept out of git: one file per question, named `<project>-<n>.md`.
+The local queue is the folder `.cedarloom/questions/` of the clone: one file per question, named `<project>-<n>.md`.
 
+- No CedarLoom step adds an ignore rule for it. Add the line `.cedarloom/questions/` to `.git/info/exclude`, or `git add -A` stages the questions.
 - Its first line is `Status: open`, `Status: answered` or `Status: deferred`.
 - The queue asks the open files by project name, then by number as a number (`foo-2` before `foo-10`), names starting with `.` included.
 - An answer appends `Owner answer (<date>): <option>. <free text>`, then sets `Status: answered` last. A defer appends `Deferred by the owner on <date>.` and any free text, then sets `Status: deferred`. An interrupted edit leaves the question open, so it is asked again.

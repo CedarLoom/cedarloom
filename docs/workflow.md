@@ -84,7 +84,7 @@ A critical change replaces steps 2 to 4 of the default flow with five steps, the
    - A spec the task brings, from the `spec` skill, a bot or the user, counts when it has that table.
 2. **Spec check**: a fresh verify subagent checks the spec against the code and the task. The session fixes its findings once; findings left go to the user with the spec. A pass adds the line `Spec check: passed (verify)` to the spec. A later edit of the spec removes the line, and a spec with the line skips this step.
 3. **Build** against the spec, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
-4. **Review** by each configured reviewer. Each brief adds the acceptance rows CI does not run and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `xhigh` and a security review on the hosts that have one ([Hosts](plugins.md#hosts)).
+4. **Review** by each configured reviewer. Each brief adds the acceptance rows CI does not run and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `xhigh` and a security review on the hosts that have one ([Hosts](plugins.md#hosts)), and skips them where the [review loop](review-loop.md#reviewers) says.
 5. **Rounds**: a Blocking or Important finding starts a round, with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run. Findings left after round 2 go to the owner, and the pull request stays open.
 
 Models: each Claude reviewer runs at effort `high`, or at its own effort when that is higher. Verify and recheck run on the verifier, the strongest Claude reviewer, by the same rule ([Model map](plugins.md#model-map)).
@@ -111,7 +111,7 @@ It settles four points:
 5. It repeats until the four points are settled or the user ends the interview.
 6. It reports the settled points, each default taken and each open question with its recommendation.
 
-Fails when: nobody answers terminal questions. The session then asks nothing in the terminal. It puts the open questions where [Where questions go](questions.md#where-questions-go) sends them, takes and flags the safer, reversible reading of each, and goes on.
+Fails when: nobody answers terminal questions. The session then asks nothing in the terminal. It puts the open questions where [Where questions go](questions.md#where-questions-go) sends them, takes and flags the safer, reversible reading of each, and goes on with the work that does not depend on an open answer.
 
 ## Docs pass
 
