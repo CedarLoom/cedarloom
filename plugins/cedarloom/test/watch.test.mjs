@@ -155,6 +155,8 @@ test('watch: a pull request that waits for a review asks the owners of its chang
   assert.deepEqual(changedOwners(text, ['build/logs/x.txt', 'a/build/logs/y', 'none/z']), { logins: ['logs', 'all'], teams: [] });
   const team = (id, ...file_patterns) => ({ file_patterns, minimum_approvals: 1, reviewer: { id, type: 'Team' } });
   assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md'), team(3, 'other/*')], ['src/a/b.js', 'README.md']), [1, 2]);
+  assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md')], ['src/b.js', 'docs/x.md']), [1]);
+  assert.deepEqual(rulesetTeams([team(1, '/src/*.js')], ['src/a.js']), [1]);
   const ask = (author, owners, over = {}) => reviewers(pr({ author: { login: author } }), { owners, fallback: () => ['Me'], requested: { users: [], teams: [] }, reviewed: [], ...over });
   assert.deepEqual(ask('app/dependabot', { logins: [], teams: [] }), { none: false, users: ['me'], teams: [] });
   assert.deepEqual(ask('me', { logins: ['me'], teams: [] }), { none: true, users: [], teams: [] });

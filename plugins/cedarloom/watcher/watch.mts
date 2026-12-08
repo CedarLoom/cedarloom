@@ -173,12 +173,16 @@ export function codeOwners(text: string): { logins: string[]; teams: [string, st
   };
 }
 
-// A CODEOWNERS pattern as GitHub reads it: anchored at the root by a leading or inner slash, else at any depth; * within a path
-// segment, ** across segments; a trailing slash owns a folder's contents; a folder's pattern owns its contents, one ending in * not its subfolders.
+// A path glob as a regular expression without anchors: * and ? within a path segment, ** across segments, **/ also across none.
+// shortcut: no [] or {}, which CODEOWNERS lacks and rulesets' fnmatch has; add them once a ruleset uses them.
+const glob = (p: string) => p.split(/(\*\*\/|\*\*|\*|\?)/)
+  .map((s) => (s === '**/' ? '(?:.*/)?' : s === '**' ? '.*' : s === '*' ? '[^/]*' : s === '?' ? '[^/]' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('');
+
+// A CODEOWNERS pattern as GitHub reads it: anchored at the root by a leading or inner slash, else at any depth; a trailing slash
+// owns a folder's contents; a folder's pattern owns its contents, one ending in * not its subfolders.
 function ownerPattern(p: string): RegExp {
   const anchored = p.replace(/\/$/, '').includes('/');
-  const body = p.replace(/^\//, '').replace(/\/$/, '').split(/(\*\*\/|\*\*|\*|\?)/)
-    .map((s) => (s === '**/' ? '(?:.*/)?' : s === '**' ? '.*' : s === '*' ? '[^/]*' : s === '?' ? '[^/]' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('');
+  const body = glob(p.replace(/^\//, '').replace(/\/$/, ''));
   return new RegExp(`^${anchored ? '' : '(?:.*/)?'}${body}${p.endsWith('/') ? '/' : /(^|[^*])\*$/.test(p) ? '$' : '(?:/|$)'}`);
 }
 
@@ -188,10 +192,10 @@ export function changedOwners(text: string, files: string[]) {
   return codeOwners(files.map((f) => rules.findLast((r) => r.re.test(f))?.line ?? '').join('\n'));
 }
 
-// A required reviewer of a branch's pull_request rule (rulesets): GitHub names teams only, by id, for files matching its fnmatch patterns.
+// A required reviewer of a branch's pull_request rule (rulesets): GitHub names teams only, by id, for files matching its patterns
+// (fnmatch with FNM_PATHNAME).
 export type RequiredReviewer = { file_patterns: string[]; reviewer: { id: number; type: string } };
-// shortcut: * and ? only, no [] or {} of fnmatch; add them once a ruleset uses them.
-const fnmatch = (p: string) => new RegExp(`^${p.split(/(\*+|\?)/).map((s) => (s.startsWith('*') ? '.*' : s === '?' ? '.' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`);
+const fnmatch = (p: string) => new RegExp(`^${glob(p.replace(/^\//, ''))}$`);
 // The ids of the teams the rules require for files.
 export const rulesetTeams = (required: RequiredReviewer[], files: string[]) =>
   [...new Set(required.filter((r) => r.reviewer.type === 'Team' && r.file_patterns.some((p) => files.some((f) => fnmatch(p).test(f)))).map((r) => r.reviewer.id))];

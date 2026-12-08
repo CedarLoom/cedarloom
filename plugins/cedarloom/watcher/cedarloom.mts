@@ -413,10 +413,11 @@ const NO_REVIEWER = (head: string) => `CedarLoom requests no review of ${head}:`
 function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | undefined, poll: Poll) {
   const at = `${repo}#${pr.number}`;
   if (!wantsReview(pr) || poll.reviewsAsked.get(at) === pr.headRefOid) return;
+  if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
   // Set first: a request that fails is logged and not repeated on the next poll.
   poll.reviewsAsked.set(at, pr.headRefOid);
   const owner = (repo.split('/')[0] ?? '').toLowerCase();
-  const files = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/files?per_page=100`, '--jq', '.[].filename').split('\n').filter(Boolean);
+  const files = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/files?per_page=100`, '--jq', '.[] | .filename, (.previous_filename // empty)').split('\n').filter(Boolean);
   const coded = changedOwners(codeowners?.text ?? '', files);
   let account: { type: string; id: number } | undefined;
   const ownerAccount = () => (account ??= JSON.parse(gh('api', `repos/${repo}`, '--jq', '{type: .owner.type, id: .owner.id}')) as { type: string; id: number });
@@ -425,21 +426,36 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   try { required = lines<RequiredReviewer>('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]?'); } catch (e) {
     note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`);
   }
-  const ruled = rulesetTeams(required, files).map((id) => gh('api', `organizations/${ownerAccount().id}/team/${id}`, '--jq', '.slug').trim());
+  // A team that cannot be read is left out and logged, as in ownersOf.
+  const ruled = rulesetTeams(required, files).flatMap((id) => {
+    try { return [gh('api', `organizations/${ownerAccount().id}/team/${id}`, '--jq', '.slug').trim()]; } catch (e) {
+      note(poll, `${at} team ${id}`, `left out: ${message(e)}`);
+      return [];
+    }
+  });
   const teams = [...coded.teams.filter(([org]) => org.toLowerCase() === owner).map(([, team]) => team), ...ruled];
   const requested = JSON.parse(gh('api', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] };
-  const reviewed = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/reviews?per_page=100`, '--jq', '.[].user.login // empty').split('\n').filter(Boolean);
+  // Reviewed: an approval or change request of this head that stands; a comment, a dismissed review or one of an earlier head leaves its author to ask again.
+  const reviewed = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${pr.headRefOid}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`).split('\n').filter(Boolean);
   // An organization's admins include its owners; a user's repository has its owner alone.
   const fallback = () => ownerAccount().type === 'User' ? [owner] : gh('api', '--paginate', `repos/${repo}/collaborators?permission=admin&per_page=100`, '--jq', '.[].login').split('\n').filter(Boolean);
   const r = reviewers(pr, { owners: { logins: coded.logins, teams }, fallback, requested, reviewed });
-  if (r.users.length || r.teams.length) {
-    gh('api', '-X', 'POST', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, ...r.users.flatMap((u) => ['-f', `reviewers[]=${u}`]), ...r.teams.flatMap((t) => ['-f', `team_reviewers[]=${t}`]));
-    note(poll, `${at} reviews`, `review requested from ${[...r.users, ...r.teams.map((t) => `@${owner}/${t}`)].join(', ')} at ${pr.headRefOid.slice(0, 7)}`);
+  const asks = [...r.users.map((u) => [u, `reviewers[]=${u}`]), ...r.teams.map((t) => [`@${owner}/${t}`, `team_reviewers[]=${t}`])] as const;
+  if (asks.length) {
+    const ask = (field: string[]) => gh('api', '-X', 'POST', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, ...field.flatMap((f) => ['-f', f]));
+    // GitHub refuses the whole request for one reviewer it refuses (no access, say): then each goes on its own.
+    let asked = asks.map(([name]) => name);
+    const refused: string[] = [];
+    try { ask(asks.map(([, f]) => f)); } catch {
+      asked = [];
+      for (const [name, f] of asks) try { ask([f]); asked.push(name); } catch (e) { refused.push(`${name} (${message(e)})`); }
+    }
+    note(poll, `${at} reviews`, `at ${pr.headRefOid.slice(0, 7)}${asked.length ? ` review requested from ${asked.join(', ')}` : ''}${refused.length ? `; refused: ${refused.join(', ')}` : ''}`);
   } else if (r.none) {
     // A watcher restart forgets reviewsAsked: the comment's marker keeps it to one per head.
     const marker = NO_REVIEWER(pr.headRefOid);
     if (!gh('api', '--paginate', `repos/${repo}/issues/${pr.number}/comments?per_page=100`, '--jq', '.[].body').includes(marker)) {
-      comment(repo, pr.number, `${marker} it waits for a review, and nobody but its author, ${pr.author?.login ?? '(deleted)'}, is a code owner of its changed files, a reviewer its rules require, or the repository's owner or an admin of it. GitHub refuses a review request to a pull request's author, so the review is yours to arrange.`);
+      comment(repo, pr.number, `${marker} it waits for ${pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER) ? 'the owner' : 'a required review'}, and nobody but its author, ${pr.author?.login ?? '(deleted)'}, is a code owner of its changed files, a reviewer its rules require, or the repository's owner or an admin of it. GitHub refuses a review request to a pull request's author, so the review is yours to arrange.`);
     }
     note(poll, `${at} reviews`, `no review requested at ${pr.headRefOid.slice(0, 7)}: nobody but the author to ask`);
   }
@@ -655,6 +671,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (d.resume) {
             if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
+            pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
           }
           startFollowUp(repo, clone(), pr, { ...d, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, cfg.models.build, poll);
           poll.running.add(key(repo, pr.number));
@@ -700,8 +717,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e)); }
   }
 
-  // Merged or closed: the worker goes through the adapter.
+  // Merged or closed: the worker goes through the adapter, and its review request is forgotten.
   const open = new Set(prs.map((pr) => pr.number));
+  for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && j.repo.toLowerCase() === repo.toLowerCase() && !open.has(j.pr))) {
     try {
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
