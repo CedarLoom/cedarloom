@@ -2,17 +2,34 @@ import { themes as prismThemes } from 'prism-react-renderer';
 import type { Config } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import { repoFacts } from './scripts/repo-facts.mts';
+import { cedarloomSites } from './scripts/sites.mts';
 
 const slug = 'CedarLoom/app';
 const repo = `https://github.com/${slug}`;
-// The other CedarLoom sites, linked from the navbar and the footer.
-const moreProjects = [
-  { label: 'Plugins', href: 'https://cedarloom.github.io/cedarloom/' },
-  { label: 'Directory', href: 'https://cedarloom.github.io/directory/' },
+
+type SiteLink = { label: string; href: string; target: '_self'; className: 'site-link' };
+
+const presets: Config['presets'] = [
+  [
+    'classic',
+    {
+      docs: { routeBasePath: '/', sidebarPath: './sidebars.ts' },
+      blog: false,
+      theme: { customCss: './src/css/custom.css' },
+    } satisfies Preset.Options,
+  ],
 ];
 
-const footer: Preset.ThemeConfig['footer'] = {
+const footerOf = (siteLinks: SiteLink[]): Preset.ThemeConfig['footer'] => ({
   links: [
+    {
+      title: 'Guide',
+      items: [
+        { label: 'Getting started', to: '/getting-started' },
+        { label: 'Web UI', to: '/web-ui' },
+        { label: 'Command line', href: 'https://github.com/CedarLoom/cedarloom/tree/main/cli' },
+      ],
+    },
     {
       title: 'Project',
       items: [
@@ -21,60 +38,60 @@ const footer: Preset.ThemeConfig['footer'] = {
         { label: 'License', href: `${repo}/blob/main/LICENSE` },
       ],
     },
-    { title: 'More from CedarLoom', items: moreProjects },
+    { title: 'CedarLoom', items: siteLinks },
   ],
   copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
-};
-
-const config = async (): Promise<Config> => ({
-  title: 'CedarLoom app',
-  tagline: 'Design, check and write the workflow definitions of a project for the CedarLoom plugins.',
-  favicon: 'cedarloom-icon.svg',
-  future: { v4: true },
-  url: 'https://cedarloom.github.io',
-  baseUrl: '/app/',
-  organizationName: 'CedarLoom',
-  projectName: 'app',
-  trailingSlash: false,
-  onBrokenLinks: 'throw',
-  onBrokenAnchors: 'throw',
-  markdown: { hooks: { onBrokenMarkdownLinks: 'throw' } },
-  // The logos stay in brand/ under their own terms; the site serves them from there.
-  staticDirectories: ['static', '../brand'],
-  i18n: { defaultLocale: 'en', locales: ['en'] },
-  presets: [
-    [
-      'classic',
-      {
-        docs: { routeBasePath: '/', sidebarPath: './sidebars.ts' },
-        blog: false,
-        theme: { customCss: './src/css/custom.css' },
-      } satisfies Preset.Options,
-    ],
-  ],
-  themeConfig: {
-    image: 'cedarloom-light-1280x640.png',
-    colorMode: { respectPrefersColorScheme: true },
-    // the browser bar takes the page surface, light and dark
-    metadata: [
-      { name: 'theme-color', content: '#f6f5f3', media: '(prefers-color-scheme: light)' },
-      { name: 'theme-color', content: '#121416', media: '(prefers-color-scheme: dark)' },
-    ],
-    navbar: {
-      title: 'CedarLoom app',
-      logo: { alt: '', src: 'cedarloom-icon.svg' },
-      items: [
-        { to: '/getting-started', label: 'Getting started', position: 'left' },
-        { href: 'https://github.com/CedarLoom/cedarloom/tree/main/cli', label: 'Command line', position: 'left' },
-        { to: '/web-ui', label: 'Web UI', position: 'left' },
-        { type: 'dropdown', label: 'More', position: 'left', items: moreProjects },
-        // Read once per build: the browser makes no request to GitHub.
-        { type: 'custom-repo', repo: slug, facts: await repoFacts(slug), position: 'right' },
-      ],
-    },
-    footer,
-    prism: { theme: prismThemes.github, darkTheme: prismThemes.dracula },
-  } satisfies Preset.ThemeConfig,
 });
+
+const config = async (): Promise<Config> => {
+  const [sites, facts] = await Promise.all([cedarloomSites(), repoFacts(slug)]);
+  // Every CedarLoom site shares the same top bar from brand/sites.json, opening links in the same tab.
+  const siteLinks: SiteLink[] = sites.map(({ label, url }) => ({
+    label,
+    href: url,
+    target: '_self',
+    className: 'site-link',
+  }));
+
+  return {
+    title: 'CedarLoom app',
+    tagline: 'Design, check and write the workflow definitions of a project for the CedarLoom plugins.',
+    favicon: 'cedarloom-icon.svg',
+    future: { v4: true },
+    url: 'https://cedarloom.github.io',
+    baseUrl: '/app/',
+    organizationName: 'CedarLoom',
+    projectName: 'app',
+    trailingSlash: false,
+    onBrokenLinks: 'throw',
+    onBrokenAnchors: 'throw',
+    markdown: { hooks: { onBrokenMarkdownLinks: 'throw' } },
+    // The logos stay in brand/ under their own terms; the site serves them from there.
+    staticDirectories: ['static', '../brand'],
+    i18n: { defaultLocale: 'en', locales: ['en'] },
+    presets,
+    themeConfig: {
+      image: 'cedarloom-light-1280x640.png',
+      colorMode: { respectPrefersColorScheme: true },
+      // the browser bar takes the page surface, light and dark
+      metadata: [
+        { name: 'theme-color', content: '#f6f5f3', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#121416', media: '(prefers-color-scheme: dark)' },
+      ],
+      navbar: {
+        title: 'CedarLoom',
+        // Logo and title lead to the CedarLoom home page on every CedarLoom site.
+        logo: { alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self' },
+        items: [
+          ...siteLinks.map((link) => ({ ...link, position: 'left' as const })),
+          // Read once per build: the browser makes no request to GitHub.
+          { type: 'custom-repo', repo: slug, facts, position: 'right' },
+        ],
+      },
+      footer: footerOf(siteLinks),
+      prism: { theme: prismThemes.github, darkTheme: prismThemes.dracula },
+    } satisfies Preset.ThemeConfig,
+  };
+};
 
 export default config;

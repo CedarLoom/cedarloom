@@ -282,3 +282,8 @@ main :is(p, li, td) a:not(.button) {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
+
+/* The CedarLoom sites (brand/sites.json) open in the same tab, so their links carry no external-link icon. */
+.site-link [class*="iconExternalLink"] {
+  display: none;
+}

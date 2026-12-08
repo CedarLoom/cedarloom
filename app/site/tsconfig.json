@@ -6,7 +6,7 @@
     "esModuleInterop": true,
     "jsx": "preserve",
     "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2023", "DOM"],
     "moduleResolution": "bundler",
     "module": "esnext",
     "noEmit": true,
