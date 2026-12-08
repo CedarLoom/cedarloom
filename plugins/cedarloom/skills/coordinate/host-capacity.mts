@@ -25,8 +25,9 @@ export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
 const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
 // shortcut: every Claude Code, Codex or Antigravity session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
-// The process names: agy runs as antigravity; the Antigravity desktop app, Antigravity, is no session.
-const AGENTS = ['claude', 'codex', 'antigravity'];
+// Antigravity's CLI runs as agy, or from the Homebrew cask as antigravity under its cask folder. Its desktop app is no session: Antigravity
+// on macOS, and antigravity on Linux, whose ps prints no folder.
+const AGENTS = ['claude', 'codex', 'agy'];
 
 // cores: every core, for the "auto" ceiling and the load.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
@@ -51,13 +52,15 @@ const count = (text: string, pattern: RegExp, what: string): number => {
 };
 
 // One sample per agent session, from `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB): the resident memory of the session's process and all its descendants, its builds and tests included. A session started inside another one counts with the outer tree.
-export function parsePs(text: string): { pid: number; bytes: number; claude: boolean }[] {
+export function parsePs(text: string): { pid: number; bytes: number; codex: boolean }[] {
   const rows = text.split('\n').filter((line) => line.trim()).map((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*)$/.exec(line);
     if (!found) throw new Error('ps output unreadable');
     const [, pid, ppid, kib, comm] = found;
-    const name = String(comm).trim().split('/').at(-1) ?? '';
-    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(name), claude: name === 'claude' };
+    const path = String(comm).trim();
+    const name = path.split('/').at(-1) ?? '';
+    const agent = AGENTS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/'));
+    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent, codex: name === 'codex' };
   });
   if (!rows.length) throw new Error('ps output empty');
   const byPid = new Map(rows.map((row) => [row.pid, row]));
@@ -80,7 +83,7 @@ export function parsePs(text: string): { pid: number; bytes: number; claude: boo
       bytes += row.bytes;
       todo.push(...(children.get(row.pid) ?? []));
     }
-    return { pid: root.pid, bytes, claude: root.claude };
+    return { pid: root.pid, bytes, codex: root.codex };
   }).filter(({ bytes }) => bytes > 0);
 }
 
@@ -216,7 +219,7 @@ export function machineOf(r: Readings): Machine {
   throw new Error(`no readings on ${r.platform}`);
 }
 
-export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number; claude: boolean }[]; usage: Usage; notes: string[] };
+export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number; codex: boolean }[]; usage: Usage; notes: string[] };
 
 const readText = (file: string, notes: string[]) => {
   try { return readFileSync(file, 'utf8'); } catch (e) {
@@ -280,12 +283,12 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   save(memoryFile, { swap, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
   // Off or unknown usage writes no burn sample and keeps the last reading.
   // shortcut: the runtimes start Claude Code only, so the workers count on the claude host and another host pairs no burn sample (its burn stays unknown and its lines alone decide); count each host's workers once a runtime starts another host.
-  // Codex and Antigravity sessions use no Claude account: the burn's worker count leaves out every one ps sees, their chats too, so the burn errs high, toward fewer starts.
+  // Codex sessions use no Claude account: the burn's worker count leaves out every one ps sees, Codex chats too, so the burn errs high, toward fewer starts.
   if (usage.state === 'on') {
     let changed = false;
     const next: UsageSamples = { ...usageKept };
     for (const h of usage.hosts) {
-      const snapshot = snapshotOf(h, h.host === 'claude' ? Math.max(0, working - taken.filter((t) => !t.claude).length) : 0, at);
+      const snapshot = snapshotOf(h, h.host === 'claude' ? Math.max(0, working - taken.filter((t) => t.codex).length) : 0, at);
       if (snapshot) { next[h.host] = nextUsageSamples(usageKept[h.host] ?? { reading: null, samples: [] }, snapshot); changed = true; }
     }
     if (changed) save(usageFile, next, notes);
