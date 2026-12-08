@@ -11,7 +11,7 @@ metadata:
 1. **Classify.** Before the first edit or command, write `Risk: <routine|elevated|critical> (<reason>)` by Classify the risk in the working rules.
    - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical. A file under `sensitivePaths` (`cedarloom.json`) makes it at least elevated. Keep a class the user or a spec gives, or raise it. Unsure whether critical: critical. Riskier work: a new line before the next edit.
    - Routine and elevated run the default flow below; critical runs the [critical flow](critical.md).
-   - Research: [research.md](research.md). A docs pass over several documents: [docs.md](docs.md). A bug of unknown cause: [diagnose.md](diagnose.md) first. A request that reads two ways: [settle.md](settle.md) first.
+   - Research: [the research skill](../research/SKILL.md). A docs pass over several documents: [docs.md](docs.md). A bug of unknown cause: [diagnose.md](diagnose.md) first. A request that reads two ways: [settle.md](settle.md) first.
 2. **Build** in this session: the change and the callers, tests and docs it breaks, with targeted checks after each edit. Commit by the project's convention, else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 3. **Review once.** Each configured reviewer reviews the branch's diff by [reviewers.md](reviewers.md); a Claude reviewer also runs the built-in review command of your host notes at level `high`. A review that reports void (its context compacted) reruns as parts, one fresh reviewer each. A routine, behavior-free change (docs text, comments, copy, a rename) skips steps 3 and 4.
 4. **Fix once.** Fix the real Blocking and Important findings of all reviewers ([review-findings.md](review-findings.md)), then a fresh subagent (`cedarloom:recheck`) rechecks the fix diff alone. Left after it: Blocking keeps the pull request open and goes to the coordinator or owner; Important becomes a follow-up issue; nits drop.
@@ -30,5 +30,6 @@ When the user asks for it or names several tasks for one branch: build them one 
 - Subagents run on the SessionStart model line: each Claude reviewer on its model and effort; recheck, gather and research on `light`. This session builds and fixes. Each runs as the plugin's agent your host notes name, else as a general subagent briefed with the agent's lines.
 - Read-only lookups (searches, logs, CI output, pull request status) go to `cedarloom:gather`; independent items, one subagent each in parallel.
 - GitHub texts: write only a kind's fields; `node <this skill's folder>/text.mts <kind> <fields file> <out file>` writes the `--body-file`. A project template wins: fill its sections, then `text.mts check <file> <template>`.
+- GitHub answers 403 or 429: stop the call and report its status and `Retry-After` value. Never retry in a loop: retry once at most, and only after the wait it names.
 - Questions go where the task brief sends them, else one issue per task in the project's tracker, else the report.
 - Report done as Verify in proportion says. After a compaction, reread this skill.

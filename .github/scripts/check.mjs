@@ -31,8 +31,8 @@ const GROUPS = {
     ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*package-lock.json', ':!*.png', ':!*CHANGELOG.md'])]],
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the bench README (the version its isolation was tried on) are exempt.
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!330(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*package-lock.json', ':!*package.json', ':!bench/README.md'])]],
-    // The rules, skills, agents and hook lines every host loads hold on every host: a host's command prefix (Antigravity's bare slash apart), tool or built-in command belongs in its notes, plugins/*/hosts/<host>.md. The host hook files are exempt; the generated host folders lie outside the scope.
-    ['Host-neutral text', [noMatch('/cedarloom:|\\$cedarloom:|AskUserQuestion|EnterPlanMode|ask_question|run_command|/code-review|/security-review|/skill-doctor|(?<![\\w.-])/(?:clear|compact)\\b', [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts'], [':(glob)plugins/*/rules/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/agents/**', ':(glob)plugins/*/hooks/**'])]],
+    // The rules, skills, agents and hook lines every host loads hold on every host: a host's command prefix (Antigravity's bare slash apart), tool or built-in command belongs in its notes, plugins/*/hosts/<host>.md. OpenCode's tools are common words, so they count as tools in code form before "tool". The host hook files are exempt; the generated host folders lie outside the scope.
+    ['Host-neutral text', [noMatch('/cedarloom:|\\$cedarloom:|@cedarloom-|AskUserQuestion|EnterPlanMode|ask_question|run_command|`(?:question|shell|subagent|skill|webfetch|websearch)` tool|/code-review|/security-review|/skill-doctor|(?<![\\w.-])/(?:clear|compact)\\b', [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/rules/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit); every plugin script outside the unconverted list is a .mts.
     ['TypeScript check', [['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], node('node_modules/typescript/bin/tsc', '-p', '.'), node('.github/scripts/typescript-sources.mjs')]],
     // The chart libraries the usage report inlines into its page equal the installed root devDependencies.
@@ -48,7 +48,7 @@ const GROUPS = {
     ['Release workflows', [node('--test', '.github/scripts/release-workflows.test.mjs')]],
     // The docs/skills.md table is generated from the skills' front matter.
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
-    // The Codex and Antigravity files of the plugin are generated from its Claude Code hooks, agents and manifest.
+    // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
     ['Host files', [node('.github/scripts/host-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],

@@ -1,0 +1,108 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "args": [
+          "hooks/ask/ask.mjs",
+          "--host",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "skills/workflow/config.mts",
+          ".",
+          "--hook",
+          "--host",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "hooks/working-rules.mjs"
+        ]
+      },
+      {
+        "args": [
+          "hooks/mishap-line.mts"
+        ]
+      }
+    ],
+    "PreToolUse": {
+      "question": [
+        {
+          "args": [
+            "hooks/ask/ask.mjs",
+            "--host",
+            "opencode"
+          ],
+          "block": true
+        }
+      ],
+      "shell": [
+        {
+          "args": [
+            "hooks/github-guard/github-guard.mts"
+          ]
+        }
+      ]
+    }
+  },
+  "skills": [
+    {
+      "name": "audit",
+      "description": "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence, changing nothing; with fix, applies the findings as line cuts and one diff per finding, each on your approval.",
+      "autoinvoke": false
+    },
+    {
+      "name": "away",
+      "description": "Works alone in every session of your user account on this machine: refuses the question tool and plan mode until off or for a span. Off comes back and asks up to 5 queued owner questions.",
+      "autoinvoke": false
+    },
+    {
+      "name": "backlog",
+      "description": "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve.",
+      "autoinvoke": false
+    },
+    {
+      "name": "maintain",
+      "description": "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger.",
+      "autoinvoke": false
+    },
+    {
+      "name": "mishaps",
+      "description": "Ranks the causes in the mishap log by how often they were seen and proposes one change for each of the top five, for you to decide.",
+      "autoinvoke": false
+    },
+    {
+      "name": "report",
+      "description": "Shows the most used tools, skills and subagents of your Claude Code, Codex and Antigravity sessions for a period, with their error counts, from the local transcripts, and writes a chart page of them and the mishap log.",
+      "autoinvoke": false
+    },
+    {
+      "name": "research",
+      "description": "Runs one task as research by the research playbook.",
+      "autoinvoke": false
+    },
+    {
+      "name": "scout",
+      "description": "Reads the changelogs, releases, docs and blogs of the tools and dependencies a repository builds on, ranks what the project could gain or must handle, and reports, for you to decide.",
+      "autoinvoke": false
+    },
+    {
+      "name": "setup",
+      "description": "Sets up CedarLoom for a repository and this machine in Claude Code, Codex and Antigravity: machine and repo config, watcher, warnings, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup.",
+      "autoinvoke": false
+    },
+    {
+      "name": "spec",
+      "description": "Settles one task with you and writes the spec the workflow builds against: goal, scope, risk class, the steps, an acceptance table and the open questions.",
+      "autoinvoke": false
+    },
+    {
+      "name": "workflow",
+      "description": "Picks the flow for a task by its risk class: the default flow for routine and elevated changes, the critical flow for critical ones, and research, docs passes and batches. Use before the first edit in a repository, before issue or pull request work, and before research with two or more items.",
+      "autoinvoke": true
+    }
+  ]
+}

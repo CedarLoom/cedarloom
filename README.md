@@ -68,7 +68,7 @@ The orchestration part of the plugin starts a Claude Code worker for each issue 
 
 1. In a Claude Code session, run `/cedarloom:coordinate <repository path> <issue numbers>`, or give it a goal instead of numbers. It turns a goal into issues once you approve them.
 2. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
-3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. At its default level it does nothing else; set `level` to `"b"` and it also builds the issues you mark `cl:ready`, at `"c"` it also runs weekly audits.
+3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. By default it does nothing else; switch `readyIssues` on and it also builds the issues you mark `cl:ready`, switch a run of `schedules` on and it also runs that audit on its schedule.
 
 `/cedarloom:coordinate <repository path> status` shows where the workers stand.
 
@@ -98,6 +98,8 @@ claude plugin install cedarloom@cedarloom
 ```
 
 `#stable` is the branch that moves to each release.
+
+CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other hosts, and what a new host needs: [Supported hosts](docs/stack.md#supported-hosts).
 
 The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `/cedarloom:setup` asks which to turn on.
 
@@ -131,6 +133,22 @@ node .github/scripts/host-files.mjs --build <folder>/cedarloom
 
 Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it with `agy plugin install <folder>/cedarloom`. You type `/` and the name, such as `/spec`. The coordinator and the assistant run only in Claude Code, and away mode refuses the question tool but not plan mode ([Hosts](docs/plugins.md#hosts)).
 
+### OpenCode
+
+OpenCode 2 loads the plugin folder of a clone of this repository: the skills, the working rules, the model line, the GitHub guard and the away switch. Clone the `stable` branch, add its plugin folder to `plugins` in `~/.config/opencode/opencode.json`, and copy the review agents into OpenCode's agents folder:
+
+```sh
+git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
+mkdir -p ~/.config/opencode/agents
+cp <folder>/cedarloom/plugins/cedarloom/opencode/agents/*.md ~/.config/opencode/agents/
+```
+
+```json
+{ "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
+```
+
+After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. The coordinator and the assistant run only in Claude Code, and away mode refuses the question tool but not the plan agent ([Hosts](docs/plugins.md#hosts)).
+
 ## All commands
 
 | Command | What it does |
@@ -143,7 +161,6 @@ Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it wit
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
 | `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
-| `/skillset` | Reviews the skills and plugins installed for your agents and applies only the changes you approve. |
 | `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |

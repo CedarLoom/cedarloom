@@ -27,7 +27,7 @@ node adapter/paseo.mts start --repo /work/app --base main --branch feat/login --
 {"job":"3f2c…","worktree":"/home/me/.local/state/cedarloom/paseo-adapter/3f2c…/worktree","branch":"feat/login"}
 ```
 
-It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, as the plain adapter does. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Paseo workspace opens on the worktree, titled with the branch, and a Claude Code agent starts in it with a prompt to follow that brief.
+It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, as the plain adapter does, also beside the clone with `--worktrees-beside-clone`. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Paseo workspace opens on the worktree, titled with the branch, and a Claude Code agent starts in it with a prompt to follow that brief.
 
 - `--permission-mode <mode>` becomes the agent's Paseo mode, which is Claude Code's [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto` or `bypassPermissions`. Paseo has no `dontAsk` mode for Claude Code, so `start` refuses `dontAsk` with exit 2 and starts nothing, and the config loader refuses a machine config with `runtime` `"paseo"` and `workerPermissionMode` `"dontAsk"`. Another value exits 2.
 - `--model <model>` (`haiku`, `sonnet`, `opus` or `fable`) goes to Paseo's `--model`, and `--effort <level>` (`low`, `medium`, `high`, `xhigh` or `max`) to its `--thinking`; another value exits 2.
