@@ -756,7 +756,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
 }
 
 // At level b or c: one coordinator per repository for its open issues with readyLabel that a person with write access marked ready
-// and no open issue blocks (ready.mts pick), as many as the cap allows beside the coordinator. Its issues are claimed once it runs: readyLabel off, cl:session
+// and no open issue blocks (ready.mts pick), as many as the cap allows, one slot per issue. Its issues are claimed once it runs: readyLabel off, cl:session
 // on, and jobs.json holds them.
 function pollIssues(repo: string, clone: () => string, base: string, ready: string, writes: (login: string) => boolean, build: Build, poll: Poll) {
   const at = `${repo} ready issues`;
@@ -776,9 +776,11 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [SESSION, NEEDS_OWNER].includes(l.name.toLowerCase()));
   const first = issues.find(free);
   if (!first) return note(poll, at, `${issues.length} held`);
-  // Each issue takes a slot and the coordinator none, so a start needs room for one.
+  // Each issue takes a slot. The coordinator takes none of the ceiling, but its own session uses memory and usage, so a measured
+  // limit counts it once. A start needs room for one worker.
   const cap = admitted(poll.cfg, poll.running.size);
-  if (!cap.fits) return note(poll, at, `coordinator held: ${cap.line}`);
+  const room = cap.limit - poll.running.size - (cap.limitedBy === 'ceiling' ? 0 : 1);
+  if (room < 1) return note(poll, at, `coordinator held: ${cap.line}`);
   // Who last added readyLabel, from the timeline, read again only once the issue changed.
   const labeler = (n: number, updatedAt: string) => {
     const at = `${key(repo, n)} ${ready.toLowerCase()}`;
@@ -792,7 +794,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
   const blockers = (n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
     .map((b) => (b.repo.toLowerCase() === repo.toLowerCase() ? `#${b.number}` : `${b.repo}#${b.number}`));
-  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, ...(free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) })), { trusted: writes, room: cap.limit - poll.running.size });
+  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, ...(free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) })), { trusted: writes, room });
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
