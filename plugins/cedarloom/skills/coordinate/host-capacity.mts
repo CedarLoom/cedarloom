@@ -50,13 +50,13 @@ const count = (text: string, pattern: RegExp, what: string): number => {
 };
 
 // One sample per agent session, from `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB): the resident memory of the session's process and all its descendants, its builds and tests included. A session started inside another one counts with the outer tree.
-export function parsePs(text: string): { pid: number; bytes: number; codex: boolean }[] {
+export function parsePs(text: string): { pid: number; bytes: number }[] {
   const rows = text.split('\n').filter((line) => line.trim()).map((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*)$/.exec(line);
     if (!found) throw new Error('ps output unreadable');
     const [, pid, ppid, kib, comm] = found;
     const name = String(comm).trim().split('/').at(-1) ?? '';
-    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(name), codex: name === 'codex' };
+    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent: AGENTS.includes(name) };
   });
   if (!rows.length) throw new Error('ps output empty');
   const byPid = new Map(rows.map((row) => [row.pid, row]));
@@ -79,7 +79,7 @@ export function parsePs(text: string): { pid: number; bytes: number; codex: bool
       bytes += row.bytes;
       todo.push(...(children.get(row.pid) ?? []));
     }
-    return { pid: root.pid, bytes, codex: root.codex };
+    return { pid: root.pid, bytes };
   }).filter(({ bytes }) => bytes > 0);
 }
 
@@ -215,7 +215,7 @@ export function machineOf(r: Readings): Machine {
   throw new Error(`no readings on ${r.platform}`);
 }
 
-export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number; codex: boolean }[]; usage: Usage; notes: string[] };
+export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number }[]; usage: Usage; notes: string[] };
 
 const readText = (file: string, notes: string[]) => {
   try { return readFileSync(file, 'utf8'); } catch (e) {
@@ -251,9 +251,9 @@ const save = (file: string, value: unknown, notes: string[]) => {
   } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }
 };
 
-// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. candidates: the run's role in rank order; the first one that fits is the start's, and the limit is its own, else the last one's. Never throws. A start it admits is charged to memory only once reserved (reserved()).
-export function capacity<C extends Candidate>(input: { folder: string; working: number; diskFloor: number; candidates: C[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
-  const { folder, working, diskFloor, candidates } = input;
+// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byHost: the working workers on each host, which that host's usage sample counts. candidates: the run's role in rank order; the first one that fits is the start's, and the limit is its own, else the last one's. Never throws. A start it admits is charged to memory only once reserved (reserved()).
+export function capacity<C extends Candidate>(input: { folder: string; working: number; byHost: Partial<Record<Host, number>>; diskFloor: number; candidates: C[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
+  const { folder, working, byHost, diskFloor, candidates } = input;
   const { config, machine, taken, usage } = measured;
   const notes = [...measured.notes];
   const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
@@ -277,14 +277,12 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const fits = working < decision.limit;
   const swap = machine ? [...kept.swap.filter((r) => base !== null && r.at >= base.at), { swapped: machine.swapped, at }] : kept.swap;
   save(memoryFile, { swap, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
-  // Off or unknown usage writes no burn sample and keeps the last reading.
-  // shortcut: the runtimes start Claude Code only, so the workers count on the claude host and another host pairs no burn sample (its burn stays unknown and its lines alone decide); count each host's workers once a runtime starts another host.
-  // Codex sessions use no Claude account: the burn's worker count leaves out every one ps sees, Codex chats too, so the burn errs high, toward fewer starts.
+  // Off or unknown usage writes no burn sample and keeps the last reading. Each host's sample pairs its usage with its own workers.
   if (usage.state === 'on') {
     let changed = false;
     const next: UsageSamples = { ...usageKept };
     for (const h of usage.hosts) {
-      const snapshot = snapshotOf(h, h.host === 'claude' ? Math.max(0, working - taken.filter((t) => t.codex).length) : 0, at);
+      const snapshot = snapshotOf(h, byHost[h.host] ?? 0, at);
       if (snapshot) { next[h.host] = nextUsageSamples(usageKept[h.host] ?? { reading: null, samples: [] }, snapshot); changed = true; }
     }
     if (changed) save(usageFile, next, notes);
