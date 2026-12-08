@@ -1,6 +1,6 @@
 # Releasing
 
-A release ships the plugin and the `cedarloom` command (`cli/`), which goes to npm as `@cedarloom/cli`. No workflow merges the release pull request or enables auto-merge on it: the owner merges it on GitHub.
+A release ships the plugin and the `cedarloom` command (`cli/`), which goes to npm as `@cedarloom/cli`. No workflow merges the release pull request or enables auto-merge on it: the owner merges it on GitHub. The owner's part in short: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle#release).
 
 ## Branches and commits
 

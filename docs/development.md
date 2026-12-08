@@ -1,5 +1,7 @@
 # Development
 
+This page states the repository's workflows, required checks, token budget, site build, bench and evals, for contributors. What CedarLoom does for its users: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
+
 ## Workflows
 
 Every workflow:

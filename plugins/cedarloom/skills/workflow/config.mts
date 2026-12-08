@@ -469,7 +469,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => a.tool === b.tool && a.model 
 // lists one, so that file can raise it, never lower it. For the same reason merge is on only where the
 // machine or local layer turns it on and no layer turns it off, and level is the strictest any layer sets, a where neither the machine
 // nor the local layer sets one; sensitivePaths adds up over the layers, alerts and resumeOnReply are on only while no layer turns them
-// off, and so is each weekly run of schedules, whose time comes from the last layer that sets it. Each feature, mode, trustedAuthors,
+// off, and so is each weekly run of schedules, whose time comes from the last layer that sets it. trustedAuthors adds up over the
+// layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode,
 // daysKept and readyLabel come from the last layer that sets them.
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted });
@@ -524,7 +525,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const readyLabel = (found.findLast(({ settings }) => settings['readyLabel'] !== undefined)?.settings['readyLabel'] as string | undefined) ?? READY_LABEL;
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
-  const trustedAuthors = (found.findLast(({ settings }) => settings['trustedAuthors'] !== undefined)?.settings['trustedAuthors'] as string[] | undefined) ?? [];
+  const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;

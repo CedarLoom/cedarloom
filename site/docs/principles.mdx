@@ -37,9 +37,11 @@ No agent makes these choices; they stay with you, the owner:
 
 A worker that meets one of these ends with the question, and the coordinator brings it to you. A merge the watcher refuses for a sensitive path or a test change comes with no question: the pull request gets the label `needs-owner`, and the watcher's log names the file and the reason. With `merge` off, the pull request just waits, without the label. Waiting never counts as a yes: the pull request stays open for you.
 
+In depth: [GitHub guard](/reference/plugins#github-guard)
+
 ## Untrusted input
 
-Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the coordinator passes workers only [trusted text](/concepts#terms), and the watcher acts only on it. Its authors are the repository owner, the people listed under `trustedAuthors` in `cedarloom.json`, and members or collaborators with write access. An author they cannot check counts as untrusted.
+Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the coordinator passes workers only [trusted text](/concepts#terms), and the watcher acts only on it. Its authors are the repository owner, the people listed under `trustedAuthors` in the machine config or `cedarloom.json`, and members or collaborators with write access. An author they cannot check counts as untrusted.
 
 <TrustCheck />
 
@@ -51,7 +53,7 @@ A misled worker can reach or send whatever its machine and tokens allow. Run una
 
 :::
 
-Details: [untrusted input](/reference/plugins#untrusted-input).
+In depth: [Untrusted input](/reference/plugins#untrusted-input)
 
 ## Enforced by code, or by instructions
 
