@@ -37,16 +37,65 @@
       "minItems": 1,
       "items": { "$ref": "#/$defs/candidate" }
     },
-    "weekly": {
-      "anyOf": [
-        {
-          "type": "string",
-          "pattern": "^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01][0-9]|2[0-3]):[0-5][0-9]$"
+    "off": {
+      "type": "boolean",
+      "enum": [false]
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "enabled": {
+          "$ref": "#/$defs/off",
+          "default": false,
+          "description": "false switches this run off here. Your machine config or its repos section switches it on."
         },
-        {
-          "enum": [false]
+        "time": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "on": {
+              "$ref": "#/$defs/off",
+              "default": true,
+              "description": "false switches the time trigger off; its time stays set."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1[0-9]th|20th|21st|22nd|23rd|2[4-8]th)) ([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "When the run starts, in the time of the machine the watcher runs on: a weekday (\"Mon 04:00\"), every 2 weeks (\"2w Tue 04:00\") or a day of the month from 1st to 28th (\"1st 04:00\"). Defaults: maintain \"Mon 04:00\", backlog \"Thu 04:00\". This file may only name a later time in the same period, or a rarer one (weekly, then every 2 weeks, then monthly), than your machine config and its repos section give."
+            }
+          },
+          "description": "The run's time trigger."
+        },
+        "merges": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "on": {
+              "$ref": "#/$defs/off",
+              "default": false,
+              "description": "false switches the merges trigger off; its count stays set. The watcher does not read this trigger."
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 25,
+              "description": "The merges the merges trigger counts. This file may only raise it above what your machine config and its repos section give. The watcher starts runs by their time alone and does not read this trigger."
+            }
+          },
+          "description": "The run's merges trigger."
         }
-      ]
+      }
     },
     "paths": {
       "title": "array of paths",
@@ -148,18 +197,20 @@
       "default": true,
       "description": "true lets your reply to a worker's question on a pull request lift needs-owner and start the follow-up worker with your answer. false leaves a worker's question on a needs-owner pull request for you to take up by hand. false in any config layer wins."
     },
-    "level": {
-      "enum": ["a", "b", "c"],
-      "default": "a",
-      "description": "How much the watcher does here unattended. a: follow-ups, merges and alerts on open pull requests. b: also a coordinator for issues labelled readyLabel by a person with write access. c: also the weekly audit runs of schedules. The strictest level any config layer sets wins, and this file alone raises nothing: the watcher works at b or c only where your machine config sets it too."
-    },
-    "readyLabel": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 50,
-      "pattern": "^(?![\\s-])(?!.*\\s$)(?![Cc][Ll]:[Ss][Ee][Ss][Ss][Ii][Oo][Nn]$)(?![Nn][Ee][Ee][Dd][Ss]-[Oo][Ww][Nn][Ee][Rr]$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
-      "default": "cl:ready",
-      "description": "The label that marks an issue as ready for the watcher's coordinator at level b or c. The watcher creates it, takes it off an issue it picks and puts cl:session on instead. The last config layer that sets it wins."
+    "readyIssues": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "enabled": {
+          "$ref": "#/$defs/off",
+          "default": false,
+          "description": "false keeps the watcher from building the issues marked ready here. Your machine config or its repos section switches it on and sets the label."
+        }
+      },
+      "description": "The watcher's coordinator for issues a person with write access labelled ready (cl:ready by default). This file may only switch it off."
     },
     "schedules": {
       "type": "object",
@@ -168,18 +219,31 @@
         "^//": {}
       },
       "properties": {
-        "maintain": {
-          "$ref": "#/$defs/weekly",
-          "default": "Mon 04:00",
-          "description": "When the watcher runs the maintain skill as recurring audit-only."
+        "enabled": {
+          "$ref": "#/$defs/off",
+          "default": true,
+          "description": "false switches every scheduled run off here."
         },
-        "backlog": {
-          "$ref": "#/$defs/weekly",
-          "default": "Thu 04:00",
-          "description": "When the watcher runs the backlog skill as audit-only."
+        "runs": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "maintain": {
+              "$ref": "#/$defs/run",
+              "description": "The maintain skill as recurring audit-only."
+            },
+            "backlog": {
+              "$ref": "#/$defs/run",
+              "description": "The backlog skill as audit-only."
+            }
+          },
+          "description": "Each scheduled run. Each changes nothing and files its report as one issue labelled needs-owner, or comments on the one still open."
         }
       },
-      "description": "The watcher's weekly audit runs at level c, in the time of the machine it runs on. Each changes nothing and files its report as one issue labelled needs-owner, or comments on the one still open. false turns a run off, and false in any config layer wins; a time comes from the last layer that sets it."
+      "description": "The watcher's scheduled audit runs. A run starts only where your machine config or its repos section switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom and a run's models go in your machine config."
     }
   }
 }

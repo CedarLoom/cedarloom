@@ -27,6 +27,15 @@ A committed file with any other key is refused whole:
 
 :::
 
+In `readyIssues` and `schedules` the file may only switch off, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a lower count or an earlier or more frequent time is refused the same way: only your machine config or its `repos` section switches something on. They also hold `readyIssues.label`, `schedules.minRoom` and a run's `models`, which this file cannot set:
+
+```json
+{
+  "readyIssues": { "enabled": false },
+  "schedules": { "runs": { "maintain": { "time": { "at": "Sat 04:00" }, "merges": { "on": false, "count": 40 } } } }
+}
+```
+
 A key that starts with `//` is a comment. A setting you leave out takes its default. These tables come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line.
 
 <SettingsTable />

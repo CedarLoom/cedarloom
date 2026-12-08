@@ -34,7 +34,7 @@ const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
 const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch'];
@@ -53,7 +53,7 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
-// The hours a coordinator or weekly run of the watcher runs before the watcher stops it.
+// The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
 const COORDINATOR_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
 const SESSION_HOURS = 2;
@@ -65,12 +65,17 @@ const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermis
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-// The unattended levels the watcher knows, strictest first: a (pull requests and alerts), b (also ready issues), c (also weekly runs).
-const LEVELS = ['a', 'b', 'c'];
 const READY_LABEL = 'cl:ready';
-// The watcher's weekly runs at level c and when each starts by default, in machine time; false turns one off.
-const SCHEDULES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
-const WEEKLY = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/;
+// The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the machine config or its
+// repos section switches it on.
+const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
+// The usage room in percent a scheduled run needs, and the merges a run's merges trigger counts, by default.
+const MIN_ROOM = 30;
+const MERGES = 25;
+// A run's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00).
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/;
+const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
@@ -86,6 +91,7 @@ type Role = { candidates: Candidate[]; layer: Layer };
 type Reviewer = { candidates: Candidate[]; layer: Layer } | { command: string; run: string[]; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
+type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
@@ -107,9 +113,8 @@ type Resolved = {
   coordinatorHours: number;
   sessionHours: number;
   resumeOnReply: boolean;
-  level: string;
-  readyLabel: string;
-  schedules: Record<keyof typeof SCHEDULES, string | false>;
+  readyIssues: { enabled: boolean; label: string };
+  schedules: { enabled: boolean; minRoom: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   watch: Watch;
 };
 type Env = Record<string, string | undefined>;
@@ -240,6 +245,57 @@ const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())).size 
 const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
 const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
+const isWhole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+// A watcher switch at path: true or false, and in a committed file only false, so a cloned repository switches nothing on.
+const switchErrors = (value: unknown, path: string, committed: boolean) =>
+  value === undefined ? [] : typeof value !== 'boolean' ? [`${path}: must be true or false`] : committed && value ? [`${path}: a committed file may only switch off; switch it on in the machine config or its repos section`] : [];
+// A value only the machine config or its repos section sets.
+const ownerOnly = (value: unknown, path: string, committed: boolean) => (committed && value !== undefined ? [`${path}: set it in the machine config or its repos section`] : []);
+
+// The errors of schedules at path. A committed file's time and merge count are checked against the layers before it on resolving.
+function scheduleErrors(schedules: unknown, path: string, committed: boolean): string[] {
+  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'runs']);
+  if (bad.length || !isObject(schedules)) return bad;
+  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, committed), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, committed)];
+  if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], 0, 100)) found.push(`${path}.minRoom: must be a whole number from 0 to 100`);
+  const runs = schedules['runs'];
+  if (runs === undefined) return found;
+  const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES));
+  if (badRuns.length || !isObject(runs)) return [...found, ...badRuns];
+  for (const [name, run] of entries(runs)) {
+    const at = `${path}.runs.${name}`;
+    const badRun = unknownKeys(run, at, ['enabled', 'time', 'merges', 'models']);
+    if (badRun.length || !isObject(run)) { found.push(...badRun); continue; }
+    found.push(...switchErrors(run['enabled'], `${at}.enabled`, committed), ...ownerOnly(run['models'], `${at}.models`, committed));
+    if (run['models'] !== undefined && !committed) {
+      const badModels = candidateErrors(run['models'], `${at}.models`, false);
+      found.push(...badModels);
+      // The watcher starts a run on a Claude candidate.
+      if (!badModels.length && !(run['models'] as Candidate[]).some((c) => c.host === 'claude')) found.push(`${at}.models: must name a Claude candidate`);
+    }
+    const triggers: [string, string, (v: unknown) => boolean, string][] = [
+      ['time', 'at', (v) => typeof v === 'string' && AT.test(v), AT_RULE],
+      ['merges', 'count', (v) => isWhole(v, 1, 1000), 'must be a whole number from 1 to 1000'],
+    ];
+    for (const [key, field, valid, rule] of triggers) {
+      const trigger = run[key];
+      if (trigger === undefined) continue;
+      const badTrigger = unknownKeys(trigger, `${at}.${key}`, ['on', field]);
+      if (badTrigger.length || !isObject(trigger)) { found.push(...badTrigger); continue; }
+      found.push(...switchErrors(trigger['on'], `${at}.${key}.on`, committed));
+      if (trigger[field] !== undefined && !valid(trigger[field])) found.push(`${at}.${key}.${field}: ${rule}`);
+    }
+  }
+  return found;
+}
+
+// A checked time's frequency (0 weekly, 1 every 2 weeks, 2 monthly) and its place in its period in minutes, Monday or the 1st first.
+function placed(at: string): { kind: number; place: number } {
+  const [, twice, day = '', date, hours, minutes] = AT.exec(at) ?? [];
+  const time = Number(hours) * 60 + Number(minutes);
+  return date ? { kind: 2, place: parseInt(date, 10) * 1440 + time } : { kind: twice ? 1 : 0, place: DAYS.indexOf(day) * 1440 + time };
+}
 
 // The errors of the repo settings in section, their key paths after prefix. In the committed file a machine-only key is refused.
 function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer): string[] {
@@ -260,14 +316,17 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
-  if (section['level'] !== undefined && !LEVELS.includes(section['level'] as string)) found.push(`${prefix}level: must be one of ${LEVELS.join(', ')}`);
-  if (section['readyLabel'] !== undefined && !(typeof section['readyLabel'] === 'string' && LABEL.test(section['readyLabel']))) found.push(`${prefix}readyLabel: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
-  const schedules = section['schedules'];
-  if (schedules !== undefined) {
-    const bad = unknownKeys(schedules, `${prefix}schedules`, Object.keys(SCHEDULES));
-    if (bad.length || !isObject(schedules)) found.push(...bad);
-    else for (const run of Object.keys(SCHEDULES)) if (schedules[run] !== undefined && !(schedules[run] === false || (typeof schedules[run] === 'string' && WEEKLY.test(schedules[run])))) found.push(`${prefix}schedules.${run}: must be false or a weekday and time as "Mon 04:00", Mon to Sun, 00:00 to 23:59`);
+  const committed = layer === 'committed';
+  const ready = section['readyIssues'];
+  if (ready !== undefined) {
+    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label']);
+    if (bad.length || !isObject(ready)) found.push(...bad);
+    else {
+      found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, committed), ...ownerOnly(ready['label'], `${prefix}readyIssues.label`, committed));
+      if (ready['label'] !== undefined && !(typeof ready['label'] === 'string' && LABEL.test(ready['label']))) found.push(`${prefix}readyIssues.label: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
+    }
   }
+  if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, committed));
   if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
   if (layer === 'committed') for (const key of NOT_COMMITTED) if (section[key] !== undefined) found.push(`${key}: ${MACHINE_ONLY.includes(key) ? 'machine-only, set it in the machine config' : 'set it in the machine config or its repos section'}`);
   return found;
@@ -483,7 +542,7 @@ function reviewer(entry: Candidate[] | { command: string }, layer: Layer): Revie
 const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer: '' }) === JSON.stringify({ ...b, layer: '' });
 
 // { files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
-// worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, level, readyLabel, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role, the committed file keeping
+// worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role, the committed file keeping
 // the other hosts' candidates before it. A repo
 // layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a committed file what the
@@ -491,11 +550,12 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer:
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the committed file names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// machine or local layer turns it on and no layer turns it off, and level is the strictest any layer sets, a where neither the machine
-// nor the local layer sets one; sensitivePaths adds up over the layers, alerts and resumeOnReply are on only while no layer turns them
-// off, and so is each weekly run of schedules, whose time comes from the last layer that sets it. trustedAuthors adds up over the
-// layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode,
-// daysKept and readyLabel come from the last layer that sets them.
+// machine or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts and resumeOnReply are
+// on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
+// one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
+// it, and a committed time or merge count only moves later, rarer or higher than the layers before it. trustedAuthors adds up over
+// the layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode and daysKept come from the last
+// layer that sets them.
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
   const models: Partial<Resolved['models']> = {};
@@ -538,20 +598,47 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && (layer === 'machine' || layer === 'local')) && merges.every(({ on }) => on);
-  const levels = found.flatMap(({ layer, settings }) => (typeof settings['level'] === 'string' ? [{ layer, rank: LEVELS.indexOf(settings['level']) }] : []));
-  const level = levels.some(({ layer }) => layer === 'machine' || layer === 'local') ? LEVELS[Math.min(...levels.map(({ rank }) => rank))] as string : 'a';
-  const schedules: Resolved['schedules'] = { ...SCHEDULES };
-  for (const run of Object.keys(SCHEDULES) as (keyof typeof SCHEDULES)[]) {
-    const set = found.flatMap(({ settings }) => (settings['schedules'] as Partial<Resolved['schedules']> | undefined)?.[run] ?? []);
-    schedules[run] = set.includes(false) ? false : (set.at(-1) ?? SCHEDULES[run]);
+  // The watcher's switches and values, field by field over the layers.
+  const valuesIn = (layers: Found[], keys: string[]) => layers.flatMap(({ settings }) => {
+    const value = keys.reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), settings);
+    return value === undefined ? [] : [value];
+  });
+  const switched = (keys: string[], fallback: boolean) => {
+    const set = valuesIn(found, keys);
+    return set.includes(false) ? false : set.includes(true) || fallback;
+  };
+  const lastOf = <T,>(layers: Found[], keys: string[], fallback: T) => (valuesIn(layers, keys).at(-1) as T | undefined) ?? fallback;
+  const owners = found.filter(({ layer }) => layer !== 'committed');
+  const repoFile = found.find(({ layer }) => layer === 'committed');
+  const sooner: string[] = [];
+  const runs = {} as Resolved['schedules']['runs'];
+  for (const [name, time] of Object.entries(RUN_TIMES) as [keyof typeof RUN_TIMES, string][]) {
+    const key = (...keys: string[]) => ['schedules', 'runs', name, ...keys];
+    const at = lastOf(owners, key('time', 'at'), time);
+    const count = lastOf(owners, key('merges', 'count'), MERGES);
+    const [repoAt] = repoFile ? valuesIn([repoFile], key('time', 'at')) as string[] : [];
+    const [repoCount] = repoFile ? valuesIn([repoFile], key('merges', 'count')) as number[] : [];
+    const before = placed(at);
+    const after = repoAt === undefined ? before : placed(repoAt);
+    if (after.kind < before.kind || (after.kind === before.kind && after.place < before.place)) sooner.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a committed file may only name a later or rarer time`);
+    if (repoCount !== undefined && repoCount < count) sooner.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a committed file may only raise it`);
+    const models = lastOf<Candidate[] | undefined>(owners, key('models'), undefined);
+    runs[name] = {
+      enabled: switched(key('enabled'), false),
+      time: { on: switched(key('time', 'on'), true), at: repoAt ?? at },
+      merges: { on: switched(key('merges', 'on'), false), count: repoCount ?? count },
+      ...(models ? { models: models.map((c) => candidate(c)) } : {}),
+    };
   }
+  if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'committed');
+  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
+  const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), runs };
   const features = { ...FEATURES };
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
   }
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
-  const readyLabel = (found.findLast(({ settings }) => settings['readyLabel'] !== undefined)?.settings['readyLabel'] as string | undefined) ?? READY_LABEL;
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
@@ -578,8 +665,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     coordinatorHours: (machine['coordinatorHours'] as number | undefined) ?? COORDINATOR_HOURS,
     sessionHours: (machine['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
-    level,
-    readyLabel,
+    readyIssues,
     schedules,
     watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], paused: watch.paused ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
   };
@@ -672,9 +758,10 @@ function main() {
   console.log(`coordinatorHours: ${result.coordinatorHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
-  console.log(`level: ${result.level}`);
-  console.log(`readyLabel: ${shown(result.readyLabel)}`);
-  console.log(`schedules: ${Object.entries(result.schedules).map(([run, time]) => `${run} ${time === false ? 'off' : time}`).join(', ')}`);
+  const on = (value: boolean) => (value ? 'on' : 'off');
+  console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
+  console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
+  for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
   console.log(`watch.owners: ${list(result.watch.owners)}`);
