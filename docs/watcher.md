@@ -71,7 +71,7 @@ Events only wake the watcher early; the 3-minute poll stays the source of truth 
 - Not covered: new pull requests, conversation comments (a reply to a question), labels, commit statuses, issues and alerts send no event and wait for the poll, and so does a draft marked ready, as a draft has no listener. A head that turns green merges 3 minutes after it was first seen green at the earliest ([Merge](#what-it-does)).
 - It needs gh 2.105.0 or later and GitHub's event streams, a preview that may be off for your account, on github.com only. The watcher checks neither: a listener that fails (also past the 100 subscriptions, which last 24 hours each) leaves its pull request to the poll until the watcher restarts, with one log line. A listener that reaches its 1-hour timeout starts again after the next poll; gh creates a subscription again when it expired.
 - Cost: two REST calls per listener start, none while it listens, and each poll an event triggers as much as a regular one ([Limits](#limits)), at most one a minute. Subscriptions expire 24 hours after creation, also those of closed pull requests.
-- `stop` and a crash of the watcher end its listeners. When `stop` has to kill the watcher, it ends them through the watcher's process group; a watcher killed otherwise leaves them until their next event or their 1-hour timeout.
+- `stop`, `end` and a crash of the watcher end its listeners. When `stop` has to kill the watcher, it ends them through the watcher's process group; a watcher killed otherwise leaves them until their next event or their 1-hour timeout.
 
 ## Which repositories
 

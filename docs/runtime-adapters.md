@@ -103,4 +103,4 @@ Set the machine config's `runtime` to its name: `"orca"`, `"t3code"`, `"herdr"` 
 
 The name finds the adapter in the plugin's current folder each time, so an update needs no change, and workers started before it stay reachable: each adapter keeps its job state in its own state folder, not in the plugin folder.
 
-An absolute path to an adapter command also works, but the plugin folder holds the version: set `runtime` again after an update, and run the watcher's `stop` before you update, since a worker keeps the path it started with and the watcher can no longer read, stop or remove it once that folder is gone.
+An absolute path to an adapter command also works, but the plugin folder holds the version: set `runtime` again after an update. A worker keeps the path it started with, and Claude Code removes the old version's folder 14 days after the update; a worker still waiting then can no longer be read, stopped or removed by the watcher, so run `cedarloom stop`, which stops the watcher and all its workers, before then.

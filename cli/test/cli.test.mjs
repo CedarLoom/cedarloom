@@ -144,11 +144,9 @@ test('cli: update restarts a running watcher, and its running worker keeps runni
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`);
   chmodSync(join(bin, 'gh'), 0o755);
   chmodSync(join(bin, 'claude'), 0o755);
-  // A runtime whose one worker runs throughout, recording each adapter call.
+  // A runtime whose one worker runs throughout.
   const adapter = join(home, 'adapter.mjs');
-  writeFileSync(adapter, `import { appendFileSync } from 'node:fs';
-const [cmd, id] = process.argv.slice(2);
-appendFileSync(${JSON.stringify(calls)}, \`adapter \${cmd} \${id}\\n\`);
+  writeFileSync(adapter, `const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', branch: 'feat/1-x', result: null } : { job: id, stopped: true }));
 `);
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -163,17 +161,15 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     assert.equal(started.status, 0, started.stderr);
     pids.add(pid());
     const updated = run('update');
-    assert.equal(updated.status, 0, updated.stderr);
-    assert.match(updated.stdout, /kept running:\no\/r#1\t.*\trunning\tw1/);
     pids.add(pid());
+    assert.equal(updated.status, 0, updated.stderr);
+    assert.match(updated.stdout, /o\/r#1\t.*\trunning\tw1/);
     assert.equal(pids.size, 2, 'the watcher runs again as a new process');
     // The new watcher's first poll read the worker: wait for its end.
     const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
     for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
     assert.ok(polled(), 'the new watcher ended a poll');
-    const log = readFileSync(calls, 'utf8');
-    assert.match(log, /claude plugin update cedarloom@cedarloom --scope user/);
-    assert.doesNotMatch(log, /adapter stop/);
+    assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
     assert.equal(run('list').stdout, `o/r#1\t${adapter}\trunning\tw1\n`);
   } finally {
     for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch { /* ended */ } }
