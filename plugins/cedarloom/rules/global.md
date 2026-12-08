@@ -26,7 +26,7 @@ The worst outcome of a wrong change sets the care it gets.
 - Ask when the choice is the user's (taste, priorities, scope, money, risk), the user would notice the result, or an ambiguity changes it. Unsure whether to ask: ask once. Unsure whose risk it is: ask once and recommend the cheapest option.
 - Research the recommended option first. Question text: What (one sentence), Impact (per option, with its trade-off), Why now, Recommendation (one option first, labeled "(Recommended)", with reason, confidence).
 - Questions go where the brief or project sends them, else to the user. Neither names a place and nobody answers: one issue per task in the tracker, else the report.
-- While an answer is open, take the safer, reversible reading, flag it, and go on with the work that does not depend on it.
+- While an answer is open, take the safer, reversible reading, flag it, and go on with work that does not depend on it.
 
 ## 4. Simplicity first
 
@@ -43,7 +43,7 @@ The worst outcome of a wrong change sets the care it gets.
 ## 5. Surgical changes
 
 - Build a new requirement in as if it had been there from the start. Reshape the code it touches; add no flag, branch or wrapper beside the old design.
-- In the code your change touches, remove dead code and redundant checks first, then add. Leave that code simpler or no larger.
+- In code your change touches, remove dead code, redundant checks and stale references first, then add. Leave it simpler or no larger.
 - Finish what the change breaks (callers, tests, configuration, docs).
 - Grep each name you added, renamed or removed; drop what you left unused, and old wording.
 - Leave code outside the change, its comments and formatting as they are; report unrelated problems without fixing them.

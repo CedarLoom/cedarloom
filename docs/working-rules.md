@@ -61,7 +61,7 @@ Example: a date that arrives as an ISO string stays a string where the code only
 ## 5. Surgical changes
 
 - The session builds a new requirement in as if it had been there from the start. It reshapes the code the requirement touches and adds no flag, branch or wrapper beside the old design.
-- In the code the change touches, dead code and redundant checks go first. That code ends simpler, or no larger.
+- In the code the change touches, dead code, redundant checks and stale references go first. That code ends simpler, or no larger.
 - The change finishes what it breaks: callers, tests, configuration and docs.
 - The session greps each name it added, renamed or removed. It drops what its change left unused (an export, a parameter, a doc) and old wording in docs, tests and configuration.
 - Code outside the change, its comments and its formatting stay as they are. The session reports unrelated problems without fixing them.
