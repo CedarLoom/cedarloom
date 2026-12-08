@@ -479,7 +479,10 @@ function openPrs(): string[] {
   listedPrs = [];
   for (const repo of repos) {
     try {
-      for (const pr of JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', PR_FIELDS)) as Pr[]) {
+      const listed = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', PR_FIELDS)) as Pr[];
+      // shortcut: the newest 200 open pull requests only, as the watcher reads them; page through gh api once a repository has more.
+      if (listed.length === 200) warn(`${repo}: only the newest 200 open pull requests are read`);
+      for (const pr of listed) {
         prs.set(`${repo}#${pr.number}`, pr);
         listedPrs.push(`${repo}#${pr.number}`);
       }
@@ -587,10 +590,9 @@ const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.r
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
-// reports a failure without stopping the run; the steps no script can take follow at its end.
+// reports a failure without stopping the run; the steps no script can take follow at its end, each checked again the same way.
 function script(steps: Step[]): string {
   const self = [process.execPath, realpathSync(process.argv[1] ?? '')].map(quoted).join(' ');
-  const byHand = steps.filter((s) => !s.command).map(stepLine);
   return [
     '#!/usr/bin/env bash',
     `# The owner's open steps as cedarloom todo found them at ${new Date().toISOString()}. Each step checks its state again first.`,
@@ -608,7 +610,13 @@ function script(steps: Step[]): string {
     '  "$@" || { echo "FAILED $kind $target: exit status $?"; failed=1; }',
     '}',
     ...steps.filter((s) => s.command).map((s) => `step ${[s.kind, s.target, ...(s.command ?? [])].map(quoted).join(' ')}`),
-    ...(byHand.length ? [`printf '%s\\n' ${['Steps no script can take:', ...byHand].map(quoted).join(' ')}`] : []),
+    'hand() {',
+    '  local kind=$1 target=$2 state',
+    '  if ! state=$(cedarloom todo --check "$kind" ${target:+"$target"}); then echo "FAILED $kind $target: not checked"; failed=1; return; fi',
+    '  if [[ $state == open:* ]]; then echo "$kind $target: ${state#open: } (by hand: $3)"; fi',
+    '}',
+    ...(steps.some((s) => s.page) ? ["echo 'Steps no script can take:'"] : []),
+    ...steps.filter((s) => !s.command && s.page).map((s) => `hand ${[s.kind, s.target, s.page ?? ''].map(quoted).join(' ')}`),
     'exit $failed',
     '',
   ].join('\n');
@@ -616,8 +624,8 @@ function script(steps: Step[]): string {
 
 function todo(c: Extract<Command, { name: 'todo' }>) {
   if (c.check) {
-    const kind = TODO_KINDS.find((k) => k.id === c.check?.kind && k.command);
-    if (!kind) throw new Usage(`not a step kind the script runs: ${c.check.kind}`);
+    const kind = TODO_KINDS.find((k) => k.id === c.check?.kind);
+    if (!kind) throw new Usage(`not a step kind: ${c.check.kind}`);
     const reason = kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
