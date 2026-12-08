@@ -10,9 +10,10 @@ export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: 
 // What changes files now: an open pull request (`#12`) and the files it changes.
 export type Open = { by: string; files: string[] };
 
-// The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation.
+// The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
+// a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
 export const paths = (body: string): string[] =>
-  [...new Set(body.split(/[^\w./@+-]+/).map((t) => t.replace(/^\.?\/+/, '').replace(/[./]+$/, '')).filter((t) => /\/|\.\w+$/.test(t)))];
+  [...new Set(body.split(/[^\w./@+-]+/).map((t) => t.replace(/^.*?\/(?:blob|tree)\/[^/]+\//, '').replace(/^\.?\/+/, '').replace(/[./]+$/, '')).filter((t) => /\/|\.\w+$/.test(t)))];
 
 // Whether named names file: the whole path or its trailing segments, as an issue writes `watcher/cedarloom.mts` for a deeper file.
 const names = (named: string[]) => (file: string) => named.some((t) => file === t || file.endsWith(`/${t}`));
@@ -24,8 +25,8 @@ const names = (named: string[]) => (file: string) => named.some((t) => file === 
 export function pick(issues: ReadyIssue[], { trusted, room, hot, open }: { trusted: (login: string) => boolean; room: number; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string }[] = [];
   const holders = [...open];
-  const overlaps = (issue: ReadyIssue) => open.some((o) => o.files.some(names(issue.named)));
-  for (const issue of [...issues].sort((a, b) => Number(overlaps(a)) - Number(overlaps(b)) || a.number - b.number)) {
+  const overlaps = new Map(issues.map((issue) => [issue, Number(open.some((o) => o.files.some(names(issue.named))))]));
+  for (const issue of [...issues].sort((a, b) => (overlaps.get(a) ?? 0) - (overlaps.get(b) ?? 0) || a.number - b.number)) {
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const mine = hot.filter(names(issue.named));
     const held = holders.flatMap((h) => mine.filter((f) => h.files.includes(f)).map((f) => `${h.by} changes hot file ${f}`))[0];
@@ -56,7 +57,7 @@ export function coordinatorBrief({ repo, issues, clone, skill, workflow, base, h
     `Read \`${skill}\` and follow its steps with the arguments \`${clone} ${issues.join(' ')}\`: \`<skill folder>\` is that file's folder, \`<workflow folder>\` is \`${workflow}\`. These changes win over the skill:`,
     '',
     `- Take only the issues listed. Start one worker per issue the skill lets start, without asking how many: the watcher counted them against the worker cap.`,
-    ...(hot.length ? [`- End step 2 of each worker's brief with: "Before you open it, park when your diff (\`git diff --name-only origin/${base}...HEAD\`) and another open pull request (\`gh pr list -R ${repo} --state open --json number,files\`) both change one of these hot files: ${hot.map((f) => `\`${f}\``).join(', ')}. Then push your branch, open no pull request, list those files as \`parked\` in the result file, and end."`] : []),
+    ...(hot.length ? [`- End step 2 of each worker's brief with: "Before you open it, park when your diff (\`git diff --name-only origin/${base}...HEAD\`) and another open pull request (\`gh pr list -R ${repo} --state open --limit 200 --json number,files\`) both change one of these hot files: ${hot.map((f) => `\`${f}\``).join(', ')}. Then push your branch, open no pull request, list those files as \`parked\` in the result file, and end."`] : []),
     ...Object.entries(branches).map(([n, branch]) => `- Issue #${n} parked before: start its worker on the branch \`${branch}\` its parked worker pushed, without \`--base\`, and name that attempt under \`Shared context:\`.`),
     '- Track without the user: check every worker\'s status about every 5 minutes, until every worker has ended or waited for an answer on two checks in a row. Wait between checks in one blocking command, such as `node -e "setTimeout(() => {}, 290000)"` with a command timeout above 5 minutes, never in a tight loop.',
     `- A worker's question with a pull request open: post it on the pull request as a comment headed \`${QUESTION}\`, each line of the question quoted with \`> \`, then add the label \`${NEEDS_OWNER}\` and remove \`${SESSION}\` from the pull request if it is still there. The watcher starts a follow-up once the owner replies.`,

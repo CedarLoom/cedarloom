@@ -877,6 +877,8 @@ export function openFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[]
       if (got) poll.prFiles.set(key(repo, pr.number), { head: got.headRefOid, files: (got.files?.nodes ?? []).map((f) => f.path) });
     }
   }
+  const open = new Set(prs.map((pr) => key(repo, pr.number)));
+  for (const k of poll.prFiles.keys()) if (k.startsWith(`${repo.toLowerCase()}#`) && !open.has(k)) poll.prFiles.delete(k);
   return prs.map((pr) => ({ by: `#${pr.number}`, files: poll.prFiles.get(key(repo, pr.number))?.files ?? [] }));
 }
 
@@ -970,13 +972,16 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
         prOf(worker);
         const outcome = outcomeOf(worker, worker.pr === undefined ? s.status : withPr(s, worker.pr).status);
         if (outcome) ended(worker, outcome);
-        // Recorded first, so a failed label or comment below is retried from it on the next poll.
-        if (worker.pr === undefined && s.result?.parked?.length) writeJson(PARKED, { ...readJson<Parked>(PARKED, {}), [key(job.repo, n)]: { files: s.result.parked.slice(0, 100), branch: worker.branch } });
+        // Recorded first, so a failed label or comment below is retried from it on the next poll. A worker that failed or asked goes to
+        // the owner instead.
+        const files = paths((s.result?.parked ?? []).join('\n')).slice(0, 100);
+        if (worker.pr === undefined && s.status === 'done' && !s.result?.question && files.length) writeJson(PARKED, { ...readJson<Parked>(PARKED, {}), [key(job.repo, n)]: { files, branch: worker.branch } });
       }
       jobs.push(done ? { ...worker, handled: true } : worker);
     }
     dropLabel(job.repo, n, SESSION);
-    const parks = readJson<Parked>(PARKED, {})[key(job.repo, n)] !== undefined;
+    // After `stop` it goes to the owner as any other; parked.json keeps its files and branch for a later start.
+    const parks = !job.stopped && readJson<Parked>(PARKED, {})[key(job.repo, n)] !== undefined;
     if (parks) {
       addLabel(job.repo, n, job.ready);
       ghRun(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost('The worker for this issue parked: its change touches a hot file that an open pull request changes. The issue keeps its label and starts again once no open pull request changes that file.'));

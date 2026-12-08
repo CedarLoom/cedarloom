@@ -49,4 +49,5 @@ test('ready: an issue naming a hot file that an open pull request or an earlier 
 
 test('ready: the paths an issue body names', () => {
   assert.deepEqual(paths('Change `watcher/cedarloom.mts` and ./docs/watcher.md, as CedarLoom/cedarloom#821 says, and README.md.'), ['watcher/cedarloom.mts', 'docs/watcher.md', 'CedarLoom/cedarloom', 'README.md']);
+  assert.deepEqual(paths('See https://github.com/o/r/blob/main/docs/plugins.md.'), ['docs/plugins.md']);
 });
