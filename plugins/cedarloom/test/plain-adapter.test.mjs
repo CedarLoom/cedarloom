@@ -24,7 +24,9 @@ mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
 
-test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', () => {
+test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
+  const ghHost = process.env.GH_HOST;
+  t.after(() => { if (ghHost !== undefined) process.env.GH_HOST = ghHost; });
   delete process.env.GH_HOST;
   const worktree = mkdtempSync(join(tmpdir(), 'result-'));
   mkdirSync(join(worktree, '.cedarloom'));
@@ -33,7 +35,7 @@ test('readResult turns a pr number into the pull request URL of origin\'s reposi
     return readResult(worktree, () => 'git@github.com:o/r.js.git\n').pr;
   };
   assert.equal(read(12), 'https://github.com/o/r.js/pull/12');
-  assert.equal(read('https://github.com/O/R.js/pull/3'), 'https://github.com/O/R.js/pull/3');
+  assert.equal(read('https://github.com/O/R.js/pull/3'), 'https://github.com/o/r.js/pull/3');
   for (const pr of ['https://github.com/o/rxjs/pull/1', 'https://example.com/o/r.js/pull/1', 'https://github.com/o/r.js/pull/1/files', '12', 0, -1, 1.5, true]) {
     assert.throws(() => read(pr), { message: '.cedarloom/result.json: pr is no pull request URL or number of o/r.js' }, String(pr));
   }

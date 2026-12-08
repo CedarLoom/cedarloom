@@ -1,6 +1,7 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no runtime app.
-// The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here.
+// The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
+// setup, brief and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -85,16 +86,21 @@ export const writeJob = <T extends { job: string },>(root: string, record: T) =>
   renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
 };
 
-// A pull request of the repository origin names: a number becomes its URL, a URL of another repository or path is refused.
+// The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
 // shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the
 // repository at start once result.pr drives an action.
 function prOf(pr: unknown, origin: () => string): string {
   const host = (process.env['GH_HOST'] || 'github.com').toLowerCase();
-  const repo = repoOf(origin().trim());
-  if (Number.isSafeInteger(pr) && (pr as number) > 0) return `https://${host}/${repo}/pull/${pr as number}`;
-  const url = typeof pr === 'string' ? /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/[1-9][0-9]*$/.exec(pr) : null;
-  if (url?.[1]?.toLowerCase() !== host || url?.[2]?.toLowerCase() !== repo.toLowerCase()) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
-  return pr as string;
+  let repo: string;
+  try {
+    repo = repoOf(origin().trim());
+  } catch (e) {
+    throw new Error(`${RESULT}: pr not checked: ${(e as Error).message}`);
+  }
+  const url = typeof pr === 'string' ? /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/([1-9][0-9]*)$/.exec(pr) : null;
+  const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr : url?.[1]?.toLowerCase() === host && url[2]?.toLowerCase() === repo.toLowerCase() ? url[3] : undefined;
+  if (n === undefined) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
+  return `https://${host}/${repo}/pull/${n as number | string}`;
 }
 
 // The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait. origin reads the
@@ -296,6 +302,6 @@ function main() {
   }
 }
 
-// The watcher and terminal.mts import from here; only the command line runs main.
+// The watcher and the other adapters import from here; only the command line runs main.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) main();

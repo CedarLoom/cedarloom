@@ -51,7 +51,7 @@ node adapter/paseo.mts status 3f2c…
 | archived, `closed` or unknown to Paseo, with a result file | `done` or `failed`, as above |
 | archived, `closed` or unknown to Paseo, without a result file | `stopped` after `stop`, else `failed` |
 
-A result file that is not a JSON object, has a field of another type, or has a `pr` of another repository ([Result file](../runtime-adapters.md#result-file)) makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Paseo, or stop it.
+A result file that is not a JSON object, has a field of another type, or has a `pr` that names no pull request of its repository ([Result file](../runtime-adapters.md#result-file)) makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Paseo, or stop it.
 
 ### stop
 
