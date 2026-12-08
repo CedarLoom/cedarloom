@@ -86,19 +86,19 @@ Use it when:
 
 When each part can ship and revert on its own, split it into issues of one pull request each instead (the `coordinate` skill, [Skills](skills.md)).
 
-1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part.
-2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. It runs no review and opens no pull request.
+1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec and spec check, steps 1 and 2 of [the critical flow](#the-critical-flow), before its build starts.
+2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. A critical part builds against its spec, one acceptance row at a time. No part session runs a review or opens a pull request.
 3. **Fold once**: one session merges the part branches into the change's branch, one after another, and resolves the conflicts.
 4. **Gate once**: the project's full gate runs on the folded tree.
 5. **Review once**: each configured reviewer reviews the whole diff ([Review loop](review-loop.md)). A change to a UI adds one walk through the changed screens in a browser.
-6. **Critical parts**: each critical part also gets the review of [the critical flow](#the-critical-flow), step 4, on its own diff (`git diff <head commit> <part branch>`).
-7. **Fix once** in the same pull request: the session fixes on the change's branch, and the recheck of step 4 of the default flow follows. Pull request and follow-up run as steps 5 and 6 of [the default flow](#the-default-flow).
+6. **Critical parts**: each critical part also gets the review of [the critical flow](#the-critical-flow), step 4, with the acceptance rows of its spec. It reviews the part's files on the folded branch (`git diff <head commit> HEAD -- <part files>`), so the conflict resolutions of the fold are in it.
+7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets one fix and the recheck of step 4 of the default flow. A finding of a critical review runs the rounds of [the critical flow](#the-critical-flow), step 5: at most 2, and findings left go to the owner while the pull request stays open. Pull request and follow-up run as steps 5 and 6 of [the default flow](#the-default-flow).
 
 One review of the whole diff replaces one review per part: it sees where the parts meet, and it runs once instead of per part. The separate review keeps the stronger check on the parts where a wrong change does the most harm.
 
 Fails when: the parts share files and the fold conflicts heavily. Build those parts one after another instead. A part branch that starts from another commit brings unrelated changes into the fold: start every part from the same head.
 
-Example: a UI change of many steps splits into parts, one of which changes a permission check. The parts build in parallel and fold into one branch. The full gate, one review of the whole diff and one browser walk run once. The permission part gets its own critical review, and the fixes land in the same pull request.
+Example: a UI change of many steps splits into parts, one of which changes a permission check. The permission part gets a checked spec first. The parts build in parallel and fold into one branch. The full gate, one review of the whole diff and one browser walk run once. The permission part gets its own critical review of its files on the folded branch, and the fixes land in the same pull request.
 
 ## The critical flow
 
