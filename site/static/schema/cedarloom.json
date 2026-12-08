@@ -151,7 +151,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Add a review bot only if you trust its text; a bot counts only when listed."
+      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Add a review bot only if you trust its text; a bot counts only when listed. Entries add up over the config layers."
     },
     "alerts": {
       "type": "boolean",
