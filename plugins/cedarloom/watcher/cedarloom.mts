@@ -346,8 +346,8 @@ function countJob(job: Job, jobs: Job[]) {
 // watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
 // state and checks, the default branch's head, resumeOnReply and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
-// default branch commit whose owner issue the watcher opened or updated.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; cleaned?: number; self?: string };
+// default branch commit whose owner issue the watcher opened or updated; empty: the repositories logged as having no commits.
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -388,13 +388,20 @@ const FILES = ['cedarloom.json', ...CODEOWNERS];
 const REPO_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } } } } ${FILES.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
 type Blob = { text?: string | null; isTruncated?: boolean } | null;
 
+// The default branch's name, null for a repository with no commits, which GitHub gives no default branch ref.
+export function defaultBranch(ref: { name: string } | null | undefined): string | null {
+  if (!ref) return null;
+  if (!BRANCH.test(ref.name)) throw new Error('the default branch has no plain name');
+  return ref.name;
+}
+
 // The default branch, its newest commit (defaultHead), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
-// or a clone's. No clone is needed.
+// or a clone's; null for a repository with no commits. No clone is needed.
 function repoConfig(repo: string) {
   const [owner = '', name = ''] = repo.split('/');
   const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } } }).data.repository;
-  const base = found.defaultBranchRef?.name ?? '';
-  if (!BRANCH.test(base)) throw new Error('the default branch has no plain name');
+  const base = defaultBranch(found.defaultBranchRef);
+  if (base === null) return null;
   const target = found.defaultBranchRef?.target;
   const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null };
   if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
@@ -476,7 +483,14 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (issuesDue) poll.issuesRead.set(repo.toLowerCase(), Date.now());
   // A repository with no open pull request and no alert or ready issue read due needs no config this poll: nothing below reads it.
   const configRead = prs.length > 0 || alertsDue || issuesDue;
-  const { base, defaultHead, codeowners, cfg } = configRead ? repoConfig(repo) : { base: '', defaultHead: null, codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  // Logged once per watcher run: the polls between config reads succeed and would clear a noted line.
+  if (!read) {
+    if (!poll.empty.has(repo.toLowerCase())) log(`${repo}: no commits yet, skipped`);
+    poll.empty.add(repo.toLowerCase());
+    return;
+  }
+  const { base, defaultHead, codeowners, cfg } = read;
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
   const clone = () => (dir ??= cloneOf(repo, path));
@@ -998,7 +1012,9 @@ function cleanup(watched: [string, string | undefined][]) {
   for (const [repo, path] of repos.values()) {
     const at = `cleanup ${repo}`;
     try {
-      const { base, cfg: repoCfg } = repoConfig(repo);
+      const read = repoConfig(repo);
+      if (!read) { log(`${at}: no commits yet, skipped`); continue; }
+      const { base, cfg: repoCfg } = read;
       for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase())) {
         try {
           let s: Status;
@@ -1061,7 +1077,7 @@ async function run() {
   process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set() };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };

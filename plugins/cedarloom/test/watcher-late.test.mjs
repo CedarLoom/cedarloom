@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { late, outcomeOf, withPr } from '../watcher/cedarloom.mts';
+import { defaultBranch, late, outcomeOf, withPr } from '../watcher/cedarloom.mts';
 
 const started = '2026-12-01T10:00:00Z';
 const at = (time) => Date.parse(`2026-12-01T${time}Z`);
@@ -37,4 +37,11 @@ test('watcher: a worker with a pull request on its branch but no readable result
   // A reason the worker wrote itself stays a failure.
   const own = { status: 'failed', result: { question: null, reason: 'tests red' } };
   assert.equal(outcomeOf(job, withPr(own, 7).status), 'failed');
+});
+
+test('watcher: a repository with no default branch ref has no commits, a default branch whose name fails the check is an error', () => {
+  assert.equal(defaultBranch(null), null);
+  assert.equal(defaultBranch(undefined), null);
+  assert.equal(defaultBranch({ name: 'main' }), 'main');
+  assert.throws(() => defaultBranch({ name: '-x' }), /the default branch has no plain name/);
 });
