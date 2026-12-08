@@ -6,7 +6,7 @@
 //                     (commits, uncommitted and untracked files) touches their area.
 //   --only <group>    one group: what one job of checks.yml runs.
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -89,10 +89,13 @@ function run(commands, out) {
   for (const command of commands) {
     if ('error' in command) return { ok: false, text: command.error };
     const { argv: [program, ...args], pass = 0, env = {} } = Array.isArray(command) ? { argv: command } : command;
-    const fd = openSync(out, 'w');
+    // Read back through the same descriptor, never by path again.
+    const fd = openSync(out, 'w+');
     const r = spawnSync(program, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', fd, fd] });
+    const buf = Buffer.alloc(fstatSync(fd).size);
+    readSync(fd, buf, 0, buf.length, 0);
     closeSync(fd);
-    text += readFileSync(out, 'utf8');
+    text += buf.toString('utf8');
     if (r.status !== pass) return { ok: false, text: r.error?.message ?? (text || `exit ${r.status ?? r.signal}`) };
   }
   return { ok: true, text };
