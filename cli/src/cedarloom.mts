@@ -25,7 +25,7 @@ export const USAGE = `usage: cedarloom <command>
   watch remove <owner | owner/repo>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
-  update                           update the plugin and restart a running watcher; refused while its work is in progress
+  update                           update the plugin and restart a running watcher; its workers keep running
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
@@ -224,7 +224,7 @@ const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
 };
 const loaderPath = () => join(folderOf(PLUGIN), 'skills', 'workflow', 'config.mts');
 
-// The watcher script's JSON answer to command. stop exits 1 with its JSON when a worker was not stopped.
+// The watcher script's JSON answer to command. stop exits 1 with its JSON when a worker was not stopped, end while the watcher still polls.
 function watcher<T = Record<string, unknown>>(...args: string[]): T {
   const out = run(process.execPath, [join(folderOf(PLUGIN), 'watcher', 'cedarloom.mts'), ...args]);
   if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
@@ -301,7 +301,7 @@ function list() {
   for (const j of jobs) console.log(row(j));
 }
 
-// The jobs an update would cut short: a worker, coordinator or weekly run that runs or waits for an answer.
+// The jobs an update keeps running: a worker, coordinator or weekly run that runs or waits for an answer.
 export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
 
 function stop() {
@@ -315,22 +315,23 @@ function start() {
   console.log(`watcher started, process ${s['pid']}, log ${s['log']}`);
 }
 
-// Stops a running watcher, updates the marketplace and the plugin, and starts the watcher again from the new folder.
-// Refuses while work is in progress, which the stop would end.
+// Updates the marketplace and the plugin, then restarts a running watcher from the new folder. Its workers keep running: each runs
+// outside the watcher, and the new watcher picks them up from jobs.json. The old watcher runs on during the update from its old
+// folder, which Claude Code keeps; end comes from the new folder, so a plugin that predates it is never asked.
 function update() {
   const watched = installed().has(PLUGIN);
-  const busy = watched ? inProgress(watcher<Job[]>('list')) : [];
-  if (busy.length) throw new Error(`not updated: the watcher's work is in progress:\n${busy.map(row).join('\n')}\nRun cedarloom update again once it has ended, or cedarloom stop first to stop it.`);
   const running = watched && watcher('status')['running'] === true;
-  if (running) stop();
+  const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
+  if (kept.length) console.log(`kept running:\n${kept.map(row).join('\n')}`);
   const claude = (...args: string[]) => { if (run('claude', args, { stdio: 'inherit' }).status !== 0) throw new Error(`claude ${args.join(' ')} failed`); };
-  try {
-    claude('plugin', 'marketplace', 'update', MARKETPLACE);
-    claude('plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user');
-  } finally {
-    // Also after a failed update: the watcher runs again with what is installed.
-    if (running) start();
+  claude('plugin', 'marketplace', 'update', MARKETPLACE);
+  claude('plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user');
+  if (!running) return;
+  if (watcher<{ watcher: string }>('end').watcher === 'ending') {
+    process.exitCode = 1;
+    return console.error('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.');
   }
+  start();
 }
 
 // The watcher's state folder, as the watcher finds it: $XDG_STATE_HOME when absolute, else ~/.local/state.
