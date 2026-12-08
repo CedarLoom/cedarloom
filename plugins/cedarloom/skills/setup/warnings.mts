@@ -1,4 +1,4 @@
-// What setup warns about on GitHub: a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
+// What setup warns about: on GitHub, a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
 // moving the release tags, or force pushes to and deletion of the branch stable. On an Apple silicon Mac, a Podman machine without
 // Rosetta. A warning blocks nothing.
 // Usage: node warnings.mts <owner/repo> [<a release tag, such as app-v1.0.0>]
@@ -102,10 +102,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     const podman = programOf('podman');
     // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
     if (process.platform === 'darwin' && process.arch === 'arm64' && podman) {
+      const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
       try {
-        machine.push(...rosettaWarnings(JSON.parse(execFileSync(podman, ['machine', 'inspect'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' })) as Machine[]));
+        // Rosetta applies to applehv machines only; no such machine: nothing to check.
+        const names = (run(['list', '--format', 'json']) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
+        if (names.length) machine.push(...rosettaWarnings(run(['inspect', ...names]) as Machine[]));
       } catch (e) {
-        machine.push(`Could not read the Podman machine (${firstLine(e)}): check that it runs with Rosetta.`);
+        machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
       }
     }
     for (const line of [...failed, ...warnings(facts), ...machine]) console.log(line);
