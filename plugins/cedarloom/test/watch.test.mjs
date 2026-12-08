@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, questionComment, releaseComment, requests, sensitiveFiles, sessionEnd, staleSession, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, codeOwners, decide, infrastructure, questionComment, reruns, stepLog, releaseComment, requests, sensitiveFiles, sessionEnd, staleSession, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -18,7 +18,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [red, {}, 'follow-up'],
     [{ statusCheckRollup: [run('checks', 'SUCCESS'), { name: 'slow', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
     [{ statusCheckRollup: [] }, {}, 'wait'],
-    [{ statusCheckRollup: [run('checks', 'CANCELLED')] }, {}, 'wait'],
+    [{ statusCheckRollup: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
     [{ mergeStateStatus: 'BLOCKED' }, {}, 'wait'],
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
@@ -234,4 +234,34 @@ test('watch: a cl:session pull request with no worker and 3 quiet hours is relea
   // A later session's own end counts, and so does a live session's end after a removal that failed.
   assert.equal(sessionEnd([review, release], 'me', '2026-12-01T12:30:00Z', '2026-12-01T13:00:00Z', '2026-12-01T12:00:01Z'), '2026-12-01T13:00:00Z');
   assert.equal(sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T14:00:00Z', null), '2026-12-01T14:00:00Z');
+});
+
+test('watch: a run that lost a runner is rerun in place of a worker, a code failure brings its step log to the brief', () => {
+  const job = (name, conclusion, started_at, completed_at, steps = []) => ({ id: 1, name, conclusion, started_at, completed_at, steps });
+  const step = (name, conclusion, started_at, completed_at) => ({ name, conclusion, started_at, completed_at });
+  const gate = job('checks', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:36Z', [step('Every needed job passed', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:34Z')]);
+  const lost = { id: 9, name: 'Checks', conclusion: 'failure', run_attempt: 1, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z'), gate] };
+  const unit = job('unit', 'failure', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z', [step('Test', 'failure', '2026-12-07T15:53:40Z', '2026-12-07T15:53:59Z')]);
+  // fail-fast: the code failure started before the cancelled sibling ended.
+  const failFast = { ...lost, jobs: [unit, job('mac', 'cancelled', '2026-12-07T15:53:31Z', '2026-12-07T15:54:01Z')] };
+  assert.equal(infrastructure(lost), true);
+  assert.equal(infrastructure({ ...lost, conclusion: 'startup_failure', jobs: [] }), true);
+  assert.equal(infrastructure(failFast), false);
+  // A job stopped at its time-out ends its running step cancelled: it ran its code.
+  assert.equal(infrastructure({ ...lost, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z', [step('Test', 'cancelled', '2026-12-07T15:53:40Z', '2026-12-07T16:08:29Z')]), gate] }), false);
+  const d = { n: 1, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
+  assert.deepEqual(reruns(d, [lost]).map((r) => r.id), [9]);
+  assert.deepEqual(reruns(d, [{ ...lost, run_attempt: 2 }]), []);
+  assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
+  assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
+  // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
+  assert.deepEqual(reruns(d, [lost, { ...failFast, id: 8 }]), []);
+  assert.deepEqual(reruns({ ...d, reasons: ['CI red: Lint'], failed: ['Lint'] }, [{ id: 7, name: 'Lint', conclusion: 'startup_failure', run_attempt: 1, jobs: [] }]).map((r) => r.id), [7]);
+  // A job that passed in the lost run does not cover a failed check of the same name elsewhere.
+  assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'unit'] }, [{ ...lost, jobs: [...lost.jobs, job('unit', 'success', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z')] }]), []);
+  const log = '\uFEFF2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
+  const lines = stepLog(log, unit.steps[0]);
+  assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
+  assert.match(brief({ repo: 'o/r', pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
+  assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
 });
