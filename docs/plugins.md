@@ -8,7 +8,7 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 ## Hosts
 
-The Claude Code files are the source: `hooks/claude-code.json`, `agents/*.md` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/host-files.mjs` writes the other hosts' files from them, and CI fails while a committed one is stale.
+The Claude Code files are the source: `hooks/claude-code.json`, `claude-code/agents/*.md` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/host-files.mjs` writes the other hosts' files from them, and CI fails while a committed one is stale.
 
 Each host has its notes, `hosts/<host>.md`: its command prefix, how questions and away work there, and its built-in review commands. The model line's `SessionStart` hook (`config.mts --hook`, with `--host codex` or `--host antigravity` on those hosts) adds the active host's notes to each session. The rules, skills, agents and hook lines every host loads name no host's command prefix, tool or built-in command, and refer to "your host notes" instead: the `Host-neutral text` step of `checks-core` fails on such a name outside `hosts/`, the host hook files and the generated host folders.
 
@@ -16,8 +16,8 @@ This table is the source of the differences between hosts:
 
 | Feature | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| Skills | yes, typed `/cedarloom:<name>` | yes, typed `$cedarloom:<name>` | partial: typed `/<name>`; the coordinator and the assistant need Claude Code (`metadata.claude-only`), so the build leaves out their `SKILL.md` |
-| Review agents | yes, `agents/*.md` | yes, `codex/agents/cedarloom-<agent>.toml`; Codex loads agents only from `~/.codex/agents/` or a project's `.codex/agents/`, so copy the files there | yes, `antigravity/agents/<agent>.md` |
+| Skills | yes, typed `/cedarloom:<name>` | yes, typed `$cedarloom:<name>` | partial: typed `/<name>`; the coordinator and the assistant are listed, as on Codex, but need Claude Code (`metadata.claude-only`) |
+| Review agents | yes, `claude-code/agents/*.md`, which the manifest lists | yes, `codex/agents/cedarloom-<agent>.toml`; Codex loads agents only from `~/.codex/agents/` or a project's `.codex/agents/`, so copy the files there | yes, `agents/<agent>.md` |
 | Built-in review commands | yes: a Claude reviewer runs `/code-review`, and `/security-review` for a critical change or when its brief asks; `/cedarloom:maintain` runs `/skill-doctor` | no: Codex has none, so a Claude reviewer reviews without them | no: Antigravity has none, so a Claude reviewer reviews without them |
 | Working rules, mishap line, model line, host notes | yes | yes, once you trust the hooks in `/hooks`; each arrives whole within an `additionalContextLimit` of 4,000 tokens ([Codex hooks](https://learn.chatgpt.com/docs/hooks)) | yes |
 | GitHub guard | yes (`Bash`, `Monitor`, `PowerShell`) | yes (`Bash`) | yes (`run_command`) |
@@ -26,7 +26,7 @@ This table is the source of the differences between hosts:
 | Away state | one machine-wide file and one file per Claude Code process in the plugin's data folder ([terminal questions](#terminal-questions)) | the mode and the machine-wide file of Claude Code's marketplace install (`~/.claude/plugins/data/cedarloom-cedarloom/ask/all.json`, under `CLAUDE_CONFIG_DIR` when set, or `$CLAUDE_PLUGIN_DATA`); no file per process | as on Codex: with a `mode` of `away` every Antigravity session stays away, and `/away off` changes nothing, since that mode is the only sign of a run nobody watches |
 | Coordinator, assistant | yes | no: they start Claude Code sessions and need its hooks (`metadata.claude-only`) | no: as on Codex |
 
-- Antigravity reads `agents/*.md` too, and refuses the Claude Code agents there, so its files sit in `antigravity/` (manifest, `hooks.json`, agents) and `node .github/scripts/host-files.mjs --build <folder>` copies them over a copy of the plugin, the installable plugin. The build's `rules/` files have no Antigravity trigger: `agy plugin validate` reports each as a rule that never applies, and the working-rules hook adds the rules instead.
+- Antigravity reads its manifest from `.antigravity-plugin/plugin.json`, and `agents/`, `rules/` and `hooks.json` from the plugin folder itself. So its agents and `hooks.json` sit there, the Claude Code agents sit in `claude-code/agents/`, and the plugin's own texts (working rules, worker brief) sit in `instructions/`, which no host reads as rules.
 - Antigravity starts each hook through `hooks/antigravity.mts`, which maps Antigravity's hook input to the shape the scripts read, runs the script in the agent's folder and maps its answer back. A call the guard or the switch lets through gets `{"decision": "allow"}`, which leaves it to Antigravity's own permission check. At session start, a hook that fails or an agent folder that does not exist adds a warning to the session. A hook that fails lets the call through, since Antigravity has no `onFailure` block.
 - Each hook checks its feature first on every host, so a feature switched off is off everywhere.
 - Codex runs a plugin hook only once you trust it in `/hooks`; a changed hook needs that again.
@@ -51,7 +51,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 ## Working rules
 
-- With `features.rules` on, the plugin adds the working rules in [rules/global.md](../plugins/cedarloom/rules/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
+- With `features.rules` on, the plugin adds the working rules in [instructions/global.md](../plugins/cedarloom/instructions/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
 - Subagents get no copy and work from their brief and agent definition.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
 - The skills name a working-rules section where they need the rule instead of repeating it.
@@ -261,6 +261,6 @@ The coordinator and the [watcher](watcher.md) pass workers only issue and pull r
 |---|---|
 | Issue title, body and comments | the coordinator writes the trusted thread into the brief's `Thread:` block and counts the comments left out. A body or comment with the line `<!-- cedarloom: agent -->`, which every worker post ends with since agents post under the owner's login, is headed `Agent text` |
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
-| Any other comment or review | not passed: `rules/worker.md` tells workers to read none themselves |
+| Any other comment or review | not passed: `instructions/worker.md` tells workers to read none themselves |
 
 Run unattended CedarLoom work only in an isolated environment: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer), with scoped tokens.

@@ -2,7 +2,7 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it, fixes what they find once, and has the fix rechecked. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/agents/review.md) and [recheck](../plugins/cedarloom/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## When it runs
 

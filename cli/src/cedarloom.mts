@@ -641,6 +641,8 @@ function todo(c: Extract<Command, { name: 'todo' }>) {
 
 // The marketplace source the README installs from, as owner/repo#branch.
 const SOURCE = 'CedarLoom/cedarloom#stable';
+// Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
+const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
 type HostName = 'claude-code' | 'codex' | 'antigravity';
 // A row of config compare: CedarLoom's suggested value of a host's key, the machine's, and for a difference the fix. missing: a
 // value is not set or not read (null), or the host is not installed.
@@ -741,13 +743,13 @@ function compare(): Row[] {
   let plugins: unknown;
   try { plugins = JSON.parse(listed?.stdout ?? ''); } catch { /* not installed */ }
   const agyPlugin = (Array.isArray(plugins) ? plugins : []).find((p): p is Doc => isObject(p) && p['name'] === PLUGIN);
-  if (!agyPlugin) absent('antigravity', `from a clone of ${SOURCE.split('#')[0]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`);
+  if (!agyPlugin) absent('antigravity', AGY_INSTALL);
   else {
     installedHosts.push('antigravity');
     if (typeof agyPlugin['path'] === 'string') loader ??= agyPlugin['path'];
     rows.push(
       compared('antigravity', 'installed', true, true, ''),
-      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(`from a clone of ${SOURCE.split('#')[0]} at ${SOURCE.split('#')[1]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`)),
+      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(AGY_INSTALL)),
       compared('antigravity', 'enabled', true, typeof agyPlugin['enabled'] === 'boolean' ? agyPlugin['enabled'] : null, `agy plugin enable ${PLUGIN}`),
     );
   }

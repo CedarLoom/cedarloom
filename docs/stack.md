@@ -18,11 +18,11 @@ Each path with what it holds and how it reaches a session.
 
 - [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace, read by Claude Code and Codex.
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
-- [plugins/cedarloom/rules/project.md](../plugins/cedarloom/rules/project.md): lines that point at the sections of a project's `AGENTS.md`.
+- [plugins/cedarloom/instructions/project.md](../plugins/cedarloom/instructions/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
-- [plugins/cedarloom/rules/worker.md](../plugins/cedarloom/rules/worker.md): the brief template of the workers the coordinator starts.
+- [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the brief template of the workers the coordinator starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
-- [plugins/cedarloom/rules/global.md](../plugins/cedarloom/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
+- [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
