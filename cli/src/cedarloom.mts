@@ -815,11 +815,13 @@ function compare(): Row[] {
   return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
 }
 
-// The usage table of scan.mts, then the page path report.mts prints; a refusal of either exits 1.
+// Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
+const REPORT_LIMITS = { timeout: 1_260_000, killSignal: 'SIGKILL' } as const;
+// The usage table of scan.mts, then the page path report.mts prints; a refusal or timeout of either exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
   for (const script of ['scan.mts', 'report.mts']) {
-    const out = run(process.execPath, [join(folderOf(PLUGIN), script), ...args]);
+    const out = run(process.execPath, [join(folderOf(PLUGIN), script), ...args], REPORT_LIMITS);
     if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
     process.stdout.write(out.stdout);
   }
