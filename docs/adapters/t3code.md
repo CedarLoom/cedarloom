@@ -14,7 +14,7 @@ It needs Node.js 22.18 or later in the 22 line, or 24.3 or later.
 
 - A running T3 Code server on the same machine: the desktop app, `t3 serve` or the background service (`t3 service install`). The `t3` command must be on `PATH`.
 - The repository added as a T3 Code project (`t3 project add <path>`), with `origin` as its remote.
-- A default provider and model for that project. Its default permission mode decides whether the worker stops to ask for approval. **Full access**, T3 Code's default, asks least, though a provider's own settings can still require an approval. A worker can still ask a question, and `status` then reports `needs-you`.
+- A default provider and model for that project, which a Claude Code worker runs on. A Codex or Antigravity worker needs that provider's default instance (`codex` or `antigravity`) set up in T3 Code. Its default permission mode decides whether the worker stops to ask for approval. **Full access**, T3 Code's default, asks least, though a provider's own settings can still require an approval. A worker can still ask a question, and `status` then reports `needs-you`.
 - **Leave T3 Code's pull request watch off for CedarLoom threads.** CedarLoom follows the pull request itself. The adapter turns on nothing of it, and the watch stays off unless someone asks the agent to watch or babysit a pull request, or clicks the eye icon on the thread.
 - T3 Code's automatic worktree cleanup (**Settings → Worktrees → Cleanup**, off by default) can remove a worker's worktree before CedarLoom has read its result. Keep it off for the projects CedarLoom works in, or let it remove only settled or archived threads.
 
@@ -27,13 +27,13 @@ Each subcommand prints one JSON object on stdout. A refused `cleanup` exits 1. A
 Starts a worker on a new branch (`--base`) or an existing one (no `--base`). It passes the brief to the thread on stdin and waits for T3 Code to report the worktree, until 100 seconds after the command started, inside the watcher's two-minute limit. Past that, it prints the job with an empty `worktree` and a stderr line; `status` reports the worktree once T3 Code does. If the thread ends first or cannot be read, the error names the job, and `status`, `stop` and `cleanup` work on it.
 
 ```sh
-node adapter/t3code.mts start --repo /path/to/repo --base main --branch feat/login --brief-file brief.md
+node adapter/t3code.mts start --repo /path/to/repo --base main --branch feat/login --brief-file brief.md --host claude
 {"job":"1a86a39b-d859-4460-8da2-c4f1f012f94e","worktree":"/path/to/worktrees/repo/t3-6c1f0a2e-3f0e9b6a91c2d4e7","branch":"feat/login"}
 ```
 
 T3 Code checks the worktree out on a throwaway branch named `t3/<id>`, or a name it picks for the thread later. The worker pushes `HEAD:refs/heads/<branch>`, as on every runtime.
 
-`start` checks a `--permission-mode` value (`default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2 and starts nothing), then ignores it with one line on stderr: the thread runs in the T3 Code project's own permission mode (see Known limits). It checks `--model` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) the same way and ignores them with one line on stderr: the thread runs on the project's own model.
+`start` checks `--host`, `--permission-mode`, `--model` and `--effort` as every adapter does ([Command](../runtime-adapters.md#command); a value the host does not take exits 2 and starts nothing). It ignores the mode with one line on stderr: the thread runs in the T3 Code project's own permission mode (see Known limits). A Codex or Antigravity worker needs `--model`: the thread starts on `--provider <host> --model <model>`, with a Codex effort as `--option reasoningEffort=<effort>`. For Claude Code it ignores `--model` and `--effort` with one line on stderr, since T3 Code names Claude models by full model id: the thread runs on the project's own provider and model.
 
 ### `status`
 
@@ -77,7 +77,7 @@ T3 Code is not installed where this adapter was written. The mapping comes from 
 
 | Subcommand | T3 Code | Confidence |
 |---|---|---|
-| `start` | `git fetch origin <branch or base>`, then `t3 thread start <repo> - --worktree origin/<branch or base> --json`. It prints `{threadId, projectId, runId}`, then the adapter polls `t3 thread show <id> --messages 0 --json` until `thread.worktreePath` is set. | medium: the flags and output come from the source; the timing of the worktree path comes from reading the launch service |
+| `start` | `git fetch origin <branch or base>`, then `t3 thread start <repo> - --worktree origin/<branch or base> [--provider <host> --model <model> [--option reasoningEffort=<effort>]] --json`. It prints `{threadId, projectId, runId}`, then the adapter polls `t3 thread show <id> --messages 0 --json` until `thread.worktreePath` is set. | medium: the flags and output come from the source; the timing of the worktree path comes from reading the launch service |
 | `status` | `t3 thread show <id> --messages 0 --json` gives `{thread, messages, error}`. If `thread.pendingRequestCount > 0`, the status is `needs-you`. If `thread.status` is `idle`, `completed`, `failed`, `cancelled`, `interrupted` or `rolled_back`, the thread has ended and the result file decides; without one, `cancelled`, `interrupted` and `rolled_back` give `stopped`, `failed` gives `failed`, and `idle` and `completed` give `needs-you`. Every other state (`preparing`, `queued`, `starting`, `running`, `waiting`) counts as `running`. | high |
 | `stop` | none: see Known limits | gap |
 | `cleanup` | the `status` read, then `git worktree remove`, `git branch -D` of T3 Code's branch, and `git update-ref --stdin` deletes for the thread's checkpoint refs | medium: the ref name is derived from T3 Code internals that could change |
@@ -98,8 +98,9 @@ Sources:
 
 ## Known limits
 
+- **Codex hook trust.** T3 Code starts Codex itself, so a Codex worker gets no `--dangerously-bypass-hook-trust`: Codex skips the CedarLoom hooks, the GitHub guard included, until you trust them again in its `/hooks` after a plugin update ([Command](../runtime-adapters.md#command)).
 - **No permission mode per worker.** `t3 thread start` has no flag for a thread's permission mode (its flags: [apps/server/src/cli/thread.ts](https://github.com/pingdotgg/t3code/blob/6c0626ae605ac2fa390dba27e0bc6013c050719a/apps/server/src/cli/thread.ts#L1004-L1047)), so a thread starts in its project's default, which decides what the worker may do. `start` ignores `--permission-mode`, and the CedarLoom watcher's `workerPermissionMode` has no effect with T3 Code. For Claude Code, T3 Code maps Full access to `bypassPermissions`, Auto-accept edits to `acceptEdits`, Auto to `auto` and Supervised to `default` ([ClaudeAdapterV2.ts](https://github.com/pingdotgg/t3code/blob/6c0626ae605ac2fa390dba27e0bc6013c050719a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts#L4021-L4031)).
-- **No model per worker.** `t3 thread start` has no model or effort option either, so a thread runs on its project's default provider and model. `start` ignores `--model` and `--effort`, and the CedarLoom `build` role has no effect with T3 Code.
+- **No Claude model per worker.** A Claude Code worker runs on its project's default provider and model, so the CedarLoom `build` role picks only the host for it. A project whose default provider is not Claude Code runs that provider instead.
 - **No stop.** The `t3` command offers `thread start`, `send`, `show` and `list`, and none of them stops a thread. T3 Code stops a thread with its Stop button, or with the MCP tool `t3_thread_interrupt` and `stop: true`. Both need a person or an OAuth-signed MCP client. `stop` exits 2 for a running worker and names the thread to stop in T3 Code.
 - **No detached worktree.** T3 Code always checks a worktree out on a branch. It also refuses `--branch <name>` when that branch exists locally, which is the case for the branch of an earlier worker that has not been cleaned up. So the adapter passes no `--branch`. The throwaway branch stands in for a detached HEAD, and `cleanup` deletes it. Inside T3 Code, the thread shows that branch instead of the CedarLoom branch.
 - **Checkpoint refs of nested repositories stay.** `cleanup` deletes the refs of the thread's root scope. Refs of nested repositories or submodules use a path the `t3` command does not report. T3 Code's storage cleanup removes them after you delete the thread in T3 Code.

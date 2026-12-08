@@ -67,7 +67,7 @@ test('a skill flag is a bare true or false, read without its trailing blanks', (
 });
 test('the skills table reads the start flags as the lint does', () => {
   const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cedarloom');
-  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`)');
+  assert.equal(entry('disable-model-invocation: true ').start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`)');
   assert.equal(entry('user-invocable: false\t').start, 'the agent');
   assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
   assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);

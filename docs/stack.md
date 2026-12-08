@@ -2,11 +2,11 @@
 
 This page lists the tools CedarLoom works with and where each part of the plugin lives in this repository. It is for readers who want to know how CedarLoom is built. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
 
-CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex and Antigravity ([hosts](plugins.md#hosts)). It holds the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code, Herdr and Paseo; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
+CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex, Antigravity and OpenCode ([hosts](plugins.md#hosts)). It holds the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code, Herdr and Paseo; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
 
 ## Supported hosts
 
-CedarLoom supports Claude Code, Codex and Antigravity. What each feature does on each of them: [Hosts](plugins.md#hosts).
+CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. What each feature does on each of them: [Hosts](plugins.md#hosts).
 
 Other hosts that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the GitHub guard and the workers are not enforced there.
 
@@ -35,7 +35,7 @@ Each path with what it holds and how it reaches a session.
 - [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the brief template of the workers the coordinator starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
 - [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
-  - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity; no setup installs it as a rule file.
+  - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
 - [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.
@@ -44,8 +44,8 @@ Each path with what it holds and how it reaches a session.
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/hooks/github-guard](../plugins/cedarloom/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, and fails open ([plugins](plugins.md#github-guard)).
   - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled.
-- [plugins/cedarloom/adapter/plain.mts](../plugins/cedarloom/adapter/plain.mts): the plain runtime adapter, which runs headless `claude -p` workers in git worktrees ([Runtime adapters](runtime-adapters.md)).
-- [plugins/cedarloom/adapter/terminal.mts](../plugins/cedarloom/adapter/terminal.mts): the terminal runtime, which runs interactive `claude` workers in new terminal windows, on the plain adapter's worktree setup.
+- [plugins/cedarloom/adapter/plain.mts](../plugins/cedarloom/adapter/plain.mts): the plain runtime adapter, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Runtime adapters](runtime-adapters.md)).
+- [plugins/cedarloom/adapter/terminal.mts](../plugins/cedarloom/adapter/terminal.mts): the terminal runtime, which runs interactive `claude`, `codex` or `agy` workers in new terminal windows, on the plain adapter's worktree setup.
   - Not linked; a caller runs it with `node`.
 - [plugins/cedarloom/skills/debloat/token-budget.mjs](../plugins/cedarloom/skills/debloat/token-budget.mjs): measures tokens and checks a cut plan for `debloat`.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).

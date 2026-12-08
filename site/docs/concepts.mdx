@@ -60,7 +60,7 @@ In depth: [The default flow](../../docs/workflow.md#the-default-flow), [The crit
 | Coordinator | a session you open with `/cedarloom:coordinate <path> <issues or goal>`: takes the issues, or turns a goal into issues you approve, and starts one worker per issue |
 | Worker | a session, started in the configured runtime, that builds one issue in its own worktree and opens the pull request |
 | Reviewer | fresh review subagents in each build or fix session |
-| Watcher | a background process on your computer. It follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts. At a higher [level](#terms) it also builds issues you mark ready and runs weekly audits. |
+| Watcher | a background process on your computer. It follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts. Where you switch them on, it also builds issues you mark ready and runs scheduled audits. |
 
 The coordinator, the workers and the watcher run only when you start them. Until then, you and Claude Code work as usual, with the workflow above.
 
@@ -110,21 +110,21 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 
 | Term | Meaning |
 |---|---|
-| Worker | A Claude Code session started in a runtime. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
-| Coordinator | The session of `/cedarloom:coordinate`: it turns a goal into issues, starts one worker per issue and tracks them. At level b or c the watcher starts one for ready issues. |
+| Worker | A Claude Code, Codex or Antigravity session started in a runtime. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
+| Coordinator | The session of `/cedarloom:coordinate`: it turns a goal into issues, starts one worker per issue and tracks them. Where `readyIssues` is on, the watcher starts one for ready issues. |
 | Assistant | The skill `/cedarloom:assistant`, which any Claude Code session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
 | Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify, research or gather. It sees only its brief and the code. |
-| Ready issue | An open issue with the ready label, `readyLabel` (default `cl:ready`), added by someone with write access. At level b or c the watcher has a coordinator build it. |
+| Ready issue | An open issue with the ready label, `readyIssues.label` (default `cl:ready`), added by someone with write access. Where `readyIssues` is on, the watcher has a coordinator build it. |
 | `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
 | `needs-owner` | A label: the owner decides and merges. Until you answer or remove the label, the watcher starts follow-ups only for a merge conflict or a failed check. |
-| Weekly run | At level c, an audit of a repository that changes nothing: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default. Its report becomes one issue labelled `needs-owner`. |
+| Scheduled run | An audit of a repository that changes nothing, once you switch it on in `schedules`: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default. Its report becomes one issue labelled `needs-owner`. |
 
 ### The watcher
 
 | Term | Meaning |
 |---|---|
-| Watcher | The Node.js loop of the plugin that follows pull requests, security alerts, ready issues and weekly runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
-| Unattended level | The `level` setting, `a`, `b` or `c`, for how much the watcher does alone: `a` (default) pull requests and alerts, `b` also ready issues, `c` also weekly runs. The strictest level any layer sets wins, and a committed `level` alone raises nothing. |
+| Watcher | The Node.js loop of the plugin that follows pull requests, security alerts, ready issues and scheduled runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
+| Watcher switches | `readyIssues` and `schedules`, which say what the watcher does alone besides pull requests and alerts: ready issues (off by default) and each scheduled run (off by default). Only your machine config or its `repos` section switches one on; off in any layer wins, and a committed `cedarloom.json` may only switch off. |
 | Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
 | Event hint | A GitHub event on a pull request the watcher follows (a check finished, a review) that wakes it early. The poll still decides. |
 | Pause | A repository in `watch.paused` stays watched, but nothing starts or merges there until `cedarloom resume`. |
@@ -161,7 +161,7 @@ In depth: [the plugin](/reference/plugins), [the workflow skill](../../plugins/c
 
 ### Do I need to run an app or a server?
 
-No. CedarLoom is the one `cedarloom` plugin for Claude Code, Codex and Antigravity. The watcher is optional and runs as a Node.js process on your computer, started with `cedarloom start` of the `cedarloom` CLI.
+No. CedarLoom is the one `cedarloom` plugin for Claude Code, Codex, Antigravity and OpenCode. The watcher is optional and runs as a Node.js process on your computer, started with `cedarloom start` of the `cedarloom` CLI.
 
 ### Will CedarLoom merge my pull requests?
 
@@ -169,11 +169,11 @@ Not by default. With `features.guard` on (the default), the GitHub guard of the 
 
 ### Does it spend tokens while nothing happens?
 
-Only when work runs. The workflow adds review subagents to the tasks you give Claude. The watcher runs no model until it starts a worker: a pull request follow-up, a security alert fix, a ready issue at level b, or a weekly run at level c.
+Only when work runs. The workflow adds review subagents to the tasks you give Claude. The watcher runs no model until it starts a worker: a pull request follow-up, a security alert fix, a ready issue, or a scheduled run.
 
 ### Does it work with Codex?
 
-Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the coordinator and the assistant need Claude Code, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
+Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate; the coordinator and the assistant need Claude Code, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
 
 ### How do I turn a part off?
 
