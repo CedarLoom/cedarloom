@@ -213,9 +213,9 @@ node plugins/cedarloom/skills/workflow/threads.mts reply <pr> <comment id> <file
 node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...         # resolve threads
 ```
 
-- `list` prints each thread by its opening comment: `id` (the thread), `comment` (the comment id `reply` takes), `path`, `line` (null when outdated), `outdated`, `author` (an app as `<slug>[bot]`), `bot`, `url`, `body`. The watcher reads the threads with the same query.
+- `list` prints each thread by its opening comment: `id` (the thread), `comment` (the comment id `reply` takes), `path`, `line` (GitHub's thread line, which may be null), `outdated`, `author` (an app as `<slug>[bot]`), `bot`, `url`, `body`. The watcher reads the threads with the same query.
 - `reply` ends the text with the agent line, once, and prints the reply's URL.
-- Exit 2 is a usage error; a failed gh call exits 1.
+- Exit 2 is a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
 
 ## Switch off per project
 

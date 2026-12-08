@@ -9,7 +9,8 @@ import { AGENT_LINE, byAgent } from '../skills/coordinate/thread.mjs';
 import { PUBLIC } from './alerts.mts';
 
 const MAX_FOLLOW_UPS = 2;
-const THREADS_SCRIPT = fileURLToPath(new URL('../skills/workflow/threads.mts', import.meta.url));
+// Quoted: the plugin's path may hold a space.
+const THREADS_SCRIPT = JSON.stringify(fileURLToPath(new URL('../skills/workflow/threads.mts', import.meta.url)));
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
 export const PAUSED = 'paused (watch.paused)';
