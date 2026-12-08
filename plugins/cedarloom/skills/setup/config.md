@@ -13,9 +13,9 @@ Contents: [Current config](#current-config), [Repo config](#repo-config), [Machi
 
 ## Repo config
 
-Ask, recommending the first: a committed `cedarloom.json` at the repository root, which changes only through a pull request and holds for every contributor; local only, the `repos["<owner/repo>"]` section of the machine config; or none. For local only, warn once: any session on this machine can change this repository's merge rules and level there without a pull request.
+Ask, recommending the first: a committed `cedarloom.json` at the repository root, which changes only through a pull request and holds for every contributor; local only, the `repos["<owner/repo>"]` section of the machine config; or none. For local only, warn once: any session on this machine can change this repository's merge rules and watcher switches there without a pull request.
 
-A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A reviewer other than a Claude one stays in the section: the committed file refuses it. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there adds to the committed file's list. `merge` and `level` stay in the section.
+A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A reviewer other than a Claude one stays in the section: the committed file refuses it. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there adds to the committed file's list. `merge`, `readyIssues` and `schedules` stay in the section.
 
 Its keys, each asked:
 
@@ -23,7 +23,7 @@ Its keys, each asked:
 - `sensitivePaths`: the trigger paths of each deploy-on-merge workflow the user keeps out of the watcher's merges ([AGENTS.md and CLAUDE.md](SKILL.md#3-agentsmd-and-claudemd)). The watcher never merges a pull request that touches one, on top of its built-in list.
 - `models` (not the watcher's): only when the user asks for model roles or reviewers in this repository. A repo layer may raise `build` and `light`, never lower them, and add reviewers to `review`.
 - `features` (not the watcher's): only when the user wants a feature on in this repository that the machine config leaves off: `rules`, `guard`, `away` or `monitor`, each `true`. A committed file may only turn a feature on; turn one off in the local section.
-- In the local section only: the watcher's `merge` and `level` ([Machine config](#machine-config)). A committed `"merge": true` or `"level": "b"` turns nothing on: say so where the file holds one.
+- In the local section only: the watcher's `merge`, `readyIssues` and `schedules` ([Machine config](#machine-config)). A committed `"merge": true` turns nothing on, and a committed switch set to `true` is refused: say so where the file holds one.
 
 Absent: propose it with each key that has a value, the committed file also with `$schema` (`https://cedarloom.github.io/cedarloom/schema/cedarloom.json`). No key with a value: propose none and say so. Present: propose the answers it lacks; an answer that differs from a value the file already sets is a plan item of its own that shows the old and the new value, and without approval the file keeps its value. `sensitivePaths` only gains entries: an answer adds paths and never removes one.
 
@@ -41,7 +41,8 @@ The watcher's settings below and [Watcher start and stop](#watcher-start-and-sto
 - `watch.owners` (GitHub logins whose repositories the watcher discovers) or `watch.repos` (`{ "<owner/repo>": "<absolute path of its clone>" }`), recommending `watch.repos` with this repository.
 - `merge` per repository, in `repos["<owner/repo>"]`, recommending off: on, the watcher merges a trusted pull request once its checks are green.
 - `notify.ntfy` (default none), recommending it where Podman is installed: the topic URL that gets each machine incident notification of the watcher ([machine checks](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#machine-checks)). Propose `https://ntfy.sh/cl-` followed by 32 random hex characters (`node -e "console.log(require('node:crypto').randomBytes(16).toString('hex'))"`), or the user's self-hosted ntfy URL. Say that the topic name is the secret and to subscribe to it in the ntfy app.
-- `alerts` (default on: fix workers for security alerts) and `level` (`"a"` default; `"b"` also builds the issues marked ready), for every repository or in a repository's section.
+- `alerts` (default on: fix workers for security alerts), for every repository or in a repository's section.
+- `readyIssues.enabled` (default off), recommending off: on, the watcher builds the issues marked `cl:ready`. `schedules`: which runs to switch on, one multiSelect question (`maintain`, `backlog`, both off by default), each as `schedules.runs.<run>.enabled`; recommend none. Ask both for every repository or in a repository's section, and write only `true`: off in any layer wins, so a `false` for every repository would block a repository's `true`.
 
 Before the plan shows it, check the new file: write it as `<temporary folder>/cedarloom/cedarloom.json` and run `XDG_CONFIG_HOME=<temporary folder> check --repo <owner/repo>`, which must exit 0. Write it two-space indented with a final newline.
 

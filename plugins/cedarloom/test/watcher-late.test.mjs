@@ -5,7 +5,7 @@ import { defaultBranch, late, outcomeOf, withPr } from '../watcher/cedarloom.mts
 const started = '2026-12-01T10:00:00Z';
 const at = (time) => Date.parse(`2026-12-01T${time}Z`);
 
-test('watcher: a follow-up or fix worker is out of time 2 hours after it started or ran again after it waited, a coordinator or weekly run after coordinatorHours', () => {
+test('watcher: a follow-up or fix worker is out of time 2 hours after it started or ran again after it waited, a coordinator or scheduled run after coordinatorHours', () => {
   for (const [job, time, out] of [
     [{ followUp: true, pr: 7 }, '11:59:59', false],
     [{ followUp: true, pr: 7 }, '12:00:00', true],

@@ -1,4 +1,4 @@
-// Usage, as a hook command: node ask.mjs [--host claude|codex|antigravity]
+// Usage, as a hook command: node ask.mjs [--host claude|codex|antigravity|opencode]
 // The question tool's switch for three hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
 // UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers.
 // On another host than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
@@ -15,7 +15,7 @@ import { awayEnd, configMode, configSettings, machineBy, machineEnd, machineFile
 if (!configSettings().features.away) process.exit(0);
 
 const { host } = parseArgs({ options: { host: { type: 'string', default: 'claude' } } }).values;
-if (!['claude', 'codex', 'antigravity'].includes(host)) throw new Error(`--host ${host}: must be claude, codex or antigravity`);
+if (!['claude', 'codex', 'antigravity', 'opencode'].includes(host)) throw new Error(`--host ${host}: must be claude, codex, antigravity or opencode`);
 if (host !== 'claude') process.env.CLAUDE_PLUGIN_DATA ||= join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
 const dir = windowDir();
 // An inherited CLAUDE_PID, or this process's parent, could name a Claude Code process's file.

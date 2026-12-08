@@ -1,8 +1,9 @@
-// The Paseo runtime adapter (docs/adapters/paseo.md): runs one Claude Code agent per job in a Paseo workspace, on a detached git
-// worktree set up as the plain adapter does.
-// Usage: node paseo.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode> [--model <model>]
+// The Paseo runtime adapter (docs/adapters/paseo.md): runs one Claude Code, Codex or Antigravity agent per job in a Paseo workspace, on
+// a detached git worktree set up as the plain adapter does.
+// Usage: node paseo.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>]
 //   [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
+import { prompt, type Host } from './hosts.mts';
 import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, stateDir, writeBrief, writeJob, type Result } from './plain.mts';
 
 // agent: recorded once `paseo agent run` printed it; a job without one is a start that could not undo its workspace.
@@ -48,11 +49,20 @@ const id = (printed: Record<string, unknown>, key: string) => {
   return value;
 };
 
+// Paseo's mode for a worker's host, which names its provider, and permission mode (its provider manifest and Antigravity plugin):
+// Claude Code's modes are plan, default, acceptEdits, auto and bypassPermissions; Codex's auto-review routes approvals to Codex's
+// auto-reviewer.
+const PASEO_MODES: Record<Host, Record<string, string>> = {
+  claude: { default: 'default', acceptEdits: 'acceptEdits', auto: 'auto', bypassPermissions: 'bypassPermissions' },
+  codex: { auto: 'auto-review', bypassPermissions: 'full-access' },
+  antigravity: { auto: 'auto', bypassPermissions: 'full-access' },
+};
+
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, worktree, repo, branch, brief, values }) => {
-    const { 'permission-mode': mode = '', model, effort } = values;
-    // Paseo's Claude Code modes are plan, default, acceptEdits, auto and bypassPermissions; it refuses another.
-    if (mode === 'dontAsk') throw new Error('Paseo runs Claude Code in no dontAsk mode: set workerPermissionMode to another mode');
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, worktree, repo, branch, brief, worker }) => {
+    const { host, mode = '', model, effort } = worker;
+    const paseoMode = PASEO_MODES[host][mode];
+    if (paseoMode === undefined) throw new Error(`Paseo runs ${host} in no ${mode} mode: set workerPermissionMode to another mode`);
     writeBrief(worktree, brief);
     const paseoEnv = Object.fromEntries(PASEO_VARS.flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k] as string]])));
     // A workspace of its own for the folder git made: Paseo's own worktrees check out or make a named branch, and a worker needs a
@@ -62,8 +72,8 @@ function start(argv: string[]) {
     // Recorded before the agent starts, so a start the caller kills leaves a job that cleanup reaches.
     writeJob(jobsDir(), record);
     try {
-      const run = paseo(paseoEnv, 'agent', 'run', '--no-wait', '--workspace', workspace, '--provider', 'claude', '--title', branch, '--mode', mode,
-        ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--thinking', effort]), PROMPT);
+      const run = paseo(paseoEnv, 'agent', 'run', '--no-wait', '--workspace', workspace, '--provider', host, '--title', branch, '--mode', paseoMode,
+        ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--thinking', effort]), prompt(host, PROMPT));
       const agent = id(run, 'agentId');
       // Paseo creates the agent and exits 0 even when its first turn fails to start (a model without the effort, say): then it prints
       // created, not running.
