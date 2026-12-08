@@ -1,5 +1,6 @@
 // One usage reader per host, each without a model turn: per account its host, an id (never an address), each window's used percent
-// and reset time, and the per-model windows the reading has. Claude Code: `cswap list --json`. Codex: `codex-auth list --json
+// and reset time, and the per-model windows the reading has. Claude Code: `cswap list --json`, which only reads its accounts, else
+// the signed-in account through Claude Code's get_usage control request. Codex: `codex-auth list --json
 // --skip-api`, else the signed-in account through `codex app-server`. Antigravity: `agy usage --json` with `agy models`. A host whose
 // program is missing or whose call fails reads unknown.
 // Usage: node host-usage.mts <claude | codex | antigravity>...   prints the readings of those hosts as one JSON array.
@@ -66,6 +67,27 @@ export function parseCswap(text: string): Account[] {
     if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.id} as ok without its 5-hour and 7-day windows`);
     return account;
   });
+}
+
+// The answer of Claude Code's get_usage control request: the signed-in account's plan rate limits, the windows the status line
+// shows as rate_limits. A weekly_scoped limit is the 7-day window of its model.
+export function parseClaudeUsage(answer: unknown): Account {
+  const limits = isObject(answer) && answer['rate_limits_available'] === true ? answer['rate_limits'] : undefined;
+  if (!isObject(limits)) throw new Error('claude has no plan rate limits for the signed-in account');
+  const window = (w: unknown, key: string): Window | null => {
+    if (w === undefined || w === null) return null;
+    if (!isObject(w) || !percent(w[key])) throw new Error('claude sent a window without a percentage');
+    return { pct: w[key] as number, resetsAt: iso(w['resets_at'], 'claude') };
+  };
+  const models: Record<string, Windows> = {};
+  for (const l of Array.isArray(limits['limits']) ? limits['limits'] : []) {
+    if (!isObject(l) || l['kind'] !== 'weekly_scoped') continue;
+    const model = isObject(l['scope']) && isObject(l['scope']['model']) ? l['scope']['model']['display_name'] : undefined;
+    if (typeof model !== 'string' || !model) throw new Error('claude sent a model window without a name');
+    models[model.toLowerCase()] = { five: null, seven: window(l, 'percent') };
+  }
+  const five = window(limits['five_hour'], 'utilization'), seven = window(limits['seven_day'], 'utilization');
+  return { host: 'claude', id: 'signed-in', active: true, disabled: false, status: five && seven ? 'ok' : 'no_data', age: 0, five, seven, models };
 }
 
 // The 5-hour and 7-day windows of a Codex limit, told apart by their length in minutes.
@@ -139,29 +161,30 @@ export function parseAgyUsage(usageText: string, modelsText: string): Account {
   return { host: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models };
 }
 
-// The child environment: the user's tools read their accounts under HOME and find their helpers on PATH.
-const env = () => ({ LC_ALL: 'C', HOME: homedir(), PATH: process.env['PATH'] ?? '', ...(process.env['CODEX_HOME'] ? { CODEX_HOME: process.env['CODEX_HOME'] } : {}) });
+// The child environment: the user's tools read their accounts under HOME, or the folder their own variable names, find their
+// helpers on PATH, and Claude Code finds its sign-in in the macOS keychain by USER.
+const env = () => ({ LC_ALL: 'C', HOME: homedir(), PATH: process.env['PATH'] ?? '', ...Object.fromEntries(['USER', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))) });
 const call = async (file: string, args: string[]) => (await promisify(execFile)(file, args, { encoding: 'utf8', env: env(), timeout: CALL_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true })).stdout;
 
-// The app server answers only while its stdin stays open: initialize, then account/rateLimits/read.
-function appServer(file: string): Promise<unknown> {
-  const child = spawn(file, ['app-server'], { env: env(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+// A program that answers JSON lines only while its stdin stays open: it gets the first line, and each line it prints goes to reply,
+// which sends more lines, returns the answer, or throws to refuse.
+function converse(file: string, args: string[], name: string, first: object, reply: (message: Record<string, unknown>, send: (message: object) => void) => unknown): Promise<unknown> {
+  const child = spawn(file, args, { env: env(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
   const lines = createInterface({ input: child.stdout });
   let timer: NodeJS.Timeout | undefined;
   return new Promise<unknown>((done, fail) => {
     child.on('error', fail);
     child.stdin.on('error', fail);
-    timer = setTimeout(() => fail(new Error('codex app-server ran past 10 s')), CALL_MS);
-    child.on('exit', () => fail(new Error('codex app-server ended before it read the rate limits')));
+    timer = setTimeout(() => fail(new Error(`${name} ran past 10 s`)), CALL_MS);
+    child.on('exit', () => fail(new Error(`${name} ended before it answered`)));
     lines.on('line', (line) => {
-      let message: { id?: number; result?: unknown; error?: unknown };
+      let message: unknown;
       try { message = JSON.parse(line); } catch { return; }
-      if (message.error !== undefined && (message.id === 1 || message.id === 2)) return fail(new Error('codex app-server refused the rate limits read'));
-      if (message.id === 1) { send({ jsonrpc: '2.0', method: 'initialized' }); send({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read' }); }
-      if (message.id === 2) done(message.result);
+      if (!isObject(message)) return;
+      try { const answer = reply(message, send); if (answer !== undefined) done(answer); } catch (e) { fail(e); }
     });
-    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'cedarloom', version: '0' } } });
+    send(first);
   }).finally(() => {
     clearTimeout(timer);
     lines.close();
@@ -170,6 +193,22 @@ function appServer(file: string): Promise<unknown> {
     child.kill('SIGKILL');
   });
 }
+
+// codex app-server: initialize, then account/rateLimits/read.
+const appServer = (file: string) => converse(file, ['app-server'], 'codex app-server', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'cedarloom', version: '0' } } }, (message, send) => {
+  if (message['error'] !== undefined && (message['id'] === 1 || message['id'] === 2)) throw new Error('codex app-server refused the rate limits read');
+  if (message['id'] === 1) { send({ jsonrpc: '2.0', method: 'initialized' }); send({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read' }); }
+  return message['id'] === 2 ? (message['result'] ?? null) : undefined;
+});
+
+// A Claude Code session that runs no hook, MCP server or model turn and keeps no transcript answers the get_usage control request.
+const CLAUDE_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}'];
+const claudeUsage = (file: string) => converse(file, CLAUDE_ARGS, 'claude', { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } }, (message) => {
+  const response = message['type'] === 'control_response' && isObject(message['response']) && message['response']['request_id'] === 'usage' ? message['response'] : undefined;
+  if (!response) return undefined;
+  if (response['subtype'] !== 'success') throw new Error('claude refused the usage read');
+  return response['response'] ?? null;
+});
 
 const failed = (e: unknown, name: string) => ((e as { code?: unknown }).code === 'ETIMEDOUT' || (e as { killed?: boolean }).killed ? `${name} ran past 10 s` : (e as Error).message.startsWith(name) ? (e as Error).message : `${name} failed`);
 
@@ -181,7 +220,9 @@ export async function readHost(host: Host, now = Date.now()): Promise<HostUsage>
   };
   if (host === 'claude') {
     const cswap = program('cswap');
-    return cswap ? reading('cswap', async () => parseCswap(await call(cswap, ['list', '--json']))) : unknown('cswap', 'cswap not on PATH');
+    if (cswap) return reading('cswap', async () => parseCswap(await call(cswap, ['list', '--json'])));
+    const claude = program('claude');
+    return claude ? reading('claude get_usage', async () => [parseClaudeUsage(await claudeUsage(claude))]) : unknown('claude get_usage', 'neither cswap nor claude on PATH');
   }
   if (host === 'codex') {
     const auth = program('codex-auth'), codex = program('codex');
