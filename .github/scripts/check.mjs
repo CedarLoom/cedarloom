@@ -26,19 +26,19 @@ const tmp = mkdtempSync(join(tmpdir(), 'cl-check-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 // git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
 const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
-// The test files in the given folders, with the coverage of the package's own files held to the group's floors (the CLI
-// tests also run plugin scripts) and written as lcov for changedLines; a step with none fails rather than passing with no test run.
+// The test files in the given folders, with the coverage of the package's own files, tests and their helpers apart, held to the
+// group's floors (the CLI tests also run plugin scripts) and written as lcov for changedLines; a step with none fails rather than passing with no test run.
 function tests(group, pkg, ...dirs) {
   const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs')).map(f => `${d}/${f}`) : []));
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
   const { lines, branches, functions } = floors[group];
-  return node(...testEnv, '--experimental-test-coverage', `--test-coverage-include=${pkg}/**`, `--test-coverage-lines=${lines}`,
-    `--test-coverage-branches=${branches}`, `--test-coverage-functions=${functions}`, '--test-reporter=spec', '--test-reporter-destination=stdout',
+  return node(...testEnv, '--experimental-test-coverage', `--test-coverage-include=${pkg}/**`, '--test-coverage-exclude=**/test/**',
+    `--test-coverage-lines=${lines}`, `--test-coverage-branches=${branches}`, `--test-coverage-functions=${functions}`, '--test-reporter=spec', '--test-reporter-destination=stdout',
     '--test-reporter=lcov', `--test-reporter-destination=${join(tmp, `${group}.lcov`)}`, ...files);
 }
 
 // With --changed: the group's floors are no lower than at the merge base, and the changed lines of the package's scripts are
-// covered at least to the changed-line floor, blank lines apart. A new script the tests never load counts each line as uncovered.
+// covered at least to the changed-line floor, blank lines apart. A script the tests never load counts each changed line as uncovered.
 function changedLines(group, prefix) {
   if (!files) return { ok: true, text: '' };
   const base = values.changed;
@@ -59,30 +59,29 @@ function changedLines(group, prefix) {
       current.set(Number(n), Number(hits));
     }
   }
-  // Per changed file of the package: whether it is new, and its added or edited lines. Rename detection keeps a moved
+  // Per changed file of the package: its added or edited lines. Rename detection keeps a moved
   // script to its edited lines; a header line counts only before the file's first hunk.
   const changed = new Map();
   let entry;
   let header = false;
-  // Unquoted paths; git ends a path that holds a space with a tab.
-  for (const line of git('-c', 'core.quotePath=false', 'diff', '-U0', '-M', '--no-color', '--no-ext-diff', '--merge-base', base, '--', prefix).join('').split('\n')) {
+  // Unquoted paths with fixed prefixes, whatever the user's diff config; git ends a path that holds a space with a tab.
+  for (const line of git('-c', 'core.quotePath=false', 'diff', '-U0', '-M', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--merge-base', base, '--', prefix).join('').split('\n')) {
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (line.startsWith('diff --git ')) [entry, header] = [{ added: false, lines: [] }, true];
-    else if (header && line.startsWith('new file mode')) entry.added = true;
+    if (line.startsWith('diff --git ')) [entry, header] = [[], true];
     else if (header && line.startsWith('+++ b/')) changed.set(line.slice(6).replace(/\t$/, ''), entry);
     else if (hunk) {
       header = false;
-      for (let i = 0; i < Number(hunk[2] ?? 1); i++) entry.lines.push(Number(hunk[1]) + i);
+      for (let i = 0; i < Number(hunk[2] ?? 1); i++) entry.push(Number(hunk[1]) + i);
     }
   }
   // shortcut: an uncommitted move counts as a new file; commit it for a rename-aware count.
-  for (const f of git('ls-files', '-z', '--others', '--exclude-standard')) if (f.startsWith(prefix)) changed.set(f, { added: true, lines: null });
+  for (const f of git('ls-files', '-z', '--others', '--exclude-standard')) if (f.startsWith(prefix)) changed.set(f, null);
   let total = 0;
   let covered = 0;
   const uncovered = [];
-  for (const [f, { added, lines }] of changed) {
+  for (const [f, lines] of changed) {
     const hits = report.get(f);
-    if (!hits && !(added && /\.m[jt]s$/.test(f) && !f.endsWith('.d.mts') && !f.includes('/test/'))) continue;
+    if (!hits && !(/\.m[jt]s$/.test(f) && !f.endsWith('.d.mts') && !f.includes('/test/'))) continue;
     const text = readFileSync(join(root, f), 'utf8').split('\n');
     const missed = [];
     for (const n of lines ?? text.map((_, i) => i + 1)) {
