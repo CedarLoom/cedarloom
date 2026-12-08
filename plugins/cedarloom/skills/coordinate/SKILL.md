@@ -5,7 +5,6 @@ disable-model-invocation: true
 argument-hint: "<repository path> [<issue numbers> | <goal> | status]"
 metadata:
   writes: "The issues you approve, one brief file per worker under `$XDG_STATE_HOME/cedarloom/coordinate/`, and each worker's worktree through the adapter. It merges, pushes and comments nothing itself."
-  claude-only: "true"
 ---
 
 # Coordinate

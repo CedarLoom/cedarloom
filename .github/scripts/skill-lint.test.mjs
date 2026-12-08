@@ -74,10 +74,9 @@ test('the skills table reads the start flags as the lint does', () => {
 });
 test('own front matter fields go under metadata as quoted strings of the known keys', () => {
   const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "x"\n${fields}` })).join();
-  assert.equal(lint('metadata:\n  when: "On request."\n  writes: "Nothing."\n  claude-only: "true"'), '');
+  assert.equal(lint('metadata:\n  when: "On request."\n  writes: "Nothing."'), '');
   assert.match(lint('writes: "Nothing."'), /writes is no skill front matter key/);
-  assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of when, writes, claude-only/);
-  assert.match(lint('metadata:\n  claude-only: true'), /metadata\.claude-only must be one complete double-quoted string/);
+  assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of when, writes/);
   assert.match(lint('metadata:\n  writes: "Updates "README.md"."'), /metadata\.writes must be one complete double-quoted string/);
   assert.match(lint('metadata: x'), /metadata must be a map/);
 });

@@ -10,7 +10,7 @@ import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
 
-// A stand-in for each host's CLI: it prints its arguments to the worker log, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+// A stand-in for each host's CLI: it prints its arguments to its output, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
 echo "$@"
 brief=$(cat .cedarloom/brief.md)
@@ -59,9 +59,9 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
 
   const clean = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
   assert.equal((await finished(clean.job)).status, 'done');
-  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'worker.log'), 'utf8');
+  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.json'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
-  assert.equal(log(clean.job), `-p --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\n`);
+  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\n`);
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true } });
   assert.equal(existsSync(clean.worktree), false);
 
@@ -71,11 +71,11 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.match(refusedHost.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
   const codex = adapter('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
-  assert.ok(log(codex.job).startsWith(`exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
+  assert.ok(log(codex.job).startsWith(`exec --json --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
   adapter('cleanup', codex.job);
   const agy = adapter('start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
-  assert.equal(log(agy.job), `--dangerously-skip-permissions --model gemini-x -p ${PROMPT}\n`);
+  assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\n`);
   adapter('cleanup', agy.job);
 
   // A Codex worker runs hooks without trust, so it refuses a branch that could carry its own.

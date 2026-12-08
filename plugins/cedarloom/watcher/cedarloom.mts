@@ -212,8 +212,8 @@ function merge(repo: string, n: number, head: string, base: string): string {
 }
 
 // The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in rank order; claude
-// keeps Claude's alone, for a coordinator or a weekly run, whose skills load in Claude Code. candidate is the first one with room,
-// which startWorker starts.
+// keeps Claude's alone, for a coordinator or a weekly run, whose unattended runs are tested on Claude Code only. candidate is the
+// first one with room, which startWorker starts.
 function admitted(poll: Poll, build: Build, claude = false) {
   const { cfg, running } = poll;
   const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)));

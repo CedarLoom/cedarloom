@@ -27,7 +27,7 @@ const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mjs'];
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mjs': 4000, 'skills/workflow/config.mts': 4000 };
-// The Antigravity manifest's description: the coordinator, the assistant and the watcher run only in Claude Code.
+// The Antigravity manifest's description.
 const AGY_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/review-findings\.md\)/g;
@@ -141,15 +141,13 @@ export function files() {
 }
 
 // The installable Antigravity plugin: the plugin's files without the other hosts' agents, manifests and the development folders,
-// and the committed antigravity/ files at its root. A skill that runs only in Claude Code (metadata.claude-only "true") loses its
-// SKILL.md; its scripts stay for the parts that import them.
+// and the committed antigravity/ files at its root.
 function build(out) {
   // The folder is replaced whole, so it must be new or an earlier build, and outside the repository.
   const earlier = () => { try { return readJson(join(out, 'plugin.json')).name === 'cedarloom'; } catch { return false; } };
   if (out === root || out.startsWith(`${root}/`) || root.startsWith(`${out}/`) || (existsSync(out) && !earlier())) throw new Error(`--build ${out}: give a new folder outside the repository, or an earlier build`);
   rmSync(out, { recursive: true, force: true });
-  const claudeOnly = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).filter((n) => frontMatter(readFileSync(join(plugin, 'skills', n, 'SKILL.md'), 'utf8'))?.metadata?.['claude-only'] === '"true"').map((n) => `skills/${n}/SKILL.md`);
-  const skip = new Set(['agents', 'antigravity', 'codex', 'evals', 'test', '.claude-plugin', '.codex-plugin', 'hooks/claude-code.json', 'hooks/codex.json', ...claudeOnly]);
+  const skip = new Set(['agents', 'antigravity', 'codex', 'evals', 'test', '.claude-plugin', '.codex-plugin', 'hooks/claude-code.json', 'hooks/codex.json']);
   cpSync(plugin, out, { recursive: true, filter: (src) => !skip.has(src.slice(plugin.length + 1)) });
   cpSync(join(plugin, 'antigravity'), out, { recursive: true });
 }
