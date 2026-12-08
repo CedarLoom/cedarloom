@@ -4,6 +4,7 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 // One sidebar on every docs page: the top bar holds the CedarLoom sites, so the site's own pages are here.
 const sidebars: SidebarsConfig = {
   docs: [
+    'site/docs/index',
     {
       type: 'category',
       label: 'Concepts',
