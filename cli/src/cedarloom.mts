@@ -282,8 +282,8 @@ const shown = (value: unknown) => (value === null || value === undefined ? 'neve
 function status() {
   const s = watcher('status');
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
-  // None after a SIGKILL or a power loss.
-  if (!s['running']) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
+  // Absent before a first start; null after a SIGKILL or a power loss.
+  if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
   console.log(`log: ${s['log']}`);
   console.log(`cedarloom ${VERSION}; ${[...installed()].map(([name, i]) => `${name} ${i.version}`).join(', ') || 'no plugins installed'}`);

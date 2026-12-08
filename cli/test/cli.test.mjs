@@ -205,7 +205,7 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   }
 });
 
-test('cli: update restarts a running watcher,and its running worker keeps running and stays the watcher\'s', () => {
+test('cli: update restarts a running watcher, and its running worker keeps running and stays the watcher\'s', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);

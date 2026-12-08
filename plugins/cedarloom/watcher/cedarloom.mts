@@ -1209,10 +1209,6 @@ function cleanup(watched: [string, string | undefined][]) {
 }
 
 async function run() {
-  const wake = waker();
-  const listening = listeners(program('gh'), env(), wake.hint, log);
-  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
-  process.on('exit', listening.stopAll);
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
   // One line for every end the process sees (all but SIGKILL and a power loss), in the log and in watcher.json for `status`.
   let ended = false;
@@ -1228,6 +1224,10 @@ async function run() {
   process.on('uncaughtExceptionMonitor', (e, origin) => end(`${origin === 'unhandledRejection' ? 'unhandled rejection' : 'uncaught exception'}: ${message(e instanceof Error ? e : new Error(String(e)))}`));
   // The polls run synchronously, so a signal ends the watcher between two of them.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
+  const wake = waker();
+  const listening = listeners(program('gh'), env(), wake.hint, log);
+  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
+  process.on('exit', listening.stopAll);
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map() };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
@@ -1389,11 +1389,11 @@ function stop() {
   return { watcher, workers, notStopped };
 }
 
-// Whether the watcher runs, its process, when its last poll ended and the end line of its last run.
+// Whether the watcher runs, its process, when its last poll ended and, once it ran, the end line of its last run.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
   const running = alive(w);
-  return { running, ...(running ? { pid: w.pid } : {}), polled: w?.polled ?? null, ended: w?.ended ?? null, log: join(DIR, 'watcher.log') };
+  return { running, ...(running ? { pid: w.pid } : {}), ...(w && !running ? { ended: w.ended ?? null } : {}), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
 }
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them.
