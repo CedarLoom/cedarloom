@@ -175,7 +175,7 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 - Trust: a `command` entry and a Codex or Antigravity candidate come only from the machine config or its local repo config. The committed file adds reviewers of Claude candidates only, so a cloned repository can neither run a command nor send code to a host you did not choose. The loader refuses anything else, naming the file and the key.
 - The verifier, the model and effort of the critical flow's spec check and recheck, is the strongest Claude candidate of the reviewers. While only the committed file names a Claude candidate, the default reviewer's count too, so that file can raise the verifier, never lower it. On another host the verifier runs on the host's default model.
 
-A Claude reviewer, and a Codex reviewer that falls back to Claude, in the machine config:
+A Claude reviewer, and a reviewer that prefers Codex, then Claude, in the machine config:
 
 ```json
 {
