@@ -275,8 +275,8 @@ export function removeWithContainers(worktree: string, remove: () => void): { fr
   for (const engine of configured ? ['podman', 'docker'] : []) {
     let path: string;
     try { path = program(engine); } catch { continue; }
-    // Short enough that two engines stay inside the watcher's two minutes for an adapter call.
-    const run = (...args: string[]) => execFileSync(path, args, { encoding: 'utf8', env: workerEnv(), stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
+    // Two engines with two lookups and an inspect each stay inside the watcher's two minutes for an adapter call.
+    const run = (...args: string[]) => execFileSync(path, args, { encoding: 'utf8', env: workerEnv(), stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
     try {
       // The filter takes the exact value; containersOf checks it again on what inspect reports.
       const ids = [...new Set([...new Set(folders)].flatMap((folder) => run('ps', '-a', '-q', '--no-trunc', '--filter', `label=${LOCAL_FOLDER}=${folder}`).split('\n').map((l) => l.trim())))].filter((id) => CONTAINER_ID.test(id));

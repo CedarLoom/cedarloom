@@ -269,9 +269,14 @@ function cleanup(id: string) {
     if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
   }
   const remove = () => {
-    // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
-    if (worktree && existsSync(worktree)) git(job.repo, 'worktree', 'remove', '--force', worktree);
-    else git(job.repo, 'worktree', 'prune');
+    if (worktree && existsSync(worktree)) {
+      // Checked once more after the containers went, as that can take a while: --force would remove what a resumed thread writes.
+      if (state(show(job)) !== 'ended') throw new Error('the worker resumed; stop it first');
+      // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
+      git(job.repo, 'worktree', 'remove', '--force', worktree);
+    } else {
+      git(job.repo, 'worktree', 'prune');
+    }
   };
   // A worktree T3 Code never reported has no containers to find.
   let freed = {};
