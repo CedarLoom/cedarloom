@@ -110,7 +110,7 @@ test('config: a file is refused for a key outside the three roles, a value off t
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths add up; machine-only keys stay on the machine', () => {
+test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths and trustedAuthors add up; machine-only keys stay on the machine', () => {
   const merged = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).merge;
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   assert.equal(merged(undefined, undefined), false);
@@ -126,7 +126,10 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
   const { sensitivePaths, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
-  assert.deepEqual(trustedAuthors, ['bot-b[bot]']);
+  assert.deepEqual(trustedAuthors, ['bot-a[bot]', 'bot-b[bot]']);
+  const trusted = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).trustedAuthors;
+  assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'] }, { trustedAuthors: ['coderabbitai[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]']);
+  assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'], ...local({ trustedAuthors: ['renovate[bot]'] }) }, { trustedAuthors: ['coderabbitai[bot]', 'app[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]', 'renovate[bot]', 'app[bot]']);
   assert.equal(maxWorkers, 3);
   assert.equal(workerPermissionMode, 'acceptEdits');
   assert.deepEqual(watch, { repos: { 'owner/repo': '/srv/repo' }, owners: [], exclude: [], paused: [], cleanupTime: '03:00' });

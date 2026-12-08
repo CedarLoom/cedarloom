@@ -190,7 +190,7 @@ The keys live in the config the plugin's loader resolves ([Model map](plugins.md
 |---|---|---|---|
 | `merge` | all three | `false` | `true` or `false`. On only where the machine config or its `repos` section turns it on and no layer turns it off: a committed `true` alone does not turn it on. |
 | `sensitivePaths` | all three | none | A list of paths, added up over the layers and to the built-in list. |
-| `trustedAuthors` | all three | none | A list of logins whose text counts and whose pull requests get follow-ups and may merge; the last layer that sets it wins. |
+| `trustedAuthors` | all three | none | A list of logins whose text counts and whose pull requests get follow-ups and may merge, added up over the layers: a login in the machine config counts in every repository, so a login meant for one repository goes in that repository's layer. |
 | `alerts` | all three | `true` | `true` or `false`. On only while no layer turns it off, so the machine config, its `repos` section or the repository can turn it off. |
 | `resumeOnReply` | all three | `true` | `true` or `false`: whether your reply to a worker's question lifts `needs-owner` ([Reply](#what-it-does)). On only while no layer turns it off. |
 | `level` | all three | `"a"` | `"a"`: pull requests and alerts only. `"b"`: also [ready issues](#ready-issues). `"c"`: also the [weekly runs](#weekly-runs). The strictest level any layer sets, and `"a"` while neither the machine config nor its `repos` section sets one: a committed `"b"` or `"c"` alone does not raise it. |

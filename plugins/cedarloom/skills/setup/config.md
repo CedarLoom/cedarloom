@@ -15,7 +15,7 @@ Contents: [Current config](#current-config), [Repo config](#repo-config), [Machi
 
 Ask, recommending the first: a committed `cedarloom.json` at the repository root, which changes only through a pull request and holds for every contributor; local only, the `repos["<owner/repo>"]` section of the machine config; or none. For local only, warn once: any session on this machine can change this repository's merge rules and level there without a pull request.
 
-A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A reviewer other than a Claude one stays in the section: the committed file refuses it. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there still applies while the committed file sets none. `merge` and `level` stay in the section.
+A switch from a local repo config to a committed one moves `trustedAuthors`, `sensitivePaths` and `models` out of the local section into the committed file, as one destructive plan item that removes them from the section. A reviewer other than a Claude one stays in the section: the committed file refuses it. A key stays in the section only where the user answers to keep it there: a `trustedAuthors` left there adds to the committed file's list. `merge` and `level` stay in the section.
 
 Its keys, each asked:
 
