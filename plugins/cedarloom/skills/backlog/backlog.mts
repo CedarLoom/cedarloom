@@ -7,10 +7,10 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpath
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { RATE_LIMIT } from '../coordinate/policy.mjs';
 import { GIT, NO_FSMONITOR, gitOptions } from '../debloat/token-budget.mjs';
 
 type Gh = (args: string[], input?: string) => string;
-type Sleep = (ms: number) => void;
 type Kind = 'comment' | 'edit' | 'labels' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
 type Reason = 'completed' | 'not planned' | 'duplicate';
 type Action = {
@@ -35,12 +35,8 @@ const BLOCKERS = '.[] | "\\(.repository_url | sub("^.*/repos/"; ""))#\\(.number)
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
 const PAGE = 50;
-const RETRIES = 3;
-const WAIT_MS = 60_000;
 // Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
-// gh's own wording for GitHub's primary and secondary limits; a looser match would catch errors that quote a label or title.
-const RATE = /API rate limit (already )?exceeded|secondary rate limit|was submitted too quickly|HTTP 429/i;
 
 class Refused extends Error {}
 class BadInput extends Error {}
@@ -53,16 +49,13 @@ const firstLine = (e: unknown) => {
   return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
 };
 
-// One gh call; while GitHub answers with a rate limit it waits and retries, RETRIES times at most. Each write is one API request, which a rate limit refuses whole, so a retry cannot apply it twice.
-function call(gh: Gh, sleep: Sleep, args: string[], input?: string): string {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return gh(args, input);
-    } catch (e) {
-      if (!RATE.test(firstLine(e))) throw e;
-      if (attempt === RETRIES) throw new RateLimited(`rate limit, ${RETRIES} retries spent: ${firstLine(e)}`);
-      sleep(WAIT_MS * (attempt + 1));
-    }
+// One gh call. A rate limit stops the run without a retry: gh does not show the wait GitHub names (Retry-After), and a retry loop adds to the limit.
+function call(gh: Gh, args: string[], input?: string): string {
+  try {
+    return gh(args, input);
+  } catch (e) {
+    if (RATE_LIMIT.test(firstLine(e))) throw new RateLimited(`rate limit, stopped without a retry: ${firstLine(e)}`);
+    throw e;
   }
 }
 
@@ -75,7 +68,7 @@ const QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: Stri
     pageInfo { hasNextPage endCursor } nodes { ${FIELDS} } } } }`;
 
 // Every issue of the repository in the state, page by page until GitHub reports no next page. A page that fails ends the fetch with complete false; errors GitHub returns beside data become failures.
-export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: Gh, sleep: Sleep, now: () => Date) {
+export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: Gh, now: () => Date) {
   const [owner = '', name = ''] = repo.split('/');
   const issues: Record<string, unknown>[] = [];
   const failures: Failure[] = [];
@@ -89,7 +82,7 @@ export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: 
     const at = `page after ${after ?? 'start'}`;
     let text: string;
     try {
-      text = call(gh, sleep, args);
+      text = call(gh, args);
     } catch (e) {
       // gh exits 1 on a GraphQL error and still prints the response, which may hold the page.
       const out = String((e as { stdout?: unknown }).stdout ?? '');
@@ -256,7 +249,7 @@ export function preview(plan: Plan, log: LogEntry[]) {
 }
 
 // Runs the approved actions not done before: re-reads each issue, skips it when it changed since the plan (or since this plan's own last write to it), mutates, reads again to verify. `record` stores each entry as it happens, so an interrupted run resumes where it stopped.
-export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record }: { gh: Gh; sleep: Sleep; now: () => Date; record: (e: LogEntry) => void }) {
+export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh: Gh; now: () => Date; record: (e: LogEntry) => void }) {
   checkLog(plan, log);
   const entries = [...log];
   const doneIds = () => new Set(entries.filter((e) => e.plan === plan.id && e.result === 'done').map((e) => e.action));
@@ -266,18 +259,18 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
     record(entry);
   };
   const view = (a: Action): View => {
-    const v = JSON.parse(call(gh, sleep, ['issue', 'view', String(a.issue), '-R', plan.repo, '--json', 'state,stateReason,updatedAt,title,body,labels,milestone,comments'])) as View;
-    if (a.kind === 'blocked-by') v.blockedBy = call(gh, sleep, ['api', `repos/${plan.repo}/issues/${a.issue}/dependencies/blocked_by`, '--paginate', '--jq', BLOCKERS]).split('\n').filter(Boolean);
+    const v = JSON.parse(call(gh, ['issue', 'view', String(a.issue), '-R', plan.repo, '--json', 'state,stateReason,updatedAt,title,body,labels,milestone,comments'])) as View;
+    if (a.kind === 'blocked-by') v.blockedBy = call(gh, ['api', `repos/${plan.repo}/issues/${a.issue}/dependencies/blocked_by`, '--paginate', '--jq', BLOCKERS]).split('\n').filter(Boolean);
     return v;
   };
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
   const pending = runOrder(plan.actions).filter((a) => a.approved === true && !doneIds().has(a.id));
-  const me = pending.length ? call(gh, sleep, ['api', 'user', '--jq', '.login']).trim() : '';
+  const me = pending.length ? call(gh, ['api', 'user', '--jq', '.login']).trim() : '';
   // Refused before the first write: without triage access a close fails after its note, which stays public.
-  const access = pending.length ? call(gh, sleep, ['repo', 'view', plan.repo, '--json', 'viewerPermission', '--jq', '.viewerPermission']).trim() : '';
+  const access = pending.length ? call(gh, ['repo', 'view', plan.repo, '--json', 'viewerPermission', '--jq', '.viewerPermission']).trim() : '';
   if (pending.length && !WRITERS.includes(access)) throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
   // An older gh lacks --duplicate-of: refused before the first write, so no canonical edit lands without its close.
-  if (pending.some((a) => a.reason === 'duplicate') && !call(gh, sleep, ['issue', 'close', '--help']).includes('--duplicate-of')) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
+  if (pending.some((a) => a.reason === 'duplicate') && !call(gh, ['issue', 'close', '--help']).includes('--duplicate-of')) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
   let stopped: string | null = null;
   for (const a of pending) {
     if (stopped) break;
@@ -300,12 +293,12 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, sleep, now, record 
       if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
       if (a.note !== undefined && !posted(before, plan, a, me)) {
         const c = commentOf(plan, a, a.note);
-        call(gh, sleep, c.args, c.input);
+        call(gh, c.args, c.input);
       }
-      const id = a.kind === 'blocked-by' ? call(gh, sleep, idLookup(plan, a)).trim() : undefined;
+      const id = a.kind === 'blocked-by' ? call(gh, idLookup(plan, a)).trim() : undefined;
       if (id !== undefined && !/^\d+$/.test(id)) throw new Error(`no issue id for ${refOf(plan, a)}`);
       const { args, input } = commandOf(plan, a, id);
-      call(gh, sleep, args, input);
+      call(gh, args, input);
       const after = view(a);
       if (shows(after, plan, a, me)) note(a, 'done', { updatedAt: after.updatedAt });
       else note(a, 'failed', { why: 'a fresh read does not show the change' });
@@ -379,15 +372,14 @@ export const programOf = (name: string) => (process.env['PATH'] ?? '').split(del
   try { return statSync(p).isFile(); } catch { return false; }
 });
 const realGh: Gh = (args, input) => execFileSync(programOf('gh') ?? fail('gh is not in an absolute folder of PATH'), args, { input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 1 << 28 });
-const realSleep: Sleep = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 // Whether login has write access to repo: admin or write (maintain reads as write) from the permission API, asked once per login. A
-// bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess.
+// bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess. A rate limit stops the fetch.
 const writers = (repo: string) => {
   const known = new Map<string, boolean>();
   return (login: string) => {
     if (!known.has(login)) {
       let write = false;
-      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(JSON.parse(call(realGh, realSleep, ['api', `repos/${repo}/collaborators/${login}/permission`])).permission); } catch { /* none */ }
+      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(JSON.parse(call(realGh, ['api', `repos/${repo}/collaborators/${login}/permission`])).permission); } catch (e) { if (e instanceof RateLimited) throw e; }
       known.set(login, write);
     }
     return known.get(login) === true;
@@ -407,7 +399,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   if (command === 'fetch' && rest.length === 1 && REPO.test(rest[0] ?? '') && !values.plan && !values.apply && (state === 'open' || state === 'closed' || state === 'all')) {
     const root = git(cwd, 'rev-parse', '--show-toplevel');
     const dir = ledgerDir(root);
-    const fetched = fetchIssues(rest[0] ?? '', state, realGh, realSleep, now);
+    const fetched = fetchIssues(rest[0] ?? '', state, realGh, now);
     const only = values['trusted-only'] === true;
     const inventory = { ...fetched, trustedOnly: only, issues: only ? trustedOnly(fetched.issues, writers(rest[0] ?? '')) : fetched.issues, baseline: { commit: git(root, 'rev-parse', 'HEAD'), branch: git(root, 'rev-parse', '--abbrev-ref', 'HEAD') } };
     // A fetch that stopped early never replaces a complete inventory; the next complete one removes it.
@@ -425,7 +417,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
     const log = readLog(dir);
     if (!values.apply) { print(printable({ dryRun: true, actions: preview(plan, log) })); return 0; }
     const all = [...log];
-    const result = applyPlan(plan, log, { gh: realGh, sleep: realSleep, now, record: (e) => { all.push(e); writeJson(dir, 'applied.json', { entries: all }); } });
+    const result = applyPlan(plan, log, { gh: realGh, now, record: (e) => { all.push(e); writeJson(dir, 'applied.json', { entries: all }); } });
     print(printable(result));
     return result.failed.length || result.skipped.length || result.remaining.length ? 1 : 0;
   }
@@ -437,6 +429,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exitCode = run(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {
     console.error(printable(firstLine(e)));
-    process.exitCode = e instanceof Refused ? 1 : e instanceof BadInput ? 2 : 3;
+    process.exitCode = e instanceof Refused || e instanceof RateLimited ? 1 : e instanceof BadInput ? 2 : 3;
   }
 }
