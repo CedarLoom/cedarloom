@@ -162,7 +162,7 @@ function commands(line: string, subs: string[], shell: Reading): string[][] {
       end();
     } else {
       // <<- takes a target like <<, and so do zsh's >! >>! >&! &>!.
-      const more = (c === '-' && open(/(^|[^<])<<$/)) || (c === '!' && shell.zsh && open(/>&?$/));
+      const more = (c === '-' && open(/(^|[^<])<<$/)) || (c === '!' && shell.zsh && open(/(^|[^<])>&?$/));
       word += c;
       if (more) operator = word.length;
     }
