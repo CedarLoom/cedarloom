@@ -64,11 +64,12 @@ function changedLines(group, prefix) {
   const changed = new Map();
   let entry;
   let header = false;
-  for (const line of git('diff', '-U0', '-M', '--no-color', '--no-ext-diff', '--merge-base', base, '--', prefix).join('').split('\n')) {
+  // Unquoted paths; git ends a path that holds a space with a tab.
+  for (const line of git('-c', 'core.quotePath=false', 'diff', '-U0', '-M', '--no-color', '--no-ext-diff', '--merge-base', base, '--', prefix).join('').split('\n')) {
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (line.startsWith('diff --git ')) [entry, header] = [{ added: false, lines: [] }, true];
     else if (header && line.startsWith('new file mode')) entry.added = true;
-    else if (header && line.startsWith('+++ b/')) changed.set(line.slice(6), entry);
+    else if (header && line.startsWith('+++ b/')) changed.set(line.slice(6).replace(/\t$/, ''), entry);
     else if (hunk) {
       header = false;
       for (let i = 0; i < Number(hunk[2] ?? 1); i++) entry.lines.push(Number(hunk[1]) + i);
