@@ -20,11 +20,11 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
+import { cleanBranches, cleanUnlisted, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
-import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, rateGate, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries, or the issue a coordinator's worker builds; model: the build model it started on; outcome:
@@ -39,7 +39,7 @@ type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: s
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -56,6 +56,8 @@ const DISCOVERY = 60 * 60_000;
 const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
+// The adapters whose job folders lie in <state>/cedarloom/<runtime>-adapter/.
+const UNLISTED_RUNTIMES = ['plain', 'terminal', 'paseo', 'herdr', 't3code'];
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
@@ -74,7 +76,8 @@ const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS
 const DATA = process.env['XDG_DATA_HOME'];
 const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
 
-const log = (line: string) => console.log(`${new Date().toISOString()} ${escaped(line)}`);
+const stamp = (line: string) => `${new Date().toISOString()} ${escaped(line)}`;
+const log = (line: string) => console.log(stamp(line));
 const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
 // The built-in adapters store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
 const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
@@ -83,7 +86,8 @@ const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 const REPO_VARS = /^(GH_REPO|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
 const env = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
 const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: env(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
-const gh = (...args: string[]) => exec(program('gh'), args);
+const ghRun = rateGate((args: string[], input?: string) => exec(program('gh'), args, input), log);
+const gh = (...args: string[]) => ghRun(args);
 // Each line of a --paginate --jq that prints one JSON object per item.
 const lines = <T,>(...args: string[]) => gh(...args).split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
 const writeJson = (file: string, value: unknown) => { writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`); renameSync(`${file}.tmp`, file); };
@@ -124,7 +128,7 @@ const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.jso
 // The loader's JSON.
 const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 
-const comment = (repo: string, n: number, body: string) => exec(program('gh'), ['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
+const comment = (repo: string, n: number, body: string) => ghRun(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
 // The REST call creates the label when the repository has none of that name.
 const label = (repo: string, n: number) => gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${NEEDS_OWNER}`);
 const unlabel = (repo: string, n: number) => gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${NEEDS_OWNER}`);
@@ -220,16 +224,23 @@ function admitted(cfg: Config, working: number, build: Build) {
   return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, candidates }, { ...measured, config });
 }
 
+// The runtimes whose worktree git adds; Orca and T3 Code place theirs by their own settings.
+const BESIDE_CLONE = ['plain', 'terminal', 'paseo', 'herdr'];
+
 // Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime) on the Claude build candidate admitted() picked, as the runtimes start Claude Code, and records it in jobs.json.
+// terminal runtime, worktreesBesideClone for BESIDE_CLONE) on the Claude build candidate admitted() picked, as the runtimes start
+// Claude Code, and records it in jobs.json.
 function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, claude: Candidate | null, poll: Poll): Job {
   if (!claude?.effort) throw new Error('models.build names no Claude candidate, and the runtimes start Claude Code');
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   writeFileSync(file, text);
   try {
-    const { runtime, terminalCommand } = poll.cfg;
-    const launch = runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : [];
+    const { runtime, terminalCommand, worktreesBesideClone } = poll.cfg;
+    const launch = [
+      ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
+      ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
+    ];
     const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--permission-mode', poll.cfg.workerPermissionMode, '--model', claude.model, '--effort', claude.effort, ...launch) as { job: string };
     const record: Job = { ...job, job: started.job, runtime, model: claude.model, started: new Date().toISOString() };
     poll.jobs.push(record);
@@ -307,9 +318,9 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
   const found = known !== undefined && state !== null ? { number: known, state }
     : (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
   if (found && found.state !== 'OPEN' && reopen) gh('issue', 'reopen', String(found.number), '-R', repo);
-  if (found && (found.state === 'OPEN' || reopen)) exec(program('gh'), ['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
+  if (found && (found.state === 'OPEN' || reopen)) ghRun(['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
   if (found) return found.number;
-  const url = exec(program('gh'), ['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
+  const url = ghRun(['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
   if (!Number.isInteger(n)) throw new Error(`gh issue create printed no issue: ${url}`);
   return n;
@@ -604,7 +615,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
     poll.labelled.add(repo.toLowerCase());
   }
-  const writes = writers(repo, (cmd, args) => exec(program(cmd), args));
+  const writes = writers(repo, (_cmd, args) => ghRun(args));
   // Follow-ups and merges only for the watcher's login, a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
@@ -633,6 +644,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Read once a pull request may lose a stale cl:session.
   let coordinated: ((branch: string) => boolean) | undefined;
   for (const pr of prs) {
+    // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
+    if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
     const at = `${repo}#${pr.number}`;
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
@@ -860,11 +873,11 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
     // Search drops punctuation, so the exact title is picked out here.
     const open = (JSON.parse(gh('issue', 'list', '-R', job.repo, '--state', 'open', '--search', `in:title "${title}" author:@me`, '--json', 'number,title', '--limit', '100')) as { number: number; title: string }[]).find((i) => i.title === title);
     if (open) {
-      exec(program('gh'), ['issue', 'comment', String(open.number), '-R', job.repo, '--body-file', '-'], body);
+      ghRun(['issue', 'comment', String(open.number), '-R', job.repo, '--body-file', '-'], body);
       label(job.repo, open.number);
       return `report posted on #${open.number}`;
     }
-    return `report filed as ${exec(program('gh'), ['issue', 'create', '-R', job.repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], body).trim()}`;
+    return `report filed as ${ghRun(['issue', 'create', '-R', job.repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], body).trim()}`;
   } catch (e) { return `report not filed: ${message(e)}`; }
 }
 
@@ -907,7 +920,7 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
     dropLabel(job.repo, n, job.ready);
     if (unfinished(job.repo, n)) {
       // The comment first: the label ends unfinished, so a failed comment is posted again next poll.
-      if (!job.stopped) exec(program('gh'), ['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ${job.outOfTime ? 'ran out of time' : `ended (${status})`} before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\` and add \`${job.ready}\` again.`));
+      if (!job.stopped) ghRun(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ${job.outOfTime ? 'ran out of time' : `ended (${status})`} before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\` and add \`${job.ready}\` again.`));
       label(job.repo, n);
       back.push(`#${n}`);
     }
@@ -1139,8 +1152,9 @@ export function cycle(memory: Memory) {
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
 // deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
 // machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
-// repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too.
-function cleanup(watched: [string, string | undefined][]) {
+// repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too. A job folder of
+// UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
+function cleanup(watched: [string, string | undefined][], daysKept: number) {
   log('cleanup started');
   const jobs = readJson<Job[]>(JOBS, []);
   const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
@@ -1190,6 +1204,19 @@ function cleanup(watched: [string, string | undefined][]) {
       for (const k of kept) log(`${at}: kept branch ${k.branch}: ${k.why}`);
     } catch (e) { log(`${at}: ${message(e)}`); }
   }
+  // The workers of a coordinator, one the watcher runs still or one a person runs, have only its .job files (any age) until it ends.
+  let coordinatorFiles: string[] | null = [];
+  try { coordinatorFiles = readdirSync(COORDINATED).filter((f) => f.endsWith('.job')); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') { log(`cleanup: ${COORDINATED} not read, no unlisted job folder removed: ${message(e)}`); coordinatorFiles = null; }
+  }
+  const listed = new Set([...jobs.map((j) => j.job), ...(coordinatorFiles ?? []).flatMap((f) => jobId(f, 0) ?? [])]);
+  for (const runtime of coordinatorFiles ? UNLISTED_RUNTIMES : []) {
+    try {
+      const { removed, kept } = cleanUnlisted(join(DIR, '..', `${runtime}-adapter`), listed, Date.now(), daysKept, (id) => adapter(runtime, 'cleanup', id) as { removed: boolean; reason?: string });
+      if (removed.length) log(`cleanup: ${runtime} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
+      for (const k of kept) log(`cleanup: ${runtime} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
+    } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`); }
+  }
   for (const engine of ['podman', 'docker']) {
     let path: string;
     try { path = program(engine); } catch { continue; }
@@ -1208,16 +1235,28 @@ function cleanup(watched: [string, string | undefined][]) {
 }
 
 async function run() {
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
+  // One line for every end the process sees (all but SIGKILL and a power loss), in the log and in watcher.json for `status`.
+  let ended = false;
+  const end = (why: string) => {
+    if (ended) return;
+    ended = true;
+    const line = stamp(`ended: ${why}`);
+    console.log(line);
+    try { writeJson(WATCHER, { ...self, ended: line }); } catch { /* the log holds it */ }
+  };
+  process.on('exit', (code) => end(`exit code ${code}`));
+  // Before Node prints the stack and exits; an unhandled rejection arrives here too.
+  process.on('uncaughtExceptionMonitor', (e, origin) => end(`${origin === 'unhandledRejection' ? 'unhandled rejection' : 'uncaught exception'}: ${message(e instanceof Error ? e : new Error(String(e)))}`));
+  // The polls run synchronously, so a signal ends the watcher between two of them.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
   const wake = waker();
   const listening = listeners(program('gh'), env(), wake.hint, log);
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
-  // The polls run synchronously, so a stop ends the watcher between two of them.
-  process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map() };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
-  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
   log('started');
   for (;;) {
     try {
@@ -1226,17 +1265,18 @@ async function run() {
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        try { cleanup(repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
+        try { cleanup(repos, cfg.daysKept); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
     // When the last poll ended, for `status`. The record names this process, as `start` wrote it.
-    try { writeJson(WATCHER, { ...self, polled: new Date().toISOString() }); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
+    self.polled = new Date().toISOString();
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
     await wake.sleep(POLL, HINT_GAP);
   }
 }
 
-// polled: when its last poll ended.
-type Watcher = { pid: number; started: string; polled?: string };
+// polled: when its last poll ended; ended: the log line of its end.
+type Watcher = { pid: number; started: string; polled?: string; ended?: string };
 const alive = (w: Watcher | null): w is Watcher => w !== null && startTime(w.pid) === w.started;
 
 function start() {
@@ -1375,11 +1415,13 @@ function stop() {
   return { watcher, workers, notStopped };
 }
 
-// Whether the watcher runs, its process and when its last poll ended.
+// Whether the watcher runs, its process, when its last poll ended and, once it ran, the end line of its last run.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
+  // Read before alive() narrows w.
+  const ended = w ? w.ended ?? null : undefined;
   const running = alive(w);
-  return { running, ...(running ? { pid: w.pid } : {}), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
+  return { running, ...(running ? { pid: w.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
 }
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them.

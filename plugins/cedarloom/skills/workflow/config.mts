@@ -35,7 +35,7 @@ const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
-const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'coordinatorHours', 'sessionHours', 'watch'];
+const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch'];
 // daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
 // request can change, may set neither.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
@@ -107,6 +107,7 @@ type Resolved = {
   workerPermissionMode: string;
   runtime: string;
   terminalCommand: string[] | null;
+  worktreesBesideClone: boolean;
   coordinatorHours: number;
   sessionHours: number;
   resumeOnReply: boolean;
@@ -339,6 +340,7 @@ function machineErrors(doc: unknown): string[] {
   // Paseo runs Claude Code in no dontAsk mode, so every start would fail (docs/adapters/paseo.md).
   if (runtime === 'paseo' && mode === 'dontAsk') found.push('workerPermissionMode: dontAsk does not work with runtime "paseo", which has no such mode; choose another mode');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
+  if (doc['worktreesBesideClone'] !== undefined && typeof doc['worktreesBesideClone'] !== 'boolean') found.push('worktreesBesideClone: must be true or false');
   for (const key of ['coordinatorHours', 'sessionHours']) {
     const hours = doc[key];
     if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push(`${key}: must be a whole number from 1 to 168`);
@@ -530,8 +532,8 @@ function reviewer(entry: Candidate[] | { command: string }, layer: Layer): Revie
 }
 const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer: '' }) === JSON.stringify({ ...b, layer: '' });
 
-// { files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours,
-// sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role, the committed file keeping
+// { files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role, the committed file keeping
 // the other hosts' candidates before it. A repo
 // layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a committed file what the
@@ -650,6 +652,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     runtime: (machine['runtime'] as string | undefined) ?? 'plain',
     terminalCommand: (machine['terminalCommand'] as string[] | undefined) ?? null,
+    worktreesBesideClone: machine['worktreesBesideClone'] === true,
     coordinatorHours: (machine['coordinatorHours'] as number | undefined) ?? COORDINATOR_HOURS,
     sessionHours: (machine['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
@@ -742,6 +745,7 @@ function main() {
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`runtime: ${shown(result.runtime)}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
+  console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
   console.log(`coordinatorHours: ${result.coordinatorHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);

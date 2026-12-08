@@ -42,7 +42,7 @@ A key that starts with `//` is a comment. A setting you leave out takes its defa
 
 Each model role is a list of candidates `{ host, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex and Antigravity candidates go in your machine config ([Model map](../../docs/plugins.md#model-map)).
 
-The machine-only keys `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours`, `watch` and `daysKept` go in your machine config, never in this file.
+The machine-only keys `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `worktreesBesideClone`, `coordinatorHours`, `sessionHours`, `watch` and `daysKept` go in your machine config, never in this file.
 
 In depth: [Watcher config](../../docs/watcher.md#config)
 
@@ -60,10 +60,10 @@ The account-usage check reads each host a candidate of the run's role names, wit
 
 | Host | Reader | Accounts it reads |
 |---|---|---|
-| Claude Code | `cswap list --json`, when `cswap` is on the PATH | every account `cswap` has enabled |
+| Claude Code | `cswap list --json`, when `cswap` is on the PATH; else Claude Code's `get_usage` control request, through a `claude -p` session that runs no hook and no model turn | every account `cswap` has enabled, else the signed-in one |
 | Codex | `codex-auth list --json --skip-api`, when `codex-auth` is on the PATH; else `account/rateLimits/read` through `codex app-server` | every `codex-auth` account, else the signed-in one |
 | Antigravity | `agy usage --json` and `agy models` | the signed-in account; each model group's windows count for the models it lists |
 
-A host whose reader is missing or fails reads unknown: Claude Code without `cswap` is unknown. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
+CedarLoom only reads `cswap` and never switches accounts. A host whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
 
 CedarLoom's own lines apply to every host alike: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window. The week is not paced, so an account can use its 7-day room early in the week. A host has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that host over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. A host whose readings change too rarely to measure a burn starts by the lines alone.
