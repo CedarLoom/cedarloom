@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
@@ -42,6 +42,29 @@ test('report: the page counts the watcher worker ends per day and outcome', () =
   const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
   assert.deepEqual(data.outcomes, [{ day: '2026-11-01', outcome: 'failed', count: 1 }, { day: '2026-11-02', outcome: 'merged', count: 2 }]);
+});
+
+// The browser on GitHub's runners, else CHROME_PATH; a local run without either skips, CI fails.
+const CHROME = process.env.CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
+test('report: 838 long project names widen no page past its viewport', { skip: !existsSync(CHROME) && !process.env.CI && 'no Chrome: set CHROME_PATH' }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const page = readFileSync(r.stdout.trim(), 'utf8');
+  const data = /<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page);
+  const parsed = JSON.parse(data[1]);
+  parsed.scan.usage.push(...Array.from({ length: 838 }, (_, i) => ({ ...parsed.scan.usage[0], project: `-home-dev-${String(i).padStart(3, '0')}-${'x'.repeat(240)}` })));
+  const file = join(root, 'wide.html');
+  writeFileSync(file, page.replace(data[1], () => JSON.stringify(parsed)).replace('</body>', '<script>document.title = `${document.documentElement.scrollWidth} ${document.documentElement.clientWidth}`;</script></body>'));
+  for (const width of [1440, 390]) {
+    const chrome = spawnSync(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', `--user-data-dir=${join(root, `chrome-${width}`)}`, `--window-size=${width},900`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000 });
+    assert.equal(chrome.status, 0, chrome.stderr);
+    const [scroll, client] = /<title>(\d+) (\d+)<\/title>/.exec(chrome.stdout).slice(1).map(Number);
+    assert.equal(scroll, client, `at ${width} px`);
+    assert.ok(client > width - 20, `viewport ${client} px at ${width} px`);
+  }
 });
 
 test('report: --summary writes rates with no project, session, path, skill or server a user names, nor mishap text', () => {
