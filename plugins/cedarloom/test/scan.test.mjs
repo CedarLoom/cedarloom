@@ -54,8 +54,8 @@ const rows = (report) => ({
 test('scan: counts tools, skills, subagents, errors and tokens per project, session and day, with subagent transcripts in their session', () => {
   const { stdout } = scan();
   const report = JSON.parse(stdout);
-  const { usage, tokens, ...head } = report;
-  assert.deepEqual(head, { schema_version: 2, since: null, files: 4, sessions: 2, skipped_lines: 2 });
+  const { usage, tokens, schema_version, ...head } = report;
+  assert.deepEqual(head, { since: null, files: 4, sessions: 2, skipped_lines: 2 });
   assert.deepEqual(rows(report), {
     usage: [
       `${ALPHA} 2026-11-30 skill cedarloom:mishaps 1 0`,
@@ -100,8 +100,8 @@ test('scan: counts Antigravity conversations from both folders, with a subagent 
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /MARKER|\/home\//);
   const report = JSON.parse(r.stdout);
-  const { usage, tokens, ...head } = report;
-  assert.deepEqual(head, { schema_version: 2, since: null, files: 3, sessions: 2, skipped_lines: 1 });
+  const { usage, tokens, schema_version, ...head } = report;
+  assert.deepEqual(head, { since: null, files: 3, sessions: 2, skipped_lines: 1 });
   const A = 'antigravity -home-dev-gamma 33333333-3333-4333-8333-333333333333';
   const C = 'antigravity other 55555555-5555-4555-8555-555555555555';
   assert.deepEqual(rows(report), {

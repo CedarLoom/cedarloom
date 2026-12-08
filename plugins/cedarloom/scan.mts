@@ -195,11 +195,12 @@ async function scan(args: string[]) {
       files++;
       try {
         // gen_metadata names the model behind each model number of a step's usage.
-        const models = new Map<unknown, string>();
+        const models = new Map<number, string>();
         for (const r of db.prepare('select data from gen_metadata').iterate()) {
           try {
             const model = text(field(r['data'], 1, 19));
-            if (NAME.test(model)) models.set(field(r['data'], 1, 4, 1), model);
+            const id = field(r['data'], 1, 4, 1);
+            if (typeof id === 'number' && NAME.test(model)) models.set(id, model);
           } catch (error) { if (!(error instanceof RangeError)) throw error; }
         }
         for (const step of db.prepare('select metadata, error_details from steps order by idx').iterate()) {
@@ -211,11 +212,11 @@ async function scan(args: string[]) {
             // A model call's usage: 1 the model number, 2 input, 3 output, 5 cache read tokens.
             const spent = field(meta, 9);
             if (spent instanceof Uint8Array) {
-              const row = spend('antigravity', project, session, day, models.get(field(spent, 1)) ?? 'other');
-              row.input_tokens! += Number(field(spent, 2) ?? 0);
-              row.output_tokens! += Number(field(spent, 3) ?? 0);
+              const row = spend('antigravity', project, session, day, models.get(field(spent, 1) as number) ?? 'other');
+              row.input_tokens! += count(field(spent, 2));
+              row.output_tokens! += count(field(spent, 3));
               row.cache_creation_input_tokens = null;
-              row.cache_read_input_tokens! += Number(field(spent, 5) ?? 0);
+              row.cache_read_input_tokens! += count(field(spent, 5));
             }
             // A tool call: 2 its name, 3 its input as JSON. A failed call has error details.
             const call = field(meta, 4);
@@ -286,6 +287,7 @@ function fields(bytes: Uint8Array) {
 
 // The first value at a path of field numbers, undefined when one is missing.
 const field = (bytes: unknown, ...path: number[]) => path.reduce<unknown>((value, n) => (value instanceof Uint8Array ? fields(value).find(([k]) => k === n)?.[1] : undefined), bytes);
+const count = (value: unknown) => (typeof value === 'number' ? value : 0);
 const text = (value: unknown) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : '');
 
 // The privacy contract in code: a key outside the allowlist stops the output.
@@ -309,7 +311,7 @@ function markdown(report: { since: string | null; files: number; sessions: numbe
     total.errors += row.errors;
     totals.set(key, total);
   }
-  const lines = [`Usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files, ${report.skipped_lines} unreadable lines skipped.`, '', '| Agent | Kind | Name | Uses | Errors |', '| --- | --- | --- | --- | --- |'];
+  const lines = [`Usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files and databases, ${report.skipped_lines} unreadable lines and steps skipped.`, '', '| Agent | Kind | Name | Uses | Errors |', '| --- | --- | --- | --- | --- |'];
   for (const agent of ['claude', 'antigravity'] as const) for (const kind of ['tool', 'skill', 'subagent'] as const) {
     const top = [...totals.values()].filter((t) => t.agent === agent && t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, 10);
     for (const t of top) lines.push(`| ${t.agent} | ${kind} | ${t.name} | ${t.count} | ${t.errors} |`);

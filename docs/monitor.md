@@ -64,7 +64,7 @@ Each worker gets one line at most. One with a pull request that ended done, or w
 
 | Field | Value |
 |---|---|
-| `schema_version` | `1`; a change to the fields below raises it |
+| `schema_version` | `2`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files and Antigravity databases read, sessions counted, lines that were not JSON and steps that were not readable |
 | `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |

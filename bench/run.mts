@@ -132,14 +132,16 @@ function keepTranscript(sid: string, into: string): boolean {
   return true;
 }
 
-type Scan = { usage: { kind: string; name: string; count: number }[]; tokens: Record<string, number>[] };
+type Scan = { usage: { agent: string; kind: string; name: string; count: number }[]; tokens: ({ agent: string } & Record<string, number>)[] };
 const TOKEN_KEYS = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'] as const;
 
 async function scanOf(configDir: string): Promise<Scan | null> {
   const r = await run([process.execPath, join(PLUGIN, 'scan.mts'), '--since', 'all', '--json'], { cwd: ROOT, timeoutMs: 120_000, env: { PATH: process.env['PATH'] ?? '', HOME: homedir(), CLAUDE_CONFIG_DIR: configDir } });
   if (r.code !== 0) return null;
   const s = JSON.parse(r.stdout) as Scan;
-  return s.tokens.length ? s : null;
+  // The scan also reads the machine's Antigravity conversations: a run is the Claude Code rows alone.
+  const claude = { usage: s.usage.filter((u) => u.agent === 'claude'), tokens: s.tokens.filter((t) => t.agent === 'claude') };
+  return claude.tokens.length ? claude : null;
 }
 
 async function armRun(task: Task, arm: Arm, o: Opts, baseline: Promise<Map<string, boolean> | null>): Promise<Result> {
