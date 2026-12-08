@@ -99,13 +99,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     const gh: Gh = (args) => execFileSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
     const { facts, failed } = gather(repo, tag, gh);
     const machine: string[] = [];
-    const podman = programOf('podman');
     // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
-    if (process.platform === 'darwin' && process.arch === 'arm64' && podman) {
+    const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
+    if (podman) {
       const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
       try {
         // Rosetta applies to applehv machines only; no such machine: nothing to check.
-        const names = (run(['list', '--format', 'json']) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
+        const names = ((run(['list', '--format', 'json']) ?? []) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
         if (names.length) machine.push(...rosettaWarnings(run(['inspect', ...names]) as Machine[]));
       } catch (e) {
         machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
