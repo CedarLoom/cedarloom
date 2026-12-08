@@ -254,9 +254,12 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.deepEqual(reruns(d, [{ ...lost, run_attempt: 2 }]), []);
   assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
+  // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
+  assert.deepEqual(reruns(d, [lost, { ...failFast, id: 8 }]), []);
+  assert.deepEqual(reruns({ ...d, reasons: ['CI red: Lint'], failed: ['Lint'] }, [{ id: 7, name: 'Lint', conclusion: 'startup_failure', run_attempt: 1, jobs: [] }]).map((r) => r.id), [7]);
   // A job that passed in the lost run does not cover a failed check of the same name elsewhere.
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'unit'] }, [{ ...lost, jobs: [...lost.jobs, job('unit', 'success', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z')] }]), []);
-  const log = '﻿2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
+  const log = '\uFEFF2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
   const lines = stepLog(log, unit.steps[0]);
   assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
   assert.match(brief({ repo: 'o/r', pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);

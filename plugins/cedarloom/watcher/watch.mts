@@ -327,11 +327,12 @@ export function infrastructure(run: WorkflowRun): boolean {
 }
 
 // The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, and each failed
-// check is a job that did not pass in a run that failed outside the code and was not rerun yet.
+// check is a job that did not pass in a run that failed outside the code and was not rerun yet, and so is every run that did not pass.
 export function reruns(d: FollowUp, runs: WorkflowRun[]): WorkflowRun[] {
   const infra = runs.filter((r) => r.run_attempt === 1 && infrastructure(r));
-  const jobs = new Set(infra.flatMap((r) => r.jobs.filter((j) => !['success', 'skipped', 'neutral'].includes(j.conclusion ?? '')).map((j) => j.name)));
-  return d.reasons.length === 1 && d.failed.length > 0 && d.failed.every((name) => jobs.has(name)) ? infra : [];
+  // A run that never started its jobs (a startup failure) reports its check under the run's name.
+  const jobs = new Set(infra.flatMap((r) => r.jobs.length ? r.jobs.filter((j) => !['success', 'skipped', 'neutral'].includes(j.conclusion ?? '')).map((j) => j.name) : [r.name]));
+  return d.reasons.length === 1 && d.failed.length > 0 && infra.length === runs.length && d.failed.every((name) => jobs.has(name)) ? infra : [];
 }
 
 const LOG_LINES = 60;
@@ -340,7 +341,7 @@ const LOG_LINES = 60;
 export function stepLog(log: string, step: RunStep): string[] {
   const from = Date.parse(step.started_at ?? '');
   const to = Date.parse(step.completed_at ?? '') + 1000;
-  return log.replace(/^﻿/, '').split(/\r?\n/).filter((line) => {
+  return log.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => {
     const at = Date.parse(line.slice(0, line.indexOf(' ')));
     return at >= from && at < to;
   }).slice(-LOG_LINES).map((line) => line.slice(line.indexOf(' ') + 1).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''));
