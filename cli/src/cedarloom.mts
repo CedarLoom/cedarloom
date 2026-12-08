@@ -29,11 +29,13 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
   doctor [--json]                  check the plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher
+  todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   --help | --version`;
 
 export type Command =
   | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'config show' | 'help' | 'version' }
   | { name: 'doctor'; json: boolean }
+  | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
@@ -59,6 +61,12 @@ export function parse(argv: string[]): Command {
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
+    case 'todo':
+      if (argv.length === 1 || (argv.length === 2 && second === '--json')) return { name: 'todo', json: second === '--json' };
+      if (second === '--script' && third && argv.length === 3) return { name: 'todo', json: false, script: resolve(third) };
+      // The script's own check of a step: todo --check <kind> [<target>].
+      if (second === '--check' && third && argv.length <= 4) return { name: 'todo', json: false, check: { kind: third, target: fourth ?? '' } };
+      throw new Usage('todo [--json | --script <file>]');
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'logs': {
@@ -414,6 +422,175 @@ function doctor(json: boolean) {
   return checks.some((c) => c.status === 'fail');
 }
 
+// The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
+// command runs in the script after a y/N; one with a page is printed at the script's end. A new kind is one entry of TODO_KINDS.
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string };
+type Kind = { id: string; targets: () => string[]; open: (target: string) => string | null; command?: (target: string) => string[]; page?: (target: string) => string };
+
+const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
+const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
+const gh = (...args: string[]) => {
+  const out = run('gh', args, GH_LIMITS);
+  if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+  return out.stdout;
+};
+// The loader's config outside any project folder: the machine config's, for one repository with --repo.
+function resolved(...args: string[]) {
+  const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir() });
+  if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
+  return JSON.parse(out.stdout) as { merge: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[] } };
+}
+
+// As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
+const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
+type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+// The watched repositories: watch.repos, and each watch.owners login's own ones, not archived, forks or excluded, that it can push to.
+function watchedRepos(): string[] {
+  const { watch } = resolved();
+  const excluded = new Set(watch.exclude.map((r) => r.toLowerCase()));
+  const all = new Map<string, string>();
+  for (const owner of watch.owners) {
+    let listed: Listed[];
+    try { listed = gh('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); continue; }
+    for (const r of listed) {
+      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && !r.isArchived && !r.isFork && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !excluded.has(r.nameWithOwner.toLowerCase())) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
+    }
+  }
+  for (const repo of Object.keys(watch.repos)) all.set(repo.toLowerCase(), repo);
+  return [...all.values()];
+}
+
+type Pr = { number: number; state: string; isDraft: boolean; labels: { name: string }[]; mergeStateStatus: string; statusCheckRollup: { conclusion?: string; state?: string }[]; headRefOid: string };
+const PR_FIELDS = 'number,state,isDraft,labels,mergeStateStatus,statusCheckRollup,headRefOid';
+// Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
+const prs = new Map<string, Pr>();
+let listedPrs: string[] | undefined;
+function openPrs(): string[] {
+  if (listedPrs) return listedPrs;
+  listedPrs = [];
+  for (const repo of watchedRepos()) {
+    try {
+      for (const pr of JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', PR_FIELDS)) as Pr[]) {
+        prs.set(`${repo}#${pr.number}`, pr);
+        listedPrs.push(`${repo}#${pr.number}`);
+      }
+    } catch (e) { warn(`${repo}: pull requests not read: ${(e as Error).message}`); }
+  }
+  return listedPrs;
+}
+function prOf(target: string): [string, number, Pr] {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
+  const repo = m[1], n = Number(m[2]);
+  let pr = prs.get(target);
+  if (!pr) prs.set(target, pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr);
+  return [repo, n, pr];
+}
+const labelled = (pr: Pr, name: string) => pr.labels.some((l) => l.name === name);
+// As the watcher merges: open, no draft, no session on it, every check green (at least one) and GitHub's merge state CLEAN.
+const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN'
+  && pr.statusCheckRollup.length > 0 && pr.statusCheckRollup.every((c) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion || c.state || ''));
+const merges = new Map<string, boolean>();
+const mergeOn = (repo: string) => merges.get(repo) ?? merges.set(repo, resolved('--repo', repo).merge).get(repo);
+const BLOCKED: Record<string, string> = { DIRTY: 'a merge conflict', BLOCKED: 'blocked: unresolved review threads, a missing review or a failed required check', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };
+const RELEASES = 'CedarLoom/cedarloom';
+
+const TODO_KINDS: Kind[] = [
+  {
+    id: 'gh-login', targets: () => [''], command: () => ['gh', 'auth', 'login'],
+    open: () => { const out = run('gh', ['auth', 'status'], LIMITS); return out.status === 0 ? null : `gh is not logged in${out.status === 127 ? `: ${out.stderr}` : ''}`; },
+  },
+  {
+    // A plugin that is not installed is doctor's.
+    id: 'plugin-update', targets: () => (installed().has(PLUGIN) ? [''] : []), command: () => ['cedarloom', 'update'],
+    open: () => {
+      const own = installed().get(PLUGIN);
+      const latest = versionOf(gh('api', `repos/${RELEASES}/releases/latest`, '--jq', '.tag_name'));
+      if (!own || !latest) throw new Error(own ? `no version in the latest release tag of ${RELEASES}` : `${PLUGIN}@${MARKETPLACE} is not installed`);
+      const have = versionOf(own.version);
+      return !have || below(have, latest) ? `${PLUGIN} ${own.version} is installed, ${latest.join('.')} is released` : null;
+    },
+  },
+  {
+    id: 'watcher', targets: () => (installed().has(PLUGIN) ? [''] : []), command: () => ['cedarloom', 'start'],
+    open: () => (watcher('status')['running'] === true ? null : 'the watcher is not running'),
+  },
+  {
+    // A green pull request the watcher leaves to the owner: labelled needs-owner, or in a repository with merge off.
+    id: 'merge', targets: openPrs,
+    open: (t) => { const [repo, , pr] = prOf(t); return !mergeable(pr) ? null : labelled(pr, 'needs-owner') ? 'green and clean, labelled needs-owner' : mergeOn(repo) ? null : 'green and clean, merge is off'; },
+    command: (t) => { const [repo, n, pr] = prOf(t); return ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },
+  },
+  {
+    id: 'needs-owner', targets: openPrs,
+    open: (t) => { const [, , pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || mergeable(pr) ? null : `labelled needs-owner: ${BLOCKED[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
+    page: (t) => { const [repo, n] = prOf(t); return `https://github.com/${repo}/pull/${n}`; },
+  },
+];
+
+function openSteps(): Step[] {
+  const steps: Step[] = [];
+  for (const kind of TODO_KINDS) {
+    let targets: string[];
+    try { targets = kind.targets(); } catch (e) { warn(`${kind.id}: not read: ${(e as Error).message}`); continue; }
+    for (const target of targets) {
+      try {
+        const reason = kind.open(target);
+        if (reason !== null) steps.push({ kind: kind.id, target, reason, ...(kind.command ? { command: kind.command(target) } : {}), ...(kind.page ? { page: kind.page(target) } : {}) });
+      } catch (e) { warn(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
+    }
+  }
+  return steps;
+}
+
+const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
+const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+// One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
+// reports a failure without stopping the run; the steps no script can take follow at its end.
+function script(steps: Step[]): string {
+  const self = [process.execPath, realpathSync(process.argv[1] ?? '')].map(quoted).join(' ');
+  const byHand = steps.filter((s) => !s.command).map(stepLine);
+  return [
+    '#!/usr/bin/env bash',
+    `# The owner's open steps as cedarloom todo found them at ${new Date().toISOString()}. Each step checks its state again first.`,
+    'set -u',
+    `cedarloom() { ${self} "$@"; }`,
+    'failed=0',
+    'step() {',
+    '  local kind=$1 target=$2 state answer',
+    '  shift 2',
+    '  if ! state=$(cedarloom todo --check "$kind" ${target:+"$target"}); then echo "FAILED $kind $target: not checked"; failed=1; return; fi',
+    '  if [[ $state != open:* ]]; then echo "skip $kind $target: ${state#*: }"; return; fi',
+    '  echo "$kind $target: ${state#open: }"',
+    '  read -r -p "  run $* ? [y/N] " answer || answer=',
+    '  if [[ $answer != [yY] ]]; then echo "  not run"; return; fi',
+    '  "$@" || { echo "FAILED $kind $target: exit status $?"; failed=1; }',
+    '}',
+    ...steps.filter((s) => s.command).map((s) => `step ${[s.kind, s.target, ...(s.command ?? [])].map(quoted).join(' ')}`),
+    ...(byHand.length ? ["cat <<'END'", 'Steps no script can take:', ...byHand, 'END'] : []),
+    'exit $failed',
+    '',
+  ].join('\n');
+}
+
+function todo(c: Extract<Command, { name: 'todo' }>) {
+  if (c.check) {
+    const kind = TODO_KINDS.find((k) => k.id === c.check?.kind && k.command);
+    if (!kind) throw new Usage(`not a step kind the script runs: ${c.check.kind}`);
+    const reason = kind.open(c.check.target);
+    return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
+  }
+  const steps = openSteps();
+  if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
+  if (c.script) {
+    writeFileSync(c.script, script(steps), { mode: 0o755 });
+    return console.log(`written: ${c.script}, ${steps.filter((s) => s.command).length} steps to run, ${steps.filter((s) => !s.command).length} by hand; run it with bash ${c.script}`);
+  }
+  if (!steps.length) return console.log('no open owner steps');
+  for (const s of steps) console.log(stepLine(s));
+}
+
 function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(USAGE);
@@ -426,6 +603,7 @@ function main(c: Command) {
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
+    case 'todo': return todo(c);
     case 'config show': {
       const out = run(process.execPath, [loaderPath(), process.cwd()], { stdio: 'inherit' });
       process.exitCode = out.status;

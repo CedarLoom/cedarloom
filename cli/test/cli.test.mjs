@@ -23,6 +23,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'show'], { name: 'config show' }],
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
+    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', key: ['maxWorkers'], value: 2 }],
@@ -30,7 +31,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.level', 'b'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'level'], value: 'b' }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -100,4 +101,43 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
 test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped or ended', () => {
   const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
+});
+
+test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure and goes on', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': '/tmp/o-r' } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: [{ conclusion: 'SUCCESS' }], headRefOid: 'abc' });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2" in
+  "auth status") exit 0;;
+  "api repos/CedarLoom/cedarloom/releases/latest") echo cedarloom-v0.0.0;;
+  "pr list") echo '${JSON.stringify([pr(1, 'CLEAN'), pr(2, 'DIRTY')])}';;
+  "pr view") if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
+  "pr merge") echo "$@" > '${home}/merge'; exit 1;;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const todo = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const listed = todo('todo', '--json');
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(JSON.parse(listed.stdout).steps.map((s) => [s.kind, s.target, s.command ?? s.page]), [
+    ['watcher', '', ['cedarloom', 'start']],
+    ['merge', 'o/r#1', ['gh', 'pr', 'merge', '1', '-R', 'o/r', '--squash', '--match-head-commit', 'abc']],
+    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
+  ]);
+
+  const file = join(home, 'todo.sh');
+  assert.equal(todo('todo', '--script', file).status, 0);
+  const bash = (input) => spawnSync('bash', [file], { env: { PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
+  const first = bash('n\ny\n');
+  assert.equal(first.status, 1, first.stderr);
+  assert.match(first.stdout, /not run/);
+  assert.match(first.stdout, /FAILED merge o\/r#1/);
+  assert.match(first.stdout, /needs-owner o\/r#2: labelled needs-owner: a merge conflict/);
+  assert.equal(readFileSync(join(home, 'merge'), 'utf8'), 'pr merge 1 -R o/r --squash --match-head-commit abc\n');
+
+  writeFileSync(join(home, 'merged'), '');
+  const second = bash('n\n');
+  assert.match(second.stdout, /skip merge o\/r#1/);
 });
