@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -103,8 +103,9 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
   const codex = join(home, 'codex');
-  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0', 'hooks'), { recursive: true });
-  writeFileSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0', 'hooks', 'codex.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{}, {}] }] } }));
+  // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
+  symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'));
   writeFileSync(join(codex, 'config.toml'), [
     '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
     '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
@@ -121,6 +122,11 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   assert.equal(state('codex', 'hooks'), 'differs');
   assert.equal(state('codex', 'models.build'), 'match');
   assert.deepEqual(rows.filter((r) => r.host === 'antigravity').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+
+  // Without Claude Code's install, the Codex one resolves the config.
+  const codexOnly = JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
+  assert.deepEqual(codexOnly.filter((r) => r.host === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+  assert.equal(codexOnly.find((r) => r.host === 'codex' && r.key === 'features.guard')?.state, 'match');
 });
 
 test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped or ended', () => {

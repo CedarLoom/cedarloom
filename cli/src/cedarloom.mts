@@ -430,19 +430,28 @@ const compared = (host: HostName, key: string, suggested: unknown, actual: unkno
   return { host, key, suggested, actual, state, ...(state === 'match' ? {} : { fix }) };
 };
 
-// A source as owner/repo#branch where it is a GitHub repository, else its URL or path.
-const sourceOf = (url: string | undefined, ref: string | undefined) => (url === undefined ? null : `${url.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')}${ref ? `#${ref}` : ''}`);
+// A source as owner/repo#branch where it is a GitHub repository, else its URL or path. GitHub names ignore case, so CedarLoom's
+// repository keeps its own spelling.
+const sourceOf = (url: string | undefined, ref: string | undefined) => {
+  if (url === undefined) return null;
+  const repo = SOURCE.split('#')[0] ?? '';
+  const found = url.replace(/^(https:\/\/|ssh:\/\/git@|git@)github\.com[:/]/i, '').replace(/\/$/, '').replace(/\.git$/, '');
+  return `${same(found, repo) ? repo : found}${ref ? `#${ref}` : ''}`;
+};
 
-// The tables of a TOML file, each as its header text and its key = value lines; a quoted value without its quotes.
+// The tables of a TOML file, each as its header text and its key = value lines.
 // shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin, marketplace and hook tables; parse TOML fully if a value spans lines.
 function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
   for (const line of text.split('\n').map((l) => l.trim())) {
-    const header = /^\[([^[\]]+)\]$/.exec(line)?.[1];
+    // An array of tables keeps its keys out of the table before it.
+    if (line.startsWith('[[')) at = {};
+    const header = /^\[([^[\]]+)\]\s*(#.*)?$/.exec(line)?.[1];
     if (header !== undefined) tables.set(header.trim(), (at = tables.get(header.trim()) ?? {}));
-    const pair = /^([\w-]+)\s*=\s*(.*)$/.exec(line);
-    if (pair) at[pair[1] ?? ''] = (pair[2] ?? '').replace(/^"(.*)"$/, '$1');
+    // A quoted value without its quotes, else the value up to a comment.
+    const pair = /^([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))/.exec(line);
+    if (pair) at[pair[1] ?? ''] = pair[2] ?? pair[3] ?? pair[4] ?? '';
   }
   return tables;
 }
@@ -456,15 +465,18 @@ function compare(): Row[] {
   const rows: Row[] = [];
   const release = run('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' });
   const latest = release.status === 0 ? versionText(release.stdout) : null;
-  const versionFix = (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0]}` : fix);
+  const versionFix = (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix);
   const absent = (host: HostName, fix: string) => rows.push({ host, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
   const installedHosts: HostName[] = [];
+  // The folder of the first host's install, whose config loader resolves the features and model roles.
+  let loader: string | undefined;
 
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
   const own = installed().get(PLUGIN);
   if (!own) absent('claude-code', `claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE}`);
   else {
     installedHosts.push('claude-code');
+    loader ??= own.folder;
     const settings = readJson(join(claudeDir, 'settings.json')) as { enabledPlugins?: Record<string, boolean>; disableAllHooks?: boolean } | undefined;
     const source = (readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { source?: { repo?: string; url?: string; path?: string; ref?: string } }> | undefined)?.[MARKETPLACE]?.source;
     rows.push(
@@ -484,6 +496,7 @@ function compare(): Row[] {
   if (!codexVersion) absent('codex', `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`);
   else {
     installedHosts.push('codex');
+    loader ??= join(cache, codexVersion);
     const configFile = join(codexHome, 'config.toml');
     let tables = new Map<string, Record<string, string>>();
     try { tables = tomlTables(readFileSync(configFile, 'utf8')); } catch { /* no config: nothing set */ }
@@ -499,7 +512,7 @@ function compare(): Row[] {
       compared('codex', 'version', latest, codexVersion, versionFix(`codex plugin marketplace upgrade ${MARKETPLACE} && codex plugin add ${id}`)),
       compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
       compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
-      compared('codex', 'hooks', true, keys.length > 0 && keys.every((k) => tables.get(k)?.['trusted_hash'] && tables.get(k)?.['enabled'] !== 'false'), 'trust the CedarLoom hooks in Codex: /hooks'),
+      compared('codex', 'hooks', true, keys.length ? keys.every((k) => tables.get(k)?.['trusted_hash'] && tables.get(k)?.['enabled'] !== 'false') : null, keys.length ? 'trust the CedarLoom hooks in Codex: /hooks' : `hooks/codex.json not read in ${join(cache, codexVersion)}: codex plugin remove ${id} && codex plugin add ${id}`),
     );
   }
 
@@ -511,6 +524,7 @@ function compare(): Row[] {
   if (!agyPlugin) absent('antigravity', `from a clone of ${SOURCE.split('#')[0]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`);
   else {
     installedHosts.push('antigravity');
+    if (typeof agyPlugin['path'] === 'string') loader ??= agyPlugin['path'];
     rows.push(
       compared('antigravity', 'installed', true, true, ''),
       compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(`from a clone of ${SOURCE.split('#')[0]} at ${SOURCE.split('#')[1]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`)),
@@ -519,18 +533,32 @@ function compare(): Row[] {
   }
 
   // The suggestion is the config the loader resolves from its defaults alone: no machine config, an empty committed file.
+  const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
+  if (!loaderFile) return rows;
   const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
   type Resolved = { files: Record<string, string>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = (args: string[], options: SpawnSyncOptions = {}): Resolved => {
-    const out = run(process.execPath, [loaderPath(), ...args, '--json'], options);
+    const out = run(process.execPath, [loaderFile, ...args, '--json'], options);
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
     return JSON.parse(out.stdout);
   };
   let suggested: Resolved;
   try { suggested = resolved(['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }); } finally { rmSync(empty, { recursive: true, force: true }); }
   const actual = resolved([process.cwd()]);
+  // The fix of a feature goes to the last layer that sets it, which the loader takes: the committed file, the machine config's
+  // repos section (files.local names it as <machine config> repos["<owner/repo>"]), else the machine config.
+  const committedFile = actual.files['committed'];
+  const localRepo = /repos\[(".*")\]$/.exec(actual.files['local'] ?? '')?.[1];
+  const featureFix = (key: string, on: boolean) => {
+    const setIn = (doc: unknown) => isObject(doc) && isObject(doc['features']) && typeof doc['features'][key] === 'boolean';
+    if (committedFile && setIn(readJson(committedFile))) return `edit features.${key} in ${committedFile}`;
+    const repo = localRepo === undefined ? undefined : String(JSON.parse(localRepo));
+    const repos = (readJson(machineFile()) as { repos?: Doc } | undefined)?.repos;
+    if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set repos.${repo}.features.${key} ${on}`;
+    return `cedarloom config set features.${key} ${on}`;
+  };
   for (const host of installedHosts) {
-    for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, `cedarloom config set features.${key} ${on}`));
+    for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
     const pair = (v: Doc) => {
       const codex = v['codex'] as { model?: string; effort?: string } | undefined;
       return host === 'claude-code' ? `${v['model']} ${v['effort']}` : host === 'codex' ? (codex ? [codex.model, codex.effort].filter(Boolean).join(' ') : 'default') : String(v['antigravity'] ?? 'default');
