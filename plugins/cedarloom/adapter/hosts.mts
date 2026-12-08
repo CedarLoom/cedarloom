@@ -14,8 +14,8 @@ const UNATTENDED = ['auto', 'bypassPermissions'];
 // The CLI each host runs.
 export const PROGRAMS: Record<Host, string> = { claude: 'claude', codex: 'codex', antigravity: 'agy' };
 
-// Whether host can run a worker in workerPermissionMode mode.
-export const runs = (host: Host, mode: string) => host === 'claude' || UNATTENDED.includes(mode);
+// Whether host can run a worker in workerPermissionMode mode; a config host outside HOSTS (OpenCode) runs none.
+export const runs = (host: string, mode: string) => host === 'claude' || (HOSTS.includes(host as Host) && UNATTENDED.includes(mode));
 
 // The worker an adapter's start options name; throws a usage error for a value its host does not take.
 export function workerOf(values: { host?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }): Worker {
