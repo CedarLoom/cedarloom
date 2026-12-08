@@ -198,7 +198,7 @@ function listedModels(host: Host, env: Env): string[] | undefined {
   const file = program(host === 'codex' ? 'codex' : 'agy', env['PATH'] ?? '');
   if (!file) return undefined;
   try {
-    return JSON.parse(execFileSync(process.execPath, [HOST_MODELS, host, file], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
+    return JSON.parse(execFileSync(process.execPath, [HOST_MODELS, host, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
   } catch {
     return undefined;
   }
@@ -388,7 +388,7 @@ function originRepo(project: string): string | undefined {
   }
 }
 
-type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined };
+type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined; listHosts?: boolean | undefined };
 
 // The errors of the committed file: only its own keys, the repo settings and models.
 function committedErrors(doc: Record<string, unknown>): string[] {
@@ -412,7 +412,7 @@ function readCommitted(path: string): Record<string, unknown> | undefined {
 
 // The layers in order; a file that does not exist is left out, and so are the machine config without env, the local section
 // without its repository or with skipMachine, and the committed file without project or repository, or with skipCommitted.
-function layers({ project, repository: given, repo, env, skipMachine, skipCommitted }: Lookup): Found[] {
+function layers({ project, repository: given, repo, env, skipMachine, skipCommitted, listHosts }: Lookup): Found[] {
   const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: (readJson(DEFAULTS) as { models: unknown }).models, settings: {} }];
   const machine = env && !skipMachine ? machineFile(env) : undefined;
   let machineDoc: unknown;
@@ -437,7 +437,9 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
   if (committed && committedDoc !== undefined) found.push({ layer: 'committed', path: named(committed), at: 'models', models: committedDoc['models'] ?? {}, settings: committedDoc });
   const errors = found.flatMap(({ layer, path, at, models }) => modelErrors(models, at, layer === 'committed').map((e) => `${path}: ${e}`));
   if (errors.length) throw new Refused(errors.join('\n'));
-  // Only the machine config and its repos section name another host, so a model a host does not list is that file's error.
+  // Only the machine config and its repos section name another host, so a model a host does not list is that file's error. The
+  // hooks that read only the features skip it (listHosts unset): they run on every tool call.
+  if (!listHosts) return found;
   const lists = new Map<Host, string[] | undefined>();
   const unlisted: string[] = [];
   for (const { path, at, models } of found) {
@@ -469,7 +471,8 @@ function reviewer(entry: Candidate[] | { command: string }, layer: Layer): Revie
 const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer: '' }) === JSON.stringify({ ...b, layer: '' });
 
 // { files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand, coordinatorHours,
-// sessionHours, resumeOnReply, level, readyLabel, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role. A repo
+// sessionHours, resumeOnReply, level, readyLabel, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role, the committed file keeping
+// the other hosts' candidates before it. A repo
 // layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a committed file what the
 // owner set for the repository on this machine. review is the list of reviewers: the machine layer's list replaces the default's,
@@ -481,9 +484,11 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer:
 // off, and so is each weekly run of schedules, whose time comes from the last layer that sets it. trustedAuthors adds up over the
 // layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode,
 // daysKept and readyLabel come from the last layer that sets them.
-export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted }: Lookup = {}): Resolved {
-  const found = layers({ project, repository, repo, env, skipMachine, skipCommitted });
+export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
+  const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
   const models: Partial<Resolved['models']> = {};
+  // Per role, the first Claude candidate of the last layer that names one: a layer naming another host only keeps the floor before it.
+  const floors: Partial<Record<ListRole, { c: Candidate; layer: Layer }>> = {};
   const review: Reviewer[] = [];
   const low: string[] = [];
   const lowLayers: Layer[] = [];
@@ -497,11 +502,14 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     for (const role of LIST_ROLES) {
       const list = (section as Partial<Record<ListRole, Candidate[]>>)[role];
       if (!list) continue;
-      const floor = models[role];
-      const first = floor && firstClaude(floor.candidates);
-      const low = first && (layer === 'local' || layer === 'committed') ? list.flatMap((c, i) => (c.host === 'claude' && rank(c) < rank(first) ? [`${at}.${role}[${i}] is ${c.model} ${c.effort}, below ${first.model} ${first.effort} from the ${floor.layer} layer`] : [])) : [];
-      if (low.length) lowered.push(...low);
-      else models[role] = { candidates: list.map((c) => candidate(c)), layer };
+      const floor = floors[role];
+      const below = floor && (layer === 'local' || layer === 'committed') ? list.flatMap((c, i) => (c.host === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${c.model} ${c.effort}, below ${floor.c.model} ${floor.c.effort} from the ${floor.layer} layer`] : [])) : [];
+      if (below.length) { lowered.push(...below); continue; }
+      // The committed file names Claude candidates only, so the owner's other hosts' candidates before it stay after its own.
+      const kept = layer === 'committed' ? (models[role]?.candidates ?? []).filter((c) => c.host !== 'claude') : [];
+      models[role] = { candidates: [...list.map((c) => candidate(c)), ...kept], layer };
+      const first = firstClaude(list);
+      if (first) floors[role] = { c: first, layer };
     }
     if (lowered.length) {
       low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
@@ -568,12 +576,12 @@ type Warning = { shown: string; layer: FileLayer };
 
 // The config of project for a hook: a refused machine config or committed file does not fail a session, it is left out with a
 // warning and the other layers apply.
-function leftOut(project: string, env: Env = process.env): { result: Resolved; warnings: Warning[] } {
+function leftOut(project: string, env: Env = process.env, listHosts = false): { result: Resolved; warnings: Warning[] } {
   const skip = { skipMachine: false, skipCommitted: false };
   const warnings: Warning[] = [];
   for (;;) {
     try {
-      return { result: resolveConfig({ project, env, ...skip }), warnings };
+      return { result: resolveConfig({ project, env, listHosts, ...skip }), warnings };
     } catch (error) {
       const key = error instanceof Refused && error.file ? (error.file === 'machine' ? 'skipMachine' : 'skipCommitted') : undefined;
       if (!key || skip[key]) throw error;
@@ -606,7 +614,7 @@ function main() {
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   const lookup = { project: positionals[0] ?? null, repository, repo };
-  const { result, warnings } = hook ? leftOut(lookup.project ?? '.') : { result: resolveConfig(lookup), warnings: [] };
+  const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listHosts: true }), warnings: [] };
   const fallback = `the ${HOST_NAMES[host as Host]} default model`;
   const model = (c: Candidate | undefined) => (c ? [c.model, c.effort].filter(Boolean).join(' ') : fallback);
   // A role's model on the hook's host: its first candidate there, else the host's default model.
@@ -622,13 +630,13 @@ function main() {
   const verifier = host === 'claude' ? model(result.verifier) : fallback;
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews; Claude ones at effort high when critical; the others run by their run lines from config.mts --json), verifier ${verifier} (verify, and the recheck when critical, at effort high or its own when higher), light ${onHost(result.models.light)} (gather, research, recheck).`;
+    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent, Claude ones at effort high when critical; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical, at effort high or its own when higher), light ${onHost(result.models.light)} (gather, research, recheck).`;
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles].join('\n');
     return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.map(({ shown }) => shown).join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   if (json) return console.log(JSON.stringify(result, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
-  // Each candidate list in its order: the first runs, the others where it has no room.
+  // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   for (const role of LIST_ROLES) console.log(`${role}: ${ranked(result.models[role].candidates)} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? ranked(r.candidates) : command(r)} (${r.layer})`).join(', ')}`);

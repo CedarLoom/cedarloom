@@ -46,11 +46,15 @@ test('config: each list role comes from the highest layer that sets it, the loca
 
 test('config: a repo layer may raise a role but not lower it below the first Claude candidate of the layers before it', () => {
   assert.deepEqual(resolveConfig(setup({ committed: { models: { build: pair('opus', 'high') } } })).models.build, role('opus', 'high', 'committed'));
+  // A committed raise keeps the owner's other hosts' candidates after its own.
+  const raised = setup({ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'medium')] } }, committed: { models: { build: pair('fable', 'high') } } });
+  assert.deepEqual(resolveConfig(raised).models.build.candidates, [candidate('claude', 'fable', 'high'), candidate('codex', 'gpt-x', 'high')]);
   const local = (models) => ({ repos: { 'owner/repo': { models } } });
   for (const [files, message] of [
     [{ committed: { models: { build: pair('sonnet', 'max') } } }, /cedarloom\.json: models\.build\[0\] is sonnet max, below opus medium from the default layer: a repo config cannot lower a role/],
     [{ committed: { models: { build: [candidate('claude', 'fable', 'high'), candidate('claude', 'haiku', 'low')] } } }, /models\.build\[1\] is haiku low, below opus medium from the default layer/],
     [{ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'fable', 'low')] } }, committed: { models: { build: pair('opus', 'max') } } }, /models\.build\[0\] is opus max, below fable low from the machine layer/],
+    [{ machine: { models: { build: [candidate('codex', 'gpt-x', 'high')] } }, committed: { models: { build: pair('haiku', 'low') } } }, /models\.build\[0\] is haiku low, below opus medium from the default layer/],
     [{ committed: { models: { light: pair('haiku', 'low'), build: pair('sonnet', 'high') } } }, /models\.build\[0\] is sonnet high, below opus medium from the default layer; models\.light\[0\] is haiku low, below sonnet medium/],
     [{ machine: { models: { build: pair('opus', 'high') }, ...local({ build: pair('opus', 'low') }) } }, /repos\["owner\/repo"\]\.models\.build\[0\] is opus low, below opus high from the machine layer/],
     [{ machine: { models: { build: pair('opus', 'high') }, ...local({ build: pair('fable', 'high') }) }, committed: { models: { build: pair('opus', 'max') } } }, /cedarloom\.json: models\.build\[0\] is opus max, below fable high from the local layer/],
@@ -68,9 +72,9 @@ test('config: a candidate whose model its host does not list is refused, and one
   writeFileSync(join(bin, 'agy'), '#!/bin/sh\necho "Fetching available models..."\nprintf "gemini-x-high\\tGemini X (High)\\n"\n', { mode: 0o755 });
   const machine = (model) => setup({ machine: { models: { build: [candidate('antigravity', model)] } } });
   const listed = machine('gemini-x-high');
-  assert.deepEqual(resolveConfig({ ...listed, env: { ...listed.env, PATH: bin } }).models.build.candidates, [candidate('antigravity', 'gemini-x-high')]);
+  assert.deepEqual(resolveConfig({ ...listed, env: { ...listed.env, PATH: bin }, listHosts: true }).models.build.candidates, [candidate('antigravity', 'gemini-x-high')]);
   const unlisted = machine('gemini-y');
-  assert.throws(() => resolveConfig({ ...unlisted, env: { ...unlisted.env, PATH: bin } }), /models\.build\[0\]\.model: Antigravity lists no model gemini-y/);
+  assert.throws(() => resolveConfig({ ...unlisted, env: { ...unlisted.env, PATH: bin }, listHosts: true }), /models\.build\[0\]\.model: Antigravity lists no model gemini-y/);
   // No agy on the PATH: the list cannot be read.
   assert.deepEqual(resolveConfig(unlisted).models.build.candidates, [candidate('antigravity', 'gemini-y')]);
 });

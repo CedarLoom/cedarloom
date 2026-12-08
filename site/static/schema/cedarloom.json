@@ -85,7 +85,7 @@
           "description": "The candidates of lookups, research and the recheck of a fix in the default flow, first one first."
         }
       },
-      "description": "The candidates of each role in this project, over CedarLoom's defaults and your machine config: a ranked list of { host, model, effort }, so a run can fall back to the next one. A repository file may raise build and light, never lower them: each of its candidates ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it."
+      "description": "The candidates of each role in this project, over CedarLoom's defaults and your machine config: a list of { host, model, effort } in order of preference. A repository file may raise build and light, never lower them: each of its candidates ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it."
     },
     "features": {
       "type": "object",

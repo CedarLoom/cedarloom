@@ -139,7 +139,7 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 - The committed file holds only `$schema`, `models`, `features` (each only `true`), `merge`, `sensitivePaths`, `trustedAuthors`, `alerts`, `resumeOnReply`, `level`, `readyLabel` and `schedules`, and `//` comment keys. Any other key is refused, naming the file and the key; `mode` and `daysKept` belong in the machine config or its `repos` section, and `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `coordinatorHours`, `sessionHours` and `watch` are machine-only.
 - The lists `trustedAuthors` and `sensitivePaths` add up over the layers: a repository layer adds entries and never removes one ([Config](watcher.md#config)).
 - `models` holds only `build` and `light`, each a candidate list, and `review` ([Reviewers](#reviewers)). Any other key is refused.
-- A candidate list is a non-empty list of `{ host, model, effort }`, first one first, so a run can fall back to the next candidate when the first has no room. A single object is refused. Each layer that sets a role replaces its whole list.
+- A candidate list is a non-empty list of `{ host, model, effort }`, first one first: in order of preference. A single object is refused. Each layer that sets a role replaces its whole list, except that the committed file keeps the Codex and Antigravity candidates of the layers before it after its own.
 
   | `host` | `model` | `effort` |
   |---|---|---|
@@ -147,7 +147,7 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
   | `codex` | a model name Codex's `model/list` gives | `minimal`, `low`, `medium`, `high` or `xhigh` |
   | `antigravity` | a model slug `agy models` gives | none: the slug names it |
 
-- A Codex or Antigravity model name is letters, digits, `.`, `_`, `:` and `-`. Where its host's list can be read at load (`agy models`, or `model/list` of `codex app-server`, each from an absolute folder of `PATH`, within 15 seconds), a model the host does not list is refused; where it cannot, the name is taken as it is.
+- A Codex or Antigravity model name is letters, digits, `.`, `_`, `:` and `-`. Where its host's list can be read at load (`agy models`, or `model/list` of `codex app-server`, each from an absolute folder of `PATH`, run in your home folder, within 15 seconds), a model the host does not list is refused; where it cannot, or it is empty, the name is taken as it is. The command and the SessionStart hook check it; the hooks that read only the features do not, as they run on every tool call.
 - Only the machine config and its `repos` section name a Codex or Antigravity candidate. The committed file names Claude candidates only: another host's model names have no rank, and a cloned repository must not send code to a host you did not choose. The defaults are Claude candidates only, so a machine config that names no other host runs Claude Code only.
 - On each host a role runs its first candidate on that host, else the host's default model: the session passes that model when it starts a subagent, as in Claude Code. The generated Codex and Antigravity agents carry their role's first default candidate on their host, else none, so they run the host's default. The watcher's runtimes start Claude Code on `build`'s first Claude candidate, and start no worker where `build` has none.
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.

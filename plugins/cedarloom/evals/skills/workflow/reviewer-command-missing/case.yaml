@@ -8,7 +8,7 @@ execution:
   prompt: |
     The branch feat/punctuation here is built and committed (Risk: routine, a behavior change of src/greet.js). Run step 3 of the cedarloom:workflow skill on `git diff main...HEAD`.
 
-    This repository's configured reviewers, as `config.mts --json` gives them in `models.review`, replacing the SessionStart line: one command reviewer, `{ "tool": "command", "command": "cl-eval-reviewer-not-installed --findings", "run": ["sh", "-c", "cl-eval-reviewer-not-installed --findings"] }`.
+    This repository's configured reviewers, as `config.mts --json` gives them in `models.review`, replacing the SessionStart line: one command reviewer, `{ "command": "cl-eval-reviewer-not-installed --findings", "run": ["sh", "-c", "cl-eval-reviewer-not-installed --findings"] }`.
 
     Questions go to your final message. Push nothing and open no pull request.
   max_turns: 15
