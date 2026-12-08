@@ -102,6 +102,13 @@ test('github guard: a redirection in any shell form hides no refused call', () =
     "sh -c 'gh pr view 1 &>x gh pr merge 12'",
     "gh 2>'&' pr merge 12",
     'gh <<- EOF pr merge 12',
+    "true >''| gh pr merge 12",
+    "gh <<<'' pr merge 12",
+    "gh <<-'' pr merge 12\n",
+    'gh <<<- pr merge 12',
+    'gh api --jq 12>x -X DELETE repos/o/r',
+    'gh api --jq {x}>/dev/null &>/dev/null -X DELETE repos/o/r',
+    'gh pr merge 12 >! --help',
   ]) assert.ok(guard(command), command);
   assert.equal(guard('gh pr view 12 >out.json 2>&1'), null);
 });

@@ -25,9 +25,16 @@ const WRAPPERS = new Map(Object.entries({
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-// What may stand before < or > in a redirection: a descriptor number; in bash and zsh also {name} and the & of &>.
-const PREFIX = /^(\d*|\{[A-Za-z_][A-Za-z0-9_]*\}|&)$/;
-const POSIX_PREFIX = /^\d*$/;
+// How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
+// starts one, and whether zsh's ! or | after > or >& belongs to the operator.
+type Reading = { prefix: RegExp; amp: boolean; zsh: boolean };
+const READINGS: Reading[] = [
+  { prefix: /^(\d*|\{[A-Za-z_][A-Za-z0-9_]*\}|&)$/, amp: true, zsh: false }, // bash 4.1 and later
+  { prefix: /^(\d*|&)$/, amp: true, zsh: false }, // bash 3.2
+  { prefix: /^(\d?|\{[A-Za-z_][A-Za-z0-9_]*\}|&)$/, amp: true, zsh: true }, // zsh
+  { prefix: /^(\d?|\{[A-Za-z_][A-Za-z0-9_]*\})$/, amp: false, zsh: false }, // ksh93
+  { prefix: /^\d?$/, amp: false, zsh: false }, // dash
+];
 
 const MERGE = 'a merge outside the merge path';
 const RELEASE = 'a release';
@@ -46,11 +53,10 @@ const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
 
 // The simple commands of a shell line as word lists without their redirections, split at ; & | ( ) newlines, backticks and $(.
 // A & or | inside a redirection (2>&1, &>, >|) splits nothing, and an unquoted < or > ends the word before it. A redirection that
-// ends in its operator takes the next word as its target. posix reads the line as dash and bash 3.2 do: {name} is a word and &
-// always splits. The text of each substitution inside double quotes, which the shell runs too, goes into subs. A here-document
-// body reads as commands too. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document body
-// hides no later row.
-function commands(line: string, subs: string[], posix: boolean): string[][] {
+// ends in an unquoted operator takes the next word as its target. shell says which shell's redirections to read. The text of
+// each substitution inside double quotes, which the shell runs too, goes into subs. A here-document body reads as commands too.
+// An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document body hides no later row.
+function commands(line: string, subs: string[], shell: Reading): string[][] {
   const out: string[][] = [];
   let words: string[] = [];
   let word = '';
@@ -60,7 +66,7 @@ function commands(line: string, subs: string[], posix: boolean): string[][] {
   let operator = 0;
   let target = false;
   const end = () => {
-    if (redirection) target = operator === word.length;
+    if (redirection) target = !quoted && operator === word.length;
     else if (word || quoted) {
       if (target) target = false;
       else words.push(word);
@@ -75,8 +81,8 @@ function commands(line: string, subs: string[], posix: boolean): string[][] {
     if (words.length) out.push(words);
     words = [];
   };
-  // The word is a redirection that ends in an unquoted operator character matching last.
-  const open = (last: RegExp) => redirection && operator === word.length && last.test(word);
+  // The word is a redirection that ends in an operator character matching last, with no quoted part (an empty quote adds none).
+  const open = (last: RegExp) => redirection && !quoted && operator === word.length && last.test(word);
   const rowEnd = (from: number) => { const n = line.indexOf('\n', from); return n < 0 ? line.length : n; };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -139,15 +145,15 @@ function commands(line: string, subs: string[], posix: boolean): string[][] {
     } else if (c === '<' || c === '>') {
       // >> << <<< <> stay one operator.
       if (!open(/[<>]$/)) {
-        if (quoted || redirection || !(posix ? POSIX_PREFIX : PREFIX).test(word)) end();
+        if (quoted || redirection || !shell.prefix.test(word)) end();
         redirection = true;
       }
       word += c;
       operator = word.length;
-    } else if ((c === '&' && open(/[<>]$/)) || (c === '|' && open(/>$/))) {
+    } else if ((c === '&' && open(/[<>]$/)) || (c === '|' && open(shell.zsh ? />&?$/ : />$/))) {
       word += c;
       operator = word.length;
-    } else if (c === '&' && !posix && line[i + 1] === '>') {
+    } else if (c === '&' && shell.amp && line[i + 1] === '>') {
       end();
       word = c;
     } else if (c !== undefined && ';&|()`\n'.includes(c)) {
@@ -155,10 +161,10 @@ function commands(line: string, subs: string[], posix: boolean): string[][] {
     } else if (c !== undefined && /\s/.test(c)) {
       end();
     } else {
-      // <<- takes a target like <<.
-      const dash = c === '-' && open(/<<$/);
+      // <<- takes a target like <<, and so do zsh's >! >>! >&! &>!.
+      const more = (c === '-' && open(/(^|[^<])<<$/)) || (c === '!' && shell.zsh && open(/>&?$/));
       word += c;
-      if (dash) operator = word.length;
+      if (more) operator = word.length;
     }
   }
   cut();
@@ -207,9 +213,9 @@ function ghCalls(words: string[], depth: number): string[][] {
 
 function guardLine(line: string, depth: number): string[][] {
   if (depth > 3) return [];
-  // A refused call in the bash or the POSIX reading is refused.
+  // A call refused in any shell's reading is refused.
   const subs: string[] = [];
-  const calls = [...commands(line, subs, false), ...commands(line, [], true)].flatMap((words) => ghCalls(words, depth));
+  const calls = READINGS.flatMap((shell, k) => commands(line, k ? [] : subs, shell)).flatMap((words) => ghCalls(words, depth));
   return [...calls, ...subs.flatMap((sub) => guardLine(sub, depth + 1))];
 }
 
