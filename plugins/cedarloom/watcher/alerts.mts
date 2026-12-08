@@ -122,6 +122,7 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
     '',
     `- Update \`${fix.package}\` in \`${fix.manifest}\`, and its lockfile, to the lowest release at or above every patched version listed. Change nothing else.`,
     `- Run the project's checks, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
+    '- Run every `devcontainer up` and `devcontainer exec` with the `COMPOSE_PROJECT_NAME` your environment sets, where set, and never change it: it keeps your dev container apart from other workers\'.',
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
