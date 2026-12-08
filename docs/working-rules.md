@@ -39,7 +39,7 @@ Example: deleting old rows from a production table is critical: it loses data an
 
 ## 3. Decide or ask
 
-Before work on an issue, the session rates how clear done is. When it is unclear, the session builds nothing and asks, with a sharper version of the issue to accept or edit.
+Before work on an issue, the session states how clear done is. When it is unclear, the session builds nothing and asks, with a sharper version of the issue to accept or edit.
 
 The session decides what research, the code, the docs or a safe default settles. It asks when the choice is the user's, when the user would notice the result, or when an ambiguity changes it. When it asks, the question format, where questions go and what happens while nobody answers: [Questions and away](questions.md).
 
@@ -48,7 +48,7 @@ The session decides what research, the code, the docs or a safe default settles.
 The smallest change that does the whole task, and no code for later.
 
 - Reuse comes before writing. The session searches the repository for code, a phase, a gate or a file that does the job, and extends it instead of adding a twin. Then come the platform, an installed dependency, a maintained package under a license the project allows, and new code.
-- Each value, rule or list has one owner that others read from; the session greps for it before writing a second copy.
+- Each value, rule or list has one owner that others read from; the session greps for it before adding one.
 - An abstraction waits for the second caller. Each unit has one job, and none is named utils, helpers or common.
 - Imports point down the project's layers, and the session checks each new import against them. Code that gets a test takes time, randomness and I/O as parameters.
 - A new language, framework, build form or file format needs the user's yes.
@@ -63,7 +63,7 @@ Example: a date that arrives as an ISO string stays a string where the code only
 - The session builds a new requirement in as if it had been there from the start. It reshapes the code the requirement touches and adds no flag, branch or wrapper beside the old design.
 - In the code the change touches, dead code and redundant checks go first. That code ends simpler, or no larger.
 - The change finishes what it breaks: callers, tests, configuration and docs.
-- The session greps each name it added, renamed or removed. It drops what lost its caller (an export, a parameter, a doc) and old wording in docs, tests and configuration.
+- The session greps each name it added, renamed or removed. It drops what its change left unused (an export, a parameter, a doc) and old wording in docs, tests and configuration.
 - Code outside the change, its comments and its formatting stay as they are. The session reports unrelated problems without fixing them.
 
 Example: a function gains a parameter. The same change updates every caller, and the old signature does not stay beside the new one.

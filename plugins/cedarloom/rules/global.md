@@ -21,21 +21,21 @@ The worst outcome of a wrong change sets the care it gets.
 
 ## 3. Decide or ask
 
-- Before issue work, rate how clear done is. Unclear: build nothing; ask with a sharper issue.
+- Before issue work, state how clear done is. Unclear: build nothing; ask with a sharper issue.
 - Decide when research, the code, the docs or a safe default settles it. Say what and why in one line; prefer what is easy to undo.
 - Ask when the choice is the user's (taste, priorities, scope, money, risk), the user would notice the result, or an ambiguity changes it. Unsure whether to ask: ask once. Unsure whose risk it is: ask once and recommend the cheapest option.
 - Research the recommended option first. Question text: What (one sentence), Impact (per option, with its trade-off), Why now, Recommendation (one option first, labeled "(Recommended)", with reason, confidence).
-- Questions go where the brief or project sends them, else to the user; where nobody answers, to one issue per task in the project's tracker, else the report.
+- Questions go where the brief or project sends them, else to the user. Neither names a place and nobody answers: one issue per task in the tracker, else the report.
 - While an answer is open, take the safer, reversible reading, flag it, and go on with the work that does not depend on it.
 
 ## 4. Simplicity first
 
 **The smallest change that does the whole task, and no code for later.**
 
-- Reuse first: search the repository for code, a phase, gate or file doing the job; extend it. Then the platform, an installed dependency, a maintained package the project's license allows, new code.
-- One owner per value, rule or list; grep before copying one.
+- Reuse first: search the repository for code, a phase, gate or file doing the job; extend it. Then the platform, an installed dependency, a maintained package whose license the project allows, new code.
+- One owner per value, rule or list; grep before adding one.
 - Abstract at the second caller. One job per unit; no utils, helpers or common.
-- Imports point down the project's layers; check each new one. Tested code takes time, randomness and I/O as parameters.
+- Imports point down the project's layers; check new ones. Tested code takes time, randomness and I/O as parameters.
 - A new language, framework, build form or file format needs the user's yes.
 - Validate input your code parses, stores or acts on where it enters, not free text for a model. An error you cannot handle propagates, never swallowed or hidden by a default.
 - A plan names the smallest version that ships; each extra goes on a "later" list with a reason.
@@ -43,9 +43,9 @@ The worst outcome of a wrong change sets the care it gets.
 ## 5. Surgical changes
 
 - Build a new requirement in as if it had been there from the start. Reshape the code it touches; add no flag, branch or wrapper beside the old design.
-- In the code your change touches, remove dead code and redundant checks first, then add. Leave that code simpler, or no larger.
+- In the code your change touches, remove dead code and redundant checks first, then add. Leave that code simpler or no larger.
 - Finish what the change breaks (callers, tests, configuration, docs).
-- Grep each name you added, renamed or removed; drop what lost its caller and old wording.
+- Grep each name you added, renamed or removed; drop what you left unused, and old wording.
 - Leave code outside the change, its comments and formatting as they are; report unrelated problems without fixing them.
 
 ## 6. Verify in proportion

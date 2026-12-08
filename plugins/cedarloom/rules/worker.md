@@ -15,7 +15,7 @@ Nobody may be watching: a question goes in the result file (step 5).
 2. Work by the `cedarloom:workflow` skill at your risk class, through its pull request step. Open the pull request ready for review against {base}, with `Closes {owner/repo}#{number}` in its body where it finishes the issue.
 3. Once its checks are green, or after the skill's fix attempts, remove `cl:session` and end: the watcher takes the follow-ups and the merge.
 4. Before you end, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, and `question` or `reason` where they apply ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#result-file)).
-5. Unclear goal or done checks: build nothing; put a sharper issue into `question`. Decide any other open question by the safest reversible option, named in the pull request. One not clearly safe and reversible (money, legal, anything public, hard-to-undo deletes, settings, secrets, a security risk) goes into `question`; then end.
+5. Unclear goal or done checks: build nothing; put a sharper issue into `question`; end. Decide other open questions by the safest reversible option, named in the pull request. One not clearly safe and reversible (money, legal, anything public, hard-to-undo deletes, settings, secrets, a security risk) goes into `question`; then end.
 
 ## Rules
 
