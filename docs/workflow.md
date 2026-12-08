@@ -136,7 +136,7 @@ Example: a pass over the README and the settings page finds a default the config
 
 ## Research
 
-Research is for outside dependencies and hard exploration. A question the code answers needs none: the session reads the code. Its text: [research.md](../plugins/cedarloom/skills/workflow/research.md).
+Research is for outside dependencies and hard exploration. A question the code answers needs none: the session reads the code. Its text: the [research skill](../plugins/cedarloom/skills/research/SKILL.md).
 
 - Research makes no branch and no repository edit. Notes go to a scratch folder outside the repository, unless the user asks for them in it.
 - A result a later task builds on goes into the repository as a named note file that names the feature it serves. The implementation task reads it, and its issue or pull request names it. The pull request that finishes the feature deletes the note.

@@ -53,13 +53,6 @@
       "plugins/cedarloom/skills/spec/SKILL.md": {
         "max": 500
       },
-      "plugins/cedarloom/skills/research/SKILL.md": {
-        "max": 4000,
-        "readFirst": [
-          "plugins/cedarloom/skills/workflow/SKILL.md",
-          "plugins/cedarloom/skills/workflow/research.md"
-        ]
-      },
       "plugins/cedarloom/skills/workflow/SKILL.md": {
         "max": 3000
       }
@@ -115,12 +108,11 @@
     "plugins/cedarloom/skills/away/SKILL.md": 602,
     "plugins/cedarloom/skills/away/queue.md": 1420,
     "plugins/cedarloom/skills/spec/SKILL.md": 564,
-    "plugins/cedarloom/skills/research/SKILL.md": 202,
-    "plugins/cedarloom/skills/workflow/SKILL.md": 959,
+    "plugins/cedarloom/skills/research/SKILL.md": 685,
+    "plugins/cedarloom/skills/workflow/SKILL.md": 1000,
     "plugins/cedarloom/skills/workflow/critical.md": 438,
     "plugins/cedarloom/skills/workflow/diagnose.md": 551,
     "plugins/cedarloom/skills/workflow/docs.md": 402,
-    "plugins/cedarloom/skills/workflow/research.md": 530,
     "plugins/cedarloom/skills/workflow/review-findings.md": 424,
     "plugins/cedarloom/skills/workflow/settle.md": 363
   }
