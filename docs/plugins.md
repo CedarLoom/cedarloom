@@ -40,7 +40,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `rules` | on | the [working rules](#working-rules) added at session start |
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
-| `monitor` | off | the [mishap line](#mishap-log) at session start and the usage report `/report` |
+| `monitor` | off | the [mishap line](#mishap-log) and the session's repository line at session start, and the usage report `/report` |
 
 - The block sits in the machine config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local repo config) and in the committed `cedarloom.json`. Each feature comes from the last layer that sets it.
 - The committed file may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a committed `false`. Turn a feature off in the machine config or its `repos` section.
@@ -62,7 +62,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 ## Mishap log
 
 - The monitor is opt-in: `features.monitor` is off by default.
-- With it on, its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session.
+- With it on, its `SessionStart` hook adds one line on startup, `/clear` and compaction: when to record a mishap and the command, `node <plugin folder>/mishap.mts add` (`list` shows the known causes, `--help` what counts and the thresholds). Subagents get no line and report to their session. The same hook appends the session id and its repository to `sessions.jsonl` for the usage report ([Usage report](monitor.md#usage-report)).
 - The log keeps one Markdown file per cause, named by its slug. A cause recorded again gets one line under `## Seen`, so the line count ranks the causes.
 - The folder is `monitor.folder` (an absolute path) in the machine config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, else `$XDG_STATE_HOME/cedarloom/mishaps` (`~/.config` and `~/.local/state` when a variable is unset or not absolute).
 - `/mishaps` ranks the causes, proposes a fix for each of the top five and sets each file's `Status:` line with the date after you decide; `list --json` gives each cause's Seen dates and its Seen rate in the 28 days before and after an accepted fix. It changes nothing else.
