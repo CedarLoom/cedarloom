@@ -476,12 +476,13 @@ const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
 const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;
 const live = (job: Job) => (job.pr === undefined ? branchKey(job.repo, job.branch) : key(job.repo, job.pr));
-// The cap slots a live job takes: a coordinator one for itself and one for each issue's worker, which it starts and waits for: the
-// worker's branch once it has one, so no follow-up or merge reaches its pull request before the coordinator posts its question.
-const slots = (job: Job) => [live(job), ...(job.issues ?? []).map((n) => {
+// The cap slots a live job takes: a coordinator none for itself, since it mostly waits on its workers, and one for each issue's worker,
+// which it starts and waits for: the worker's branch once it has one, so no follow-up or merge reaches its pull request before the
+// coordinator posts its question.
+const slots = (job: Job) => (job.issues === undefined ? [live(job)] : job.issues.map((n) => {
   const worker = coordinated(job, n)[0];
   return worker ? live(worker) : `${key(job.repo, n)} worker`;
-})];
+}));
 
 // One query for the default branch, its newest commit's check rollup state and, at its head (HEAD), cedarloom.json and the CODEOWNERS files; a missing file is null.
 const FILES = ['cedarloom.json', ...CODEOWNERS];
@@ -775,8 +776,8 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [SESSION, NEEDS_OWNER].includes(l.name.toLowerCase()));
   const first = issues.find(free);
   if (!first) return note(poll, at, `${issues.length} held`);
-  // The coordinator takes a slot and each issue one, so a start needs room for two.
-  const cap = admitted(poll.cfg, poll.running.size + 1);
+  // Each issue takes a slot and the coordinator none, so a start needs room for one.
+  const cap = admitted(poll.cfg, poll.running.size);
   if (!cap.fits) return note(poll, at, `coordinator held: ${cap.line}`);
   // Who last added readyLabel, from the timeline, read again only once the issue changed.
   const labeler = (n: number, updatedAt: string) => {
@@ -791,7 +792,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
   const blockers = (n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
     .map((b) => (b.repo.toLowerCase() === repo.toLowerCase() ? `#${b.number}` : `${b.repo}#${b.number}`));
-  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, ...(free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) })), { trusted: writes, room: cap.limit - poll.running.size - 1 });
+  const { picked, skipped } = pick(issues.map((i) => ({ number: i.number, labels: i.labels, ...(free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) })), { trusted: writes, room: cap.limit - poll.running.size });
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
@@ -1092,7 +1093,7 @@ export function cycle(memory: Memory) {
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it. One whose job folder is gone runs nowhere.
       // A coordinator's workers it had not yet added to jobs.json may still run: they keep their slots.
-      if (dropped.has(job)) for (const k of slots(job).slice(1)) running.add(k);
+      if (dropped.has(job)) for (const k of job.issues === undefined ? [] : slots(job)) running.add(k);
       else {
         for (const k of slots(job)) running.add(k);
         if (job.conflict) merging.add(job.repo.toLowerCase());
