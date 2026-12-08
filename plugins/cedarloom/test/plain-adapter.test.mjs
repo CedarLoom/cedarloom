@@ -71,7 +71,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.match(refusedHost.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
   const codex = adapter('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
-  assert.equal(log(codex.job), `exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}\n`);
+  assert.equal(log(codex.job), `exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}\n\nThe sandbox keeps this worktree's git folder read-only: run each git command that writes (add, commit, push) with escalated permissions.\n`);
   adapter('cleanup', codex.job);
   const agy = adapter('start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');

@@ -3,7 +3,7 @@
 // Usage: node paseo.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>]
 //   [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
-import type { Host } from './hosts.mts';
+import { prompt, type Host } from './hosts.mts';
 import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, stateDir, writeBrief, writeJob, type Result } from './plain.mts';
 
 // agent: recorded once `paseo agent run` printed it; a job without one is a start that could not undo its workspace.
@@ -73,7 +73,7 @@ function start(argv: string[]) {
     writeJob(jobsDir(), record);
     try {
       const run = paseo(paseoEnv, 'agent', 'run', '--no-wait', '--workspace', workspace, '--provider', host, '--title', branch, '--mode', paseoMode,
-        ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--thinking', effort]), PROMPT);
+        ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--thinking', effort]), prompt(host, PROMPT));
       const agent = id(run, 'agentId');
       // Paseo creates the agent and exits 0 even when its first turn fails to start (a model without the effort, say): then it prints
       // created, not running.

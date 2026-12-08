@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { args, PROGRAMS } from './hosts.mts';
+import { args, PROGRAMS, refuseBranchHooks } from './hosts.mts';
 import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
@@ -62,6 +62,7 @@ function start(argv: string[]) {
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
     const cli = program(PROGRAMS[worker.host]);
+    refuseBranchHooks(worker, worktree);
     writeBrief(worktree, brief);
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.

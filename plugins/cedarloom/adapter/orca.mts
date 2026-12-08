@@ -6,7 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { workerOf } from './hosts.mts';
+import { prompt as firstPrompt, workerOf } from './hosts.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
 type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
@@ -206,7 +206,6 @@ function start(argv: string[]) {
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   const { host, mode, model, effort } = workerOf(values);
-  if (model !== undefined || effort !== undefined) console.error(`--model and --effort are ignored: Orca's own model setting for its ${host} agent applies`);
   // Orca's agent launch takes no permission flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting.
   if (mode !== undefined) console.error(`--permission-mode ${mode} is ignored: Orca's agent permission setting applies`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
@@ -233,7 +232,7 @@ function start(argv: string[]) {
     // Orca makes no detached worktree: it checks out a new local branch, named from the job, at the remote head, which cleanup deletes with the worktree.
     // Every value goes in the --flag=value form, so a brief that starts with "-" is no option. No automation is made: CedarLoom asks status itself.
     created = orca<Created>('worktree', 'create', `--repo=path:${repo}`, `--name=${job}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent',
-      `--agent=${host}`, '--surface=terminal', `--prompt=${brief}`);
+      `--agent=${host}`, ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${firstPrompt(host, brief)}`);
     const { outcome, receipt, prompt } = created.launch ?? {};
     // Recorded before the checks below, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob({ job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, paneKey: outcome?.paneKey ?? '', branch, stopped: false });

@@ -1,19 +1,16 @@
 // The hosts a worker runs on and the command line of each one's CLI (docs/runtime-adapters.md#command): every adapter checks its
 // --host, --permission-mode, --model and --effort here.
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { HOSTS, type Host } from '../skills/coordinate/host-usage.mts';
+import { CODEX_EFFORTS, EFFORTS, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
 
 export type { Host };
 export type Worker = { host: Host; mode?: string; model?: string; effort?: string };
 
-// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
-// config loader allows them for workerPermissionMode. Codex and Antigravity run a worker unattended in auto and bypassPermissions only.
-export const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
-export const UNATTENDED = ['auto', 'bypassPermissions'];
-// The models and efforts the config loader allows for a role on each host: a Claude alias, else the host's model name.
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
-const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+// The config loader's workerPermissionMode values, models and efforts check every start. Codex and Antigravity run a worker unattended
+// in auto and bypassPermissions only.
+const UNATTENDED = ['auto', 'bypassPermissions'];
 // The CLI each host runs.
 export const PROGRAMS: Record<Host, string> = { claude: 'claude', codex: 'codex', antigravity: 'agy' };
 
@@ -25,8 +22,8 @@ export function workerOf(values: { host?: string | undefined; 'permission-mode'?
   const { host, 'permission-mode': mode, model, effort } = values;
   if (!HOSTS.includes(host as Host)) throw new Error(`usage: --host must be one of ${HOSTS.join(', ')}`);
   const h = host as Host;
-  if (mode !== undefined && !(MODES.includes(mode) && runs(h, mode))) throw new Error(`usage: --permission-mode must be one of ${(h === 'claude' ? MODES : UNATTENDED).join(', ')} for ${h}`);
-  if (model !== undefined && !(h === 'claude' ? MODELS.includes(model) : MODEL.test(model))) throw new Error(`usage: --model must be ${h === 'claude' ? `one of ${MODELS.join(', ')}` : 'a model name of letters, digits, ., _, : and -'} for ${h}`);
+  if (mode !== undefined && !(WORKER_MODES.includes(mode) && runs(h, mode))) throw new Error(`usage: --permission-mode must be one of ${(h === 'claude' ? WORKER_MODES : UNATTENDED).join(', ')} for ${h}`);
+  if (model !== undefined && !(h === 'claude' ? MODELS.includes(model) : VENDOR_MODEL.test(model))) throw new Error(`usage: --model must be ${h === 'claude' ? `one of ${MODELS.join(', ')}` : 'a model name of letters, digits, ., _, : and -'} for ${h}`);
   if (effort !== undefined && h === 'antigravity') throw new Error('usage: --effort is for claude and codex: an Antigravity model name holds its effort');
   if (effort !== undefined && !(h === 'claude' ? EFFORTS : CODEX_EFFORTS).includes(effort)) throw new Error(`usage: --effort must be one of ${(h === 'claude' ? EFFORTS : CODEX_EFFORTS).join(', ')} for ${h}`);
   return { host: h, ...(mode === undefined ? {} : { mode }), ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
@@ -47,10 +44,28 @@ export function flags({ host, mode, model, effort }: Worker): string[] {
   return [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 }
 
-// The arguments after the host's program for a worker that starts on prompt: print runs one turn and ends, session stays open for a
+// With --dangerously-bypass-hook-trust, Codex would also run hooks the branch itself carries, unreviewed and outside its sandbox: a
+// Codex worker does not start on a worktree whose .codex folder is a link or names hooks.
+export function refuseBranchHooks(w: Worker, worktree: string) {
+  if (w.host !== 'codex') return;
+  const dir = join(worktree, '.codex');
+  let folder;
+  try { folder = lstatSync(dir); } catch { return; }
+  const config = join(dir, 'config.toml');
+  if (!folder.isDirectory() || existsSync(join(dir, 'hooks.json')) || (existsSync(config) && /hooks/i.test(readFileSync(config, 'utf8')))) {
+    throw new Error('the branch carries Codex hooks (.codex/hooks.json, hooks in .codex/config.toml, or a .codex that is no folder), which a Codex worker would run unreviewed: start it on another host');
+  }
+}
+
+// The worker's first prompt from text: Codex's workspace-write sandbox keeps a linked worktree's git folder read-only, and its
+// auto-reviewer approves a git write only when the worker asks for escalated permissions.
+export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nThe sandbox keeps this worktree's git folder read-only: run each git command that writes (add, commit, push) with escalated permissions.` : text);
+
+// The arguments after the host's program for a worker that starts on text: print runs one turn and ends, session stays open for a
 // person to watch and answer. extra: options of Claude Code's session (its --settings).
-export function args(w: Worker, how: 'print' | 'session', prompt: string, extra: string[] = []): string[] {
-  if (w.host === 'claude') return [...(how === 'print' ? ['-p'] : []), ...flags(w), ...extra, prompt];
-  if (w.host === 'codex') return [...(how === 'print' ? ['exec'] : []), ...flags(w), prompt];
-  return [...flags(w), how === 'print' ? '-p' : '-i', prompt];
+export function args(w: Worker, how: 'print' | 'session', text: string, extra: string[] = []): string[] {
+  const first = prompt(w.host, text);
+  if (w.host === 'claude') return [...(how === 'print' ? ['-p'] : []), ...flags(w), ...extra, first];
+  if (w.host === 'codex') return [...(how === 'print' ? ['exec'] : []), ...flags(w), first];
+  return [...flags(w), how === 'print' ? '-p' : '-i', first];
 }

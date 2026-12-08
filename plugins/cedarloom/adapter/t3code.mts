@@ -6,7 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { workerOf } from './hosts.mts';
+import { prompt, workerOf } from './hosts.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
@@ -79,7 +79,7 @@ const gitWith = (input: string, dir: string, ...args: string[]) => {
 };
 const git = (dir: string, ...args: string[]) => gitWith('', dir, ...args);
 
-const t3 = (cwd: string, args: string[], input?: number, timeout?: number) => JSON.parse(run(cwd, program('t3'), args, input, timeout)) as unknown;
+const t3 = (cwd: string, args: string[], input?: number | string, timeout?: number) => JSON.parse(run(cwd, program('t3'), args, input, timeout)) as unknown;
 const show = (job: Job, timeout?: number) => t3(job.repo, ['thread', 'show', job.thread, '--messages', '0', '--json'], undefined, timeout) as Show;
 
 const readJob = (id: string): Job => {
@@ -183,7 +183,7 @@ function start(argv: string[]) {
     // without --branch it checks out a new throwaway branch (t3/<id>) at origin/<from>, which stands in for the detached HEAD.
     // The job folder is made before the launch, so a launched thread always gets its record.
     mkdirSync(jobsDir(), { recursive: true });
-    const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, ...selection, '--json'], brief) as { threadId?: unknown };
+    const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, ...selection, '--json'], prompt(host, readFileSync(brief, 'utf8'))) as { threadId?: unknown };
     if (typeof launched.threadId !== 'string' || !launched.threadId) throw new Error('t3 thread start printed no thread id');
     // Recorded at once, so status, stop and cleanup reach the thread even when the wait below fails.
     const job: Job = { job: randomUUID(), thread: launched.threadId, repo, worktree: '', branch, t3Branch: null };

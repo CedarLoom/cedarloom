@@ -10,7 +10,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { args, PROGRAMS, workerOf, type Worker } from './hosts.mts';
+import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
@@ -188,6 +188,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
     const cli = program(PROGRAMS[worker.host]);
+    refuseBranchHooks(worker, worktree);
     writeBrief(worktree, brief);
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');

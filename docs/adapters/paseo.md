@@ -89,6 +89,7 @@ Paseo can make worktrees itself, but its worktree modes check out or create a na
 
 ## Known limits
 
+- **Codex hook trust.** Paseo starts Codex itself, so a Codex worker gets no `--dangerously-bypass-hook-trust`: Codex skips the CedarLoom hooks, the GitHub guard included, until you trust them again in its `/hooks` after a plugin update ([Command](../runtime-adapters.md#command)).
 - Not yet tested against a real Paseo: the tests use a fake `paseo` that prints the output shapes above.
 - `workerPermissionMode` `dontAsk` does not work with Paseo; the config loader refuses that pair.
 - An agent stays open after its turn: a finished worker stays `done` with its agent idle until `cleanup` or `stop` archives it.

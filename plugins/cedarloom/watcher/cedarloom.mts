@@ -217,13 +217,15 @@ function merge(repo: string, n: number, head: string, base: string): string {
 function admitted(poll: Poll, build: Build, claude = false) {
   const { cfg, running } = poll;
   const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)));
+  // Nothing can start: held before a weekly run is marked as run or a clone is made.
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? 'models.build names no Claude candidate, and a coordinator or weekly run starts on Claude Code' : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only`, candidate: null };
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.host))]);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
-  // The running slots on each host, by the job that holds them.
-  // shortcut: a coordinator's slots count on its own host, whatever host its workers run on; record each worker's host once the coordinator reports it.
+  // The running workers on each host. shortcut: a coordinator's workers count on no host, as their hosts are not recorded; count them
+  // once the coordinator records each worker's host.
   const held = new Map<Host, Set<string>>();
-  for (const j of poll.jobs) if (!j.handled && j.host) for (const k of slots(j)) if (running.has(k)) held.set(j.host, (held.get(j.host) ?? new Set()).add(k));
+  for (const j of poll.jobs) if (!j.handled && j.host && j.issues === undefined && running.has(live(j))) held.set(j.host, (held.get(j.host) ?? new Set()).add(live(j)));
   const byHost = Object.fromEntries([...held].map(([h, keys]) => [h, keys.size]));
   return capacity({ folder: DIR, working: running.size, byHost, diskFloor: DISK_FLOOR, candidates }, { ...measured, config });
 }
@@ -231,7 +233,7 @@ function admitted(poll: Poll, build: Build, claude = false) {
 // Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
 // terminal runtime) on the build candidate admitted() picked, and records it with its host in jobs.json.
 function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, candidate: Candidate | null, poll: Poll): Job {
-  if (!candidate) throw new Error(`models.build names no candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only`);
+  if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   writeFileSync(file, text);

@@ -6,7 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { flags, PROGRAMS, workerOf } from './hosts.mts';
+import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
 type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
@@ -196,6 +196,7 @@ function start(argv: string[]) {
   try {
     // Herdr reports a pane's folder as the system resolves it, links included.
     worktree = realpathSync(worktree);
+    refuseBranchHooks(worker, worktree);
     // Keeps the brief and the result file out of the worker's commits and out of cleanup's count of untracked files.
     exclude(worktree, `/${BRIEF}`);
     exclude(worktree, `/${RESULT}`);
@@ -219,7 +220,7 @@ function start(argv: string[]) {
     const options = flags(worker);
     herdr(herdrEnv, 'agent', 'start', agent, '--kind', cli, '--pane', pane, ...(options.length ? ['--', ...options] : []));
     // --wait returns once Herdr saw the turn start (or end), so status never reads the idle agent before it as waiting.
-    herdr(herdrEnv, 'agent', 'prompt', agent, PROMPT, '--wait', '--until', 'working', '--until', 'blocked', '--until', 'idle', '--until', 'done', '--timeout', '60000');
+    herdr(herdrEnv, 'agent', 'prompt', agent, prompt(worker.host, PROMPT), '--wait', '--until', 'working', '--until', 'blocked', '--until', 'idle', '--until', 'done', '--timeout', '60000');
   } catch (e) {
     // Undone here, as the caller gets no job id. A workspace that does not close may still run the agent: its job stays, for stop and cleanup.
     if (workspace !== undefined) {
