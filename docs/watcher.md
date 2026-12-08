@@ -106,15 +106,15 @@ The watcher cleans up once at start, after its first poll, and then on the first
 
 ## Machine checks
 
-On each poll, before it handles any worker, the watcher runs its machine checks on Podman, where `podman` is on PATH; it checks no other container engine:
+Before each poll, the watcher runs its machine checks on Podman; it checks no other container engine. It checks where `podman` is on PATH, and outside Linux, where Podman runs in a VM, only once a Podman machine exists (`podman machine list`):
 
 - **Podman answers.** `podman info` exits 0 within 30 seconds.
-- **Podman VM disk.** Where a Podman machine exists (`podman machine list`), its root file system is under 80 % full, read with `podman machine ssh 'df --output=pcent /'`. A disk it cannot read fails the check too.
+- **Podman VM disk.** On the first running Podman machine, its root file system is under 80 % full, read with `podman machine ssh <machine> 'df --output=pcent /'`. A disk it cannot read fails the check too.
 
 A failed check opens a machine incident; the first poll on which every check passes ends it. The log notes each failed check on every poll.
 
-- **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to a desktop notification: `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the machine config, the watcher also posts it to that ntfy topic, one HTTP POST per notification ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
-- **Restart.** When Podman does not answer, the watcher runs `podman machine start` once per incident. It never prunes and removes nothing.
+- **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to a desktop notification: `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the machine config, the watcher also posts it to that ntfy topic, one HTTP POST per notification that follows no redirect ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
+- **Restart.** When Podman does not answer, the watcher runs `podman machine start` once per incident, and the poll goes on without waiting for it. It never prunes and removes nothing.
 - **Held starts.** While an incident is open, the watcher starts no worker, coordinator or weekly run, and the log says `held: machine incident`. Merges, labels, comments and reruns go on.
 - An incident lives in the watcher's memory: a restarted watcher checks again on its first poll.
 

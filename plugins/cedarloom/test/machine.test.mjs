@@ -2,28 +2,38 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readings, step } from '../watcher/machine.mts';
 
-// A podman that answers each call by its first two arguments; an Error with a status stands for a failed exit.
-const podman = (answers) => (args) => {
+// A podman that answers each call by its first two arguments and records them; an Error with a status stands for a failed exit.
+const podman = (answers, calls = []) => (args) => {
+  calls.push(args);
   const out = answers[args.slice(0, 2).join(' ')] ?? answers[args[0]];
   if (out instanceof Error) throw out;
   return out;
 };
 const exit = (status) => Object.assign(new Error('Cannot connect to Podman at /Users/x/.local/share/containers/podman.sock'), { status });
+const results = (list) => list.map(({ check, ok }) => [check, ok]);
 
-test('machine checks: Podman answers, and a Podman machine\'s disk is under 80 %', () => {
-  assert.deepEqual(readings(podman({ info: exit(125) })), [{ check: 'Podman answers', ok: false, value: 'exit 125', command: 'podman info' }]);
-  assert.deepEqual(readings(podman({ info: 'arm64', 'machine list': '' })), [{ check: 'Podman answers', ok: true, value: 'answers', command: 'podman info' }]);
-  const disk = (pcent) => readings(podman({ info: 'arm64', 'machine list': 'podman-machine-default\n', 'machine ssh': `Use%\n ${pcent}%\n` }))[1];
-  assert.deepEqual(disk(79), { check: 'Podman VM disk', ok: true, value: '79 % used, limit 80 %', command: 'podman machine ssh df -h /' });
-  assert.equal(disk(80).ok, false);
+test('machine checks: Podman answers, and its running machine\'s disk is under 80 %', () => {
+  const machine = { 'machine list': 'dev\ttrue\npodman-machine-default*\tfalse\n', info: 'arm64' };
+  assert.deepEqual(results(readings(podman({ ...machine, info: exit(125) }), false)), [['Podman answers', false]]);
+  const disk = (pcent, calls) => readings(podman({ ...machine, 'machine ssh': `Use%\n ${pcent}%\n` }, calls), false);
+  const calls = [];
+  assert.deepEqual(results(disk(79, calls)), [['Podman answers', true], ['Podman VM disk', true]]);
+  assert.deepEqual(calls.at(-1), ['machine', 'ssh', 'dev', 'df --output=pcent /']);
+  assert.deepEqual(results(disk(80)), [['Podman answers', true], ['Podman VM disk', false]]);
+  // No Podman machine: outside Linux nothing is checked, on Linux Podman runs natively and only answers.
+  assert.deepEqual(readings(podman({ 'machine list': '', info: exit(125) }), false), []);
+  assert.deepEqual(results(readings(podman({ 'machine list': exit(125), info: 'amd64' }), true)), [['Podman answers', true]]);
 });
 
-test('machine incident: one notification at its start and one at its recovery', () => {
-  const failed = [{ check: 'Podman VM disk', ok: false, value: '91 % used, limit 80 %', command: 'podman machine ssh df -h /' }];
+test('machine incident: one notification at its start and one at its recovery, with no path', () => {
+  const failed = [{ check: 'Podman answers', ok: false, value: 'exit 125', command: 'podman info' }];
   const opened = step(null, failed);
-  assert.equal(opened.notification, 'Machine incident: Podman VM disk failed (91 % used, limit 80 %). Look further: podman machine ssh df -h /');
-  assert.deepEqual(step(opened.incident, failed), { incident: opened.incident, notification: null });
-  const passed = [{ check: 'Podman answers', ok: true, value: 'answers', command: 'podman info' }, { check: 'Podman VM disk', ok: true, value: '42 % used, limit 80 %', command: 'podman machine ssh df -h /' }];
-  assert.deepEqual(step(opened.incident, passed), { incident: null, notification: 'Machine incident over: Podman VM disk passes (42 % used, limit 80 %). Look further: podman machine ssh df -h /' });
-  assert.deepEqual(step(null, passed), { incident: null, notification: null });
+  assert.ok(opened.incident);
+  assert.match(opened.notification, /Podman answers.*exit 125.*podman info/);
+  assert.equal(step(opened.incident, failed).notification, null);
+  const closed = step(opened.incident, [{ check: 'Podman answers', ok: true, value: 'answers', command: 'podman info' }]);
+  assert.equal(closed.incident, null);
+  assert.match(closed.notification, /Podman answers.*podman info/);
+  assert.equal(step(null, []).notification, null);
+  assert.doesNotMatch(results(readings(podman({ 'machine list': 'x\ttrue', info: exit(125) }), false)).join() + opened.notification, /\/Users/);
 });
