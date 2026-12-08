@@ -201,6 +201,9 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     '2026-12-09T09:00:01.000Z o/r#4: wait: merge is off',
     '2026-12-09T09:00:02.000Z o/r#7: not picked: blocked by #6',
     '2026-12-09T09:00:02.000Z o/r#8: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r#11: follow-up held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z cleanup o/r: deleted branches b, which held abc1234',
+    '2026-12-09T09:00:02.000Z o/s main: red at def5678, merges held, owner issue #2',
     '2026-12-09T09:00:02.000Z o/r ready issues: coordinator held: host: ceiling 2',
     '2026-12-09T09:00:02.000Z o/r main: red at abc1234, merges held, owner issue #10',
     '',
@@ -219,15 +222,18 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
       { number: 1, title: 'Old', url: 'https://github.com/o/r/pull/1', repository: { nameWithOwner: 'o/r' }, mergedAt: '2020-01-01T00:00:00Z' },
       { number: 6, title: 'Elsewhere', url: 'https://github.com/x/y/pull/6', repository: { nameWithOwner: 'x/y' }, mergedAt: new Date().toISOString() },
     ] },
-    r0: { n7: { title: 'Seven' }, n3: { title: 'Three' } },
+    // An alias that fails (a deleted issue) makes gh exit 1 with the rest printed: the pull requests still count.
+    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' } },
+    r1: { head: { target: { statusCheckRollup: { state: 'SUCCESS' } } } },
   };
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data })}'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
 
   const out = run('overview', '--json');
   assert.equal(out.status, 0, out.stderr);
+  assert.doesNotMatch(out.stderr, /not read/);
   const o = JSON.parse(out.stdout);
   assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['coordinator', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);

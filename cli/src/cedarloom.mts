@@ -74,7 +74,7 @@ export function parse(argv: string[]): Command {
     case 'overview': {
       const c: Command = { name: 'overview', json: false, since: 24 * HOUR };
       for (let i = 1; i < argv.length; i++) {
-        const since = argv[i] === '--since' ? /^(\d+)([mhd])$/.exec(argv[i + 1] ?? '') : null;
+        const since = argv[i] === '--since' ? /^([1-9]\d{0,5})([mhd])$/.exec(argv[i + 1] ?? '') : null;
         if (argv[i] === '--json') c.json = true;
         else if (since) { c.since = Number(since[1]) * { m: HOUR / 60, h: HOUR, d: 24 * HOUR }[since[2] as 'm' | 'h' | 'd']; i++; }
         else throw new Usage('overview [--json] [--since <number>m|h|d]');
@@ -807,7 +807,7 @@ function logged(file: string) {
     const m = /^(\S+) (.+?): (.*)$/.exec(line);
     if (!m?.[1] || !m[2] || m[3] === undefined) return;
     if (i > start) newest.set(m[2].toLowerCase(), { time: m[1], key: m[2], text: m[3] });
-    if (/needs-owner(?!\)$)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
+    if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
   });
   return { newest, owner, ended: lines.findLast((l) => /^\S+ ended: /.test(l)) ?? null };
 }
@@ -816,19 +816,21 @@ const ago = (time: string) => {
   const m = Math.max(0, Math.floor((Date.now() - Date.parse(time)) / 60_000));
   return Number.isNaN(m) ? '?' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
 };
-const cut = (text: string, width: number) => (text.length <= width ? text : `${text.slice(0, Math.max(0, width - 3))}...`);
+// By code points, so no emoji is split; a wide character still counts as one column.
+const cut = (text: string, width: number) => ([...text].length <= width ? text : `${[...text].slice(0, Math.max(0, width - 3)).join('')}...`);
 const printable = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 // Rows under their header, each column as wide as its widest cell, with control and bidirectional characters escaped. The flex
 // column takes what width leaves it, at least 8, and is cut to it; a last column that is not flex (a URL) follows uncut. A row's
 // detail follows it on a line of its own, indented and cut to width.
 function table(head: string[], rows: string[][], flex: number, details: string[] = [], width = 80): string {
   const cells = [head, ...rows].map((r) => r.map(printable));
-  const widths = head.map((_, i) => Math.max(...cells.map((r) => (r[i] ?? '').length)));
+  const widths = head.map((_, i) => Math.max(...cells.map((r) => [...(r[i] ?? '')].length)));
   const last = head.length - 1;
   const room = width - widths.reduce((sum, w, i) => sum + (i === flex || i === last ? 0 : w + 2), 0) - (flex === last ? 0 : 2);
   widths[flex] = Math.min(widths[flex] ?? 0, Math.max(8, room));
   return cells.map((r, k) => {
-    const line = r.map((c, i) => (i === last && i !== flex ? c : cut(c, widths[i] ?? 0).padEnd(i === last ? 0 : widths[i] ?? 0))).join('  ').trimEnd();
+    const pad = (c: string, w: number) => `${c}${' '.repeat(Math.max(0, w - [...c].length))}`;
+    const line = r.map((c, i) => (i === last && i !== flex ? c : pad(cut(c, widths[i] ?? 0), i === last ? 0 : widths[i] ?? 0))).join('  ').trimEnd();
     const detail = k > 0 && details[k - 1] ? `\n  ${cut(printable(details[k - 1] ?? ''), width - 2)}` : '';
     return line + detail;
   }).join('\n');
@@ -851,21 +853,45 @@ function overview(since: number) {
   const log = logged(String(s['log']));
   const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : log.ended, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.issues ? 'coordinator' : j.schedule ? 'scheduled' : j.alerts ? 'fix' : j.followUp ? 'follow-up' : 'worker');
-  const numbersOf = (j: Job) => j.issues ?? [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])];
+  // Whole numbers only: they go into the GraphQL query.
+  const numbersOf = (j: Job) => (j.issues ?? [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])]).filter((n) => Number.isInteger(n) && n > 0);
 
-  // Aliases r<i> and n<number> read each job's titles in the same request; the names come from jobs.json and are checked first.
-  const titled = [...new Set(jobs.filter((j) => REPO.test(j.repo)).map((j) => j.repo))].map((repo) => ({ repo, numbers: [...new Set(jobs.filter((j) => j.repo === repo).flatMap(numbersOf))] })).filter((r) => r.numbers.length);
-  const lookups = titled.map((r, i) => `r${i}: repository(owner: ${JSON.stringify(r.repo.split('/')[0])}, name: ${JSON.stringify(r.repo.split('/')[1])}) { ${r.numbers.map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { title } ... on PullRequest { title } }`).join(' ')} }`).join(' ');
+  // The hold texts the watcher logs (fix held, follow-up held, coordinator held, held: paused, due, held, <n> held, merges held on a
+  // red default branch) and an issue not picked, as the newest line of each key since its start; an issue a running coordinator took
+  // is no longer held, nor one a job works on.
+  const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
+  const holds = [...log.newest.values()].filter((l) => /^((follow-up|fix|coordinator|due,) )?held: |^\d+ held$|, merges held\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase()));
+  const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
+  const redRepo = (l: { key: string; text: string }) => (/^red at /.test(l.text) && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
+
+  // Each repository alias r<i> reads, in the same request, the titles and states of its jobs' and held items (n<number>) and, for a
+  // red default branch line, that branch's checks now (head); the names come from jobs.json and the log and are checked first.
+  const refs = new Map<string, { repo: string; numbers: Set<number>; head: boolean }>();
+  const ref = (repo: string) => refs.get(repo.toLowerCase()) ?? refs.set(repo.toLowerCase(), { repo, numbers: new Set(), head: false }).get(repo.toLowerCase())!;
+  for (const j of jobs) if (REPO.test(j.repo)) numbersOf(j).forEach((n) => ref(j.repo).numbers.add(n));
+  for (const l of holds) {
+    const item = itemOf(l.key), red = redRepo(l);
+    if (item) ref(item.repo).numbers.add(item.n);
+    if (red) ref(red).head = true;
+  }
+  const aliases = [...refs.values()];
+  const lookups = aliases.map((r, i) => `r${i}: repository(owner: ${JSON.stringify(r.repo.split('/')[0])}, name: ${JSON.stringify(r.repo.split('/')[1])}) { ${r.head ? 'head: defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } } ' : ''}${[...r.numbers].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { title state } ... on PullRequest { title state } }`).join(' ')} }`).join(' ');
+  const lookup = (repo: string) => data?.[`r${aliases.findIndex((r) => same(r.repo, repo))}`];
   // shortcut: the newest 100 of each search, comments of a pull request its last 100; page through them once the watcher has more.
   const query = `query($open: String!, $merged: String!) { viewer { login } open: search(type: ISSUE, query: $open, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergeStateStatus labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } comments(last: 100) { nodes { author { login } body } } } } } merged: search(type: ISSUE, query: $merged, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergedAt } } } ${lookups} }`;
-  const from = new Date(Date.now() - since).toISOString().slice(0, 19);
-  type Data = { viewer: { login: string }; open: { issueCount: number; nodes: OpenNode[] }; merged: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } } & Record<string, Record<string, { title: string } | null> | undefined>;
+  // One cutoff, to the second, for the search and the filter.
+  const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
+  type Item = { title: string; state: string } | null;
+  type Data = { viewer: { login: string }; open: { issueCount: number; nodes: OpenNode[] }; merged: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } } & Record<string, (Record<string, Item> & { head?: { target: { statusCheckRollup: { state: string } | null } } | null }) | null | undefined>;
+  // gh exits 1 when an alias fails (an issue deleted or transferred) and still prints the rest: that alias stays null.
+  const out = run('gh', ['api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}`], GH_LIMITS);
   let data: Data | undefined;
-  try { data = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}Z`)) as { data: Data }).data; } catch (e) { warn(`pull requests not read: ${(e as Error).message}`); }
-  for (const part of ['open', 'merged'] as const) if ((data?.[part].issueCount ?? 0) > 100) warn(`only 100 of ${data?.[part].issueCount} ${part} pull requests are read`);
+  try { data = (JSON.parse(out.stdout) as { data?: Data }).data; } catch { /* reported below */ }
+  if (!data?.open || !data.merged) { data = undefined; warn(`pull requests not read: gh api graphql: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`); }
+  for (const part of ['open', 'merged'] as const) if ((data?.[part].issueCount ?? 0) > 100) console.error(`note: the newest 100 of ${data?.[part].issueCount} ${part} pull requests of the gh login read`);
 
   const watched = (repo: string) => Object.keys(cfg.watch.repos).some((r) => same(r, repo)) || (cfg.watch.owners.some((o) => same(o, repo.split('/')[0] ?? '')) && !cfg.watch.exclude.some((r) => same(r, repo)));
-  const pullRequests = (data?.open.nodes ?? []).filter((p) => p.repository && watched(p.repository.nameWithOwner)).map((p) => {
+  const pullRequests = (data?.open.nodes ?? []).filter((p) => p?.repository && watched(p.repository.nameWithOwner)).map((p) => {
     const repo = p.repository.nameWithOwner;
     return {
       repo, number: p.number, title: p.title, url: p.url,
@@ -875,24 +901,25 @@ function overview(since: number) {
       needsOwner: p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null,
     };
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
-  const merged = (data?.merged.nodes ?? []).filter((p) => p.repository && watched(p.repository.nameWithOwner) && Date.parse(p.mergedAt) >= Date.now() - since)
+  const merged = (data?.merged.nodes ?? []).filter((p) => p?.repository && watched(p.repository.nameWithOwner) && Date.parse(p.mergedAt) >= Date.parse(from))
     .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
 
-  const inProgressJobs = jobs.map((j) => {
-    const lookup = data?.[`r${titled.findIndex((r) => r.repo === j.repo)}`];
-    return { kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job };
-  });
-  // A held start, as its newest line says; an issue a running coordinator took is no longer held.
-  // shortcut: an issue's `not picked` line stays until the watcher logs that issue again; drop it once its issue closed if that misleads.
-  const taken = new Set(jobs.flatMap((j) => (j.issues ?? []).map((n) => `${j.repo}#${n}`.toLowerCase())));
-  const held = [...log.newest.values()].filter((l) => /\bheld\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase())).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
-  return { since: `${from}Z`, health, inProgress: inProgressJobs, pullRequests, merged, held };
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job }));
+  // Once GitHub was read, a hold on an issue or pull request that is no longer open, or on a default branch no longer red, is over.
+  const over = (l: { key: string; text: string }) => {
+    if (!data) return false;
+    const item = itemOf(l.key), red = redRepo(l);
+    if (item) return lookup(item.repo)?.[`n${item.n}`]?.state !== 'OPEN';
+    return red !== undefined && !['FAILURE', 'ERROR'].includes(lookup(red)?.head?.target.statusCheckRollup?.state ?? '');
+  };
+  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
+  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held };
 }
 
 function printOverview(o: Overview) {
   const h = o.health;
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
-  console.log(`last end: ${h.ended ?? 'none logged'}`);
+  console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
   const section = (title: string, rows: string[][], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
@@ -901,8 +928,8 @@ function printOverview(o: Overview) {
   section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => p.needsOwner ?? p.watcher ?? '')));
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
-  const held = o.held.map((l) => [l.at, `${ago(l.time)} ago`]);
-  section('Held starts', held, () => table(['WHERE', 'SINCE'], held, 0, o.held.map((l) => l.reason)));
+  const held = o.held.map((l) => [`${ago(l.time)} ago`, l.at]);
+  section('Held starts', held, () => table(['SINCE', 'WHERE'], held, 1, o.held.map((l) => l.reason)));
 }
 
 // The marketplace source the README installs from, as owner/repo#branch.
