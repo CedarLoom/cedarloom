@@ -34,6 +34,10 @@ test('account usage: each account\'s 7-day room is its distance to the 95 line, 
   const used = usageTerms(read(account(1, { active: true, p7: 95 }), account(2, { p7: 100, r7: NOW + 5 * H })), NO_BURN, null, NOW).terms;
   assert.deepEqual(used.map((t) => [t.by, t.value]), [['usage-7d', 0], ['usage-5h', 0]]);
   assert.match(used[0].reason, /17:00Z/);
+  // Account 2 is at its 5-hour line until after the look-ahead, so its 95 points of weekly room do not count: 1 point at 1 per worker-hour admits none.
+  assert.deepEqual(terms(read(account(1, { active: true, p7: 94 }), account(2, { p5: 100 })), { b5: 10, b7: 1 }), [['usage-7d', 0], ['usage-5h', 4]]);
+  // Its 5-hour window resets within the look-ahead: its weekly room counts again.
+  assert.deepEqual(terms(read(account(1, { active: true, p7: 94 }), account(2, { p5: 100, r5: NOW + H })), { b5: null, b7: 1 }), [['usage-7d', 48]]);
   // An account at its 7-day line leaves the 5-hour pool: two accounts of 90 points at 45 per worker-hour leave room for 2 workers over 2 hours, not 3.
   assert.deepEqual(terms(read(account(1, { p7: 95 }), account(2, { active: true }), account(3)), { b5: 45, b7: null }), [['usage-5h', 2]]);
 });

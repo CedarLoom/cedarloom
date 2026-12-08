@@ -125,16 +125,17 @@ export function usageTerms(usage: Usage, rate: Burn, model: string | null, now: 
   // A start runs on the active account, so one at or past either line waits for the switch while others' room would admit it.
   const spent = active.five.pct >= LINE_5H ? 'at its 5-hour line' : active.seven.pct >= LINE_7D ? 'at its 7-day line' : null;
   if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < LINE_5H && seven.pct < LINE_7D)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
-  // A 5-hour window that resets within the look-ahead counts as unused; an account at its 7-day line adds no 5-hour room.
-  const room5 = pool.filter(({ seven }) => seven.pct < LINE_7D).reduce((s, { five }) => s + Math.max(0, LINE_5H - (five.resetsAt !== null && five.resetsAt <= until ? 0 : five.pct)), 0);
-  const room7 = pool.reduce((s, { seven }) => s + Math.max(0, LINE_7D - seven.pct), 0);
+  // A 5-hour window that resets within the look-ahead counts as unused; an account at its 7-day line adds no 5-hour room, and one at its 5-hour line until after the look-ahead adds no 7-day room.
+  const resets5 = (five: Window) => five.resetsAt !== null && five.resetsAt <= until;
+  const room5 = pool.filter(({ seven }) => seven.pct < LINE_7D).reduce((s, { five }) => s + Math.max(0, LINE_5H - (resets5(five) ? 0 : five.pct)), 0);
+  const room7 = pool.filter(({ five }) => five.pct < LINE_5H || resets5(five)).reduce((s, { seven }) => s + Math.max(0, LINE_7D - seven.pct), 0);
   const earliest = (w: 'five' | 'seven') => {
     const resets = pool.map((p) => p[w].resetsAt).filter((t): t is number => t !== null);
     return resets.length ? `, earliest reset ${clock(Math.max(now, Math.min(...resets)))}` : '';
   };
-  // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
-  if (room7 <= 0) terms.push({ value: 0, by: 'usage-7d', reason: `every account at its 7-day line${earliest('seven')}` });
-  else if (rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
+  // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. 7-day room left only on accounts at their 5-hour line leaves no 5-hour room either, so the 5-hour term names it. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
+  if (pool.every(({ seven }) => seven.pct >= LINE_7D)) terms.push({ value: 0, by: 'usage-7d', reason: `every account at its 7-day line${earliest('seven')}` });
+  else if (room7 > 0 && rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
   if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every account at its 5-hour line${earliest('five')}` });
   else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
   const own = model === null ? undefined : active.models[model];
