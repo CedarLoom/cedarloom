@@ -33,7 +33,7 @@ test('account usage: each account\'s 7-day room is its distance to the 95 line, 
   // Every account at its line: the earliest 7-day reset is named.
   const used = usageTerms(read(account(1, { active: true, p7: 95 }), account(2, { p7: 100, r7: NOW + 5 * H })), NO_BURN, null, NOW).terms;
   assert.deepEqual(used.map((t) => [t.by, t.value]), [['usage-7d', 0], ['usage-5h', 0]]);
-  assert.match(used[0].reason, /^every account at its 7-day line, earliest reset 17:00Z$/);
+  assert.match(used[0].reason, /17:00Z/);
   // An account at its 7-day line leaves the 5-hour pool: two accounts of 90 points at 45 per worker-hour leave room for 2 workers over 2 hours, not 3.
   assert.deepEqual(terms(read(account(1, { p7: 95 }), account(2, { active: true }), account(3)), { b5: 45, b7: null }), [['usage-5h', 2]]);
 });

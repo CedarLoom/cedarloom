@@ -4,7 +4,7 @@
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
-// The switch lines: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window, and the week is not paced.
+// The switch lines: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window, and the week is not paced. They assume cswap's autoswitch.threshold 90 and autoswitch.weeklyThreshold 95.
 const LINE_5H = 90, LINE_7D = 95;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
@@ -130,9 +130,9 @@ export function usageTerms(usage: Usage, rate: Burn, model: string | null, now: 
   const room7 = pool.reduce((s, { seven }) => s + Math.max(0, LINE_7D - seven.pct), 0);
   const earliest = (w: 'five' | 'seven') => {
     const resets = pool.map((p) => p[w].resetsAt).filter((t): t is number => t !== null);
-    return resets.length ? `, earliest reset ${clock(Math.min(...resets))}` : '';
+    return resets.length ? `, earliest reset ${clock(Math.max(now, Math.min(...resets)))}` : '';
   };
-  // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. A window whose burn is unknown only gates.
+  // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
   if (room7 <= 0) terms.push({ value: 0, by: 'usage-7d', reason: `every account at its 7-day line${earliest('seven')}` });
   else if (rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
   if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every account at its 5-hour line${earliest('five')}` });
