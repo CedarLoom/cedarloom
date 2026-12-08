@@ -1,12 +1,12 @@
 // The repository's check, the one command before a push and the steps checks.yml runs: the checks-core steps that need no
 // container, the TypeScript check, the plugin tests and the CLI tests. It prints one line per step, the tail of a failed
-// step's output, and exits 1 on a failure. actionlint, REUSE and zizmor run in checks.yml only.
+// step's output (in CI each step's whole output), and exits 1 on a failure. actionlint, REUSE and zizmor run in checks.yml only.
 // Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli]
 //   --changed <base>  the core group, and the plugin and CLI tests only when the change since the merge base with <base>
 //                     (commits, uncommitted and untracked files) touches their area.
 //   --only <group>    one group: what one job of checks.yml runs.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, openSync, closeSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -14,12 +14,16 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GIT = '/usr/bin/git';
-// The lines of a failed step's output it prints: all of them in CI, whose log is read once the run ends.
-const TAIL = process.env.CI ? Infinity : 40;
+const CI = Boolean(process.env.CI);
 const node = (...args) => [process.execPath, ...args];
 const testEnv = ['--import', './.github/scripts/plugin-test-env.mjs', '--test'];
-// git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects).
-const noMatch = (pattern, pathspecs) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', '.', ...pathspecs], pass: 1 });
+// git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
+const noMatch = (pattern, pathspecs) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', '.', ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
+// The test files in the given folders; a step with none fails rather than passing with no test run.
+function tests(...dirs) {
+  const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs')).map(f => `${d}/${f}`) : []));
+  return files.length ? node(...testEnv, ...files) : { error: `no test files in ${dirs.join(', ')}` };
+}
 
 const GROUPS = {
   core: [
@@ -52,9 +56,9 @@ const GROUPS = {
     ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/debloat/token-budget.mjs', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks under Node.js alone: no app and no install.
-  plugin: [['Plugin tests', [node(...testEnv, 'plugins/cedarloom/test/*.test.mjs')]]],
+  plugin: [['Plugin tests', [tests(...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`))]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
-  cli: [['CLI tests', [node(...testEnv, 'cli/test/*.test.mjs')]]],
+  cli: [['CLI tests', [tests('cli/test')]]],
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
@@ -70,23 +74,28 @@ function fail(message) {
 function git(...args) {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) fail(`git ${args.join(' ')} failed: ${r.error?.message ?? r.stderr.trim()}`);
-  return r.stdout.split('\n').filter(Boolean);
+  return r.stdout.split('\0').filter(Boolean);
 }
 
+// -z keeps paths unquoted; --no-renames lists a moved file's old path too.
 function changedFiles(base) {
   if (base.startsWith('-')) fail(`--changed takes a base ref, not ${base}`);
-  return [...git('diff', '--name-only', '--merge-base', base), ...git('ls-files', '--others', '--exclude-standard')];
+  return [...git('diff', '-z', '--name-only', '--no-renames', '--merge-base', base), ...git('ls-files', '-z', '--others', '--exclude-standard')];
 }
 
-// Runs the step's commands in order up to the first failure; stdout and stderr share one file, so the tail keeps their order.
+// Runs the step's commands in order up to the first failure; stdout and stderr share one file, so the output keeps their order.
 function run(commands, out) {
-  for (const { argv: [program, ...args], pass = 0 } of commands.map(c => (Array.isArray(c) ? { argv: c } : c))) {
+  let text = '';
+  for (const command of commands) {
+    if ('error' in command) return { ok: false, text: command.error };
+    const { argv: [program, ...args], pass = 0, env = {} } = Array.isArray(command) ? { argv: command } : command;
     const fd = openSync(out, 'w');
-    const r = spawnSync(program, args, { cwd: root, stdio: ['ignore', fd, fd] });
+    const r = spawnSync(program, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', fd, fd] });
     closeSync(fd);
-    if (r.status !== pass) return r.error ? `${r.error.message}` : readFileSync(out, 'utf8') || `exit ${r.status ?? r.signal}`;
+    text += readFileSync(out, 'utf8');
+    if (r.status !== pass) return { ok: false, text: r.error?.message ?? (text || `exit ${r.status ?? r.signal}`) };
   }
-  return null;
+  return { ok: true, text };
 }
 
 const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' } } });
@@ -97,7 +106,7 @@ let failed = false;
 try {
   for (const [group, steps] of Object.entries(GROUPS)) {
     if (values.only !== undefined && group !== values.only) continue;
-    if (group === 'core') console.log('SKIP  actionlint, REUSE, zizmor: they run in checks.yml');
+    if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in checks.yml');
     const area = AREAS[group];
     if (files && area && !files.some(f => area.some(p => f.startsWith(p)))) {
       for (const [name] of steps) console.log(`SKIP  ${name}: no change under ${area.join(', ')}`);
@@ -105,15 +114,16 @@ try {
     }
     for (const [name, commands] of steps) {
       const start = Date.now();
-      const error = run(commands, join(tmp, 'out'));
-      const time = `${((Date.now() - start) / 1000).toFixed(1)}s`;
-      if (error === null) {
-        console.log(`PASS  ${name} (${time})`);
-        continue;
+      const { ok, text } = run(commands, join(tmp, 'out'));
+      failed ||= !ok;
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} (${((Date.now() - start) / 1000).toFixed(1)}s)`);
+      // CI prints each step's whole output unindented, so its ::warning:: and ::error:: lines become annotations.
+      if (CI) {
+        if (text.trim()) console.log(text.trimEnd());
+        if (!ok) console.log(`::error::${name} failed`);
+      } else if (!ok) {
+        for (const line of text.trimEnd().split('\n').slice(-40)) console.log(`      ${line}`);
       }
-      failed = true;
-      console.log(`FAIL  ${name} (${time})`);
-      for (const line of error.trimEnd().split('\n').slice(-TAIL)) console.log(`      ${line}`);
     }
   }
 } finally {
