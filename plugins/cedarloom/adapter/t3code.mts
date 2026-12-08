@@ -6,7 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { removeContainers } from './plain.mts';
+import { removeWithContainers } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
@@ -251,17 +251,11 @@ function stop(id: string) {
 
 function cleanup(id: string) {
   const job = readJob(id);
-  let freed: ReturnType<typeof removeContainers>['freed'] = {};
-  const refuse = (reason: string) => ({ job: id, removed: false, reason, ...freed });
+  const refuse = (reason: string) => ({ job: id, removed: false, reason });
   const shown = show(job);
   const now = state(shown);
   if (now !== 'ended') return refuse(now === 'needs-you' ? 'the worker waits for an answer in T3 Code; answer or stop it first' : 'the worker is running; stop it first');
   const worktree = worktreeOf(job, shown);
-  if (worktree) {
-    const containers = removeContainers(worktree);
-    freed = containers.freed;
-    if (containers.unread) return refuse(containers.unread);
-  }
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -273,10 +267,20 @@ function cleanup(id: string) {
     if (inSubmodules) return refuse(`${inSubmodules} commits in submodules that their origin does not hold`);
     // A message sent since the first check can resume the thread in this worktree: it is checked again right before the removal.
     if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
+  }
+  const remove = () => {
     // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
-    git(job.repo, 'worktree', 'remove', '--force', worktree);
+    if (worktree && existsSync(worktree)) git(job.repo, 'worktree', 'remove', '--force', worktree);
+    else git(job.repo, 'worktree', 'prune');
+  };
+  // A worktree T3 Code never reported has no containers to find.
+  let freed = {};
+  if (worktree) {
+    const removed = removeWithContainers(worktree, remove);
+    if (removed.unread) return refuse(removed.unread);
+    freed = removed.freed;
   } else {
-    git(job.repo, 'worktree', 'prune');
+    remove();
   }
   // T3 Code's throwaway branch, under the name start saw or the one T3 Code gave it since. T3 Code sets no upstream on it, so a branch
   // with one is someone's own and stays, as do the CedarLoom branch and a branch whose commits origin lacks. branch -D refuses one checked out elsewhere.

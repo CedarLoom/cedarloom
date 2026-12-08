@@ -6,7 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { removeContainers } from './plain.mts';
+import { removeWithContainers } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
 type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
@@ -283,14 +283,10 @@ function stop(id: string) {
 
 function cleanup(id: string) {
   const job = readJob(id);
-  let freed: ReturnType<typeof removeContainers>['freed'] = {};
-  const refuse = (reason: string) => ({ job: id, removed: false, reason, ...freed });
+  const refuse = (reason: string) => ({ job: id, removed: false, reason });
   const found = panes(job);
   const { status: current } = jobStatus(job, found);
   if (current === 'running' || current === 'needs-you') return refuse(`the worker is ${current}; stop it first`);
-  const containers = removeContainers(job.worktree);
-  freed = containers.freed;
-  if (containers.unread) return refuse(containers.unread);
   if (existsSync(job.worktree)) {
     const unsaved = () => {
       const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
@@ -305,11 +301,14 @@ function cleanup(id: string) {
     closePanes(job, found);
     const after = unsaved();
     if (after) return refuse(after);
-    git(job.repo, 'worktree', 'remove', job.worktree);
   } else {
     closePanes(job, found);
-    git(job.repo, 'worktree', 'prune');
   }
+  const { freed, unread } = removeWithContainers(job.worktree, () => {
+    if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', job.worktree);
+    else git(job.repo, 'worktree', 'prune');
+  });
+  if (unread) return refuse(unread);
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
   return { job: id, removed: true, ...freed };
 }

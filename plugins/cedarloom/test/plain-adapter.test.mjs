@@ -75,13 +75,20 @@ test('plain adapter: start runs claude in the permission mode, model and effort 
 });
 
 test('plain adapter: the container lookup takes only containers labelled with exactly the worktree', () => {
+  const id = (c) => c.repeat(64);
   const inspected = [
-    { Id: 'a1', Name: '/docker-name', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree' } } },
-    { Id: 'b2', Name: 'podman-name', Config: { Labels: { 'devcontainer.local_folder': '/real/state/job/worktree' } } },
-    { Id: 'c3', Name: 'sibling', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree-2' } } },
-    { Id: 'd4', Name: 'below', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree/sub' } } },
-    { Id: 'e5', Name: 'other-label', Config: { Labels: { 'devcontainer.config_file': '/state/job/worktree' } } },
-    { Id: 'f6', Name: 'no-labels', Config: { Labels: null } },
+    { Id: id('a'), Name: '/docker-name', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree' } } },
+    { Id: id('b'), Name: 'podman-name', Config: { Labels: { 'devcontainer.local_folder': '/real/state/job/worktree' } } },
+    { Id: id('c'), Name: 'sibling', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree-2' } } },
+    { Id: id('d'), Name: 'below', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree/sub' } } },
+    { Id: id('e'), Name: 'other-label', Config: { Labels: { 'devcontainer.config_file': '/state/job/worktree' } } },
+    { Id: id('f'), Name: 'no-labels', Config: { Labels: null } },
+    { Id: '--all', Name: 'flag-id', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree' } } },
+    { Id: id('1'), Name: '', Config: { Labels: { 'devcontainer.local_folder': '/state/job/worktree' } } },
   ];
-  assert.deepEqual(containersOf(inspected, ['/state/job/worktree', '/real/state/job/worktree']), [{ id: 'a1', name: 'docker-name' }, { id: 'b2', name: 'podman-name' }]);
+  assert.deepEqual(containersOf(inspected, ['/state/job/worktree', '/real/state/job/worktree']), [
+    { id: id('a'), name: 'docker-name' },
+    { id: id('b'), name: 'podman-name' },
+    { id: id('1'), name: id('1') },
+  ]);
 });

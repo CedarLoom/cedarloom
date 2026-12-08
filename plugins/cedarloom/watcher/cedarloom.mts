@@ -118,9 +118,9 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
-// An adapter's cleanup output, which names the containers it removed, refused or not.
+// An adapter's cleanup output, which names the containers it removed with the worktree.
 type Cleanup = { removed: boolean; reason?: string; containers?: string[] };
-const cleaned = (out: Cleanup) => `${out.removed ? 'removed' : `kept: ${out.reason}`}${out.containers ? `; removed containers ${out.containers.join(', ')}` : ''}`;
+const cleaned = (out: Cleanup) => `${out.removed ? 'removed' : `kept: ${out.reason}`}${out.containers?.length ? `; removed containers ${out.containers.join(', ')}` : ''}`;
 
 // A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
