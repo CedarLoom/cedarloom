@@ -21,7 +21,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type Text, type Thread, type Trust } from './watch.mts';
+import { brief, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries, or the issue a coordinator's worker builds; model: the build model it started on; outcome:
@@ -232,8 +232,34 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   }
 }
 
-// d.signed: the rules of the base require signed commits.
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean }, build: Build, poll: Poll) {
+// The GitHub Actions runs of head that did not pass, the newest of each workflow and event, with their jobs.
+const NOT_PASSED = ['failure', 'timed_out', 'cancelled', 'startup_failure'];
+function failedRuns(repo: string, head: string): WorkflowRun[] {
+  type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string };
+  const newest = new Map<string, Listing>();
+  for (const r of JSON.parse(gh('api', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs')) as Listing[]) {
+    const k = `${r.workflow_id} ${r.event}`;
+    if (!newest.has(k) || (newest.get(k)?.created_at ?? '') < r.created_at) newest.set(k, r);
+  }
+  return [...newest.values()].filter((r) => NOT_PASSED.includes(r.conclusion ?? ''))
+    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: JSON.parse(gh('api', `repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, '--jq', '.jobs')) }));
+}
+
+// The last lines of each failed step of runs; a log that cannot be read (expired, say) gives that as its line.
+function failedLogs(repo: string, runs: WorkflowRun[]): StepLog[] {
+  return runs.flatMap((r) => r.jobs.flatMap((j) => {
+    const steps = (j.steps ?? []).filter((s) => s.conclusion === 'failure');
+    if (!steps.length) return [];
+    let log: string;
+    try { log = gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${j.id}/logs`); } catch (e) {
+      return steps.map((s) => ({ run: r.name, job: j.name, step: s.name, lines: [`(log not read: ${message(e)})`] }));
+    }
+    return steps.map((s) => ({ run: r.name, job: j.name, step: s.name, lines: stepLog(log, s) }));
+  }));
+}
+
+// d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs.
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, build: Build, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
@@ -544,9 +570,16 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
       if (d.action === 'follow-up') {
+        const runs = d.failed.length ? failedRuns(repo, pr.headRefOid) : [];
+        const rerun = reruns(d, runs);
         const room = admitted(poll.cfg, poll.running.size);
         const merges = conflicted(d.reasons);
-        if (merges && poll.merging.has(repo.toLowerCase())) line = `follow-up held: a conflict follow-up runs in ${repo}`;
+        if (rerun.length) {
+          // The count goes first, so a rerun GitHub refuses (a startup failure from a broken workflow file, say) still uses up the follow-up.
+          comment(repo, pr.number, countLine(d, rerun.map((r) => r.name)));
+          for (const r of rerun) gh('run', 'rerun', String(r.id), '--failed', '-R', repo);
+          line = `follow-up${'n' in d ? ` ${d.n}` : ''}: reran ${rerun.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
+        } else if (merges && poll.merging.has(repo.toLowerCase())) line = `follow-up held: a conflict follow-up runs in ${repo}`;
         else if (!room.fits) line = `follow-up held: ${room.line}`;
         else {
           // A reply to a question: the worker that still waits for its answer goes, and so does the label.
@@ -554,7 +587,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
           }
-          startFollowUp(repo, clone(), pr, { ...d, signed: signs(pr.baseRefName) }, cfg.models.build, poll);
+          startFollowUp(repo, clone(), pr, { ...d, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, cfg.models.build, poll);
           poll.running.add(key(repo, pr.number));
           if (merges) poll.merging.add(repo.toLowerCase());
           line = `${'n' in d ? `follow-up ${d.n}` : 'conflict follow-up'} started: ${d.reasons.join('; ')}`;
