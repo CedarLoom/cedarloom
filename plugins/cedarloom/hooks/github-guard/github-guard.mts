@@ -158,7 +158,8 @@ function commands(line: string, subs: string[], shell: Reading): string[][] {
       word = c;
     } else if (c !== undefined && ';&|()`\n'.includes(c)) {
       cut();
-    } else if (c !== undefined && /\s/.test(c)) {
+    } else if (c === ' ' || c === '\t') {
+      // Space and tab are the shell blanks; a carriage return stays in its word.
       end();
     } else {
       // <<- takes a target like <<, and so do zsh's >! >>! >&! &>!.

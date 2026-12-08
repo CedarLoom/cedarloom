@@ -73,6 +73,7 @@ test('github guard: a help call passes, a help word gh does not read as help is 
     'gh pr merge 12 --body > /dev/null --help',
     "gh pr merge '>' --body --help --squash",
     'gh pr merge 12 -- -h',
+    'gh pr merge 12 >out\r--help',
   ]) assert.ok(guard(command), command);
 });
 
