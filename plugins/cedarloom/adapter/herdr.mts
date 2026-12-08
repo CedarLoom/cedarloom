@@ -194,8 +194,9 @@ function start(argv: string[]) {
 
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  // The folder Claude Code asks to trust; git makes the folders up to the worktree.
-  const parent = beside ? `${resolve(repo)}.worktrees` : jobsDir();
+  // The folder Claude Code asks to trust: beside the checkout's top folder as git resolves it, never inside a checkout --repo names a
+  // subfolder of. git makes the folders up to the worktree.
+  const parent = beside ? `${git(repo, 'rev-parse', '--show-toplevel')}.worktrees` : jobsDir();
   let worktree = beside ? join(parent, job) : join(dir, 'worktree');
   // Herdr creates no detached worktree (`herdr worktree create` checks out or makes a named branch): git does, and Herdr runs the agent in it.
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);

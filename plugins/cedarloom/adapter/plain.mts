@@ -158,8 +158,8 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 
   const job = randomUUID();
   const dir = join(root, job);
-  // git makes the folders up to the worktree.
-  const worktree = beside ? join(`${resolve(repo)}.worktrees`, job) : join(dir, 'worktree');
+  // Beside the checkout's top folder as git resolves it, never inside a checkout --repo names a subfolder of; git makes the folders up to the worktree.
+  const worktree = beside ? join(`${git(repo, 'rev-parse', '--show-toplevel')}.worktrees`, job) : join(dir, 'worktree');
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   try {
     mkdirSync(dir, { recursive: true });

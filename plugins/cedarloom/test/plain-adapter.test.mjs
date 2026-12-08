@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -64,7 +64,7 @@ test('plain adapter: start runs claude in the permission mode, model and effort 
   assert.equal(existsSync(clean.worktree), false);
 
   const beside = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
-  assert.equal(beside.worktree, join(root, 'repo.worktrees', beside.job));
+  assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
   assert.equal((await finished(beside.job)).status, 'done');
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job, 'job.json')), true);
   assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true } });
