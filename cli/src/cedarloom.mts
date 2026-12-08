@@ -4,7 +4,7 @@
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -29,7 +29,7 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor [--json]                  check the plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher
+  doctor [--json]                  check the plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   --help | --version`;
 
@@ -358,16 +358,16 @@ const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n 
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
-type Check = { id: string; status: 'pass' | 'fail' | 'skipped'; text: string };
+type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
 
 // Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
 function doctor(json: boolean) {
   const checks: Check[] = [];
-  const line = (id: string, ok: boolean | null, text: string) => {
-    const check: Check = { id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text };
+  const report = (check: Check) => {
     checks.push(check);
-    if (!json) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip' }[check.status]} ${text}`);
+    if (!json) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
   };
+  const line = (id: string, ok: boolean | null, text: string) => report({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
   const own = installed().get(PLUGIN);
   if (!own) line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed for the user`);
   else line('plugin', own.version === VERSION, `${PLUGIN} ${own.version}${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
@@ -424,8 +424,130 @@ function doctor(json: boolean) {
       line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
     } catch (e) { line('watcher', false, `watcher status not read: ${(e as Error).message}`); }
   }
+  skillFindings(own?.folder).forEach(report);
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   return checks.some((c) => c.status === 'fail');
+}
+
+const entries = (folder: string) => { try { return readdirSync(folder); } catch { return []; } };
+const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
+// The newest version folder in folder, as Codex's plugin cache holds them.
+const newest = (folder: string) => entries(folder).filter((v) => versionOf(v)).sort((a, b) => (below(versionOf(a) ?? [], versionOf(b) ?? []) ? -1 : 1)).at(-1);
+const UNUSED_DAYS = 30;
+
+// Doctor's advice on the installed skills, plugins, subagents and MCP servers of Claude Code and Codex, each with its evidence:
+// loaded twice, stale plugin record, no lock entry, record bloat and, with the plugin's usage scan, unused for 30 days.
+function skillFindings(plugin: string | undefined): Check[] {
+  const found: Check[] = [];
+  const advise = (id: string, text: string) => found.push({ id, status: 'advice', text });
+  const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
+  const codexHome = process.env['CODEX_HOME'] || join(homedir(), '.codex');
+  const agents = join(homedir(), '.agents');
+  const cwd = process.cwd();
+  const recordsFile = installedList();
+  type PluginRecord = { scope?: string; installPath?: string; projectPath?: string };
+  const records = Object.entries((readJson(recordsFile) as { plugins?: Record<string, PluginRecord[]> } | undefined)?.plugins ?? {});
+
+  // A missing list of marketplaces leaves the records unjudged.
+  const marketsFile = join(dirname(recordsFile), 'known_marketplaces.json');
+  const markets = readJson(marketsFile) as Record<string, { installLocation?: string }> | undefined;
+  for (const [id] of markets ? records : []) {
+    const at = id.lastIndexOf('@'), name = id.slice(0, at), market = id.slice(at + 1);
+    const location = markets?.[market]?.installLocation;
+    const catalog = location && join(location, '.claude-plugin', 'marketplace.json');
+    const listed = catalog ? (readJson(catalog) as { plugins?: { name?: string }[] } | undefined)?.plugins : undefined;
+    if (!location) advise(`skills:stale:${id}`, `stale plugin record: ${id} (marketplace ${market} is not in ${marketsFile})`);
+    else if (Array.isArray(listed) && !listed.some((p) => p.name === name)) advise(`skills:stale:${id}`, `stale plugin record: ${id} (${catalog} does not list ${name})`);
+  }
+
+  for (const [id, list] of records) {
+    const gone = list.flatMap((r) => ((r.scope === 'local' || r.scope === 'project') && r.projectPath && !existsSync(r.projectPath) ? [dirname(r.projectPath)] : []));
+    if (gone.length) advise(`skills:bloat:${id}`, `record bloat: ${id} has ${gone.length} records of project folders that are gone, under ${[...new Set(gone)].slice(0, 3).join(', ')} (${recordsFile})`);
+  }
+
+  // The enabled plugins of each host, as [plugin id, install folder].
+  const enabled = Object.assign({}, ...[join(claudeDir, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')].map((f) => (readJson(f) as { enabledPlugins?: Record<string, boolean> } | undefined)?.enabledPlugins ?? {})) as Record<string, boolean>;
+  const claudePlugins = records.flatMap(([id, list]): [string, string][] => {
+    const record = list.find((r) => r.installPath && (r.scope === 'user' || r.projectPath === cwd));
+    return enabled[id] === true && record?.installPath ? [[id, record.installPath]] : [];
+  });
+  let tables = new Map<string, Record<string, string>>();
+  try { tables = tomlTables(readFileSync(join(codexHome, 'config.toml'), 'utf8')); } catch { /* no config: no plugin */ }
+  const codexPlugins = [...tables].flatMap(([header, keys]): [string, string][] => {
+    const id = /^plugins\."([^"@]+)@([^"]+)"$/.exec(header);
+    const cache = id && join(codexHome, 'plugins', 'cache', id[2] ?? '', id[1] ?? '');
+    const version = cache && keys['enabled'] !== 'false' ? newest(cache) : undefined;
+    return cache && version ? [[`${id[1]}@${id[2]}`, join(cache, version)]] : [];
+  });
+  const hosts: [string, [string, string][], string[]][] = [
+    ['Claude Code', claudePlugins, [join(claudeDir, 'skills'), join(cwd, '.claude', 'skills')]],
+    ['Codex', codexPlugins, [join(agents, 'skills'), join(codexHome, 'skills'), join(cwd, '.agents', 'skills')]],
+  ];
+  // shortcut: matches skills by folder name only, not by front matter name or SKILL.md text; compare those if a copy goes unseen.
+  for (const [host, plugins, folders] of hosts) {
+    for (const [id, root] of plugins) {
+      for (const skill of entries(join(root, 'skills'))) {
+        for (const folder of folders.filter((f) => existsSync(join(f, skill, 'SKILL.md')))) advise(`skills:twice:${host}:${id}:${skill}`, `loaded twice: ${skill} in ${host}, by plugin ${id} (${join(root, 'skills', skill)}) and the folder ${join(folder, skill)}`);
+      }
+    }
+  }
+
+  // A global skill is tracked when it lies in the skills CLI's folder with an entry in its lock file.
+  // shortcut: reads Claude Code's and the skills CLI's global folders, not Codex's own; add it if Codex skills go unseen.
+  const lockFile = join(agents, '.skill-lock.json');
+  const lock = (readJson(lockFile) as { skills?: Record<string, unknown> } | undefined)?.skills ?? {};
+  const store = real(join(agents, 'skills'));
+  const seen = new Set<string>();
+  for (const folder of [join(agents, 'skills'), join(claudeDir, 'skills')]) {
+    for (const name of entries(folder)) {
+      const path = join(folder, name), target = real(path);
+      if (!existsSync(join(path, 'SKILL.md')) || seen.has(target)) continue;
+      seen.add(target);
+      if (dirname(target) !== store || !Object.hasOwn(lock, basename(target))) advise(`skills:no-lock:${path}`, `no lock entry: ${name} (${path}${target === path ? '' : ` -> ${target}`}, not in ${lockFile}): nothing updates it`);
+    }
+  }
+
+  if (!plugin) return found;
+  const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
+  let rows: unknown;
+  try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
+  if (scan.status !== 0 || !Array.isArray(rows)) {
+    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`}` });
+    return found;
+  }
+  // Uses per kind and name over every host; an MCP server counts by its tools, mcp__<server>__<tool>.
+  const used = new Set(rows.filter((r): r is Doc => isObject(r) && Number(r['count']) > 0).map((r) => {
+    const server = /^mcp__(.+?)__/.exec(String(r['name']))?.[1];
+    return r['kind'] === 'tool' && server ? `mcp\0${server}` : `${r['kind']}\0${r['name']}`;
+  }));
+  const cutoff = Date.now() - UNUSED_DAYS * 86_400_000;
+  const old = (file: string) => { try { return statSync(file).mtimeMs < cutoff; } catch { return false; } };
+  // Each item as its kind, the names a use may carry, its file (null: no date of its own) and its listing entry.
+  const items: [kind: string, names: string[], file: string | null, entry: string][] = [];
+  for (const [, plugins, folders] of hosts) {
+    for (const folder of folders) for (const skill of entries(folder)) items.push(['skill', [skill], join(folder, skill, 'SKILL.md'), join(folder, skill)]);
+    for (const [id, root] of plugins) {
+      const name = id.split('@')[0];
+      for (const skill of entries(join(root, 'skills'))) items.push(['skill', [`${name}:${skill}`, skill], join(root, 'skills', skill, 'SKILL.md'), join(root, 'skills', skill)]);
+      for (const agent of entries(join(root, 'agents')).filter((f) => f.endsWith('.md'))) items.push(['subagent', [`${name}:${agent.slice(0, -3)}`], join(root, 'agents', agent), join(root, 'agents', agent)]);
+    }
+  }
+  for (const folder of [join(claudeDir, 'agents'), join(cwd, '.claude', 'agents')]) {
+    for (const agent of entries(folder).filter((f) => f.endsWith('.md'))) items.push(['subagent', [agent.slice(0, -3)], join(folder, agent), join(folder, agent)]);
+  }
+  const claudeConfig = join(process.env['CLAUDE_CONFIG_DIR'] || homedir(), '.claude.json');
+  const config = readJson(claudeConfig) as { mcpServers?: Doc; projects?: Record<string, { mcpServers?: Doc }> } | undefined;
+  for (const [servers, entry, file] of [[config?.mcpServers, claudeConfig, null], [config?.projects?.[cwd]?.mcpServers, claudeConfig, null], [(readJson(join(cwd, '.mcp.json')) as { mcpServers?: Doc } | undefined)?.mcpServers, join(cwd, '.mcp.json'), join(cwd, '.mcp.json')]] as const) {
+    for (const server of Object.keys(servers ?? {})) items.push(['mcp', [server], file, `${entry} mcpServers.${server}`]);
+  }
+  const listed = new Set<string>();
+  for (const [kind, names, file, entry] of items) {
+    const key = `${kind}\0${names[0]}`;
+    if (listed.has(key) || (file !== null && !old(file)) || names.some((n) => used.has(`${kind}\0${n}`))) continue;
+    listed.add(key);
+    advise(`skills:unused:${kind}:${names[0]}`, `unused for ${UNUSED_DAYS} days: ${names[0]} (${kind === 'mcp' ? 'MCP server' : kind}, ${entry})`);
+  }
+  return found;
 }
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
@@ -710,9 +832,7 @@ function compare(): Row[] {
 
   const codexHome = process.env['CODEX_HOME'] || join(homedir(), '.codex');
   const cache = join(codexHome, 'plugins', 'cache', MARKETPLACE, PLUGIN);
-  let versions: string[] = [];
-  try { versions = readdirSync(cache).filter((v) => versionOf(v)); } catch { /* not installed */ }
-  const codexVersion = versions.sort((a, b) => (below(versionOf(a) ?? [], versionOf(b) ?? []) ? -1 : 1)).at(-1);
+  const codexVersion = newest(cache);
   if (!codexVersion) absent('codex', `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`);
   else {
     installedHosts.push('codex');
