@@ -1,10 +1,10 @@
 // Runs every task under bench/tasks/ in every arm for each pass, skipping runs already in results.jsonl, so a stopped campaign resumes.
 // Usage: node bench/campaign.mts --model <m> --passes <n> [--effort e] [--arms a,b] [--timeout-min n] [--out folder] [--stop-at pct] [--max-runs n]
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { usageOf } from '../plugins/cedarloom/skills/coordinate/account-usage.mts';
-import { BENCH, childEnv, options, parseArms, program, readResults, readTask, whole } from './lib.mts';
+import { readUsage } from '../plugins/cedarloom/skills/coordinate/host-usage.mts';
+import { BENCH, options, parseArms, program, readResults, readTask, whole } from './lib.mts';
 
 const HELP = `node bench/campaign.mts --model <m> --passes <n> [options]
   --effort       the effort of every arm (default high)
@@ -16,14 +16,13 @@ const HELP = `node bench/campaign.mts --model <m> --passes <n> [options]
 
 // Why the campaign stops before the next run, or null to go on: the active account's 5-hour or 7-day window, whichever is higher.
 function usageStop(stopAt: number): { stop: string | null; metered: boolean } {
-  const cswap = program('cswap');
-  const usage = usageOf('auto', () => (cswap ? execFileSync(cswap, ['list', '--json'], { encoding: 'utf8', timeout: 5_000, killSignal: 'SIGKILL', env: childEnv(), windowsHide: true }) : null));
-  if (usage.state === 'off') return { stop: null, metered: false };
-  if (usage.state === 'unknown') return { stop: `usage unknown: ${usage.why}`, metered: true };
+  if (!program('cswap')) return { stop: null, metered: false };
+  const [usage] = readUsage(['claude']);
+  if (!usage || usage.state === 'unknown') return { stop: `usage unknown: ${usage?.why ?? 'no reading'}`, metered: true };
   const active = usage.accounts.find((a) => a.active);
   if (!active?.five || !active.seven) return { stop: 'usage unknown: no active account with both windows', metered: true };
   const pct = Math.max(active.five.pct, active.seven.pct);
-  return { stop: pct >= stopAt ? `account ${active.number} is at ${pct}%, at or above --stop-at ${stopAt}` : null, metered: true };
+  return { stop: pct >= stopAt ? `account ${active.id} is at ${pct}%, at or above --stop-at ${stopAt}` : null, metered: true };
 }
 
 function main(argv: string[]) {

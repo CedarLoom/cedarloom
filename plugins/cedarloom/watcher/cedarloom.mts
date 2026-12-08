@@ -13,6 +13,7 @@ import { program, startTime } from '../adapter/plain.mts';
 import { command } from '../adapter/runtime.mts';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
 import { capacity, measure, reserved } from '../skills/coordinate/host-capacity.mts';
+import type { Host } from '../skills/coordinate/host-usage.mts';
 import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
@@ -36,7 +37,8 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, 
 // schedule: the weekly run it is.
 type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
-type Build = { candidates: { host: string; model: string; effort?: string }[] };
+type Candidate = { host: Host; model: string; effort?: string };
+type Build = { candidates: Candidate[] };
 type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
@@ -208,17 +210,19 @@ function merge(repo: string, n: number, head: string, base: string): string {
   return `not merged (${after.state})${failed ? `: ${failed}; labelled ${NEEDS_OWNER}` : ''}`;
 }
 
-function admitted(cfg: Config, working: number) {
-  const measured = measure(DIR);
+// The host limit for one more start on build's Claude candidates, which the runtimes start, in rank order: candidate is the first
+// one with room, which startWorker starts.
+function admitted(cfg: Config, working: number, build: Build) {
+  const candidates = build.candidates.filter((c) => c.host === 'claude');
+  const measured = measure(DIR, candidates.length ? ['claude'] : []);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
-  return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, model: null }, { ...measured, config });
+  return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, candidates }, { ...measured, config });
 }
 
 // Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime) on the repository's first Claude build candidate, as the runtimes start Claude Code, and records it in jobs.json.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, build: Build, poll: Poll): Job {
-  const claude = build.candidates.find((c) => c.host === 'claude');
+// terminal runtime) on the Claude build candidate admitted() picked, as the runtimes start Claude Code, and records it in jobs.json.
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, claude: Candidate | null, poll: Poll): Job {
   if (!claude?.effort) throw new Error('models.build names no Claude candidate, and the runtimes start Claude Code');
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
@@ -275,11 +279,11 @@ function failedLogs(repo: string, runs: WorkflowRun[]): StepLog[] {
 }
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs.
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, build: Build, poll: Poll) {
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, claude: Candidate | null, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d) }, undefined, build, poll);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d) }, undefined, claude, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
@@ -353,11 +357,11 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${first.kind} alert #${first.number}`;
     if (paused) { note(poll, at, `fix held: ${PAUSED}`); continue; }
     try {
-      const room = admitted(poll.cfg, poll.running.size);
+      const room = admitted(poll.cfg, poll.running.size, build);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
       const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
-      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, build, poll);
+      const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, room.candidate, poll);
       done(group, { job: job.job });
       poll.running.add(live(job));
       note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
@@ -663,7 +667,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (d.failed.length) try { runs = failedRuns(repo, pr.headRefOid); } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
         // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
         const reran = rerunAll(repo, reruns(d, runs), poll, at);
-        const room = admitted(poll.cfg, poll.running.size);
+        const room = admitted(poll.cfg, poll.running.size, cfg.models.build);
         const merges = conflicted(d.reasons);
         if (reran.length) {
           comment(repo, pr.number, countLine(d, reran.map((r) => r.name)));
@@ -677,7 +681,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             unlabel(repo, pr.number);
             pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
           }
-          startFollowUp(repo, clone(), pr, { ...d, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, cfg.models.build, poll);
+          startFollowUp(repo, clone(), pr, { ...d, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, room.candidate, poll);
           poll.running.add(key(repo, pr.number));
           if (merges) poll.merging.add(repo.toLowerCase());
           line = `${'n' in d ? `follow-up ${d.n}` : 'conflict follow-up'} started: ${d.reasons.join('; ')}`;
@@ -776,7 +780,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   const first = issues.find(free);
   if (!first) return note(poll, at, `${issues.length} held`);
   // The coordinator takes a slot and each issue one, so a start needs room for two.
-  const cap = admitted(poll.cfg, poll.running.size + 1);
+  const cap = admitted(poll.cfg, poll.running.size + 1, build);
   if (!cap.fits) return note(poll, at, `coordinator held: ${cap.line}`);
   // Who last added readyLabel, from the timeline, read again only once the issue changed.
   const labeler = (n: number, updatedAt: string) => {
@@ -795,7 +799,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   const dir = clone();
-  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(LOADER) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, build, poll);
+  const job = startWorker(dir, coordinatorBrief({ repo, issues: picked, clone: dir, skill: COORDINATE, workflow: dirname(LOADER) }), { repo, branch: `cedarloom/coordinate-${picked[0]}`, issues: picked, ready }, base, cap.candidate, poll);
   for (const k of slots(job)) poll.running.add(k);
   picked.forEach(() => reserved(DIR, Date.now()));
   const unclaimed: number[] = [];
@@ -829,12 +833,12 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
     const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
-    const room = admitted(poll.cfg, poll.running.size);
+    const room = admitted(poll.cfg, poll.running.size, cfg.models.build);
     if (!room.fits) { note(poll, at, `held: ${room.line}`); continue; }
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);
     try {
-      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, cfg.models.build, poll);
+      const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, room.candidate, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job}`);
     } catch (e) { note(poll, at, `not started, runs again next week: ${message(e)}`); }

@@ -1,21 +1,23 @@
-// What the accounts' usage allows (host-capacity.mts): reads `cswap list --json`, keeps paired readings in usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit.
+// What the accounts' usage allows (host-capacity.mts): takes each host's reading of host-usage.mts, keeps paired readings per host in
+// usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit for one
+// candidate of the run's role.
+import type { Account, Host, HostUsage, Window, Windows } from './host-usage.mts';
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
-// The switch lines: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window, and the week is not paced. They assume cswap's autoswitch.threshold 90 and autoswitch.weeklyThreshold 95.
+// CedarLoom's lines, alike on every host: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window, and the week is not paced.
 const LINE_5H = 90, LINE_7D = 95;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
-export type Window = { pct: number; resetsAt: number | null };
-// models: the account's per-model windows by lower-case model name.
-// disabled: held out of rotation with `cswap disable` (off); a row without the flag is on.
-export type Account = { number: number; active: boolean; disabled: boolean; status: string; age: number; five: Window | null; seven: Window | null; models: Record<string, Window> };
-export type Usage = { state: 'off'; why: string } | { state: 'unknown'; why: string } | { state: 'read'; accounts: Account[] };
+// A model on a host, as a role's candidate names it.
+export type Candidate = { host: Host; model: string };
+export type Usage = { state: 'off'; why: string } | { state: 'on'; hosts: HostUsage[] };
 export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null }> };
 export type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
-export type UsageSamples = { reading: Snapshot | null; samples: BurnSample[] };
+export type HostSamples = { reading: Snapshot | null; samples: BurnSample[] };
+export type UsageSamples = Partial<Record<Host, HostSamples>>;
 export type Burn = { b5: number | null; b7: number | null };
 export type UsageTerm = { value: number; by: 'usage-5h' | 'usage-7d' | 'model-window' | 'account'; reason: string };
 
@@ -23,74 +25,44 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 const percent = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
 const clock = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)}Z`;
+const pct = (w: Window | null) => (w ? `${Math.round(w.pct)}` : '-');
 
-// The accounts of `cswap list --json` (schemaVersion 1). Only number, active, disabled, status, reading age and the usage windows are read, so no address reaches a file or the report. Anything else throws.
-export function parseCswap(text: string): Account[] {
-  let doc: unknown;
-  try { doc = JSON.parse(text); } catch { throw new Error('cswap printed no JSON'); }
-  if (!isObject(doc) || doc['schemaVersion'] !== 1) throw new Error('cswap printed another schemaVersion than 1');
-  const accounts = doc['accounts'];
-  if (!Array.isArray(accounts)) throw new Error('cswap printed no accounts');
-  const window = (w: unknown): Window | null => {
-    if (w === undefined || w === null) return null;
-    if (!isObject(w) || !percent(w['pct'])) throw new Error('cswap printed a window without a percentage');
-    const at = w['resetsAt'] === undefined || w['resetsAt'] === null ? null : Date.parse(String(w['resetsAt']));
-    if (at !== null && Number.isNaN(at)) throw new Error('cswap printed a window with an unreadable reset time');
-    return { pct: w['pct'], resetsAt: at };
-  };
-  return accounts.map((a: unknown) => {
-    if (!isObject(a) || !whole(a['number']) || typeof a['active'] !== 'boolean' || typeof a['usageStatus'] !== 'string') throw new Error('cswap printed an account without number, active or usageStatus');
-    const age = a['usageAgeSeconds'];
-    const usage = isObject(a['usage']) ? a['usage'] : {};
-    const models: Record<string, Window> = {};
-    for (const s of Array.isArray(usage['scoped']) ? usage['scoped'] : []) {
-      if (!isObject(s) || typeof s['name'] !== 'string') throw new Error('cswap printed a model window without a name');
-      models[s['name'].toLowerCase()] = window(s) as Window;
-    }
-    const account = { number: a['number'], active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models };
-    if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.number} as ok without its 5-hour and 7-day windows`);
-    return account;
-  });
+// The accounts whose reading counts: status ok and read at most STALE_S ago.
+const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
+// The accounts a start can reach: the signed-in one, or one the switcher has enabled.
+const reachable = (accounts: Account[]) => counted(accounts).filter((a) => a.active || !a.disabled);
+const windowed = (accounts: Account[]) => accounts.flatMap((a) => (a.five && a.seven ? [{ a, five: a.five, seven: a.seven }] : []));
+
+// This precheck's reading of one host for its burn, by account id; null without an account with both host windows. It keeps the
+// disabled accounts: a switcher may switch away from one between two readings, and its points then still count.
+export function snapshotOf(usage: HostUsage, working: number, at: number): Snapshot | null {
+  const pool = usage.state === 'read' ? windowed(counted(usage.accounts)) : [];
+  return pool.length ? { at, working, accounts: Object.fromEntries(pool.map(({ a, five, seven }) => [a.id, { p5: five.pct, r5: five.resetsAt, p7: seven.pct, r7: seven.resetsAt }])) } : null;
 }
 
-// The usage reading: off when usage is turned off or cswap is not installed (run gives null), unknown when it fails or prints what parseCswap refuses.
-export function usageOf(enabled: 'auto' | false, run: () => string | null): Usage {
-  if (enabled === false) return { state: 'off', why: 'usage.enabled is false' };
-  let text: string | null;
-  try { text = run(); } catch (e) { return { state: 'unknown', why: (e as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? 'cswap ran past 5 s' : 'cswap failed' }; }
-  if (text === null) return { state: 'off', why: 'cswap not installed' };
-  try { return { state: 'read', accounts: parseCswap(text) }; } catch (e) { return { state: 'unknown', why: (e as Error).message }; }
-}
-
-// The accounts whose reading counts: status ok, at most STALE_S old, with both windows.
-const usable = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S && a.five && a.seven);
-
-// This precheck's reading for the burn, by account number; null unless the active account's reading counts.
-export function snapshotOf(usage: Usage, working: number, at: number): Snapshot | null {
-  if (usage.state !== 'read' || !usable(usage.accounts).some((a) => a.active)) return null;
-  return { at, working, accounts: Object.fromEntries(usable(usage.accounts).map((a) => [String(a.number), { p5: a.five?.pct ?? 0, r5: a.five?.resetsAt ?? null, p7: a.seven?.pct ?? 0, r7: a.seven?.resetsAt ?? null }])) };
-}
-
-// usage-samples.json; a missing, empty or corrupt file gives null, so the burn is unknown.
+// usage-samples.json, per host; a missing, empty or corrupt file gives null, so every burn is unknown.
 export function parseUsageSamples(text: string | null): UsageSamples | null {
   let doc: unknown;
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
-  if (!isObject(doc) || !Array.isArray(doc['samples'])) return null;
+  if (!isObject(doc)) return null;
   const reset = (v: unknown) => v === null || whole(v);
-  const { reading, samples } = doc;
-  const validReading = reading === null || (isObject(reading) && whole(reading['at']) && whole(reading['working']) && isObject(reading['accounts'])
-    && Object.entries(reading['accounts']).every(([n, a]) => /^\d+$/.test(n) && isObject(a) && percent(a['p5']) && percent(a['p7']) && reset(a['r5']) && reset(a['r7'])));
-  const validSamples = samples.every((s: unknown) => isObject(s) && whole(s['at']) && [s['workerHours'], s['points5'], s['points7']].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
-  return validReading && validSamples ? { reading: reading as Snapshot | null, samples: samples as BurnSample[] } : null;
+  const valid = (h: unknown) => {
+    if (!isObject(h) || !Array.isArray(h['samples'])) return false;
+    const { reading, samples } = h;
+    return (reading === null || (isObject(reading) && whole(reading['at']) && whole(reading['working']) && isObject(reading['accounts'])
+      && Object.entries(reading['accounts']).every(([id, a]) => id && isObject(a) && percent(a['p5']) && percent(a['p7']) && reset(a['r5']) && reset(a['r7']))))
+      && samples.every((s: unknown) => isObject(s) && whole(s['at']) && [s['workerHours'], s['points5'], s['points7']].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
+  };
+  return Object.entries(doc).every(([host, h]) => ['claude', 'codex', 'antigravity'].includes(host) && valid(h)) ? (doc as UsageSamples) : null;
 }
 
-// The burn samples after this precheck's reading: a kept reading 10 to 60 minutes old with workers at both ends pairs with it into one sample, summed over the accounts, so a switch between readings changes nothing. A window whose reset time moved on reset in between: its points before the reset are unknown, so that pair gives no sample. A cswap reading may be older than the reset time it names, so the clock does not tell a reset. A younger reading stays for a later pair.
-export function nextUsageSamples(kept: UsageSamples, now: Snapshot): UsageSamples {
+// One host's burn samples after this precheck's reading: a kept reading 10 to 60 minutes old with workers at both ends pairs with it into one sample, summed over the accounts, so a switch between readings changes nothing. A window whose reset time moved on reset in between: its points before the reset are unknown, so that pair gives no sample. A reading may be older than the reset time it names, so the clock does not tell a reset. A younger reading stays for a later pair.
+export function nextUsageSamples(kept: HostSamples, now: Snapshot): HostSamples {
   const old = kept.reading;
   if (old && now.at - old.at < PAIR_MIN_MS) return kept;
   if (!old || now.at - old.at > PAIR_MAX_MS || old.working < 1 || now.working < 1) return { reading: now, samples: kept.samples };
   const moved = (was: number | null, is: number | null) => was !== null && is !== null && is - was > PAIR_MAX_MS;
-  const pairs = Object.entries(now.accounts).flatMap(([n, a]) => (old.accounts[n] ? [[old.accounts[n], a] as const] : []));
+  const pairs = Object.entries(now.accounts).flatMap(([id, a]) => (old.accounts[id] ? [[old.accounts[id], a] as const] : []));
   if (pairs.some(([b, a]) => moved(b.r5, a.r5) || moved(b.r7, a.r7))) return { reading: now, samples: kept.samples };
   let points5 = 0, points7 = 0;
   for (const [b, a] of pairs) {
@@ -109,37 +81,45 @@ export function burn(samples: BurnSample[]): Burn {
   return { b5: rate(samples.reduce((s, x) => s + x.points5, 0)), b7: rate(samples.reduce((s, x) => s + x.points7, 0)) };
 }
 
-// The usage terms of the host limit, each a total of workers, and the lead of the report when usage is unknown. model: the start's model, whose own window on the active account (cswap's scoped windows) gates it; null for the agent's default; codex for a Codex start, which no account pays for. Each room is clamped at 0 per account, since auto-switch leaves an account past its line.
-export function usageTerms(usage: Usage, rate: Burn, model: string | null, now: number): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
-  if (model === 'codex') return { terms: [], lead: null, numbers: ['usage: not for a Codex start'] };
-  if (usage.state === 'off') return { terms: [], lead: null, numbers: [`usage: off (${usage.why})`] };
-  if (usage.state === 'unknown') return { terms: [], lead: `usage unknown: ${usage.why}`, numbers: [] };
-  const active = usage.accounts.find((a) => a.active);
-  if (!active) return { terms: [], lead: 'usage unknown: no active account', numbers: [] };
-  if (LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `account ${active.number} needs a login (${active.status})` }], lead: null, numbers: [] };
-  if (active.status !== 'ok' || active.age > STALE_S || !active.five || !active.seven) return { terms: [], lead: `usage unknown: account ${active.number} reads ${active.status === 'ok' ? `${Math.round(active.age)} s old` : active.status}`, numbers: [] };
+// Each host's reading for the report: its reader and each account's 5-hour and 7-day percentages.
+export function usageNumbers(usage: Usage): string[] {
+  if (usage.state === 'off') return [`usage: off (${usage.why})`];
+  return usage.hosts.map((h) => `${h.host} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${pct(a.five)}/${pct(a.seven)}%${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}`);
+}
+
+// The usage terms of the host limit for a start on candidate, each a total of workers, and the lead of the report when its host's usage is unknown, which leaves the start to the other terms. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
+export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
+  if (usage.state === 'off' || candidate === null) return { terms: [], lead: null, numbers: [] };
+  const { host, model } = candidate;
+  const reading = usage.hosts.find((h) => h.host === host);
+  if (!reading || reading.state === 'unknown') return { terms: [], lead: `${host} usage unknown${reading ? ` (${reading.reader}: ${reading.why})` : ''}`, numbers: [] };
+  const active = reading.accounts.find((a) => a.active);
+  if (active && LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `${host} account ${active.id} needs a login (${active.status})` }], lead: null, numbers: [] };
+  const reach = reachable(reading.accounts);
+  if (!reach.length) return { terms: [], lead: `${host} usage unknown (${reading.reader}: no account read ok within ${STALE_S / 60} min)`, numbers: [] };
   const until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
-  // An account that is off (cswap disable) is never switched to, so its room admits no start and waits for no switch; the active one still runs starts.
-  const pool = usable(usage.accounts).filter((a) => a.active || !a.disabled).map((a) => ({ a, five: a.five as Window, seven: a.seven as Window }));
-  const terms: UsageTerm[] = [];
-  // A start runs on the active account, so one at or past either line waits for the switch while others' room would admit it.
-  const spent = active.five.pct >= LINE_5H ? 'at its 5-hour line' : active.seven.pct >= LINE_7D ? 'at its 7-day line' : null;
-  if (spent && pool.some(({ a, five, seven }) => !a.active && five.pct < LINE_5H && seven.pct < LINE_7D)) terms.push({ value: 0, by: 'account', reason: `switch pending: account ${active.number} is ${spent} while others have room` });
-  // A 5-hour window that resets within the look-ahead counts as unused; an account at its 7-day line adds no 5-hour room, and one at its 5-hour line until after the look-ahead adds no 7-day room.
+  // A 5-hour window that resets within the look-ahead counts as unused.
   const resets5 = (five: Window) => five.resetsAt !== null && five.resetsAt <= until;
-  const room5 = pool.filter(({ seven }) => seven.pct < LINE_7D).reduce((s, { five }) => s + Math.max(0, LINE_5H - (resets5(five) ? 0 : five.pct)), 0);
-  const room7 = pool.filter(({ five }) => five.pct < LINE_5H || resets5(five)).reduce((s, { seven }) => s + Math.max(0, LINE_7D - seven.pct), 0);
-  const earliest = (w: 'five' | 'seven') => {
-    const resets = pool.map((p) => p[w].resetsAt).filter((t): t is number => t !== null);
-    return resets.length ? `, earliest reset ${clock(Math.max(now, Math.min(...resets)))}` : '';
-  };
-  // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. 7-day room left only on accounts at their 5-hour line leaves no 5-hour room either, so the 5-hour term names it. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
-  if (pool.every(({ seven }) => seven.pct >= LINE_7D)) terms.push({ value: 0, by: 'usage-7d', reason: `every account at its 7-day line${earliest('seven')}` });
-  else if (room7 > 0 && rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
-  if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every account at its 5-hour line${earliest('five')}` });
-  else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
-  const own = model === null ? undefined : active.models[model];
-  if (own && own.pct >= LINE_7D) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window of account ${active.number} is at ${own.pct}` });
+  const terms: UsageTerm[] = [];
+  const pool = windowed(reach);
+  if (pool.length) {
+    // An account at its 7-day line adds no 5-hour room, and one at its 5-hour line until after the look-ahead adds no 7-day room.
+    const room5 = pool.filter(({ seven }) => seven.pct < LINE_7D).reduce((s, { five }) => s + Math.max(0, LINE_5H - (resets5(five) ? 0 : five.pct)), 0);
+    const room7 = pool.filter(({ five }) => five.pct < LINE_5H || resets5(five)).reduce((s, { seven }) => s + Math.max(0, LINE_7D - seven.pct), 0);
+    const earliest = (w: 'five' | 'seven') => {
+      const resets = pool.map((p) => p[w].resetsAt).filter((t): t is number => t !== null);
+      return resets.length ? `, earliest reset ${clock(Math.max(now, Math.min(...resets)))}` : '';
+    };
+    // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. 7-day room left only on accounts at their 5-hour line leaves no 5-hour room either, so the 5-hour term names it. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
+    if (pool.every(({ seven }) => seven.pct >= LINE_7D)) terms.push({ value: 0, by: 'usage-7d', reason: `every ${host} account at its 7-day line${earliest('seven')}` });
+    else if (room7 > 0 && rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `${host} 7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
+    if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every ${host} account at its 5-hour line${earliest('five')}` });
+    else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `${host} 5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
+  }
+  const key = model.toLowerCase();
+  const under = (w: Windows) => (!w.five || w.five.pct < LINE_5H || resets5(w.five)) && (!w.seven || w.seven.pct < LINE_7D);
+  const own = reach.flatMap((a) => (a.models[key] ? [a.models[key]] : []));
+  if (own.length && !own.some(under)) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window is at its line on every ${host} account` });
   const shown = (b: number | null) => (b === null ? 'unknown' : b.toFixed(1));
-  return { terms, lead: null, numbers: [`usage: ${pool.length} accounts, 5-hour room ${room5.toFixed(0)}, 7-day room ${room7.toFixed(0)}, burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour`] };
+  return { terms, lead: null, numbers: pool.length ? [`${host} burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour`] : [] };
 }
