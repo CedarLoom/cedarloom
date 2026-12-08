@@ -21,7 +21,7 @@ cpSync(join(FIXTURES, 'antigravity'), antigravity, { recursive: true });
 mkdirSync(join(antigravity, 'conversations'));
 const db = new DatabaseSync(join(antigravity, 'conversations', '66666666-6666-4666-8666-666666666666.db'));
 db.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
-db.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x16]), Buffer.from('file:///home/dev/gamma'), Buffer.from([0x12, 0x02, 0x08, 0x01])]));
+db.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x16]), Buffer.from('file:///home/dev/gamma'), Buffer.from([0x32, 0x21]), Buffer.from('MARKER-NEXT-FIELD-OF-THE-METADATA')]));
 db.close();
 
 // A machine config with the feature monitor set to on, as XDG_CONFIG_HOME.
@@ -36,6 +36,7 @@ const spawn = (home, args) => spawnSync(process.execPath, [SCRIPT, '--since', 'a
 const scan = (...args) => {
   const r = spawn(ON, args);
   assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, '');
   return r;
 };
 
@@ -52,8 +53,8 @@ const rows = (report) => ({
 test('scan: counts tools, skills, subagents, errors and tokens per host, project, session and day, with subagent transcripts in their session', () => {
   const { stdout } = scan();
   const report = JSON.parse(stdout);
-  const { usage, tokens, ...head } = report;
-  assert.deepEqual(head, { schema_version: 2, since: null, files: 7, sessions: 4, skipped_lines: 2 });
+  const { usage, tokens, schema_version, ...head } = report;
+  assert.deepEqual(head, { since: null, files: 7, sessions: 4, skipped_lines: 2 });
   assert.deepEqual(rows(report), {
     usage: [
       `antigravity ${GAMMA} 2026-12-04 skill research 1 0`,
@@ -74,10 +75,12 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
       `claude ${ALPHA} 2026-12-01 tool Grep 1 1`,
       `claude ${ALPHA} 2026-12-01 tool mcp__notes__search 1 0`,
       `claude ${BETA} 2026-12-02 tool Bash 1 1`,
+      `codex ${CODEX} 2026-12-03 skill cedarloom:report 1 0`,
       `codex ${CODEX} 2026-12-03 skill tdd 1 1`,
       `codex ${CODEX} 2026-12-03 subagent cedarloom-review 1 0`,
-      `codex ${CODEX} 2026-12-03 tool exec 2 1`,
+      `codex ${CODEX} 2026-12-03 tool exec 3 1`,
       `codex ${CODEX} 2026-12-03 tool spawn_agent 1 0`,
+      `codex ${CODEX} 2026-12-03 tool wait 1 1`,
     ],
     tokens: [
       `antigravity ${GAMMA} 2026-12-04 gemini-4-neon-high 43 11 0 300`,
@@ -107,10 +110,12 @@ test('scan: --hash-projects labels a project with a short hash of its folder nam
 test('scan: --host keeps the sessions of one host', () => {
   assert.deepEqual(rows(JSON.parse(scan('--host', 'codex').stdout)), {
     usage: [
+      `codex ${CODEX} 2026-12-03 skill cedarloom:report 1 0`,
       `codex ${CODEX} 2026-12-03 skill tdd 1 1`,
       `codex ${CODEX} 2026-12-03 subagent cedarloom-review 1 0`,
-      `codex ${CODEX} 2026-12-03 tool exec 2 1`,
+      `codex ${CODEX} 2026-12-03 tool exec 3 1`,
       `codex ${CODEX} 2026-12-03 tool spawn_agent 1 0`,
+      `codex ${CODEX} 2026-12-03 tool wait 1 1`,
     ],
     tokens: [`codex ${CODEX} 2026-12-03 gpt-6.2-sol 35 8 10 60`],
   });

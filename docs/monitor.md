@@ -25,13 +25,13 @@ Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs
 The script reads the session transcripts of three hosts:
 
 - Claude Code: `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`), each session's file and the transcripts of its subagents, which count for that session. The project label is the transcript folder name, which Claude Code derives from the project's path.
-- Codex: `$CODEX_HOME/sessions` (default `~/.codex/sessions`), one file per session. A subagent's file names its parent thread and counts for that session. The project label is the session's working folder, written as Claude Code writes it, so a project has one label on both hosts.
+- Codex: `$CODEX_HOME/sessions` (default `~/.codex/sessions`), one file per session. A subagent's file names its parent thread and counts for that session. The project label is the session's working folder, written as Claude Code writes it, so a project has one label on every host.
 - Antigravity: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript_full.jsonl`, one file per conversation. A subagent runs as a conversation of its own and counts as its own session. The project label is the conversation's workspace, which the script reads from the conversation's database in `conversations/` with Node.js's built-in SQLite module, written as Claude Code writes it; `other` when the database holds none.
 
 It counts per host, project, session and day (UTC):
 
-- tools, Claude Code's MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error. Codex runs most tools from a script through its `exec` tool, which counts as one call and as an error when the script fails;
-- skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder): on Codex each `SKILL.md` path in a call's input, on Antigravity a `read_file` of one;
+- tools, Claude Code's MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error. Codex runs most tools from a script through its `exec` tool, which counts as one call and as an error when the script fails; a script that outlasts its call reports its failure on the `wait` call that collects it;
+- skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder): on Codex each `SKILL.md` path in a call's input and a skill the user names, on Antigravity a `read_file` of one;
 - subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none), the `agent_type` of a Codex `spawn_agent` call and the `TypeName` of an Antigravity `invoke_subagent` call (`other` when either names none);
 - tokens per model: input, output, cache write and cache read. Codex counts reasoning tokens as output; Antigravity reports no cache writes, and a compaction's tokens count for the model before it.
 

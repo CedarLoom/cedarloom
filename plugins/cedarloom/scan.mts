@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookSettings } from './skills/workflow/config.mts';
 
@@ -43,7 +42,7 @@ type Tokens = { host: Host; project: string; session: string; day: string; model
 type Counter = { bump: (day: string, kind: Kind, n: string) => Usage; spend: (day: string, model: string, used: Spent) => void };
 type Block = { type?: unknown; id?: unknown; name?: unknown; input?: Record<string, unknown>; text?: unknown; tool_use_id?: unknown; is_error?: unknown };
 type Line = { type?: unknown; timestamp?: unknown; isMeta?: unknown; sourceToolUseID?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown; usage?: Record<string, unknown> } };
-type CodexLine = { type?: unknown; timestamp?: unknown; payload?: { type?: unknown; id?: unknown; cwd?: unknown; source?: { subagent?: { thread_spawn?: { parent_thread_id?: unknown } } }; name?: unknown; call_id?: unknown; input?: unknown; arguments?: unknown; output?: unknown; model?: unknown; response_id?: unknown; usage?: Record<string, unknown> } };
+type CodexLine = { type?: unknown; timestamp?: unknown; payload?: { type?: unknown; id?: unknown; role?: unknown; content?: unknown; cwd?: unknown; source?: { subagent?: { thread_spawn?: { parent_thread_id?: unknown } } }; name?: unknown; call_id?: unknown; input?: unknown; arguments?: unknown; output?: unknown; model?: unknown; response_id?: unknown; usage?: Record<string, unknown> } };
 type Step = { type?: unknown; status?: unknown; created_at?: unknown; model?: unknown; tool_calls?: unknown; input_tokens?: unknown; output_tokens?: unknown; cache_read_tokens?: unknown };
 type Call = { name?: unknown; args?: { TypeName?: unknown; Path?: unknown } };
 type Database = typeof import('node:sqlite').DatabaseSync;
@@ -87,7 +86,9 @@ function since(value: string) {
 // node:sqlite, which Node.js 22 marks experimental with a warning when it loads; the scan only reads one value with it.
 async function sqlite(): Promise<Database> {
   const { emitWarning } = process;
-  process.emitWarning = () => {};
+  process.emitWarning = (warning: string | Error, ...rest: unknown[]) => {
+    if (!(rest[0] === 'ExperimentalWarning' && String(warning).includes('SQLite'))) (emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
+  };
   try {
     return (await import('node:sqlite')).DatabaseSync;
   } finally {
@@ -95,22 +96,28 @@ async function sqlite(): Promise<Database> {
   }
 }
 
-// The workspace folder of an Antigravity conversation: the first file:// URI in its metadata blob, a protobuf with no published
-// schema. Undefined when its database is missing or holds none.
+// The workspace folder of an Antigravity conversation: the string field of its metadata blob, a protobuf with no published schema,
+// that starts with file:///, sliced by the length varint before it. Undefined when its database is missing or holds none.
 function workspace(Sqlite: Database, file: string) {
-  const url = pathToFileURL(file);
-  // A read-only open of a database in WAL mode needs its -shm file, which exists only while Antigravity runs; immutable needs none.
-  url.search = 'immutable=1';
   let data: unknown;
   try {
-    const db = new Sqlite(url, { readOnly: true });
+    const db = new Sqlite(file, { readOnly: true });
     try { data = db.prepare('select data from trajectory_metadata_blob').get()?.['data']; } finally { db.close(); }
   } catch (error) {
     if ((error as { code?: unknown }).code !== 'ERR_SQLITE_ERROR') throw error;
     return undefined;
   }
-  const uri = data instanceof Uint8Array ? /file:\/\/(\/[\x21-\x7e]+)/.exec(Buffer.from(data).toString('latin1'))?.[1] : undefined;
-  try { return uri && decodeURIComponent(uri); } catch { return undefined; }
+  if (!(data instanceof Uint8Array)) return undefined;
+  const bytes = Buffer.from(data);
+  const at = bytes.indexOf('file:///');
+  // A varint's last byte has the high bit clear and each byte before it the high bit set.
+  if (at < 1 || bytes[at - 1]! & 0x80) return undefined;
+  let start = at - 1;
+  while (start > 0 && bytes[start - 1]! & 0x80) start--;
+  let length = 0;
+  for (let i = at - 1; i >= start; i--) length = length * 128 + (bytes[i]! & 0x7f);
+  if (at + length > bytes.length) return undefined;
+  try { return decodeURIComponent(bytes.subarray(at + 'file://'.length, at + length).toString('utf8')); } catch { return undefined; }
 }
 
 // A JSON value from a JSON text; undefined when it is none.
@@ -237,7 +244,7 @@ async function scan(args: string[]) {
     for await (const line of records(file) as AsyncIterable<CodexLine | null>) {
       const p = line?.payload;
       if (line?.type === 'session_meta' && !count) {
-        const project = label(typeof p?.cwd === 'string' ? folderOf(p.cwd) : 'other');
+        const project = label(typeof p?.cwd === 'string' && p.cwd ? folderOf(p.cwd) : 'other');
         if (project === undefined) break;
         files++;
         count = counter('codex', project, name(p?.source?.subagent?.thread_spawn?.parent_thread_id ?? p?.id));
@@ -255,16 +262,27 @@ async function scan(args: string[]) {
         const write = Number(p.usage['cache_write_input_tokens']) || 0;
         count.spend(day, model, { input_tokens: Math.max(0, (Number(p.usage['input_tokens']) || 0) - read - write), output_tokens: Number(p.usage['output_tokens']) || 0, cache_creation_input_tokens: write, cache_read_input_tokens: read });
       } else if (line?.type === 'response_item' && (p.type === 'function_call' || p.type === 'custom_tool_call')) {
-        if (calls.has(p.call_id)) continue;
+        const call = typeof p.call_id === 'string' && p.call_id ? p.call_id : undefined;
+        if (call && calls.has(call)) continue;
         const tool = name(p.name);
         const rows = [count.bump(day, 'tool', tool)];
         if (tool === 'spawn_agent') rows.push(count.bump(day, 'subagent', name((parsed(p.arguments) as { agent_type?: unknown } | undefined)?.agent_type)));
         // Codex reads a skill with a shell command or a script: each SKILL.md path in the call's input counts for its folder.
         const input = String(p.input ?? p.arguments ?? '');
         for (const skill of new Set([...input.matchAll(/([^\s/'"`]+)\/SKILL\.md\b/g)].map((m) => m[1]))) rows.push(count.bump(day, 'skill', name(skill)));
-        if (typeof p.call_id === 'string') calls.set(p.call_id, rows);
-      } else if (line?.type === 'response_item' && p.type === 'custom_tool_call_output') {
-        // The exec tool, which runs every other tool from a script, reports one that threw as "Script failed".
+        if (call) calls.set(call, rows);
+      } else if (line?.type === 'response_item' && p.type === 'message' && p.role === 'user') {
+        // A skill the user names ($<skill>) arrives as a user message that opens with its name.
+        const id = typeof p.id === 'string' ? p.id : undefined;
+        if (id && messages.has(id)) continue;
+        if (id) messages.add(id);
+        for (const part of Array.isArray(p.content) ? (p.content as { text?: unknown }[]) : []) {
+          const skill = typeof part?.text === 'string' ? /^<skill>\s*<name>([^<]+)<\/name>/.exec(part.text)?.[1] : undefined;
+          if (skill) count.bump(day, 'skill', name(skill));
+        }
+      } else if (line?.type === 'response_item' && (p.type === 'custom_tool_call_output' || p.type === 'function_call_output')) {
+        // The exec tool, which runs every other tool from a script, reports one that threw as "Script failed"; a script that
+        // outlasts its call reports it in the output of the wait call that collects it.
         const first: unknown = Array.isArray(p.output) ? p.output[0] : undefined;
         const text = (first as { text?: unknown } | undefined)?.text;
         if (typeof text !== 'string' || !text.startsWith('Script failed')) continue;
@@ -351,7 +369,7 @@ function markdown(report: { since: string | null; files: number; sessions: numbe
   }
   const lines = [`Agent usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files, ${report.skipped_lines} unreadable lines skipped.`, '', '| Kind | Name | Host | Uses | Errors |', '| --- | --- | --- | --- | --- |'];
   for (const kind of ['tool', 'skill', 'subagent'] as const) {
-    const top = [...totals.values()].filter((t) => t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, 10);
+    const top = [...totals.values()].filter((t) => t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.host < b.host ? -1 : 1)).slice(0, 10);
     for (const t of top) lines.push(`| ${kind} | ${t.name} | ${HOST_NAMES[t.host]} | ${t.count} | ${t.errors} |`);
   }
   return lines.join('\n');
