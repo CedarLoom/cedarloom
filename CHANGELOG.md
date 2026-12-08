@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.20.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.19.0...cedarloom-v0.20.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** trustedAuthors adds up over the config layers ([#842](https://github.com/CedarLoom/cedarloom/issues/842))
+* **cedarloom:** host limit uses fixed 5-hour and 7-day switch lines without pacing ([#791](https://github.com/CedarLoom/cedarloom/issues/791))
+
+### Features
+
+* **cedarloom:** host limit uses fixed 5-hour and 7-day switch lines without pacing ([#791](https://github.com/CedarLoom/cedarloom/issues/791)) ([f36d85c](https://github.com/CedarLoom/cedarloom/commit/f36d85c30e1af65e2192434f5083beef43fe5803))
+* **ci:** one check command for the changed-files check ([#793](https://github.com/CedarLoom/cedarloom/issues/793)) ([cbe9edc](https://github.com/CedarLoom/cedarloom/commit/cbe9edcd4b34694b046d20450d74354819f4c808))
+* **cli:** cedarloom todo lists the owner's open steps and writes one script for them ([#839](https://github.com/CedarLoom/cedarloom/issues/839)) ([eeec6d3](https://github.com/CedarLoom/cedarloom/commit/eeec6d3f8d5769158ecca921b6d92bb7ddb3361d))
+* **cli:** cedarloom update restarts the watcher and keeps its running workers ([#844](https://github.com/CedarLoom/cedarloom/issues/844)) ([749a5e9](https://github.com/CedarLoom/cedarloom/commit/749a5e91227257b9943733630475db31cb3976bd))
+* **cli:** config compare prints each host's setup against CedarLoom's suggestions as JSON ([#838](https://github.com/CedarLoom/cedarloom/issues/838)) ([1ce6a9e](https://github.com/CedarLoom/cedarloom/commit/1ce6a9ed8242c4a170d4460c88b974a95e7d572d))
+* **rules:** fit a change into the design it touches, and tests assert behavior ([#792](https://github.com/CedarLoom/cedarloom/issues/792)) ([8483890](https://github.com/CedarLoom/cedarloom/commit/8483890d910df301d2b38cae7995bbc37da42a75))
+* **watcher:** a needs-owner pull request gets every follow-up; only the merge stays the owner's ([#798](https://github.com/CedarLoom/cedarloom/issues/798)) ([d5185ee](https://github.com/CedarLoom/cedarloom/commit/d5185ee1080db508fbe1a6792f6036eb648ed3f7))
+* **watcher:** CI follow-up brief carries the failed log, infrastructure failures rerun without a session ([#794](https://github.com/CedarLoom/cedarloom/issues/794)) ([e75925e](https://github.com/CedarLoom/cedarloom/commit/e75925ecb5be516c6e163755d2db0e59c653e541))
+* **watcher:** request the reviews a pull request needs to merge ([#843](https://github.com/CedarLoom/cedarloom/issues/843)) ([75ae77e](https://github.com/CedarLoom/cedarloom/commit/75ae77ec2cd966ed1372b374babe72a246747baa))
+* **workflow:** a docs pass keeps a quick and an in-depth level per topic ([#852](https://github.com/CedarLoom/cedarloom/issues/852)) ([52d26aa](https://github.com/CedarLoom/cedarloom/commit/52d26aaa8ed8bbf3461f7e6a16129c1f3613188c))
+* **workflow:** one review-thread command for sessions and the watcher ([#795](https://github.com/CedarLoom/cedarloom/issues/795)) ([247b93b](https://github.com/CedarLoom/cedarloom/commit/247b93b6b2bce60ac210beb241c5cf53445139af))
+
+
+### Bug Fixes
+
+* **config:** trustedAuthors adds up over the config layers ([#842](https://github.com/CedarLoom/cedarloom/issues/842)) ([968376c](https://github.com/CedarLoom/cedarloom/commit/968376cbdcc027ef70151b85e1f25915feda4e57))
+* **watcher:** a job whose job folder is gone frees its slot instead of counting as running ([#781](https://github.com/CedarLoom/cedarloom/issues/781)) ([3cb73d7](https://github.com/CedarLoom/cedarloom/commit/3cb73d7611eec839fb89858e48df21deb6f76be7))
+* **watcher:** a worker with a pull request but no readable result file ends done ([#788](https://github.com/CedarLoom/cedarloom/issues/788)) ([6ce94eb](https://github.com/CedarLoom/cedarloom/commit/6ce94eb2c958a192a2540431dcec433d4914f81f))
+* **watcher:** skip a repository with no commits with one log line per run ([#790](https://github.com/CedarLoom/cedarloom/issues/790)) ([4ffa1c2](https://github.com/CedarLoom/cedarloom/commit/4ffa1c2ba3d4234f11662daac948cd2a975ba0b2))
+* **watcher:** skip handled jobs in stop and cycle, mark already-ended workers ended ([#783](https://github.com/CedarLoom/cedarloom/issues/783)) ([1f12001](https://github.com/CedarLoom/cedarloom/commit/1f120018be6f56ab8cb03623541226f5295fc1f1))
+
 ## [0.19.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.18.0...cedarloom-v0.19.0) (2026-12-07)
 
 
