@@ -20,7 +20,7 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
+import { cleanBranches, cleanUnlisted, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
@@ -56,6 +56,8 @@ const DISCOVERY = 60 * 60_000;
 const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
+// The adapters whose job folders, each with its worktree, lie in <state>/cedarloom/<runtime>-adapter/.
+const UNLISTED_RUNTIMES = ['plain', 'terminal', 'paseo', 'herdr', 't3code'];
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
@@ -1139,8 +1141,9 @@ export function cycle(memory: Memory) {
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
 // deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
 // machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
-// repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too.
-function cleanup(watched: [string, string | undefined][]) {
+// repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too. A job folder of
+// UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
+function cleanup(watched: [string, string | undefined][], daysKept: number) {
   log('cleanup started');
   const jobs = readJson<Job[]>(JOBS, []);
   const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
@@ -1190,6 +1193,14 @@ function cleanup(watched: [string, string | undefined][]) {
       for (const k of kept) log(`${at}: kept branch ${k.branch}: ${k.why}`);
     } catch (e) { log(`${at}: ${message(e)}`); }
   }
+  const listed = new Set(jobs.map((j) => j.job));
+  for (const runtime of UNLISTED_RUNTIMES) {
+    try {
+      const { removed, kept } = cleanUnlisted(join(DIR, '..', `${runtime}-adapter`), listed, Date.now(), daysKept, (id) => adapter(runtime, 'cleanup', id) as { removed: boolean; reason?: string });
+      if (removed.length) log(`cleanup: ${runtime} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
+      for (const k of kept) log(`cleanup: ${runtime} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
+    } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`); }
+  }
   for (const engine of ['podman', 'docker']) {
     let path: string;
     try { path = program(engine); } catch { continue; }
@@ -1226,7 +1237,7 @@ async function run() {
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        try { cleanup(repos); } catch (e) { log(`cleanup failed: ${message(e)}`); }
+        try { cleanup(repos, cfg.daysKept); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
     // When the last poll ended, for `status`. The record names this process, as `start` wrote it.
