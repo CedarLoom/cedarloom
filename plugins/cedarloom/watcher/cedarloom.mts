@@ -804,7 +804,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
 // Where readyIssues is on: one coordinator per repository for its open issues with its label that a person with write access marked ready
 // and no open issue blocks (ready.mts pick), as many as the cap, batch and maxOpenPullRequests allow, one slot per issue. Its issues are
 // claimed once it runs: the label off, cl:session on, and jobs.json holds them. pollRepo calls it after the pull requests and before the
-// scheduled runs, so free slots go to follow-ups first, then to ready issues, then to scheduled runs.
+// scheduled runs, so free slots go to follow-ups first, then to ready issues, then to scheduled runs; a read held for room makes the
+// next poll read ready issues again, so a slot that frees goes to them before a scheduled run.
 function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], { label: ready, maxOpenPullRequests: max, batch }: Config['readyIssues'], writes: (login: string) => boolean, build: Build, poll: Poll) {
   const at = `${repo} ready issues`;
   const running = poll.jobs.filter((j) => j.issues !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
@@ -827,7 +828,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   // limit counts it once. A start needs room for one worker.
   const cap = admitted(poll, build, true);
   const room = cap.limit - poll.running.size - (cap.limitedBy === 'ceiling' ? 0 : 1);
-  if (room < 1) return note(poll, at, `coordinator held: ${cap.line}`);
+  if (room < 1) { poll.issuesRead.delete(repo.toLowerCase()); return note(poll, at, `coordinator held: ${cap.line}`); }
   const limit = limits({ workers: room, batch, max, prs, self: poll.self ?? '' });
   if (limit.room < 1) return note(poll, at, `coordinator held: it waits for ${limit.waits}`);
   // Who last added the label, from the timeline, read again only once the issue changed.
