@@ -9,7 +9,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, 
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { args, PROGRAMS } from './hosts.mts';
-import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, git, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
@@ -125,7 +125,7 @@ function status(id: string) {
   const dir = join(jobsDir(), id);
   let result: Result | null = null;
   let error: string | null = null;
-  try { result = readResult(job.worktree); } catch (e) { error = (e as Error).message; }
+  try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; }
   let message: string | null = null;
   try { const m: unknown = JSON.parse(readSmall(join(dir, 'notice.json')) ?? 'null')?.message; if (typeof m === 'string' && m) message = m.slice(0, 1000); } catch { /* no notice text */ }
   const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), message, result, error });

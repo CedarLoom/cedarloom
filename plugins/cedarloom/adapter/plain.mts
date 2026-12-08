@@ -10,6 +10,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { repoOf } from '../skills/coordinate/policy.mjs';
 import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
@@ -41,7 +42,7 @@ export const workerEnv = (): NodeJS.ProcessEnv => {
 };
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
-const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
+export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
 
 // The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
@@ -84,8 +85,21 @@ export const writeJob = <T extends { job: string },>(root: string, record: T) =>
   renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
 };
 
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-export function readResult(worktree: string): Result | null {
+// A pull request of the repository origin names: a number becomes its URL, a URL of another repository or path is refused.
+// shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the
+// repository at start once result.pr drives an action.
+function prOf(pr: unknown, origin: () => string): string {
+  const host = (process.env['GH_HOST'] || 'github.com').toLowerCase();
+  const repo = repoOf(origin().trim());
+  if (Number.isSafeInteger(pr) && (pr as number) > 0) return `https://${host}/${repo}/pull/${pr as number}`;
+  const url = typeof pr === 'string' ? /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/[1-9][0-9]*$/.exec(pr) : null;
+  if (url?.[1]?.toLowerCase() !== host || url?.[2]?.toLowerCase() !== repo.toLowerCase()) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
+  return pr as string;
+}
+
+// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait. origin reads the
+// URL of the job's origin, only for a pr.
+export function readResult(worktree: string, origin: () => string): Result | null {
   let fd: number;
   try {
     fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -105,7 +119,8 @@ export function readResult(worktree: string): Result | null {
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
+    const pr = r['pr'] ?? null;
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
@@ -221,7 +236,7 @@ function status(id: string) {
   // A worker that ended without a result (a crash, a stop, a restart) failed.
   let result: Result | null;
   try {
-    result = readResult(job.worktree);
+    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }

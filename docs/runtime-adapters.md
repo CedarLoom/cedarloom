@@ -60,13 +60,13 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 
 | Field | Type | Meaning |
 |---|---|---|
-| `pr` | string or null | the URL of the pull request the worker opened or updated |
+| `pr` | string, number or null | the URL of the pull request the worker opened or updated, in the repository its clone's `origin` names; a positive whole number `n` stands for `https://github.com/<owner>/<repo>/pull/<n>` (the `GH_HOST` host when set), and `status` reports that URL |
 | `summary` | string or null | what the worker did, in a few sentences |
 | `followUps` | list of strings | work it found and left for later |
 | `question` | string or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done` |
 | `reason` | string or null | why it gave up; its status is then `failed` |
 
-Other fields are ignored. A result file that is not a JSON object, or a field of another type, makes the status `failed` with the parse error as `reason`.
+Other fields are ignored. A result file that is not a JSON object, a field of another type, or a `pr` that names no pull request of that repository makes the status `failed` with the parse error as `reason`. `status` reads `origin` when it checks `pr`, and a worker can change it, so the check holds for an honest worker only.
 
 ## The plain adapter
 

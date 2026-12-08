@@ -64,8 +64,8 @@ test('status maps the states of t3 thread show and the result file', () => {
   assert.deepEqual(status(), { job: started.job, status: 'failed', worktree: started.worktree, branch: 'main', result: null, reason: 'the worker ended without .cedarloom/result.json (T3 Code: failed, The provider exited.)' });
 
   mkdirSync(join(started.worktree, '.cedarloom'));
-  writeFileSync(join(started.worktree, '.cedarloom', 'result.json'), '{"pr":"https://example.com/pr/1","summary":"ok"}');
-  assert.deepEqual(status(), { job: started.job, status: 'done', worktree: started.worktree, branch: 'main', result: { pr: 'https://example.com/pr/1', summary: 'ok', followUps: [], question: null, reason: null } });
+  writeFileSync(join(started.worktree, '.cedarloom', 'result.json'), '{"summary":"ok"}');
+  assert.deepEqual(status(), { job: started.job, status: 'done', worktree: started.worktree, branch: 'main', result: { pr: null, summary: 'ok', followUps: [], question: null, reason: null } });
   writeFileSync(join(started.worktree, '.cedarloom', 'result.json'), '{"reason":"tests fail"}');
   thread('thread-1', { status: 'interrupted' });
   assert.equal(status().status, 'failed');
