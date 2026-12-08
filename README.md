@@ -147,7 +147,6 @@ Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it wit
 | `/improve` | Turns audit findings into one change each, for you to approve. |
 | `/debloat` | Cuts text that says nothing from agent instructions and docs. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
-| `/skillset` | Reviews the skills and plugins installed for your agents and applies only the changes you approve. |
 | `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |

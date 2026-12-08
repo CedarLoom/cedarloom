@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -245,4 +245,34 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   } finally {
     for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch { /* ended */ } }
   }
+});
+
+test('cli: doctor advises on a plugin its marketplace no longer lists and a skill unused for 30 days', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const claude = join(home, 'claude');
+  const market = join(home, 'market');
+  mkdirSync(join(market, '.claude-plugin'), { recursive: true });
+  writeFileSync(join(market, '.claude-plugin', 'marketplace.json'), JSON.stringify({ name: 'hub', plugins: [{ name: 'helper' }] }));
+  writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { installLocation: market } }));
+  const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
+  list.plugins['old-helper@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '0.3.0' }];
+  writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
+  const skill = (name, days) => {
+    mkdirSync(join(claude, 'skills', name), { recursive: true });
+    writeFileSync(join(claude, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n---\n`);
+    const at = new Date(Date.now() - days * 86_400_000);
+    utimesSync(join(claude, 'skills', name, 'SKILL.md'), at, at);
+  };
+  skill('dusty', 40);
+  skill('daily', 40);
+  skill('fresh', 2);
+  mkdirSync(join(claude, 'projects', 'p'), { recursive: true });
+  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
+  writeFileSync(join(claude, 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
+  const advice = JSON.parse(out.stdout).checks.filter((c) => c.status === 'advice').map((c) => c.text);
+  assert.ok(advice.some((t) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
+  assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
+  assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
 });
