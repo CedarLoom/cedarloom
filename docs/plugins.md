@@ -55,6 +55,8 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - Subagents get no copy and work from their brief and agent definition.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
 - The skills name a working-rules section where they need the rule instead of repeating it.
+- Before work on an issue, a session rates how clear done is and, when it is unclear, asks with a sharper issue; a worker puts that into its `question` ([Decide or ask](working-rules.md#3-decide-or-ask)).
+- Simplicity first and Surgical changes name a check for each miss reviews flag most: a search for code that does the job before a twin, one owner per value, imports that point down the layers, the user's yes for a new language or file format, and a grep for each name a change added, renamed or removed ([Working rules](working-rules.md)).
 - `features.rules` set to `false` turns them off. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. The skills then run without the rules their texts name, the risk classes among them.
 - A session with `features.rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
 - Codex and Antigravity run the same hook ([Hosts](#hosts)); leaving it untrusted in Codex turns the rules off there.

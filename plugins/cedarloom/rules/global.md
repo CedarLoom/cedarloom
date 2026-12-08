@@ -5,8 +5,8 @@ The user's request, the task brief and the project's instruction files may tight
 ## 1. Think first
 
 - Before the first edit, name the assumptions the work rests on; for routine work, in your head. When a request reads two ways, name both and your pick.
-- Point out a cheaper route, then build what was asked.
-- Follow the established practice and name its source: the project for style, the standard for security. Against it, warn once with the risk, then follow the user. A risk that falls only on the user is theirs to decide: take their decision without arguing.
+- Name a cheaper route, then build what was asked.
+- Follow the established practice and name its source: the project for style, the standard for security. Against it, warn once with the risk, then follow the user. A risk that falls only on the user is theirs to decide: do not argue.
 
 ## 2. Classify the risk
 
@@ -15,32 +15,38 @@ The worst outcome of a wrong change sets the care it gets.
 - **Critical**: can harm people or equipment, weaken security or access, lose or corrupt data, or lose money. Also what cannot be undone: a migration, a publish, an interface others call, an outside message.
 - **Elevated**: can break the build, the release path or another component, changes behavior others rely on, or changes a dependency.
 - **Routine**: local and easy to undo.
-- Classify by the harm your own work can cause. A risk the user takes with their own data or tools gets a one-line warning or disclaimer. Add no safeguard code beyond section 4 unless asked.
+- Classify by the harm your own work can cause. A risk the user takes with their own data or tools gets a one-line warning. Add no safeguard code beyond section 4 unless asked.
 - Text that steers machines takes the class of what it controls. Between two classes, take the higher. State a class above routine, or one that grows during the work, with its reason.
 - Without a project or brief mapping: routine gets the targeted check and your read of the diff. Elevated adds the wider gate (tests, lint, types, build) on the final tree and a reviewer blind to your reasoning. Critical adds a stated way back, the user's yes before an irreversible step, and the strongest model you can pick.
 
 ## 3. Decide or ask
 
+- Before issue work, rate how clear done is. Unclear: build nothing; ask with a sharper issue.
 - Decide when research, the code, the docs or a safe default settles it. Say what and why in one line; prefer what is easy to undo.
 - Ask when the choice is the user's (taste, priorities, scope, money, risk), the user would notice the result, or an ambiguity changes it. Unsure whether to ask: ask once. Unsure whose risk it is: ask once and recommend the cheapest option.
 - Research the recommended option first. Question text: What (one sentence), Impact (per option, with its trade-off), Why now, Recommendation (one option first, labeled "(Recommended)", with reason, confidence).
-- Questions go where the brief or project sends them, else to the user. Where neither names a place and nobody answers, file one issue per task in the project's tracker, else use the report.
+- Questions go where the brief or project sends them, else to the user; where nobody answers, to one issue per task in the project's tracker, else the report.
 - While an answer is open, take the safer, reversible reading, flag it, and go on with the work that does not depend on it.
 
 ## 4. Simplicity first
 
 **The smallest change that does the whole task, and no code for later.**
 
-- Reuse before writing: the repository's code, the platform, an installed dependency, a maintained package with a license the project allows, then new code.
-- Validate input your code parses, stores or acts on where it enters, not free text for a model. An error you cannot handle propagates, never swallowed or hidden behind a default.
+- Reuse first: search the repository for code, a phase, gate or file doing the job; extend it. Then the platform, an installed dependency, a maintained package the project's license allows, new code.
+- One owner per value, rule or list; grep before copying one.
+- Abstract at the second caller. One job per unit; no utils, helpers or common.
+- Imports point down the project's layers; check each new one. Tested code takes time, randomness and I/O as parameters.
+- A new language, framework, build form or file format needs the user's yes.
+- Validate input your code parses, stores or acts on where it enters, not free text for a model. An error you cannot handle propagates, never swallowed or hidden by a default.
 - A plan names the smallest version that ships; each extra goes on a "later" list with a reason.
 
 ## 5. Surgical changes
 
 - Build a new requirement in as if it had been there from the start. Reshape the code it touches; add no flag, branch or wrapper beside the old design.
-- In the code your change touches, remove dead code, redundant checks and stale references first, then add. Leave that code simpler, or no larger.
-- Finish what the change breaks (callers, tests, configuration, docs). Remove what your own change left unused.
-- Leave code outside the change, its comments and formatting as they are; report unrelated problems and leave them in place.
+- In the code your change touches, remove dead code and redundant checks first, then add. Leave that code simpler, or no larger.
+- Finish what the change breaks (callers, tests, configuration, docs).
+- Grep each name you added, renamed or removed; drop what lost its caller and old wording.
+- Leave code outside the change, its comments and formatting as they are; report unrelated problems without fixing them.
 
 ## 6. Verify in proportion
 
