@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { due, scheduled, slot } from '../watcher/schedules.mts';
+import { due, kept, scheduled, slot } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
@@ -34,6 +34,28 @@ test('schedules: a time moved later after this period\'s run starts no second ru
   // Started Monday at 04:00; a committed file then names Wednesday, the next month's 3rd, or 2w Wednesday.
   for (const when of ['Wed 04:00', 'Sun 03:00', '9th 04:00', '2w Wed 04:00']) assert.equal(due({ at: when, last: at(7, 4), now: at(10, 5) }), false, when);
   assert.equal(due({ at: 'Wed 04:00', last: at(7, 4), now: at(16, 5) }), true);
+});
+
+test('schedules: switching a run off and on again with a later time starts no second run in that period', () => {
+  // Started Monday at 04:03, switched off on Wednesday at 04:30, then on with Wed 05:00 at 04:40.
+  const off = kept({ on: false, last: at(7, 4, 3), at: 'Mon 04:00', now: at(9, 4, 30) });
+  assert.equal(off, at(7, 4, 3));
+  const on = kept({ on: true, last: off, at: 'Wed 05:00', now: at(9, 4, 40) });
+  assert.equal(due({ at: 'Wed 05:00', last: on, now: at(9, 5, 1) }), false);
+  assert.equal(due({ at: 'Wed 05:00', last: on, now: at(16, 5, 1) }), true);
+  // Off for weeks, then on: waits for its next time.
+  const paused = kept({ on: false, last: at(-14, 4, 3), at: 'Mon 04:00', now: at(9, 12) });
+  assert.equal(due({ at: 'Mon 04:00', last: kept({ on: true, last: paused, at: 'Mon 04:00', now: at(9, 12) }), now: at(9, 12, 3) }), false);
+  assert.equal(due({ at: 'Mon 04:00', last: paused, now: at(14, 4, 1) }), true);
+  // Never seen on: nothing kept while off; first seen on, its latest time.
+  assert.equal(kept({ on: false, last: undefined, at: 'Mon 04:00', now: at(9, 12) }), undefined);
+  assert.equal(kept({ on: true, last: undefined, at: 'Mon 04:00', now: at(9, 12) }), at(7, 4));
+});
+
+test('schedules: a late start skips the next time instead of starting at another hour', () => {
+  // Started late on Wednesday at 10:00: not due the next Monday, nor on Tuesday at 10:01; due the Monday after at 04:00.
+  for (const now of [at(14, 4, 10), at(15, 10, 1)]) assert.equal(due({ at: 'Mon 04:00', last: at(9, 10), now }), false);
+  assert.equal(due({ at: 'Mon 04:00', last: at(9, 10), now: at(21, 4, 1) }), true);
 });
 
 test('schedules: a monthly run is due once a month on its day; every 2 weeks, once per two weeks', () => {

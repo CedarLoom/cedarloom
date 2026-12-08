@@ -23,7 +23,7 @@ import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Han
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
-import { due, runBrief, runReport, RUNS, runTitle, scheduled, slot, type Run, type Schedules } from './schedules.mts';
+import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
 import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
@@ -814,9 +814,8 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
 }
 
 // Each scheduled run that is switched on and due (schedules.mts) starts as one job, on its models or else models.build, within the
-// cap, while no earlier run of it still runs. schedules.json keeps when each last started, or the latest time of it when the watcher
-// saw it switched on, so a restart starts nothing twice and a run switched on waits for its next time; a run switched off leaves it.
-// A start that fails is logged and counts as this time's run.
+// cap, while no earlier run of it still runs. schedules.json keeps what schedules.mts kept gives, so a restart starts nothing twice
+// and a run switched on waits for its next time. A start that fails is logged and counts as this time's run.
 function pollSchedules(repo: string, clone: () => string, base: string, cfg: Config, poll: Poll) {
   const last = readJson<Record<string, string>>(SCHEDULES, {});
   const now = Date.now();
@@ -825,13 +824,13 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     const k = `${repo.toLowerCase()} ${run}`;
     const r = cfg.schedules.runs[run];
     const on = scheduled(cfg.schedules, run);
-    if (on === (last[k] === undefined)) {
-      if (on) last[k] = new Date(slot(r.time.at, now)).toISOString();
-      else delete last[k];
+    const was = last[k] === undefined ? undefined : Date.parse(last[k]);
+    const keep = kept({ on, last: was, at: r.time.at, now });
+    if (keep !== was && keep !== undefined) {
+      last[k] = new Date(keep).toISOString();
       writeJson(SCHEDULES, last);
-      continue;
     }
-    if (!due({ at: r.time.at, last: last[k] === undefined ? undefined : Date.parse(last[k]), now })) continue;
+    if (!on || was === undefined || !due({ at: r.time.at, last: was, now })) continue;
     // A run held by a pause starts once on the first poll after the resume.
     if (isPaused(cfg, repo)) { note(poll, at, `due, held: ${PAUSED}`); continue; }
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
@@ -850,7 +849,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
 }
 
 // The end of a scheduled run: a done one's summary goes to the owner as one issue labelled needs-owner, or as a comment on the open issue
-// an earlier run filed. Any other end, and a filing that fails, files nothing; the next week runs again.
+// an earlier run filed. Any other end, and a filing that fails, files nothing; the run runs again at its next time.
 function endRun(job: Job & { schedule: Run }, s: Status): string {
   const summary = s.result?.summary;
   const reason = s.result?.reason || s.reason;
@@ -980,7 +979,7 @@ export function cycle(memory: Memory) {
       // Handled jobs have already ended; polling their adapter again is wasted work and leaks slots if their state folder is gone.
       if (job.handled) continue;
       // A job past its time limit (late) is stopped and ends below as out of time, also when its status or its stop fails (both
-      // logged), so a hung one never holds slots, ready issues, a pull request or next week's run. A follow-up or fix worker that
+      // logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run. A follow-up or fix worker that
       // waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
       // ended, so an end that fails part-way is retried as one, whatever its status says.
       const lead = job.issues !== undefined || job.schedule !== undefined;

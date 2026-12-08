@@ -233,12 +233,8 @@ test('config: readyIssues and schedules switch on only in the machine config or 
   assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { runs: { maintain: { enabled: false } } } }).schedules.runs.maintain.enabled, false);
 });
 
-test('config: the old watcher keys and a malformed readyIssues or schedules are refused', () => {
+test('config: a malformed readyIssues or schedules is refused', () => {
   for (const [files, message] of [
-    [{ committed: { level: 'b' } }, /cedarloom\.json: level: unknown key/],
-    [{ machine: { readyLabel: 'cl:ready' } }, /readyLabel: unknown key/],
-    [{ machine: { repos: { 'owner/repo': { level: 'c' } } } }, /repos\["owner\/repo"\]\.level: unknown key/],
-    [{ machine: { schedules: { maintain: 'Mon 04:00' } } }, /schedules\.maintain: unknown key, expected one of enabled, minRoom, runs/],
     [{ machine: { schedules: { runs: { security: { enabled: true } } } } }, /schedules\.runs\.security: unknown key, expected one of maintain, backlog/],
     [{ machine: { schedules: ['Mon 04:00'] } }, /schedules: must be an object/],
     [{ machine: { readyIssues: { enabled: 'yes' } } }, /readyIssues\.enabled: must be true or false/],

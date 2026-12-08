@@ -20,8 +20,8 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MAX_SUMMARY = 60_000;
 
 const DAY = 86_400_000;
-// The least time between two starts of a run: its period less a day, so a committed later or rarer time adds no start within one
-// period. A start more than a day late can skip the next time.
+// The least time from a run's last start to the time it starts at again: its period less a day, so a committed later or rarer time
+// adds no start within one period. A start more than a day late skips the next time instead of drifting from it.
 const GAP = { weekly: 6 * DAY, biweekly: 13 * DAY, monthly: 27 * DAY };
 const kindOf = (at: string) => (at.startsWith('2w ') ? 'biweekly' : /^\d/.test(at) ? 'monthly' : 'weekly');
 
@@ -47,16 +47,25 @@ export function slot(at: string, now: number): number {
   return s.getTime();
 }
 
-// Whether a switched-on run starts now: not started since its latest time (every 2 weeks: since the time a week before it) nor
-// within its gap, so a run missed for weeks starts once. last: when it last started, or the latest time when the watcher first saw
-// it on, so it waits for its next time; undefined: never, and it waits.
+// The time schedules.json keeps for a run (kept): its last start while on. First seen on, its latest time, so it waits for its next
+// time. While off, the last start, moved up to the latest time only, so switching a run off and on again adds no start and a run
+// switched on after a pause waits for its next time. undefined: never seen on.
+export function kept({ on, last, at, now }: { on: boolean; last: number | undefined; at: string; now: number }): number | undefined {
+  if (last === undefined) return on ? slot(at, now) : undefined;
+  return on ? last : Math.max(last, slot(at, now));
+}
+
+// Whether a switched-on run starts now: not started since its latest time (every 2 weeks: since the time a week before it), and
+// that time at least its gap after the last start, so a run missed for weeks starts once. last: as kept gives it; undefined: never,
+// and it waits.
 export function due({ at, last, now }: { at: string; last: number | undefined; now: number }): boolean {
   if (last === undefined) return false;
   const kind = kindOf(at);
-  const s = new Date(slot(at, now));
+  const latest = slot(at, now);
+  const s = new Date(latest);
   // setDate keeps the local time across a daylight saving change.
   if (kind === 'biweekly') s.setDate(s.getDate() - 7);
-  return last < s.getTime() && now - last >= GAP[kind];
+  return last < s.getTime() && latest - last >= GAP[kind];
 }
 
 // The run's brief: the skill (its SKILL.md in this plugin) on the worker's own worktree, audit only.
@@ -79,7 +88,7 @@ export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: 
 }
 
 // The issue of a run's report: one per repository and run, by this title, which a later run's report comments on while it is open.
-export const runTitle = (run: Run) => `CedarLoom weekly ${run} audit`;
+export const runTitle = (run: Run) => `CedarLoom scheduled ${run} audit`;
 export function runReport(run: Run, summary: string): string {
   const text = summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY)}\n\n(Cut at ${MAX_SUMMARY} characters.)` : summary;
   return `The watcher's scheduled \`${run} ${RUNS[run]}\` run audits only: it was told to change nothing. Run the part you approve in a session with \`/cedarloom:${run}\`, then close this issue: while it is open, the next run's report goes here as a comment.\n\n${text}`;

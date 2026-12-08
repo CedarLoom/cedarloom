@@ -83,7 +83,7 @@
             "on": {
               "$ref": "#/$defs/off",
               "default": false,
-              "description": "false switches the merges trigger off; its count stays set."
+              "description": "false switches the merges trigger off; its count stays set. The watcher does not read this trigger."
             },
             "count": {
               "type": "integer",
