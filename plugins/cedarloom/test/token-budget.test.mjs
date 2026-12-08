@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { check, loadConfig, measure, run } from '../skills/apply/token-budget.mjs';
+import { check, loadConfig, measure, run } from '../skills/audit/token-budget.mjs';
 
 // A file of exactly `tokens` estimated tokens (4 bytes each) that starts with `head`.
 const sized = (head, tokens) => head + 'x'.repeat(tokens * 4 - Buffer.byteLength(head));
@@ -239,7 +239,7 @@ test('token-budget: a repository whose git fails exits 2 instead of measuring ev
   const headless = repo(undefined, { 'CLAUDE.md': '@notes/outside.md\n', '.gitignore': 'notes/\n' });
   execFileSync('git', ['init', '-q'], { cwd: headless });
   rmSync(join(headless, '.git/HEAD'));
-  const script = fileURLToPath(new URL('../skills/apply/token-budget.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('../skills/audit/token-budget.mjs', import.meta.url));
   const status = (root) => spawnSync(process.execPath, [script, 'check', '--budget-only', '--root', root], { encoding: 'utf8' }).status;
 
   const statuses = [status(corrupt), status(orphan), status(headless)];
@@ -252,7 +252,7 @@ test('token-budget: the error line of a failed git escapes control characters in
   mkdirSync(root);
   execFileSync('git', ['init', '-q'], { cwd: root });
   writeFileSync(join(root, '.git/index'), 'not an index');
-  const script = fileURLToPath(new URL('../skills/apply/token-budget.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('../skills/audit/token-budget.mjs', import.meta.url));
 
   const r = spawnSync(process.execPath, [script, 'check', '--root', root], { encoding: 'utf8' });
 

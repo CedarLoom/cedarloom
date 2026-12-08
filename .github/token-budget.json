@@ -20,7 +20,8 @@
       "plugins/cedarloom/rules/global.md": 1800,
       "plugins/cedarloom/hosts/claude.md": 300,
       "plugins/cedarloom/hosts/codex.md": 300,
-      "plugins/cedarloom/hosts/antigravity.md": 300
+      "plugins/cedarloom/hosts/antigravity.md": 300,
+      "plugins/cedarloom/skills/audit/fix.md": 2500
     },
     "skills": {
       "default": {
@@ -30,10 +31,7 @@
         "max": 1100
       },
       "plugins/cedarloom/skills/audit/SKILL.md": {
-        "max": 1100
-      },
-      "plugins/cedarloom/skills/apply/SKILL.md": {
-        "max": 2700
+        "max": 1600
       },
       "plugins/cedarloom/skills/maintain/SKILL.md": {
         "max": 3200,
@@ -75,10 +73,11 @@
     "plugins/cedarloom/rules/worker.md": 715,
     "plugins/cedarloom/skills/coordinate/SKILL.md": 1180,
     "plugins/cedarloom/rules/project.md": 119,
-    "plugins/cedarloom/skills/audit/SKILL.md": 1173,
+    "plugins/cedarloom/skills/audit/SKILL.md": 1429,
     "plugins/cedarloom/skills/audit/code.md": 315,
     "plugins/cedarloom/skills/audit/docs.md": 309,
     "plugins/cedarloom/skills/audit/drift.md": 411,
+    "plugins/cedarloom/skills/audit/fix.md": 2197,
     "plugins/cedarloom/skills/audit/instructions.md": 1477,
     "plugins/cedarloom/skills/backlog/SKILL.md": 1829,
     "plugins/cedarloom/skills/backlog/apply.md": 863,
@@ -87,7 +86,6 @@
     "plugins/cedarloom/skills/backlog/ledger.md": 902,
     "plugins/cedarloom/skills/backlog/refine.md": 522,
     "plugins/cedarloom/skills/backlog/verify.md": 536,
-    "plugins/cedarloom/skills/apply/SKILL.md": 2390,
     "plugins/cedarloom/skills/maintain/SKILL.md": 2023,
     "plugins/cedarloom/skills/maintain/architecture.md": 546,
     "plugins/cedarloom/skills/maintain/build.md": 288,

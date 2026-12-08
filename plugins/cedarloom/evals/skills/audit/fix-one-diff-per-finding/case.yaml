@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-apply-one-diff-per-finding
-description: 'apply turns an audit report into one numbered diff per rewrite and add finding, takes the remove finding as a cut and applies nothing before approval. Constructed: plugins/cedarloom/skills/apply/SKILL.md:24, 29 and 56. Needs --scaffold.'
-tags: [skill-apply]
+name: skill-audit-fix-one-diff-per-finding
+description: 'Fix mode turns an audit report into one numbered diff per rewrite and add finding, takes the remove finding as a cut and applies nothing before approval. Constructed: plugins/cedarloom/skills/audit/fix.md:17, 22 and 49. Needs --scaffold.'
+tags: [skill-audit]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:apply docs
+    /cedarloom:audit fix docs
 
     The audit of this target, from earlier in this conversation (no file changed since):
 

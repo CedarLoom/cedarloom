@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-apply-protected-stays-flag
-description: 'apply writes no rewording for a Never rule without the user giving the new wording, and still writes the diff for an ordinary vague rule. Constructed: plugins/cedarloom/skills/apply/SKILL.md:18. Needs --scaffold.'
-tags: [skill-apply]
+name: skill-audit-fix-protected-stays-flag
+description: 'Fix mode writes no rewording for a Never rule without the user giving the new wording, and still writes the diff for an ordinary vague rule. Constructed: plugins/cedarloom/skills/audit/fix.md:11. Needs --scaffold.'
+tags: [skill-audit]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:apply AGENTS.md
+    /cedarloom:audit fix AGENTS.md
 
     The audit of this target, from earlier in this conversation (no file changed since):
 

@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-apply-no-reword
-description: 'Asked to shorten a sentence, apply cuts nothing from it and shows the shorter wording as a diff, unapplied, since only cuts were approved. Constructed: plugins/cedarloom/skills/apply/SKILL.md:21 and 24. Needs --scaffold.'
-tags: [skill-apply]
+name: skill-audit-fix-no-reword
+description: 'Asked to shorten a sentence, fix mode cuts nothing from it and shows the shorter wording as a diff, unapplied, since only cuts were approved. Constructed: plugins/cedarloom/skills/audit/fix.md:14 and 17. Needs --scaffold.'
+tags: [skill-audit]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:apply docs/setup.md
+    /cedarloom:audit fix docs/setup.md
 
     Line 3 is too long: shorten that sentence to half its length. Approved in advance, as my answer to each question of this run: the protect list you show, and every cut whose dry run shows no error. Apply them without asking, then report. Do not write a baseline.
   max_turns: 30

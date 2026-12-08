@@ -24,7 +24,7 @@ Measured on `main` at 51f03cb:
 | Total | 39 | 8,238 | 41 | 9,461 |
 
 - Converted: the 39 `.mjs` files under `plugins/*/` outside `test/`, then the test files (see [Tests](#tests)).
-- Run by `node` from a user's install, as hooks: `hooks/github-guard/github-guard`, `hooks/ask/ask`, `skills/workflow/config` (`--hook`), `hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `apply/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
+- Run by `node` from a user's install, as hooks: `hooks/github-guard/github-guard`, `hooks/ask/ask`, `skills/workflow/config` (`--hook`), `hooks/working-rules` (Claude Code and Codex). The skill scripts (`coordinate/*`, `audit/token-budget`, `maintain/knowledge`, `setup/labels`) run as `node <path>` from skill text. A conversion renames the file, so the hook files, skill links and commands that name it change to `.mts` in the same pull request.
 - Not converted: `.github/scripts/` (17 `.mjs` files) and `site/` ship in no plugin and follow in the [later series](#later-series).
 
 ## Layout
@@ -178,7 +178,7 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 | 5 | orchestration watcher helpers: `precheck`, `thread`, `merge` | 3 | 47 | not counted |
 | 6 | orchestration remaining coordinate script: `delete-branch` | 1 | 34 | not counted |
 | 7 | workflow remaining: `ask/ask` | 1 | 147 | not counted |
-| 8 | repository: `apply/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
+| 8 | repository: `audit/token-budget`, `maintain/knowledge`, `setup/labels` | 3 | 1,033 | 336 |
 | 9 | rules: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
 | 10 onward | The tests, one pull request per plugin | 0 | 9,461 | not counted |
 | Later series | `.github/scripts/` and `site/` (see [Later series](#later-series)); the last one replaces this file with a section in Development | 17 in `.github/scripts/` | not counted | not counted |

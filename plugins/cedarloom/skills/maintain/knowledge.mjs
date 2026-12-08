@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GIT, NO_FSMONITOR, gitOptions } from '../apply/token-budget.mjs';
+import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mjs';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];

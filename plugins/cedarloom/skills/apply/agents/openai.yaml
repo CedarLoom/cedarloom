@@ -1,5 +1,0 @@
-interface:
-  display_name: "Apply"
-  short_description: "Apply audit findings as line cuts and diffs you approve"
-policy:
-  allow_implicit_invocation: false

@@ -141,8 +141,7 @@ Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it wit
 | `/away off` | Comes back and asks you up to 5 saved questions. |
 | `/setup` | Sets up or updates a repository for agents. |
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
-| `/audit` | Checks agent instructions, docs or code and lists findings. |
-| `/apply` | Applies audit findings: cuts text that says nothing and makes one change per finding, each for you to approve. |
+| `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/skillset` | Reviews the skills and plugins installed for your agents and applies only the changes you approve. |
 | `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |

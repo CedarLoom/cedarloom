@@ -7,7 +7,7 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpath
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { GIT, NO_FSMONITOR, gitOptions } from '../apply/token-budget.mjs';
+import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mjs';
 
 type Gh = (args: string[], input?: string) => string;
 type Sleep = (ms: number) => void;

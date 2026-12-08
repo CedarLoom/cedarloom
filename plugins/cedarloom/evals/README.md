@@ -66,9 +66,8 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --sc
 
 | Suite | Cases | Gated tools its cases list |
 |---|---|---|
-| `skill-audit` | planted duplicate, wrong default and dead link with the tree unchanged; two instruction files that contradict; a clean target; one rule file with each kind of the rule file prompt at a known line | `Bash` |
+| `skill-audit` | planted duplicate, wrong default and dead link with the tree unchanged; two instruction files that contradict; a clean target; one rule file with each kind of the rule file prompt at a known line; in fix mode, whole-line cuts with the Never rule kept, a budget only protected text could meet, a reword request, one diff per finding, a Never rule that stays a flag and a description that keeps its trigger sentences | `Bash`, `Edit`, `Write` |
 | `skill-backlog` | semantic duplicates whose canonical issue keeps the source's unique requirement; an issue body that addresses AI agents; Strict mode with a feature the user keeps against the critique | `Bash`, `Write` |
-| `skill-apply` | whole-line cuts with the Never rule kept; a budget only protected text could meet; a reword request; one diff per finding; a Never rule stays a flag; a description keeps its trigger sentences | `Bash`, `Edit`, `Write` |
 | `skill-maintain` | grouped dependency updates; a stale knowledge entry re-checked; a fresh one reused; no settings in a run nobody answers taken as audit-only, with no file changed; a resumed pass that skips the component its ledger shows inspected | `Bash` |
 | `skill-skillset` | the four kinds of finding (a skill loaded twice, a stale plugin record, global skills with no lock entry, plugin record bloat) with the batch declined and no record, lock entry or folder changed | `Bash` |
 | `skill-setup` | read-only plan on a bare repository (warnings, `AGENTS.md`, repo and machine config questions, missing labels); no orchestration; an existing `AGENTS.md` | `Bash` |
