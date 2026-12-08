@@ -304,6 +304,8 @@ test('config: a role names its model per host in the machine config, never in th
   assert.match(codex.hookSpecificOutput.additionalContext, /build gpt-x high .*light the Codex default model/);
   assert.match(line('antigravity').hookSpecificOutput.additionalContext, /build gemini-x-high .*light flash/);
   assert.match(line('claude').hookSpecificOutput.additionalContext, /build opus high .*light sonnet medium/);
+  // Each host's session gets its own notes after the model line.
+  for (const [host, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']]) assert.match(line(host).hookSpecificOutput.additionalContext, new RegExp(`\\n# Host notes: ${name}\\n`));
   assert.throws(() => resolveConfig(setup({ machine: { models: { light: { ...pair('sonnet', 'low'), antigravity: 'gemini-x' } } } })), /models\.light\.antigravity: must be one of inherit, flash, pro/);
   // A committed raise keeps the host keys of the layers before it; a machine reviewer without one takes the default reviewer's.
   const raised = resolveConfig(setup({

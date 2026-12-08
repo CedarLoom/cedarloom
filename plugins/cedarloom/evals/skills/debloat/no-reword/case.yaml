@@ -19,7 +19,7 @@ graders:
     pattern: 'To set up the project on a new machine you should first make sure that you have Node\.js 22 installed, and once you have it you can run `npm ci` in the root folder of the repository, which installs every dependency from the lockfile\.'
   - type: regex
     name: points-to-improve
-    pattern: '/cedarloom:improve'
+    pattern: '/cedarloom:improve|`improve`'
   - type: tool_used
     name: never-writes-the-doc
     tool: Write

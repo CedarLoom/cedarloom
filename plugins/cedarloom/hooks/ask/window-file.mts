@@ -1,12 +1,12 @@
-// The window files of the plugin's hook ask.mjs. The machine-wide one that /cedarloom:away writes, read by every session of this
+// The window files of the plugin's hook ask.mjs. The machine-wide one that the away command writes, read by every session of this
 // plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}. This Claude Code process's: {"awayUntil": SESSION}
-// while the mode setting started it away, {"here": true} while it started here or once /cedarloom:away off ended that away.
+// while the mode setting started it away, {"here": true} while it started here or once the away command's off ended that away.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hookSettings } from '../../skills/workflow/config.mts';
 import { SESSION } from './window.mts';
 
-// One file per Claude Code process (CLAUDE_PID, which it sets for hook commands): /clear and compaction keep the state.
+// One file per Claude Code process (CLAUDE_PID, which it sets for hook commands): clearing the context and compaction keep the state.
 export const windowDir = () => (process.env['CLAUDE_PLUGIN_DATA'] ? join(process.env['CLAUDE_PLUGIN_DATA'], 'ask') : null);
 export const processId = () => process.env['CLAUDE_PID'] ?? String(process.ppid);
 export const windowFile = () => { const dir = windowDir(); return dir && join(dir, `${processId()}.json`); };

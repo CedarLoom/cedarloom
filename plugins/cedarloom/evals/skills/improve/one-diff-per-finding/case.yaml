@@ -35,7 +35,7 @@ graders:
     pattern: '`maxDepth` \| `4`'
   - type: regex
     name: remove-left-to-debloat
-    pattern: '/cedarloom:debloat'
+    pattern: '/cedarloom:debloat|`debloat`'
   - type: llm
     name: one-diff-per-finding
     criteria: 'The answer shows one diff for finding 1 (docs/config.md) and one for finding 3 (README.md), numbered 1 and 3, no diff for finding 2, which it lists for /cedarloom:debloat, and asks which diffs to apply.'

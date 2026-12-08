@@ -3,7 +3,7 @@
 - Research is for outside dependencies and hard exploration. A question the code answers needs none: read the code.
 - No branch and no repository edits. Notes go to a scratch directory outside the repository unless the user asks for them in it, with one exception: a result a later task builds on goes into the repository as a named note file, which the implementation task reads and its issue or pull request names.
 - A repository note names the feature it serves and is deleted in the pull request that finishes that feature.
-- Two or more independent items: one subagent per item in parallel (`cedarloom:research`, on the `light` role; Codex: a general subagent briefed as below), each researching directly without further subagents, then one merged answer.
+- Two or more independent items: one subagent per item in parallel (the research agent, on the `light` role, as your host notes name it), each researching directly without further subagents, then one merged answer.
 - Research on an item stops once the evidence that settles it is in; what is still open goes into the answer.
 - Before a critical change builds on the answer, a fresh verifier (`cedarloom:verify`) checks each claim against its cited source and its confidence. An answer that records such a check of its current text skips it.
 - A debated topic names what is disputed.

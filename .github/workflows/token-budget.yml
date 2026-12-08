@@ -14,6 +14,7 @@ on:
       - 'plugins/*/skills/**'
       - 'plugins/*/agents/**'
       - 'plugins/*/rules/**'
+      - 'plugins/*/hosts/**'
       - 'docs/agents/**'
       - '.github/token-budget.json'
       - '.github/workflows/token-budget.yml'

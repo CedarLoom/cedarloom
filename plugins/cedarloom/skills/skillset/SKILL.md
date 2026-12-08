@@ -13,7 +13,7 @@ The skill takes no argument. Given one, say so and stop.
 
 Process: inventory, findings, discovery and plan are read only; then one batch approval; then apply and report. The approval goes to the user in the session. A run nobody can answer stops after the plan.
 
-Unlike `/cedarloom:setup`, this skill changes user scope: the user runs it for exactly that.
+Unlike the `setup` command, this skill changes user scope: the user runs it for exactly that.
 
 ## Rules
 
