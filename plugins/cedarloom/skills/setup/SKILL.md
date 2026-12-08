@@ -1,9 +1,9 @@
 ---
 name: setup
-description: "Sets up CedarLoom for a repository and this machine in Claude Code, Codex and Antigravity: the machine and repo config, the watcher, warnings, and offers of AGENTS.md, an issue template, a dev container and a release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
+description: "Sets up CedarLoom for a repository and this machine in Claude Code, Codex and Antigravity: machine and repo config, watcher, warnings, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
 disable-model-invocation: true
 metadata:
-  writes: "Each item only after you approve it: the machine config (`~/.config/cedarloom/cedarloom.json`, or under `$XDG_CONFIG_HOME`) with the features, the mode and the watcher's settings and, for a local repo config, its `repos` section; a committed `cedarloom.json` for a shared repo config; `AGENTS.md` (commands, repo rules, tests, first-class targets, footgun docs, pointers, and the lines of the plugin's `rules/project.md` you pick) and `CLAUDE.md` with only `@AGENTS.md`, where `AGENTS.md` is new (into an existing `AGENTS.md`, only the parts you pick); with Claude Code, where nothing says how to run the app, `.claude/skills/verify/SKILL.md`; short footgun docs under `docs/agents/`; the dev container configuration; where the repository releases, `.github/workflows/release.yml`, `release-please-config.json` and `.release-please-manifest.json`; `.github/ISSUE_TEMPLATE/work.md` where the repository has no issue templates, and the CedarLoom labels the repository lacks; and the removals you confirm when the skill lists other agent configuration: skills, plugin and marketplace entries, MCP servers, hooks, other agent rules files and tool folders."
+  writes: "Each item only after you approve it: the machine config (`~/.config/cedarloom/cedarloom.json`, or under `$XDG_CONFIG_HOME`) with the features, the mode and the watcher's settings and, for a local repo config, its `repos` section; a committed `cedarloom.json` for a shared repo config; `AGENTS.md` (commands, repo rules, tests, first-class targets, footgun docs, pointers, and the lines of the plugin's `rules/project.md` you pick) and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`, where `AGENTS.md` is new (into an existing `AGENTS.md`, only the parts you pick); with Claude Code, where nothing says how to run the app, `.claude/skills/verify/SKILL.md`; short footgun docs under `docs/agents/`; the dev container configuration; where the repository releases, `.github/workflows/release.yml`, `release-please-config.json` and `.release-please-manifest.json`; `.github/ISSUE_TEMPLATE/work.md` where the repository has no issue templates, and the CedarLoom labels the repository lacks; and the removals you confirm when the skill lists other agent configuration: skills, plugin and marketplace entries, MCP servers, hooks, other agent rules files and tool folders."
 ---
 
 # Setting up projects
@@ -20,7 +20,7 @@ Never run sudo or AUR installs (give the user the command). Outside the reposito
 
 ## Agent selection
 
-Detect `claude`, `codex` and `agy` (Antigravity) with `command -v`, ask which installed agents the user uses for this project (any of Claude Code, Codex and Antigravity, or none), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. If none are selected, stop without changes.
+Detect `claude`, `codex` and `agy` (Antigravity) with `command -v`, ask which installed agents the user uses for this project (any of Claude Code, Codex and Antigravity, or none), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. For Antigravity, `agy plugin list --json` lists `cedarloom` when the plugin is installed, else the project has it in `.agents/plugins/cedarloom`; neither means the plugin is missing, and its install is a build from a clone ([Antigravity](https://github.com/CedarLoom/cedarloom/blob/main/README.md#antigravity)). If none are selected, stop without changes.
 
 Scope every step, including updates and cleanup, to selected agents; leave unselected agents' files and integrations in place.
 
@@ -39,7 +39,7 @@ For `container` and `host-agent`, offer the dev container: [devcontainer.md](dev
 
 ## 3. AGENTS.md and CLAUDE.md
 
-A repository without an `AGENTS.md` gets the offer of both, committed. `AGENTS.md`, short, in this order:
+A repository without an `AGENTS.md` gets the offer of it, and with Claude Code selected of `CLAUDE.md`, both committed. `AGENTS.md`, short, in this order:
 1. `## Commands`: the real install, build, test, lint, format and run commands, and the changed-files check: the command CI runs for the changed files, or the closest local one. Each is written as it runs: for `host-agent` with the `devcontainer exec --workspace-folder .` prefix and a line that says so; for `container` bare, with a line on starting the agent with `devcontainer exec --workspace-folder . <agent>`. Verify each where it runs, when local, read-only, and under a minute; never run network, SSH, or deploy commands merely to verify documentation. One line `Never run <command>: <what it does>` per command whose run reaches outside the repository (an install script that writes outside it, a release script with `--publish`), linking its footgun doc: agents read a footgun doc before changing an area, not before running a command.
 2. The lines of [rules/project.md](../../rules/project.md) the user picks, each offered alone; they point at the sections below, so a line that names a section is offered only where `AGENTS.md` has or gets that section.
 3. `## Repo rules`, when the repository has any: what is critical or elevated here beyond the generic risk classes (paths, data, devices, money), each deviation from a working-rule default with its reason, and what its public text must not name.
@@ -69,7 +69,7 @@ Follow [config.md](config.md): the repo config, committed or local, and the mach
 ## 5. Warnings
 
 Read only, shown at the top of the plan and again in the report; none stops the run:
-- `node <skill folder>/warnings.mts <owner/repo> [<release tag>]` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), with the newest release's tag, or the first tag a planned release config gives. It prints one warning per line: a gh login that is an admin of the repository, no active ruleset that blocks deleting or moving the release tags, or force pushes to and deletion of a branch `stable`, and each read that failed.
+- `node <skill folder>/warnings.mts <owner/repo> [<release tag>]` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`), with the newest release's tag, or the first tag a planned release config gives. It prints one warning per line: a gh login that is an admin of the repository, no active ruleset that blocks deleting or moving the release tags, or force pushes to and deletion of a branch `stable`, and each read that failed.
 - A local repo config ([config.md](config.md#repo-config)), once.
 - Each key the loader refuses or no longer knows ([config.md](config.md#current-config)).
 - Always, this line: "On a machine other people use too, run agents in a sandbox or under a separate OS user."
@@ -78,12 +78,13 @@ Read only, shown at the top of the plan and again in the report; none stops the 
 
 List everything agent-related in the project that the plan does not create or keep:
 - skills in `.claude/skills/` and `.agents/skills/`, and copies of skills a global plugin already provides
-- plugin and marketplace entries in `.claude/settings*.json` (`enabledPlugins`, `extraKnownMarketplaces`), and plugins in `.agents/plugins/`
+- plugin and marketplace entries in `.claude/settings*.json` (`enabledPlugins`, `extraKnownMarketplaces`), and Antigravity plugin folders in `.agents/plugins/`, each other than CedarLoom's own
 - MCP servers in `.mcp.json` and `.codex/config.toml`
-- hooks in `.claude/settings*.json`, `.codex/hooks.json` and the `[hooks]` table of `.codex/config.toml`
-- other agent rules files (for example `GEMINI.md`, `.cursorrules`, `.github/copilot-instructions.md`)
+- hooks in `.claude/settings*.json`, `.codex/hooks.json`, the `[hooks]` table of `.codex/config.toml` and `.agents/hooks.json`
+- other agent rules files (for example `.cursorrules`, `.github/copilot-instructions.md`, and `GEMINI.md` without Antigravity selected)
+- a `GEMINI.md`, with Antigravity selected: Antigravity reads it beside `AGENTS.md`. Ask, recommending the first: move its lines into `AGENTS.md`, without text that repeats `AGENTS.md`, and remove it, or keep it
 - spec or workflow tool folders with their skills and CI entries (for example `openspec/`, `.specify/`)
-- an `AGENTS.override.md`: Codex reads it instead of `AGENTS.md`. Ask, recommending the first: move its lines into `AGENTS.md`, without text that repeats `AGENTS.md`, and remove the override, or keep it
+- an `AGENTS.override.md`, with Codex selected: Codex reads it instead of `AGENTS.md`. Ask, recommending the first: move its lines into `AGENTS.md`, without text that repeats `AGENTS.md`, and remove the override, or keep it
 
 For each item, say what it is and whether it still works, checked in its execution environment: host hooks on the host, container launchers through `devcontainer exec`. A missing host binary does not make a container launcher dead. A removed skill listed in `skills-lock.json` loses its entry there too, and the file goes when no entry is left. A tool folder with open work: propose moving the open items into the issue tracker first. `AGENTS.md` and `CLAUDE.md` are updated in [AGENTS.md and CLAUDE.md](#3-agentsmd-and-claudemd), never removed.
 
@@ -92,7 +93,7 @@ For each item, say what it is and whether it still works, checked in its executi
 After the apply step, give the diff (`git diff` against the default branch plus untracked files, and the machine config's diff) and the plan to a review subagent. It reports each failed item with the file and line:
 - Every command and tool named in the touched `AGENTS.md` files exists where that file says it runs (container or host). Instructions for a tool whose skills or binary this run removed are gone.
 - Statements in `AGENTS.md` that the run checked (commands, test status, build output, reproducibility) match what the checks showed.
-- Each link in a touched `AGENTS.md` resolves. A new `AGENTS.md` has its sections in the order above, and `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
+- Each link in a touched `AGENTS.md` resolves. A new `AGENTS.md` has its sections in the order above, and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
 - A folder `AGENTS.md` or `CLAUDE.md` added inside a docs or site source folder is excluded from that build (for example `exclude_docs` in MkDocs).
 - Each removal left no folder or lock entry.
 - Where step 4 followed [config.md](config.md), its Review and report checks.

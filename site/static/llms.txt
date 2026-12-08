@@ -1,6 +1,6 @@
 # CedarLoom
 
-> CedarLoom is the one `cedarloom` plugin for Claude Code and Codex: it makes the agent plan, test and review its own work, with more checks for a risky task than for a small one.
+> CedarLoom is the one `cedarloom` plugin for Claude Code, Codex and Antigravity: it makes the agent plan, test and review its own work, with more checks for a risky task than for a small one.
 
 ## Docs
 
