@@ -16,7 +16,7 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 |---|---|
 | `cedarloom start` | Starts the watcher in the background; it refuses while one runs. |
 | `cedarloom stop` | Stops the watcher and every worker it started ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop)). |
-| `cedarloom status` | Whether the watcher runs, when its last poll ended, its log file, and the versions of the command and the plugin. |
+| `cedarloom status` | Whether the watcher runs, when its last poll ended, why its last run ended when it does not run, its log file, and the versions of the command and the plugin. |
 | `cedarloom logs [-f] [-n <lines>]` | Prints the last lines of the watcher's log (`-n`, 50 by default) and, with `-f`, follows it until interrupted. Without a log yet it says so. |
 | `cedarloom list` | The workers, coordinators and weekly runs the watcher has not handled yet: repository, pull request, alerts or issues, runtime and status. |
 | `cedarloom poll` | Wakes the watcher for a poll now, at the earliest a minute after its last poll ended. |
