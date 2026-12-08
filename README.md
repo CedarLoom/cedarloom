@@ -15,7 +15,7 @@
 
 CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you. A risky task gets more checks than a small one. It is for developers who already use Claude Code on GitHub repositories.
 
-It is one free plugin. You install it inside Claude Code; there is no separate app to run.
+It is one free plugin. You install it inside Claude Code; there is no separate app to run. How it works: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
 
 ## Quick start
 
@@ -175,7 +175,7 @@ claude plugin marketplace update cedarloom
 claude plugin update cedarloom@cedarloom
 ```
 
-With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both and restarts a running watcher; while the watcher's work is in progress it refuses and lists that work. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
+With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both and restarts a running watcher; its workers keep running, and the restarted watcher picks them up. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
 
 ## Uninstall
 

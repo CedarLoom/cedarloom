@@ -92,7 +92,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
   assert.equal(byId['done-late'].outOfTime, true);
   assert.equal(byId['done-late'].ended, undefined);
 
-  // list no longer reports any of them as running or needs-you, unblocking cedarloom update.
+  // list no longer reports any of them as running or needs-you.
   const listed = run('list');
   assert.equal(listed.status, 0);
   assert.deepEqual(

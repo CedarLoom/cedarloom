@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, codeOwners, decide, questionComment, releaseComment, requests, sensitiveFiles, sessionEnd, staleSession, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, decide, infrastructure, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -18,7 +18,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [red, {}, 'follow-up'],
     [{ statusCheckRollup: [run('checks', 'SUCCESS'), { name: 'slow', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
     [{ statusCheckRollup: [] }, {}, 'wait'],
-    [{ statusCheckRollup: [run('checks', 'CANCELLED')] }, {}, 'wait'],
+    [{ statusCheckRollup: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
     [{ mergeStateStatus: 'BLOCKED' }, {}, 'wait'],
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
@@ -69,10 +69,10 @@ test('watch: a pull request that would merge waits while the default branch is r
 
 test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
-  const thread = (bot, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
+  const thread = (bot, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', comment: '41', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
   const d = decide(blocked, ctx({ threads: () => [thread(true)] }));
   assert.equal(d.action, 'follow-up');
-  assert.ok(brief({ repo: 'o/r', pr: blocked, ...d }).includes('thread PRRT_1 by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
+  assert.ok(brief({ repo: 'o/r', pr: blocked, ...d }).includes('thread PRRT_1, comment 41, by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(true)] })).action, 'needs-owner');
   // An app outside trustedAuthors is no review bot.
@@ -153,6 +153,27 @@ test('watch: a session, a draft, a fork or a running follow-up keeps the watcher
     [{ isCrossRepository: true }, false],
     [{}, true],
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+});
+
+test('watch: a pull request that waits for a review asks the owners of its changed files, else the fallback, never its author or anyone asked', () => {
+  const blocked = { mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' };
+  assert.equal(wantsReview(pr(blocked)), true);
+  assert.equal(wantsReview(pr({ labels: [{ name: 'needs-owner' }] })), true);
+  assert.equal(wantsReview(pr({ ...blocked, isDraft: true })), false);
+  assert.equal(wantsReview(pr({ mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED' })), false);
+  const text = '* @all\n/docs/ @writer\ndocs/*.md @mdowner\n*.js @js @acme/web\nbuild/logs/ @logs\nnone/\n';
+  assert.deepEqual(changedOwners(text, ['docs/a.md']), { logins: ['mdowner'], teams: [] });
+  assert.deepEqual(changedOwners(text, ['docs/sub/a.md', 'src/x.js']), { logins: ['writer', 'js'], teams: [['acme', 'web']] });
+  assert.deepEqual(changedOwners(text, ['build/logs/x.txt', 'a/build/logs/y', 'none/z']), { logins: ['logs', 'all'], teams: [] });
+  const team = (id, ...file_patterns) => ({ file_patterns, minimum_approvals: 1, reviewer: { id, type: 'Team' } });
+  assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md'), team(3, 'other/*')], ['src/a/b.js', 'README.md']), [1, 2]);
+  assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md')], ['src/b.js', 'docs/x.md']), [1]);
+  assert.deepEqual(rulesetTeams([team(1, '/src/*.js')], ['src/a.js']), [1]);
+  const ask = (author, owners, over = {}) => reviewers(pr({ author: { login: author } }), { owners, fallback: () => ['Me'], requested: { users: [], teams: [] }, reviewed: [], ...over });
+  assert.deepEqual(ask('app/dependabot', { logins: [], teams: [] }), { none: false, users: ['me'], teams: [] });
+  assert.deepEqual(ask('me', { logins: ['me'], teams: [] }), { none: true, users: [], teams: [] });
+  assert.deepEqual(ask('me', { logins: ['Lead', 'me', 'dev'], teams: ['core'] }, { requested: { users: ['lead'], teams: ['Core'] }, reviewed: ['DEV'] }), { none: false, users: [], teams: [] });
+  assert.deepEqual(ask('me', { logins: ['lead'], teams: [] }), { none: false, users: ['lead'], teams: [] });
 });
 
 test('watch: a needs-owner pull request with a conflict gets a conflict follow-up per head of the default branch and keeps the label', () => {
@@ -248,4 +269,34 @@ test('watch: a cl:session pull request with no worker and 3 quiet hours is relea
   // A later session's own end counts, and so does a live session's end after a removal that failed.
   assert.equal(sessionEnd([review, release], 'me', '2026-12-01T12:30:00Z', '2026-12-01T13:00:00Z', '2026-12-01T12:00:01Z'), '2026-12-01T13:00:00Z');
   assert.equal(sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T14:00:00Z', null), '2026-12-01T14:00:00Z');
+});
+
+test('watch: a run that lost a runner is rerun in place of a worker, a code failure brings its step log to the brief', () => {
+  const job = (name, conclusion, started_at, completed_at, steps = []) => ({ id: 1, name, conclusion, started_at, completed_at, steps });
+  const step = (name, conclusion, started_at, completed_at) => ({ name, conclusion, started_at, completed_at });
+  const gate = job('checks', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:36Z', [step('Every needed job passed', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:34Z')]);
+  const lost = { id: 9, name: 'Checks', conclusion: 'failure', run_attempt: 1, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z'), gate] };
+  const unit = job('unit', 'failure', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z', [step('Test', 'failure', '2026-12-07T15:53:40Z', '2026-12-07T15:53:59Z')]);
+  // fail-fast: the code failure started before the cancelled sibling ended.
+  const failFast = { ...lost, jobs: [unit, job('mac', 'cancelled', '2026-12-07T15:53:31Z', '2026-12-07T15:54:01Z')] };
+  assert.equal(infrastructure(lost), true);
+  assert.equal(infrastructure({ ...lost, conclusion: 'startup_failure', jobs: [] }), true);
+  assert.equal(infrastructure(failFast), false);
+  // A job stopped at its time-out ends its running step cancelled: it ran its code.
+  assert.equal(infrastructure({ ...lost, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z', [step('Test', 'cancelled', '2026-12-07T15:53:40Z', '2026-12-07T16:08:29Z')]), gate] }), false);
+  const d = { n: 1, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
+  assert.deepEqual(reruns(d, [lost]).map((r) => r.id), [9]);
+  assert.deepEqual(reruns(d, [{ ...lost, run_attempt: 2 }]), []);
+  assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
+  assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
+  // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
+  assert.deepEqual(reruns(d, [lost, { ...failFast, id: 8 }]), []);
+  assert.deepEqual(reruns({ ...d, reasons: ['CI red: Lint'], failed: ['Lint'] }, [{ id: 7, name: 'Lint', conclusion: 'startup_failure', run_attempt: 1, jobs: [] }]).map((r) => r.id), [7]);
+  // A job that passed in the lost run does not cover a failed check of the same name elsewhere.
+  assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'unit'] }, [{ ...lost, jobs: [...lost.jobs, job('unit', 'success', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z')] }]), []);
+  const log = '\uFEFF2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
+  const lines = stepLog(log, unit.steps[0]);
+  assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
+  assert.match(brief({ repo: 'o/r', pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
+  assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
 });
