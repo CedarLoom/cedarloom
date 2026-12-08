@@ -136,7 +136,7 @@ type Scan = { usage: { kind: string; name: string; count: number }[]; tokens: Re
 const TOKEN_KEYS = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'] as const;
 
 async function scanOf(configDir: string): Promise<Scan | null> {
-  const r = await run([process.execPath, join(PLUGIN, 'scan.mts'), '--since', 'all', '--json'], { cwd: ROOT, timeoutMs: 120_000, env: { PATH: process.env['PATH'] ?? '', HOME: homedir(), CLAUDE_CONFIG_DIR: configDir } });
+  const r = await run([process.execPath, join(PLUGIN, 'scan.mts'), '--since', 'all', '--host', 'claude', '--json'], { cwd: ROOT, timeoutMs: 120_000, env: { PATH: process.env['PATH'] ?? '', HOME: homedir(), CLAUDE_CONFIG_DIR: configDir } });
   if (r.code !== 0) return null;
   const s = JSON.parse(r.stdout) as Scan;
   return s.tokens.length ? s : null;

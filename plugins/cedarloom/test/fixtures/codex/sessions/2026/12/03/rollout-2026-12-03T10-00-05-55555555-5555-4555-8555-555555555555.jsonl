@@ -1,0 +1,4 @@
+{"timestamp":"2026-12-03T10:00:05Z","type":"session_meta","payload":{"id":"55555555-5555-4555-8555-555555555555","cwd":"/home/dev/alpha","source":{"subagent":{"thread_spawn":{"parent_thread_id":"44444444-4444-4444-8444-444444444444","agent_role":"cedarloom-review"}}}}}
+{"timestamp":"2026-12-03T10:00:06Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_c3","name":"exec","input":"text(await tools.exec_command({cmd:\"git diff MARKER-INPUT\"}))"}}
+{"timestamp":"2026-12-03T10:00:07Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_c3","output":[{"type":"input_text","text":"Script completed\nMARKER-OUTPUT"}]}}
+{"timestamp":"2026-12-03T10:00:08Z","type":"token_usage_record","payload":{"response_id":"resp_2","model":"gpt-6.2-sol","usage":{"input_tokens":5,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":1,"total_tokens":6}}}

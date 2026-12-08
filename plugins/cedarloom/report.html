@@ -52,11 +52,11 @@ td.n { text-align: right; }
   <section class="card"><h2>Worker outcomes per day</h2><p class="sub">The watcher's workers by how they ended: merged by the watcher, failed, stopped or timed out.</p><div class="plot"><canvas id="outcomes"></canvas></div></section>
   <section class="card"><h2>Tool error rate per day</h2><p class="sub">Tool calls whose result was an error, of all tool calls that day.</p><div class="plot"><canvas id="errors"></canvas></div></section>
   <section class="pair">
-    <div class="card"><h2>Top skills</h2><p class="sub">Uses, errors marked.</p><div class="plot"><canvas id="skills"></canvas></div></div>
-    <div class="card"><h2>Top subagents</h2><p class="sub">Uses, errors marked.</p><div class="plot"><canvas id="subagents"></canvas></div></div>
+    <div class="card"><h2>Top skills</h2><p class="sub">Uses per host, errors marked.</p><div class="plot"><canvas id="skills"></canvas></div></div>
+    <div class="card"><h2>Top subagents</h2><p class="sub">Uses per host, errors marked.</p><div class="plot"><canvas id="subagents"></canvas></div></div>
   </section>
   <section class="pair">
-    <div class="card"><h2>Top tools</h2><p class="sub">Calls, errors marked.</p><div class="plot"><canvas id="tools"></canvas></div></div>
+    <div class="card"><h2>Top tools</h2><p class="sub">Calls per host, errors marked.</p><div class="plot"><canvas id="tools"></canvas></div></div>
     <div class="card"><h2>Projects by tokens</h2><p class="sub">Input, output and cache writes. Click a bar to show that project alone.</p><div class="plot"><canvas id="projects"></canvas></div></div>
   </section>
   <section class="card"><h2>Mishap causes</h2><p class="sub">One row per cause, one cell per day; darker means seen more often.</p><div class="plot" id="heat-plot"><canvas id="heat"></canvas></div></section>
@@ -93,7 +93,7 @@ const pick = (project) => { location.hash = project ? String(new URLSearchParams
 addEventListener('hashchange', () => location.reload());
 const inProject = (r) => !PROJECT || r.project === PROJECT;
 const scan = { ...DATA.scan, usage: DATA.scan.usage.filter(inProject), tokens: DATA.scan.tokens.filter(inProject) };
-scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.project}\0${r.session}`)).size;
+scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.host}\0${r.project}\0${r.session}`)).size;
 {
   const select = document.getElementById('project');
   select.append(...PROJECTS.map((p) => new Option(p, p, false, p === PROJECT)));
@@ -145,7 +145,7 @@ document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.sin
 
 // Stat tiles, each with a sparkline per day.
 const rowsByDay = byDay([...scan.usage, ...scan.tokens]);
-const sessionsPerDay = DAYS.map((d) => new Set((rowsByDay.get(d) ?? []).map((r) => `${r.project}\0${r.session}`)).size);
+const sessionsPerDay = DAYS.map((d) => new Set((rowsByDay.get(d) ?? []).map((r) => `${r.host}\0${r.project}\0${r.session}`)).size);
 const callsPerDay = perDay(tools, (r) => r.count);
 const errorsPerDay = perDay(tools, (r) => r.errors);
 const ratePerDay = DAYS.map((_, i) => (callsPerDay[i] ? errorsPerDay[i] / callsPerDay[i] : null));
@@ -234,13 +234,16 @@ function ranked(id, rows, unit, withErrors, onPick) {
   });
   table(canvas, withErrors ? ['Name', unit, 'Errors'] : ['Name', unit], top.map((r) => (withErrors ? [r.name, r.count, r.errors] : [r.name, r.count])));
 }
+// Per host and name, labeled with the host, since each host names its tools its own way.
+const HOSTS = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
 function totals(kind) {
   const byName = new Map();
   for (const r of scan.usage.filter((u) => u.kind === kind)) {
-    const t = byName.get(r.name) ?? { name: r.name, count: 0, errors: 0 };
+    const name = `${r.name} (${HOSTS[r.host]})`;
+    const t = byName.get(name) ?? { name, count: 0, errors: 0 };
     t.count += r.count;
     t.errors += r.errors;
-    byName.set(r.name, t);
+    byName.set(name, t);
   }
   return [...byName.values()];
 }

@@ -1,6 +1,6 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
+Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code, Codex and Antigravity sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
 
 ## Mishap trends
 
@@ -8,13 +8,13 @@ Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`
 
 ## Usage report
 
-`/report [24h | 7d | 30d | all] [--since <period or date>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its error count.
+`/report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]` runs `scan.mts` and shows one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its host and error count. `--host claude`, `codex` or `antigravity` keeps one host's sessions.
 
 It also runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and the [watcher's worker outcomes](#worker-outcomes) counted per day and nothing else, and opens offline from the file, in light and dark. It shows:
 
 - tiles for sessions, tool calls, tool error rate, tokens (input, output and cache writes) and the worker merge rate, each with a sparkline per day;
 - tokens per model per day, the worker outcomes per day, and the tool error rate per day;
-- the top skills, subagents and tools with their errors, and the projects by tokens;
+- the top skills, subagents and tools with their host and errors, and the projects by tokens;
 - the mishap causes as a heat strip, one row per cause and one cell per day, with kind, status and Seen count;
 - "Did the fixes work?": per accepted or done cause with both rates, Seen per week before and after; after not lower reads "removal candidate".
 
@@ -22,12 +22,18 @@ The project picker above the tiles, or a click on a bar of the projects by token
 
 Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
-The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It counts per project, session and day (UTC):
+The script reads the session transcripts of three hosts:
 
-- tools, MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error;
-- skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder);
-- subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none);
-- tokens per model: input, output, cache write and cache read.
+- Claude Code: `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`), each session's file and the transcripts of its subagents, which count for that session. The project label is the transcript folder name, which Claude Code derives from the project's path.
+- Codex: `$CODEX_HOME/sessions` (default `~/.codex/sessions`), one file per session. A subagent's file names its parent thread and counts for that session. The project label is the session's working folder, written as Claude Code writes it, so a project has one label on both hosts.
+- Antigravity: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript_full.jsonl`, one file per conversation. A subagent runs as a conversation of its own and counts as its own session. The project label is the conversation's workspace, which the script reads from the conversation's database in `conversations/` with Node.js's built-in SQLite module, written as Claude Code writes it; `other` when the database holds none.
+
+It counts per host, project, session and day (UTC):
+
+- tools, Claude Code's MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error. Codex runs most tools from a script through its `exec` tool, which counts as one call and as an error when the script fails;
+- skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder): on Codex each `SKILL.md` path in a call's input, on Antigravity a `read_file` of one;
+- subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none), the `agent_type` of a Codex `spawn_agent` call and the `TypeName` of an Antigravity `invoke_subagent` call (`other` when either names none);
+- tokens per model: input, output, cache write and cache read. Codex counts reasoning tokens as output; Antigravity reports no cache writes, and a compaction's tokens count for the model before it.
 
 It skips records it does not know and counts the lines it cannot parse. `--project` keeps the projects whose folder name contains the text, in any case, or whose label is the text. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): the plugin keeps no price table.
 
@@ -35,14 +41,15 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 The scan writes no file, the report only its page, and neither makes a network call; nothing leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
+- the host: `claude`, `codex` or `antigravity`;
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
 - counts and error counts;
 - the start of the period and the day of each count;
-- session ids, from the transcript file names;
+- session ids, from the transcript file names, Codex's session records and Antigravity's conversation folders;
 - model names and token totals;
-- a project label: the transcript folder name, which Claude Code derives from the project's path, or with `--hash-projects` the first 12 hex digits of its SHA-256.
+- a project label: a folder name Claude Code derives from the project's path, as above, or with `--hash-projects` the first 12 hex digits of its SHA-256.
 
-It never stores prompt text, assistant text, thinking, tool input or output, file contents, file paths, shell commands or secrets. It reads a tool input in memory only to find a name. No setting adds a field beyond this list.
+It never stores prompt text, assistant text, thinking, tool input or output, file contents, file paths, shell commands or secrets. It reads a tool input and a conversation's workspace in memory only to find a name or a label. No setting adds a field beyond this list.
 
 ## Worker outcomes
 
@@ -57,12 +64,12 @@ Each worker gets one line at most. One with a pull request that ended done, or w
 
 ## JSON output
 
-`node scan.mts --json` prints one object, `schema_version` 1:
+`node scan.mts --json` prints one object, `schema_version` 2:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `1`; a change to the fields below raises it |
+| `schema_version` | `2`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
-| `usage` | one row per project, session, day, kind and name: `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |
-| `tokens` | one row per project, session, day and model: `project`, `session`, `day`, `model`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+| `usage` | one row per host, project, session, day, kind and name: `host`, `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |
+| `tokens` | one row per host, project, session, day and model: `host`, `project`, `session`, `day`, `model`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
