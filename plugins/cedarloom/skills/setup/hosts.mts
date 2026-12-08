@@ -10,7 +10,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
-import { LINE_5H, LINE_7D, parseCswap, usable } from '../coordinate/account-usage.mts';
+import { counted, LINE_5H, LINE_7D } from '../coordinate/account-usage.mts';
+import { parseCswap } from '../coordinate/host-usage.mts';
 import { EFFORTS, listedModels, MODELS, resolveConfig } from '../workflow/config.mts';
 
 type Candidate = { host: string; model: string; effort?: string };
@@ -69,9 +70,9 @@ export function propose(current: Models, lists: Lists): Models {
 // under the 7-day line.
 export function cswapRoom(text: string): { accounts: number; room: string[] } {
   const accounts = parseCswap(text);
-  const on = usable(accounts).filter((a) => !a.disabled);
+  const on = counted(accounts).filter((a) => !a.disabled);
   const room = [`${on.filter((a) => (a.five?.pct ?? 100) < LINE_5H && (a.seven?.pct ?? 100) < LINE_7D).length} of ${accounts.length} under the lines`];
-  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.pct ?? 100) < LINE_7D).length} of ${accounts.length} under the line`);
+  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.seven?.pct ?? 100) < LINE_7D).length} of ${accounts.length} under the line`);
   return { accounts: accounts.length, room };
 }
 

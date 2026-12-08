@@ -45,6 +45,16 @@ The watcher's capacity check, `host-capacity.mts`, reads `host.json` in the watc
 |---|---|---|---|
 | `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: every core | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
 | `memory.reservePct` | percent, 0 to 90 | 10 | Memory kept free. Raise it if the computer swaps while workers run. |
-| `usage.enabled` | `false` or `"auto"` | `"auto"`: on when `cswap` answers | `false` turns the account-usage check off. |
+| `usage.enabled` | `false` or `"auto"` | `"auto"`: each host's own reading | `false` turns the account-usage check off. |
 
-The account-usage check uses each account up to fixed switch lines: 90 % of its 5-hour window and 95 % of its 7-day window. The week is not paced, so an account can use its 7-day room early in the week. The lines match `cswap` with `autoswitch.threshold` at 90 and `autoswitch.weeklyThreshold` at 95; set the weekly one with `cswap config set autoswitch.weeklyThreshold 95`, or starts can wait for a switch `cswap` does not make. While the active account is at or past either line and another account has room, no worker starts until `cswap` switches. The room left below the lines, divided by one worker's measured burn over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn.
+The account-usage check reads each host a candidate of the run's role names, without a model turn:
+
+| Host | Reader | Accounts it reads |
+|---|---|---|
+| Claude Code | `cswap list --json`, when `cswap` is on the PATH | every account `cswap` has enabled |
+| Codex | `codex-auth list --json --skip-api`, when `codex-auth` is on the PATH; else `account/rateLimits/read` through `codex app-server` | every `codex-auth` account, else the signed-in one |
+| Antigravity | `agy usage --json` and `agy models` | the signed-in account; each model group's windows count for the models it lists |
+
+A host whose reader is missing or fails reads unknown: Claude Code without `cswap` is unknown. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
+
+CedarLoom's own lines apply to every host alike: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window. The week is not paced, so an account can use its 7-day room early in the week. A host has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that host over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. A host whose readings change too rarely to measure a burn starts by the lines alone.
