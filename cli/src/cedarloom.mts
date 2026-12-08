@@ -893,6 +893,8 @@ function compare(): Row[] {
     // Codex names a trusted plugin hook <plugin id>:<hooks file>:<event in snake case>:<group>:<hook>.
     const hooks = (readJson(join(cache, codexVersion, 'hooks', 'codex.json')) as { hooks?: Record<string, { hooks?: unknown[] }[]> } | undefined)?.hooks ?? {};
     const keys = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g, i) => (g.hooks ?? []).map((_, k) => `hooks.state."${id}:hooks/codex.json:${event.replace(/(?<=.)([A-Z])/g, '_$1').toLowerCase()}:${i}:${k}"`)));
+    // shortcut: trusted_hash counts by its presence, not against Codex's hash of the hook's TOML form, so a Codex update that changes
+    // that form goes unseen; ask Codex (app-server hooks/list) if that misleads.
     const fingerprint = codexFingerprint(join(cache, codexVersion));
     rows.push(
       compared('codex', 'installed', true, true, ''),
