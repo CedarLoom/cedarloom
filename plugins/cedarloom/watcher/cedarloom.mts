@@ -10,6 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program, startTime } from '../adapter/plain.mts';
+import { runs } from '../adapter/hosts.mts';
 import { command } from '../adapter/runtime.mts';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
 import { capacity, measure, reserved } from '../skills/coordinate/host-capacity.mts';
@@ -35,7 +36,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, 
 // yet; ready: its repository's readyIssues.label; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
 // schedule: the scheduled run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
+type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; host?: Host; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
@@ -214,24 +215,35 @@ function merge(repo: string, n: number, head: string, base: string): string {
   return `not merged (${after.state})${failed ? `: ${failed}; labelled ${NEEDS_OWNER}` : ''}`;
 }
 
-// The host limit for one more start on build's Claude candidates, which the runtimes start, in rank order: candidate is the first
-// one with room, which startWorker starts.
-function admitted(cfg: Config, working: number, build: Build) {
-  const candidates = build.candidates.filter((c) => c.host === 'claude');
-  const measured = measure(DIR, candidates.length ? ['claude'] : []);
+// The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in rank order; claude
+// keeps Claude's alone, for a coordinator or a scheduled run, whose skills load in Claude Code. candidate is the first one with room,
+// which startWorker starts.
+function admitted(poll: Poll, build: Build, claude = false) {
+  const { cfg, running } = poll;
+  const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)));
+  // Nothing can start: held before a scheduled run is marked as run or a clone is made.
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? 'models.build names no Claude candidate, and a coordinator or scheduled run starts on Claude Code' : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none`, candidate: null };
+  const measured = measure(DIR, [...new Set(candidates.map((c) => c.host))]);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
-  return capacity({ folder: DIR, working, diskFloor: DISK_FLOOR, candidates }, { ...measured, config });
+  // The running workers on each host. shortcut: a coordinator's workers count on no host, as their hosts are not recorded; count them
+  // once the coordinator records each worker's host.
+  // Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull request counts under its own host.
+  const held = new Map<string, Host>();
+  for (const j of poll.jobs) if (!j.handled && j.host && j.issues === undefined && running.has(live(j))) held.set(live(j), j.host);
+  const byHost: Partial<Record<Host, number>> = {};
+  for (const h of held.values()) byHost[h] = (byHost[h] ?? 0) + 1;
+  return capacity({ folder: DIR, working: running.size, byHost, diskFloor: DISK_FLOOR, candidates }, { ...measured, config });
 }
 
 // The runtimes whose worktree git adds; Orca and T3 Code place theirs by their own settings.
 const BESIDE_CLONE = ['plain', 'terminal', 'paseo', 'herdr'];
 
 // Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime, worktreesBesideClone for BESIDE_CLONE) on the Claude build candidate admitted() picked, as the runtimes start
-// Claude Code, and records it in jobs.json.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, claude: Candidate | null, poll: Poll): Job {
-  if (!claude?.effort) throw new Error('models.build names no Claude candidate, and the runtimes start Claude Code');
+// terminal runtime, worktreesBesideClone for BESIDE_CLONE) on the build candidate admitted() picked, and records it with its host in
+// jobs.json.
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, candidate: Candidate | null, poll: Poll): Job {
+  if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   writeFileSync(file, text);
@@ -241,8 +253,8 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
     ];
-    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--permission-mode', poll.cfg.workerPermissionMode, '--model', claude.model, '--effort', claude.effort, ...launch) as { job: string };
-    const record: Job = { ...job, job: started.job, runtime, model: claude.model, started: new Date().toISOString() };
+    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort]), ...launch) as { job: string };
+    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, started: new Date().toISOString() };
     poll.jobs.push(record);
     writeJson(JOBS, poll.jobs);
     reserved(DIR, Date.now());
@@ -295,11 +307,11 @@ function failedLogs(repo: string, runs: WorkflowRun[]): StepLog[] {
 }
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs.
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, claude: Candidate | null, poll: Poll) {
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, candidate: Candidate | null, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d) }, undefined, claude, poll);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d) }, undefined, candidate, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
@@ -373,7 +385,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${first.kind} alert #${first.number}`;
     if (paused) { note(poll, at, `fix held: ${PAUSED}`); continue; }
     try {
-      const room = admitted(poll.cfg, poll.running.size, build);
+      const room = admitted(poll, build);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
       const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
@@ -698,7 +710,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (d.failed.length) try { runs = failedRuns(repo, newestRuns(repo, pr.headRefOid)); } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
         // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
         const reran = rerunAll(repo, reruns(d, runs), poll, at);
-        const room = admitted(poll.cfg, poll.running.size, cfg.models.build);
+        const room = admitted(poll, cfg.models.build);
         const merges = conflicted(d.reasons);
         if (reran.length) {
           comment(repo, pr.number, countLine(d, reran.map((r) => r.name)));
@@ -812,7 +824,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   if (!first) return note(poll, at, `${issues.length} held`);
   // Each issue takes a slot. The coordinator takes none of the ceiling, but its own session uses memory and usage, so a measured
   // limit counts it once. A start needs room for one worker.
-  const cap = admitted(poll.cfg, poll.running.size, build);
+  const cap = admitted(poll, build, true);
   const room = cap.limit - poll.running.size - (cap.limitedBy === 'ceiling' ? 0 : 1);
   if (room < 1) return note(poll, at, `coordinator held: ${cap.line}`);
   // Who last added the label, from the timeline, read again only once the issue changed.
@@ -867,7 +879,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
     const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
-    const room = admitted(poll.cfg, poll.running.size, r.models ? { candidates: r.models } : cfg.models.build);
+    const room = admitted(poll, r.models ? { candidates: r.models } : cfg.models.build, true);
     if (!room.fits) { note(poll, at, `held: ${room.line}`); continue; }
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);

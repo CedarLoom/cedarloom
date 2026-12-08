@@ -64,7 +64,7 @@ You can just describe a task. These commands start a specific kind of work:
 
 ## Hand issues to workers (optional)
 
-The orchestration part of the plugin starts a Claude Code worker for each issue you hand it, headless unless you pick another runtime, and its watcher looks after the pull requests.
+The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another runtime, and its watcher looks after the pull requests.
 
 1. In a Claude Code session, run `/cedarloom:coordinate <repository path> <issue numbers>`, or give it a goal instead of numbers. It turns a goal into issues once you approve them.
 2. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.

@@ -23,8 +23,8 @@ const ROLES = ['build', 'review', 'light'] as const;
 const LIST_ROLES = ['build', 'light'] as const;
 // The efforts Codex takes, a vendor model name, and a command line: one line with a non-space character and no control or format
 // character.
-const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
-const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+export const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
+export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
@@ -61,7 +61,7 @@ const SESSION_HOURS = 2;
 const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
 // runtimes accept the same list.
-const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;

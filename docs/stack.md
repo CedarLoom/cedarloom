@@ -44,8 +44,8 @@ Each path with what it holds and how it reaches a session.
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/hooks/github-guard](../plugins/cedarloom/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, and fails open ([plugins](plugins.md#github-guard)).
   - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled.
-- [plugins/cedarloom/adapter/plain.mts](../plugins/cedarloom/adapter/plain.mts): the plain runtime adapter, which runs headless `claude -p` workers in git worktrees ([Runtime adapters](runtime-adapters.md)).
-- [plugins/cedarloom/adapter/terminal.mts](../plugins/cedarloom/adapter/terminal.mts): the terminal runtime, which runs interactive `claude` workers in new terminal windows, on the plain adapter's worktree setup.
+- [plugins/cedarloom/adapter/plain.mts](../plugins/cedarloom/adapter/plain.mts): the plain runtime adapter, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Runtime adapters](runtime-adapters.md)).
+- [plugins/cedarloom/adapter/terminal.mts](../plugins/cedarloom/adapter/terminal.mts): the terminal runtime, which runs interactive `claude`, `codex` or `agy` workers in new terminal windows, on the plain adapter's worktree setup.
   - Not linked; a caller runs it with `node`.
 - [plugins/cedarloom/skills/debloat/token-budget.mjs](../plugins/cedarloom/skills/debloat/token-budget.mjs): measures tokens and checks a cut plan for `debloat`.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).
