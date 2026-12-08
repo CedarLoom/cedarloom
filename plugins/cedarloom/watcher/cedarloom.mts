@@ -118,11 +118,9 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
-// An adapter's cleanup output, which names the containers it removed and the engines it could not read, refused or not.
-type Cleanup = { removed: boolean; reason?: string; containers?: string[]; containersNotRead?: string[] };
-const cleaned = (out: Cleanup) => [out.removed ? 'removed' : `kept: ${out.reason}`,
-  ...(out.containers ? [`removed containers ${out.containers.join(', ')}`] : []),
-  ...(out.containersNotRead ? [`containers not read: ${out.containersNotRead.join('; ')}`] : [])].join('; ');
+// An adapter's cleanup output, which names the containers it removed, refused or not.
+type Cleanup = { removed: boolean; reason?: string; containers?: string[] };
+const cleaned = (out: Cleanup) => `${out.removed ? 'removed' : `kept: ${out.reason}`}${out.containers ? `; removed containers ${out.containers.join(', ')}` : ''}`;
 
 // A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
@@ -1144,7 +1142,7 @@ export function cycle(memory: Memory) {
 
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
 // deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
-// machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
+// machine holds stays, listed in the log, and so do low disk and stopped containers no worker's cleanup removed. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too.
 function cleanup(watched: [string, string | undefined][]) {
   log('cleanup started');

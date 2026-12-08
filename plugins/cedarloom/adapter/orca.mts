@@ -278,11 +278,13 @@ function stop(id: string) {
 
 function cleanup(id: string) {
   const job = readJob(id);
-  let freed: ReturnType<typeof removeContainers> = {};
+  let freed: ReturnType<typeof removeContainers>['freed'] = {};
   const refuse = (reason: string) => ({ job: id, removed: false, reason, ...freed });
   const { status: now } = jobStatus(job);
   if (now === 'running' || now === 'needs-you') return refuse(`the worker is ${now}; stop it first`);
-  freed = removeContainers(job.worktree);
+  const containers = removeContainers(job.worktree);
+  freed = containers.freed;
+  if (containers.unread) return refuse(containers.unread);
   if (existsSync(job.worktree)) {
     const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
