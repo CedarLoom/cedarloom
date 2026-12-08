@@ -1,6 +1,6 @@
 ---
 name: setup
-description: "Sets up CedarLoom for a repository and this machine in Claude Code and Codex: the machine and repo config, the watcher, warnings, and offers of AGENTS.md, an issue template, a dev container and a release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
+description: "Sets up CedarLoom for a repository and this machine in Claude Code, Codex and Antigravity: the machine and repo config, the watcher, warnings, and offers of AGENTS.md, an issue template, a dev container and a release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
 disable-model-invocation: true
 metadata:
   writes: "Each item only after you approve it: the machine config (`~/.config/cedarloom/cedarloom.json`, or under `$XDG_CONFIG_HOME`) with the features, the mode and the watcher's settings and, for a local repo config, its `repos` section; a committed `cedarloom.json` for a shared repo config; `AGENTS.md` (commands, repo rules, tests, first-class targets, footgun docs, pointers, and the lines of the plugin's `rules/project.md` you pick) and `CLAUDE.md` with only `@AGENTS.md`, where `AGENTS.md` is new (into an existing `AGENTS.md`, only the parts you pick); with Claude Code, where nothing says how to run the app, `.claude/skills/verify/SKILL.md`; short footgun docs under `docs/agents/`; the dev container configuration; where the repository releases, `.github/workflows/release.yml`, `release-please-config.json` and `.release-please-manifest.json`; `.github/ISSUE_TEMPLATE/work.md` where the repository has no issue templates, and the CedarLoom labels the repository lacks; and the removals you confirm when the skill lists other agent configuration: skills, plugin and marketplace entries, MCP servers, hooks, other agent rules files and tool folders."
@@ -20,7 +20,7 @@ Never run sudo or AUR installs (give the user the command). Outside the reposito
 
 ## Agent selection
 
-Detect `claude` and `codex` with `command -v`, ask which installed agents the user uses for this project (Claude Code, Codex, both, or neither), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. If none are selected, stop without changes.
+Detect `claude`, `codex` and `agy` (Antigravity) with `command -v`, ask which installed agents the user uses for this project (any of Claude Code, Codex and Antigravity, or none), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. If none are selected, stop without changes.
 
 Scope every step, including updates and cleanup, to selected agents; leave unselected agents' files and integrations in place.
 
@@ -78,7 +78,7 @@ Read only, shown at the top of the plan and again in the report; none stops the 
 
 List everything agent-related in the project that the plan does not create or keep:
 - skills in `.claude/skills/` and `.agents/skills/`, and copies of skills a global plugin already provides
-- plugin and marketplace entries in `.claude/settings*.json` (`enabledPlugins`, `extraKnownMarketplaces`)
+- plugin and marketplace entries in `.claude/settings*.json` (`enabledPlugins`, `extraKnownMarketplaces`), and plugins in `.agents/plugins/`
 - MCP servers in `.mcp.json` and `.codex/config.toml`
 - hooks in `.claude/settings*.json`, `.codex/hooks.json` and the `[hooks]` table of `.codex/config.toml`
 - other agent rules files (for example `GEMINI.md`, `.cursorrules`, `.github/copilot-instructions.md`)
