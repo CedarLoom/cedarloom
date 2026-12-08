@@ -6,6 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { removeContainers } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
 type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
@@ -277,9 +278,11 @@ function stop(id: string) {
 
 function cleanup(id: string) {
   const job = readJob(id);
-  const refuse = (reason: string) => ({ job: id, removed: false, reason });
+  let freed: ReturnType<typeof removeContainers> = {};
+  const refuse = (reason: string) => ({ job: id, removed: false, reason, ...freed });
   const { status: now } = jobStatus(job);
   if (now === 'running' || now === 'needs-you') return refuse(`the worker is ${now}; stop it first`);
+  freed = removeContainers(job.worktree);
   if (existsSync(job.worktree)) {
     const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -297,7 +300,7 @@ function cleanup(id: string) {
     else git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, ...freed };
 }
 
 const [command, ...rest] = process.argv.slice(2);

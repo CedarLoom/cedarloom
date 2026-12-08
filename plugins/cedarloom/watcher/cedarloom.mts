@@ -118,6 +118,12 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
+// An adapter's cleanup output, which names the containers it removed and the engines it could not read, refused or not.
+type Cleanup = { removed: boolean; reason?: string; containers?: string[]; containersNotRead?: string[] };
+const cleaned = (out: Cleanup) => [out.removed ? 'removed' : `kept: ${out.reason}`,
+  ...(out.containers ? [`removed containers ${out.containers.join(', ')}`] : []),
+  ...(out.containersNotRead ? [`containers not read: ${out.containersNotRead.join('; ')}`] : [])].join('; ');
+
 // A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
 
@@ -734,9 +740,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
       if (state === 'OPEN') continue;
       if (poll.running.has(key(repo, job.pr))) { adapter(job.runtime, 'stop', job.job); delete job.waits; }
-      const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
+      const out = adapter(job.runtime, 'cleanup', job.job) as Cleanup;
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
-      note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
+      note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
     } catch (e) {
       if (job.handled && job.count === undefined && missingJob(e)) {
         poll.jobs.splice(poll.jobs.indexOf(job), 1);
@@ -1169,9 +1175,9 @@ function cleanup(watched: [string, string | undefined][]) {
           const why = retire(job, s.status, state, Date.now(), repoCfg.daysKept);
           if (!why) continue;
           // The adapter refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
-          const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
+          const out = adapter(job.runtime, 'cleanup', job.job) as Cleanup;
           if (out.removed) jobs.splice(jobs.indexOf(job), 1);
-          log(`${at}: worker ${job.job}: ${why}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
+          log(`${at}: worker ${job.job}: ${why}, ${cleaned(out)}`);
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`); }
       }
       writeJson(JOBS, jobs);

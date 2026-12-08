@@ -239,10 +239,49 @@ function stop(id: string) {
   return { job: id, stopped: true };
 }
 
-// Removes the worktree and folder of a job whose worker no longer runs, or refuses a worktree with uncommitted changes, untracked
-// files or commits no origin branch holds.
+// The Dev Container CLI labels each container with the folder it was started from.
+const LOCAL_FOLDER = 'devcontainer.local_folder';
+type Inspected = { Id?: unknown; Name?: unknown; Config?: { Labels?: Record<string, unknown> | null } | null };
+// The containers of `<engine> container inspect` output whose label is exactly one of folders. Docker prefixes names with "/".
+export const containersOf = (inspected: Inspected[], folders: string[]) => inspected
+  .filter((c) => typeof c.Id === 'string' && folders.includes(c.Config?.Labels?.[LOCAL_FOLDER] as string))
+  .map((c) => ({ id: c.Id as string, name: String(c.Name ?? c.Id).replace(/^\//, '') }));
+
+// Removes the containers a worker started from its worktree, running or not: they hold no work, which stays in the worktree, and a
+// stopped one can keep gigabytes of crash dumps. An engine that cannot be read (no daemon, no machine) is skipped and named, so it
+// blocks no cleanup; a removal that fails throws, and the job stays for the next cleanup.
+export function removeContainers(worktree: string): { containers?: string[]; containersNotRead?: string[] } {
+  // The worker's cwd is the real path, which the label then holds.
+  const folders = [worktree];
+  try { folders.push(realpathSync(worktree)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const containers: string[] = [];
+  const containersNotRead: string[] = [];
+  for (const engine of ['podman', 'docker']) {
+    let path: string;
+    try { path = program(engine); } catch { continue; }
+    const run = (...args: string[]) => execFileSync(path, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    let found: { id: string; name: string }[];
+    try {
+      // The filter selects by the label's key only; containersOf compares its value exactly.
+      const ids = run('ps', '-a', '-q', '--no-trunc', '--filter', `label=${LOCAL_FOLDER}`).split('\n').filter(Boolean);
+      found = ids.length ? containersOf(JSON.parse(run('container', 'inspect', ...ids)) as Inspected[], folders) : [];
+    } catch (e) {
+      containersNotRead.push(`${engine}: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`);
+      continue;
+    }
+    for (const { id, name } of found) {
+      run('rm', '--force', id);
+      containers.push(`${engine} ${name}`);
+    }
+  }
+  return { ...(containers.length ? { containers } : {}), ...(containersNotRead.length ? { containersNotRead } : {}) };
+}
+
+// Removes the worker's containers, then the worktree and folder of a job whose worker no longer runs, or refuses a worktree with
+// uncommitted changes, untracked files or commits no origin branch holds.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string }) {
-  const refuse = (reason: string) => ({ job: id, removed: false, reason });
+  const freed = removeContainers(job.worktree);
+  const refuse = (reason: string) => ({ job: id, removed: false, reason, ...freed });
   if (existsSync(job.worktree)) {
     const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -254,7 +293,7 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
     git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(root, id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, ...freed };
 }
 
 function cleanup(id: string) {

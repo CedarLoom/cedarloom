@@ -6,6 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { removeContainers } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
@@ -250,11 +251,13 @@ function stop(id: string) {
 
 function cleanup(id: string) {
   const job = readJob(id);
-  const refuse = (reason: string) => ({ job: id, removed: false, reason });
+  let freed: ReturnType<typeof removeContainers> = {};
+  const refuse = (reason: string) => ({ job: id, removed: false, reason, ...freed });
   const shown = show(job);
   const now = state(shown);
   if (now !== 'ended') return refuse(now === 'needs-you' ? 'the worker waits for an answer in T3 Code; answer or stop it first' : 'the worker is running; stop it first');
   const worktree = worktreeOf(job, shown);
+  if (worktree) freed = removeContainers(worktree);
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -286,7 +289,7 @@ function cleanup(id: string) {
   const refs = git(job.repo, 'for-each-ref', '--format=%(refname)', checkpointRefs(job.thread));
   if (refs) gitWith(refs.split('\n').map((ref) => `delete ${ref}\n`).join(''), job.repo, 'update-ref', '--no-deref', '--stdin');
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, ...freed };
 }
 
 const [command, ...rest] = process.argv.slice(2);

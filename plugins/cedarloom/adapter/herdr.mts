@@ -6,6 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
+import { removeContainers } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
 type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
@@ -282,10 +283,12 @@ function stop(id: string) {
 
 function cleanup(id: string) {
   const job = readJob(id);
-  const refuse = (reason: string) => ({ job: id, removed: false, reason });
+  let freed: ReturnType<typeof removeContainers> = {};
+  const refuse = (reason: string) => ({ job: id, removed: false, reason, ...freed });
   const found = panes(job);
   const { status: current } = jobStatus(job, found);
   if (current === 'running' || current === 'needs-you') return refuse(`the worker is ${current}; stop it first`);
+  freed = removeContainers(job.worktree);
   if (existsSync(job.worktree)) {
     const unsaved = () => {
       const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
@@ -306,7 +309,7 @@ function cleanup(id: string) {
     git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, ...freed };
 }
 
 const [command, ...rest] = process.argv.slice(2);
