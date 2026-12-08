@@ -46,7 +46,9 @@ function outcomes(file: string, since: string | null, hashed: boolean): { day: s
     let end: { day?: unknown; outcome?: unknown; repo?: unknown };
     try { end = JSON.parse(line) ?? {}; } catch { continue; }
     if (typeof end.day !== 'string' || !real(end.day) || end.day > today || (since && end.day < since.slice(0, 10)) || typeof end.outcome !== 'string' || !OUTCOMES.has(end.outcome)) continue;
-    const repo = typeof end.repo === 'string' && USAGE_REPO.test(end.repo) ? (hashed ? createHash('sha256').update(end.repo).digest('hex').slice(0, 12) : end.repo) : '';
+    // In lower case, as the scan names a repository.
+    const named = typeof end.repo === 'string' && USAGE_REPO.test(end.repo) ? end.repo.toLowerCase() : '';
+    const repo = named && hashed ? createHash('sha256').update(named).digest('hex').slice(0, 12) : named;
     const key = `${end.day}\0${end.outcome}\0${repo}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }

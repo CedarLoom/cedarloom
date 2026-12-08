@@ -374,7 +374,7 @@ async function sessionRepos() {
   const repos = new Map<string, string>();
   for await (const text of lines(join(state && isAbsolute(state) ? state : join(homedir(), '.local', 'state'), 'cedarloom', 'sessions.jsonl'))) {
     const line = parsed(text) as { session?: unknown; repo?: unknown } | undefined;
-    if (typeof line?.session === 'string' && NAME.test(line.session) && typeof line.repo === 'string' && USAGE_REPO.test(line.repo)) repos.set(line.session, line.repo);
+    if (typeof line?.session === 'string' && NAME.test(line.session) && typeof line.repo === 'string' && USAGE_REPO.test(line.repo)) repos.set(line.session, line.repo.toLowerCase());
   }
   return repos;
 }

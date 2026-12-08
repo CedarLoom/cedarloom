@@ -396,17 +396,23 @@ function originRepo(project: string): string | undefined {
 
 // A repository name the usage scan stores: two words of letters, digits and . _ - joined by a slash.
 export const USAGE_REPO = /^(?!\.\.?\/)[\w.-]{1,100}\/(?!\.\.?$)[\w.-]{1,100}$/;
-// The repository a folder belongs to, for the usage scan: owner/repo from the last two path parts of its origin's URL on any host,
-// else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees count
-// as one; null when that name has other characters, undefined when the folder is no git work tree (or git is missing or fails there).
+// The repository a folder belongs to, for the usage scan: owner/repo from the last two parts of the path of its origin's URL on any
+// host, else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees
+// count as one; in lower case, as GitHub ignores the case of a name; null when the URL's path has fewer than two parts or the name
+// other characters, undefined when the folder is no git work tree (or git is missing or fails there).
 export function usageRepo(folder: string): string | null | undefined {
   const git = gitProgram();
   if (!git || !existsSync(folder)) return undefined;
   let name = '';
   try {
     const url = runGit(git, folder, ['remote', 'get-url', 'origin']);
-    // A URL with a scheme other than file:, or the scp form host:path.
-    if (/^(?!file:)[a-z][a-z0-9+.-]*:\/\/|^[^/\\:]+:(?![/\\])/i.test(url)) name = url.replace(/[/\\]+$/, '').replace(/\.git$/, '').split(/[/:\\]/).slice(-2).join('/');
+    // The path after the host of a URL with a scheme other than file:, or after the colon of the scp form [user@]host:path.
+    const path = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*\/(.*)$/i.exec(url)?.[1] ?? (/^[a-z][a-z0-9+.-]*:\/\/|^file:|^[a-z]:[\\/]/i.test(url) ? undefined : /^(?:[^@/:\s]+@)?[^@/:\s]+:(.*)$/.exec(url)?.[1]);
+    if (path !== undefined) {
+      const parts = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '').split('/');
+      if (parts.length < 2) return null;
+      name = parts.slice(-2).join('/');
+    }
   } catch (error) {
     if ((error as { status?: number }).status !== 2) return undefined;
   }
@@ -418,7 +424,7 @@ export function usageRepo(folder: string): string | null | undefined {
       return undefined;
     }
   }
-  return USAGE_REPO.test(name) ? name : null;
+  return USAGE_REPO.test(name) ? name.toLowerCase() : null;
 }
 
 type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined; listHosts?: boolean | undefined };

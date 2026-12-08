@@ -32,8 +32,8 @@ Each session belongs to a repository:
 
 - With the monitor on, the SessionStart hook appends one line to `sessions.jsonl` in `${XDG_STATE_HOME:-~/.local/state}/cedarloom`: the session id and the repository of its folder. The scan takes a session's repository from its last line there.
 - A session without a line takes the repository of its last working folder that is still a git work tree.
-- A repository is `owner/repo`, the last two path parts of its origin's URL on any host. Without an origin, or with one that is a local path, it is `local/<name>`, the folder name of its main work tree, so its worktrees count as one.
-- A folder outside any git repository, or a name with characters other than letters, digits and `. _ -`, gives none.
+- A repository is `owner/repo`, the last two path parts of its origin's URL on any host, in lower case. Without an origin, or with one that is a local path, it is `local/<name>`, the folder name of its main work tree, so its worktrees count as one.
+- A folder outside any git repository, an origin URL whose path has fewer than two parts, or a name with characters other than letters, digits and `. _ -`, gives none.
 
 It counts per host, project, session and day (UTC):
 

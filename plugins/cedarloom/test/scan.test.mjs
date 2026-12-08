@@ -132,7 +132,7 @@ test('scan: sessions in two folders of one repository count as one repo, a repos
   };
   for (const clone of ['clone-a', 'clone-b']) {
     mkdirSync(join(root, clone));
-    initRepo(join(root, clone))('remote', 'add', 'origin', 'git@github.com:acme/widget.git');
+    initRepo(join(root, clone))('remote', 'add', 'origin', 'git@github.com:Acme/Widget.git');
     transcript(join(root, clone), clone);
   }
   mkdirSync(join(root, 'solo'));
