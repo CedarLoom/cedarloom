@@ -25,9 +25,9 @@ const WRAPPERS = new Map(Object.entries({
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-// A redirection; one that is its operator alone takes the next word as its target.
-const REDIRECTION = /^(\d*|&)[<>]/;
-const REDIRECTION_ALONE = /^(\d*|&)[<>]+&?$/;
+// What may stand before < or > in a redirection: a descriptor number; in bash and zsh also {name} and the & of &>.
+const PREFIX = /^(\d*|\{[A-Za-z_][A-Za-z0-9_]*\}|&)$/;
+const POSIX_PREFIX = /^\d*$/;
 
 const MERGE = 'a merge outside the merge path';
 const RELEASE = 'a release';
@@ -44,24 +44,39 @@ const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
 const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
 
-// The simple commands of a shell line as word lists, split at ; & | ( ) newlines, backticks and $(. The text of each substitution
-// inside double quotes, which the shell runs too, goes into subs. A here-document body reads as commands too. An unclosed quote
-// takes the rest of its row as its word, so an apostrophe in a here-document body hides no later row.
-function commands(line: string, subs: string[]): string[][] {
+// The simple commands of a shell line as word lists without their redirections, split at ; & | ( ) newlines, backticks and $(.
+// A & or | inside a redirection (2>&1, &>, >|) splits nothing, and an unquoted < or > ends the word before it. A redirection that
+// ends in its operator takes the next word as its target. posix reads the line as dash and bash 3.2 do: {name} is a word and &
+// always splits. The text of each substitution inside double quotes, which the shell runs too, goes into subs. A here-document
+// body reads as commands too. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document body
+// hides no later row.
+function commands(line: string, subs: string[], posix: boolean): string[][] {
   const out: string[][] = [];
   let words: string[] = [];
   let word = '';
+  // quoted: the word has a quoted or escaped part. operator: the word's length after its last unquoted redirection character.
   let quoted = false;
+  let redirection = false;
+  let operator = 0;
+  let target = false;
   const end = () => {
-    if (word || quoted) words.push(word);
+    if (redirection) target = operator === word.length;
+    else if (word || quoted) {
+      if (target) target = false;
+      else words.push(word);
+    }
     word = '';
     quoted = false;
+    redirection = false;
   };
   const cut = () => {
     end();
+    target = false;
     if (words.length) out.push(words);
     words = [];
   };
+  // The word is a redirection that ends in an unquoted operator character matching last.
+  const open = (last: RegExp) => redirection && operator === word.length && last.test(word);
   const rowEnd = (from: number) => { const n = line.indexOf('\n', from); return n < 0 ? line.length : n; };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -109,7 +124,10 @@ function commands(line: string, subs: string[]): string[][] {
       quoted = true;
       i = j;
     } else if (c === '\\') {
-      if (line[i + 1] !== '\n') word += line[i + 1] ?? '';
+      if (line[i + 1] !== undefined && line[i + 1] !== '\n') {
+        word += line[i + 1];
+        quoted = true;
+      }
       i++;
     } else if (c === '$' && line[i + 1] === '"') {
       // $"..." reads as its quote.
@@ -118,12 +136,29 @@ function commands(line: string, subs: string[]): string[][] {
       i++;
     } else if (c === '#' && !word && !quoted) {
       while (i + 1 < line.length && line[i + 1] !== '\n') i++;
+    } else if (c === '<' || c === '>') {
+      // >> << <<< <> stay one operator.
+      if (!open(/[<>]$/)) {
+        if (quoted || redirection || !(posix ? POSIX_PREFIX : PREFIX).test(word)) end();
+        redirection = true;
+      }
+      word += c;
+      operator = word.length;
+    } else if ((c === '&' && open(/[<>]$/)) || (c === '|' && open(/>$/))) {
+      word += c;
+      operator = word.length;
+    } else if (c === '&' && !posix && line[i + 1] === '>') {
+      end();
+      word = c;
     } else if (c !== undefined && ';&|()`\n'.includes(c)) {
       cut();
     } else if (c !== undefined && /\s/.test(c)) {
       end();
     } else {
+      // <<- takes a target like <<.
+      const dash = c === '-' && open(/<<$/);
       word += c;
+      if (dash) operator = word.length;
     }
   }
   cut();
@@ -132,16 +167,15 @@ function commands(line: string, subs: string[]): string[][] {
 
 const program = (word: string) => (word.split(/[/\\]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 
-// The words of a gh call after its redirections, keywords, wrappers and assignments, the text of sh -c, env -S or eval read again;
-// [] for any other program.
+// The words of a gh call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for any
+// other program.
 function ghCalls(words: string[], depth: number): string[][] {
   let i = 0;
   while (i < words.length) {
     const word = words[i] ?? '';
     const name = program(word);
     const takes = WRAPPERS.get(name);
-    if (REDIRECTION_ALONE.test(word)) i += 2;
-    else if (ASSIGNMENT.test(word) || KEYWORDS.has(word) || REDIRECTION.test(word)) i++;
+    if (ASSIGNMENT.test(word) || KEYWORDS.has(word)) i++;
     else if (takes) {
       i++;
       while (i < words.length && ((words[i] ?? '').startsWith('-') || (name === 'env' && ASSIGNMENT.test(words[i] ?? '')) || (name === 'timeout' && /^\d/.test(words[i] ?? '')))) {
@@ -173,28 +207,17 @@ function ghCalls(words: string[], depth: number): string[][] {
 
 function guardLine(line: string, depth: number): string[][] {
   if (depth > 3) return [];
+  // A refused call in the bash or the POSIX reading is refused.
   const subs: string[] = [];
-  const calls = commands(line, subs).flatMap((words) => ghCalls(words, depth));
+  const calls = [...commands(line, subs, false), ...commands(line, [], true)].flatMap((words) => ghCalls(words, depth));
   return [...calls, ...subs.flatMap((sub) => guardLine(sub, depth + 1))];
 }
 
-// The words the shell hands to gh: a gh call without its redirections.
-function unredirected(args: string[]) {
-  const out: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i] ?? '';
-    if (REDIRECTION_ALONE.test(a)) i++;
-    else if (!REDIRECTION.test(a)) out.push(a);
-  }
-  return out;
-}
-
-// The positional words of a gh call without its redirections, empty words, option values and options; its help flags; and its
-// arguments without the first positional word. Without values only the -R/--repo value is skipped. With values every --name
-// without = and every two-letter -x takes the next word, as cobra finds the subcommand (stripFlags: an option it does not know as
-// a bool takes a value). gh prints help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts
-// before -- and without --help=, and not after a word that may make it a value: an option, a word the shell fills in, or a
-// redirection (a quoted > reads as one, and the option it hides may take the flag).
+// The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
+// without the first positional word. Without values only the -R/--repo value is skipped. With values every --name without = and
+// every two-letter -x takes the next word, as cobra finds the subcommand (stripFlags: an option it does not know as a bool takes
+// a value). gh prints help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts before -- and
+// without --help=, and not after a word that may make it a value: an option, a word the shell fills in, or a word holding < or >.
 function positionals(args: string[], values: boolean) {
   const words: string[] = [];
   const help = new Set<string>();
@@ -203,9 +226,6 @@ function positionals(args: string[], values: boolean) {
   let first = -1;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    // The shell takes a redirection out before gh runs.
-    if (REDIRECTION_ALONE.test(a)) { before = a; i++; continue; }
-    if (REDIRECTION.test(a)) { before = a; continue; }
     if (a === '--') options = false;
     if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[<>]/.test(before)) help.add(a);
     if (options && a.startsWith('--help=')) help.add('--help=');
@@ -255,7 +275,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: str
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
   if (group === 'api') return api(rest, whole);
   if (group === 'pr' && sub === 'merge') return MERGE;
-  if ((group === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
+  if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
   if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => /^(-[a-z]*t[a-z]*|--show-token)(=.*)?$/.test(a) && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
@@ -263,9 +283,9 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: str
 }
 
 // The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
-// -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value or redirection before it hides it.
+// -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
 function category(args: string[], whole: string) {
-  return judge(positionals(args, false), whole) ?? judge(positionals(unredirected(args), true), whole);
+  return judge(positionals(args, false), whole) ?? judge(positionals(args, true), whole);
 }
 
 // The refusal for a tool command, or null.
