@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -107,10 +107,12 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': '/tmp/o-r' } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: [{ conclusion: 'SUCCESS' }], headRefOid: 'abc' });
+  // A check that failed and passed on its rerun is green.
+  const rollup = [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-01-01T00:00:00Z' }, { name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-01-01T01:00:00Z' }];
+  const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$1 $2" in
-  "auth status") exit 0;;
+  "api user") echo me;;
   "api repos/CedarLoom/cedarloom/releases/latest") echo cedarloom-v0.0.0;;
   "pr list") echo '${JSON.stringify([pr(1, 'CLEAN'), pr(2, 'DIRTY')])}';;
   "pr view") if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
@@ -130,14 +132,16 @@ esac
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);
   const bash = (input) => spawnSync('bash', [file], { env: { PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
+  // No to the watcher's start, yes to the merge, which fails; the step to take by hand still follows.
   const first = bash('n\ny\n');
   assert.equal(first.status, 1, first.stderr);
-  assert.match(first.stdout, /not run/);
-  assert.match(first.stdout, /FAILED merge o\/r#1/);
-  assert.match(first.stdout, /needs-owner o\/r#2: labelled needs-owner: a merge conflict/);
   assert.equal(readFileSync(join(home, 'merge'), 'utf8'), 'pr merge 1 -R o/r --squash --match-head-commit abc\n');
+  assert.ok(first.stdout.trimEnd().endsWith('https://github.com/o/r/pull/2)'), first.stdout);
 
+  // Merged by now: the merge step is not run again.
+  rmSync(join(home, 'merge'));
   writeFileSync(join(home, 'merged'), '');
-  const second = bash('n\n');
-  assert.match(second.stdout, /skip merge o\/r#1/);
+  const second = bash('n\ny\n');
+  assert.equal(second.status, 0, second.stdout);
+  assert.ok(!existsSync(join(home, 'merge')));
 });

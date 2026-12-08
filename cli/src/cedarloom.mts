@@ -434,9 +434,9 @@ const gh = (...args: string[]) => {
   if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   return out.stdout;
 };
-// The loader's config outside any project folder: the machine config's, for one repository with --repo.
-function resolved(...args: string[]) {
-  const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir() });
+// The loader's config outside any project folder: the machine config's, for one repository with --repo, input on stdin.
+function resolved(input: string | undefined, ...args: string[]) {
+  const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
   if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
   return JSON.parse(out.stdout) as { merge: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[] } };
 }
@@ -446,7 +446,7 @@ const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(l
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 // The watched repositories: watch.repos, and each watch.owners login's own ones, not archived, forks or excluded, that it can push to.
 function watchedRepos(): string[] {
-  const { watch } = resolved();
+  const { watch } = resolved(undefined);
   const excluded = new Set(watch.exclude.map((r) => r.toLowerCase()));
   const all = new Map<string, string>();
   for (const owner of watch.owners) {
@@ -460,8 +460,9 @@ function watchedRepos(): string[] {
   return [...all.values()];
 }
 
-type Pr = { number: number; state: string; isDraft: boolean; labels: { name: string }[]; mergeStateStatus: string; statusCheckRollup: { conclusion?: string; state?: string }[]; headRefOid: string };
-const PR_FIELDS = 'number,state,isDraft,labels,mergeStateStatus,statusCheckRollup,headRefOid';
+type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
+type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; labels: { name: string }[]; mergeStateStatus: string; statusCheckRollup: CheckRun[]; headRefOid: string };
+const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,labels,mergeStateStatus,statusCheckRollup,headRefOid';
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
 const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
@@ -486,19 +487,46 @@ function prOf(target: string): [string, number, Pr] {
   if (!pr) prs.set(target, pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr);
   return [repo, n, pr];
 }
-const labelled = (pr: Pr, name: string) => pr.labels.some((l) => l.name === name);
+const prUrl = (repo: string, n: number) => `https://github.com/${repo}/pull/${n}`;
+const labelled = (pr: Pr, name: string) => pr.labels.some((l) => l.name.toLowerCase() === name);
+// Green as the watcher reads checks (checkStates in the plugin's skills/coordinate/merge.mjs): only the newest run of each check
+// counts, and of runs that started in the same second one that is not green.
+const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
+function allGreen(rollup: CheckRun[]) {
+  const startOf = (c: CheckRun) => [c.startedAt, c.completedAt].map((t) => Date.parse(t ?? '')).find((at) => at > 0) ?? Infinity;
+  const green = (c: CheckRun) => (c.status === undefined ? !['PENDING', 'EXPECTED'].includes(c.state ?? '') : c.status === 'COMPLETED') && GOOD.includes(c.conclusion ?? c.state ?? '');
+  const newest = new Map<string, CheckRun>();
+  for (const c of rollup) {
+    const key = c.context ?? `${c.name}\n${c.workflowName}`;
+    const kept = newest.get(key);
+    if (!kept || startOf(kept) < startOf(c) || (startOf(kept) === startOf(c) && green(kept))) newest.set(key, c);
+  }
+  return newest.size > 0 && [...newest.values()].every(green);
+}
 // As the watcher merges: open, no draft, no session on it, every check green (at least one) and GitHub's merge state CLEAN.
-const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN'
-  && pr.statusCheckRollup.length > 0 && pr.statusCheckRollup.every((c) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion || c.state || ''));
+const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && allGreen(pr.statusCheckRollup);
+// Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
+const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
+// merge as the watcher reads it: the machine config with the cedarloom.json of the default branch, when there is one.
 const merges = new Map<string, boolean>();
-const mergeOn = (repo: string) => merges.get(repo) ?? merges.set(repo, resolved('--repo', repo).merge).get(repo);
-const BLOCKED: Record<string, string> = { DIRTY: 'a merge conflict', BLOCKED: 'blocked: unresolved review threads, a missing review or a failed required check', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };
+function mergeOn(repo: string): boolean {
+  let on = merges.get(repo);
+  if (on === undefined) {
+    const file = run('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/cedarloom.json`], GH_LIMITS);
+    if (file.status !== 0 && !file.stderr.includes('HTTP 404')) throw new Error(`${repo}: cedarloom.json not read: ${file.stderr.split('\n')[0]}`);
+    on = (file.status === 0 ? resolved(file.stdout, '--repository', '-', '--repo', repo) : resolved(undefined, '--repo', repo)).merge;
+    merges.set(repo, on);
+  }
+  return on;
+}
+const BLOCKED: Record<string, string> = { DIRTY: 'a merge conflict', BLOCKED: 'blocked: unresolved review threads, a missing review or a failed required check', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
 const RELEASES = 'CedarLoom/cedarloom';
 
 const TODO_KINDS: Kind[] = [
   {
     id: 'gh-login', targets: () => [''], command: () => ['gh', 'auth', 'login'],
-    open: () => { const out = run('gh', ['auth', 'status'], LIMITS); return out.status === 0 ? null : `gh is not logged in${out.status === 127 ? `: ${out.stderr}` : ''}`; },
+    // As doctor checks the login.
+    open: () => { const out = run('gh', ['api', 'user', '--jq', '.login'], GH_LIMITS); return out.status === 0 ? null : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}`; },
   },
   {
     // A plugin that is not installed is doctor's.
@@ -516,15 +544,19 @@ const TODO_KINDS: Kind[] = [
     open: () => (watcher('status')['running'] === true ? null : 'the watcher is not running'),
   },
   {
-    // A green pull request the watcher leaves to the owner: labelled needs-owner, or in a repository with merge off.
+    // A green pull request the watcher leaves to the owner, with its page to look at before the y/N.
     id: 'merge', targets: openPrs,
-    open: (t) => { const [repo, , pr] = prOf(t); return !mergeable(pr) ? null : labelled(pr, 'needs-owner') ? 'green and clean, labelled needs-owner' : mergeOn(repo) ? null : 'green and clean, merge is off'; },
+    open: (t) => {
+      const [repo, n, pr] = prOf(t);
+      const why = !mergeable(pr) ? null : ownersMerge(pr) ?? (mergeOn(repo) ? null : 'merge is off');
+      return why && `green and clean, ${why}: ${prUrl(repo, n)}`;
+    },
     command: (t) => { const [repo, n, pr] = prOf(t); return ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },
   },
   {
     id: 'needs-owner', targets: openPrs,
-    open: (t) => { const [, , pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || mergeable(pr) ? null : `labelled needs-owner: ${BLOCKED[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
-    page: (t) => { const [repo, n] = prOf(t); return `https://github.com/${repo}/pull/${n}`; },
+    open: (t) => { const [, , pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${BLOCKED[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
+    page: (t) => { const [repo, n] = prOf(t); return prUrl(repo, n); },
   },
 ];
 
