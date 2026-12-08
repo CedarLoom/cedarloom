@@ -382,7 +382,7 @@ function doctor(json: boolean) {
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
   const cswap = onPath('cswap');
   if (usageOff) line('cswap', null, 'usage check off: usage.enabled is false in host.json');
-  else if (!cswap) line('cswap', null, 'Claude usage unknown: cswap is not on the PATH');
+  else if (!cswap) line('cswap', null, 'cswap is not on the PATH');
   else {
     // Only account numbers and fixed states are shown: cswap's other output can hold addresses.
     const out = run(cswap, ['list', '--json'], LIMITS);
