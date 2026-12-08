@@ -24,7 +24,7 @@ The required checks:
 Coverage floors (`.github/coverage.json`):
 
 - Each test group runs with the coverage flags of `node --test`, measured over its own package (`plugins/` or `cli/`), and fails below the group's line, branch or function floor. Each floor is the lowest value measured on the Node.js versions CI and the dev container run, rounded down.
-- With `--changed`, the lines the change adds or edits in the package's scripts must be covered at least to `changedLines` percent. A changed script the tests never load counts each changed non-blank line as uncovered. The failure lists the uncovered lines.
+- With `--changed`, the non-blank lines the change adds or edits in the package's scripts must be covered at least to `changedLines` percent. A moved script counts only its edited lines. A new script the tests never load counts each line as uncovered. The failure lists the uncovered lines.
 - With `--changed`, a floor lower than at the merge base fails: a floor only rises, by an edit of `.github/coverage.json`.
 - On a pull request, `plugin-tests` and `cli` pass `--changed HEAD^1`: the checkout is the merge commit, whose first parent is the base.
 
