@@ -120,7 +120,7 @@ export function parse(argv: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 
 // The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
 // to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos, o/site.github.io, merge), to

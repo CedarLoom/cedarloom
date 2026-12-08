@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
+type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
 // A pane of `herdr pane list` (PaneInfo in Herdr's API schema): agent is the detected agent's label, null when none runs.
 type Pane = { pane_id: string; cwd?: string | null; foreground_cwd?: string | null; agent?: string | null; agent_status: string };
 
@@ -135,7 +135,9 @@ function readResult(worktree: string): Result | null {
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
+    const parked = r['parked'] ?? [];
+    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
+    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }

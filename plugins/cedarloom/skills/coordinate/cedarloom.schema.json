@@ -179,6 +179,15 @@
       "$ref": "#/$defs/paths",
       "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards."
     },
+    "hotFiles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^*?\\\\]+$"
+      },
+      "description": "Files from the repository root, each one literal path, that at most one open pull request or running job changes at a time: a ready issue that names one waits while another changes it, and a worker whose change touches one parks. Entries add up over the config layers; no folders or wildcards."
+    },
     "trustedAuthors": {
       "type": "array",
       "items": {
