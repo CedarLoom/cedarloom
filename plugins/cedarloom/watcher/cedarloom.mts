@@ -969,15 +969,18 @@ export function cycle(memory: Memory) {
       log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${SESSION} off` : ''}`);
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it. One whose job folder is gone runs nowhere.
-      if (!dropped.has(job)) {
+      // A coordinator's workers it had not yet added to jobs.json may still run: they keep their slots.
+      if (dropped.has(job)) for (const k of slots(job).slice(1)) running.add(k);
+      else {
         for (const k of slots(job)) running.add(k);
         if (job.conflict) merging.add(job.repo.toLowerCase());
       }
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  // An end that failed part-way keeps its job, to be ended again next poll.
-  const freed = jobs.filter((j) => dropped.has(j) && j.handled);
+  // An end that failed part-way keeps its job, to be ended again next poll. One with a pull request stays, handled, until it merges
+  // or closes (pollRepo), so a merge still records its outcome.
+  const freed = jobs.filter((j) => dropped.has(j) && j.handled && j.pr === undefined);
   if (freed.length) {
     for (const j of freed) log(`${j.repo}: worker ${j.job}: job folder gone, dropped`);
     jobs.splice(0, jobs.length, ...jobs.filter((j) => !freed.includes(j)));
