@@ -29,8 +29,8 @@ const AGENTS = ['claude', 'codex'];
 // cores: every core, for the "auto" ceiling and the load.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
 export type Machine = { available: number; total: number; pressure: number | null; swapped: number; load: number; cores: number; diskFree: number };
-export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false; weeklyReservePct: number };
-export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10 };
+export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false };
+export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto' };
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
 export type Sample = { pid: number; bytes: number; at: number };
 // swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth. admitted: when each recent start was reserved.
@@ -110,12 +110,12 @@ export function parseHost(text: string | null): HostConfig {
     return v;
   };
   const top = known(doc ?? null, ['maxWorkers', 'memory', 'usage'], '');
-  const memory = known(top['memory'], ['reservePct'], 'memory.'), usage = known(top['usage'], ['enabled', 'weeklyReservePct'], 'usage.');
+  const memory = known(top['memory'], ['reservePct'], 'memory.'), usage = known(top['usage'], ['enabled'], 'usage.');
   const share = (v: unknown, at: string) => { if (v === undefined) return 10; if (!whole(v) || v > 90) throw new Error(`host.json ${at} must be a whole number from 0 to 90`); return v; };
   const max = top['maxWorkers'];
   if (!(max === undefined || max === 'auto' || (whole(max) && max >= 1 && max <= HARD_MAX))) throw new Error(`host.json maxWorkers must be "auto" or a whole number from 1 to ${HARD_MAX}`);
   if (!(usage['enabled'] === undefined || usage['enabled'] === 'auto' || usage['enabled'] === false)) throw new Error('host.json usage.enabled must be "auto" or false');
-  return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto', weeklyReservePct: share(usage['weeklyReservePct'], 'usage.weeklyReservePct') };
+  return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto' };
 }
 
 // worker-memory.json; a missing, empty or corrupt file gives null, so the estimate falls back to the seed.
@@ -166,7 +166,7 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
     terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} recent starts` : ''})` });
     numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, swap, `load ${m.load.toFixed(1)} of ${m.cores} cores`, `disk ${gib(m.diskFree)} free`);
   }
-  const u = usageTerms(usage, input.burn, config.weeklyReservePct, input.model, now);
+  const u = usageTerms(usage, input.burn, input.model, now);
   terms.push(...u.terms);
   numbers.push(...u.numbers);
   const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));

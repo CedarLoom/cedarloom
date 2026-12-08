@@ -7,7 +7,7 @@ import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, pa
 
 const GiB = 2 ** 30;
 const OFF = { state: 'off', why: 'cswap not installed' };
-const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto', weeklyReservePct: 10 };
+const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto' };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
 const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
 const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, model: null, diskFloor: 20 * GiB, now: 0, ...fields });
@@ -72,7 +72,7 @@ test('host capacity: an unreadable machine allows at most 2, an invalid host.jso
 
 test('host capacity: host.json is optional, and an unknown setting or a bad value is refused', () => {
   assert.deepEqual(parseHost(null), CONFIG);
-  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15}, "usage": {"enabled": false, "weeklyReservePct": 20}}'), { maxWorkers: 4, reservePct: 15, usage: false, weeklyReservePct: 20 });
+  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15}, "usage": {"enabled": false}}'), { maxWorkers: 4, reservePct: 15, usage: false });
   for (const text of ['', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 65}', '{"maxWorkers": "2"}', '{"memory": {"reservePct": 95}}', '{"usage": {"enabled": true}}', '{"projects": {"alpha": {"maxWorkers": 2}}}']) assert.throws(() => parseHost(text), Error, text);
 });
 
