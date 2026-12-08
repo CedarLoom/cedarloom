@@ -31,10 +31,10 @@ const name = (value: unknown) => (typeof value === 'string' && NAME.test(value) 
 
 type Agent = 'claude' | 'codex';
 type Kind = 'tool' | 'skill' | 'subagent';
-type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number };
+type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number | null };
 type Tokens = { agent: Agent; project: string; session: string; day: string; model: string } & Record<(typeof TOKENS)[number], number>;
 type Block = { type?: unknown; id?: unknown; name?: unknown; input?: Record<string, unknown>; text?: unknown; tool_use_id?: unknown; is_error?: unknown };
-type Codex = { type?: unknown; timestamp?: unknown; payload?: Record<string, any> };
+type Codex = { type?: unknown; timestamp?: unknown; payload?: Record<string, any>; metadata?: { inherited_user_message?: unknown } };
 type Line = { type?: unknown; timestamp?: unknown; isMeta?: unknown; sourceToolUseID?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown; usage?: Record<string, unknown> } };
 
 class Refused extends Error {}
@@ -79,10 +79,12 @@ async function scan(args: string[]) {
   let skipped = 0;
   const label = (folder: string) => (values['hash-projects'] ? createHash('sha256').update(folder).digest('hex').slice(0, 12) : folder);
   const kept = (folder: string, project: string) => !filter || folder.toLowerCase().includes(filter) || project === values.project;
-  const bump = (agent: Agent, project: string, session: string, day: string, kind: Kind, n: string) => {
+  // errors is null, not recorded, while each use of the row came from a call whose agent records no error state.
+  const bump = (agent: Agent, project: string, session: string, day: string, kind: Kind, n: string, recorded = true) => {
     const key = [agent, project, session, day, kind, n].join('\0');
-    const row = usage.get(key) ?? { agent, project, session, day, kind, name: n, count: 0, errors: 0 };
+    const row = usage.get(key) ?? { agent, project, session, day, kind, name: n, count: 0, errors: null };
     row.count++;
+    if (recorded) row.errors ??= 0;
     usage.set(key, row);
     return row;
   };
@@ -143,7 +145,7 @@ async function scan(args: string[]) {
           }
         } else if (line.type === 'user') {
           for (const block of blocks) if (block.type === 'tool_result' && block.is_error === true) {
-            for (const row of calls.get(block.tool_use_id) ?? []) row.errors++;
+            for (const row of calls.get(block.tool_use_id) ?? []) row.errors = (row.errors ?? 0) + 1;
             if (calls.has(block.tool_use_id)) calls.set(block.tool_use_id, []);
           }
           for (const t of typeof content === 'string' ? [content] : blocks.map((b) => b.text)) {
@@ -168,7 +170,7 @@ async function scan(args: string[]) {
   for (const entry of logs) {
     const file = join(codex, entry);
     try { if (statSync(file).mtimeMs < from) continue; } catch { continue; }
-    let use: ((day: string, kind: Kind, n: string) => Usage) | undefined;
+    let use: ((day: string, kind: Kind, n: string, recorded?: boolean) => Usage) | undefined;
     let tally: ((day: string, counts: Record<string, unknown>) => void) | undefined;
     let model: string | undefined;
     let total: string | undefined;
@@ -180,43 +182,48 @@ async function scan(args: string[]) {
       // Unknown records and fields are ignored: the session log format is not a documented interface.
       const p = line?.payload;
       if (!p || typeof p !== 'object') continue;
-      if (line.type === 'session_meta') {
+      // A subagent's log repeats its parent's session record and turn after its own record; the repeated records count in the parent's log.
+      if (line.type === 'session_meta' && !use) {
         // The project is the working folder, spelled as Claude Code names its transcript folders; a subagent's log counts for its parent session.
-        const folder = typeof p['cwd'] === 'string' ? p['cwd'].replace(/[^a-zA-Z0-9]/g, '-') : 'other';
+        const folder = typeof p['cwd'] === 'string' && p['cwd'] ? p['cwd'].replace(/[^a-zA-Z0-9]/g, '-') : 'other';
         const project = label(folder);
         if (!kept(folder, project)) break;
         const session = name(p['source']?.subagent?.thread_spawn?.parent_thread_id ?? p['id']);
-        use = (day, kind, n) => bump('codex', project, session, day, kind, n);
+        use = (day, kind, n, recorded) => bump('codex', project, session, day, kind, n, recorded);
         tally = (day, counts) => spend('codex', project, session, day, model ?? 'other', counts);
         files++;
         continue;
       }
       if (!use || !tally) break; // a log that does not open with its session record is not one this reader knows
-      if (line.type === 'turn_context') model = name(p['model']);
+      if (line.type === 'session_meta' || line.metadata?.inherited_user_message === true) continue;
+      if (line.type === 'turn_context' && typeof p['model'] === 'string') model = name(p['model']);
+      // A token count repeated with an unchanged total is the same usage again.
+      const last = line.type === 'event_msg' && p['type'] === 'token_count' ? p['info']?.last_token_usage : undefined;
+      const now = p['info']?.total_token_usage === undefined ? undefined : JSON.stringify(p['info'].total_token_usage);
+      const repeated = last && now !== undefined && now === total;
+      if (last && now !== undefined) total = now;
       const at = typeof line.timestamp === 'string' ? Date.parse(line.timestamp) : NaN;
       if (!(at >= from)) continue;
       const day = new Date(at).toISOString().slice(0, 10);
-      if (line.type === 'event_msg' && p['type'] === 'token_count') {
-        // A token count repeated with an unchanged total is the same usage again.
-        const last = p['info']?.last_token_usage;
-        const now = JSON.stringify(p['info']?.total_token_usage);
-        if (!last || now === total) continue;
-        total = now;
+      if (last && !repeated) {
         // Codex's input tokens include the cached ones; Claude Code's do not.
         tally(day, { input_tokens: (Number(last.input_tokens) || 0) - (Number(last.cached_input_tokens) || 0), output_tokens: last.output_tokens, cache_creation_input_tokens: last.cache_write_input_tokens, cache_read_input_tokens: last.cached_input_tokens });
       }
       if (line.type !== 'response_item') continue;
+      const call = typeof p['call_id'] === 'string' ? p['call_id'] : undefined;
       if (p['type'] === 'function_call' || p['type'] === 'custom_tool_call') {
+        // Codex 0.174.0 records an error state only for a code mode script.
+        const recorded = p['type'] === 'custom_tool_call';
         const input = typeof p['input'] === 'string' ? p['input'] : typeof p['arguments'] === 'string' ? p['arguments'] : '';
         // In code mode the model writes one script for the exec tool, which calls each tool as tools.<name>(...).
         const inner = p['name'] === 'exec' ? [...input.matchAll(/\btools\.([\w$]+)\s*\(/g)].map((m) => m[1]) : [];
-        const rows = (inner.length ? inner : [p['name']]).map((tool) => use!(day, 'tool', name(tool)));
-        if (p['name'] === 'spawn_agent') rows.push(use(day, 'subagent', name(argument(input, 'agent_type') ?? 'default')));
-        for (const m of input.matchAll(/([\w.:@-]+)\/SKILL\.md\b/g)) rows.push(use(day, 'skill', name(m[1])));
-        calls.set(p['call_id'], [...new Set(rows)]);
-      } else if (p['type'] === 'function_call_output' || p['type'] === 'custom_tool_call_output') {
-        if (failed(p['output'])) for (const row of calls.get(p['call_id']) ?? []) row.errors++;
-        calls.delete(p['call_id']);
+        const rows = (inner.length ? inner : [p['name']]).map((tool) => use!(day, 'tool', name(tool), recorded));
+        if (p['name'] === 'spawn_agent') rows.push(use(day, 'subagent', name(argument(input, 'agent_type') ?? 'default'), recorded));
+        for (const m of input.matchAll(/([\w:@-][\w.:@-]*)\/SKILL\.md(?![\w.-])/g)) rows.push(use(day, 'skill', name(m[1]), recorded));
+        if (call && recorded) calls.set(call, [...new Set(rows)]);
+      } else if (p['type'] === 'custom_tool_call_output' && call) {
+        if (failed(p['output'])) for (const row of calls.get(call) ?? []) row.errors = (row.errors ?? 0) + 1;
+        calls.delete(call);
       } else if (p['type'] === 'message' && p['role'] === 'user' && Array.isArray(p['content'])) {
         // A skill the user names with $<skill> arrives as a <skill> block with its name.
         for (const part of p['content']) {
@@ -227,7 +234,7 @@ async function scan(args: string[]) {
     }
   }
 
-  const sorted =<T,>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => row);
+  const sorted = <T,>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => row);
   const report = {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),
@@ -246,7 +253,7 @@ function argument(input: string, key: string): unknown {
   try { return (JSON.parse(input) as Record<string, unknown>)?.[key]; } catch { return undefined; }
 }
 
-// A Codex tool output that failed: a script that failed, a tool promise it awaited that was rejected, or a command that exited non-zero.
+// A Codex code mode output that failed: a script that failed, a tool promise it awaited that was rejected, or a command that exited non-zero.
 function failed(output: unknown) {
   const texts = typeof output === 'string' ? [output] : Array.isArray(output) ? output.map((part) => part?.text) : [];
   return texts.some((text) => {
@@ -255,7 +262,7 @@ function failed(output: unknown) {
     if (!/^[[{]/.test(text)) return false;
     let value: any;
     try { value = JSON.parse(text); } catch { return false; }
-    return (Array.isArray(value) ? value : [value]).some((r) => r?.status === 'rejected' || [r?.exit_code, r?.value?.exit_code, r?.metadata?.exit_code].some((code) => typeof code === 'number' && code !== 0));
+    return (Array.isArray(value) ? value : [value]).some((r) => r?.status === 'rejected' || [r?.exit_code, r?.value?.exit_code].some((code) => typeof code === 'number' && code !== 0));
   });
 }
 
@@ -272,17 +279,17 @@ function check(value: unknown): void {
 function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] }) {
   const scope = report.since ? `since ${report.since}` : 'all time';
   if (!report.usage.length) return `No tool, skill or subagent use in Claude Code transcripts or Codex session logs (${scope}).`;
-  const totals = new Map<string, { kind: Kind; name: string; count: number; errors: number }>();
+  const totals = new Map<string, { kind: Kind; name: string; count: number; errors: number | null }>();
   for (const row of report.usage) {
-    const total = totals.get(`${row.kind}\0${row.name}`) ?? { kind: row.kind, name: row.name, count: 0, errors: 0 };
+    const total = totals.get(`${row.kind}\0${row.name}`) ?? { kind: row.kind, name: row.name, count: 0, errors: null };
     total.count += row.count;
-    total.errors += row.errors;
+    if (row.errors !== null) total.errors = (total.errors ?? 0) + row.errors;
     totals.set(`${row.kind}\0${row.name}`, total);
   }
-  const lines = [`Claude Code and Codex usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files, ${report.skipped_lines} unreadable lines skipped.`, '', '| Kind | Name | Uses | Errors |', '| --- | --- | --- | --- |'];
+  const lines = [`Claude Code and Codex usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files and session logs, ${report.skipped_lines} unreadable lines skipped.`, '', '| Kind | Name | Uses | Errors |', '| --- | --- | --- | --- |'];
   for (const kind of ['tool', 'skill', 'subagent'] as const) {
     const top = [...totals.values()].filter((t) => t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, 10);
-    for (const t of top) lines.push(`| ${kind} | ${t.name} | ${t.count} | ${t.errors} |`);
+    for (const t of top) lines.push(`| ${kind} | ${t.name} | ${t.count} | ${t.errors ?? 'not recorded'} |`);
   }
   return lines.join('\n');
 }

@@ -141,7 +141,7 @@ function table(target, head, rows) {
 // A legend only for two or more series; the title names a single one.
 const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } });
 
-document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${PROJECT ? ` Showing project ${PROJECT}; the transcript file and skipped line counts, the worker outcomes and the mishap charts are not filtered by project.` : ''}`;
+document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files and session logs, ${full.format(scan.skipped_lines)} unreadable lines skipped.${PROJECT ? ` Showing project ${PROJECT}; the transcript file and skipped line counts, the worker outcomes and the mishap charts are not filtered by project.` : ''}`;
 
 // Stat tiles, each with a sparkline per day.
 const rowsByDay = byDay([...scan.usage, ...scan.tokens]);

@@ -59,9 +59,9 @@ test('scan: counts tools, skills, subagents, errors and tokens per agent, projec
       `claude ${BETA} 2026-12-02 tool Bash 1 1`,
       `codex ${GAMMA} 2026-12-03 skill cedarloom:audit 1 0`,
       `codex ${GAMMA} 2026-12-03 skill tdd 1 1`,
-      `codex ${GAMMA} 2026-12-03 subagent cedarloom-review 1 0`,
+      `codex ${GAMMA} 2026-12-03 subagent cedarloom-review 1 null`,
       `codex ${GAMMA} 2026-12-03 tool exec_command 3 1`,
-      `codex ${GAMMA} 2026-12-03 tool spawn_agent 1 0`,
+      `codex ${GAMMA} 2026-12-03 tool spawn_agent 1 null`,
       `codex ${GAMMA} 2026-12-03 tool web__run 1 1`,
     ],
     tokens: [

@@ -22,7 +22,7 @@ The project picker above the tiles, or a click on a bar of the projects by token
 
 Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
-The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It also reads the Codex session logs in `$CODEX_HOME/sessions` (default `~/.codex/sessions`), compressed ones (`.jsonl.zst`) included, when that folder exists; a subagent's log counts for the session that started it. It counts per agent (`claude` or `codex`), project, session and day (UTC):
+The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`): each session's file and the transcripts of its subagents, which count for that session. It also reads the Codex session logs in `$CODEX_HOME/sessions` (default `~/.codex/sessions`), compressed ones (`.jsonl.zst`) included, when that folder exists; a subagent's log counts for the session that started it, without the records it repeats from that session. It counts per agent (`claude` or `codex`), project, session and day (UTC):
 
 - tools, MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error;
 - skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder);
@@ -31,12 +31,12 @@ The script reads the Claude Code transcripts in `$CLAUDE_CONFIG_DIR/projects` (d
 
 For Codex, read from the logs of Codex 0.174.0:
 
-- tools: each `tools.<name>(...)` call in a script of the code mode `exec` tool, else the tool called; a failed script, a rejected tool call or a command with a non-zero exit code counts as one error for each tool and skill of that call;
+- tools: each `tools.<name>(...)` call in a script of the code mode `exec` tool, else the tool called; a failed script, a rejected tool call or a command with a non-zero exit code counts as one error for each tool and skill of that script;
 - skills: a skill the user names (`$<skill>`), and a tool call whose input names a `SKILL.md` file (named by its folder);
 - subagents: the `agent_type` of a `spawn_agent` call (`default` when it names none);
 - tokens per model, from the `token_count` events: input (without the cached part), output, cache write and cache read.
 
-Codex records no error state for a call outside a code mode script, such as `spawn_agent`: its error count is not recorded and stays 0.
+Codex records no error state for a call outside a code mode script, such as `spawn_agent`. A row whose every use came from such a call has `errors` `null`, and the table shows "not recorded".
 
 The project of a Codex session is its working folder, spelled as Claude Code spells its transcript folders: each character outside `A-Za-z0-9` becomes `-`. A session in the same folder gets the same project label from both agents.
 
@@ -49,7 +49,7 @@ The scan writes no file, the report only its page, and neither makes a network c
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
 - counts and error counts;
 - the start of the period and the day of each count;
-- session ids, from the transcript file names;
+- session ids, from the transcript file names, and for Codex from the session record;
 - model names and token totals;
 - the agent, `claude` or `codex`;
 - a project label: the transcript folder name, which Claude Code derives from the project's path, or for Codex that name derived from the session's working folder; with `--hash-projects` the first 12 hex digits of its SHA-256.
@@ -76,5 +76,5 @@ Each worker gets one line at most. One with a pull request that ended done, or w
 | `schema_version` | `2`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files and Codex session logs read, sessions counted, lines that were not JSON |
-| `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` |
+| `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors` (`null`: not recorded) |
 | `tokens` | one row per agent, project, session, day and model: `agent`, `project`, `session`, `day`, `model`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
