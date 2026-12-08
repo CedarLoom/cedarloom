@@ -15,9 +15,9 @@ export const SESSION = 'session';
 const RULE = 'ask nothing: no question tool, no plan mode and no chat-text interviews (rounds of questions in plain text, as a grilling skill asks them); your host notes say what the hook refuses. Put the open questions with your recommendations where the task brief sends them, else into one issue per task in the issue tracker the project names, else the report; take each recommendation that is safe and reversible (an item without one waits), and go on.';
 
 // The line a session reads while away, and the reason the hook gives when it refuses the question tool or plan mode.
-export const away = (until: number, now: number) => `Away ${until === Infinity ? 'until off' : `until ${clock(until, now)}`}: ${RULE} Only the user comes back, with the away command and off.`;
+export const away = (until: number, now: number) => `Away ${until === Infinity ? 'until off' : `until ${clock(until, now)}`}: ${RULE} Only the user comes back; your host notes say how.`;
 export const alone = (why: string) => `Nobody answers in this session (${why}): ${RULE}`;
-export const everyone = (by: string | null) => `Every session on this machine is away${by ? ` (set in ${JSON.stringify(by)})` : ''}; the away command with off, typed in any interactive session, ends that machine-wide away.`;
+export const everyone = (by: string | null) => `Every session on this machine is away${by ? ` (set in ${JSON.stringify(by)})` : ''}; the away command with off, typed in an interactive session where your host notes say it works, ends that machine-wide away.`;
 
 export const HERE = 'Here: the user answers terminal questions (the question tool and plan mode). The away command with a span has every session on this machine work alone.';
 

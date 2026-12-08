@@ -1,7 +1,7 @@
 {
   "name": "cedarloom",
   "version": "0.19.0",
-  "description": "Preview for Codex: the skills, the working rules, the GitHub guard, the model line and the mishap line. Picks the flow for each task by its risk class and sets up and maintains a repository; the coordinator, the assistant, the watcher and away mode run only in Claude Code. Each feature is switched in cedarloom.json.",
+  "description": "Preview for Codex: the skills, the working rules, the GitHub guard, the model line and the mishap line. Picks the flow for each task by its risk class and sets up and maintains a repository; the coordinator, the assistant and the watcher run only in Claude Code, and away mode is an instruction no hook enforces. Each feature is switched in cedarloom.json.",
   "author": {
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"

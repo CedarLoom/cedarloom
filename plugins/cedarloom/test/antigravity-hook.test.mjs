@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -51,6 +51,15 @@ test('antigravity adapter: --away 2h refuses the question tool in the next sessi
   assert.equal(answer('hooks/ask/ask.mjs --host antigravity', ask, {}, config).decision, 'deny');
   assert.equal(away('off').status, 0);
   assert.deepEqual(answer('hooks/ask/ask.mjs --host antigravity', ask, {}, config), { decision: 'allow' });
+});
+
+test('antigravity adapter: with the mode away, --away off changes nothing, so a run nobody watches cannot end the machine-wide away', () => {
+  const config = machineConfig({ mode: 'away' });
+  const env = { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') };
+  const away = (arg) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env });
+  assert.equal(away('2h').status, 0);
+  assert.match(away('off').stdout, /changed nothing/);
+  assert.equal(existsSync(join(config, 'data', 'ask', 'all.json')), true);
 });
 
 // The adapter's exit code and stdout for a raw input, with an empty machine config, started where Antigravity starts it.

@@ -149,16 +149,15 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
     // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, such as
     // a worker's, reads as attended.
-    const refused = unattended(input);
+    // On another host the mode away is the only sign of a run nobody watches, so off there changes nothing.
+    const refused = unattended(input) ?? (host !== 'claude' && startsAway(configMode()) ? 'the mode setting is away, which on this host marks a run nobody watches' : null);
     if (refused) {
       say(event, { additionalContext: `The away command's off changed nothing: ${refused}. Typed into an interactive terminal session, it ends the away. ${refusal(input, now)}` });
     } else {
       // An attended off ends the away of every session, and the away the mode started this one in.
       rmSync(machine, { force: true });
       if (file) save({ here: true });
-      // Without a file per process, as on another host, the mode away still holds.
-      const still = awayLine(now);
-      say(event, { additionalContext: still ? `Off ended the machine-wide away; the mode setting keeps this session away. ${still}` : `${HERE}\n${QUEUE_LINE}` });
+      say(event, { additionalContext: `${HERE}\n${QUEUE_LINE}` });
     }
   }
 }
