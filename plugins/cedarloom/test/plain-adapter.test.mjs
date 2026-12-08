@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { containersOf } from '../adapter/plain.mts';
+import { containersOf, removeJob } from '../adapter/plain.mts';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
@@ -132,4 +132,36 @@ test('plain adapter: the container lookup takes only containers labelled with ex
     { id: id('b'), name: 'podman-name' },
     { id: id('1'), name: id('1') },
   ]);
+});
+
+test('plain adapter: cleanup removes the containers labelled with the worktree before the job, and keeps the job while an engine cannot be read', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-containers-')));
+  const repo = join(root, 'repo');
+  mkdirSync(repo);
+  initRepo(repo);
+  // The worktree is gone already: the job folder still goes, and so do its containers.
+  const worktree = join(root, 'worktree');
+  const id = 'f'.repeat(64);
+  const calls = join(root, 'calls');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const path = process.env.PATH;
+  t.after(() => { process.env.PATH = path; });
+  process.env.PATH = `${bin}${delimiter}${path}`;
+  const podman = (body) => writeFileSync(join(bin, 'podman'), `#!/bin/sh\necho "$@" >> '${calls}'\n${body}\n`, { mode: 0o755 });
+  const job = (name) => { mkdirSync(join(root, name)); return name; };
+
+  podman('echo "banner" >&2; echo "Error: cannot connect to Podman" >&2; exit 125');
+  const kept = removeJob(root, job('kept'), { repo, worktree });
+  assert.deepEqual(kept, { job: 'kept', removed: false, reason: 'containers not read, start the engine or take it off PATH: podman: Error: cannot connect to Podman' });
+  assert.equal(existsSync(join(root, 'kept')), true);
+
+  rmSync(calls);
+  podman(`case "$1" in
+  ps) echo ${id} ;;
+  container) echo '[{"Id":"${id}","Name":"web","Config":{"Labels":{"devcontainer.local_folder":"${worktree}"}}}]' ;;
+esac`);
+  assert.deepEqual(removeJob(root, job('done'), { repo, worktree }), { job: 'done', removed: true, containers: ['podman web'] });
+  assert.equal(existsSync(join(root, 'done')), false);
+  assert.ok(readFileSync(calls, 'utf8').split('\n').includes(`rm --force --volumes ${id}`));
 });
