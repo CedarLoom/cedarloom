@@ -63,7 +63,7 @@ export function usageOf(enabled: 'auto' | false, run: () => string | null): Usag
 }
 
 // The accounts whose reading counts: status ok, at most STALE_S old, with both windows.
-const usable = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S && a.five && a.seven);
+export const usable = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S && a.five && a.seven);
 
 // This precheck's reading for the burn, by account number; null unless the active account's reading counts.
 export function snapshotOf(usage: Usage, working: number, at: number): Snapshot | null {

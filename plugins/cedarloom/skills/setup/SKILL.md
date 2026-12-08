@@ -64,7 +64,7 @@ A repository that has an `AGENTS.md`: merge nothing into it unasked, and leave `
 
 ## 4. CedarLoom config (ask)
 
-Follow [config.md](config.md): the repo config, committed or local, and the machine config, with the features, the mode, the watcher's settings and its start and stop commands, the labels and the issue template.
+Follow [config.md](config.md): the repo config, committed or local, and the machine config, with the model roles, the features, the mode, the watcher's settings and its start and stop commands, the labels and the issue template.
 
 ## 5. Warnings
 

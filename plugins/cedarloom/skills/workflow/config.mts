@@ -16,8 +16,8 @@ import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
 
 // Rank for "never lower": the model first, then the effort.
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const ROLES = ['build', 'review', 'light'] as const;
 // The roles of one candidate list; review holds a list of reviewers instead.
 const LIST_ROLES = ['build', 'light'] as const;
