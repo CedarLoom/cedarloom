@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { cleanBranches, cleanUnlisted, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -119,31 +119,36 @@ test('watcher cleanup: a finished worker loses ignored dependency folders a day 
   assert.deepEqual(present(), ['build/tracked.txt', 'build/gen.o', 'dist-repo/dist/.git', '.turbo', 'outside/f', 'packages/dist', 'tools/.venv']);
 });
 
-test('watcher cleanup: a session scratch folder goes 3 days after its last change, unless a process holds it, its session is open or its transcript changed', () => {
+test('watcher cleanup: a session scratch folder goes 3 days after its last change, unless a process holds it, its session is open, its transcript changed or it has none', () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-sessions-')));
   const root = join(base, 'claude-1');
   const config = join(base, 'config');
   const id = (n) => `0000000${n}-0000-4000-8000-000000000000`;
   const session = (n) => join(root, '-proj', id(n));
-  for (const n of [1, 2, 3, 4, 5]) fill(session(n));
+  for (const n of [1, 2, 3, 4, 5, 7]) fill(session(n));
   fill(join(root, '-proj', 'not-a-session'));
   fill(join(base, 'elsewhere', id(6)));
   symlinkSync(join(base, 'elsewhere', id(6)), join(root, '-proj', id(6)));
   const later = Date.now() + 4 * DAY;
-  // 2: a process holds a file; 3: its transcript changed an hour ago; 4: its session is open (this process).
+  // 1: its transcript is as old as the folder; 2: a process holds a file; 3: its transcript changed an hour ago; 4: its session is open
+  // (this process); 7: no transcript. A file among the project folders changes nothing.
+  fill(join(config, 'projects', '-proj'), `${id(1)}.jsonl`);
+  writeFileSync(join(config, 'projects', '.DS_Store'), '');
   fill(join(config, 'projects', '-other'), `${id(3)}.jsonl`);
   utimesSync(join(config, 'projects', '-other', `${id(3)}.jsonl`), new Date(later - 3_600_000), new Date(later - 3_600_000));
   mkdirSync(join(config, 'sessions'));
   writeFileSync(join(config, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: id(4) }));
   // 5: a change an hour ago.
   utimesSync(join(session(5), 'f'), new Date(later - 3_600_000), new Date(later - 3_600_000));
-  const held = [join(session(2), 'f')];
+  // As lsof prints a path in a locale that cannot print it.
+  const held = heldPaths(`p1\nn${root}/-proj/${id(2)}/f\\xc3\\xbc\n`).filter((path) => path.endsWith('\u00fc'));
+  fill(session(2), 'f\u00fc');
 
   assert.deepEqual(sweepSessions(root, [config], held, Date.now()).removed, []);
   const out = sweepSessions(root, [config], held, later);
   assert.deepEqual(out.removed.map((r) => r.path), [session(1)]);
   assert.ok(out.removed[0].bytes >= 10_000);
-  assert.deepEqual([2, 3, 4, 5, 6].filter((n) => existsSync(session(n))), [2, 3, 4, 5, 6]);
+  assert.deepEqual([2, 3, 4, 5, 6, 7].filter((n) => existsSync(session(n))), [2, 3, 4, 5, 6, 7]);
   assert.ok(existsSync(join(root, '-proj', 'not-a-session', 'f')) && existsSync(join(base, 'elsewhere', id(6), 'f')));
 });
 

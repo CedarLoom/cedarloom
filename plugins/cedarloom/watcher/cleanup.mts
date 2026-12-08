@@ -2,7 +2,7 @@
 // of a merged pull request goes, which job folder no jobs.json record lists, which dependency folders of a kept worker and which old
 // session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, sep } from 'node:path';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
@@ -20,10 +20,19 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
 const inside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
 const reason = (e: unknown) => String((e as Error).message).split('\n')[0] ?? '';
+// A folder's entries, none when it is gone or no folder.
+const names = (dir: string) => { try { return readdirSync(dir); } catch (e) { if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return []; throw e; } };
+
+// The paths in the output of `lsof -F n`, each also with its \xNN escapes decoded: lsof escapes the bytes its locale cannot print, and a
+// path that matches neither form only keeps more.
+export function heldPaths(output: string) {
+  const paths = output.split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
+  return paths.flatMap((path) => [path, Buffer.concat(path.split(/\\x([0-9a-fA-F]{2})/).map((part, i) => i % 2 ? Buffer.from([parseInt(part, 16)]) : Buffer.from(part))).toString()]);
+}
 
 // The newest change below path, path included (mtime or ctime, as an extract keeps old mtimes), its disk use and whether a .git is
 // inside. It never follows a link.
-export function walk(path: string): { newest: number; bytes: number; git: boolean } {
+function walk(path: string): { newest: number; bytes: number; git: boolean } {
   const st = lstatSync(path);
   const out = { newest: Math.max(st.mtimeMs, st.ctimeMs), bytes: st.blocks * 512, git: false };
   if (!st.isDirectory()) return out;
@@ -81,10 +90,14 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
   const removed: Removal[] = [], failed: Failure[] = [];
   if (!finished(job, status)) return { removed, failed };
   if (!isAbsolute(worktree)) throw new Error(`${worktree} is no absolute path`);
-  if (!existsSync(worktree)) return { removed, failed };
-  if (!lstatSync(worktree).isDirectory()) throw new Error(`${worktree} is no folder`);
-  const top = realpathSync(worktree);
-  if (git('rev-parse', '--show-toplevel').trim() !== top || git('rev-parse', '--absolute-git-dir') === git('rev-parse', '--path-format=absolute', '--git-common-dir')) throw new Error(`${worktree} is no linked worktree's top`);
+  // Without a trailing slash, which makes lstat follow a link.
+  const dir = resolve(worktree);
+  if (!existsSync(dir)) return { removed, failed };
+  if (!lstatSync(dir).isDirectory()) throw new Error(`${worktree} is no folder`);
+  const top = realpathSync(dir);
+  // git prints both relative to top or absolute; a main checkout's git folder is its common one.
+  const [gitDir = '', commonDir = ''] = git('rev-parse', '--git-dir', '--git-common-dir').split('\n');
+  if (git('rev-parse', '--show-toplevel').trim() !== top || resolve(top, gitDir) === resolve(top, commonDir)) throw new Error(`${worktree} is no linked worktree's top`);
   if (held.some((path) => inside(path, top)) || now - walk(top).newest < DAY) return { removed, failed };
   // Ignored folders whole, each with a trailing slash; a folder that holds a tracked file is not one, a link has no slash.
   for (const entry of git('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory').split('\0')) {
@@ -105,30 +118,43 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
 
 // Removes each Claude Code session scratch folder root/<project>/<session>/ once nothing in it changed for 3 days, no process holds
 // a path in it (held), no live session of configDirs names it and its transcript <configDir>/projects/*/<session>.jsonl did not
-// change for 3 days; a transcript Claude Code already deleted counts as unchanged. root must be this user's own folder.
+// change for 3 days. Without a transcript in configDirs (Claude Code deleted it, or the session uses another config folder) the folder
+// waits 30 days, Claude Code's default transcript retention. root must be this user's own folder.
 export function sweepSessions(root: string, configDirs: string[], held: string[], now: number) {
   const removed: Removal[] = [], failed: Failure[] = [];
-  if (!existsSync(root)) return { removed, failed };
-  const st = lstatSync(root);
+  const dir = resolve(root);
+  if (!existsSync(dir)) return { removed, failed };
+  const st = lstatSync(dir);
   if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${root} is no folder of this user`);
-  const top = realpathSync(root);
-  const listed = (dir: string) => { try { return readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; } };
-  const projects = configDirs.flatMap((dir) => listed(join(dir, 'projects')).map((name) => join(dir, 'projects', name)));
-  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
-  // Claude Code's <configDir>/sessions/<pid>.json of each open session; a pid taken over by another process only keeps more.
-  const live = new Set(configDirs.flatMap((dir) => listed(join(dir, 'sessions')).filter((name) => name.endsWith('.json')).map((name) => {
-    const record = JSON.parse(readFileSync(join(dir, 'sessions', name), 'utf8')) as { pid?: unknown; sessionId?: unknown };
-    return typeof record.pid === 'number' && typeof record.sessionId === 'string' && alive(record.pid) ? record.sessionId : '';
-  })));
+  const top = realpathSync(dir);
   const changed = (file: string) => { try { const s = statSync(file); return Math.max(s.mtimeMs, s.ctimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw e; } };
+  // Each session's newest transcript change.
+  const transcripts = new Map<string, number>();
+  for (const config of configDirs) for (const project of names(join(config, 'projects'))) {
+    for (const name of names(join(config, 'projects', project))) {
+      const id = name.slice(0, -'.jsonl'.length);
+      if (name.endsWith('.jsonl') && ID.test(id)) transcripts.set(id, Math.max(transcripts.get(id) ?? 0, changed(join(config, 'projects', project, name))));
+    }
+  }
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
+  // Claude Code's <configDir>/sessions/<pid>.json of each open session; a pid taken over by another process only keeps more. A record
+  // gone since the listing is a session that ended; one that cannot be read or parsed stops the sweep.
+  const live = new Set(configDirs.flatMap((config) => names(join(config, 'sessions')).filter((name) => name.endsWith('.json')).map((name) => {
+    let text: string;
+    try { text = readFileSync(join(config, 'sessions', name), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw e; }
+    const record = JSON.parse(text) as { pid?: unknown; sessionId?: unknown };
+    return Number.isInteger(record.pid) && (record.pid as number) > 0 && typeof record.sessionId === 'string' && alive(record.pid as number) ? record.sessionId : '';
+  })));
   // A directory entry of a link is no directory.
   for (const project of readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory())) {
-    for (const session of listed(join(top, project.name)).filter((name) => ID.test(name))) {
+    for (const session of names(join(top, project.name)).filter((name) => ID.test(name))) {
       const path = join(top, project.name, session);
       try {
         if (!lstatSync(path).isDirectory() || live.has(session) || held.some((p) => inside(p, path))) continue;
+        const transcript = transcripts.get(session);
+        if (transcript !== undefined && now - transcript < 3 * DAY) continue;
         const { newest, bytes } = walk(path);
-        if (now - newest < 3 * DAY || projects.some((dir) => now - changed(join(dir, `${session}.jsonl`)) < 3 * DAY)) continue;
+        if (now - newest < (transcript === undefined ? 30 : 3) * DAY) continue;
         rmSync(path, { recursive: true });
         removed.push({ path, bytes });
       } catch (e) { failed.push({ path, why: reason(e) }); }

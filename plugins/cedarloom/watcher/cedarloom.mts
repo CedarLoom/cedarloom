@@ -20,7 +20,7 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanBranches, cleanUnlisted, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
+import { cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
@@ -1149,8 +1149,10 @@ export function cycle(memory: Memory) {
   return { cfg, repos, handled: poll.handled, unread };
 }
 
-// The paths every process of this user holds open, working folders included, from one lsof run.
-const openPaths = () => exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n']).split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
+// The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
+const openPaths = (kept: string) => {
+  try { return heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n'])); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`); return undefined; }
+};
 const MIB = 2 ** 20;
 const logRemovals = (at: string, out: { removed: { path: string; bytes: number }[]; failed: { path: string; why: string }[] }) => {
   for (const r of out.removed) log(`${at}: removed ${r.path} (${(r.bytes / MIB).toFixed(1)} MiB on disk)`);
@@ -1177,8 +1179,7 @@ const configDirs = () => {
 // UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
 function cleanup(watched: [string, string | undefined][], daysKept: number) {
   log('cleanup started');
-  let held: string[] | undefined;
-  try { held = openPaths(); } catch (e) { log(`cleanup: open files not read, dependency and session folders kept: ${message(e)}`); }
+  const open = openPaths('dependency folders');
   const jobs = readJson<Job[]>(JOBS, []);
   const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
   for (const job of jobs) if (!repos.has(job.repo.toLowerCase())) repos.set(job.repo.toLowerCase(), [job.repo, undefined]);
@@ -1211,7 +1212,7 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
             if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
           }
           // A runtime without a worktree yet reports none.
-          if (held && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), held, Date.now()));
+          if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), open, Date.now()));
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`); }
       }
       writeJson(JOBS, jobs);
@@ -1251,8 +1252,10 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
       if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`); }
   }
-  if (held && process.getuid) {
-    try { logRemovals('cleanup: session scratch', sweepSessions(scratchRoot(), configDirs(), held, Date.now())); } catch (e) { log(`cleanup: session scratch: ${message(e)}`); }
+  // Read again: the work above can take minutes.
+  const openNow = process.getuid && openPaths('session scratch folders');
+  if (openNow) {
+    try { logRemovals('cleanup: session scratch', sweepSessions(scratchRoot(), configDirs(), openNow, Date.now())); } catch (e) { log(`cleanup: session scratch: ${message(e)}`); }
   }
   for (const path of new Set([DIR, ...clones])) {
     try {
