@@ -3,7 +3,7 @@
 // processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -825,27 +825,24 @@ function codexFingerprint(root: string): string | null {
   const hash = createHash('sha256').update('codex-plugin-bundle-v1');
   const length = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
   try {
-    if (!lstatSync(root).isDirectory()) return null;
     const pending = [root];
     for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
       const name = Buffer.from(relative(root, path));
       if (path !== root && /^(__pycache__|\.venv)$|\.(pyc|egg-info)$/.test(basename(path))) continue;
       hash.update(length(name.length)).update(name);
-      const stat = lstatSync(path);
-      if (stat.isDirectory()) {
-        hash.update('directory');
-        pending.push(...readdirSync(path).sort((a, b) => Buffer.compare(Buffer.from(b), Buffer.from(a))).map((entry) => join(path, entry)));
-      } else {
-        // Opened without following a link or waiting on a FIFO, so the file hashed is the file checked.
-        const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-        try {
-          const file = fstatSync(fd);
-          if (!file.isFile()) return null;
+      // Opened without following a link or waiting on a FIFO, so the entry hashed is the entry checked.
+      const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      try {
+        const stat = fstatSync(fd);
+        if (stat.isDirectory()) {
+          hash.update('directory');
+          pending.push(...readdirSync(path).sort((a, b) => Buffer.compare(Buffer.from(b), Buffer.from(a))).map((entry) => join(path, entry)));
+        } else if (stat.isFile() && path !== root) {
           const bytes = readFileSync(fd);
-          if (bytes.length !== file.size) return null;
-          hash.update('file').update(length(file.size)).update(bytes);
-        } finally { closeSync(fd); }
-      }
+          if (bytes.length !== stat.size) return null;
+          hash.update('file').update(length(stat.size)).update(bytes);
+        } else return null;
+      } finally { closeSync(fd); }
     }
   } catch { return null; }
   return `sha256:${hash.digest('hex')}`;
