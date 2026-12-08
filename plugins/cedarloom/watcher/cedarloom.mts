@@ -23,7 +23,7 @@ import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
-import { brief, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; issue: the owner issue of the
 // failed fix job a fix worker retries, or the issue a coordinator's worker builds; model: the build model it started on; outcome:
@@ -386,8 +386,9 @@ function countJob(job: Job, jobs: Job[]) {
 // watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
 // state and checks, the default branch's head, resumeOnReply and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
-// default branch commit whose owner issue the watcher opened or updated; empty: the repositories logged as having no commits.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; cleaned?: number; self?: string };
+// default branch commit whose owner issue the watcher opened or updated; empty: the repositories logged as having no commits;
+// reviewsAsked: the head each pull request last had its reviews requested at (requestReviews).
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; reviewsAsked: Map<string, string>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -405,6 +406,63 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   }
   return logins;
 }
+// The marker of the comment for a head on which the watcher can ask nobody but the author for a review.
+const NO_REVIEWER = (head: string) => `CedarLoom requests no review of ${head}:`;
+
+// Requests the reviews pr needs to merge (wantsReview), once per head: the reviewers watch.mts reviewers picks, the code owners' and
+// rules' teams only of the repository's own organization. With nobody but its author to ask it posts one comment per head that says why.
+function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | undefined, poll: Poll) {
+  const at = `${repo}#${pr.number}`;
+  if (!wantsReview(pr) || poll.reviewsAsked.get(at) === pr.headRefOid) return;
+  if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
+  // Set first: a request that fails is logged and not repeated on the next poll.
+  poll.reviewsAsked.set(at, pr.headRefOid);
+  const owner = (repo.split('/')[0] ?? '').toLowerCase();
+  const files = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/files?per_page=100`, '--jq', '.[] | .filename, (.previous_filename // empty)').split('\n').filter(Boolean);
+  const coded = changedOwners(codeowners?.text ?? '', files);
+  let account: { type: string; id: number } | undefined;
+  const ownerAccount = () => (account ??= JSON.parse(gh('api', `repos/${repo}`, '--jq', '{type: .owner.type, id: .owner.id}')) as { type: string; id: number });
+  // A rules read that fails (a plan without rulesets, say) names no team, as for the signature rule.
+  let required: RequiredReviewer[] = [];
+  try { required = lines<RequiredReviewer>('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]?'); } catch (e) {
+    note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`);
+  }
+  // A team that cannot be read is left out and logged, as in ownersOf.
+  const ruled = rulesetTeams(required, files).flatMap((id) => {
+    try { return [gh('api', `organizations/${ownerAccount().id}/team/${id}`, '--jq', '.slug').trim()]; } catch (e) {
+      note(poll, `${at} team ${id}`, `left out: ${message(e)}`);
+      return [];
+    }
+  });
+  const teams = [...coded.teams.filter(([org]) => org.toLowerCase() === owner).map(([, team]) => team), ...ruled];
+  const requested = JSON.parse(gh('api', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] };
+  // Reviewed: an approval or change request of this head that stands; a comment, a dismissed review or one of an earlier head leaves its author to ask again.
+  const reviewed = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${pr.headRefOid}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`).split('\n').filter(Boolean);
+  // An organization's admins include its owners; a user's repository has its owner alone.
+  const fallback = () => ownerAccount().type === 'User' ? [owner] : gh('api', '--paginate', `repos/${repo}/collaborators?permission=admin&per_page=100`, '--jq', '.[].login').split('\n').filter(Boolean);
+  const r = reviewers(pr, { owners: { logins: coded.logins, teams }, fallback, requested, reviewed });
+  // Each reviewer's name for the log and its request field.
+  const asks: [string, string][] = [...r.users.map((u): [string, string] => [u, `reviewers[]=${u}`]), ...r.teams.map((t): [string, string] => [`@${owner}/${t}`, `team_reviewers[]=${t}`])];
+  if (asks.length) {
+    const ask = (field: string[]) => gh('api', '-X', 'POST', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, ...field.flatMap((f) => ['-f', f]));
+    // GitHub refuses the whole request for one reviewer it refuses (no access, say): then each goes on its own.
+    let asked = asks.map(([name]) => name);
+    const refused: string[] = [];
+    try { ask(asks.map(([, f]) => f)); } catch {
+      asked = [];
+      for (const [name, f] of asks) try { ask([f]); asked.push(name); } catch (e) { refused.push(`${name} (${message(e)})`); }
+    }
+    note(poll, `${at} reviews`, `at ${pr.headRefOid.slice(0, 7)}${asked.length ? ` review requested from ${asked.join(', ')}` : ''}${refused.length ? `; refused: ${refused.join(', ')}` : ''}`);
+  } else if (r.none) {
+    // A watcher restart forgets reviewsAsked: the comment's marker keeps it to one per head.
+    const marker = NO_REVIEWER(pr.headRefOid);
+    if (!gh('api', '--paginate', `repos/${repo}/issues/${pr.number}/comments?per_page=100`, '--jq', '.[].body').includes(marker)) {
+      comment(repo, pr.number, `${marker} it waits for ${pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER) ? 'the owner' : 'a required review'}, and nobody but its author, ${pr.author?.login ?? '(deleted)'}, is a code owner of its changed files, a reviewer its rules require, or the repository's owner or an admin of it. GitHub refuses a review request to a pull request's author, so the review is yours to arrange.`);
+    }
+    note(poll, `${at} reviews`, `no review requested at ${pr.headRefOid.slice(0, 7)}: nobody but the author to ask`);
+  }
+}
+
 // waiting: the workers that wait for an answer, by pull request; merging: the repositories with a running conflict follow-up, which
 // holds every other there, so two do not merge the base into overlapping files at once.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
@@ -615,6 +673,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (d.resume) {
             if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
             unlabel(repo, pr.number);
+            pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
           }
           startFollowUp(repo, clone(), pr, { ...d, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, cfg.models.build, poll);
           poll.running.add(key(repo, pr.number));
@@ -657,10 +716,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       poll.handled.push(pr.url);
       note(poll, at, message(e));
     }
+    if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e)); }
   }
 
-  // Merged or closed: the worker goes through the adapter.
+  // Merged or closed: the worker goes through the adapter, and its review request is forgotten.
   const open = new Set(prs.map((pr) => pr.number));
+  for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && j.repo.toLowerCase() === repo.toLowerCase() && !open.has(j.pr))) {
     try {
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
@@ -1144,7 +1205,7 @@ async function run() {
   process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map() };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
