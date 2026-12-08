@@ -95,9 +95,11 @@ test('host capacity: ps gives one sample per outermost agent session, summing it
     '  202   201 100000 /Users/me/.local/bin/claude',
     '  300     1 400000 codex',
     '  400     1      0 claude',
+    '  500     1 600000 /opt/homebrew/Caskroom/antigravity-cli/1.5.25/antigravity',
+    '  600     1 700000 /Applications/Antigravity.app/Contents/MacOS/Antigravity',
     '',
   ].join('\n');
-  assert.deepEqual(parsePs(ps), [{ pid: 200, bytes: 900000 * 1024, codex: false }, { pid: 300, bytes: 400000 * 1024, codex: true }]);
+  assert.deepEqual(parsePs(ps), [{ pid: 200, bytes: 900000 * 1024, claude: true }, { pid: 300, bytes: 400000 * 1024, claude: false }, { pid: 500, bytes: 600000 * 1024, claude: false }]);
   assert.throws(() => parsePs('PID PPID RSS COMM\n'));
   assert.throws(() => parsePs(''));
 });
