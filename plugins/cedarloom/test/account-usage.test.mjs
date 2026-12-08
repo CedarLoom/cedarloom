@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageTerms } from '../skills/coordinate/account-usage.mts';
-import { parseCodexRateLimits, parseCswap } from '../skills/coordinate/host-usage.mts';
+import { parseAgyUsage, parseCodexAuth, parseCodexRateLimits, parseCswap } from '../skills/coordinate/host-usage.mts';
 
 const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
 const account = (number, { active = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 2 * H + 3.5 * DAY, status = 'ok', age = 60, models = {} } = {}) =>
@@ -73,6 +73,10 @@ test('account usage: a candidate whose model window is at its line on every acco
   assert.deepEqual(terms(read(account(1, { active: true, models: window(95) })), NO_BURN, { host: 'claude', model: 'sonnet' }), []);
   assert.deepEqual(terms(read(account(1, { active: true, models: window(95) }), account(2, { models: window(40) }))), []);
   assert.deepEqual(terms(read(account(1, { active: true }))), []);
+  // Account 1 has host room but a full opus window; account 2 has opus room but is at its 7-day line: no account can run opus.
+  assert.deepEqual(terms(read(account(1, { active: true, models: window(96) }), account(2, { p7: 97, models: window(40) }))), [['model-window', 0]]);
+  // An account with room and no opus window of its own can run it.
+  assert.deepEqual(terms(read(account(1, { active: true, models: window(96) }), account(2))), []);
 });
 
 test('account usage: Codex at 95 % of its 5-hour window adds no room, and a host without a reading starts by the other terms', () => {
@@ -113,4 +117,26 @@ test('account usage: paired readings give the burn, leaving out resets, short or
   assert.deepEqual(burn(Array(5).fill({ ...sample, points7: 0 })), { b5: 10, b7: null });
   for (const text of [null, '', '{', '{"claude":{"reading":null,"samples":[{"at":1,"workerHours":-1,"points5":0,"points7":0}]}}', '{"claude":{"reading":{"at":1,"working":1,"accounts":{"x":{}}},"samples":[]}}', '{"other":{"reading":null,"samples":[]}}']) assert.equal(parseUsageSamples(text), null, String(text));
   assert.deepEqual(parseUsageSamples('{"codex":{"reading":null,"samples":[]}}'), { codex: { reading: null, samples: [] } });
+});
+
+test('account usage: agy usage gives each listed model its group\'s windows, an unstarted 5-hour bucket reads 0 without a reset, and no matched model is refused', () => {
+  const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, reset_time });
+  const usage = JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+    { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon, Orchestrator (Neon)', buckets: [bucket('weekly', 0.75, '2026-12-08T12:00:00Z'), bucket('5h', 1, '1970-01-01T00:00:00Z')] },
+  ] } } });
+  const models = 'Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-pro-orchestrator-neon\tOrchestrator (Neon)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n';
+  const windows = { five: { pct: 0, resetsAt: null }, seven: { pct: 25, resetsAt: Date.parse('2026-12-08T12:00:00Z') } };
+  assert.deepEqual(parseAgyUsage(usage, models).models, { 'gemini-4-neon-high': windows, 'gemini-pro-orchestrator-neon': windows });
+  assert.throws(() => parseAgyUsage(usage, 'other-model\tOther\n'));
+});
+
+test('account usage: codex-auth gives every account by its key with its windows and reading age, and never its email', () => {
+  const text = JSON.stringify({ schema_version: 1, command: 'list', accounts: [
+    { number: 1, account_key: 'user-a::account-1', email: 'someone@example.com', active: true, usage: { source: 'cache', updated_at: NOW / 1000 - 120, primary: { used_percent: 95, window_minutes: 300, resets_at: NOW / 1000 + 3600 }, secondary: { used_percent: 20, window_minutes: 10080, resets_at: NOW / 1000 + 86400 } } },
+    { number: 2, account_key: 'user-b::account-2', email: 'other@example.com', active: false, usage: { source: 'none', primary: null, secondary: null } },
+  ] });
+  const [one, two] = parseCodexAuth(text, NOW);
+  assert.deepEqual(one, { host: 'codex', id: 'user-a::account-1', active: true, disabled: false, status: 'ok', age: 120, five: { pct: 95, resetsAt: NOW + 3600 * 1000 }, seven: { pct: 20, resetsAt: NOW + 86400 * 1000 }, models: {} });
+  assert.deepEqual([two.status, two.age], ['no_data', Infinity]);
+  assert.doesNotMatch(JSON.stringify([one, two]), /example/);
 });

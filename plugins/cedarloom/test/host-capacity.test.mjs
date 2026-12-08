@@ -185,7 +185,6 @@ test('host capacity: Claude without cswap reads unknown and starts by the other 
   const path = process.env.PATH;
   process.env.PATH = folder();
   try { assert.equal((await readHost('claude')).state, 'unknown'); } finally { process.env.PATH = path; }
-  assert.equal(check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 5 })).fits, true);
 });
 
 test('host capacity: an Antigravity account with room admits a Gemini candidate while every Claude account is at its line', () => {

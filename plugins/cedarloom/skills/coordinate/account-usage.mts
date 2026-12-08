@@ -33,11 +33,11 @@ const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok
 const reachable = (accounts: Account[]) => counted(accounts).filter((a) => a.active || !a.disabled);
 const windowed = (accounts: Account[]) => accounts.flatMap((a) => (a.five && a.seven ? [{ a, five: a.five, seven: a.seven }] : []));
 
-// This precheck's reading of one host for its burn, by account id; null without an account with both host windows. It keeps the
-// disabled accounts: a switcher may switch away from one between two readings, and its points then still count.
+// This precheck's reading of one host for its burn, by account id; null unless the active account, which the workers burn, counts
+// with both host windows. It keeps the disabled accounts: a switcher may switch away from one between two readings, and its points then still count.
 export function snapshotOf(usage: HostUsage, working: number, at: number): Snapshot | null {
   const pool = usage.state === 'read' ? windowed(counted(usage.accounts)) : [];
-  return pool.length ? { at, working, accounts: Object.fromEntries(pool.map(({ a, five, seven }) => [a.id, { p5: five.pct, r5: five.resetsAt, p7: seven.pct, r7: seven.resetsAt }])) } : null;
+  return pool.some(({ a }) => a.active) ? { at, working, accounts: Object.fromEntries(pool.map(({ a, five, seven }) => [a.id, { p5: five.pct, r5: five.resetsAt, p7: seven.pct, r7: seven.resetsAt }])) } : null;
 }
 
 // usage-samples.json, per host; a missing, empty or corrupt file gives null, so every burn is unknown.
@@ -84,7 +84,9 @@ export function burn(samples: BurnSample[]): Burn {
 // Each host's reading for the report: its reader and each account's 5-hour and 7-day percentages.
 export function usageNumbers(usage: Usage): string[] {
   if (usage.state === 'off') return [`usage: off (${usage.why})`];
-  return usage.hosts.map((h) => `${h.host} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${pct(a.five)}/${pct(a.seven)}%${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}`);
+  // An account without host windows (Antigravity) shows each distinct model window instead.
+  const windows = (a: Account) => (a.five || a.seven ? `${pct(a.five)}/${pct(a.seven)}%` : `models ${[...new Set(Object.values(a.models).map((w) => `${pct(w.five)}/${pct(w.seven)}%`))].join(' ') || 'none'}`);
+  return usage.hosts.map((h) => `${h.host} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${windows(a)}${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}`);
 }
 
 // The usage terms of the host limit for a start on candidate, each a total of workers, and the lead of the report when its host's usage is unknown, which leaves the start to the other terms. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
@@ -100,12 +102,15 @@ export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null
   const until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
   // A 5-hour window that resets within the look-ahead counts as unused.
   const resets5 = (five: Window) => five.resetsAt !== null && five.resetsAt <= until;
+  const under = (w: Windows) => (!w.five || w.five.pct < LINE_5H || resets5(w.five)) && (!w.seven || w.seven.pct < LINE_7D);
   const terms: UsageTerm[] = [];
   const pool = windowed(reach);
+  let room = '';
   if (pool.length) {
     // An account at its 7-day line adds no 5-hour room, and one at its 5-hour line until after the look-ahead adds no 7-day room.
     const room5 = pool.filter(({ seven }) => seven.pct < LINE_7D).reduce((s, { five }) => s + Math.max(0, LINE_5H - (resets5(five) ? 0 : five.pct)), 0);
     const room7 = pool.filter(({ five }) => five.pct < LINE_5H || resets5(five)).reduce((s, { seven }) => s + Math.max(0, LINE_7D - seven.pct), 0);
+    room = `, ${host} 5-hour room ${room5.toFixed(0)}, 7-day room ${room7.toFixed(0)}`;
     const earliest = (w: 'five' | 'seven') => {
       const resets = pool.map((p) => p[w].resetsAt).filter((t): t is number => t !== null);
       return resets.length ? `, earliest reset ${clock(Math.max(now, Math.min(...resets)))}` : '';
@@ -116,10 +121,10 @@ export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null
     if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every ${host} account at its 5-hour line${earliest('five')}` });
     else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `${host} 5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
   }
+  // Where the reading has the model's window, one account must have room for the start: its host windows under the lines, and its model window, where it has one, too.
   const key = model.toLowerCase();
-  const under = (w: Windows) => (!w.five || w.five.pct < LINE_5H || resets5(w.five)) && (!w.seven || w.seven.pct < LINE_7D);
-  const own = reach.flatMap((a) => (a.models[key] ? [a.models[key]] : []));
-  if (own.length && !own.some(under)) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window is at its line on every ${host} account` });
+  const fits = (a: Account) => under(a) && (!a.models[key] || under(a.models[key]));
+  if (reach.some((a) => a.models[key]) && !reach.some(fits)) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window is at its line on every ${host} account with room` });
   const shown = (b: number | null) => (b === null ? 'unknown' : b.toFixed(1));
-  return { terms, lead: null, numbers: pool.length ? [`${host} burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour`] : [] };
+  return { terms, lead: null, numbers: pool.length ? [`${host} burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour${room}`] : [] };
 }

@@ -100,7 +100,8 @@ export function parseCodexAuth(text: string, now: number): Account[] {
 // that model's windows; the others are the account's.
 export function parseCodexRateLimits(result: unknown): Account {
   if (!isObject(result)) throw new Error('codex app-server sent no rate limits');
-  const byId = isObject(result['rateLimitsByLimitId']) ? Object.values(result['rateLimitsByLimitId']) : [result['rateLimits']];
+  const listed = isObject(result['rateLimitsByLimitId']) ? Object.values(result['rateLimitsByLimitId']) : [];
+  const byId = listed.length ? listed : [result['rateLimits']];
   const keys = { pct: 'usedPercent', minutes: 'windowDurationMins', resets: 'resetsAt' };
   let own = blank();
   const models: Record<string, Windows> = {};
@@ -131,9 +132,10 @@ export function parseAgyUsage(usageText: string, modelsText: string): Account {
       if (b['window'] === '5h') windows.five = window;
       else if (b['window'] === 'weekly') windows.seven = window;
     }
-    const listed = /Models within this group:\s*(.*)$/.exec(String(g['description'] ?? ''))?.[1]?.split(',').map((n) => n.trim()) ?? [];
+    const listed = /Models within this group:\s*([^\n]*)/.exec(String(g['description'] ?? ''))?.[1]?.split(',').map((n) => n.trim()) ?? [];
     for (const { slug, name } of slugs) if (listed.includes(name) || listed.includes(name.replace(/\s*\([^)]*\)$/, ''))) models[slug] = windows;
   }
+  if (!Object.keys(models).length) throw new Error('agy usage matched no model of agy models');
   return { host: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models };
 }
 
@@ -145,12 +147,14 @@ const call = async (file: string, args: string[]) => (await promisify(execFile)(
 function appServer(file: string): Promise<unknown> {
   const child = spawn(file, ['app-server'], { env: env(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const lines = createInterface({ input: child.stdout });
+  let timer: NodeJS.Timeout | undefined;
   return new Promise<unknown>((done, fail) => {
     child.on('error', fail);
     child.stdin.on('error', fail);
-    setTimeout(() => fail(new Error('codex app-server ran past 10 s')), CALL_MS).unref();
+    timer = setTimeout(() => fail(new Error('codex app-server ran past 10 s')), CALL_MS);
     child.on('exit', () => fail(new Error('codex app-server ended before it read the rate limits')));
-    createInterface({ input: child.stdout }).on('line', (line) => {
+    lines.on('line', (line) => {
       let message: { id?: number; result?: unknown; error?: unknown };
       try { message = JSON.parse(line); } catch { return; }
       if (message.error !== undefined && (message.id === 1 || message.id === 2)) return fail(new Error('codex app-server refused the rate limits read'));
@@ -158,7 +162,13 @@ function appServer(file: string): Promise<unknown> {
       if (message.id === 2) done(message.result);
     });
     send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'cedarloom', version: '0' } } });
-  }).finally(() => child.kill('SIGKILL'));
+  }).finally(() => {
+    clearTimeout(timer);
+    lines.close();
+    child.stdin.destroy();
+    child.stdout.destroy();
+    child.kill('SIGKILL');
+  });
 }
 
 const failed = (e: unknown, name: string) => ((e as { code?: unknown }).code === 'ETIMEDOUT' || (e as { killed?: boolean }).killed ? `${name} ran past 10 s` : (e as Error).message.startsWith(name) ? (e as Error).message : `${name} failed`);
@@ -186,7 +196,7 @@ export async function readHost(host: Host, now = Date.now()): Promise<HostUsage>
 export function readUsage(hosts: Host[]): HostUsage[] {
   if (!hosts.length) return [];
   try {
-    const read = JSON.parse(execFileSync(process.execPath, [SELF, ...hosts], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
+    const read = JSON.parse(execFileSync(process.execPath, [SELF, ...hosts], { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
     if (Array.isArray(read) && read.length === hosts.length) return read as HostUsage[];
   } catch { /* each host reads unknown below */ }
   return hosts.map((host) => ({ host, reader: 'host-usage.mts', state: 'unknown', why: 'the usage readers failed' }));
@@ -199,6 +209,4 @@ if (process.argv[1] === SELF) {
     process.exit(2);
   }
   console.log(JSON.stringify(await Promise.all(hosts.map((h) => readHost(h)))));
-  // The app server's stdout keeps the loop alive past its kill.
-  process.exit(0);
 }
