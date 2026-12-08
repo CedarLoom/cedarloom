@@ -195,7 +195,7 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
 }
 
 // The model names host lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
-function listedModels(host: Host, env: Env): string[] | undefined {
+export function listedModels(host: Host, env: Env): string[] | undefined {
   const file = program(host === 'codex' ? 'codex' : 'agy', env['PATH'] ?? '');
   if (!file) return undefined;
   try {

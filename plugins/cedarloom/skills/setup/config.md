@@ -29,7 +29,9 @@ Absent: propose it with each key that has a value, the committed file also with 
 
 ## Machine config
 
-Outside the repository the skill writes this file alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. With `models` only when the user asks; the features, the mode and the watcher's settings, each asked:
+Outside the repository the skill writes this file alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. The model roles, the features, the mode and the watcher's settings, each asked:
+
+- `models`: run `node <skill folder>/hosts.mts` and show its output up to `models:` as it is. It lists the hosts found with their version, account switcher and room now, then the proposed roles: each role's current candidates, and one fallback on another host whose model list reads. It reads no sign-in and prints no address; add none. Ask one question, recommending the first: write these roles to the machine config, keep the current roles, or name what to change. Write: the plan item's `models` becomes the JSON after `models:`. Name what to change: apply the named changes to that JSON and show the roles again. Keep: `models` stays as it is. Where it exits 1, show its errors as the owner's to fix and propose no roles.
 
 - `features`: ask which features to turn on, one multiSelect question with one option each, preselecting the current values (defaults: `rules`, `guard` and `away` on, `monitor` off). `rules` adds the working rules to each session, `guard` refuses the owner's gh calls (merges outside the merge path, releases, admin settings, the gh token), `away` keeps the `away` command and refuses questions while away or where nobody answers, as far as the host lets a hook (your host notes), `monitor` adds the mishap line and the usage report. Write only the values that differ from the defaults.
 - `mode` (`here` default, or `away`), recommending `here`: how each new session starts.
@@ -66,5 +68,5 @@ Offer, accepted or declined: where the repository has no `.github/ISSUE_TEMPLATE
 
 ## Review and report
 
-- Review: each new or changed config passes `check` (the machine config as above), and holds only the keys and values the plan named. No refused key stays, `models` appears only where the user asked.
+- Review: each new or changed config passes `check` (the machine config as above), and holds only the keys and values the plan named. No refused key stays. The machine config's `models` changed only where the user answered to write the roles, and other keys only as answered.
 - Report: each config item with each stale key it dropped, the watcher's start and stop commands, and each label not created.

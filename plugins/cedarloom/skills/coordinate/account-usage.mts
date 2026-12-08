@@ -5,7 +5,7 @@ export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
 // The switch lines: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window, and the week is not paced. They assume cswap's autoswitch.threshold 90 and autoswitch.weeklyThreshold 95.
-const LINE_5H = 90, LINE_7D = 95;
+export const LINE_5H = 90, LINE_7D = 95;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 export type Window = { pct: number; resetsAt: number | null };
