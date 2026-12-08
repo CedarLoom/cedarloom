@@ -87,7 +87,7 @@ A critical change replaces steps 2 to 4 of the default flow with five steps, the
 4. **Review** by each configured reviewer. Each brief adds the acceptance rows CI does not run and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `xhigh` and a security review on the hosts that have one ([Hosts](plugins.md#hosts)), and skips them where the [review loop](review-loop.md#reviewers) says.
 5. **Rounds**: a Blocking or Important finding starts a round, with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run. Findings left after round 2 go to the owner, and the pull request stays open.
 
-Models: each Claude reviewer runs at effort `high`, or at its own effort when that is higher. Verify and recheck run on the verifier, the strongest Claude reviewer, by the same rule ([Model map](plugins.md#model-map)).
+Models: each Claude reviewer runs at effort `high`, or at its own effort when that is higher. Verify and recheck run on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins.md#model-map)).
 
 Example: a change to an API's token check writes a spec with one row per requirement. One row: "an expired token is refused", test `auth.test.mjs`, rejects code that skips the expiry. The verify subagent passes the spec, the session builds row by row, and the reviewers add a security pass.
 

@@ -106,9 +106,12 @@ function agents() {
 // A TOML multi-line basic string.
 const tomlText = (s) => `"""\n${s.replace(/\\/g, '\\\\').replace(/"""/g, '""\\"')}"""`;
 
-// Each agent as a Codex agent role, on its role's codex model where the defaults name one.
+// The first candidate on host of a role in the defaults; review's across its reviewers in order.
+const firstOn = (models, role, host) => models[role].flat().find((c) => c.host === host);
+
+// Each agent as a Codex agent role, on its role's first Codex candidate where the defaults name one.
 function codexAgent({ name, description, body, role }, models) {
-  const codex = models[role].codex;
+  const codex = firstOn(models, role, 'codex');
   const lines = [`name = ${JSON.stringify(`cedarloom-${name}`)}`, `description = ${JSON.stringify(description)}`];
   if (codex?.model) lines.push(`model = ${JSON.stringify(codex.model)}`);
   if (codex?.effort) lines.push(`model_reasoning_effort = ${JSON.stringify(codex.effort)}`);
@@ -116,10 +119,10 @@ function codexAgent({ name, description, body, role }, models) {
   return `${lines.join('\n')}\n`;
 }
 
-// Each agent as an Antigravity subagent, on its role's tier.
+// Each agent as an Antigravity subagent, on its role's first Antigravity candidate where the defaults name one, else the host default.
 function antigravityAgent({ name, description, tools, body, role }, models) {
   const mapped = [...new Set(tools.flatMap((t) => AGY_TOOLS[t] ?? []))];
-  const tier = models[role].antigravity ?? 'inherit';
+  const tier = firstOn(models, role, 'antigravity')?.model ?? 'inherit';
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\ntools: [${mapped.join(', ')}]\nmodel: ${tier}\nmainAgent: false\nsubagent: true\n---\n\n${body}`;
 }
 

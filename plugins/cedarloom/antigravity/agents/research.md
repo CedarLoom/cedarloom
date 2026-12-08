@@ -2,7 +2,7 @@
 name: research
 description: "Research agent of the CedarLoom workflow: one item of a research task, when items run in parallel. Not for direct use."
 tools: [read_file, run_command, write_file, search_web]
-model: flash
+model: inherit
 mainAgent: false
 subagent: true
 ---
