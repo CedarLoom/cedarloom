@@ -10,7 +10,7 @@ Build the graph over the whole scope before planning any close.
 ## Canonical issue
 
 - Choose it by clarity, history, active work, useful discussion and completeness, not by age.
-- Before a source closes, the canonical issue holds every unique requirement, piece of evidence, constraint, acceptance criterion and link of the sources, each credited to its source issue, and any disagreement still open. Verify that in the plan: the canonical edit comes first, the duplicate close names it in `duplicateOf`.
+- Before a source closes, the canonical issue holds every unique requirement, piece of evidence, constraint, acceptance criterion and link of the sources, each credited to its source issue, and any disagreement still open. Verify that in the plan: the canonical edit comes first, the duplicate close names it in `duplicateOf`. The source's blocked-by relationships move to the canonical issue first too, its blockers and the issues it blocks, each a `blocked-by` action: a closed blocker no longer holds its dependents.
 - Where separate delivery has value, keep the issues apart instead of merging them: a parent with a task list, and a `blocked-by` action for each order between them. Never fold unrelated work into one large issue.
 - GitHub merges no issue histories: consolidation is an edit, links and closes.
 

@@ -4,7 +4,7 @@ description: "Turns a goal into issues, or takes given issues, starts one worker
 disable-model-invocation: true
 argument-hint: "<repository path> [<issue numbers> | <goal> | status]"
 metadata:
-  writes: "The issues you approve, one brief file per worker under `$XDG_STATE_HOME/cedarloom/coordinate/`, and each worker's worktree through the adapter. It merges, pushes and comments nothing itself."
+  writes: "The issues you approve and the blocked-by relationships between those it creates from a goal, one brief file per worker under `$XDG_STATE_HOME/cedarloom/coordinate/`, and each worker's worktree through the adapter. It merges, pushes and comments nothing itself."
   claude-only: "true"
 ---
 
