@@ -24,11 +24,12 @@ type Failure = { at: string; error: string };
 type View = { state: string; stateReason: string | null; updatedAt: string; title: string; body: string; labels: { name: string }[]; milestone: { title: string } | null; comments: { body: string; createdAt: string; author: { login: string } | null }[]; blockedBy?: string[] };
 
 const BASE = '.cedarloom/backlog';
-const REPO = /^[\w.-]+\/[\w.-]+$/;
+// No . or .. as the name: the plan's repository and a blocker's go into gh api paths.
+const REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
 const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'milestone', 'close', 'reopen', 'blocked-by'];
 // A blocker in another repository: owner/repo#n.
-const REF = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/;
+const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
 // Each blocker as owner/repo#n, open or closed, the list the watcher reads (docs/watcher.md, Blocked).
 const BLOCKERS = '.[] | "\\(.repository_url | sub("^.*/repos/"; ""))#\\(.number)"';
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];

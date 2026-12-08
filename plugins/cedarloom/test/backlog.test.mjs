@@ -165,7 +165,7 @@ test('backlog apply: blocked-by adds a blocker by its issue id, in this reposito
   ]);
   assert.deepEqual(blockers, { 7: ['acme/app#3', 'acme/lib#5'], 8: [] });
   assert.deepEqual([first.done, again.done], [['a1', 'a2', 'a3'], ['a1', 'a2', 'a3']]);
-  assert.throws(() => plan([{ id: 'a1', issue: 7, kind: 'blocked-by', blocker: 'acme/app#7' }]), /blocked-by needs blocker/);
+  for (const blocker of ['acme/app#7', 'acme/..#1']) assert.throws(() => plan([{ id: 'a1', issue: 7, kind: 'blocked-by', blocker }]), /blocked-by needs blocker/);
 });
 
 test('backlog apply: a duplicate closes only after the canonical issue took its edit', () => {
