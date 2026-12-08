@@ -116,7 +116,8 @@ test('summary: a 7d period counts 7 days, its Seen lines per week over them, and
       { host: 'claude', day, kind: 'subagent', name: 'review', count: 1, errors: 0 },
       { host: 'codex', day, kind: 'tool', name: 'acme_lookup', count: 1, errors: 0 },
     ], tokens: [{ day, model: 'claude-acme-internal', input_tokens: 1, output_tokens: 0, cache_creation_input_tokens: 0 }] },
-    mishaps: { causes: [{ kind: 'waste', status: 'new', seen: [day, day] }] },
+    // Seen 7 days ago lies outside the 7 days that end today.
+    mishaps: { causes: [{ kind: 'waste', status: 'new', seen: [new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10), day, day] }] },
     outcomes: [],
   };
   const text = summary(data, { plugin_version: '0.21.0', host: 'all', period: '7d' });

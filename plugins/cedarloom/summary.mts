@@ -148,18 +148,23 @@ function render(front: Record<string, string>, tables: Record<string, string[][]
 // The summary of one user's report data, holding only the names `shared` keeps.
 export function summary(data: Data, meta: { plugin_version: string; host: string; period: string }): string {
   const { scan } = data;
-  const from = scan.since?.slice(0, 10);
-  const seen = data.mishaps.causes.map((c) => c.seen.filter((day) => !from || day >= from));
-  // The whole days of the period: n for <n>d, the started days of <n>h, a date to today, and for all the first to the last day with data.
+  // The whole days of the period: n for <n>d, the started days of <n>h, a date to today, and for all the first to the last day with
+  // data. The Seen lines count from the first of those days, so the rate per week divides by the days it counts.
   const span = /^(\d+)([hd])$/.exec(meta.period);
   const at = (day: string) => Math.floor(Date.parse(day) / DAY);
-  let first = Infinity;
-  let last = -Infinity;
-  for (const day of [...scan.usage, ...scan.tokens, ...data.outcomes].map((r) => r.day).concat(seen.flat())) {
-    first = Math.min(first, at(day));
-    last = Math.max(last, at(day));
+  const today = at(new Date().toISOString());
+  let days = span ? Math.max(1, span[2] === 'd' ? Number(span[1]) : Math.ceil(Number(span[1]) / 24)) : scan.since ? Math.max(1, today - at(scan.since) + 1) : 0;
+  const from = days ? new Date((today - days + 1) * DAY).toISOString().slice(0, 10) : undefined;
+  const seen = data.mishaps.causes.map((c) => c.seen.filter((day) => !from || day >= from));
+  if (!days) {
+    let first = Infinity;
+    let last = -Infinity;
+    for (const day of [...scan.usage, ...scan.tokens, ...data.outcomes].map((r) => r.day).concat(seen.flat())) {
+      first = Math.min(first, at(day));
+      last = Math.max(last, at(day));
+    }
+    days = last >= first ? last - first + 1 : 1;
   }
-  const days = Math.max(1, span ? (span[2] === 'd' ? Number(span[1]) : Math.ceil(Number(span[1]) / 24)) : from ? at(new Date().toISOString()) - at(from) + 1 : last >= first ? last - first + 1 : 1);
   const sum = <T,>(rows: T[], key: (r: T) => string[], values: (r: T) => number[]) => {
     const totals = new Map<string, number[]>();
     for (const r of rows) {
@@ -236,7 +241,7 @@ function merge(paths: string[]): string {
     const rows = new Map<string, string[][]>();
     for (const s of summaries) for (const r of s.tables[name]!) {
       const key = r.slice(0, keys).join('\0');
-      rows.set(key, [...(rows.get(key) ?? []), r]);
+      rows.set(key, rows.get(key) ?? []).get(key)!.push(r);
     }
     const errors = columns.findIndex(([column]) => column === 'errors per 100 uses');
     const out = [...rows.values()].map((rs) => ({
