@@ -109,7 +109,7 @@ export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: 
 
 // The issues with only trusted text, for a run nobody watches (--trusted-only): an issue whose author has no write access keeps its
 // number and fields but loses its title, body and comments; a comment whose author has none loses its body. writes(login): write
-// access to the repository, the rule the watcher's level b applies to whoever marks an issue ready.
+// access to the repository, the rule the watcher's ready issues apply to whoever marks an issue ready.
 export function trustedOnly(issues: Record<string, unknown>[], writes: (login: string) => boolean): Record<string, unknown>[] {
   const trusted = (node: unknown) => {
     const login = isObject(node) && isObject(node['author']) ? node['author']['login'] : null;

@@ -83,7 +83,7 @@ The file holds no project, repository, session id, path, user name, prompt, caus
 
 ## Worker outcomes
 
-The [watcher](watcher.md) appends one JSON line to `outcomes.jsonl` in its state folder each time one of its workers ends, coordinators and weekly runs apart. A line holds only `day` (UTC), `outcome`, `runtime`, `model` (one word as above, `null` for a coordinator's worker), `repo` (the job's `owner/repo`) and `issue` (the issue or pull request number, `null` without one). The outcome is one of:
+The [watcher](watcher.md) appends one JSON line to `outcomes.jsonl` in its state folder each time one of its workers ends, coordinators and scheduled runs apart. A line holds only `day` (UTC), `outcome`, `runtime`, `model` (one word as above, `null` for a coordinator's worker), `repo` (the job's `owner/repo`) and `issue` (the issue or pull request number, `null` without one). The outcome is one of:
 
 - `merged`: the watcher merged the pull request; the last worker on it gets the line, when the merge happens;
 - `failed`: the worker failed, or ended without a pull request; one that opened a pull request on its branch but left no readable result file counts as done, not failed;

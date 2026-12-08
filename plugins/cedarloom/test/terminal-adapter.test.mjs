@@ -62,7 +62,7 @@ test('terminal adapter: start launches the script through the prefix, claude get
   };
   writeFileSync(join(root, 'brief.md'), 'the brief');
 
-  const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+  const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
   const dir = join(state, 'cedarloom', 'terminal-adapter', job);
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
   // The prompt names the brief's copy in the worktree.
