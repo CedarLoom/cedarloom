@@ -440,7 +440,8 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   // An organization's admins include its owners; a user's repository has its owner alone.
   const fallback = () => ownerAccount().type === 'User' ? [owner] : gh('api', '--paginate', `repos/${repo}/collaborators?permission=admin&per_page=100`, '--jq', '.[].login').split('\n').filter(Boolean);
   const r = reviewers(pr, { owners: { logins: coded.logins, teams }, fallback, requested, reviewed });
-  const asks = [...r.users.map((u) => [u, `reviewers[]=${u}`]), ...r.teams.map((t) => [`@${owner}/${t}`, `team_reviewers[]=${t}`])] as const;
+  // Each reviewer's name for the log and its request field.
+  const asks: [string, string][] = [...r.users.map((u): [string, string] => [u, `reviewers[]=${u}`]), ...r.teams.map((t): [string, string] => [`@${owner}/${t}`, `team_reviewers[]=${t}`])];
   if (asks.length) {
     const ask = (field: string[]) => gh('api', '-X', 'POST', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, ...field.flatMap((f) => ['-f', f]));
     // GitHub refuses the whole request for one reviewer it refuses (no access, say): then each goes on its own.
