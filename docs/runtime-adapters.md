@@ -44,6 +44,7 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
 - `result` holds the parsed result file, or `null` while the worker runs or when it left none.
 - `stop` ends the worker. Its status then follows the result file it left, if any. An adapter that cannot stop a running worker exits with status 2 and a stderr message, as any runtime error, that names what to stop by hand.
 - `cleanup` refuses a running worker and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. Otherwise it removes the worktree and the job's state.
+- The watcher's daily cleanup removes ignored dependency folders in the `worktree` that `status` names for an ended worker it keeps ([Daily cleanup](watcher.md#daily-cleanup)), when that folder is the top of a linked git worktree.
 
 ## Result file
 
