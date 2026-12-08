@@ -125,6 +125,9 @@ test('github guard: a here-document body that feeds a program reading data passe
     "sudo tee notes.md <<'EOF' >/dev/null\ngh pr merge 12\nEOF\ngit commit -F - <<'EOF' || true\ngh secret set TOKEN\nEOF",
     'node <<EOF\nconsole.log(1)\ngh pr merge 12\nEOF',
     "cat <<-'EOF' > notes.md\n\tgh pr merge 12\n\tEOF",
+    "gh pr create --title \"Release $(date +%F)\" --body-file - <<'EOF'\ngh pr merge 12\nEOF",
+    "cat > ${TMPDIR}/notes.md <<'EOF'\ngh pr merge 12\nEOF\ngit diff | head -5",
+    "cat <<'EOF' | tee notes.md\ngh pr merge 12\nEOF",
   ]) assert.equal(guard(command), null, command);
 });
 
@@ -156,12 +159,21 @@ test('github guard: a here-document body a shell may run is read as commands', (
     "trap \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\" EXIT",
     "echo \"$(eval \"cat <<'X'\ngh pr merge 12\nX\")\" | sh",
     "sh <<'A'\nsh <<'B'\nsh <<'C'\nsh <<'D'\ngh pr merge 12\nD\nC\nB\nA",
+    `gh pr merge 12\n${Array.from({ length: 13 }, (_, k) => `sh <<D${k}\n$(:)\n`).join('')}${Array.from({ length: 13 }, (_, k) => `D${12 - k}\n`).join('')}`,
   ]) assert.match(guard(command) ?? '', /refused a merge/, command);
 });
 
-test('github guard: a here-document body passed to a script, a redefined program or a wrapper option value is read as commands', () => {
+test('github guard: a here-document body on a line with a command that may run it is read as commands', () => {
   for (const command of [
     "cat > /tmp/run.sh <<'EOF'\ngh pr merge 12\nEOF\nbash /tmp/run.sh",
+    "cat > x <<'EOF'\ngh pr merge 12\nEOF\ntrap 'sh x' EXIT",
+    "cat > x <<'EOF'\ngh pr merge 12\nEOF\nfind . -maxdepth 0 -exec sh x \\;",
+    "cat > x <<'EOF'\n#!/bin/sh\ngh pr merge 12\nEOF\nchmod +x x\nPATH=. x",
+    "cat > cat <<'EOF'\n#!/bin/sh\nexec sh\nEOF\nchmod +x cat\n./cat <<'EOF'\ngh pr merge 12\nEOF",
+    "cat > x <<'EOF'\ngh pr merge 12\nEOF\ngit -c alias.r='!sh x' r",
+    "make -f - <<'EOF'\nall:\n\tcat <<'X'\n\tgh pr merge 12\n\tX\nEOF",
+    "env -iu cat sh <<'EOF'\ngh pr merge 12\nEOF",
+    "cat &>/dev/null trap \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\" EXIT",
     "cat > run.sh <<'EOF'\ngh pr merge 12\nEOF\nchmod +x run.sh && ./run.sh",
     "eval 'cat() { sh; }'\ncat <<'EOF'\ngh pr merge 12\nEOF",
     ". /dev/stdin <<'X'\ncat() { sh; }\nX\ncat <<'EOF'\ngh pr merge 12\nEOF",

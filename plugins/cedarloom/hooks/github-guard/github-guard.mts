@@ -25,10 +25,9 @@ const WRAPPERS = new Map(Object.entries({
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-// Programs that read a here-document body as their input, not as shell commands.
-const DATA = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python3']);
-// Programs besides SHELLS and EVALS that run a file or a text as commands, change what a later command runs, or read its output.
-const RUNS = new Set(['function', 'alias', 'coproc', '.', 'source', 'hash', 'enable', 'pwsh', 'powershell']);
+// Programs that run no file or text they are given as commands: a here-document body fed to one is data, and a line made of them
+// only runs no body. node and python run their own code, which the guard does not read; git does with -c or --config-env.
+const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python3', 'cd', 'mkdir', 'echo', 'printf', 'true', 'false', 'test', 'ls', 'rm', 'mv', 'cp', 'touch', 'chmod', 'head', 'tail', 'wc', 'grep', 'diff']);
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
 // starts one, and whether zsh's ! or | after > or >& belongs to the operator.
 type Reading = { prefix: RegExp; amp: boolean; zsh: boolean };
@@ -56,14 +55,15 @@ const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', 
 const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
 
 type Sub = { text: string; skip: boolean };
-type Doc = { delim: string; strip: boolean; quoted: boolean; words: string[]; body: string };
+type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
 
 // The simple commands of a shell line as word lists without their redirections, split at ; & | ( ) newlines, backticks and $(.
 // A & or | inside a redirection (2>&1, &>, >|) splits nothing, and an unquoted < or > ends the word before it. A redirection that
 // ends in an unquoted operator takes the next word as its target. shell says which shell's redirections to read. The text of
-// each substitution inside double quotes, which the shell runs too, goes into subs. A here-document body reads as commands,
-// except where skip holds and the body feeds a DATA program: then only the substitutions of an unquoted body read as commands.
-// An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document body hides no later row.
+// each substitution inside double quotes, which the shell runs too, goes into subs. A here-document body reads as commands, row by
+// row as the line goes on, except where skip holds and every command of the line is a SAFE one: then only the substitutions of an
+// unquoted body read as commands. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document
+// body hides no later row.
 function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): string[][] {
   const out: string[][] = [];
   let words: string[] = [];
@@ -77,18 +77,17 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   let target = false;
   let delimiter = false;
   let strip = false;
-  // code: a command here may run another command's output or a redefined program. keep: a shell may end a here-document body
-  // elsewhere than this reading does. Either keeps every body read as commands.
+  // code: a command here may run a here-document body or another command's output. keep: a shell may end a body elsewhere than
+  // this reading does. Either keeps every body read as commands.
   let code = !skip;
   let keep = false;
   const docs: Doc[] = [];
   let pending: Doc[] = [];
-  // The substitutions inside double quotes, with the simple command and the index of the word that holds each.
-  const found: (Sub & { words: string[]; at: number })[] = [];
+  const found: Sub[] = [];
   // bash, zsh, dash and ksh read a delimiter written with $'...' or $"..." differently.
   const heredoc = (delim: string, dash: boolean) => {
     if (dollar || !/^[\w.-]+$/.test(delim)) keep = true;
-    else pending.push({ delim, strip: dash, quoted, words, body: '' });
+    else pending.push({ delim, strip: dash, quoted, body: '' });
   };
   const end = () => {
     if (redirection) {
@@ -110,13 +109,16 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   const cut = () => {
     end();
     target = false;
-    // A command that runs a file or a text, as a script written by a here-document, or redefines a program; zsh redefines one
-    // through its functions, aliases and galiases arrays.
-    const run = unwrap(words);
-    const head = typeof run === 'string' ? '' : run[0] ?? '';
-    const name = program(head);
-    if (typeof run === 'string' || SHELLS.has(name) || EVALS.has(name) || RUNS.has(name) || (head.includes('/') && !DATA.has(name)) || words.some((w) => /^(functions|aliases|galiases)\[/.test(w))) code = true;
-    if (words.length) out.push(words);
+    if (words.length) {
+      // Any other command may run a body or redefine a program: an assignment (PATH=.), a wrapper option whose value this reading
+      // may take for the program, a program by path (./cat) or a keyword other than KEYWORDS (for, done).
+      const run = unwrap(words);
+      const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.length);
+      const head = typeof run === 'string' ? '' : run[0] ?? '';
+      if (lead.some((w) => w.startsWith('-') || ASSIGNMENT.test(w)) || head.includes('/') || !SAFE.has(program(head))) code = true;
+      if (typeof run !== 'string' && program(head) === 'git' && run.some((w) => w === '-c' || w.startsWith('--config-env'))) code = true;
+      out.push(words);
+    }
     words = [];
   };
   // The word is a redirection that ends in an operator character matching last, with no quoted part (an empty quote adds none).
@@ -175,14 +177,14 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
             if (line[k] === '(') depth++;
             else if (line[k] === ')' && --depth === 0) break;
           }
-          found.push({ text: line.slice(j + 2, k), skip: !redirection && !target, words, at: words.length });
+          found.push({ text: line.slice(j + 2, k), skip: !redirection && !target });
           word += line.slice(j, k + 1);
           j = k;
           continue;
         } else if (line[j] === '`') {
           const close = line.indexOf('`', j + 1);
           const stop = close < 0 ? line.length : close;
-          found.push({ text: line.slice(j + 1, stop), skip: !redirection && !target, words, at: words.length });
+          found.push({ text: line.slice(j + 1, stop), skip: !redirection && !target });
           word += line.slice(j, stop + 1);
           j = stop;
           continue;
@@ -191,8 +193,6 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       }
       if (j >= line.length) j = rowEnd(i) - 1;
       quoted = true;
-      // This reader counts the parentheses of a substitution without its quotes, so it may end the substitution elsewhere.
-      if (word.includes('$(') || word.includes('`')) keep = true;
       i = j;
     } else if (c === '\\') {
       if (line[i + 1] !== undefined && line[i + 1] !== '\n') {
@@ -224,34 +224,30 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       end();
       word = c;
     } else if (c !== undefined && ';&|()`\n'.includes(c)) {
-      if ('()`'.includes(c) || (c === '|' && line[i - 1] !== '|' && line[i + 1] !== '|')) code = true;
+      if ('()`'.includes(c)) code = true;
       cut();
-      if (c === '\n') i = bodies(i + 1) - 1;
+      if (c === '\n' && skip) i = bodies(i + 1) - 1;
     } else if (c === ' ' || c === '\t') {
       // Space and tab are the shell blanks; a carriage return stays in its word.
       end();
     } else {
       // <<- takes a target like <<, and so do zsh's >! >>! >&! &>!.
       const more = (c === '-' && open(/(^|[^<])<<$/)) || (c === '!' && shell.zsh && open(/(^|[^<])>&?$/));
-      // ${ ... } may hold a << that is no here-document, or run commands (ksh's ${ cmd; }).
-      if (c === '$' && line[i + 1] === '{') code = true;
+      // ${ ... } other than ${name} may hold a << that is no here-document, or run commands (ksh's ${ cmd; }).
+      if (c === '$' && line[i + 1] === '{' && !/^\$\{[A-Za-z_][A-Za-z0-9_]*\}/.test(line.slice(i, i + 80))) code = true;
       word += c;
       if (more) operator = word.length;
     }
   }
   cut();
-  // A substitution's output is data only as an argument of a DATA program.
-  for (const { text, skip: free, words: around, at } of found) {
-    const run = feeds(around);
-    subs.push({ text, skip: free && !code && run >= 0 && at > run });
-  }
+  for (const sub of found) subs.push({ text: sub.text, skip: sub.skip && !code });
+  // The double-quote reader counts a substitution's parentheses also in its quotes, comments, case patterns and here-documents.
+  if (found.some((sub) => /['"\\`#]|<<|\bcase\b/.test(sub.text))) keep = true;
   for (const doc of docs) {
-    // The shell runs each substitution in an unquoted body, whatever reads the body; reading from its start keeps a quote before it
-    // from hiding it.
-    // shortcut: each read runs to the body's end, quadratic in the substitutions (1,500 take 3 s); bound it when such bodies occur.
-    if (!doc.quoted) for (const m of doc.body.matchAll(/\$[({]|`/g)) out.push(...commands(doc.body.slice(m.index + m[0].length), subs, shell, false));
-    // zsh ends a { } group at a } that follows a command without ;.
-    if (code || keep || feeds(doc.words) < 0 || doc.words.includes('{') || doc.words.includes('}')) out.push(...commands(doc.body, subs, shell, !code && !keep));
+    if (code || keep) for (const words of commands(doc.body, subs, shell, false)) out.push(words);
+    // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it.
+    // shortcut: each read runs to the body's end, quadratic in the substitutions (1,500 take 4 s); bound it when such bodies occur.
+    else if (!doc.quoted) for (const m of doc.body.matchAll(/\$[({]|`/g)) for (const words of commands(doc.body.slice(m.index + m[0].length), subs, shell, false)) out.push(words);
   }
   return out;
 }
@@ -283,12 +279,6 @@ function unwrap(words: string[]): string[] | string {
   return words.slice(i);
 }
 
-// The index of the program a simple command runs after its keywords, assignments and wrappers when it is a DATA program, else -1.
-function feeds(words: string[]) {
-  const run = unwrap(words);
-  return typeof run !== 'string' && DATA.has(program(run[0] ?? '')) ? words.length - run.length : -1;
-}
-
 // The words of a gh call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for any
 // other program. A text read again reads every here-document body as commands, since its output may run.
 function ghCalls(words: string[], depth: number): string[][] {
@@ -309,13 +299,15 @@ function ghCalls(words: string[], depth: number): string[][] {
   return name === 'gh' ? [rest] : [];
 }
 
-// skip: a here-document body that feeds a DATA program may read as data.
+// skip: a here-document body may read as data.
 function guardLine(line: string, depth: number, skip: boolean): string[][] {
   if (depth > 3) return [];
-  // A call refused in any shell's reading is refused.
-  const subs: Sub[] = [];
-  const calls = READINGS.flatMap((shell, k) => commands(line, k ? [] : subs, shell, skip)).flatMap((words) => ghCalls(words, depth));
-  return [...calls, ...subs.flatMap((sub) => guardLine(sub.text, depth + 1, sub.skip))];
+  // A call refused in any shell's reading is refused, and a substitution reads its bodies as data only where every reading lets it.
+  const found: Sub[] = [];
+  const calls = READINGS.flatMap((shell) => commands(line, found, shell, skip)).flatMap((words) => ghCalls(words, depth));
+  const subs = new Map<string, boolean>();
+  for (const sub of found) subs.set(sub.text, (subs.get(sub.text) ?? true) && sub.skip);
+  return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
 }
 
 // The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
