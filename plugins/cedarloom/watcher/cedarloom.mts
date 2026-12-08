@@ -384,7 +384,7 @@ function countJob(job: Job, jobs: Job[]) {
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
-// state and checks, the default branch's head, resumeOnReply and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
+// state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and readyLabel the watcher made sure of;
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
 // default branch commit whose owner issue the watcher opened or updated; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews).
@@ -638,7 +638,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
       }
       const quiet = poll.unanswered.get(at);
-      const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, running, waiting !== undefined]);
+      const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined]);
       const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       if (skipped) d = { action: 'skip', reason: skipped };
