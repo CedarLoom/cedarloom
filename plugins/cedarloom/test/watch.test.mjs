@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, decide, infrastructure, questionComment, rateGate, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, decide, infraReruns, infrastructure, questionComment, rateGate, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -287,6 +287,10 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   const d = { n: 1, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
   assert.deepEqual(reruns(d, [lost]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [{ ...lost, run_attempt: 2 }]), []);
+  // A red default branch: a run whose only failed job lost its runner is rerun once; a failed step or a second attempt is not.
+  assert.deepEqual(infraReruns([lost]).map((r) => r.id), [9]);
+  assert.deepEqual(infraReruns([lost, { ...failFast, id: 8 }]), []);
+  assert.deepEqual(infraReruns([{ ...lost, run_attempt: 2 }]), []);
   assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
   // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
