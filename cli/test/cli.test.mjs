@@ -97,6 +97,32 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
 });
 
+test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing host in one row', () => {
+  const { home, cli } = setup('{}');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  const codex = join(home, 'codex');
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0', 'hooks'), { recursive: true });
+  writeFileSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0', 'hooks', 'codex.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{}, {}] }] } }));
+  writeFileSync(join(codex, 'config.toml'), [
+    '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
+    '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
+    '[hooks.state."cedarloom@cedarloom:hooks/codex.json:session_start:0:0"]', 'trusted_hash = "sha256:a"', '',
+  ].join('\n'));
+  const out = cli.env({ PATH: bin, CODEX_HOME: codex })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const rows = JSON.parse(out.stdout).rows;
+  const state = (host, key) => rows.find((r) => r.host === host && r.key === key)?.state;
+  assert.equal(state('claude-code', 'version'), 'differs');
+  assert.equal(state('codex', 'version'), 'match');
+  assert.equal(state('codex', 'enabled'), 'match');
+  assert.equal(state('codex', 'source'), 'differs');
+  assert.equal(state('codex', 'hooks'), 'differs');
+  assert.equal(state('codex', 'models.build'), 'match');
+  assert.deepEqual(rows.filter((r) => r.host === 'antigravity').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+});
+
 test('cli: update is held by a worker or coordinator that runs or waits for an answer, not by one that stopped or ended', () => {
   const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
