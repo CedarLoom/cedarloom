@@ -16,6 +16,8 @@ Make the smallest change that does the whole task, including the callers, tests,
 
 Tests follow the same rule: none by default. A new test must fail when the change is undone and spell out its expected values instead of computing them. It asserts what callers observe and keeps passing when only internals change. It runs at the one layer that owns the behavior. Copy, CSS classes, constants, timing and call counts stay untested, and coverage is no target.
 
+In depth: [Simplicity first](../../docs/working-rules.md#4-simplicity-first), [Surgical changes](../../docs/working-rules.md#5-surgical-changes)
+
 ## Evidence
 
 A claim comes with its proof.
@@ -24,6 +26,8 @@ A claim comes with its proof.
 - Each step names the check that proves it done (a test, a command, a screenshot) and loops until it passes.
 - The report gives each check's command and result, the steps skipped and what was not checked.
 - Review findings name the file and line.
+
+In depth: [Verify in proportion](../../docs/working-rules.md#6-verify-in-proportion), [Claims carry evidence](../../docs/working-rules.md#8-claims-carry-evidence)
 
 ## Owner-only decisions
 

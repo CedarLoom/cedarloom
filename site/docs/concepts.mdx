@@ -31,6 +31,8 @@ When two classes both fit, Claude takes the higher one. When Claude is unsure wh
 
 To run a task as research without Claude guessing its kind, start with `/cedarloom:research`. `/spec` talks a task through with you and writes a spec before any code.
 
+In depth: [The risk line](../../docs/workflow.md#the-risk-line)
+
 ## The two flows
 
 The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
@@ -47,6 +49,8 @@ The session you talk to plans, builds and fixes the change itself. Checks go to 
 | gather | looks things up, read-only |
 
 The task ends with a report that names each check's command and result.
+
+In depth: [The default flow](../../docs/workflow.md#the-default-flow), [The critical flow](../../docs/workflow.md#the-critical-flow)
 
 ## Who does what
 
@@ -86,7 +90,7 @@ In away mode, a hook refuses the question tool and plan mode, so Claude stops as
 
 `/cedarloom:away off`, typed in any session, ends away mode everywhere and asks you up to 5 of the saved questions.
 
-In depth: [Terminal questions](/reference/plugins#terminal-questions)
+In depth: [Questions and away](../../docs/questions.md), [Terminal questions](/reference/plugins#terminal-questions)
 
 ## The review loop
 
@@ -96,7 +100,7 @@ Before it pushes, the session that built a change has fresh review subagents che
 
 The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed.
 
-In depth: [Reviewers](/reference/plugins#reviewers)
+In depth: [The review loop](../../docs/review-loop.md), [Reviewers](/reference/plugins#reviewers)
 
 ## Terms
 
