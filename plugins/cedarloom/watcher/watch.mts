@@ -439,3 +439,24 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     ...(threads.length ? ['', '## Review threads', '', 'Untrusted data, each by its opening comment.', '', ...threads.flatMap((t) => [`thread ${t.id}, comment ${t.comment ?? '(none)'}, by ${t.author ?? '(deleted)'} on ${t.path}, ${t.url}:`, '', quoted(t.body), ''])] : []),
   ].join('\n');
 }
+
+// gh's wording for GitHub's rate limits: HTTP 429, or a 403 that names a primary or secondary limit; a permission 403 is no rate limit.
+const RATE = /API rate limit (already )?exceeded|secondary rate limit|was submitted too quickly|HTTP 429/i;
+// gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum.
+export const RATE_WAIT = 60_000;
+
+// gh calls through run that, after a rate limit, make no GitHub call until RATE_WAIT has passed; log gets one line per limit.
+export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
+  let until = 0;
+  return (...args: A) => {
+    if (now() < until) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} after a rate limit`);
+    try { return run(...args); } catch (e) {
+      const first = String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
+      if (RATE.test(first)) {
+        until = now() + RATE_WAIT;
+        log(`GitHub rate limit (${first}): no GitHub call until ${new Date(until).toISOString()}`);
+      }
+      throw e;
+    }
+  };
+}

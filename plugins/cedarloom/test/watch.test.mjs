@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, decide, infrastructure, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, decide, infrastructure, questionComment, rateGate, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -299,4 +299,25 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
   assert.match(brief({ repo: 'o/r', pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
   assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
+});
+
+test('watcher rate gate: a GitHub rate limit stops every GitHub call for one minute and logs it once', () => {
+  let clock = Date.parse('2026-12-08T10:00:00Z');
+  const ran = [];
+  const logged = [];
+  const call = rateGate((name) => {
+    ran.push(name);
+    if (name === 'limited') throw Object.assign(new Error('failed'), { stderr: 'gh: You have exceeded a secondary rate limit (HTTP 403)' });
+    if (name === 'denied') throw Object.assign(new Error('failed'), { stderr: 'gh: Resource not accessible by integration (HTTP 403)' });
+    return 'ok';
+  }, (line) => logged.push(line), () => clock);
+  assert.throws(() => call('denied'), /failed/);
+  assert.equal(call('a'), 'ok');
+  assert.throws(() => call('limited'), /failed/);
+  clock += 59_000;
+  assert.throws(() => call('b'), /paused until 2026-12-08T10:01:00.000Z/);
+  clock += 1_000;
+  assert.equal(call('c'), 'ok');
+  assert.deepEqual(ran, ['denied', 'a', 'limited', 'c']);
+  assert.deepEqual(logged, ['GitHub rate limit (gh: You have exceeded a secondary rate limit (HTTP 403)): no GitHub call until 2026-12-08T10:01:00.000Z']);
 });

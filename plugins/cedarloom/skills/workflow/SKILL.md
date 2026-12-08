@@ -30,5 +30,6 @@ When the user asks for it or names several tasks for one branch: build them one 
 - Subagents run on the SessionStart model line: each Claude reviewer on its model and effort; recheck, gather and research on `light`. This session builds and fixes. Each runs as the plugin's agent your host notes name, else as a general subagent briefed with the agent's lines.
 - Read-only lookups (searches, logs, CI output, pull request status) go to `cedarloom:gather`; independent items, one subagent each in parallel.
 - GitHub texts: write only a kind's fields; `node <this skill's folder>/text.mts <kind> <fields file> <out file>` writes the `--body-file`. A project template wins: fill its sections, then `text.mts check <file> <template>`.
+- GitHub answers 403 or 429: stop the call and report its status and `Retry-After` value. Never retry in a loop: retry once at most, after the wait it names.
 - Questions go where the task brief sends them, else one issue per task in the project's tracker, else the report.
 - Report done as Verify in proportion says. After a compaction, reread this skill.

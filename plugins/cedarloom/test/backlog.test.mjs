@@ -11,7 +11,6 @@ import { GIT } from '../skills/debloat/token-budget.mjs';
 const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
 
 const now = () => new Date('2026-12-01T10:00:00Z');
-const noSleep = () => {};
 const PLANNED = '2026-11-30T09:00:00Z';
 
 // A repository's issues behind a fake gh signed in as `me` with the access `permission`: issue view reads one, comment, edit, close and reopen change it and move its updatedAt.
@@ -44,7 +43,7 @@ const issue = (fields = {}) => ({ state: 'OPEN', stateReason: null, updatedAt: P
 const plan = (actions) => parsePlan({ id: 'p1', repo: 'acme/app', actions: actions.map((a) => ({ updatedAt: PLANNED, approved: true, ...a })) });
 const run = (p, gh, log = []) => {
   const recorded = [];
-  const result = applyPlan(p, log, { gh, sleep: noSleep, now, record: (e) => recorded.push(e) });
+  const result = applyPlan(p, log, { gh, now, record: (e) => recorded.push(e) });
   return { ...result, recorded };
 };
 
@@ -67,25 +66,20 @@ test('backlog fetch: --trusted-only keeps text only of authors with write access
 test('backlog fetch: follows the cursor through every page', () => {
   const pages = { start: page([1, 2], 'c1'), c1: page([3], 'c2'), c2: page([4]) };
   const gh = (args) => pages[args.find((a) => a.startsWith('after='))?.slice(6) ?? 'start'];
-  const inventory = fetchIssues('acme/app', 'open', gh, noSleep, now);
+  const inventory = fetchIssues('acme/app', 'open', gh, now);
   assert.deepEqual(inventory.issues.map((i) => i.number), [1, 2, 3, 4]);
   assert.equal(inventory.complete, true);
   assert.deepEqual(inventory.failures, []);
 });
 
-test('backlog fetch: waits out a rate limit a bounded number of times, then records it and stops incomplete', () => {
-  const limited = () => { throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit exceeded for user ID 1' }); };
-  let left = 2;
-  const flaky = () => {
-    if (left-- > 0) throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1.' });
-    return page([1]);
-  };
-  assert.deepEqual(fetchIssues('acme/app', 'open', flaky, noSleep, now).issues.map((i) => i.number), [1]);
-
-  const inventory = fetchIssues('acme/app', 'open', limited, noSleep, now);
+test('backlog fetch: a rate limit stops the fetch at once without a retry and records it', () => {
+  let calls = 0;
+  const limited = () => { calls++; throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit exceeded for user ID 1' }); };
+  const inventory = fetchIssues('acme/app', 'open', limited, now);
+  assert.equal(calls, 1);
   assert.equal(inventory.complete, false);
   assert.deepEqual(inventory.issues, []);
-  assert.match(inventory.failures[0].error, /rate limit, 3 retries spent/);
+  assert.match(inventory.failures[0].error, /API rate limit exceeded for user ID 1/);
 });
 
 test('backlog apply: the dry run calls no gh and shows each exact command, unapproved ones marked', () => {
@@ -216,7 +210,7 @@ test('backlog apply: a plan id the log holds for other actions is refused before
   assert.deepEqual(writes, []);
 });
 
-test('backlog apply: a rate limit that outlasts the retries stops the run and leaves the rest remaining', () => {
+test('backlog apply: a rate limit stops the run without a retry and leaves the rest remaining', () => {
   const repo = fakeGitHub({ 7: issue(), 8: issue() });
   const gh = (args, input) => {
     if (args[1] === 'comment') throw Object.assign(new Error('failed'), { stderr: 'HTTP 403: You have exceeded a secondary rate limit' });
