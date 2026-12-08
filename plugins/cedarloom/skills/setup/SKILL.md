@@ -20,7 +20,7 @@ Never run sudo or AUR installs (give the user the command). Outside the reposito
 
 ## Agent selection
 
-Detect `claude`, `codex` and `agy` (Antigravity) with `command -v`, ask which installed agents the user uses for this project (any of Claude Code, Codex and Antigravity, or none), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. For Antigravity, `agy plugin list --json` lists `cedarloom` when the plugin is installed, else the project has it in `.agents/plugins/cedarloom`; neither means the plugin is missing, and its install is a build from a clone ([Antigravity](https://github.com/CedarLoom/cedarloom/blob/main/README.md#antigravity)). If none are selected, stop without changes.
+Detect `claude`, `codex` and `agy` (Antigravity) with `command -v`, ask which installed agents the user uses for this project (any of Claude Code, Codex and Antigravity, or none), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. For Antigravity, `agy plugin list --json` lists `cedarloom` when the plugin is installed, else the project has it in `.agents/plugins/cedarloom`; neither means the plugin is missing, and its install is `agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom` ([Antigravity](https://github.com/CedarLoom/cedarloom/blob/main/README.md#antigravity)). If none are selected, stop without changes.
 
 Scope every step, including updates and cleanup, to selected agents; leave unselected agents' files and integrations in place.
 

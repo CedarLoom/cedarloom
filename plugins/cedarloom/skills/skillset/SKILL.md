@@ -29,7 +29,7 @@ Detect `claude` and `codex` with `command -v`; inventory each one installed. Bel
 - Codex: `codex plugin list --json` (`installed`).
 - `npx skills list -g --json`, and in the repository `npx skills list --json`: `status` `untracked` means no lock entry.
 - Folders, with symlink targets: `<claude dir>/skills`, `~/.agents/skills`, `${CODEX_HOME:-$HOME/.codex}/skills`, and the repository's `.claude/skills`, `.agents/skills` and `enabledPlugins` in `.claude/settings*.json`. A folder neither listing shows is unmanaged.
-- Subagents: the `.md` files in `<claude dir>/agents`, the repository's `.claude/agents` and each enabled plugin's `agents/`. The name is the `name` front matter, else the file name; a plugin's is `<plugin>:<name>`.
+- Subagents: the `.md` files in `<claude dir>/agents`, the repository's `.claude/agents` and each enabled plugin's `agents` manifest list, else its `agents/`. The name is the `name` front matter, else the file name; a plugin's is `<plugin>:<name>`.
 - MCP servers, from the files only (`claude mcp list` starts them): `mcpServers` in `<claude config>`, at its top level (user) and under `projects.<repository path>` (local); the repository's `.mcp.json`; an enabled plugin's `.mcp.json` or `mcpServers` in its `plugin.json`; `[mcp_servers.<name>]` in `${CODEX_HOME:-$HOME/.codex}/config.toml`.
 - Overhead: `claude plugin details <id>` gives a Claude Code plugin's always-on tokens; a skill folder costs its `name` and `description` (characters / 4) in every session of the agents that load it.
 

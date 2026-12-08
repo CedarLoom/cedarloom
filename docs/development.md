@@ -30,7 +30,7 @@ The required checks:
 - `actionlint`, REUSE and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
 - No `2.1.x` version other than `2.1.330`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows, the `plugin-checks` pin and `bench/README.md` apart).
-- No host's command prefix (`/cedarloom:`, `$cedarloom:`), tool or built-in command in the shared `rules/`, `skills/`, `agents/` and `hooks/` files of a plugin, the host hook files apart ([Hosts](plugins.md#hosts)).
+- No host's command prefix (`/cedarloom:`, `$cedarloom:`), tool or built-in command in the shared `instructions/`, `skills/`, `claude-code/agents/` and `hooks/` files of a plugin, the host hook files apart ([Hosts](plugins.md#hosts)).
 - The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/`, `cli/src/` and `bench/` and writes nothing (`noEmit`). Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
