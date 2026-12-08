@@ -7,6 +7,7 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpath
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { RATE_LIMIT } from '../coordinate/policy.mjs';
 import { GIT, NO_FSMONITOR, gitOptions } from '../debloat/token-budget.mjs';
 
 type Gh = (args: string[], input?: string) => string;
@@ -31,8 +32,6 @@ const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not plan
 const PAGE = 50;
 // Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
-// gh's own wording for GitHub's primary and secondary limits; a looser match would catch errors that quote a label or title.
-const RATE = /API rate limit (already )?exceeded|secondary rate limit|was submitted too quickly|HTTP 429/i;
 
 class Refused extends Error {}
 class BadInput extends Error {}
@@ -50,7 +49,7 @@ function call(gh: Gh, args: string[], input?: string): string {
   try {
     return gh(args, input);
   } catch (e) {
-    if (RATE.test(firstLine(e))) throw new RateLimited(`rate limit, stopped without a retry: ${firstLine(e)}`);
+    if (RATE_LIMIT.test(firstLine(e))) throw new RateLimited(`rate limit, stopped without a retry: ${firstLine(e)}`);
     throw e;
   }
 }
@@ -338,13 +337,13 @@ export const programOf = (name: string) => (process.env['PATH'] ?? '').split(del
 });
 const realGh: Gh = (args, input) => execFileSync(programOf('gh') ?? fail('gh is not in an absolute folder of PATH'), args, { input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 1 << 28 });
 // Whether login has write access to repo: admin or write (maintain reads as write) from the permission API, asked once per login. A
-// bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess.
+// bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess. A rate limit stops the fetch.
 const writers = (repo: string) => {
   const known = new Map<string, boolean>();
   return (login: string) => {
     if (!known.has(login)) {
       let write = false;
-      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(JSON.parse(call(realGh, ['api', `repos/${repo}/collaborators/${login}/permission`])).permission); } catch { /* none */ }
+      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(JSON.parse(call(realGh, ['api', `repos/${repo}/collaborators/${login}/permission`])).permission); } catch (e) { if (e instanceof RateLimited) throw e; }
       known.set(login, write);
     }
     return known.get(login) === true;
@@ -394,6 +393,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exitCode = run(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {
     console.error(printable(firstLine(e)));
-    process.exitCode = e instanceof Refused ? 1 : e instanceof BadInput ? 2 : 3;
+    process.exitCode = e instanceof Refused || e instanceof RateLimited ? 1 : e instanceof BadInput ? 2 : 3;
   }
 }

@@ -605,7 +605,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
     poll.labelled.add(repo.toLowerCase());
   }
-  const writes = writers(repo, (cmd, args) => exec(program(cmd), args));
+  const writes = writers(repo, (_cmd, args) => ghRun(args));
   // Follow-ups and merges only for the watcher's login, a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
@@ -634,6 +634,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Read once a pull request may lose a stale cl:session.
   let coordinated: ((branch: string) => boolean) | undefined;
   for (const pr of prs) {
+    // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
+    if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
     const at = `${repo}#${pr.number}`;
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));

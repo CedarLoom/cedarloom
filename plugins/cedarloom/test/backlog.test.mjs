@@ -247,3 +247,17 @@ test('backlog: an error line escapes control and bidirectional characters before
   assert.doesNotMatch(r.stderr, /[\u001b\u009b\u061c\u202e]/);
   assert.match(r.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e/);
 });
+
+test('backlog fetch: a rate limit on an author lookup of --trusted-only stops the fetch', () => {
+  const root = mkdtempSync(join(tmpdir(), 'backlog-'));
+  execFileSync(GIT, ['-C', root, 'init', '-q']);
+  execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  // A gh that prints one page of issues by two authors and answers each permission lookup with a secondary rate limit.
+  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
+  const nodes = ['ann', 'bob'].map((login, i) => ({ number: i + 1, title: 'T', body: 'B', author: { login }, comments: { totalCount: 0, nodes: [] } }));
+  writeFileSync(join(bin, 'page.json'), JSON.stringify({ data: { repository: { viewerPermission: 'READ', issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } }));
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in *graphql*) cat "${join(bin, 'page.json')}";; *) echo "gh: You have exceeded a secondary rate limit (HTTP 403)" >&2; exit 1;; esac\n`, { mode: 0o755 });
+  const r = spawnSync(process.execPath, [SCRIPT, 'fetch', 'acme/app', '--trusted-only'], { cwd: root, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /secondary rate limit/);
+});
