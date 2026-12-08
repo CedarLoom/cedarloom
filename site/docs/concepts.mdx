@@ -127,6 +127,8 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Unattended level | The `level` setting, `a`, `b` or `c`, for how much the watcher does alone: `a` (default) pull requests and alerts, `b` also ready issues, `c` also weekly runs. The strictest level any layer sets wins, and a committed `level` alone raises nothing. |
 | Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
 | Event hint | A GitHub event on a pull request the watcher follows (a check finished, a review) that wakes it early. The poll still decides. |
+| Machine check | A check the watcher runs on each poll: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher.md#machine-checks)). Alert keeps meaning a GitHub security alert. |
+| Machine incident | The time from a failed machine check to the first poll on which every check passes. It sends a notification at its start and its recovery, and the watcher starts no worker meanwhile. |
 | Pause | A repository in `watch.paused` stays watched, but nothing starts or merges there until `cedarloom resume`. |
 
 ### Runtimes

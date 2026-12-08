@@ -40,6 +40,7 @@ The watcher's settings below and [Watcher start and stop](#watcher-start-and-sto
 
 - `watch.owners` (GitHub logins whose repositories the watcher discovers) or `watch.repos` (`{ "<owner/repo>": "<absolute path of its clone>" }`), recommending `watch.repos` with this repository.
 - `merge` per repository, in `repos["<owner/repo>"]`, recommending off: on, the watcher merges a trusted pull request once its checks are green.
+- `notify.ntfy` (default none), recommending it where Podman is installed: the topic URL that gets each machine incident notification of the watcher ([machine checks](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#machine-checks)). Propose `https://ntfy.sh/cl-` followed by 32 random hex characters (`node -e "console.log(require('node:crypto').randomBytes(16).toString('hex'))"`), or the user's self-hosted ntfy URL. Say that the topic name is the secret and to subscribe to it in the ntfy app.
 - `alerts` (default on: fix workers for security alerts) and `level` (`"a"` default; `"b"` also builds the issues marked ready), for every repository or in a repository's section.
 
 Before the plan shows it, check the new file: write it as `<temporary folder>/cedarloom/cedarloom.json` and run `XDG_CONFIG_HOME=<temporary folder> check --repo <owner/repo>`, which must exit 0. Write it two-space indented with a final newline.

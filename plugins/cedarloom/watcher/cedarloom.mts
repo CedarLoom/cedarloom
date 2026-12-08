@@ -22,6 +22,7 @@ import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanBranches, nextCleanup, retire } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
+import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { coordinatorBrief, pick } from './ready.mts';
 import { due, runBrief, runReport, RUNS, runTitle, type Run } from './schedules.mts';
 import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
@@ -39,7 +40,7 @@ type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: s
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { files: { machine?: string }; models: { build: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; level: string; readyLabel: string; schedules: Record<Run, string | false>; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -211,8 +212,10 @@ function merge(repo: string, n: number, head: string, base: string): string {
 }
 
 // The host limit for one more start on build's Claude candidates, which the runtimes start, in rank order: candidate is the first
-// one with room, which startWorker starts.
-function admitted(cfg: Config, working: number, build: Build) {
+// one with room, which startWorker starts. An open machine incident holds every start.
+function admitted(poll: Poll, build: Build) {
+  if (poll.machine?.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null };
+  const { cfg } = poll, working = poll.running.size;
   const candidates = build.candidates.filter((c) => c.host === 'claude');
   const measured = measure(DIR, candidates.length ? ['claude'] : []);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
@@ -357,7 +360,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${first.kind} alert #${first.number}`;
     if (paused) { note(poll, at, `fix held: ${PAUSED}`); continue; }
     try {
-      const room = admitted(poll.cfg, poll.running.size, build);
+      const room = admitted(poll, build);
       if (!room.fits) { note(poll, at, `fix held: ${room.line}`); continue; }
       const branch = `cedarloom/${first.kind}-${first.number}`;
       const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
@@ -394,7 +397,7 @@ function countJob(job: Job, jobs: Job[]) {
 // labelers: who last added each issue's readyLabel, by issue and label, and the updatedAt it was read at; redIssued: each repository's red
 // default branch commit whose owner issue the watcher opened or updated; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews).
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; reviewsAsked: Map<string, string>; cleaned?: number; self?: string };
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; reviewsAsked: Map<string, string>; cleaned?: number; self?: string; machine?: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -668,7 +671,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (d.failed.length) try { runs = failedRuns(repo, pr.headRefOid); } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
         // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
         const reran = rerunAll(repo, reruns(d, runs), poll, at);
-        const room = admitted(poll.cfg, poll.running.size, cfg.models.build);
+        const room = admitted(poll, cfg.models.build);
         const merges = conflicted(d.reasons);
         if (reran.length) {
           comment(repo, pr.number, countLine(d, reran.map((r) => r.name)));
@@ -782,7 +785,7 @@ function pollIssues(repo: string, clone: () => string, base: string, ready: stri
   if (!first) return note(poll, at, `${issues.length} held`);
   // Each issue takes a slot. The coordinator takes none of the ceiling, but its own session uses memory and usage, so a measured
   // limit counts it once. A start needs room for one worker.
-  const cap = admitted(poll.cfg, poll.running.size, build);
+  const cap = admitted(poll, build);
   const room = cap.limit - poll.running.size - (cap.limitedBy === 'ceiling' ? 0 : 1);
   if (room < 1) return note(poll, at, `coordinator held: ${cap.line}`);
   // Who last added readyLabel, from the timeline, read again only once the issue changed.
@@ -836,7 +839,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
     const before = poll.jobs.find((j) => j.schedule === run && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (before) { note(poll, at, `due, waits for run ${before.job}`); continue; }
-    const room = admitted(poll.cfg, poll.running.size, cfg.models.build);
+    const room = admitted(poll, cfg.models.build);
     if (!room.fits) { note(poll, at, `held: ${room.line}`); continue; }
     last[k] = new Date(now).toISOString();
     writeJson(SCHEDULES, last);
@@ -968,6 +971,7 @@ export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts
 
 export function cycle(memory: Memory) {
   const cfg = loader([]);
+  if (memory.machine) checkMachine(memory.machine, cfg);
   const jobs = readJson<Job[]>(JOBS, []);
   const dropped = new Set<Job>();
   const running = new Set<string>();
@@ -1136,6 +1140,37 @@ export function cycle(memory: Memory) {
   return { cfg, repos, handled: poll.handled, unread };
 }
 
+// The machine checks (machine.mts) where Podman is installed. Each failed poll is logged; a notification goes out at an incident's
+// start and at its recovery, and a Podman that does not answer gets one `podman machine start` per incident.
+function checkMachine(machine: { incident: Incident | null }, cfg: Config) {
+  let podman: string | null = null;
+  try { podman = program('podman'); } catch { /* no Podman, nothing to check */ }
+  const run = (args: string[], timeout = 30_000) => execFileSync(podman as string, args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout, killSignal: 'SIGKILL', windowsHide: true });
+  const now = podman ? readings(run) : [];
+  for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`);
+  const { incident, notification } = step(machine.incident, now);
+  machine.incident = incident;
+  if (notification) notify(cfg, notification);
+  if (incident && !incident.started && now.some((r) => r.check === ANSWERS && !r.ok)) {
+    incident.started = true;
+    try { run(['machine', 'start'], 5 * 60_000); log('machine check: podman machine start ran'); } catch (e) { log(`machine check: podman machine start failed: ${message(e)}`); }
+  }
+}
+
+// A notification to the log, the desktop (osascript on macOS, notify-send on Linux where installed) and, with notify.ntfy in the
+// machine config, one POST to that ntfy topic. The topic URL is a secret: it is read from the machine config here alone and never logged.
+function notify(cfg: Config, text: string) {
+  log(text);
+  let local: [string, string[]] | null = null;
+  try {
+    if (process.platform === 'darwin') local = [program('osascript'), ['-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "CedarLoom"', '-e', 'end run', text]];
+    else local = [program('notify-send'), ['CedarLoom', text]];
+  } catch { /* no notifier installed */ }
+  if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`); }
+  const ntfy = cfg.files.machine === undefined ? undefined : readJson<{ notify?: { ntfy?: string } }>(cfg.files.machine, {}).notify?.ntfy;
+  if (ntfy) void fetch(ntfy, { method: 'POST', body: text, signal: AbortSignal.timeout(30_000) }).then((r) => { if (!r.ok) log(`ntfy notification not sent: HTTP ${r.status}`); }, (e: unknown) => log(`ntfy notification not sent: ${message(e)}`));
+}
+
 // The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
 // deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. Work only this
 // machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
@@ -1214,7 +1249,7 @@ async function run() {
   process.on('exit', listening.stopAll);
   // The polls run synchronously, so a stop ends the watcher between two of them.
   process.on('SIGTERM', () => { log('stopped'); process.exit(0); });
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map(), machine: { incident: null } };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };

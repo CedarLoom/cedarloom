@@ -34,8 +34,8 @@ const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'level', 'readyLabel', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
-// command this machine runs.
-const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'coordinatorHours', 'sessionHours', 'watch'];
+// command this machine runs; nor may it send this machine's notifications elsewhere (notify).
+const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'coordinatorHours', 'sessionHours', 'watch', 'notify'];
 // daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
 // request can change, may set neither.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
@@ -263,6 +263,13 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return found;
 }
 
+// An https URL with a topic path and nothing else: the topic name is the secret, so it travels encrypted (https://docs.ntfy.sh/publish/).
+function ntfyTopic(value: unknown): boolean {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname.length > 1;
+}
+
 // The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners, watch.exclude and
 // watch.paused lists.
 function machineErrors(doc: unknown): string[] {
@@ -283,6 +290,12 @@ function machineErrors(doc: unknown): string[] {
   for (const key of ['coordinatorHours', 'sessionHours']) {
     const hours = doc[key];
     if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push(`${key}: must be a whole number from 1 to 168`);
+  }
+  const notify = doc['notify'];
+  if (notify !== undefined) {
+    const bad = unknownKeys(notify, 'notify', ['ntfy']);
+    if (bad.length || !isObject(notify)) found.push(...bad);
+    else if (notify['ntfy'] !== undefined && !ntfyTopic(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
