@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { warnings } from '../skills/setup/warnings.mts';
+import { rosettaWarnings, warnings } from '../skills/setup/warnings.mts';
 
 const ruleset = (target, include, types, extra = {}) => ({ target, enforcement: 'active', conditions: { ref_name: { include, exclude: [] } }, rules: types.map((type) => ({ type })), ...extra });
 const base = { repo: 'acme/app', admin: false, defaultBranch: 'main', rulesets: [], stable: true, tag: 'app-v1.2.0' };
@@ -44,4 +44,11 @@ test('setup warnings: blocking force pushes does not protect a tag, which a fast
 
 test('setup warnings: no release tag and no branch stable check neither', () => {
   assert.deepEqual(warnings({ ...base, stable: false, tag: undefined }), []);
+});
+
+test('setup warnings: a Podman machine without Rosetta names the missing Rosetta and the setting that turns it on', () => {
+  const lines = rosettaWarnings([{ Name: 'podman-machine-default', Rosetta: false }, { Name: 'arm', Rosetta: true }]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /podman-machine-default runs without Rosetta/);
+  assert.match(lines[0], /rosetta = true under \[machine\]/);
 });

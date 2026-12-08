@@ -4,6 +4,18 @@ This page lists the tools CedarLoom works with and where each part of the plugin
 
 CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex and Antigravity ([hosts](plugins.md#hosts)). It holds the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code, Herdr and Paseo; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
 
+## Supported hosts
+
+CedarLoom supports Claude Code, Codex and Antigravity. What each feature does on each of them: [Hosts](plugins.md#hosts).
+
+Other hosts that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the GitHub guard and the workers are not enforced there.
+
+A further host is added only when all three hold:
+
+- A user asks for it in an issue.
+- The host documents a command hook that can deny a tool call, and a session-start hook that adds context.
+- A recorded real run of the session features passes on that host, on an account the maintainer can get free or for one month.
+
 ## Components
 
 | Component | Scope | Purpose |

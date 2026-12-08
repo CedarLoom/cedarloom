@@ -1,6 +1,6 @@
 ---
 name: research
-description: "Runs one task as research through the workflow skill's research flow."
+description: "Runs one task as research by the research playbook."
 disable-model-invocation: true
 argument-hint: "<task>"
 metadata:
@@ -10,7 +10,18 @@ metadata:
 
 # Research
 
-Typed as the `research` command with the task. No task given and none open in the conversation: ask for it, or without terminal questions stop and say it is missing.
+Typed as the `research` command with the task. No task given and none open in the conversation: ask for it, or without terminal questions stop and say it is missing. An item of another kind in the task runs by its own flow of the skill `cedarloom:workflow`.
 
-1. Where the skill `cedarloom:workflow` is not installed or its load is refused, say so and stop.
-2. Load the skill `cedarloom:workflow` and follow its research playbook; an item of another kind in the task runs by its own flow.
+- Research is for outside dependencies and hard exploration. A question the code answers needs none: read the code.
+- No branch and no repository edits. Notes go to a scratch directory outside the repository unless the user asks for them in it, with one exception: a result a later task builds on goes into the repository as a named note file, which the implementation task reads and its issue or pull request names.
+- A repository note names the feature it serves and is deleted in the pull request that finishes that feature.
+- Two or more independent items: one subagent per item in parallel (the research agent, on the `light` role, as your host notes name it), each researching directly without further subagents, then one merged answer.
+- Research on an item stops once the evidence that settles it is in; what is still open goes into the answer.
+- Before a critical change builds on the answer, a fresh verifier (`cedarloom:verify`) checks each claim against its cited source and its confidence. An answer that records such a check of its current text skips it.
+- A debated topic names what is disputed.
+- Benchmarks and evaluations: independent or vendor-run, version, harness, model and effort, task count, runs per arm, deltas next to the spread, advertised claims next to measured ones.
+- A question that needs running code: a throwaway spike.
+  - It answers one question, written down before its first line, and stops once that question is answered.
+  - It lives in the scratch directory; one that needs the project's code runs in a copy of the repository there.
+  - It never merges. The answer and its evidence (the command and its output) go into the notes, and the change itself starts fresh, with the tests and error handling the spike skipped.
+- Subagent brief: the question in one sentence, the decision it feeds and the evidence that settles it, what is already known, the sources to trust, the return format (answer, source URL per claim, confidence), and the scope limit (read-only, no further subagents, stop on an item once the evidence that settles it is in).
