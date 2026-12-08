@@ -20,7 +20,8 @@
       "plugins/cedarloom/rules/global.md": 1800,
       "plugins/cedarloom/hosts/claude.md": 300,
       "plugins/cedarloom/hosts/codex.md": 300,
-      "plugins/cedarloom/hosts/antigravity.md": 300
+      "plugins/cedarloom/hosts/antigravity.md": 300,
+      "plugins/cedarloom/hosts/opencode.md": 300
     },
     "skills": {
       "default": {

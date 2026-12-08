@@ -4,7 +4,7 @@
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
 // SessionStart hook's JSON: a refused machine config or committed file is named in one warning and left out, and the other layers apply.
-// --host (claude, codex or antigravity) names the models the hook's host runs: each role's first candidate on that host; the hook
+// --host (claude, codex, antigravity or opencode) names the models the hook's host runs: each role's first candidate on that host; the hook
 // adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
@@ -25,10 +25,12 @@ const LIST_ROLES = ['build', 'light'] as const;
 // character.
 const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
 const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+// An OpenCode model is provider/model; its variant goes in effort.
+const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
-const HOSTS = ['claude', 'codex', 'antigravity'] as const;
-const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
+const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
+const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
@@ -75,7 +77,7 @@ const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}
 
 type ListRole = (typeof LIST_ROLES)[number];
 type Host = (typeof HOSTS)[number];
-// A model on a host; an Antigravity candidate has no effort, its slug names it. run, on a reviewer's Codex candidate, is the command
+// A model on a host; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
 // line that reads the brief and the diff on stdin and prints its findings.
 type Candidate = { host: Host; model: string; effort?: string; run?: string[] };
 type Layer = 'default' | 'machine' | 'local' | 'committed';
@@ -172,6 +174,11 @@ function candidateErrors(value: unknown, path: string, committed: boolean): stri
       if (!EFFORTS.includes(entry['effort'] as string)) found.push(`${at}.effort: must be one of ${EFFORTS.join(', ')}`);
       continue;
     }
+    if (host === 'opencode') {
+      if (!(typeof entry['model'] === 'string' && OPENCODE_MODEL.test(entry['model']))) found.push(`${at}.model: must be provider/model of letters, digits, ., _, :, - and /`);
+      if (entry['effort'] !== undefined && !(typeof entry['effort'] === 'string' && VENDOR_MODEL.test(entry['effort']))) found.push(`${at}.effort: must be a variant name of letters, digits, ., _, : and -`);
+      continue;
+    }
     if (!(typeof entry['model'] === 'string' && VENDOR_MODEL.test(entry['model']))) found.push(`${at}.model: must be a model name of letters, digits, ., _, : and -`);
     if (host === 'codex' && !CODEX_EFFORTS.includes(entry['effort'] as string)) found.push(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
   }
@@ -196,8 +203,10 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
 }
 
 // The model names host lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
+// OpenCode has no list host-models.mts reads.
 export function listedModels(host: Host, env: Env): string[] | undefined {
-  const file = program(host === 'codex' ? 'codex' : 'agy', env['PATH'] ?? '');
+  const name = host === 'codex' ? 'codex' : host === 'antigravity' ? 'agy' : undefined;
+  const file = name && program(name, env['PATH'] ?? '');
   if (!file) return undefined;
   try {
     return JSON.parse(execFileSync(process.execPath, [HOST_MODELS, host, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
@@ -614,7 +623,7 @@ function main() {
     options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
   });
   const { repository, repo, json, hook, host } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook [--host claude|codex|antigravity]';
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]';
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   const lookup = { project: positionals[0] ?? null, repository, repo };

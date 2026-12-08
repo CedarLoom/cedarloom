@@ -99,7 +99,7 @@ claude plugin install cedarloom@cedarloom
 
 `#stable` is the branch that moves to each release.
 
-CedarLoom supports Claude Code, Codex and Antigravity. Other hosts, and what a new host needs: [Supported hosts](docs/stack.md#supported-hosts).
+CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other hosts, and what a new host needs: [Supported hosts](docs/stack.md#supported-hosts).
 
 The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `/cedarloom:setup` asks which to turn on.
 
@@ -132,6 +132,22 @@ node .github/scripts/host-files.mjs --build <folder>/cedarloom
 ```
 
 Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it with `agy plugin install <folder>/cedarloom`. You type `/` and the name, such as `/spec`. The coordinator and the assistant run only in Claude Code, and away mode refuses the question tool but not plan mode ([Hosts](docs/plugins.md#hosts)).
+
+### OpenCode
+
+OpenCode 2 loads the plugin folder of a clone of this repository: the skills, the working rules, the model line, the GitHub guard and the away switch. Clone the `stable` branch, add its plugin folder to `plugins` in `~/.config/opencode/opencode.json`, and copy the review agents into OpenCode's agents folder:
+
+```sh
+git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
+mkdir -p ~/.config/opencode/agents
+cp <folder>/cedarloom/plugins/cedarloom/opencode/agents/*.md ~/.config/opencode/agents/
+```
+
+```json
+{ "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
+```
+
+After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. The coordinator and the assistant run only in Claude Code, and away mode refuses the question tool but not the plan agent ([Hosts](docs/plugins.md#hosts)).
 
 ## All commands
 

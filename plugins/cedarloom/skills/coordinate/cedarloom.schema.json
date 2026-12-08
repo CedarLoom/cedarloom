@@ -19,7 +19,7 @@
       "properties": {
         "host": {
           "enum": ["claude"],
-          "description": "The host that runs the model. A repository file names Claude candidates only; a Codex or Antigravity candidate goes in your machine config."
+          "description": "The host that runs the model. A repository file names Claude candidates only; a Codex, Antigravity or OpenCode candidate goes in your machine config."
         },
         "model": {
           "enum": ["haiku", "sonnet", "opus", "fable"],

@@ -24,10 +24,10 @@ The changed-files check: `node .github/scripts/check.mjs --changed origin/main`.
 
 ## Every change considers
 
-- Scope: CedarLoom ships only the `cedarloom` plugin (`plugins/cedarloom/`, for Claude Code, Codex and Antigravity, each feature switched in `cedarloom.json`) and the `cedarloom` CLI, and never requires an app of its own; this repository holds no other product. The CLI (`cli/`) runs the installed plugin's scripts as child processes from its install folder and imports no plugin code.
+- Scope: CedarLoom ships only the `cedarloom` plugin (`plugins/cedarloom/`, for Claude Code, Codex, Antigravity and OpenCode, each feature switched in `cedarloom.json`) and the `cedarloom` CLI, and never requires an app of its own; this repository holds no other product. The CLI (`cli/`) runs the installed plugin's scripts as child processes from its install folder and imports no plugin code.
 - Clean slate, in code, hooks, schemas, file formats, docs and instruction text: a change that replaces or removes something removes the old form in the same pull request, with every reference to it. No shims, aliases, redirects, fallbacks to old paths, names, values or formats, deprecation, "renamed from" or "previously" notes, migration scripts or docs, version checks or feature flags for old behavior, commented-out code, or exports, files or config keys the change leaves unused. A breaking change ships as `feat!` or `fix!`; its changelog line is not a migration note ([Releasing](docs/releasing.md)), and the release-please history in `plugins/cedarloom/CHANGELOG.md` is outside this rule. A review finding "old path kept" or "dead code left" ranks Important.
 - The plugin: Linux and macOS (the plugin tests run on both, on Node.js 22; when macOS runs: [Development](docs/development.md#workflows)), Windows untested.
-- Footguns, read before changing that area: [git and child processes](docs/agents/git-and-processes.md).
+- Footguns, read before changing that area: [git and child processes](docs/agents/git-and-processes.md), [the OpenCode host](docs/agents/opencode-host.md).
 
 ## Pointers
 
