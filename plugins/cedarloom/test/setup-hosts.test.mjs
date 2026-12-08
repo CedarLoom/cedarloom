@@ -10,10 +10,13 @@ const table = {
 };
 const current = { build: 'frontier', review: ['frontier', command, [claude('sonnet', 'medium')]], light: [claude('opus', 'medium')] };
 
-test('setup hosts: balanced names each role by the weakest grade that keeps its Claude model, keeps a list no grade reaches and merges equal reviewers', () => {
+test('setup hosts: balanced names each role by the weakest grade that keeps its Claude model, keeps a list no grade reaches or on another host, and merges equal reviewers', () => {
   assert.deepEqual(propose(current, 'balanced', ['claude', 'codex'], table), { build: 'frontier', review: ['frontier', command, 'standard'], light: 'frontier' });
   const fable = [claude('fable', 'max')];
   assert.deepEqual(propose({ ...current, build: fable, review: ['frontier', [claude('opus', 'high')]] }, 'balanced', ['claude'], table), { build: fable, review: ['frontier'], light: 'frontier' });
+  // A list with a candidate on a host outside hosts keeps it.
+  const codexToo = [claude('opus', 'high'), { host: 'codex', model: 'gpt-x', effort: 'high' }];
+  assert.deepEqual(propose({ ...current, build: codexToo }, 'balanced', ['claude'], table).build, codexToo);
 });
 
 test('setup hosts: strict keeps each list and adds its grade\'s row on each proposed host it lacks', () => {

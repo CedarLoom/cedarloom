@@ -3,7 +3,7 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { HOSTS, type Host } from '../skills/coordinate/host-usage.mts';
-import { CODEX_EFFORTS, EFFORTS, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
+import { CODEX_EFFORTS, EFFORTS, LOW, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
 
 export type { Host };
 export type Worker = { host: Host; mode?: string; model?: string; effort?: string };
@@ -24,6 +24,7 @@ export function workerOf(values: { host?: string | undefined; 'permission-mode'?
   const h = host as Host;
   if (mode !== undefined && !(WORKER_MODES.includes(mode) && runs(h, mode))) throw new Error(`usage: --permission-mode must be one of ${(h === 'claude' ? WORKER_MODES : UNATTENDED).join(', ')} for ${h}`);
   if (model !== undefined && !(h === 'claude' ? MODELS.includes(model) : VENDOR_MODEL.test(model))) throw new Error(`usage: --model must be ${h === 'claude' ? `one of ${MODELS.join(', ')}` : 'a model name of letters, digits, ., _, : and -'} for ${h}`);
+  if (model !== undefined && h === 'antigravity' && LOW.test(model)) throw new Error('usage: --model names an effort below medium');
   if (effort !== undefined && h === 'antigravity') throw new Error('usage: --effort is for claude and codex: an Antigravity model name holds its effort');
   if (effort !== undefined && !(h === 'claude' ? EFFORTS : CODEX_EFFORTS).includes(effort)) throw new Error(`usage: --effort must be one of ${(h === 'claude' ? EFFORTS : CODEX_EFFORTS).join(', ')} for ${h}`);
   return { host: h, ...(mode === undefined ? {} : { mode }), ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };

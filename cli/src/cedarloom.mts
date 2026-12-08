@@ -923,12 +923,18 @@ function compare(): Row[] {
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
     const own = host === 'claude-code' ? 'claude' : host;
     const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['host'] === own));
-    // Each reviewer as its grade, its candidate list in order, or a command by its text.
-    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? v['grade'] : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
+    // Each reviewer as its grade and row on the host, its candidate list in order, or a command by its text.
+    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
-    const fix = (role: string, layer: unknown) => (layer === 'machine' ? `cedarloom config set models.${role} null` : `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`);
-    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role]['layer'])));
-    rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default')?.['layer'])));
+    // A default role differs only by the machine config's row of its grade.
+    const fix = (role: string, v: Doc | undefined) => {
+      const layer = v?.['layer'];
+      if (layer === 'machine') return `cedarloom config set models.${role} null`;
+      if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
+      return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
+    };
+    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role])));
+    rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
     rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: HostName[] = ['claude-code', 'codex', 'antigravity'];

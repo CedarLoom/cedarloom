@@ -69,6 +69,11 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   const refusedHost = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits'], { env, encoding: 'utf8' });
   assert.equal(refusedHost.status, 2);
   assert.match(refusedHost.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
+  // An effort below medium is refused on each host, in an Antigravity slug too.
+  for (const [host, ...rest] of [['claude', '--effort', 'low'], ['codex', '--effort', 'minimal'], ['antigravity', '--model', 'gemini-x-low']]) {
+    const low = spawnSync(process.execPath, [SCRIPT, 'start', '--host', host, '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', ...rest], { env, encoding: 'utf8' });
+    assert.equal(low.status, 2, host);
+  }
   const codex = adapter('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
   assert.ok(log(codex.job).startsWith(`exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));

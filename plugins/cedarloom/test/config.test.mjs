@@ -49,6 +49,9 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
   // A committed raise keeps the owner's other hosts' candidates after its own.
   const raised = setup({ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'medium')] } }, committed: { models: { build: pair('fable', 'high') } } });
   assert.deepEqual(resolveConfig(raised).models.build.candidates, [candidate('claude', 'fable', 'high'), candidate('codex', 'gpt-x', 'high')]);
+  // So does a committed grade, on each host it does not name.
+  const graded = setup({ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'high')] } }, committed: { models: { build: 'frontier' } } });
+  assert.deepEqual(resolveConfig(graded).models.build, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')], layer: 'committed' });
   const local = (models) => ({ repos: { 'owner/repo': { models } } });
   for (const [files, message] of [
     [{ committed: { models: { build: pair('sonnet', 'max') } } }, /cedarloom\.json: models\.build\[0\] is sonnet max, below frontier \(opus high\) from the default layer: a repo config cannot lower a role/],
@@ -104,6 +107,8 @@ test('config: reviewers: the machine list replaces the default in its order, rep
   const none = resolveConfig(setup());
   assert.deepEqual(none.models.review, [{ grade: 'frontier', ...role('opus', 'high', 'default') }]);
   assert.deepEqual(none.verifier, candidate('claude', 'opus', 'high'));
+  // A committed list that names the default grade's candidates is the same reviewer.
+  assert.deepEqual(resolveConfig(setup({ committed: { models: { review: [pair('opus', 'high')] } } })).models.review, none.models.review);
 
   const at = setup({
     machine: {

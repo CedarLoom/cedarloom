@@ -34,8 +34,9 @@ function gradeOf(list: Candidate[], table: Table): Grade | undefined {
   return first && GRADES.find((g) => rank(row('claude', g, table)) >= rank(first));
 }
 
-// A role in each mode: balanced its grade (a list without one stays), strict its list with its grade's row on each host it lacks.
-const balanced = (v: Value, table: Table): Value => (isGrade(v) ? v : (gradeOf(v, table) ?? v));
+// A role in each mode: balanced its grade (a list without one, or with a candidate on a host outside hosts, stays), strict its list
+// with its grade's row on each host it lacks.
+const balanced = (v: Value, hosts: string[], table: Table): Value => (isGrade(v) || v.some((c) => !hosts.includes(c.host)) ? v : (gradeOf(v, table) ?? v));
 function strict(v: Value, hosts: string[], table: Table): Candidate[] {
   const list = isGrade(v) ? [] : v;
   const grade = isGrade(v) ? v : gradeOf(v, table);
@@ -44,7 +45,7 @@ function strict(v: Value, hosts: string[], table: Table): Candidate[] {
 
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
 export function propose(current: Models, mode: 'balanced' | 'strict', hosts: string[], table: Table): Models {
-  const one = (v: Value): Value => (mode === 'balanced' ? balanced(v, table) : strict(v, hosts, table));
+  const one = (v: Value): Value => (mode === 'balanced' ? balanced(v, hosts, table) : strict(v, hosts, table));
   const review = current.review.map((r) => (isGrade(r) || Array.isArray(r) ? one(r) : r)).filter((r, i, all) => all.findIndex((s) => JSON.stringify(s) === JSON.stringify(r)) === i);
   return { build: one(current.build), review, light: one(current.light) };
 }
@@ -117,13 +118,16 @@ function main() {
   const value = (r: { grade?: Grade; candidates: Candidate[] }): Value => r.grade ?? r.candidates.map(plain);
   const current: Models = { build: value(resolved.build), review: resolved.review.map((r) => ('command' in r ? { command: r.command } : value(r))), light: value(resolved.light) };
   const notProposed: string[] = [];
-  const hosts = ['claude'];
+  const proposable: string[] = [];
   for (const { host, names } of others) {
     const missing = GRADES.map((g) => grades[host as 'codex']?.[g]?.model ?? '').filter((m) => !names?.includes(m));
     if (!names) notProposed.push(`${host} (no model list read)`);
     else if (missing.length) notProposed.push(`${host} (lists no model ${missing.join(', ')} of its grade rows; set grades.${host} in the machine config)`);
-    else hosts.push(host);
+    else proposable.push(host);
   }
+  // The current hosts stay in their order, those setup asks about only where proposable; OpenCode, which setup does not ask about, stays.
+  const hosts = [...config.hosts.filter((h) => h === 'claude' || !(h in bins) || proposable.includes(h)), ...proposable.filter((h) => !(config.hosts as string[]).includes(h))];
+  for (const h of config.hosts) if (!hosts.includes(h)) notProposed.push(`${h} (leaves hosts: not selected, or its list does not hold its grade rows)`);
   // A role the machine config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
   const set = { build: resolved.build.layer !== 'default', review: resolved.review.some((r) => r.layer !== 'default'), light: resolved.light.layer !== 'default' };
   const changed = (models: Models) => Object.fromEntries((Object.keys(models) as (keyof Models)[]).filter((role) => set[role] || JSON.stringify(models[role]) !== JSON.stringify(current[role])).map((role) => [role, models[role]]));
