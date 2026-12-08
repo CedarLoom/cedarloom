@@ -1,6 +1,6 @@
 # CedarLoom monitor
 
-Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code, Codex and Antigravity sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts` and `scan.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
+Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`, and a usage report of your Claude Code, Codex and Antigravity sessions with `/report`. The monitor ships in the `cedarloom` plugin and `features.monitor` in `cedarloom.json` switches it, off by default ([Features](plugins.md#features)). Its scripts, `mishap.mts`, `scan.mts`, `report.mts` and `summary.mts` in the plugin folder, need the Node.js version of the [Requirements](../README.md#requirements) and install nothing. The usage report script refuses with a message while the feature is off.
 
 ## Mishap trends
 
@@ -39,7 +39,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 ## What is stored
 
-The scan writes no file, the report only its page, and neither makes a network call; nothing leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
+The scan writes no file, the report only its page or its [shareable summary](#shareable-summary), and none of them makes a network call; nothing leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
 - the host: `claude`, `codex` or `antigravity`;
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
@@ -50,6 +50,27 @@ The scan writes no file, the report only its page, and neither makes a network c
 - a project label: a folder name Claude Code derives from the project's path, as above, or with `--hash-projects` the first 12 hex digits of its SHA-256.
 
 It never stores prompt text, assistant text, thinking, tool input or output, file contents, file paths, shell commands or secrets. It reads a tool input and a conversation's workspace in memory only to find a name or a label. No setting adds a field beyond this list.
+
+## Shareable summary
+
+`node report.mts --summary` writes `summary-<date>.md` (UTC date) to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/` in place of the page and prints its path. It takes `--since` and `--host` as the page does, and no `--project`. It reads only what the page reads, and holds rates instead of totals, so users with different volumes compare.
+
+The front matter holds `schema_version` (1), `plugin_version`, `host` (the `--host` value, else `all`), `period` (the `--since` value, a date cut to the day, default `7d`) and `days`: the whole days of the period, for `all` the first to the last day with usage, tokens, worker outcomes or Seen lines. Four tables follow:
+
+- Usage: per kind and name, uses per session and errors per 100 uses, over all hosts and projects of the period.
+- Tokens: per model, its share of the tokens (input, output and cache writes).
+- Worker outcomes: per outcome, its share of the worker ends; the `merged` row is the merge rate.
+- Mishaps: per kind and status, the causes in the whole log and their Seen lines per 7 days of the period.
+
+A name stays only when it names no user or project; any other becomes `other`:
+
+- a tool name, but an MCP tool (a name with `__`) becomes `mcp`;
+- a skill or subagent of this plugin, as `cedarloom:<name>`, and the built-in subagents `general-purpose`, `Explore`, `Plan`, `statusline-setup` and `claude-code-guide`;
+- a model name that starts with `claude`, `gpt`, `gemini` or `o` and a digit.
+
+The file holds no project, repository, session id, path, user name, prompt, cause slug, cause text, cost or who. The script reads its own text back against an allowlist of keys, tables, columns and values, and refuses to write a file outside it. Read the file before you share it: you decide what leaves your machine, and nothing sends it anywhere.
+
+`node summary.mts merge <file or folder>...` reads many users' summaries (a folder adds its `.md` files) and prints one aggregate Markdown. It treats every file as untrusted data: a file over 1 MB, with another `schema_version`, an unknown or missing front matter key, an unknown or repeated table or row, other columns or any line outside the schema is refused with its path and line number, and nothing is printed. The aggregate holds `users` (the file count: share one file per user) and per row the users that have it and the median of each rate over them. Usage rows rank first by the users with 10 or more errors per 100 uses, the rows an improvement starts from.
 
 ## Worker outcomes
 
