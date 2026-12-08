@@ -1392,8 +1392,10 @@ function stop() {
 // Whether the watcher runs, its process, when its last poll ended and, once it ran, the end line of its last run.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
+  // Read before alive() narrows w.
+  const ended = w ? w.ended ?? null : undefined;
   const running = alive(w);
-  return { running, ...(running ? { pid: w.pid } : {}), ...(w && !running ? { ended: w.ended ?? null } : {}), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
+  return { running, ...(running ? { pid: w.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
 }
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them.
