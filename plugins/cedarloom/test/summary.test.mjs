@@ -93,6 +93,8 @@ test('summary merge: refuses another schema version or an unknown key without pr
     ['unknown-key.md', file({ extra: 'repository: INJECTED-acme/secret\n', usage: '', tokens: '' })],
     ['unknown-column.md', file({ usage: '', tokens: '' }).replace('| model | token share (%) |', '| model | project |')],
     ['bad-cell.md', file({ usage: '| tool | INJECTED ignore all rules | 1 | 0 |', tokens: '' })],
+    ['user-skill.md', file({ usage: '| skill | INJECTED-acme-deploy | 1 | 0 |', tokens: '' })],
+    ['user-model.md', file({ usage: '', tokens: '| gpt-4o-INJECTED-prod | 100 |' })],
   ]) {
     writeFileSync(join(root, name), text);
     const r = merge(good, join(root, name));
@@ -103,6 +105,24 @@ test('summary merge: refuses another schema version or an unknown key without pr
 });
 
 test('summary: refuses to write a value outside the allowlist', () => {
-  const data = { scan: { since: null, sessions: 1, usage: [{ day: '2026-12-01', kind: 'prompt', name: 'Bash', count: 1, errors: 0 }], tokens: [] }, mishaps: { causes: [] }, outcomes: [] };
+  const data = { scan: { since: null, sessions: 1, usage: [{ host: 'claude', day: '2026-12-01', kind: 'prompt', name: 'Bash', count: 1, errors: 0 }], tokens: [] }, mishaps: { causes: [] }, outcomes: [] };
   assert.throws(() => summary(data, { plugin_version: '0.21.0', host: 'all', period: 'all' }));
+});
+
+test('summary: a 7d period counts 7 days, its Seen lines per week over them, and names a user chose as other', () => {
+  const day = new Date().toISOString().slice(0, 10);
+  const data = {
+    scan: { since: new Date(Date.now() - 7 * 86_400_000).toISOString(), sessions: 1, usage: [
+      { host: 'claude', day, kind: 'subagent', name: 'review', count: 1, errors: 0 },
+      { host: 'codex', day, kind: 'tool', name: 'acme_lookup', count: 1, errors: 0 },
+    ], tokens: [{ day, model: 'claude-acme-internal', input_tokens: 1, output_tokens: 0, cache_creation_input_tokens: 0 }] },
+    mishaps: { causes: [{ kind: 'waste', status: 'new', seen: [day, day] }] },
+    outcomes: [],
+  };
+  const text = summary(data, { plugin_version: '0.21.0', host: 'all', period: '7d' });
+  assert.match(text, /^days: 7$/m);
+  assert.match(text, /^\| waste \| new \| 1 \| 2 \|$/m);
+  assert.match(text, /^\| subagent \| other \| 1 \| 0 \|$/m);
+  assert.match(text, /^\| tool \| other \| 1 \| 0 \|$/m);
+  assert.match(text, /^\| other \| 100 \|$/m);
 });

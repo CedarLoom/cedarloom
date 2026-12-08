@@ -1,7 +1,7 @@
 // The shareable summary: rates from the report's data with nothing that names a user or a project, and the merge of the
 // summaries of many users into one aggregate.
 // Usage: node summary.mts merge <file or folder>... | --help
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { escaped } from './skills/coordinate/policy.mjs';
@@ -40,9 +40,42 @@ const TABLES: Record<string, { keys: number; columns: [string, RegExp][] }> = {
 };
 const TITLE = '# CedarLoom summary';
 
+// The names a summary may hold, as they name no user or project. A Claude Code tool is a built-in when it is one capitalized word;
+// Codex and Antigravity name theirs in lower case like their MCP tools, so only the ones listed here stay.
+const CLAUDE_TOOL = /^[A-Z][A-Za-z]{1,40}$/;
+const TOOLS = new Set(['exec', 'exec_command', 'write_stdin', 'apply_patch', 'shell', 'update_plan', 'view_image', 'spawn_agent', 'wait', 'read_file', 'run_command', 'invoke_subagent', 'search_web', 'mcp', 'other']);
+const BUILT_IN_SUBAGENTS = new Set(['general-purpose', 'Explore', 'Plan', 'statusline-setup', 'claude-code-guide']);
+// Model families with a version and words from this list only, so a deployment or gateway alias a user named becomes `other`.
+const MODEL = /^(claude|gpt|gemini|o\d)(-(\d[\d.]*o?|opus|sonnet|haiku|fable|mini|nano|pro|max|flash|lite|ultra|codex|turbo|preview|exp|high|low|medium|xhigh|neon|sol|latest|thinking))*(@\d{8})?$/;
+// Claude Code names the plugin's agents `cedarloom:<name>`, Codex `cedarloom-<name>`, Antigravity by the bare name.
+const AGENT_PREFIX: Record<string, string> = { claude: 'cedarloom:', codex: 'cedarloom-', antigravity: '' };
+let plugin: { skills: Set<string>; agents: Set<string> } | undefined;
+const own = () => {
+  const here = fileURLToPath(new URL('.', import.meta.url));
+  plugin ??= { skills: new Set(readdirSync(join(here, 'skills'))), agents: new Set(readdirSync(join(here, 'agents')).filter((n) => n.endsWith('.md')).map((n) => n.slice(0, -3))) };
+  return plugin;
+};
+const ownName = (name: string, set: Set<string>) => name.startsWith('cedarloom:') && set.has(name.slice('cedarloom:'.length));
+// A name the summary may hold, whichever host it came from: the check the parser runs on every name.
+const allowed = (kind: string, name: string) =>
+  kind === 'tool' ? CLAUDE_TOOL.test(name) || TOOLS.has(name)
+    : kind === 'skill' ? name === 'other' || ownName(name, own().skills)
+      : name === 'other' || BUILT_IN_SUBAGENTS.has(name) || ownName(name, own().agents);
+// The name a summary holds for one scan row: a tool of an MCP server, which a user names, becomes `mcp`, any other unknown name `other`.
+function shared(host: string, kind: string, name: string) {
+  if (kind === 'tool') return host === 'claude' ? (CLAUDE_TOOL.test(name) ? name : name.startsWith('mcp__') ? 'mcp' : 'other') : TOOLS.has(name) ? name : /^mcp|__/.test(name) ? 'mcp' : 'other';
+  if (kind === 'skill') {
+    const bare = name.replace(/^cedarloom:/, '');
+    return own().skills.has(bare) ? `cedarloom:${bare}` : 'other';
+  }
+  const prefix = AGENT_PREFIX[host] ?? '';
+  if (name.startsWith(prefix) && own().agents.has(name.slice(prefix.length))) return `cedarloom:${name.slice(prefix.length)}`;
+  return host === 'claude' && BUILT_IN_SUBAGENTS.has(name) ? name : 'other';
+}
+
 type Summary = { front: Record<string, string>; tables: Record<string, string[][]> };
 type Data = {
-  scan: { since: string | null; sessions: number; usage: { day: string; kind: string; name: string; count: number; errors: number }[]; tokens: ({ day: string; model: string } & Record<'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens', number>)[] };
+  scan: { since: string | null; sessions: number; usage: { host: string; day: string; kind: string; name: string; count: number; errors: number }[]; tokens: ({ day: string; model: string } & Record<'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens', number>)[] };
   mishaps: { causes: { kind: string; status: string; seen: string[] }[] };
   outcomes: { day: string; outcome: string; count: number }[];
 };
@@ -52,7 +85,7 @@ const num = (n: number) => String(Math.round(n * 100) / 100);
 const byKey = (a: string[], b: string[]) => (a.join('\0') < b.join('\0') ? -1 : a.join('\0') > b.join('\0') ? 1 : 0);
 
 // A summary file as data, checked against the allowlist line by line; the error names the line, never its text.
-export function parse(text: string): Summary {
+function parse(text: string): Summary {
   const lines = text.split('\n').map((line) => line.replace(/\r$/, ''));
   let i = 0;
   const fail = (why: string): never => { throw new Refused(`line ${i + 1}: ${why}`); };
@@ -71,6 +104,7 @@ export function parse(text: string): Summary {
   const cells = (line: string | undefined) => (line?.startsWith('|') && line.endsWith('|') && line.length > 1 ? line.slice(1, -1).split('|').map((cell) => cell.trim()) : undefined);
   let table: string | undefined;
   let title = false;
+  const seen = new Set<string>();
   for (i++; i < lines.length; i++) {
     const line = lines[i]!;
     if (line === '') { table = undefined; continue; }
@@ -93,7 +127,10 @@ export function parse(text: string): Summary {
     if (!table || !values) fail('a line outside the schema');
     const { keys, columns } = TABLES[table!]!;
     if (values!.length !== columns.length || !columns.every(([, cell], n) => cell.test(values![n]!))) fail('a row outside the schema');
-    if (tables[table!]!.some((other) => byKey(other.slice(0, keys), values!.slice(0, keys)) === 0)) fail('a repeated row');
+    if ((table === 'Usage' && !allowed(values![0]!, values![1]!)) || (table === 'Tokens' && values![0] !== 'other' && !MODEL.test(values![0]!))) fail('a name outside the allowlist');
+    const key = `${table}\0${values!.slice(0, keys).join('\0')}`;
+    if (seen.has(key)) fail('a repeated row');
+    seen.add(key);
     tables[table!]!.push(values!);
   }
   for (const name of Object.keys(TABLES)) if (!Object.hasOwn(tables, name)) { i = lines.length - 1; fail(`no table ${name}`); }
@@ -108,27 +145,21 @@ function render(front: Record<string, string>, tables: Record<string, string[][]
   ].join('\n');
 }
 
-// The summary of one user's report data. A name is kept only when it names no user or project: host tools (an MCP tool, whose
-// server a user names, becomes `mcp`), the plugin's own skills and agents, the hosts' built-in subagents, and model families.
+// The summary of one user's report data, holding only the names `shared` keeps.
 export function summary(data: Data, meta: { plugin_version: string; host: string; period: string }): string {
-  const here = fileURLToPath(new URL('.', import.meta.url));
-  const skills = new Set(readdirSync(join(here, 'skills')));
-  const agents = new Set(readdirSync(join(here, 'agents')).filter((n) => n.endsWith('.md')).map((n) => n.slice(0, -3)));
-  const builtIn = new Set(['general-purpose', 'Explore', 'Plan', 'statusline-setup', 'claude-code-guide']);
-  const shared = (kind: string, name: string) => {
-    // Claude Code prefixes the plugin's skills and agents with `cedarloom:`, Codex its agents with `cedarloom-`.
-    const bare = name.replace(/^cedarloom[:-]/, '');
-    if (kind === 'tool') return name.includes('__') ? 'mcp' : name;
-    if (kind === 'skill') return skills.has(bare) ? `cedarloom:${bare}` : 'other';
-    return agents.has(bare) ? `cedarloom:${bare}` : builtIn.has(name) ? name : 'other';
-  };
-  const model = (name: string) => (/^(claude|gpt|gemini|o\d)[\w.:@-]*$/.test(name) ? name : 'other');
   const { scan } = data;
   const from = scan.since?.slice(0, 10);
   const seen = data.mishaps.causes.map((c) => c.seen.filter((day) => !from || day >= from));
-  // The whole days of the period; for all, from the first to the last day with data.
-  const dayList = [...scan.usage, ...scan.tokens, ...data.outcomes].map((r) => r.day).concat(seen.flat()).map((day) => Date.parse(day)).filter((at) => !Number.isNaN(at));
-  const days = scan.since ? Math.max(1, Math.ceil((Date.now() - Date.parse(scan.since)) / DAY)) : dayList.length ? (Math.max(...dayList) - Math.min(...dayList)) / DAY + 1 : 1;
+  // The whole days of the period: n for <n>d, the started days of <n>h, a date to today, and for all the first to the last day with data.
+  const span = /^(\d+)([hd])$/.exec(meta.period);
+  const at = (day: string) => Math.floor(Date.parse(day) / DAY);
+  let first = Infinity;
+  let last = -Infinity;
+  for (const day of [...scan.usage, ...scan.tokens, ...data.outcomes].map((r) => r.day).concat(seen.flat())) {
+    first = Math.min(first, at(day));
+    last = Math.max(last, at(day));
+  }
+  const days = Math.max(1, span ? (span[2] === 'd' ? Number(span[1]) : Math.ceil(Number(span[1]) / 24)) : from ? at(new Date().toISOString()) - at(from) + 1 : last >= first ? last - first + 1 : 1);
   const sum = <T,>(rows: T[], key: (r: T) => string[], values: (r: T) => number[]) => {
     const totals = new Map<string, number[]>();
     for (const r of rows) {
@@ -143,8 +174,8 @@ export function summary(data: Data, meta: { plugin_version: string; host: string
     return total ? rows.map(([k, [v = 0]]) => [...k, num((v * 100) / total)]) : [];
   };
   const tables = {
-    Usage: scan.sessions ? sum(scan.usage, (r) => [r.kind, shared(r.kind, r.name)], (r) => [r.count, r.errors]).filter(([, [count = 0]]) => count > 0).map(([k, [count = 0, errors = 0]]) => [...k, num(count / scan.sessions), num((errors * 100) / count)]) : [],
-    Tokens: shares(sum(scan.tokens, (r) => [model(r.model)], (r) => [r.input_tokens + r.output_tokens + r.cache_creation_input_tokens])),
+    Usage: scan.sessions ? sum(scan.usage, (r) => [r.kind, shared(r.host, r.kind, r.name)], (r) => [r.count, r.errors]).filter(([, [count = 0]]) => count > 0).map(([k, [count = 0, errors = 0]]) => [...k, num(count / scan.sessions), num((errors * 100) / count)]) : [],
+    Tokens: shares(sum(scan.tokens, (r) => [MODEL.test(r.model) ? r.model : 'other'], (r) => [r.input_tokens + r.output_tokens + r.cache_creation_input_tokens])),
     'Worker outcomes': shares(sum(data.outcomes, (r) => [r.outcome], (r) => [r.count])),
     Mishaps: sum(data.mishaps.causes.map((c, n) => ({ ...c, n: seen[n]!.length })), (c) => [c.kind, c.status], (c) => [1, c.n]).map(([k, [causes = 0, n = 0]]) => [...k, String(causes), num((n * 7) / days)]),
   };
@@ -154,20 +185,37 @@ export function summary(data: Data, meta: { plugin_version: string; host: string
   return text;
 }
 
-// The files of the arguments: a file as given, a folder's regular .md files.
+// The summaries of the arguments: a file as given, a folder's regular .md files, each file once.
 function files(paths: string[]) {
   const show = (path: string) => escaped(path);
-  const found = paths.flatMap((path) => {
-    let stat;
-    try { stat = statSync(path); } catch { throw new Refused(`${show(path)}: cannot be read`); }
-    if (stat.isDirectory()) return readdirSync(path, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => join(path, e.name)).sort();
-    if (!stat.isFile()) throw new Refused(`${show(path)}: is not a file`);
-    return [path];
-  });
-  if (!found.length) throw new Refused('no summary file found');
-  return found.map((file) => {
-    if (statSync(file).size > 1_000_000) throw new Refused(`${show(file)}: over 1 MB`);
-    try { return parse(readFileSync(file, 'utf8')); } catch (error) {
+  const found = new Map<string, string>();
+  for (const path of paths) {
+    try {
+      const list = statSync(path).isDirectory() ? readdirSync(path, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => join(path, e.name)).sort() : [path];
+      for (const file of list) found.set(realpathSync(file), file);
+    } catch (error) {
+      if (!(error as NodeJS.ErrnoException).code) throw error;
+      throw new Refused(`${show(path)}: cannot be read`);
+    }
+  }
+  if (!found.size) throw new Refused('no summary file found');
+  return [...found.values()].map((file) => {
+    let text: string;
+    // O_NONBLOCK: a FIFO put in place of the file fails the regular file check instead of blocking the open.
+    let fd: number | undefined;
+    try {
+      fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+      const stat = fstatSync(fd);
+      if (!stat.isFile()) throw new Refused(`${show(file)}: is not a file`);
+      if (stat.size > 1_000_000) throw new Refused(`${show(file)}: over 1 MB`);
+      text = readFileSync(fd, 'utf8');
+    } catch (error) {
+      if (error instanceof Refused || !(error as NodeJS.ErrnoException).code) throw error;
+      throw new Refused(`${show(file)}: cannot be read`);
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+    try { return parse(text); } catch (error) {
       if (error instanceof Refused) throw new Refused(`${show(file)}: ${error.message}`);
       throw error;
     }
@@ -181,7 +229,7 @@ const median = (values: number[]) => {
 };
 
 // The aggregate: per row the users that have it and the median of each rate; usage ranks first by the users with a high error rate.
-export function merge(paths: string[]): string {
+function merge(paths: string[]): string {
   const summaries = files(paths);
   const tables: Record<string, string[][]> = {};
   for (const [name, { keys, columns }] of Object.entries(TABLES)) {
