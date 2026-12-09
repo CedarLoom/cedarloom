@@ -27,6 +27,11 @@ test('start order: a repository entry nested under its owner beats the owner\'s 
   assert.deepEqual(['cedarloom/SECOND-BRAIN', 'CedarLoom/directory', 'CedarLoom/other', 'acme/site', 'acme/lib', 'x/y'].map((r) => priorityOf(watch, r)), ['high', 'low', 'low', 'high', 'normal', 'normal']);
 });
 
+test('start order: a committed priority lowers the watch entry\'s and never raises it', () => {
+  const watch = { owners: {}, repos: { 'acme/site': { priority: 'normal' } } };
+  assert.deepEqual(['low', 'high', null].map((committed) => priorityOf(watch, 'acme/site', committed)), ['low', 'normal', 'normal']);
+});
+
 test('start order: the coordinators start once, after the last ready issue and before the first scheduled run', () => {
   const done = [];
   const starts = [start('scheduled', 'scheduled', 'high'), start('ready', 'ready', 'low'), start('follow-up', 'follow-up', 'low'), start('red', 'red', 'normal')];

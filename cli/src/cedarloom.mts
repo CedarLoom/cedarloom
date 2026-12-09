@@ -38,8 +38,8 @@ export const USAGE = `usage: cedarloom <command>
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
-  overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d) and held starts
-  queue                            the local issue queue, the first to start first
+  overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
+  queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
@@ -56,7 +56,7 @@ export type Command =
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
-  | { name: 'queue' } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
+  | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
 
@@ -113,8 +113,8 @@ export function parse(argv: string[]): Command {
       count(3);
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
     case 'queue': {
-      if (second === undefined) return { name: 'queue' };
-      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [add | move | remove <owner/repo#n> [<position>]]');
+      if (second === undefined || (second === '--json' && argv.length === 2)) return { name: 'queue', json: second === '--json' };
+      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [--json] | queue add | move | remove <owner/repo#n> [<position>]');
       if (!third || !ISSUE.test(third)) throw new Usage(`not an issue as owner/repo#number: ${third ?? '(none)'}`);
       if (second === 'remove') { count(3); return { name: 'queue remove', issue: third }; }
       if (second === 'move') count(4);
@@ -357,7 +357,7 @@ function wake() {
 }
 
 // The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
-// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher.
+// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher; without one, the start order.
 export function queued(list: string[], c: Extract<Command, { name: 'queue add' | 'queue move' | 'queue remove' }>): string[] {
   const at = list.findIndex((e) => same(e, c.issue));
   if (c.name === 'queue add' && at >= 0) throw new Error(`${c.issue} is queued already, at ${at + 1}: cedarloom queue move ${c.issue} <position>`);
@@ -379,9 +379,33 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
     renameSync(`${file}.tmp`, file);
   }
   const entries = list as string[];
-  console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
-  if (c.name !== 'queue') wake();
+  if (c.name !== 'queue') {
+    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
+    return wake();
+  }
+  const starts = startOrder();
+  const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
+  if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
+  console.log(`Start order of the last poll (${starts.length})${starts.length ? `\n${startTable(starts)}` : ''}`);
+  if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }
+
+// A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/cedarloom.mts): its starts in the start
+// order, each held with its reason or null when it started; source queue marks the local queue's entries.
+type StartRow = { class: string; source: string; repo: string; number: number | null; title: string; priority: string; held: string | null };
+function startOrder(): StartRow[] {
+  const file = join(stateFolder(), 'order.json');
+  let rows: unknown = [];
+  try { rows = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  const text = (v: unknown) => typeof v === 'string';
+  const isRow = (r: Record<string, unknown> | null) => r !== null && typeof r === 'object' && ['class', 'source', 'repo', 'title', 'priority'].every((k) => text(r[k]))
+    && (r['number'] === null || Number.isInteger(r['number'])) && (r['held'] === null || text(r['held']));
+  if (!(Array.isArray(rows) && rows.every(isRow))) throw new Error(`${file}: not a list of starts; the watcher writes it again on its next poll`);
+  return rows as StartRow[];
+}
+// The rows as a table, each start's hold on the line under it.
+const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORITY', 'WHAT', 'TITLE'],
+  rows.map((r, i) => [String(i + 1), r.class, r.source, r.priority, `${r.repo}${r.number === null ? '' : `#${r.number}`}`, r.title]), 5, rows.map((r) => r.held ?? 'started'));
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
@@ -1066,7 +1090,10 @@ function overview(since: number) {
     return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
   };
   const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
-  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held };
+  // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
+  let next: StartRow[] = [];
+  try { next = startOrder().slice(0, 10); } catch (e) { warn((e as Error).message); }
+  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held, next };
 }
 
 function printOverview(o: Overview) {
@@ -1074,7 +1101,7 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
-  const section = (title: string, rows: string[][], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
+  const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'WHAT'], work, 4, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
   const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, `${p.followUps ?? '?'}/2`, p.title, p.url]);
@@ -1083,6 +1110,7 @@ function printOverview(o: Overview) {
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
   const held = o.held.map((l) => [`${ago(l.time)} ago`, l.at]);
   section('Held starts', held, () => table(['SINCE', 'WHERE'], held, 1, o.held.map((l) => l.reason)));
+  section('Next starts, the first 10 of the last poll', o.next, () => startTable(o.next));
 }
 
 // The marketplace source the README installs from, as owner/repo#branch.

@@ -30,6 +30,11 @@ test('ready: cl:p1 issues start first, then cl:p2 and unlabelled ones, then cl:p
   assert.deepEqual(skipped.map((s) => s.number), [1, 3]);
 });
 
+test('ready: any cl:p<number> ranks by its number, so a cl:p4 issue starts after a cl:p3 one, and the lowest of several labels wins', () => {
+  const issues = [issue(1, 'owner', ['cl:p4']), issue(2, 'owner', ['cl:p3']), issue(3, 'owner', ['cl:p10', 'cl:p1'])];
+  assert.deepEqual(pick(issues, { trusted, room: 3, waits: 'room', hot: [], open: [] }).picked, [3, 2, 1]);
+});
+
 test('ready: an issue with an open blocking issue waits, in this repository or another, and one without is picked', () => {
   const { picked, skipped } = pick([issue(3, 'owner', [], ['#2', 'acme/lib#7']), issue(4, 'owner')], { trusted, waits: 'room', room: 5, hot: [], open: [] });
   assert.deepEqual(picked, [4]);
