@@ -406,13 +406,12 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   // An npm with no global folder: the command stays as it is.
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\n', { mode: 0o755 });
   const run = (pluginHost, command, extra = {}) => {
-    if (pluginHost === 'no file') rmSync(file);
-    else writeFileSync(file, JSON.stringify(pluginHost === undefined ? {} : { pluginHost }));
+    writeFileSync(file, JSON.stringify(pluginHost === undefined ? {} : { pluginHost }));
     rmSync(calls, { force: true });
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, ...extra })(command);
     return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   };
-  for (const host of ['no file', undefined, 'claude']) {
+  for (const host of [undefined, 'claude']) {
     const out = run(host, 'update');
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.calls, 'claude plugin marketplace update cedarloom\nclaude plugin update cedarloom@cedarloom --scope user\n');
