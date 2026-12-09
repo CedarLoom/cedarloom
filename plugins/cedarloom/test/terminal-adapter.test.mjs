@@ -24,9 +24,9 @@ test('terminal adapter: the status follows the result file first, then the recor
   assert.deepEqual(at({ alive: false, state: 'needs-you' }), { status: 'stopped', result: null });
 });
 
-// A stand-in for interactive claude: records its arguments, waits for the test's go, writes the result file and stays open, as a session does.
+// A stand-in for interactive claude: records its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
 const FAKE_CLAUDE = `#!/bin/sh
-echo "$@" > "$ARGS_FILE"
+printf '%s\\n%s\\n' "$*" "$COMPOSE_PROJECT_NAME" > "$ARGS_FILE"
 while [ ! -e "$GO_FILE" ]; do sleep 0.1; done
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json
@@ -68,6 +68,8 @@ test('terminal adapter: start launches the script through the prefix, claude get
   // The prompt names the brief's copy in the worktree.
   const args = readFileSync(join(root, 'args'), 'utf8');
   assert.ok(args.startsWith(`--permission-mode acceptEdits --settings ${join(dir, 'settings.json')} `) && args.includes('.cedarloom/brief.md'), args);
+  // The launch script sets the Compose project: the terminal window does not inherit this call's environment.
+  assert.ok(args.endsWith(`\nrepo-${job.slice(0, 8)}\n`), args);
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'brief.md'), 'utf8'), 'the brief');
   assert.equal(adapter('status', job).out.status, 'running');
 
