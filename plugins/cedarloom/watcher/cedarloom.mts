@@ -223,8 +223,8 @@ function merge(repo: string, n: number, head: string, base: string): string {
 }
 
 // The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in rank order; claude
-// keeps Claude's alone, for a coordinator or a scheduled run, whose skills load in Claude Code. candidate is the first one with room,
-// which startWorker starts. An open machine incident holds every start.
+// keeps Claude's alone, for a coordinator or a scheduled run, whose unattended runs are tested on Claude Code only. candidate is
+// the first one with room, which startWorker starts. An open machine incident holds every start.
 function admitted(poll: Poll, build: Build, claude = false) {
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null };
   const { cfg, running } = poll;

@@ -27,7 +27,7 @@ A file that was over its cap when the budgets began is listed in `AT_SIZE` in th
 
 ## Front matter
 
-- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own fields go under `metadata` as double-quoted strings: `when` and `writes` for [Skills](skills.md), `claude-only: "true"` for a skill that runs only in Claude Code.
+- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own fields go under `metadata` as double-quoted strings: `when` and `writes` for [Skills](skills.md).
 - An agent's front matter holds only the keys of the [subagent front matter](https://code.claude.com/docs/en/sub-agents#frontmatter-reference) that plugin agents read.
 - The lint refuses any other key.
 

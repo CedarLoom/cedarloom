@@ -225,10 +225,13 @@ function start(argv: string[]) {
     writeBrief(worktree, brief);
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');
-    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', log, log], windowsHide: true });
+    // The CLI's JSON output, with the run's token usage.
+    const output = openSync(join(dir, 'output.jsonl'), 'a');
+    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);
+    closeSync(output);
     if (child.pid === undefined) throw new Error(`${PROGRAMS[worker.host]} did not start`);
     const pid = child.pid;
     child.unref();
