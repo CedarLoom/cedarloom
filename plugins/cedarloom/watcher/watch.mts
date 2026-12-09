@@ -378,13 +378,19 @@ export function infrastructure(run: WorkflowRun): boolean {
   return lost.length > 0 && run.jobs.filter(failedStep).every((j) => Date.parse(j.started_at ?? '') >= end);
 }
 
-// The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, and each failed
-// check is a job that did not pass in a run that failed outside the code and was not rerun yet, and so is every run that did not pass.
+// The runs that did not pass, when there is one and each failed outside the code and was not rerun yet; else none. The watcher
+// reruns them once on a red default branch.
+export function infraReruns(runs: WorkflowRun[]): WorkflowRun[] {
+  return runs.length > 0 && runs.every((r) => r.run_attempt === 1 && infrastructure(r)) ? runs : [];
+}
+
+// The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, each run that
+// did not pass is one of infraReruns, and each failed check is a job of them that did not pass.
 export function reruns(d: FollowUp, runs: WorkflowRun[]): WorkflowRun[] {
-  const infra = runs.filter((r) => r.run_attempt === 1 && infrastructure(r));
+  const infra = infraReruns(runs);
   // A run that never started its jobs (a startup failure) reports its check under the run's name.
   const jobs = new Set(infra.flatMap((r) => r.jobs.length ? r.jobs.filter((j) => !['success', 'skipped', 'neutral'].includes(j.conclusion ?? '')).map((j) => j.name) : [r.name]));
-  return d.reasons.length === 1 && d.failed.length > 0 && infra.length === runs.length && d.failed.every((name) => jobs.has(name)) ? infra : [];
+  return d.reasons.length === 1 && d.failed.length > 0 && d.failed.every((name) => jobs.has(name)) ? infra : [];
 }
 
 const LOG_LINES = 60;
