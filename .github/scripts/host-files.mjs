@@ -20,14 +20,14 @@ const ROLES = { gather: 'light', recheck: 'light', research: 'light', review: 'r
 // question switch: it has no question or plan tool to refuse and no prompt-expansion hook.
 const TOOLS = {
   'hooks/github-guard/github-guard.mts': { codex: 'Bash', antigravity: 'run_command', opencode: 'shell' },
-  'hooks/ask/ask.mjs': { codex: null, antigravity: 'ask_question', opencode: 'question' },
+  'hooks/ask/ask.mts': { codex: null, antigravity: 'ask_question', opencode: 'question' },
 };
 // The scripts that take the host they run on.
-const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mjs'];
+const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts'];
 // The events the other hosts have; UserPromptExpansion has no counterpart.
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
-const CONTEXT_LIMITS = { 'hooks/working-rules.mjs': 4000, 'skills/workflow/config.mts': 4000 };
+const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'skills/workflow/config.mts': 4000 };
 // The Antigravity and OpenCode manifests' description: the watcher runs only in Claude Code.
 const HOST_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.

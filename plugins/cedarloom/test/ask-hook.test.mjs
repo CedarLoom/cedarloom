@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { awayEnd } from '../hooks/ask/window-file.mts';
 
-const HOOK = fileURLToPath(new URL('../hooks/ask/ask.mjs', import.meta.url));
+const HOOK = fileURLToPath(new URL('../hooks/ask/ask.mts', import.meta.url));
 // The inputs Claude Code 2.1.316 gave the plugin's hooks in a scratch session, paths and ids replaced. SessionStart gets no
 // permission mode (https://code.claude.com/docs/en/hooks), PreToolUse and UserPromptExpansion do.
 const BASE = { session_id: '596beaa6-1d50-456c-aa11-aa29e85e6bcc', transcript_path: '/home/user/.claude/projects/-home-user-proj/596beaa6-1d50-456c-aa11-aa29e85e6bcc.jsonl', cwd: '/home/user/proj' };

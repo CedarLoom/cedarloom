@@ -36,7 +36,7 @@ if (script === '--away') {
   try {
     // A person types the skill's command, so the input reads as attended, as Antigravity's question switch reads every session.
     const input = { hook_event_name: 'UserPromptExpansion', command_name: 'cedarloom:away', command_args: args.join(' '), cwd: process.cwd(), permission_mode: 'default' };
-    const line = runScript('hooks/ask/ask.mjs', ['--host', 'antigravity'], input, process.cwd()).hookSpecificOutput?.additionalContext;
+    const line = runScript('hooks/ask/ask.mts', ['--host', 'antigravity'], input, process.cwd()).hookSpecificOutput?.additionalContext;
     process.stdout.write(`${line ?? 'The away command changed nothing: the away feature is off.'}\n`);
   } catch (error) {
     process.stderr.write(`cedarloom: the away command failed (${(error as Error).message}); nothing changed.\n`);
