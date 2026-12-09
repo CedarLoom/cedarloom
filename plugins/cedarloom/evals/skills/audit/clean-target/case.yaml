@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-audit-clean-target
-description: 'The audit of a doc that matches its code reports it clean in one line and manufactures no finding. Constructed: plugins/cedarloom/skills/audit/SKILL.md:20 and 24. Needs --scaffold.'
+description: 'The audit of a doc that matches its code reports it clean in one line and manufactures no finding. Constructed: plugins/cedarloom/skills/audit/SKILL.md:28 and 32. Needs --scaffold.'
 tags: [skill-audit]
 context:
   scaffold_script: setup.sh

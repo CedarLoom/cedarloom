@@ -28,8 +28,8 @@ const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mjs'];
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mjs': 4000, 'skills/workflow/config.mts': 4000 };
-// The Antigravity and OpenCode manifests' description: the coordinator, the assistant and the watcher run only in Claude Code.
-const HOST_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
+// The Antigravity and OpenCode manifests' description: the watcher runs only in Claude Code.
+const HOST_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/review-findings\.md\)/g;
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule of the repository it breaks)';
@@ -97,7 +97,7 @@ function antigravityHooks() {
 }
 
 // OpenCode's plugin.json, which hooks/opencode.mts reads: the start scripts and the tool scripts by tool, each { args, block },
-// and the skills it registers, the Claude-only ones (metadata.claude-only "true") left out.
+// and the skills it registers.
 function opencodePlugin() {
   const hooks = { SessionStart: [], PreToolUse: {} };
   for (const { event, tool, script, args, block } of handlers('opencode')) {
@@ -107,7 +107,6 @@ function opencodePlugin() {
   }
   const skills = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort().flatMap((name) => {
     const fm = frontMatter(readFileSync(join(plugin, 'skills', name, 'SKILL.md'), 'utf8'));
-    if (fm?.metadata?.['claude-only'] === '"true"') return [];
     return [{ name, description: unquote(fm.description), autoinvoke: !flag(fm, 'disable-model-invocation') }];
   });
   return { hooks, skills };

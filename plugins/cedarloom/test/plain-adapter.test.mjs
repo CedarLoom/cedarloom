@@ -11,10 +11,11 @@ import { initRepo } from './git-repo.mjs';
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
 const { readResult } = await import(SCRIPT);
 
-// A stand-in for each host's CLI: it prints its arguments and its Compose project to the worker log, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+// A stand-in for each host's CLI: it prints its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
 echo "$@"
 echo "$COMPOSE_PROJECT_NAME"
+echo notice >&2
 brief=$(cat .cedarloom/brief.md)
 if [ "$brief" = commit ]; then
   echo x > x.txt
@@ -80,9 +81,10 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
 
   const clean = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
   assert.equal((await finished(clean.job)).status, 'done');
-  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'worker.log'), 'utf8');
+  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
-  assert.equal(log(clean.job), `-p --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
+  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
+  assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), 'notice\n');
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
 
@@ -97,11 +99,11 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   }
   const codex = adapter('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
-  assert.ok(log(codex.job).startsWith(`exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
+  assert.ok(log(codex.job).startsWith(`exec --json --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
   adapter('cleanup', codex.job);
   const agy = adapter('start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
-  assert.equal(log(agy.job), `--dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
+  assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
   adapter('cleanup', agy.job);
 
   // Two workers of one repository started at once each get their own Compose project, so devcontainer up makes two containers.
@@ -160,7 +162,7 @@ const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
 if (cmd === 'ps') console.log(all.filter((c) => c.Config.Labels && label in c.Config.Labels).map((c) => c.Id).join('\\n'));
 else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
-else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest[0] + '\\n');
+else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest.at(-1) + '\\n');
 `;
 
 test('plain adapter: cleanup removes the stopped containers started from the job\'s worktree and keeps every other, a running one too, and none goes while work is uncommitted', () => {

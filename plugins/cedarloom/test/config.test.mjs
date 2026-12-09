@@ -121,7 +121,7 @@ test('config: reviewers: the machine list replaces the default in its order, rep
   assert.deepEqual(both.models.review, [
     role('opus', 'high', 'machine'),
     { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, candidate('claude', 'sonnet', 'medium')], layer: 'machine' },
-    { command: 'my-review --json', run: ['sh', '-c', 'my-review --json'], layer: 'local' },
+    { command: 'my-review --json', run: "test -r review.txt && cat review.txt | sh -c 'my-review --json'", layer: 'local' },
     role('fable', 'max', 'committed'),
   ]);
   assert.deepEqual(both.verifier, candidate('claude', 'fable', 'max'));
@@ -146,6 +146,17 @@ test('config: reviewers: the machine list replaces the default in its order, rep
     ...['review\nrm -rf ~', '   '].map((command) => [{ machine: { models: { review: [{ command }] } } }, /models\.review\[0\]\.command: must be a command line/]),
     [{ machine: { models: { review: [{ command: 'review', model: 'opus' }] } } }, /models\.review\[0\]\.model: unknown key, expected one of command/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {
+  // The command reads its stdin through $(cat) and holds single quotes, as agy -p "$(cat)" with a quoted argument would.
+  const at = setup({ machine: { models: { review: [{ command: `printf 'got: %s' "$(cat)"` }] } } });
+  const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  assert.equal(json.status, 0, json.stderr);
+  const folder = mkdtempSync(join(tmpdir(), 'config-review-'));
+  writeFileSync(join(folder, 'review.txt'), 'the brief and diff');
+  const review = spawnSync('sh', ['-c', JSON.parse(json.stdout).models.review[0].run], { cwd: folder, input: 'session stdin', encoding: 'utf8', timeout: 10_000 });
+  assert.equal(review.stdout, 'got: the brief and diff');
 });
 
 test('config: a file is refused for a key outside the three roles, a value off the lists, or a machine config key it does not know', () => {
@@ -270,7 +281,7 @@ test('config: readyIssues and schedules switch on only in the machine config or 
   const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
   const none = resolved(undefined, undefined);
   assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
-    readyIssues: { enabled: false, label: 'cl:ready' },
+    readyIssues: { enabled: false, label: 'cl:ready', maxOpenPullRequests: 5, batch: 2 },
     schedules: { enabled: true, minRoom: 30, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
   });
   for (const [machine, committed, enabled] of [
@@ -301,6 +312,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
     [{ machine: { coordinatorHours: 4, repos: { 'owner/repo': { coordinatorHours: 4 } } } }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
+    ...[0, 101, 2.5, '3'].flatMap((n) => ['maxOpenPullRequests', 'batch'].map((limit) => [{ machine: { readyIssues: { [limit]: n } } }, new RegExp(`readyIssues\\.${limit}: must be a whole number from 1 to 100`)])),
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyIssues: { label } } }, /readyIssues\.label: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
@@ -341,6 +353,15 @@ test('config: a committed file may only switch off, raise merges.count or name a
   assert.equal(resolved(local(count(10)), count(11)).merges.count, 11);
   assert.throws(() => resolved(undefined, count(24)), /cedarloom\.json: schedules\.runs\.maintain\.merges\.count: 24 is below 25 .* a committed file may only raise it/);
   assert.throws(() => resolved(local(count(40)), count(30)), /merges\.count: 30 is below 40/);
+});
+
+test('config: a committed file may only lower readyIssues.maxOpenPullRequests and readyIssues.batch', () => {
+  const ready = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).readyIssues;
+  const local = (readyIssues) => ({ repos: { 'owner/repo': { readyIssues } } });
+  assert.deepEqual(ready(local({ maxOpenPullRequests: 8, batch: 3 }), { readyIssues: { maxOpenPullRequests: 4, batch: 1 } }), { enabled: false, label: 'cl:ready', maxOpenPullRequests: 4, batch: 1 });
+  assert.equal(ready(local({ batch: 3 }), { readyIssues: { batch: 3 } }).batch, 3);
+  assert.throws(() => ready(undefined, { readyIssues: { maxOpenPullRequests: 6 } }), /cedarloom\.json: readyIssues\.maxOpenPullRequests: 6 is above 5 .* a committed file may only lower it/);
+  assert.throws(() => ready(local({ batch: 3 }), { readyIssues: { batch: 4 } }), /readyIssues\.batch: 4 is above 3/);
 });
 
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
@@ -465,4 +486,15 @@ test('config: the committed file from stdin at a commit, so a working-tree edit 
   const { models } = JSON.parse(looked.stdout);
   assert.deepEqual(models.light, role('sonnet', 'high', 'committed'));
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
+});
+
+test('config: notify.ntfy is an https topic URL and containerEngine is podman, in the machine config only', () => {
+  assert.doesNotThrow(() => resolveConfig({ ...setup({ machine: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
+  for (const [files, message] of [
+    ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ machine: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
+    [{ machine: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy/],
+    [{ committed: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: machine-only/],
+    [{ machine: { containerEngine: 'docker' } }, /containerEngine: must be "podman"/],
+    [{ committed: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: machine-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
