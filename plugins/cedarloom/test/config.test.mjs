@@ -374,6 +374,12 @@ test('config: a committed file may only lower readyIssues.maxOpenPullRequests an
   assert.throws(() => ready(local({ batch: 3 }), { readyIssues: { batch: 4 } }), /readyIssues\.batch: 4 is above 3/);
 });
 
+test('config: a committed file may set priority to high, normal or low, and nothing else', () => {
+  const priority = (committed) => resolveConfig({ ...setup({ committed }), repo: 'owner/repo' });
+  assert.deepEqual([priority({ priority: 'low' }).priority, priority({ priority: 'low' }).ignored, priority({}).priority], ['low', [], null]);
+  assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
+});
+
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
   for (const [url, repo, host] of [
     ['https://github.com/owner/repo.git', 'owner/repo'],

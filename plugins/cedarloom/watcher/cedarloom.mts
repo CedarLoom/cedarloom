@@ -440,7 +440,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       poll.running.add(live(job));
       mark.fixed = true;
       note(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`);
-    } catch (e) { note(poll, at, `${red}, fix not started: ${message(e)}`); }
+    } catch (e) { hold(`${red}, fix not started: ${message(e)}`); }
   });
 }
 
@@ -503,7 +503,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         writeJson(ALERTS, now);
         poll.running.add(live(job));
         note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
-      } catch (e) { note(poll, at, `fix not started: ${message(e)}`); }
+      } catch (e) { hold(`fix not started: ${message(e)}`); }
     });
   }
   for (const [i, a] of reports.entries()) {
@@ -620,8 +620,9 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; batches: Batch[]; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; handled: string[] };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
-// A repository's coordinator for this poll: issues, those that got a slot in the start order; held, why none got one.
-type Batch = { repo: string; issues: number[]; held: string; start: () => void };
+// A repository's coordinator for this poll: issues, those that got a slot in the start order; held, why none got one; start starts it,
+// or tells hold why it is held.
+type Batch = { repo: string; issues: number[]; held: string; start: (hold: (why: string) => void) => void };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
 // (a red fix's owner issue, an alert), for order.json; run starts it, or tells hold why it is held.
 type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string) => void) => void };
@@ -633,26 +634,33 @@ const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ 
 const RATE_HELD = 'GitHub calls paused after a rate limit';
 
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
-// one earlier in the order takes a free slot first, and a held one logs the start before it in the order, which it waits behind. The
-// coordinators start once the ready issues are through, before the scheduled runs. After a rate limit the rest wait for the next poll,
-// as a start reads GitHub; a ready issue's read is due again then. Writes the order with each start's hold to order.json.
+// one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
+// behind. The coordinators start once the ready issues are through, before the scheduled runs; a coordinator that does not start holds
+// its issues. After a rate limit the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
+// the order with each start's hold to order.json.
 function startAll(poll: Poll) {
   let before: string | undefined;
+  // Why each repository's coordinator did not start.
+  const coordinators = new Map<string, string>();
   const ran = startInOrder(poll.starts, (s) => {
     let held: string | null = null, failed: string | null = null;
     if (ghRun.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
       held = `held: ${RATE_HELD}, it waits for the next poll`;
     } else try { s.run((why) => { held = why; }); } catch (e) { failed = message(e); note(poll, s.at, failed); }
-    if (held) note(poll, s.at, `${held}${before ? `, behind ${before}` : ''}`);
+    if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`);
+    if (held) poll.seen.set(s.at, held);
     before = s.at;
     return held ?? failed;
   }, () => {
     for (const b of poll.batches.splice(0)) {
-      try { if (b.issues.length) b.start(); else note(poll, `${b.repo} ready issues`, `coordinator held: ${b.held}`); } catch (e) { note(poll, `${b.repo} ready issues`, message(e)); }
+      const at = `${b.repo} ready issues`;
+      const hold = (why: string) => { note(poll, at, why); coordinators.set(b.repo.toLowerCase(), why); };
+      try { if (b.issues.length) b.start(hold); else note(poll, at, `coordinator held: ${b.held}`); } catch (e) { hold(message(e)); }
     }
   });
-  try { writeJson(ORDER, ran.map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`); }
+  const held = ran.map((r) => (r.held === null && r.start.work === 'ready' ? { ...r, held: coordinators.get(r.start.repo.toLowerCase()) ?? null } : r));
+  try { writeJson(ORDER, held.map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`); }
 }
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
@@ -1022,6 +1030,10 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [SESSION, NEEDS_OWNER].includes(l.name.toLowerCase()));
   const first = issues.find(free);
   if (!first) return note(poll, at, `${issues.length} held`);
+  // An issue as a ready start of the start order; waits: one held at this read, with why.
+  const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: `${repo}#${i.number}`, number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }) });
+  const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
+  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier({ ...i, named: [], labeler: null, blockers: [] }, []), why); };
   // Each issue takes a slot. The coordinator takes none of the ceiling, but its own session uses memory and usage, so a measured
   // limit counts it once. A start needs room for one worker: without it now, there is none later in this poll.
   const cap = admitted(poll, build, true);
@@ -1029,10 +1041,14 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
+    unread('it waits for room under the worker cap');
     return note(poll, at, `coordinator held: ${cap.line}`);
   }
   const limit = limits({ workers: room, batch, max, prs, self: poll.self ?? '' });
-  if (limit.room < 1) return note(poll, at, `coordinator held: it waits for ${limit.waits}`);
+  if (limit.room < 1) {
+    unread(`it waits for ${limit.waits}`);
+    return note(poll, at, `coordinator held: it waits for ${limit.waits}`);
+  }
   // Who last added the label, from the timeline, read again only once the issue changed.
   const labeler = (n: number, updatedAt: string) => {
     const at = `${key(repo, n)} ${ready.toLowerCase()}`;
@@ -1052,10 +1068,13 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
   const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: named(i), ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
-  for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
+  for (const { number, reason } of skipped) {
+    const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
+    if (i && c) waits(i, tier(c, open), reason);
+  }
   if (!picked.length) return note(poll, at, 'none picked');
   // held: an issue without room sets it; one none of whose issues was checked was held by a rate limit (startAll).
-  const coordinator: Batch = { repo, issues: [], held: RATE_HELD, start: () => {
+  const coordinator: Batch = { repo, issues: [], held: RATE_HELD, start: (hold) => {
     // Checked again as it starts: a rate limit in an earlier coordinator's claim, or the memory an earlier coordinator of this poll
     // reserved, holds it, and its issues are read again on the next poll.
     const fromQueue = coordinator.issues.filter((n) => queued.some((q) => q.number === n));
@@ -1063,7 +1082,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     if (!now || now.limit - poll.running.size - coordinator.issues.length - (now.limitedBy === 'ceiling' ? 0 : 1) < 0) {
       poll.issuesRead.delete(repo.toLowerCase());
       if (fromQueue.length) poll.issuesRead.delete(QUEUE_READ);
-      return note(poll, at, `coordinator held: ${now ? now.line : RATE_HELD}, it waits for the next poll`);
+      return hold(`coordinator held: ${now ? now.line : RATE_HELD}, it waits for the next poll`);
     }
     const dir = clone();
     // Read again: other starts wrote parked.json since this repository's read.
@@ -1088,7 +1107,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     if (!issue || !candidate) continue;
     // A slot for this issue's worker, after the issues queued before it; a coordinator not yet started counts once where the limit is
     // measured, as above.
-    queue(poll, { repo, work: 'ready', at: `${repo}#${n}`, number: n, title: issue.title, tier: tier(candidate, open), age: issue.createdAt, ...(issue.queued === undefined ? {} : { queued: issue.queued }) }, (hold) => {
+    queue(poll, startOf(issue, tier(candidate, open)), (hold) => {
       const now = admitted(poll, build, true);
       const queued = poll.batches.reduce((sum, b) => sum + b.issues.length, 0);
       const coordinators = poll.batches.filter((b) => b.issues.length || b === coordinator).length;
@@ -1155,7 +1174,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, cfg: Con
         const job = startWorker(clone(), runBrief({ repo, run, skill }), { repo, branch: `cedarloom/${run}`, schedule: run }, base, room.candidate, poll);
         poll.running.add(live(job));
         note(poll, at, `started ${job.job}`);
-      } catch (e) { note(poll, at, `not started, runs again at its next time: ${message(e)}`); }
+      } catch (e) { hold(`not started, runs again at its next time: ${message(e)}`); }
     });
   }
 }

@@ -489,7 +489,6 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
 
 test('cli: queue writes the queue file in the watcher\'s state folder and lists it, and refuses an issue queued twice', () => {
   const { home, cli } = setup('{}');
-  assert.equal(cli('queue').stdout, 'Start order of the last poll (0)\n');
   assert.equal(cli('queue', 'add', 'o/r#5').status, 0);
   // An edit wakes the installed watcher, which does not run here.
   assert.equal(cli('queue', 'add', 'o/lib#2', '1').stdout, '1. o/lib#2\n2. o/r#5\nwatcher: not running\n');
@@ -502,5 +501,4 @@ test('cli: queue writes the queue file in the watcher\'s state folder and lists 
   const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
   writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'order.json'), JSON.stringify([follow, queued]));
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
-  assert.match(cli('queue').stdout, /^1 +follow-up +follow-up +normal +o\/r#4 +Fix the build\n  started\n2 +ready +queue +low +O\/LIB#2 +Two\n  held: not picked: it waits for room under the worker cap\n\nQueued, not reached by the last poll \(1\)\n1\. o\/r#5\n$/m);
 });

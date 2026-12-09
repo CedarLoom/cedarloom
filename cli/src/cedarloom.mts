@@ -384,7 +384,7 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
     return wake();
   }
   const starts = startOrder();
-  const unreached = entries.filter((e) => !starts.some((r) => r.number !== null && same(`${r.repo}#${r.number}`, e)));
+  const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
   if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
   console.log(`Start order of the last poll (${starts.length})${starts.length ? `\n${startTable(starts)}` : ''}`);
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
@@ -397,12 +397,15 @@ function startOrder(): StartRow[] {
   const file = join(stateFolder(), 'order.json');
   let rows: unknown = [];
   try { rows = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
-  if (!(Array.isArray(rows) && rows.every((r) => typeof r?.repo === 'string' && typeof r.class === 'string'))) throw new Error(`${file}: not a list of starts; the watcher writes it again on its next poll`);
+  const text = (v: unknown) => typeof v === 'string';
+  const isRow = (r: Record<string, unknown> | null) => r !== null && typeof r === 'object' && ['class', 'source', 'repo', 'title', 'priority'].every((k) => text(r[k]))
+    && (r['number'] === null || Number.isInteger(r['number'])) && (r['held'] === null || text(r['held']));
+  if (!(Array.isArray(rows) && rows.every(isRow))) throw new Error(`${file}: not a list of starts; the watcher writes it again on its next poll`);
   return rows as StartRow[];
 }
 // The rows as a table, each start's hold on the line under it.
 const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORITY', 'WHAT', 'TITLE'],
-  rows.map((r, i) => [String(i + 1), r.class, r.source, r.priority, `${r.repo}${r.number === null ? '' : `#${r.number}`}`, r.title ?? '']), 5, rows.map((r) => (r.held ? `held: ${r.held}` : 'started')));
+  rows.map((r, i) => [String(i + 1), r.class, r.source, r.priority, `${r.repo}${r.number === null ? '' : `#${r.number}`}`, r.title]), 5, rows.map((r) => r.held ?? 'started'));
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
@@ -1087,7 +1090,10 @@ function overview(since: number) {
     return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
   };
   const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
-  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held, next: startOrder().slice(0, 10) };
+  // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
+  let next: StartRow[] = [];
+  try { next = startOrder().slice(0, 10); } catch (e) { warn((e as Error).message); }
+  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held, next };
 }
 
 function printOverview(o: Overview) {
