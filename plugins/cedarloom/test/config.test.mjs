@@ -512,6 +512,19 @@ test('config: pluginHost is claude, codex or antigravity, in the machine config 
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
+test('config: usage.lines sets a host\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the machine config only', () => {
+  assert.deepEqual(resolveConfig({ ...setup({ machine: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
+    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'machine' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' },
+  });
+  for (const [files, message] of [
+    [{ machine: { usage: { lines: { opencode: { fiveHour: 80 } } } } }, /usage\.lines\.opencode: unknown key, expected one of claude, codex, antigravity/],
+    [{ machine: { usage: { lines: { codex: { monthly: 80 } } } } }, /usage\.lines\.codex\.monthly: unknown key/],
+    ...[0, 100.5, '90'].map((pct) => [{ machine: { usage: { lines: { claude: { weekly: pct } } } } }, /usage\.lines\.claude\.weekly: must be a percent from 1 to 100/]),
+    [{ machine: { usage: { enabled: false } } }, /usage\.enabled: unknown key, expected one of lines/],
+    [{ committed: { usage: { lines: {} } } }, /cedarloom\.json: usage: machine-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
 test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is podman, in the machine config only', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ machine: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [

@@ -1,5 +1,6 @@
 // One usage reader per host, each without a model turn: per account its host, an id (never an address), each window's used percent
-// and reset time, and the per-model windows the reading has. Claude Code: `cswap list --json`, which only reads its accounts, else
+// and reset time, and the per-model windows the reading has. Claude Code: `cswap list --json` with the lines of `cswap config list
+// --json`, both of which only read, else
 // the signed-in account through Claude Code's get_usage control request. Codex: `codex-auth list --json
 // --skip-api`, else the signed-in account through `codex app-server`. Antigravity: `agy usage --json` with `agy models`. A host whose
 // program is missing or whose call fails reads unknown.
@@ -15,10 +16,15 @@ export const HOSTS = ['claude', 'codex', 'antigravity'] as const;
 export type Host = (typeof HOSTS)[number];
 export type Window = { pct: number; resetsAt: number | null };
 export type Windows = { five: Window | null; seven: Window | null };
+// The used percent at which an account stops taking starts: fiveHour for its 5-hour windows, weekly for its 7-day windows, the model
+// windows' included.
+export type Lines = { fiveHour: number; weekly: number };
 // active: the account a start runs on; disabled: held out of rotation by the switcher; status: ok, or why the reading does not count;
-// age: seconds since the reading; models: the windows of one model, by its lower-case name as a candidate names it.
-export type Account = Windows & { host: Host; id: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows> };
-export type HostUsage = { host: Host; reader: string; state: 'read'; accounts: Account[] } | { host: Host; reader: string; state: 'unknown'; why: string };
+// age: seconds since the reading; models: the windows of one model, by its lower-case name as a candidate names it; lines: the
+// account's own lines where the reader gives them (cswap), else the host's lines of the machine config apply.
+export type Account = Windows & { host: Host; id: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows>; lines?: Lines };
+// hold: the reader's lines are unreadable, so the host's starts wait.
+export type HostUsage = { host: Host; reader: string; state: 'read'; accounts: Account[] } | { host: Host; reader: string; state: 'unknown'; why: string; hold?: true };
 
 // Each call ends within CALL_MS; the whole reading, run as its own process, within READ_MS.
 const CALL_MS = 10_000, READ_MS = 20_000;
@@ -27,6 +33,7 @@ const SELF = fileURLToPath(import.meta.url);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const percent = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
+const line = (n: unknown): n is number => percent(n) && n >= 1;
 const json = (text: string, what: string): unknown => { try { return JSON.parse(text); } catch { throw new Error(`${what} printed no JSON`); } };
 // A reset time in Unix seconds, or null when absent; a time at or before 1970 means the window has not started.
 const seconds = (v: unknown, what: string): number | null => {
@@ -42,9 +49,24 @@ const iso = (v: unknown, what: string): number | null => {
 };
 const blank = (): Windows => ({ five: null, seven: null });
 
-// `cswap list --json` (schemaVersion 1): every account it stores. Only number, active, disabled, status, reading age and the usage
-// windows are read; a scoped window is the 7-day window of its model.
-export function parseCswap(text: string): Account[] {
+// cswap's switch lines from `cswap config list --json` (schemaVersion 1): autoswitch.threshold, and autoswitch.weeklyThreshold, null
+// while unset or not printed.
+export type CswapLines = { threshold: number; weeklyThreshold: number | null };
+export function parseCswapConfig(text: string): CswapLines {
+  const doc = json(text, 'cswap config');
+  const settings = isObject(doc) && doc['schemaVersion'] === 1 && Array.isArray(doc['settings']) ? doc['settings'] : null;
+  if (!settings) throw new Error('cswap config printed no settings of schemaVersion 1');
+  const value = (key: string) => settings.find((s: unknown) => isObject(s) && s['key'] === key)?.['value'];
+  const threshold = value('autoswitch.threshold'), weekly = value('autoswitch.weeklyThreshold') ?? null;
+  if (!line(threshold) || !(weekly === null || line(weekly))) throw new Error('cswap config printed no autoswitch.threshold or weeklyThreshold from 1 to 100');
+  return { threshold, weeklyThreshold: weekly };
+}
+
+// `cswap list --json` (schemaVersion 1): every account it stores. Only number, active, disabled, status, reading age, the usage
+// windows and the threshold that `cswap threshold` sets for one account are read; a scoped window is the 7-day window of its model.
+// An account's 5-hour line is its own threshold, else autoswitch.threshold; its weekly line is autoswitch.weeklyThreshold, else its
+// 5-hour line, as cswap switches. An unreadable threshold throws an error marked lines, as unreadable lines hold the starts.
+export function parseCswap(text: string, cswapLines: CswapLines): Account[] {
   const doc = json(text, 'cswap');
   if (!isObject(doc) || doc['schemaVersion'] !== 1) throw new Error('cswap printed another schemaVersion than 1');
   const accounts = doc['accounts'];
@@ -63,7 +85,10 @@ export function parseCswap(text: string): Account[] {
       if (!isObject(s) || typeof s['name'] !== 'string') throw new Error('cswap printed a model window without a name');
       models[s['name'].toLowerCase()] = { five: null, seven: window(s) };
     }
-    const account: Account = { host: 'claude', id: String(a['number']), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models };
+    const own = a['threshold'];
+    if (own !== undefined && !line(own)) throw Object.assign(new Error(`cswap printed account ${String(a['number'])} with a threshold outside 1 to 100`), { lines: true });
+    const fiveHour = own ?? cswapLines.threshold;
+    const account: Account = { host: 'claude', id: String(a['number']), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
     if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.id} as ok without its 5-hour and 7-day windows`);
     return account;
   });
@@ -221,7 +246,20 @@ export async function readHost(host: Host, now = Date.now()): Promise<HostUsage>
   };
   if (host === 'claude') {
     const cswap = program('cswap');
-    if (cswap) return reading('cswap', async () => parseCswap(await call(cswap, ['list', '--json'])));
+    if (cswap) {
+      // cswap's lines are the owner's: while they are unreadable, Claude's starts wait rather than run on other lines.
+      const held = (e: unknown): HostUsage => ({ host, reader: 'cswap', state: 'unknown', why: `its lines unreadable: ${failed(e, 'cswap')}`, hold: true });
+      const [config, list] = await Promise.allSettled([call(cswap, ['config', 'list', '--json']), call(cswap, ['list', '--json'])]);
+      let cswapLines: CswapLines;
+      try {
+        if (config.status === 'rejected') throw config.reason;
+        cswapLines = parseCswapConfig(config.value);
+      } catch (e) { return held(e); }
+      try {
+        if (list.status === 'rejected') throw list.reason;
+        return { host, reader: 'cswap', state: 'read', accounts: parseCswap(list.value, cswapLines) };
+      } catch (e) { return (e as { lines?: boolean }).lines ? held(e) : unknown('cswap', failed(e, 'cswap')); }
+    }
     const claude = program('claude');
     return claude ? reading('claude get_usage', async () => [parseClaudeUsage(await claudeUsage(claude))]) : unknown('claude get_usage', 'neither cswap nor claude on PATH');
   }
