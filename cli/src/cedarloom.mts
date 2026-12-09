@@ -254,7 +254,7 @@ function folderOf(plugin: string): string {
   if (!install) throw new Error(`the plugin ${plugin}@${MARKETPLACE} is not installed for the user: claude plugin install ${plugin}@${MARKETPLACE} --scope user`);
   if (install.version !== VERSION && !warned.has(plugin)) {
     warned.add(plugin);
-    console.error(`warning: cedarloom ${VERSION} runs ${plugin} ${install.version}; update both to one version: cedarloom update, npm install -g @cedarloom/cli`);
+    console.error(`warning: cedarloom ${VERSION} runs ${plugin} ${install.version}; update both to one version: cedarloom update`);
   }
   return install.folder;
 }
@@ -371,12 +371,39 @@ function update() {
   const claude = (...args: string[]) => { if (run('claude', args, { stdio: 'inherit' }).status !== 0) throw new Error(`claude ${args.join(' ')} failed`); };
   claude('plugin', 'marketplace', 'update', MARKETPLACE);
   claude('plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user');
+  updateCommand();
   if (!running) return;
   if (watcher<{ watcher: string }>('end').watcher === 'ending') {
     process.exitCode = 1;
     return console.error('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.');
   }
   start();
+}
+
+const PACKAGE = '@cedarloom/cli';
+const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
+
+// Installs this command at the installed plugin's version when it came from npm's global folder, else names the command to run.
+// Neither failure stops the update: the watcher still restarts.
+function updateCommand() {
+  const version = installed().get(PLUGIN)?.version ?? '';
+  if (version === VERSION) return;
+  // The version goes into npm's argv: a spec such as a git URL would install other code.
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return warn(`the cedarloom command stays at ${VERSION}: the plugin's version ${printable(version)} is no release version`);
+  const install = ['install', '--global', `${PACKAGE}@${version}`];
+  const npm = onPath('npm');
+  const root = npm ? run(npm, ['root', '--global'], LIMITS) : null;
+  if (!npm || root?.status !== 0 || real(join(root.stdout.trim(), PACKAGE)) !== real(fileURLToPath(new URL('..', import.meta.url)))) {
+    return console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; to update it: npm ${install.join(' ')}`);
+  }
+  const out = run(npm, install, NPM_LIMITS);
+  if (out.status === 0) {
+    // This process still runs the old code: its warning that the versions differ would be wrong now.
+    warned.add(PLUGIN);
+    return console.log(`the cedarloom command: updated to ${version}`);
+  }
+  if (/\bETARGET\b/.test(out.stderr)) return warn(`the cedarloom command stays at ${VERSION}: npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release; then run: cedarloom update`);
+  warn(`the cedarloom command stays at ${VERSION}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
 }
 
 // The watcher's state folder, as the watcher finds it: $XDG_STATE_HOME when absolute, else ~/.local/state.
