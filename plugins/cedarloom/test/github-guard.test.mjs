@@ -219,8 +219,8 @@ function dispatchRepo(machine = { repos: { 'o/r': { dispatchWorkflows: ['snapsho
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), typeof machine === 'string' ? machine : JSON.stringify(machine));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GH_REPO|GH_HOST|GIT_.*)$/.test(k)));
-  const run = (command, input = {}, extra = {}) => {
-    const r = spawnSync(process.execPath, [HOOK], { cwd: dir, input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command, ...input } }), env: { ...env, ...extra, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+  const run = (command, input = {}, extra = {}, args = []) => {
+    const r = spawnSync(process.execPath, [HOOK, ...args], { cwd: dir, input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command, ...input } }), env: { ...env, ...extra, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
   };
@@ -256,9 +256,19 @@ test('github guard: every other workflow dispatch stays refused', () => {
     'gh api repos/o/r/actions/workflows/snapshots.yml/dispatches -f ref=feat/x',
   ]) assert.match(run(command) ?? '', /refused a release/, command);
   assert.match(run('gh workflow run snapshots.yml --ref feat/x', { workdir: tmpdir() }) ?? '', /refused a release/);
+  // A host that hides the shell's folder from the hook (Codex, Antigravity).
+  assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, {}, ['--folder-unseen']) ?? '', /refused a release/);
   assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_REPO: 'o/x' }) ?? '', /refused a release/);
   // gh picks the repository set-default named, or another remote, over origin; without origin/HEAD the default branch is unknown.
-  for (const change of [['config', 'remote.origin.gh-resolved', 'o/x'], ['remote', 'add', 'upstream', 'https://github.com/o/x.git'], ['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD']]) {
+  // An origin/HEAD outside origin or on a branch gone after a rename and a prune; a remote branch named like a tag.
+  for (const change of [
+    ['config', 'remote.origin.gh-resolved', 'o/x'],
+    ['remote', 'add', 'upstream', 'https://github.com/o/x.git'],
+    ['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'],
+    ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/main'],
+    ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master'],
+    ['tag', 'feat/x'],
+  ]) {
     const other = dispatchRepo();
     other.git(...change);
     assert.match(other.run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/, change.join(' '));

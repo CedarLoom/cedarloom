@@ -395,13 +395,13 @@ const DISPATCH = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|
 const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
 
 // Whether the tool call is gh workflow run of a workflow file on the allowed list with --ref on a pushed branch of origin other than
-// its default branch (origin/HEAD), in this folder's repository and no other. Any error in the check refuses.
-function dispatchAllowed(command: string, folder: unknown, allowed: string[]) {
+// its default branch (origin/HEAD), in this folder's repository and no other. folders: the folders the hook input names (the session's,
+// OpenCode's workdir). Any error in the check refuses.
+function dispatchAllowed(command: string, folders: unknown[], allowed: string[]) {
   try {
     const [, file = '', ref = ''] = DISPATCH.exec(command.trim()) ?? [];
     if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => process.env[name] !== undefined)) return false;
-    // The shell tool's own folder (OpenCode's workdir, a cwd) must be this one.
-    if (folder !== undefined && !(typeof folder === 'string' && realpathSync(resolve(folder)) === realpathSync('.'))) return false;
+    if (!folders.every((folder) => folder === undefined || (typeof folder === 'string' && realpathSync(resolve(folder)) === realpathSync('.')))) return false;
     const program = gitProgram();
     if (!program) return false;
     const git = (...args: string[]) => runGit(program, '.', args);
@@ -413,10 +413,14 @@ function dispatchAllowed(command: string, folder: unknown, allowed: string[]) {
       // Exit 1: no such setting.
       if ((error as { status?: number }).status !== 1) return false;
     }
-    const head = git('symbolic-ref', 'refs/remotes/origin/HEAD').replace(/^refs\/remotes\/origin\//, '');
-    if (ref.toLowerCase() === head.toLowerCase()) return false;
+    // origin/HEAD names a branch of origin that still exists: a stale one, left by a rename and a prune, would hide the default.
+    const target = git('symbolic-ref', 'refs/remotes/origin/HEAD');
+    const head = target.replace(/^refs\/remotes\/origin\//, '');
+    if (head === target || !head || ref.toLowerCase() === head.toLowerCase()) return false;
+    git('show-ref', '--verify', '--quiet', target);
     git('show-ref', '--verify', '--quiet', `refs/remotes/origin/${ref}`);
-    return true;
+    // GitHub may read a name that is also a tag as the tag.
+    return git('for-each-ref', '--format=%(refname)', `refs/tags/${ref}`) === '';
   } catch {
     return false;
   }
@@ -432,12 +436,14 @@ function refusal(command: string) {
 }
 
 const settings = hookSettings();
+// The host gives the hook no folder the shell command runs in (Codex's workdir, Antigravity's run_command), so no dispatch passes there.
+const unseen = process.argv.slice(2).includes('--folder-unseen');
 if (settings.features.guard) {
   try {
     const input = JSON.parse(await text(process.stdin));
     const command = input?.tool_input?.command;
-    const folder = input?.tool_input?.workdir ?? input?.tool_input?.cwd;
-    const reason = typeof command === 'string' && !dispatchAllowed(command, folder, settings.dispatchWorkflows) ? refusal(command) : null;
+    const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
+    const reason = typeof command === 'string' && (unseen || !dispatchAllowed(command, folders, settings.dispatchWorkflows)) ? refusal(command) : null;
     if (reason) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
   } catch {
     // Fails open: input the guard cannot read passes.
