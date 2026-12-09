@@ -504,6 +504,14 @@ test('config: the committed file from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
 
+test('config: pluginHost is claude, codex or antigravity, in the machine config only', () => {
+  assert.equal(resolveConfig({ ...setup({ machine: { pluginHost: 'antigravity' } }), repo: 'owner/repo' }).pluginHost, 'antigravity');
+  for (const [files, message] of [
+    [{ machine: { pluginHost: 'opencode' } }, /pluginHost: must be one of claude, codex, antigravity/],
+    [{ committed: { pluginHost: 'codex' } }, /cedarloom\.json: pluginHost: machine-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
 test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is podman, in the machine config only', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ machine: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [
