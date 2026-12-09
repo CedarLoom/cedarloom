@@ -106,11 +106,11 @@ The run folder also keeps the command, Claude Code's JSON output and stderr, the
 The baseline gives the rates a change to the build flow is judged against. It reads the watcher's log (`watcher.log` in the watcher's state folder, [Watcher](../docs/watcher.md)) and makes no model call.
 
 - A build is an issue a coordinator started for between `--since` and `--until` (UTC days, both included). An issue started again counts once.
-- Its pull request is the one that closes the issue, read with `gh`: the merged one, else an open one, else a closed one. A build without one is still open.
+- Its pull request is the one of the issue's repository that closes the issue, read with `gh`: the merged one, else an open one, else a closed one. A build without one is closed unmerged once its issue is closed, else still open.
 - Its follow-ups are the follow-up starts the log holds for that pull request, at any time. A conflict follow-up is one started for a merge conflict.
 - `needs-owner` counts a build whose issue or pull request carries the label now.
 
-Per repository and in total, it prints the builds and, each as a share of the builds: merged, merged without a follow-up, follow-ups, conflict follow-ups, `needs-owner`, closed unmerged and still open.
+Per repository it prints the issues of its builds. Per repository and in total, it prints the builds and, each as a share of the builds: merged, merged without a follow-up, follow-ups, conflict follow-ups, `needs-owner`, closed unmerged and still open.
 
 Choose the window before the change under test reached the watcher, and end it at least a few days before the run, so most of its pull requests have merged or closed. A window of a week or more evens out the days with few builds.
 

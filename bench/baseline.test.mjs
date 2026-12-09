@@ -10,16 +10,16 @@ const LOG = `2026-11-30T23:00:00.000Z o/r ready issues: coordinator plain-0 star
 `;
 
 const STATES = {
-  1: { labels: [], prs: [{ number: 11, state: 'MERGED', labels: [] }] },
-  2: { labels: [], prs: [{ number: 12, state: 'CLOSED', labels: [] }, { number: 21, state: 'MERGED', labels: [] }] },
-  3: { labels: [], prs: [{ number: 13, state: 'MERGED', labels: [] }] },
-  4: { labels: ['needs-owner'], prs: [] },
+  1: { state: 'CLOSED', labels: [], prs: [{ number: 11, state: 'MERGED', labels: [] }] },
+  2: { state: 'CLOSED', labels: [], prs: [{ number: 12, state: 'CLOSED', labels: [] }, { number: 21, state: 'MERGED', labels: [] }] },
+  3: { state: 'CLOSED', labels: [], prs: [{ number: 13, state: 'MERGED', labels: [] }] },
+  4: { state: 'OPEN', labels: ['needs-owner'], prs: [] },
 };
 
 test('the baseline counts the builds a coordinator started in the window', () => {
   const { total } = tally(LOG, '2026-12-01', '2026-12-02', (repo, n) => STATES[n]);
   assert.equal(total.builds, 4);
-  assert.equal(total.rates.merge, 0.75);
+  assert.equal(total.rates.merged, 0.75);
   assert.equal(total.mergedClean, 2);
   assert.equal(total.rates.followUps, 0.25);
   assert.equal(total.conflictFollowUps, 1);
