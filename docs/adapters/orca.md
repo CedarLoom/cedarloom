@@ -28,7 +28,7 @@ $ node adapter/orca.mts start --repo /work/app --base main --branch fix/login --
 
 ```sh
 $ node adapter/orca.mts status 4d73a13f-5b1e-418f-b66e-b22c403bc2da
-{"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/4d73a13f-...","branch":"fix/login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"question":null,"reason":null}}
+{"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/4d73a13f-...","branch":"fix/login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"parked":[],"question":null,"reason":null}}
 ```
 
 `stop` closes the worker's terminal, which ends the agent and what it runs. For a worker that wrote its result and whose agent is still open, it closes the terminal and prints `"stopped": false` with a `reason`, so the result still counts.
