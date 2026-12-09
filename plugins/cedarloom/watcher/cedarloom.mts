@@ -1294,8 +1294,27 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (notification) await notify(notification, cfg.files.machine);
 }
 
+// The machine config's notify URLs, which the loader checked this poll. Each is a secret: read here alone and never logged.
+const notifyUrls = (machineFile: string | undefined) => (machineFile === undefined ? undefined : readJson<{ notify?: { ntfy?: string; heartbeat?: string } }>(machineFile, {}).notify);
+
+// One request to a notify URL. No redirect: one could send the secret elsewhere or in clear text. A failure is logged as `<what> not sent`.
+async function send(url: string, init: RequestInit, what: string) {
+  try {
+    const r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    await r.body?.cancel();
+    if (!r.ok) log(`${what} not sent: HTTP ${r.status}`);
+  } catch (e) { log(`${what} not sent: ${message(e)}`); }
+}
+
+// With notify.heartbeat in the machine config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
+// open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
+export async function heartbeat(machineFile: string | undefined, failing: boolean) {
+  const url = notifyUrls(machineFile)?.heartbeat;
+  if (url) await send(failing ? `${url.replace(/\/$/, '')}/fail` : url, {}, 'heartbeat');
+}
+
 // A notification to the log, the desktop (osascript on macOS, notify-send on Linux where installed) and, with notify.ntfy in the
-// machine config, one POST to that ntfy topic. The topic URL is a secret: it is read from the machine config here alone and never logged.
+// machine config, one POST to that ntfy topic.
 async function notify(text: string, machineFile: string | undefined) {
   log(text);
   let local: [string, string[]] | null = null;
@@ -1304,15 +1323,8 @@ async function notify(text: string, machineFile: string | undefined) {
     else local = [program('notify-send'), ['CedarLoom', text]];
   } catch { /* no notifier installed */ }
   if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`); }
-  // The loader checked the machine config this poll, notify.ntfy included.
-  const ntfy = machineFile === undefined ? undefined : readJson<{ notify?: { ntfy?: string } }>(machineFile, {}).notify?.ntfy;
-  if (!ntfy) return;
-  try {
-    // No redirect: one could send the topic elsewhere or in clear text.
-    const r = await fetch(ntfy, { method: 'POST', body: text, redirect: 'error', signal: AbortSignal.timeout(30_000) });
-    await r.body?.cancel();
-    if (!r.ok) log(`ntfy notification not sent: HTTP ${r.status}`);
-  } catch (e) { log(`ntfy notification not sent: ${message(e)}`); }
+  const ntfy = notifyUrls(machineFile)?.ntfy;
+  if (ntfy) await send(ntfy, { method: 'POST', body: text }, 'ntfy notification');
 }
 
 // The working folders of this machine's processes that this user can read: /proc on Linux, lsof elsewhere.
@@ -1486,6 +1498,7 @@ async function run() {
         memory.cleaned = Date.now();
         try { cleanup(repos, cfg.daysKept); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
+      await heartbeat(cfg.files.machine, memory.machine.incident !== null);
     } catch (e) { log(`poll failed: ${message(e)}`); }
     // When the last poll ended, for `status`. The record names this process, as `start` wrote it.
     self.polled = new Date().toISOString();
