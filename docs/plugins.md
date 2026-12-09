@@ -47,7 +47,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The committed file may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a committed `false`. Turn a feature off in the machine config or its `repos` section.
 - Each hook reads its feature first and exits silently when it is off. The usage report script refuses with a message while `monitor` is off.
 - The coordinator, the assistant, the watcher and the review agents have no switch: they run only when started.
-- `/cedarloom:setup` sets the features on every host. It asks which to turn on. The `/plugin` Configure screen shows no CedarLoom settings.
+- `/cedarloom:setup full` and `/cedarloom:setup config` set the features on every host. They ask which to turn on. The basic `/cedarloom:setup` writes no feature: a feature a layer sets keeps its value, and the default holds only where no layer sets it. The `/plugin` Configure screen shows no CedarLoom settings.
 - The key `mode` (`here` by default, or `away`) sets how a session starts ([terminal questions](#terminal-questions)).
 
 ## Working rules
@@ -58,7 +58,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - Before work on an issue, a session states its confidence in what done means. When it is low, the session builds nothing and asks with a sharper issue; a worker puts that into its `question` ([Decide or ask](working-rules.md#3-decide-or-ask)).
 - Simplicity first and Surgical changes name a check for each miss reviews flag most ([Working rules](working-rules.md)). A session searches for code, a layer, phase, gate or file doing the job before it adds a twin, and keeps one owner per value. An abstraction waits for the second caller, and each unit has one job, never named utils, helpers or common. Imports point down the layers, and tested code takes time, randomness and I/O as parameters. A new language, framework, build form or file format needs the user's yes. A session greps each name it added, renamed or removed, and drops what it left unused and old wording.
-- `/cedarloom:setup` offers each project a `## Code` section in its `AGENTS.md`. It holds the reuse order, the layers with what each may import, naming, the stack with its build form, and the gates that check them. A line of `instructions/project.md` points code at it.
+- `/cedarloom:setup full` offers each project a `## Code` section in its `AGENTS.md`. It holds the reuse order, the layers with what each may import, naming, the stack with its build form, and the gates that check them. A line of `instructions/project.md` points code at it.
 - `features.rules` set to `false` turns them off. A missing or unreadable file adds nothing and never blocks a start: the hook shows a warning that names the file (`systemMessage`) and writes it to stderr. The skills then run without the rules their texts name, the risk classes among them.
 - A session with `features.rules` off gets the project's `AGENTS.md` without the working rules, and in Claude Code only where `CLAUDE.md` imports it (`@AGENTS.md`). A subagent does not always load `CLAUDE.md`, so its brief carries the project rules it needs.
 - Codex, Antigravity and OpenCode run the same hook ([Hosts](#hosts)); leaving it untrusted in Codex turns the rules off there.
@@ -141,7 +141,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 
 - Balanced: a grade is `frontier`, `standard` or `fast`. The grade table below maps it to a model and effort per host, and the role's candidates are its row on each host of the machine config's `hosts`, in that order (`["claude"]` by default). Equal grades on several hosts leave the choice of host to the watcher, which starts a worker on the first of them with room; `hosts` order decides ties.
 - Strict: a candidate list names each model and effort, first one first.
-- The setup skill asks for balanced (the default) or strict. Balanced writes each role's grade and the selected hosts whose model lists hold their grade rows as `hosts`. Strict writes each role as a candidate list: its current candidates, then its grade's row on each such host it lacks. A list that no grade's Claude row reaches stays a list in both modes.
+- The full setup asks for balanced (the default) or strict; the basic setup writes balanced. Balanced writes each role's grade and the selected hosts whose model lists hold their grade rows as `hosts`. Strict writes each role as a candidate list: its current candidates, then its grade's row on each such host it lacks. A list that no grade's Claude row reaches stays a list in both modes.
 
 | Grade | `claude` | `codex` | `antigravity` |
 |---|---|---|---|
