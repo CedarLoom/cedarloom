@@ -168,7 +168,7 @@ After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` a
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/mishaps` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
 | `/report [24h \| 7d \| 30d \| all] [--host <host>] [--project <name>]` | Shows the most used tools, skills and subagents of your Claude Code, Codex and Antigravity sessions, with their errors, and writes a chart page of them and the mishap log. |
-| `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the machine config; `cedarloom start`, `stop`, `status`, `list`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
+| `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the machine config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
 Each command also runs by its long form, such as `/cedarloom:spec`, which works even where another plugin has a command of the same name. What each command writes: [Skills](docs/skills.md).
 

@@ -25,7 +25,7 @@
           },
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/hooks/mishap-line.mts\""
+            "command": "node \"$PLUGIN_ROOT/hooks/monitor.mts\""
           }
         ]
       }

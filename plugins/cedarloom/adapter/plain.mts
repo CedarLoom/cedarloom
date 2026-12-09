@@ -14,7 +14,7 @@ import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
 import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -40,6 +40,10 @@ export const workerEnv = (): NodeJS.ProcessEnv => {
   const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k))));
 };
+
+// The worker's Compose project, <repo>-<first 8 characters of the job id>: devcontainer up names the project after the worktree's
+// folder, the same for every worker, and would attach one worker to another's container. Compose takes [a-z0-9_-] only.
+export const composeProject = (repo: string, job: string) => `${basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '')}-${job.slice(0, 8)}`.replace(/^[-_]+/, '');
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
 const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
@@ -106,7 +110,9 @@ export function readResult(worktree: string): Result | null {
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
+    const parked = r['parked'] ?? [];
+    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
+    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
@@ -199,7 +205,7 @@ function start(argv: string[]) {
     writeBrief(worktree, brief);
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');
-    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: workerEnv(), detached: true, stdio: ['ignore', log, log], windowsHide: true });
+    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', log, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);

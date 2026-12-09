@@ -10,7 +10,7 @@ import { prompt as firstPrompt, workerOf } from './hosts.mts';
 import { removeWithContainers } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
+type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
 type Created = { worktree: { id: string; path: string }; launch?: { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
@@ -166,7 +166,9 @@ function readResult(worktree: string): Result | null {
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
+    const parked = r['parked'] ?? [];
+    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
+    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
