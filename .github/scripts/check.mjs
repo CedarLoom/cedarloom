@@ -126,8 +126,8 @@ const GROUPS = {
     ['Host files', [node('.github/scripts/host-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
-    // The bench campaign stops at the watcher's usage lines.
-    ['Bench', [node('--test', 'bench/lib.test.mjs')]],
+    // The bench campaign stops at the watcher's usage lines; the baseline counts the watcher's recorded runs.
+    ['Bench', [node('--test', 'bench/lib.test.mjs', 'bench/baseline.test.mjs')]],
     // brand/sites.json, the top bar every CedarLoom site shares.
     ['Site list', [node('--test', 'brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
