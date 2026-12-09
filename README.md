@@ -46,7 +46,7 @@ At the end you get a short report: each check Claude ran and its result.
 
 The plugin also changes two things in every session:
 
-- Claude gets a short set of [working rules](plugins/cedarloom/rules/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
+- Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
 - Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your machine config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
@@ -114,7 +114,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 
 ### Codex
 
-Codex reads the same plugin, with limits. The coordinator and the assistant run only in Claude Code, away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Hosts](docs/plugins.md#hosts)).
+Codex reads the same plugin, with limits. Away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Hosts](docs/plugins.md#hosts)).
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -125,13 +125,13 @@ In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
 
 ### Antigravity
 
-Google Antigravity (`agy`) gets the skills, the review agents and the hooks from a build folder of the plugin. Write it from a clone of this repository, and again after an update:
+Google Antigravity (`agy`) installs the plugin folder from the `stable` branch, and the same command again updates the installed copy:
 
 ```sh
-node .github/scripts/host-files.mjs --build <folder>/cedarloom
+agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom
 ```
 
-Copy `<folder>/cedarloom` into a project's `.agents/plugins/`, or install it with `agy plugin install <folder>/cedarloom`. You type `/` and the name, such as `/spec`. The coordinator and the assistant run only in Claude Code, and away mode refuses the question tool but not plan mode ([Hosts](docs/plugins.md#hosts)).
+You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other hosts. Away mode refuses the question tool but not plan mode ([Hosts](docs/plugins.md#hosts)).
 
 ### OpenCode
 
@@ -147,7 +147,7 @@ cp <folder>/cedarloom/plugins/cedarloom/opencode/agents/*.md ~/.config/opencode/
 { "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
 ```
 
-After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. The coordinator and the assistant run only in Claude Code, and away mode refuses the question tool but not the plan agent ([Hosts](docs/plugins.md#hosts)).
+After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Hosts](docs/plugins.md#hosts)).
 
 ## All commands
 

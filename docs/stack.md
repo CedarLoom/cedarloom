@@ -30,16 +30,16 @@ Each path with what it holds and how it reaches a session.
 
 - [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace, read by Claude Code and Codex.
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
-- [plugins/cedarloom/rules/project.md](../plugins/cedarloom/rules/project.md): lines that point at the sections of a project's `AGENTS.md`.
+- [plugins/cedarloom/instructions/project.md](../plugins/cedarloom/instructions/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
-- [plugins/cedarloom/rules/worker.md](../plugins/cedarloom/rules/worker.md): the brief template of the workers the coordinator starts.
+- [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the brief template of the workers the coordinator starts.
   - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
-- [plugins/cedarloom/rules/global.md](../plugins/cedarloom/rules/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
+- [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
-- [plugins/cedarloom/agents](../plugins/cedarloom/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.
-  - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` ([hosts](plugins.md#hosts)).
+- [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.
+  - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([hosts](plugins.md#hosts)).
 - [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mjs): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/hooks/github-guard](../plugins/cedarloom/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, and fails open ([plugins](plugins.md#github-guard)).

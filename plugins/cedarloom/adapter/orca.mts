@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { prompt as firstPrompt, workerOf } from './hosts.mts';
-import { readResult, removeWithContainers, RESULT, type Result } from './plain.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
 type Created = { worktree: { id: string; path: string }; launch?: { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } } };
@@ -252,20 +252,18 @@ function cleanup(id: string) {
     const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
   }
-  const { freed, unread } = removeWithContainers(job.worktree, () => {
-    // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local branch, whose commits origin holds.
-    try {
-      orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, '--delete-branch');
-    } catch (e) {
-      if (!gone(e)) throw e;
-      // Orca no longer knows the worktree: git removes what is left of it.
-      if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', job.worktree);
-      else git(job.repo, 'worktree', 'prune');
-    }
-  });
-  if (unread) return refuse(unread);
+  const containers = jobContainers(job.worktree);
+  // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local branch, whose commits origin holds.
+  try {
+    orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, '--delete-branch');
+  } catch (e) {
+    if (!gone(e)) throw e;
+    // Orca no longer knows the worktree: git removes what is left of it.
+    if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', job.worktree);
+    else git(job.repo, 'worktree', 'prune');
+  }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true, ...freed };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

@@ -16,11 +16,19 @@ const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
 const next = process.env.SITE_NEXT === 'true';
 const ref = repoRef({next, releaseTag});
 // The top bar every CedarLoom site shares (brand/sites.json), in the navbar and the footer. Each link opens in the
-// same tab, and this site's own entry shows as active on every page.
+// same tab.
 const sites: {label: string; url: string; order: number}[] = JSON.parse(readFileSync(resolve(root, 'brand/sites.json'), 'utf8'));
 const siteLinks = sites
   .sort((a, b) => a.order - b.order)
   .map(({label, url}) => ({label, href: url, target: '_self', className: 'site-link'}));
+// In the navbar, this site's entries (Workflow and CLI) are pages of this build, /next/ included. An entry with a path
+// is active on its page, the one without (Workflow) on every other page.
+const ownPaths = siteLinks.filter(({href}) => href.startsWith(site) && href !== site).map(({href}) => href.slice(site.length));
+const navbarSiteLink = (link: (typeof siteLinks)[number]) => {
+  if (!link.href.startsWith(site)) return link;
+  const path = link.href.slice(site.length);
+  return {label: link.label, to: `/${path}`, className: 'site-link', activeBaseRegex: path ? `/${path}$` : `^(?!.*/(${ownPaths.join('|')})$)`};
+};
 // The GitHub code theme with its light token colors darkened to 4.5:1 on its background, the contrast pages.yml checks.
 const darker: Record<string, string> = {'#999988': '#6a6a5a', '#e3116c': '#c80f5f', '#36acaa': '#1f7a78', '#00a4db': '#00749c', '#d73a49': '#c22d3c'};
 const lightCode = {
@@ -90,16 +98,7 @@ export default async (): Promise<Config> => ({
       // the logo and title lead to the CedarLoom home page, on every CedarLoom site
       logo: {alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self'},
       items: [
-        // this site's own entry leads to the home of this build, /next/ included
-        ...siteLinks.map((link) => ({
-          ...link,
-          position: 'left' as const,
-          ...(link.href === site && {
-            href: next ? `${site}next/` : site,
-            className: 'site-link navbar__link--active',
-            'aria-current': 'true',
-          }),
-        })),
+        ...siteLinks.map((link) => ({...navbarSiteLink(link), position: 'left' as const})),
         // The two builds link each other. Plain links: each build is a separate site to the router.
         {
           type: 'dropdown',
