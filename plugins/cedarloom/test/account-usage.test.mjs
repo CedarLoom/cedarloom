@@ -104,6 +104,8 @@ test('account usage: with cswap a Claude account stops at cswap\'s lines and its
   // The account's own threshold (cswap threshold 1 85) replaces autoswitch.threshold.
   assert.deepEqual(terms(cswap(config(95, null), row(92, 0, { threshold: 85 }))), [['usage-5h', 0]]);
   assert.throws(() => config(0, null), /autoswitch.threshold/);
+  // A cswap that prints no weeklyThreshold has none set.
+  assert.deepEqual(parseCswapConfig(JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95 }] })), { threshold: 95, weeklyThreshold: null });
   // Codex without cswap: a machine config 5-hour line of 80 holds an account at 85 %.
   const codex = { state: 'on', hosts: [{ host: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...account(1, { active: true, p5: 85 }), host: 'codex' }] }] };
   const gpt = { host: 'codex', model: 'gpt-5.5' };

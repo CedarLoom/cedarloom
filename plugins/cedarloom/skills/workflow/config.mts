@@ -881,7 +881,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
     usage: { lines: Object.fromEntries(USAGE_HOSTS.map((host) => {
       const set = (machine['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
-      return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set ? 'machine' : 'default' }];
+      return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'machine' : 'default' }];
     })) as Resolved['usage']['lines'] },
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',

@@ -131,7 +131,7 @@ The account-usage check reads each host a candidate of the run's role names, wit
 
 CedarLoom only reads `cswap` and never switches accounts or changes its settings. A host whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
 
-Each host has its own lines: an account is used up to its 5-hour line in its 5-hour window and its weekly line in its 7-day window and model windows. With `cswap` on the PATH, a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. Without `cswap`, and for Codex and Antigravity, the machine config's `usage.lines` sets each host's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher.md#config)):
+Each host has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. With `cswap` on the PATH, a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. Without `cswap`, and for Codex and Antigravity, the machine config's `usage.lines` sets each host's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher.md#config)):
 
 ```json
 {

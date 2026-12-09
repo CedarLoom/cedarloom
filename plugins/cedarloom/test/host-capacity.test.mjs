@@ -213,12 +213,16 @@ test('host capacity: cswap whose lines cannot be read holds Claude starts and na
   const bin = folder({ cswap: '#!/bin/sh\ncase "$1" in config) exit 3 ;; list) echo \'{"schemaVersion": 1, "accounts": []}\' ;; esac\n' });
   chmodSync(join(bin, 'cswap'), 0o755);
   const path = process.env.PATH;
-  let claude;
+  let claude, threshold;
   try {
     process.env.PATH = bin;
     claude = await readHost('claude');
+    // An account's own threshold that cannot be read holds too.
+    writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) echo '{"schemaVersion": 1, "settings": [{"key": "autoswitch.threshold", "value": 95}]}' ;; list) echo '{"schemaVersion": 1, "accounts": [{"number": 1, "active": true, "usageStatus": "ok", "threshold": 0}]}' ;; esac\n`);
+    threshold = await readHost('claude');
   } finally { process.env.PATH = path; }
   assert.deepEqual(claude, { host: 'claude', reader: 'cswap', state: 'unknown', why: 'its lines unreadable: cswap failed', hold: true });
+  assert.equal(threshold.hold, true);
   const codex = { host: 'codex', model: 'gpt-x', effort: 'high' };
   const read = readings(claude, { host: 'codex', reader: 'codex-auth', state: 'read', accounts: [account('codex', '1', 10)] });
   const held = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS]);

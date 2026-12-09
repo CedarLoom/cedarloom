@@ -590,21 +590,21 @@ const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
 
-// Claude's usage lines as the watcher reads them with cswap installed (the plugin's skills/coordinate/host-usage.mts): autoswitch.threshold
-// and autoswitch.weeklyThreshold of `cswap config list --json`, each account's own threshold of `cswap list --json` over the first.
-// Unreadable lines hold the watcher's Claude starts.
-function usageLinesOfCswap(cswap: string, accounts: Doc[] | null, line: (id: string, ok: boolean | null, text: string) => void) {
-  const out = run(cswap, ['config', 'list', '--json'], LIMITS);
-  let settings: unknown;
-  try { settings = JSON.parse(out.stdout)?.settings; } catch { /* reported below */ }
-  const value = (key: string) => (Array.isArray(settings) ? settings.find((s) => isObject(s) && s['key'] === key)?.['value'] : undefined);
-  const pct = (v: unknown): v is number => typeof v === 'number' && v >= 1 && v <= 100;
-  const threshold = value('autoswitch.threshold'), weekly = value('autoswitch.weeklyThreshold');
-  if (out.status !== 0 || !pct(threshold) || !(weekly === null || pct(weekly))) {
-    return line('usage-lines:claude', false, `claude usage lines unreadable: cswap config list --json ${out.status === 0 ? 'printed no autoswitch.threshold or weeklyThreshold from 1 to 100' : `failed with exit status ${out.status}`}; the watcher holds Claude starts`);
+// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's skills/coordinate/host-usage.mts prints each
+// cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
+function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => void) {
+  const out = run(process.execPath, [join(pluginFolder(), 'skills', 'coordinate', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+  let reading: Doc | undefined;
+  try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
+  if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
+  if (reading['state'] !== 'read' || !Array.isArray(reading['accounts'])) return line('usage-lines:claude', false, `claude usage lines not read: ${printable(String(reading['why']))}${reading['hold'] ? '; the watcher holds Claude starts' : ''}`);
+  // Accounts by their lines, as numbers and account numbers only.
+  const byLines = new Map<string, string[]>();
+  for (const a of reading['accounts'].filter(isObject)) {
+    const l = isObject(a['lines']) ? `${Number(a['lines']['fiveHour'])}/${Number(a['lines']['weekly'])}%` : 'none';
+    byLines.set(l, [...(byLines.get(l) ?? []), String(Number(a['id']))]);
   }
-  const own = (accounts ?? []).filter((a) => a['threshold'] !== undefined).map((a) => `account ${Number(a['number'])} ${String(a['threshold'])}/${String(weekly ?? a['threshold'])}%`);
-  line('usage-lines:claude', true, `claude usage lines ${threshold}/${weekly ?? threshold}% (5-hour/weekly), from cswap${own.length ? `; ${own.join(', ')}` : ''}${accounts ? '' : '; per-account thresholds not read'}`);
+  line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
 // Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
@@ -630,8 +630,6 @@ function doctor(json: boolean) {
   let usageOff = false;
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
   const cswap = onPath('cswap');
-  // The per-account thresholds of cswap's accounts, for the usage lines below; null while cswap's list is not read.
-  let cswapAccounts: Doc[] | null = null;
   if (usageOff) line('cswap', null, 'usage check off: usage.enabled is false in host.json');
   else if (!cswap) line('cswap', null, 'cswap is not on the PATH');
   else {
@@ -641,8 +639,7 @@ function doctor(json: boolean) {
     try { accounts = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
     if (out.status !== 0 || !Array.isArray(accounts)) line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`);
     else {
-      cswapAccounts = accounts.filter((a): a is Doc => isObject(a));
-      const relogin = cswapAccounts.filter((a) => LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
+      const relogin = accounts.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
       line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${accounts.length} accounts, none needs a login`);
     }
   }
@@ -670,9 +667,11 @@ function doctor(json: boolean) {
       try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       if (usageOff) line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json');
+      // A plugin older than this command prints no usage lines.
+      else if (!isObject(resolved.usage?.lines)) line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`);
       else for (const [host, l] of Object.entries(resolved.usage.lines)) {
-        if (host === 'claude' && cswap) usageLinesOfCswap(cswap, cswapAccounts, line);
-        else line(`usage-lines:${host}`, true, `${host} usage lines ${l.fiveHour}/${l.weekly}% (5-hour/weekly), from ${l.layer === 'machine' ? 'the machine config' : 'the default'}`);
+        if (host === 'claude' && cswap) usageLinesOfCswap(line);
+        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'machine' ? 'the machine config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
       }
       for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
