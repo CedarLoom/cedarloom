@@ -45,7 +45,7 @@ export function listeners(gh: string, env: NodeJS.ProcessEnv, hint: () => void, 
       const next = plan([...handled, ...kept], [...live.keys()], failed);
       next.stop.forEach(stop);
       for (const url of next.start) {
-        // Not detached: in the watcher's process group, which `stop` signals after it had to kill the watcher.
+        // Not detached: in the process group of the watcher and its supervisor, which `stop` signals after it had to kill the watcher.
         const child = spawn(gh, ['event', 'listen', '--resource', url, '--event', EVENTS, '--follow', '--timeout', '1h'], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
         let last = '';
         child.stdout?.on('data', hint);

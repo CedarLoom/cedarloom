@@ -866,7 +866,7 @@ function logged(file: string) {
     if (i > start && took) for (const n of took.match(/\d+/g) ?? []) newest.delete(`${m[2].replace(/ ready issues$/, '')}#${n}`.toLowerCase());
     if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
   });
-  return { newest, owner, ended: lines.findLast((l) => /^\S+ ended: /.test(l)) ?? null };
+  return { newest, owner, ended: lines.findLast((l) => /^\S+ (?:watcher )?ended: /.test(l)) ?? null };
 }
 
 const ago = (time: string) => {
