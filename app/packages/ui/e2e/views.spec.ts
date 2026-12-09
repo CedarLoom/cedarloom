@@ -20,15 +20,7 @@ test.beforeAll(async () => {
   const bin = fileURLToPath(new URL('../../app/bin/cedarloom-app.js', import.meta.url));
   server = spawn(process.execPath, [bin, '--no-open', '--json', '--port', '0'], {
     cwd: root,
-    // HOME and the plugin locator's own variables too, so no plugin installed on the machine shows in the views.
-    env: {
-      ...process.env,
-      CEDARLOOM_STATE_DIR: join(root, '.state'),
-      HOME: root,
-      USERPROFILE: root,
-      CLAUDE_CONFIG_DIR: undefined,
-      CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined,
-    },
+    env: { ...process.env, CEDARLOOM_STATE_DIR: join(root, '.state') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   // A server that exits before its first line fails the run instead of leaving it waiting.
@@ -73,11 +65,11 @@ test('the token in the fragment opens the session, leaves the address and each v
   await expect(page.getByRole('alert')).toBeVisible();
   await page.goto(url);
   await expect(page.getByRole('tabpanel', { name: 'Doctor' }).getByRole('table')).toBeVisible();
+  const plugin = 'https://cedarloom.github.io/cedarloom/';
+  await expect(page.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
   expect(page.url()).toBe(new URL('/', url).href);
   await accessible(page);
   await opened(page, '/runs', 'Runs');
-  await accessible(page);
-  await opened(page, '/workflows', 'Workflows');
   await accessible(page);
   await opened(page, '/', 'Doctor');
   // A tab changes the URL, and Back returns to the view before it.

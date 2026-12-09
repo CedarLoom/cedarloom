@@ -7,20 +7,10 @@ import { RunId, RunSummary } from './run.ts';
 export const DoctorReport = z.strictObject({
   checks: z.array(
     z.strictObject({
-      id: z.enum(['node', 'project', 'plugin', 'definitions', 'generated']),
-      /** skipped: a check this one needs failed, or there is no project to check. */
-      status: z.enum(['pass', 'warn', 'fail', 'skipped']),
+      id: z.enum(['node', 'project']),
+      status: z.enum(['pass', 'warn', 'fail']),
     }),
   ),
-  /** The cl-workflow plugin in use: its install record's version, or the --plugin-root folder as scope override. */
-  plugin: z
-    .strictObject({
-      id: z.string(),
-      version: z.string().nullable(),
-      scope: z.enum(['local', 'project', 'user', 'managed', 'override']),
-      root: z.string(),
-    })
-    .nullable(),
 });
 export type DoctorReport = z.infer<typeof DoctorReport>;
 

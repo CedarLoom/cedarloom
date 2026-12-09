@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   type Code,
@@ -28,7 +27,6 @@ export interface AppIo extends SessionSource {
   /** Read only when serving, so --version and --help answer in a removed working folder. */
   readonly cwd: string;
   env: Readonly<Record<string, string | undefined>>;
-  home: string;
   /** The state folder of a project root, which holds the redirect page's folder. */
   stateDir: (root: string) => string;
   /** The store folder of a project root. */
@@ -51,7 +49,6 @@ export interface AppIo extends SessionSource {
 interface Options {
   port: number;
   open: boolean;
-  pluginRoot: string | null;
   help: boolean;
 }
 
@@ -77,7 +74,7 @@ interface Flag {
   inlineValue: boolean | undefined;
 }
 
-// A following flag is no value: --port --json is refused, while --port=-1 and --plugin-root=-x carry one.
+// A following flag is no value: --port --json is refused, while --port=-1 carries one.
 const valueOf = ({ value, inlineValue }: Flag): string | undefined =>
   value === undefined || (inlineValue !== true && value.startsWith('-')) ? undefined : value;
 
@@ -104,12 +101,6 @@ const applied = (options: Options, flag: Flag): { refusal: Refusal } | undefined
     options.port = port;
     return undefined;
   }
-  if (flag.name === 'plugin-root') {
-    const dir = valueOf(flag);
-    if (!dir) return refused('cli.missing-argument', { argument: '<dir>', command: `${BIN} --plugin-root` });
-    options.pluginRoot = dir;
-    return undefined;
-  }
   const refusal = switchRefusal(flag);
   if (refusal === undefined && flag.name === 'no-open') options.open = false;
   if (refusal === undefined && flag.name === 'help') options.help = true;
@@ -118,13 +109,13 @@ const applied = (options: Options, flag: Flag): { refusal: Refusal } | undefined
 
 /** The options of a command line, or the usage refusal of its first wrong word; --json is read before. */
 const parse = (argv: readonly string[]): Options | { refusal: Refusal } => {
-  const options: Options = { port: 0, open: true, pluginRoot: null, help: false };
+  const options: Options = { port: 0, open: true, help: false };
   const { tokens } = parseArgs({
     args: [...argv],
     strict: false,
     allowPositionals: true,
     tokens: true,
-    options: { port: { type: 'string' }, 'plugin-root': { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { port: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
   });
   for (const token of tokens) {
     // The command takes no argument; an empty word is shown as the shell writes it.
@@ -253,10 +244,7 @@ export const start = async (io: AppIo): Promise<Started> => {
     }
   };
   const session = new Session(io, removePage);
-  const { node, required, env, home } = io;
-  const pluginRoot = options.pluginRoot === null ? null : resolve(cwd, options.pluginRoot);
-  const doctorInputs = { node, required, cwd, env, home, pluginRoot };
-  const project = { root, storeDir, clock: io.clock, ...doctorInputs };
+  const project = { root, storeDir, clock: io.clock, node: io.node, required: io.required, cwd };
   const app = await buildServer({ session, log: io.stderr, project, ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });

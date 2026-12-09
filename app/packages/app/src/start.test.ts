@@ -48,7 +48,6 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     argv,
     cwd: project(),
     env: {},
-    home: state,
     stateDir: () => state,
     storeDir: () => folder(),
     uiDir: join(state, 'ui'),
@@ -280,12 +279,9 @@ describe('start without a server', () => {
     });
   });
 
-  it.each([
-    ['--plugin-root', '--no-open', '<dir>'],
-    ['--port', '--json', '<n>'],
-  ])('refuses %s followed by %s with cli.missing-argument, exit 2', async (flag, next, argument) => {
-    const { result, document } = await started(['--json', flag, next]);
-    const params = { argument, command: `cedarloom-app ${flag}` };
+  it('refuses --port followed by --json with cli.missing-argument, exit 2', async () => {
+    const { result, document } = await started(['--json', '--port', '--json']);
+    const params = { argument: '<n>', command: 'cedarloom-app --port' };
     expect([result, document.refusals]).toEqual([{ exitCode: 2 }, [{ code: 'cli.missing-argument', params }]]);
   });
 });

@@ -11,16 +11,12 @@
           "action": ["Aktion"],
           "subject": ["Gegenstand"],
           "started": ["Gestartet"],
-          "name": ["Name"],
-          "source": ["Quelle"],
-          "description": ["Beschreibung"],
           "operation": ["Operation"],
           "path": ["Pfad"],
           "other": [["column"]]
         }
       ]
     ],
-    "ui.definitions.empty": ["Keine Workflow-Definitionen."],
     "ui.diff": ["Änderungen"],
     "ui.diff.withheld": [
       [
@@ -35,39 +31,13 @@
         }
       ]
     ],
-    "ui.doctor.check": [
-      [
-        "id",
-        "select",
-        {
-          "node": ["Node.js"],
-          "project": ["Projekt"],
-          "plugin": ["Plugin"],
-          "definitions": ["Workflow-Definitionen"],
-          "generated": ["Erzeugte Dateien"],
-          "other": [["id"]]
-        }
-      ]
-    ],
-    "ui.doctor.no-plugin": ["Es wurde kein cl-workflow-Plugin gefunden."],
-    "ui.doctor.plugin": [
-      [
-        "version",
-        "select",
-        { "null": [["id"], " aus ", ["root"]], "other": [["id"], " ", ["version"], " aus ", ["root"]] }
-      ]
-    ],
+    "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "project": ["Projekt"], "other": [["id"]] }]],
+    "ui.doctor.plugin": ["Claude Code erhält CedarLoom über das Plugin cedarloom:"],
     "ui.doctor.status": [
       [
         "status",
         "select",
-        {
-          "pass": ["Bestanden"],
-          "warn": ["Warnung"],
-          "fail": ["Fehlgeschlagen"],
-          "skipped": ["Übersprungen"],
-          "other": [["status"]]
-        }
+        { "pass": ["Bestanden"], "warn": ["Warnung"], "fail": ["Fehlgeschlagen"], "other": [["status"]] }
       ]
     ],
     "ui.findings": ["Befunde"],
@@ -120,15 +90,6 @@
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],
-    "ui.view": [
-      [
-        "view",
-        "select",
-        { "doctor": ["Diagnose"], "runs": ["Läufe"], "definitions": ["Workflows"], "other": [["view"]] }
-      ]
-    ],
-    "ui.workflow.source": [
-      ["source", "select", { "shipped": ["Plugin"], "project": ["Projekt"], "other": [["source"]] }]
-    ]
+    "ui.view": [["view", "select", { "doctor": ["Diagnose"], "runs": ["Läufe"], "other": [["view"]] }]]
   }
 }

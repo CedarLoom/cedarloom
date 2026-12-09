@@ -62,7 +62,7 @@ const config = async (): Promise<Config> => {
 
   return {
     title: 'CedarLoom app',
-    tagline: 'Design, check and write the workflow definitions of a project for the CedarLoom plugins.',
+    tagline: 'See the checks of a project and the runs recorded for it, and undo a run.',
     favicon: 'cedarloom-icon.svg',
     future: { v4: true },
     url: origin,

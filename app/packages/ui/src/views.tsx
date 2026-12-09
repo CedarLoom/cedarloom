@@ -7,10 +7,9 @@ import {
   useLocation,
   useNavigate,
 } from '@tanstack/react-router';
-import { History, Stethoscope, Workflow } from 'lucide-react';
+import { History, Stethoscope } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { Definitions } from './definitions.tsx';
 import { Doctor } from './doctor.tsx';
 import { text } from './message.ts';
 import { Run, Runs } from './runs.tsx';
@@ -19,7 +18,6 @@ import { Run, Runs } from './runs.tsx';
 const TABS = [
   { to: '/', view: 'doctor', icon: <Stethoscope size={16} /> },
   { to: '/runs', view: 'runs', icon: <History size={16} /> },
-  { to: '/workflows', view: 'definitions', icon: <Workflow size={16} /> },
 ] as const;
 
 const Views = (): ReactNode => {
@@ -68,11 +66,6 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/', component: () => <Doctor client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/runs', component: () => <Runs client={useClient()} /> }),
   runRoute,
-  createRoute({
-    getParentRoute: () => root,
-    path: '/workflows',
-    component: () => <Definitions client={useClient()} />,
-  }),
 ]);
 
 /** The views by URL, in the browser's history, for the session's `client`; `cedarloom-app` answers each path with the UI. */

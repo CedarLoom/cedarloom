@@ -412,115 +412,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/workflows': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['WorkflowListResult'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/workflows/{source}/{name}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          source: 'shipped' | 'project';
-          name: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['WorkflowShown'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -528,17 +419,10 @@ export interface components {
     DoctorResultInput: {
       checks: {
         /** @enum {string} */
-        id: 'node' | 'project' | 'plugin' | 'definitions' | 'generated';
+        id: 'node' | 'project';
         /** @enum {string} */
-        status: 'pass' | 'warn' | 'fail' | 'skipped';
+        status: 'pass' | 'warn' | 'fail';
       }[];
-      plugin: {
-        id: string;
-        version: string | null;
-        /** @enum {string} */
-        scope: 'local' | 'project' | 'user' | 'managed' | 'override';
-        root: string;
-      } | null;
       findings: {
         /** @enum {string} */
         code:
@@ -557,16 +441,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -580,14 +454,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -601,8 +467,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -611,8 +475,7 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -798,16 +661,6 @@ export interface components {
             | 'cli.missing-argument'
             | 'cli.surplus-argument'
             | 'cli.unknown-flag'
-            | 'definition.invalid'
-            | 'definition.name-mismatch'
-            | 'definition.not-found'
-            | 'definition.not-json'
-            | 'definition.stale'
-            | 'edit.target-invalid'
-            | 'generated.file-unreadable'
-            | 'generated.folder-unreadable'
-            | 'generator.failed'
-            | 'generator.output-unknown'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -821,14 +674,6 @@ export interface components {
             | 'plan.stale'
             | 'plan.symlink'
             | 'plan.text-mismatch'
-            | 'plugin.disabled'
-            | 'plugin.found'
-            | 'plugin.marketplace-untrusted'
-            | 'plugin.not-found'
-            | 'plugin.record-unknown'
-            | 'plugin.too-old'
-            | 'plugin.trust-bypassed'
-            | 'plugin.untrusted'
             | 'project.git-unreadable'
             | 'project.not-found'
             | 'project.path-unresolvable'
@@ -842,8 +687,6 @@ export interface components {
             | 'session.host'
             | 'session.origin'
             | 'session.token'
-            | 'settings.owner-entry'
-            | 'settings.unreadable'
             | 'store.locked'
             | 'store.unreadable'
             | 'store.version-unsupported'
@@ -852,8 +695,7 @@ export interface components {
             | 'undo.file-changed'
             | 'undo.replaced'
             | 'undo.result-kept'
-            | 'undo.unsettled'
-            | 'workflow.name-invalid';
+            | 'undo.unsettled';
           /** @enum {string} */
           severity: 'error' | 'warning' | 'info';
           params: {
@@ -879,16 +721,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -902,14 +734,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -923,8 +747,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -933,8 +755,7 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -957,16 +778,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -980,14 +791,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -1001,8 +804,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -1011,8 +812,7 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -1066,16 +866,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -1089,14 +879,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -1110,8 +892,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -1120,111 +900,13 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
       }[];
-    };
-    WorkflowListResultInput: {
-      workflows: {
-        name: string;
-        /** @enum {string} */
-        source: 'shipped' | 'project';
-        path: string;
-        description: string | null;
-      }[];
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
-          | 'project.git-unreadable'
-          | 'project.not-found'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'run.already-undone'
-          | 'run.not-found'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    WorkflowShownInput: {
-      name: string;
-      /** @enum {string} */
-      source: 'shipped' | 'project';
-      path: string;
-      hash: string;
-      definition: unknown;
     };
     RefusalInput: {
       /** @enum {string} */
@@ -1244,16 +926,6 @@ export interface components {
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
         | 'cli.unknown-flag'
-        | 'definition.invalid'
-        | 'definition.name-mismatch'
-        | 'definition.not-found'
-        | 'definition.not-json'
-        | 'definition.stale'
-        | 'edit.target-invalid'
-        | 'generated.file-unreadable'
-        | 'generated.folder-unreadable'
-        | 'generator.failed'
-        | 'generator.output-unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -1267,14 +939,6 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
-        | 'plugin.disabled'
-        | 'plugin.found'
-        | 'plugin.marketplace-untrusted'
-        | 'plugin.not-found'
-        | 'plugin.record-unknown'
-        | 'plugin.too-old'
-        | 'plugin.trust-bypassed'
-        | 'plugin.untrusted'
         | 'project.git-unreadable'
         | 'project.not-found'
         | 'project.path-unresolvable'
@@ -1288,8 +952,6 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
-        | 'settings.owner-entry'
-        | 'settings.unreadable'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -1298,8 +960,7 @@ export interface components {
         | 'undo.file-changed'
         | 'undo.replaced'
         | 'undo.result-kept'
-        | 'undo.unsettled'
-        | 'workflow.name-invalid';
+        | 'undo.unsettled';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
@@ -1322,16 +983,6 @@ export interface components {
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
         | 'cli.unknown-flag'
-        | 'definition.invalid'
-        | 'definition.name-mismatch'
-        | 'definition.not-found'
-        | 'definition.not-json'
-        | 'definition.stale'
-        | 'edit.target-invalid'
-        | 'generated.file-unreadable'
-        | 'generated.folder-unreadable'
-        | 'generator.failed'
-        | 'generator.output-unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -1345,14 +996,6 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
-        | 'plugin.disabled'
-        | 'plugin.found'
-        | 'plugin.marketplace-untrusted'
-        | 'plugin.not-found'
-        | 'plugin.record-unknown'
-        | 'plugin.too-old'
-        | 'plugin.trust-bypassed'
-        | 'plugin.untrusted'
         | 'project.git-unreadable'
         | 'project.not-found'
         | 'project.path-unresolvable'
@@ -1366,8 +1009,6 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
-        | 'settings.owner-entry'
-        | 'settings.unreadable'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -1376,8 +1017,7 @@ export interface components {
         | 'undo.file-changed'
         | 'undo.replaced'
         | 'undo.result-kept'
-        | 'undo.unsettled'
-        | 'workflow.name-invalid';
+        | 'undo.unsettled';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
@@ -1392,17 +1032,10 @@ export interface components {
     DoctorResult: {
       checks: {
         /** @enum {string} */
-        id: 'node' | 'project' | 'plugin' | 'definitions' | 'generated';
+        id: 'node' | 'project';
         /** @enum {string} */
-        status: 'pass' | 'warn' | 'fail' | 'skipped';
+        status: 'pass' | 'warn' | 'fail';
       }[];
-      plugin: {
-        id: string;
-        version: string | null;
-        /** @enum {string} */
-        scope: 'local' | 'project' | 'user' | 'managed' | 'override';
-        root: string;
-      } | null;
       findings: {
         /** @enum {string} */
         code:
@@ -1421,16 +1054,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -1444,14 +1067,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -1465,8 +1080,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -1475,8 +1088,7 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -1662,16 +1274,6 @@ export interface components {
             | 'cli.missing-argument'
             | 'cli.surplus-argument'
             | 'cli.unknown-flag'
-            | 'definition.invalid'
-            | 'definition.name-mismatch'
-            | 'definition.not-found'
-            | 'definition.not-json'
-            | 'definition.stale'
-            | 'edit.target-invalid'
-            | 'generated.file-unreadable'
-            | 'generated.folder-unreadable'
-            | 'generator.failed'
-            | 'generator.output-unknown'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -1685,14 +1287,6 @@ export interface components {
             | 'plan.stale'
             | 'plan.symlink'
             | 'plan.text-mismatch'
-            | 'plugin.disabled'
-            | 'plugin.found'
-            | 'plugin.marketplace-untrusted'
-            | 'plugin.not-found'
-            | 'plugin.record-unknown'
-            | 'plugin.too-old'
-            | 'plugin.trust-bypassed'
-            | 'plugin.untrusted'
             | 'project.git-unreadable'
             | 'project.not-found'
             | 'project.path-unresolvable'
@@ -1706,8 +1300,6 @@ export interface components {
             | 'session.host'
             | 'session.origin'
             | 'session.token'
-            | 'settings.owner-entry'
-            | 'settings.unreadable'
             | 'store.locked'
             | 'store.unreadable'
             | 'store.version-unsupported'
@@ -1716,8 +1308,7 @@ export interface components {
             | 'undo.file-changed'
             | 'undo.replaced'
             | 'undo.result-kept'
-            | 'undo.unsettled'
-            | 'workflow.name-invalid';
+            | 'undo.unsettled';
           /** @enum {string} */
           severity: 'error' | 'warning' | 'info';
           params: {
@@ -1743,16 +1334,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -1766,14 +1347,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -1787,8 +1360,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -1797,8 +1368,7 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -1821,16 +1391,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -1844,14 +1404,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -1865,8 +1417,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -1875,8 +1425,7 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -1930,16 +1479,6 @@ export interface components {
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
           | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -1953,14 +1492,6 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
           | 'project.git-unreadable'
           | 'project.not-found'
           | 'project.path-unresolvable'
@@ -1974,8 +1505,6 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -1984,111 +1513,13 @@ export interface components {
           | 'undo.file-changed'
           | 'undo.replaced'
           | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
+          | 'undo.unsettled';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
       }[];
-    };
-    WorkflowListResult: {
-      workflows: {
-        name: string;
-        /** @enum {string} */
-        source: 'shipped' | 'project';
-        path: string;
-        description: string | null;
-      }[];
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'definition.invalid'
-          | 'definition.name-mismatch'
-          | 'definition.not-found'
-          | 'definition.not-json'
-          | 'definition.stale'
-          | 'edit.target-invalid'
-          | 'generated.file-unreadable'
-          | 'generated.folder-unreadable'
-          | 'generator.failed'
-          | 'generator.output-unknown'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'plugin.disabled'
-          | 'plugin.found'
-          | 'plugin.marketplace-untrusted'
-          | 'plugin.not-found'
-          | 'plugin.record-unknown'
-          | 'plugin.too-old'
-          | 'plugin.trust-bypassed'
-          | 'plugin.untrusted'
-          | 'project.git-unreadable'
-          | 'project.not-found'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'run.already-undone'
-          | 'run.not-found'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'settings.owner-entry'
-          | 'settings.unreadable'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled'
-          | 'workflow.name-invalid';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    WorkflowShown: {
-      name: string;
-      /** @enum {string} */
-      source: 'shipped' | 'project';
-      path: string;
-      hash: string;
-      definition: components['schemas']['__shared']['$defs']['schema0'];
     };
     Refusal: {
       /** @enum {string} */
@@ -2108,16 +1539,6 @@ export interface components {
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
         | 'cli.unknown-flag'
-        | 'definition.invalid'
-        | 'definition.name-mismatch'
-        | 'definition.not-found'
-        | 'definition.not-json'
-        | 'definition.stale'
-        | 'edit.target-invalid'
-        | 'generated.file-unreadable'
-        | 'generated.folder-unreadable'
-        | 'generator.failed'
-        | 'generator.output-unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -2131,14 +1552,6 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
-        | 'plugin.disabled'
-        | 'plugin.found'
-        | 'plugin.marketplace-untrusted'
-        | 'plugin.not-found'
-        | 'plugin.record-unknown'
-        | 'plugin.too-old'
-        | 'plugin.trust-bypassed'
-        | 'plugin.untrusted'
         | 'project.git-unreadable'
         | 'project.not-found'
         | 'project.path-unresolvable'
@@ -2152,8 +1565,6 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
-        | 'settings.owner-entry'
-        | 'settings.unreadable'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -2162,8 +1573,7 @@ export interface components {
         | 'undo.file-changed'
         | 'undo.replaced'
         | 'undo.result-kept'
-        | 'undo.unsettled'
-        | 'workflow.name-invalid';
+        | 'undo.unsettled';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
@@ -2186,16 +1596,6 @@ export interface components {
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
         | 'cli.unknown-flag'
-        | 'definition.invalid'
-        | 'definition.name-mismatch'
-        | 'definition.not-found'
-        | 'definition.not-json'
-        | 'definition.stale'
-        | 'edit.target-invalid'
-        | 'generated.file-unreadable'
-        | 'generated.folder-unreadable'
-        | 'generator.failed'
-        | 'generator.output-unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -2209,14 +1609,6 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
-        | 'plugin.disabled'
-        | 'plugin.found'
-        | 'plugin.marketplace-untrusted'
-        | 'plugin.not-found'
-        | 'plugin.record-unknown'
-        | 'plugin.too-old'
-        | 'plugin.trust-bypassed'
-        | 'plugin.untrusted'
         | 'project.git-unreadable'
         | 'project.not-found'
         | 'project.path-unresolvable'
@@ -2230,8 +1622,6 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
-        | 'settings.owner-entry'
-        | 'settings.unreadable'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -2240,8 +1630,7 @@ export interface components {
         | 'undo.file-changed'
         | 'undo.replaced'
         | 'undo.result-kept'
-        | 'undo.unsettled'
-        | 'workflow.name-invalid';
+        | 'undo.unsettled';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };

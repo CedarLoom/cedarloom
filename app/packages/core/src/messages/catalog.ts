@@ -20,16 +20,6 @@ export const MESSAGE_IDS = [
   'cli.missing-argument',
   'cli.surplus-argument',
   'cli.unknown-flag',
-  'definition.invalid',
-  'definition.name-mismatch',
-  'definition.not-found',
-  'definition.not-json',
-  'definition.stale',
-  'edit.target-invalid',
-  'generated.file-unreadable',
-  'generated.folder-unreadable',
-  'generator.failed',
-  'generator.output-unknown',
   'node.version-unsupported',
   'plan.file-changed',
   'plan.folder-denied',
@@ -43,14 +33,6 @@ export const MESSAGE_IDS = [
   'plan.stale',
   'plan.symlink',
   'plan.text-mismatch',
-  'plugin.disabled',
-  'plugin.found',
-  'plugin.marketplace-untrusted',
-  'plugin.not-found',
-  'plugin.record-unknown',
-  'plugin.too-old',
-  'plugin.trust-bypassed',
-  'plugin.untrusted',
   'project.git-unreadable',
   'project.not-found',
   'project.path-unresolvable',
@@ -64,8 +46,6 @@ export const MESSAGE_IDS = [
   'session.host',
   'session.origin',
   'session.token',
-  'settings.owner-entry',
-  'settings.unreadable',
   'store.locked',
   'store.unreadable',
   'store.version-unsupported',
@@ -75,7 +55,6 @@ export const MESSAGE_IDS = [
   'undo.replaced',
   'undo.result-kept',
   'undo.unsettled',
-  'workflow.name-invalid',
 ] as const;
 
 /** The ICU arguments of each message, by id: the parameter names of its code. */
@@ -95,16 +74,6 @@ export interface MessagePlaceholders {
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';
   'cli.unknown-flag': 'command' | 'flag';
-  'definition.invalid': 'count' | 'path';
-  'definition.name-mismatch': 'file' | 'name';
-  'definition.not-found': 'name' | 'source';
-  'definition.not-json': 'path';
-  'definition.stale': 'name' | 'paths';
-  'edit.target-invalid': 'operation' | 'pointer';
-  'generated.file-unreadable': 'path';
-  'generated.folder-unreadable': 'path';
-  'generator.failed': 'exitCode' | 'reason' | 'signal' | 'stderr';
-  'generator.output-unknown': 'output';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';
   'plan.folder-denied': 'denied' | 'path';
@@ -118,14 +87,6 @@ export interface MessagePlaceholders {
   'plan.stale': never;
   'plan.symlink': 'path';
   'plan.text-mismatch': 'path';
-  'plugin.disabled': 'path';
-  'plugin.found': 'id' | 'root' | 'scope' | 'version';
-  'plugin.marketplace-untrusted': 'marketplace' | 'source';
-  'plugin.not-found': 'pluginsRoot';
-  'plugin.record-unknown': 'file';
-  'plugin.too-old': 'root' | 'version';
-  'plugin.trust-bypassed': 'root';
-  'plugin.untrusted': 'id';
   'project.git-unreadable': 'path';
   'project.not-found': 'cwd';
   'project.path-unresolvable': 'path';
@@ -139,8 +100,6 @@ export interface MessagePlaceholders {
   'session.host': never;
   'session.origin': never;
   'session.token': never;
-  'settings.owner-entry': 'kept' | 'key' | 'path';
-  'settings.unreadable': 'path';
   'store.locked': 'path';
   'store.unreadable': 'path';
   'store.version-unsupported': 'found' | 'supported';
@@ -150,5 +109,4 @@ export interface MessagePlaceholders {
   'undo.replaced': 'by' | 'run';
   'undo.result-kept': 'path' | 'run';
   'undo.unsettled': 'run' | 'unsettled';
-  'workflow.name-invalid': 'longest' | 'name';
 }

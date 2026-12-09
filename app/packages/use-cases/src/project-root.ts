@@ -1,9 +1,10 @@
 import { type BigIntStats, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { Refusal } from '@cedarloom/core';
-import { isUnreachable } from './plugin-folder.ts';
 import { entryAt, errorCode, readFound } from './project-files.ts';
 
+// A .git entry the app cannot reach makes it unreadable: a missing path, a link loop, a folder it may not read, a long name.
+const UNREACHABLE = new Set<unknown>(['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES', 'EPERM', 'ENAMETOOLONG']);
 const GITDIR = Buffer.from('gitdir: ');
 
 // What is at path, its links followed; undefined when nothing is, also when a folder on the way is a file or the name is too long to exist.
@@ -55,7 +56,7 @@ export const projectRoot = (cwd: string): string | Refusal => {
     try {
       entry = gitEntry(folder, below);
     } catch (error) {
-      if (!isUnreachable(error)) throw error;
+      if (!UNREACHABLE.has(errorCode(error))) throw error;
       entry = 'invalid';
     }
     if (entry === 'root') return folder;

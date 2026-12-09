@@ -1,4 +1,4 @@
-import { Text } from '@mantine/core';
+import { Anchor, Text } from '@mantine/core';
 import type { Api } from './api.ts';
 import type { ReactNode } from 'react';
 import { WithFindings } from './findings.tsx';
@@ -6,10 +6,12 @@ import { text } from './message.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 
-/** The doctor's checks, the plugin it found and its findings. */
+const PLUGIN = 'https://cedarloom.github.io/cedarloom/';
+
+/** The doctor's checks and their findings, then where the cedarloom plugin lives. */
 export const Doctor = ({ client }: { client: Api }): ReactNode => (
   <Load request={() => client.GET('/api/doctor')}>
-    {({ checks, plugin, findings }) => (
+    {({ checks, findings }) => (
       <WithFindings findings={findings}>
         <Listing
           columns={['check', 'status']}
@@ -19,7 +21,9 @@ export const Doctor = ({ client }: { client: Api }): ReactNode => (
             text('ui.doctor.status', { status }),
           ])}
         />
-        <Text>{plugin === null ? text('ui.doctor.no-plugin') : text('ui.doctor.plugin', plugin)}</Text>
+        <Text>
+          {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>
+        </Text>
       </WithFindings>
     )}
   </Load>

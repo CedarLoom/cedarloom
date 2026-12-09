@@ -23,12 +23,4 @@ export type { MessagePlaceholders } from './messages/catalog.ts';
 export { nodeSupported } from './node-range.js';
 export { CreateFile, DeleteFile, Hash, PlanOperation, PlanPreview, planHash, ReplaceFile } from './plan.ts';
 export { Run, RunId, RunOperation, RunSummary, SettingsEntry } from './run.ts';
-export {
-  GeneratorRefusal,
-  isReservedName,
-  LONGEST_NAME,
-  WorkflowList,
-  WorkflowName,
-  WorkflowShown,
-  WorkflowSource,
-} from './workflow.ts';
+export { isReservedName } from './reserved-name.ts';

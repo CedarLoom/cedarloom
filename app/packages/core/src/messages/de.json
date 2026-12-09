@@ -46,73 +46,6 @@
       " --help aus, um die Hilfe zu sehen."
     ],
     "cli.unknown-flag": [["command"], " hat keine Option ", ["flag"], "."],
-    "definition.invalid": [
-      "Die Workflow-Definition ",
-      ["path"],
-      " hat ",
-      ["count", "plural", { "one": ["#", " Problem"], "other": ["#", " Probleme"] }],
-      ". Der Generator generator/generate.mjs des Plugins nennt sie, wenn er vom Stammordner des Projekts aus mit --prefix '' --out .claude --check darauf ausgeführt wird."
-    ],
-    "definition.name-mismatch": [
-      "Die Workflow-Definition ",
-      ["file"],
-      " hat den Namen ",
-      ["name"],
-      ", der nicht ihr Dateiname ohne .json ist. Benennen Sie die Datei um oder ändern Sie ihr Feld name, sodass beide übereinstimmen."
-    ],
-    "definition.not-found": [
-      "Keine ",
-      [
-        "source",
-        "select",
-        { "shipped": ["mitgelieferte Workflow-Definition"], "other": ["Workflow-Definition des Projekts"] }
-      ],
-      " mit dem Namen ",
-      ["name"],
-      "."
-    ],
-    "definition.not-json": [["path"], " lässt sich nicht lesen oder ist kein gültiges JSON."],
-    "definition.stale": [
-      "Die aus der Workflow-Definition ",
-      ["name"],
-      " erzeugten Dateien weichen von dem ab, was der Generator des Plugins jetzt schreibt: ",
-      ["paths"],
-      ". Erzeugen Sie sie mit dem Generator des Plugins neu, und löschen Sie selbst jede aufgeführte Datei, die er nicht schreibt."
-    ],
-    "edit.target-invalid": [
-      "Der Pointer \"",
-      ["pointer"],
-      "\" ist keine Stelle, an der ",
-      ["operation"],
-      " in dieser Definition angewendet werden kann."
-    ],
-    "generated.file-unreadable": [
-      ["path"],
-      " lässt sich nicht lesen, daher hat CedarLoom nicht geprüft, ob es eine erzeugte Datei ist."
-    ],
-    "generated.folder-unreadable": [
-      ["path"],
-      " lässt sich nicht lesen, daher wurden die erzeugten Dateien darin nicht geprüft."
-    ],
-    "generator.failed": [
-      "Der Workflow-Generator ",
-      [
-        "reason",
-        "select",
-        {
-          "timeout": ["endete nicht innerhalb seines Zeitlimits und wurde angehalten"],
-          "outputLimit": ["gab mehr als sein Ausgabelimit aus und wurde angehalten"],
-          "signal": ["wurde mit dem Signal ", ["signal"], " beendet"],
-          "other": ["endete mit dem Exit-Code ", ["exitCode"]]
-        }
-      ],
-      ": ",
-      ["stderr"]
-    ],
-    "generator.output-unknown": [
-      "Der Workflow-Generator hat eine Ausgabe geschrieben, die CedarLoom nicht lesen kann: ",
-      ["output"]
-    ],
     "node.version-unsupported": ["Node.js ", ["found"], " läuft; CedarLoom braucht Node.js ", ["required"], "."],
     "plan.file-changed": [
       ["path"],
@@ -170,59 +103,6 @@
       ["path"],
       " passt nicht zum Hash des Plans, daher kann der Plan nicht angewendet werden. Erstellen Sie den Plan neu."
     ],
-    "plugin.disabled": [
-      [
-        "path",
-        "select",
-        {
-          "null": ["Keine Einstellungsdatei aktiviert cl-workflow@cedarloom"],
-          "other": ["cl-workflow@cedarloom ist in ", ["path"], " ausgeschaltet"]
-        }
-      ],
-      ", daher laufen die für dieses Projekt erzeugten Workflows nicht."
-    ],
-    "plugin.found": [
-      ["id"],
-      " ",
-      ["version", "select", { "null": ["ohne gespeicherte Version"], "other": ["Version ", ["version"]] }],
-      " (Bereich ",
-      ["scope"],
-      ") in ",
-      ["root"],
-      " gefunden."
-    ],
-    "plugin.marketplace-untrusted": [
-      "Der Marketplace ",
-      ["marketplace"],
-      " stammt aus ",
-      ["source"],
-      ", nicht aus dem Repository CedarLoom/cedarloom, daher führt CedarLoom seine Plugins nicht aus. Geben Sie mit --plugin-root einen Plugin-Ordner an, dem Sie vertrauen."
-    ],
-    "plugin.not-found": [
-      "Das Plugin cl-workflow aus dem CedarLoom-Marketplace ist für dieses Projekt in ",
-      ["pluginsRoot"],
-      " nicht installiert. Installieren Sie es mit claude plugin marketplace add CedarLoom/cedarloom und dann claude plugin install cl-workflow@cedarloom, oder geben Sie mit --plugin-root einen Plugin-Ordner an."
-    ],
-    "plugin.record-unknown": [
-      ["file"],
-      " lässt sich nicht lesen oder hat eine Form, die CedarLoom nicht kennt, daher lässt sich das Plugin nicht finden. Geben Sie den Plugin-Ordner mit --plugin-root an."
-    ],
-    "plugin.too-old": [
-      "Das Plugin cl-workflow in ",
-      ["root"],
-      " (",
-      ["version", "select", { "null": ["keine gespeicherte Version"], "other": ["Version ", ["version"]] }],
-      ") hat keinen Workflow-Generator. Aktualisieren Sie das Plugin."
-    ],
-    "plugin.trust-bypassed": [
-      "Der Plugin-Ordner ",
-      ["root"],
-      " aus --plugin-root wird verwendet. Seine Herkunft wurde nicht geprüft."
-    ],
-    "plugin.untrusted": [
-      ["id"],
-      " ist nicht cl-workflow aus dem CedarLoom-Marketplace, daher führt CedarLoom seinen Generator nicht aus."
-    ],
     "project.git-unreadable": [
       ["path"],
       " ist weder ein Ordner noch eine Datei, die mit \"gitdir: \" beginnt, oder lässt sich nicht lesen, daher kann CedarLoom nicht erkennen, in welchem Projekt dieser Ordner liegt. Nichts wurde geändert."
@@ -262,30 +142,6 @@
     "session.origin": ["Anfragen von anderen Websites werden abgelehnt."],
     "session.token": [
       "Dieser Link wurde bereits verwendet oder ist abgelaufen. Starten Sie cedarloom-app erneut für einen neuen Link."
-    ],
-    "settings.owner-entry": [
-      [
-        "kept",
-        "select",
-        {
-          "false": [
-            ["key"],
-            " in ",
-            ["path"],
-            " wurde außerhalb von CedarLoom gesetzt, und dieser Plan ändert den Wert von true auf false. Machen Sie den Lauf rückgängig, um ihn zurückzusetzen."
-          ],
-          "other": [
-            ["key"],
-            " in ",
-            ["path"],
-            " wurde außerhalb von CedarLoom gesetzt, geändert oder entfernt, daher hat CedarLoom den Eintrag nicht angefasst. Ändern Sie ihn bei Bedarf selbst."
-          ]
-        }
-      ]
-    ],
-    "settings.unreadable": [
-      ["path"],
-      " lässt sich nicht lesen, beginnt mit einer Byte-Order-Mark, ist kein JSON-Objekt, hat einen doppelten Schlüssel, den CedarLoom ändern würde, oder sein enabledPlugins, permissions oder permissions.deny hat den falschen Typ, daher verwendet oder ändert CedarLoom die Datei nicht. Korrigieren Sie zuerst die Datei."
     ],
     "store.locked": [
       "Der CedarLoom-Zustandsspeicher ",
@@ -337,12 +193,6 @@
       " --yes aus, das ihn zuerst abschließt und dann Lauf ",
       ["run"],
       " rückgängig macht."
-    ],
-    "workflow.name-invalid": [
-      ["name"],
-      " ist kein gültiger Workflow-Name. Verwenden Sie höchstens ",
-      ["longest"],
-      " Kleinbuchstaben, Ziffern und einzelne Bindestriche und keinen Namen, den Windows für ein Gerät reserviert, etwa con, nul, com1 oder lpt1."
     ]
   }
 }

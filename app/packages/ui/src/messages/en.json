@@ -11,16 +11,12 @@
           "action": ["Action"],
           "subject": ["Subject"],
           "started": ["Started"],
-          "name": ["Name"],
-          "source": ["Source"],
-          "description": ["Description"],
           "operation": ["Operation"],
           "path": ["Path"],
           "other": [["column"]]
         }
       ]
     ],
-    "ui.definitions.empty": ["No workflow definitions."],
     "ui.diff": ["Changes"],
     "ui.diff.withheld": [
       [
@@ -35,34 +31,10 @@
         }
       ]
     ],
-    "ui.doctor.check": [
-      [
-        "id",
-        "select",
-        {
-          "node": ["Node.js"],
-          "project": ["Project"],
-          "plugin": ["Plugin"],
-          "definitions": ["Workflow definitions"],
-          "generated": ["Generated files"],
-          "other": [["id"]]
-        }
-      ]
-    ],
-    "ui.doctor.no-plugin": ["No cl-workflow plugin was found."],
-    "ui.doctor.plugin": [
-      [
-        "version",
-        "select",
-        { "null": [["id"], " from ", ["root"]], "other": [["id"], " ", ["version"], " from ", ["root"]] }
-      ]
-    ],
+    "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "project": ["Project"], "other": [["id"]] }]],
+    "ui.doctor.plugin": ["Claude Code gets CedarLoom from the cedarloom plugin:"],
     "ui.doctor.status": [
-      [
-        "status",
-        "select",
-        { "pass": ["Passed"], "warn": ["Warning"], "fail": ["Failed"], "skipped": ["Skipped"], "other": [["status"]] }
-      ]
+      ["status", "select", { "pass": ["Passed"], "warn": ["Warning"], "fail": ["Failed"], "other": [["status"]] }]
     ],
     "ui.findings": ["Findings"],
     "ui.loading": ["Loading"],
@@ -112,11 +84,6 @@
       ", and its steps before the stop may have changed files."
     ],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
-    "ui.view": [
-      ["view", "select", { "doctor": ["Doctor"], "runs": ["Runs"], "definitions": ["Workflows"], "other": [["view"]] }]
-    ],
-    "ui.workflow.source": [
-      ["source", "select", { "shipped": ["Plugin"], "project": ["Project"], "other": [["source"]] }]
-    ]
+    "ui.view": [["view", "select", { "doctor": ["Doctor"], "runs": ["Runs"], "other": [["view"]] }]]
   }
 }

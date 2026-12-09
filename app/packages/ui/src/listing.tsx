@@ -2,18 +2,7 @@ import { Table, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 
-type Column =
-  | 'check'
-  | 'status'
-  | 'run'
-  | 'action'
-  | 'subject'
-  | 'started'
-  | 'name'
-  | 'source'
-  | 'description'
-  | 'operation'
-  | 'path';
+type Column = 'check' | 'status' | 'run' | 'action' | 'subject' | 'started' | 'operation' | 'path';
 
 /** A table: a header of the named columns, then a row per entry (its key, then its cells); `empty`, if given, for none. */
 export const Listing = ({

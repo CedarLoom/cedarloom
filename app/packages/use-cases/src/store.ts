@@ -316,40 +316,6 @@ export class RunStore {
     return unfinishedUndosOf(this.#db, id);
   }
 
-  /**
-   * The ended runs that generated, also over no definition, newest first; a failed or interrupted one keeps its done
-   * steps.
-   */
-  generations(): Run[] {
-    return this.#newestFirst(
-      `r.status <> 'running' AND r.action IN ('workflow.generate', 'workflow.new', 'workflow.edit')`,
-    );
-  }
-
-  /**
-   * The runs that may hold a switch, newest first: on runs, off runs done or stopped, and done undos whose chain of
-   * undone runs ends at either.
-   */
-  switches(): Run[] {
-    return this.#newestFirst(
-      `r.action = 'workflow.on' OR (r.action = 'workflow.off' AND r.status <> 'running') OR (r.status = 'done'
-        AND r.undoes IN (WITH RECURSIVE chain (id) AS (
-          SELECT id FROM runs WHERE action IN ('workflow.off', 'workflow.on')
-          UNION SELECT u.id FROM runs u JOIN chain ON u.undoes = chain.id
-        ) SELECT id FROM chain))`,
-    );
-  }
-
-  /** The runs started after the run with this id, oldest first. */
-  later(id: string): Run[] {
-    return this.#db
-      .prepare(
-        `SELECT ${RUN_COLUMNS} FROM runs r WHERE r.rowid > (SELECT rowid FROM runs WHERE id = ?) ORDER BY r.rowid`,
-      )
-      .all(id)
-      .map((row) => runOf(this.#db, row));
-  }
-
   /** What `read` gives from the held store; a row this CedarLoom cannot parse refuses with store.unreadable. */
   read<T>(read: () => T): Opened<T> {
     try {
@@ -357,13 +323,6 @@ export class RunStore {
     } catch (error) {
       return { ok: false, refusal: unreadable(error, runsPath(this.#dir)), cause: error };
     }
-  }
-
-  #newestFirst(where: string): Run[] {
-    return this.#db
-      .prepare(`SELECT ${RUN_COLUMNS} FROM runs r WHERE ${where} ORDER BY r.rowid DESC`)
-      .all()
-      .map((row) => runOf(this.#db, row));
   }
 
   /** Where the backup of the file at `position` of a run is kept, for undo. */

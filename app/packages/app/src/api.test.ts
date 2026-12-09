@@ -50,14 +50,11 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
     return 'u1';
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newRunId };
-  const plugins = folder();
-  const env = { CLAUDE_CODE_PLUGIN_CACHE_DIR: plugins, CLAUDE_CONFIG_DIR: folder() };
-  const doctorInputs = { node: '26.13.0', required: '>=26', cwd: root, env, home: '', pluginRoot: null };
-  const project = { root, storeDir, clock, ...doctorInputs };
+  const project = { root, storeDir, clock, node: '26.13.0', required: '>=26', cwd: root };
   const app = await buildServer({ session, log: () => undefined, project, ui: join(root, 'ui') });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
-  return { app, notes, plugins, root, storeDir };
+  return { app, notes, root, storeDir };
 };
 
 type App = Awaited<ReturnType<typeof served>>['app'];
@@ -69,19 +66,15 @@ const answer = (reply: { statusCode: number; json: () => unknown }) => [reply.st
 
 describe('reads', () => {
   it('answers GET /api/doctor with the report and its findings', async () => {
-    const { app, plugins } = await served();
+    const { app } = await served();
     expect(answer(await get(app, '/api/doctor'))).toEqual([
       200,
       {
         checks: [
           { id: 'node', status: 'pass' },
           { id: 'project', status: 'pass' },
-          { id: 'plugin', status: 'fail' },
-          { id: 'definitions', status: 'skipped' },
-          { id: 'generated', status: 'skipped' },
         ],
-        plugin: null,
-        findings: [{ code: 'plugin.not-found', severity: 'error', params: { pluginsRoot: plugins } }],
+        findings: [],
       },
     ]);
   });
@@ -323,80 +316,6 @@ describe('undo apply refusals', () => {
     expect(answer(await post(app, '/api/runs/r1/undo', UNDO_PLAN))).toEqual([
       409,
       { code: 'plan.file-changed', params: { path: '.claude/notes.md' }, run: 'u1' },
-    ]);
-  });
-});
-
-const NOTES_FLOW = '{"name":"notes","description":"Notes"}\n';
-const withNotes = async () => {
-  const project = await served();
-  mkdirSync(join(project.root, '.cedarloom', 'workflows'), { recursive: true });
-  writeFileSync(join(project.root, '.cedarloom', 'workflows', 'notes.json'), NOTES_FLOW);
-  return project;
-};
-
-describe('workflow definitions', () => {
-  const NOTES_HASH = 'e7ec7a83299afb4a24fe4d0d71d8e2aa2c3b883f6141292aa8b303e9a78b713a';
-
-  it('answers GET /api/workflows with the project definitions and the plugin finding', async () => {
-    const { app, plugins } = await withNotes();
-    expect(answer(await get(app, '/api/workflows'))).toEqual([
-      200,
-      {
-        workflows: [
-          { name: 'notes', source: 'project', path: '.cedarloom/workflows/notes.json', description: 'Notes' },
-        ],
-        findings: [{ code: 'plugin.not-found', severity: 'error', params: { pluginsRoot: plugins } }],
-      },
-    ]);
-  });
-
-  it('answers GET /api/workflows/project/{name} with the definition and the hash of its file', async () => {
-    const { app } = await withNotes();
-    expect(answer(await get(app, '/api/workflows/project/notes'))).toEqual([
-      200,
-      {
-        name: 'notes',
-        source: 'project',
-        path: '.cedarloom/workflows/notes.json',
-        hash: NOTES_HASH,
-        definition: { name: 'notes', description: 'Notes' },
-      },
-    ]);
-  });
-
-  it('answers an unknown definition with 404 definition.not-found', async () => {
-    const { app } = await withNotes();
-    expect(answer(await get(app, '/api/workflows/project/other'))).toEqual([
-      404,
-      { code: 'definition.not-found', params: { name: 'other', source: 'project' } },
-    ]);
-  });
-
-  it.each([
-    ['/api/workflows/project/..%2F..%2Fx', 'name'],
-    ['/api/workflows/..%2F..%2Fx/notes', 'source'],
-  ])('refuses GET %s with 400 api.bad-fields naming %s', async (url, field) => {
-    const { app } = await withNotes();
-    expect(answer(await get(app, url))).toEqual([400, { code: 'api.bad-fields', params: { issues: [field] } }]);
-  });
-
-  it('serves the definitions of the project the server started in after its .git is gone', async () => {
-    const { app, root } = await withNotes();
-    rmSync(join(root, '.git'), { recursive: true });
-    expect([
-      (await get(app, '/api/workflows')).statusCode,
-      (await get(app, '/api/workflows/project/notes')).statusCode,
-    ]).toEqual([200, 200]);
-  });
-});
-
-describe('workflow names', () => {
-  it('refuses a name of 65 characters with 400 api.bad-fields', async () => {
-    const { app } = await withNotes();
-    expect(answer(await get(app, `/api/workflows/project/${'a'.repeat(65)}`))).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['name'] } },
     ]);
   });
 });

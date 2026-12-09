@@ -42,63 +42,6 @@
       " --help for usage."
     ],
     "cli.unknown-flag": [["command"], " has no option ", ["flag"], "."],
-    "definition.invalid": [
-      "The workflow definition ",
-      ["path"],
-      " has ",
-      ["count", "plural", { "one": ["#", " problem"], "other": ["#", " problems"] }],
-      ". The plugin's generator/generate.mjs names them when run on it from the project's root with --prefix '' --out .claude --check."
-    ],
-    "definition.name-mismatch": [
-      "The workflow definition ",
-      ["file"],
-      " has the name ",
-      ["name"],
-      ", which is not its file name without .json. Rename the file or change its name field so that both match."
-    ],
-    "definition.not-found": [
-      "No ",
-      ["source", "select", { "shipped": ["shipped"], "other": ["project"] }],
-      " workflow definition named ",
-      ["name"],
-      "."
-    ],
-    "definition.not-json": [["path"], " cannot be read, or is not valid JSON."],
-    "definition.stale": [
-      "The files generated from the workflow definition ",
-      ["name"],
-      " differ from what the plugin's generator writes now: ",
-      ["paths"],
-      ". Generate them again with the plugin's generator, and delete yourself any listed file it does not write."
-    ],
-    "edit.target-invalid": [
-      "The pointer \"",
-      ["pointer"],
-      "\" is not a place where ",
-      ["operation"],
-      " can apply in this definition."
-    ],
-    "generated.file-unreadable": [
-      ["path"],
-      " cannot be read, so CedarLoom did not check whether it is a generated file."
-    ],
-    "generated.folder-unreadable": [["path"], " cannot be read, so the generated files in it were not checked."],
-    "generator.failed": [
-      "The workflow generator ",
-      [
-        "reason",
-        "select",
-        {
-          "timeout": ["did not end within its time limit and was stopped"],
-          "outputLimit": ["printed more than its output limit and was stopped"],
-          "signal": ["stopped with signal ", ["signal"]],
-          "other": ["stopped with exit code ", ["exitCode"]]
-        }
-      ],
-      ": ",
-      ["stderr"]
-    ],
-    "generator.output-unknown": ["The workflow generator printed output CedarLoom cannot read: ", ["output"]],
     "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
     "plan.file-changed": [
       ["path"],
@@ -154,56 +97,6 @@
       ["path"],
       " does not match the plan's hash, so the plan cannot be applied. Make the plan again."
     ],
-    "plugin.disabled": [
-      [
-        "path",
-        "select",
-        {
-          "null": ["No settings file enables cl-workflow@cedarloom"],
-          "other": ["cl-workflow@cedarloom is switched off in ", ["path"]]
-        }
-      ],
-      ", so the workflows generated for this project will not run."
-    ],
-    "plugin.found": [
-      "Found ",
-      ["id"],
-      " ",
-      ["version", "select", { "null": ["with no recorded version"], "other": ["version ", ["version"]] }],
-      " (",
-      ["scope"],
-      " scope) at ",
-      ["root"],
-      "."
-    ],
-    "plugin.marketplace-untrusted": [
-      "The marketplace ",
-      ["marketplace"],
-      " comes from ",
-      ["source"],
-      ", not from the CedarLoom/cedarloom repository, so CedarLoom will not run its plugins. Name a plugin folder you trust with --plugin-root."
-    ],
-    "plugin.not-found": [
-      "The cl-workflow plugin from the CedarLoom marketplace is not installed for this project in ",
-      ["pluginsRoot"],
-      ". Install it with claude plugin marketplace add CedarLoom/cedarloom and then claude plugin install cl-workflow@cedarloom, or name a plugin folder with --plugin-root."
-    ],
-    "plugin.record-unknown": [
-      ["file"],
-      " cannot be read or has a shape CedarLoom does not know, so the plugin cannot be located. Name the plugin folder with --plugin-root."
-    ],
-    "plugin.too-old": [
-      "The cl-workflow plugin at ",
-      ["root"],
-      " (",
-      ["version", "select", { "null": ["no recorded version"], "other": ["version ", ["version"]] }],
-      ") has no workflow generator. Update the plugin."
-    ],
-    "plugin.trust-bypassed": ["Using the plugin folder ", ["root"], " from --plugin-root. Its origin was not checked."],
-    "plugin.untrusted": [
-      ["id"],
-      " is not cl-workflow from the CedarLoom marketplace, so CedarLoom will not run its generator."
-    ],
     "project.git-unreadable": [
       ["path"],
       " is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."
@@ -242,30 +135,6 @@
     "session.host": ["This server answers only at 127.0.0.1."],
     "session.origin": ["Requests from other sites are refused."],
     "session.token": ["This link was already used or has expired. Run cedarloom-app again for a new one."],
-    "settings.owner-entry": [
-      [
-        "kept",
-        "select",
-        {
-          "false": [
-            ["key"],
-            " in ",
-            ["path"],
-            " was set outside CedarLoom, and this plan changes it from true to false. Undo the run to set it back."
-          ],
-          "other": [
-            ["key"],
-            " in ",
-            ["path"],
-            " was set, changed or removed outside CedarLoom, so CedarLoom did not touch it. Change it yourself if needed."
-          ]
-        }
-      ]
-    ],
-    "settings.unreadable": [
-      ["path"],
-      " cannot be read, starts with a byte order mark, is not a JSON object, has a duplicate key CedarLoom would change, or its enabledPlugins, permissions or permissions.deny has the wrong type, so CedarLoom will not use or change it. Fix the file first."
-    ],
     "store.locked": [
       "The CedarLoom state store ",
       ["path"],
@@ -309,12 +178,6 @@
       " --yes, which settles it first and then undoes run ",
       ["run"],
       "."
-    ],
-    "workflow.name-invalid": [
-      ["name"],
-      " is not a valid workflow name. Use at most ",
-      ["longest"],
-      " lowercase letters, digits and single hyphens, and no name Windows keeps for a device, such as con, nul, com1 or lpt1."
     ]
   }
 }

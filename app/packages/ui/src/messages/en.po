@@ -13,27 +13,23 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} definitions {Workflows} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} runs {Runs} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
-msgstr "{id, select, node {Node.js} project {Project} plugin {Plugin} definitions {Workflow definitions} generated {Generated files} other {{id}}}"
+msgstr "{id, select, node {Node.js} project {Project} other {{id}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
-msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} skipped {Skipped} other {{status}}}"
+msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.plugin"
-msgstr "{version, select, null {{id} from {root}} other {{id} {version} from {root}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.doctor.no-plugin"
-msgstr "No cl-workflow plugin was found."
+msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} name {Name} source {Source} description {Description} operation {Operation} path {Path} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -62,14 +58,6 @@ msgstr "No runs yet."
 #. js-lingui-explicit-id
 msgid "ui.runs.back"
 msgstr "All runs"
-
-#. js-lingui-explicit-id
-msgid "ui.definitions.empty"
-msgstr "No workflow definitions."
-
-#. js-lingui-explicit-id
-msgid "ui.workflow.source"
-msgstr "{source, select, shipped {Plugin} project {Project} other {{source}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.findings"

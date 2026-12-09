@@ -6,11 +6,9 @@
  */
 export const MESSAGE_IDS = [
   'ui.column',
-  'ui.definitions.empty',
   'ui.diff',
   'ui.diff.withheld',
   'ui.doctor.check',
-  'ui.doctor.no-plugin',
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.findings',
@@ -29,18 +27,15 @@ export const MESSAGE_IDS = [
   'ui.undo.recorded',
   'ui.unreachable',
   'ui.view',
-  'ui.workflow.source',
 ] as const;
 
 /** The ICU arguments of each message, by id: the parameter names of its code. */
 export interface MessagePlaceholders {
   'ui.column': 'column';
-  'ui.definitions.empty': never;
   'ui.diff': never;
   'ui.diff.withheld': 'reason';
   'ui.doctor.check': 'id';
-  'ui.doctor.no-plugin': never;
-  'ui.doctor.plugin': 'id' | 'root' | 'version';
+  'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.findings': never;
   'ui.loading': never;
@@ -58,5 +53,4 @@ export interface MessagePlaceholders {
   'ui.undo.recorded': 'run';
   'ui.unreachable': never;
   'ui.view': 'view';
-  'ui.workflow.source': 'source';
 }

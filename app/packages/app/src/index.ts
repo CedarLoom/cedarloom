@@ -64,7 +64,6 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
       return process.cwd();
     },
     env: process.env,
-    home,
     stateDir: (projectRoot) => dirname(store(projectRoot)),
     storeDir: store,
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
