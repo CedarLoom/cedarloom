@@ -13,12 +13,14 @@ Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`
 Then it runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and the [watcher's worker outcomes](#worker-outcomes) counted per day and nothing else, and opens offline from the file, in light and dark. It shows:
 
 - tiles for sessions, tool calls, tool error rate, tokens (input, output and cache writes) and the worker merge rate, each with a sparkline per day;
-- tokens per model per day, the worker outcomes per day, and the tool error rate per day;
+- tokens per day, split by model or by host with a toggle, the worker outcomes per day, and the tool error rate per day;
 - the top skills, subagents and tools with their host and errors, and the project folders by tokens;
 - the mishap causes as a heat strip, one row per cause and one cell per day, with kind, status and Seen count;
 - "Did the fixes work?": per accepted or done cause with both rates, Seen per week before and after; after not lower reads "removal candidate".
 
 The picker above the tiles lists the repositories by tokens; the folders whose sessions have no repository come last, by tokens, under "No repository". A repository shows the tiles, the usage charts and the worker outcomes (with their merge rate tile) of all its folders. A folder, picked there or with a click on a bar of the folders by tokens, shows the tiles and the usage charts of that folder alone. "All repositories" shows all again. The fragment `#project=<label>` holds the pick, a repository or a folder, so a reload keeps it. The transcript file and skipped line counts and the mishap charts are never filtered, and the worker outcomes are not filtered by folder.
+
+The host row under the picker lists "All hosts" and each host with sessions in the data. A host shows its tiles and charts alone, together with the picked repository or folder. The watcher records no host for its workers, so with a host picked the worker merge rate and outcomes read "not recorded"; with Antigravity picked, the tokens note that it records no cache writes. A model keeps its color whatever the picks. The fragment holds the host as `host=<host>` and the split by host as `split=host`.
 
 Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
