@@ -85,11 +85,6 @@
       "autoinvoke": false
     },
     {
-      "name": "report",
-      "description": "Shows the most used tools, skills and subagents of your Claude Code, Codex and Antigravity sessions for a period, with their error counts, from the local transcripts, and writes a chart page of them and the mishap log.",
-      "autoinvoke": false
-    },
-    {
       "name": "research",
       "description": "Runs one task as research by the research playbook.",
       "autoinvoke": false

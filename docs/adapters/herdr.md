@@ -45,7 +45,7 @@ node adapter/herdr.mts status 3f2c…
 | no agent left, with a result file | `done` or `failed`, as above |
 | no agent left, without a result file | `stopped` after `stop`, else `failed` |
 
-A result file that is not a JSON object, or has a field of another type, makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Herdr, or stop it.
+A result file that is not a JSON object, has a field of another type, or has a `pr` that names no pull request of its repository ([Result file](../runtime-adapters.md#result-file)) makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Herdr, or stop it.
 
 ### stop
 
