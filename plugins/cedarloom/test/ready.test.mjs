@@ -71,3 +71,10 @@ test('ready: the paths an issue body names', () => {
   assert.deepEqual(paths('Change `watcher/cedarloom.mts` and ./docs/watcher.md, as CedarLoom/cedarloom#821 says, and README.md.'), ['watcher/cedarloom.mts', 'docs/watcher.md', 'CedarLoom/cedarloom', 'README.md']);
   assert.deepEqual(paths('See https://github.com/o/r/blob/main/docs/plugins.md.'), ['docs/plugins.md']);
 });
+
+test('ready: a queued issue needs no ready label and starts before a labelled cl:p1 issue', () => {
+  const queued = { ...issue(9, null), queued: 0 };
+  const { picked, skipped } = pick([issue(1, 'owner', ['cl:p1']), queued], { trusted, room: 1, waits: 'room', hot: [], open: [] });
+  assert.deepEqual(picked, [9]);
+  assert.deepEqual(skipped, [{ number: 1, reason: 'it waits for room' }]);
+});

@@ -26,6 +26,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextClean
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { priorityOf, startInOrder, type Start, type Watch, type Work } from './order.mts';
+import { ENTRY, resolve } from './queue.mts';
 import { coordinatorBrief, limits, paths, pick, PRIORITIES, tier, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
@@ -79,6 +80,8 @@ const XDG = process.env['XDG_STATE_HOME'];
 const DIR = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
 // The coordinate skill's brief and .job files, one per issue: <owner>-<repo>-<number>.
 const COORDINATED = join(DIR, '..', 'coordinate');
+// queue.json: the owner's local issue queue (queue.mts), which the cedarloom command edits.
+const QUEUE = join(DIR, 'queue.json');
 const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), OUTCOMES = join(DIR, 'outcomes.jsonl'), PARKED = join(DIR, 'parked.json');
 // The ready issues whose worker parked, by key(repo, n): the files it named in its result and the branch it pushed.
 type Parked = Record<string, { files: string[]; branch: string }>;
@@ -608,12 +611,14 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // at: the log key of each; batches: each repository's coordinator, with the ready issues that got a slot.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
 // (events.mts).
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: (Start & { repo: string; at: string; run: () => void })[]; batches: Batch[]; handled: string[] };
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: (Start & { repo: string; at: string; run: () => void })[]; batches: Batch[]; queued: Map<string, Queued[]>; handled: string[] };
+// An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
+type Queued = { number: number; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A repository's coordinator for this poll: issues, those that got a slot in the start order, on candidate, the last one with room;
 // held, why none got one.
 type Batch = { repo: string; issues: number[]; held: string; candidate: Candidate | null; start: () => void };
 // Queues a start of repo of work for startAll; tier and age as order.mts reads them.
-const queue = (poll: Poll, repo: string, work: Work, at: string, run: () => void, tier = 0, age = '') => { poll.starts.push({ work, priority: priorityOf(poll.cfg.watch, repo), tier, age, repo, at, run }); };
+const queue = (poll: Poll, repo: string, work: Work, at: string, run: () => void, tier = 0, age = '', queued?: number) => { poll.starts.push({ work, ...(queued === undefined ? {} : { queued }), priority: priorityOf(poll.cfg.watch, repo), tier, age, repo, at, run }); };
 const RATE_HELD = 'GitHub calls paused after a rate limit';
 
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
@@ -761,7 +766,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (issuesDue) poll.issuesRead.set(repo.toLowerCase(), Date.now());
   // A repository with no open pull request, no alert or ready issue read due and a default branch not red at its last read needs no
   // config this poll: nothing below reads it.
-  const configRead = prs.length > 0 || alertsDue || issuesDue || poll.red.has(repo.toLowerCase());
+  const queued = poll.queued.get(repo.toLowerCase()) ?? [];
+  const configRead = prs.length > 0 || alertsDue || issuesDue || poll.red.has(repo.toLowerCase()) || queued.length > 0;
   const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
   // Logged once per watcher run: the polls between config reads succeed and would clear a noted line.
   if (!read) {
@@ -909,9 +915,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   }
 
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
-  if (cfg.readyIssues.enabled && issuesDue && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
-  else if (cfg.readyIssues.enabled && issuesDue) {
-    try { pollIssues(repo, clone, base, prs, cfg.readyIssues, cfg.hotFiles, writes, cfg.models.build, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
+  // The owner's queued issues on every poll, with readyIssues on or off; the labelled ones when their read is due.
+  const labelled = cfg.readyIssues.enabled && issuesDue;
+  if ((labelled || queued.length) && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
+  else if (labelled || queued.length) {
+    try { pollIssues(repo, clone, base, prs, cfg.readyIssues, cfg.hotFiles, writes, cfg.models.build, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
   // Scheduled runs, on each poll that read the config.
   if (configRead) {
@@ -975,7 +983,8 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
 // holds it, and the repository's coordinator starts with the issues that got one. Its issues are claimed once it runs: the label off,
 // cl:session on, and jobs.json holds them. A read held for room makes the next poll read ready issues again, so a slot that frees
 // goes to them before a scheduled run.
-function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], { label: ready, maxOpenPullRequests: max, batch }: Config['readyIssues'], hot: string[], writes: (login: string) => boolean, build: Build, poll: Poll) {
+// queued: the issues the owner's queue starts here, which need no label; labelled: the labelled ones are read too.
+function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], { label: ready, maxOpenPullRequests: max, batch }: Config['readyIssues'], hot: string[], writes: (login: string) => boolean, build: Build, poll: Poll, queued: Queued[], labelled: boolean) {
   const at = `${repo} ready issues`;
   const running = poll.jobs.filter((j) => j.issues !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
   if (running.length) return note(poll, at, `a coordinator runs (${running.map((j) => j.job).join(', ')})`);
@@ -987,8 +996,9 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     }
     poll.readyLabelled.add(labelKey);
   }
-  const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--label', ready, '--state', 'open', '--limit', '100', '--json', 'number,labels,createdAt,updatedAt,body')) as { number: number; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string }[];
+  const listed = labelled ? JSON.parse(gh('issue', 'list', '-R', repo, '--label', ready, '--state', 'open', '--limit', '100', '--json', 'number,labels,createdAt,updatedAt,body')) as Omit<Queued, 'queued'>[] : [];
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
+  const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))];
   if (!issues.length) return note(poll, at, 'none');
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [SESSION, NEEDS_OWNER].includes(l.name.toLowerCase()));
   const first = issues.find(free);
@@ -1011,13 +1021,13 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     return login;
   };
   // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
-  const blockers = (n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
-    .map((b) => (b.repo.toLowerCase() === repo.toLowerCase() ? `#${b.number}` : `${b.repo}#${b.number}`));
+  const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
   const parked = readJson<Parked>(PARKED, {});
   // An issue's named files: the paths in its body and the files its parked worker named.
   const named = (i: (typeof issues)[number]) => [...paths(i.body), ...(parked[key(repo, i.number)]?.files ?? [])];
   const open = openFiles(repo, prs, poll);
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: named(i), ...(free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  // A queued issue's blockers were read with the queue: it comes here only once none is open.
+  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: named(i), ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
@@ -1057,7 +1067,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       }
       coordinator.issues.push(n);
       coordinator.candidate = now.candidate;
-    }, tier(candidate, open), issue.createdAt);
+    }, tier(candidate, open), issue.createdAt, issue.queued);
   }
 }
 
@@ -1250,6 +1260,51 @@ export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts
   return Boolean(job.followUp || job.alerts || job.red) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
 
+// The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
+const openBlockers = (repo: string, n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
+  .map((b) => `${b.repo}#${b.number}`);
+
+// The owner's queue (queue.json) on each poll: the issues it starts this poll by repository (queue.mts resolve), each held entry
+// logged once, and its closed entries out of the file. A file that cannot be read holds the queue, logged.
+function readQueue(repos: [string, string | undefined][], memory: Memory): Map<string, Queued[]> {
+  const found = new Map<string, Queued[]>();
+  let entries: unknown;
+  try { entries = readJson<unknown>(QUEUE, []); } catch (e) { note(memory, 'queue', `not read: ${message(e)}`); return found; }
+  if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of owner/repo#number'); return found; }
+  memory.seen.delete('queue');
+  const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));
+  type Issue = Omit<Queued, 'queued'> & { state: string; pr: boolean };
+  const read = new Map<string, Issue>();
+  const issue = (ref: string) => {
+    const [, repo = '', n = ''] = ENTRY.exec(ref) ?? [];
+    const k = ref.toLowerCase();
+    if (!read.has(k)) read.set(k, JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', '{state, pr: (.pull_request != null), number, labels: [.labels[] | {name}], createdAt: .created_at, updatedAt: .updated_at, body: (.body // "")}')) as Issue);
+    return { repo, n: Number(n), ...(read.get(k) as Issue) };
+  };
+  const { start, held, closed } = resolve(entries, (ref) => {
+    const i = issue(ref);
+    if (i.pr) throw new Error(`${ref} is a pull request, not an issue`);
+    return { open: i.state === 'open', labels: i.labels.map((l) => l.name), blockers: () => openBlockers(i.repo, i.n) };
+  }, (repo) => watched.has(repo.toLowerCase()));
+  for (const entry of entries) {
+    const why = held.find((h) => h.entry === entry);
+    if (why) note(memory, `queue ${entry}`, `held: ${why.reason}`);
+    else memory.seen.delete(`queue ${entry}`);
+  }
+  if (closed.length) {
+    // Read again: the cedarloom command may have changed it since. A failed write leaves them for the next poll.
+    try {
+      writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => !closed.some((c) => c.toLowerCase() === e.toLowerCase())));
+      log(`queue: ${closed.join(', ')} closed, out of the queue`);
+    } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`); }
+  }
+  for (const { ref, position } of start) {
+    const { repo, n, labels, createdAt, updatedAt, body } = issue(ref);
+    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, labels, createdAt, updatedAt, body, queued: position }]);
+  }
+  return found;
+}
+
 // Each watched repository's default branch, whether its newest commit is red, into memory.red before any start: one GraphQL query per 50
 // repositories. A query that fails (a repository gone, say) leaves its repositories as their last read had them.
 function readHeads(repos: [string, string | undefined][], memory: Memory) {
@@ -1427,7 +1482,7 @@ export function cycle(memory: Memory) {
   memory.asked = false;
   const repos = watched(cfg, memory);
   readHeads(repos, memory);
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, redWaits: new Set(), starts: [], batches: [], handled: [] };
+  const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, redWaits: new Set(), starts: [], batches: [], queued: readQueue(repos, memory), handled: [] };
   // The repositories whose poll failed: they keep their listeners.
   const unread: string[] = [];
   for (const [repo, path] of repos) {

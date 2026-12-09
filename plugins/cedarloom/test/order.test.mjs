@@ -36,3 +36,8 @@ test('start order: the coordinators start once, after the last ready issue and b
   startInOrder([start('follow-up', 'follow-up', 'low'), start('ready', 'ready', 'low')], (s) => done.push(s.name), () => done.push('coordinators'));
   assert.deepEqual(done, ['follow-up', 'ready', 'coordinators']);
 });
+
+test('start order: a queued issue of a low repository starts before a high repository\'s cl:p1 issue, and after every follow-up', () => {
+  const starts = [start('high cl:p1', 'ready', 'high', 0), { ...start('low queued second', 'ready', 'low', 2), queued: 1 }, { ...start('low queued first', 'ready', 'low', 4), queued: 0 }, start('low follow-up', 'follow-up', 'low')];
+  assert.deepEqual(order(starts).map((s) => s.name), ['low follow-up', 'low queued first', 'low queued second', 'high cl:p1']);
+});

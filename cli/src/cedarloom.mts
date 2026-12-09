@@ -13,6 +13,8 @@ const MARKETPLACE = 'cedarloom';
 const PLUGIN = 'cedarloom';
 // As the loader checks them (the plugin's config.mts): a repository as owner/repo, a GitHub login.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// An issue as owner/repo#number (ENTRY of the plugin's watcher/queue.mts).
+const ISSUE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+#[1-9]\d{0,9}$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
@@ -37,6 +39,10 @@ export const USAGE = `usage: cedarloom <command>
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
   overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d) and held starts
+  queue                            the local issue queue, the first to start first
+  queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
+  queue move <owner/repo#n> <pos>  move a queued issue to position pos
+  queue remove <owner/repo#n>      take an issue out of the queue
   --help | --version`;
 
 export type Command =
@@ -49,7 +55,8 @@ export type Command =
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; key: string[]; value: unknown }
-  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean };
+  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
+  | { name: 'queue' } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
 
@@ -105,6 +112,16 @@ export function parse(argv: string[]): Command {
       if (second !== 'on' && second !== 'off') throw new Usage('merge on | off <owner/repo>');
       count(3);
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
+    case 'queue': {
+      if (second === undefined) return { name: 'queue' };
+      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [add | move | remove <owner/repo#n> [<position>]]');
+      if (!third || !ISSUE.test(third)) throw new Usage(`not an issue as owner/repo#number: ${third ?? '(none)'}`);
+      if (second === 'remove') { count(3); return { name: 'queue remove', issue: third }; }
+      if (second === 'move') count(4);
+      if (fourth === undefined) return { name: `queue ${second}`, issue: third };
+      if (!/^[1-9]\d{0,5}$/.test(fourth)) throw new Usage(`not a position from 1: ${fourth}`);
+      return { name: `queue ${second}`, issue: third, position: Number(fourth) };
+    }
     case 'watch': {
       if (second !== 'add' && second !== 'remove') throw new Usage('watch add | remove <owner or owner/repo>');
       const name = `watch ${second}` as const;
@@ -328,9 +345,40 @@ function write(c: Command) {
   writeFileSync(`${target}.tmp`, next);
   renameSync(`${target}.tmp`, target);
   console.log(`written: ${file}`);
+  wake();
+}
+
+// Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
+function wake() {
   if (!installed().has(PLUGIN)) return;
-  // The file is written: a failed wake only delays the change to the watcher's next poll.
   try { console.log(`watcher: ${watcher('poll')['watcher']}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
+}
+
+// The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
+// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher.
+export function queued(list: string[], c: Extract<Command, { name: 'queue add' | 'queue move' | 'queue remove' }>): string[] {
+  const at = list.findIndex((e) => same(e, c.issue));
+  if (c.name === 'queue add' && at >= 0) throw new Error(`${c.issue} is queued already, at ${at + 1}: cedarloom queue move ${c.issue} <position>`);
+  if (c.name !== 'queue add' && at < 0) throw new Error(`${c.issue} is not queued`);
+  const rest = list.filter((_, i) => i !== at);
+  if (c.name === 'queue remove') return rest;
+  const to = Math.min((c.position ?? rest.length + 1) - 1, rest.length);
+  return [...rest.slice(0, to), c.issue, ...rest.slice(to)];
+}
+function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
+  const file = join(stateFolder(), 'queue.json');
+  let list: unknown = [];
+  try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
+  if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
+  if (c.name !== 'queue') {
+    list = queued(list, c);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`);
+    renameSync(`${file}.tmp`, file);
+  }
+  const entries = list as string[];
+  console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
+  if (c.name !== 'queue') wake();
 }
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
@@ -1261,6 +1309,7 @@ function main(c: Command) {
       return;
     }
     case 'config compare': return console.log(JSON.stringify({ rows: compare() }, null, 2));
+    case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
   }
 }

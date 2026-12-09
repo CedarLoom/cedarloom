@@ -1,5 +1,6 @@
 // The one start order of a poll (docs/watcher.md#start-order), without I/O: the starts a poll found in all watched repositories go
-// by work class, then repository priority, then issue priority, then age. Tiers, never a weighted score: the config alone tells the order.
+// by work class, then the owner's local queue (queue.mts), then repository priority, then issue priority, then age. Tiers, never a
+// weighted score: the config and the queue alone tell the order.
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // a coordinator's ready issue, a scheduled run.
@@ -9,10 +10,12 @@ export type Work = (typeof WORK)[number];
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
 
-// tier: a ready issue's place by its labels and files (ready.mts tier), 0 for other work; age: when its pull request or issue was opened
-// (ISO), empty where there is none, which keeps the order the poll found them in.
-export type Start = { work: Work; priority: Priority; tier: number; age: string };
-export const order = <S extends Start>(starts: S[]): S[] => [...starts].sort((a, b) => WORK.indexOf(a.work) - WORK.indexOf(b.work)
+// queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its labels and
+// files (ready.mts tier), 0 for other work; age: when its pull request or issue was opened (ISO), empty where there is none, which
+// keeps the order the poll found them in.
+export type Start = { work: Work; queued?: number; priority: Priority; tier: number; age: string };
+const queued = (s: Start) => s.queued ?? Number.MAX_SAFE_INTEGER;
+export const order = <S extends Start>(starts: S[]): S[] => [...starts].sort((a, b) => WORK.indexOf(a.work) - WORK.indexOf(b.work) || queued(a) - queued(b)
   || PRIORITY.indexOf(a.priority) - PRIORITY.indexOf(b.priority) || a.tier - b.tier || (a.age < b.age ? -1 : a.age > b.age ? 1 : 0));
 
 // Runs each start in the one order, and ready() once, after the last ready issue and before any later class: the ready issues collect
