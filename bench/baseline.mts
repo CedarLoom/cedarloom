@@ -15,7 +15,8 @@ type Stats = { builds: number; merged: number; mergedClean: number; followUps: n
 // The log lines of cedarloom.mts: a coordinator start (pollIssues) and a follow-up start (pollPrs), each after its ISO time.
 const COORDINATOR = /^(\d{4}-\d\d-\d\d)T\S+ (\S+?) ready issues: coordinator \S+ started for (#\d+(?:, #\d+)*)/;
 const FOLLOW_UP = /^\S+ (\S+?)#(\d+): (?:follow-up \d+|conflict follow-up) started: (.*)$/;
-const DAY = /^\d{4}-\d\d-\d\d$/;
+// A YYYY-MM-DD calendar day survives the round trip; Date.parse rolls 2026-02-30 over to March 2 and rejects month 13.
+const isDay = (day: string) => { const t = Date.parse(day); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === day; };
 const USAGE = 'usage: node bench/baseline.mts --log <watcher log> --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--json]';
 
 const empty = (): Stats => ({ builds: 0, merged: 0, mergedClean: 0, followUps: 0, conflictFollowUps: 0, needsOwner: 0, closed: 0, open: 0 });
@@ -99,7 +100,7 @@ function main(argv: string[]) {
   const { values: v, set, rest } = options(argv, { log: undefined, since: undefined, until: undefined }, ['json']);
   const { log, since, until } = v;
   if (rest.length || !log || !since || !until) throw new Error(USAGE);
-  for (const [k, day] of [['since', since], ['until', until]]) if (!DAY.test(day as string)) throw new Error(`--${k} takes a date as YYYY-MM-DD, not ${day}`);
+  for (const [k, day] of [['since', since], ['until', until]]) if (!isDay(day as string)) throw new Error(`--${k} takes a date as YYYY-MM-DD, not ${day}`);
   if (since > until) throw new Error(`--since ${since} is after --until ${until}`);
   const t = tally(readFileSync(log, 'utf8'), since, until, fromGitHub);
   if (set.has('json')) return console.log(JSON.stringify(t, null, 2));
