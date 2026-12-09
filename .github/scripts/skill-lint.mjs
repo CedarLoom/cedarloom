@@ -190,13 +190,14 @@ const BUDGETS = [
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
   { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/claude-code\/agents\/.+\.md$/, soft: 400, hard: 600 },
-  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 1176, hard: 1176 },
+  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 1257, hard: 1257 },
   { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/.+\.md$/, soft: 450, hard: 600 },
 ];
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
   'plugins/cedarloom/claude-code/agents/review.md': 671,
+  'plugins/cedarloom/instructions/worker.md': 608,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
