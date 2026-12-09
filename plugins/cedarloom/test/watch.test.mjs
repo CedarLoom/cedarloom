@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, decide, infraReruns, infrastructure, questionComment, rateGate, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, decide, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -56,8 +56,8 @@ test('watch: a deleted test file and an added .skip( in one weaken tests, an add
   assert.deepEqual(weakenedTests(diff), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/q"x.test.js deleted']);
 });
 
-test('watch: a pull request that would merge waits while the default branch is red, and merges when it is not', () => {
-  const head = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state } });
+test('watch: a pull request that would merge waits while the default branch is red, but the watcher\'s own fix of it, and merges when it is not', () => {
+  const head = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state }, redFix: 'cedarloom/red-bbbbbbb' });
   for (const state of ['FAILURE', 'ERROR']) {
     const d = decide(pr(), ctx(head(state)));
     assert.equal(d.action, 'wait', state);
@@ -65,6 +65,14 @@ test('watch: a pull request that would merge waits while the default branch is r
   }
   for (const state of ['PENDING', 'EXPECTED', 'SUCCESS', null]) assert.equal(decide(pr(), ctx(head(state))).action, 'merge', state);
   assert.equal(decide(pr(red), ctx(head('FAILURE'))).action, 'follow-up');
+  const fix = { headRefName: 'cedarloom/red-bbbbbbb' };
+  assert.equal(decide(pr(fix), ctx(head('FAILURE'))).action, 'merge');
+  // Another author's pull request on the fix branch, and the fix with needs-owner, do not merge.
+  assert.equal(decide(pr({ ...fix, author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['lead'] })).action, 'wait');
+  assert.equal(decide(pr({ ...fix, labels: [{ name: 'needs-owner' }] }), ctx(head('FAILURE'))).action, 'skip');
+  // The fix worker pushes to the branch decide lets through, closes the owner issue, and holds a critical fix for the owner.
+  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md' });
+  for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4', '`needs-owner`']) assert.ok(text.includes(part), part);
 });
 
 test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
