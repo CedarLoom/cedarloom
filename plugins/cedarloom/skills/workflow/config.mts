@@ -110,8 +110,9 @@ type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer };
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
 type Reviewer = Role | { command: string; run: string; layer: Layer };
-// One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
-type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
+// One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it; ignored, the
+// committed file's keys this version does not know (committedErrors).
+type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
@@ -166,10 +167,13 @@ const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) =
 // A key from a file on its way to the terminal: a control or format character becomes a ?.
 const shown = (key: string) => key.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 
-// The unknown keys of an object at path, each "<path>.<key>: <rule>", or the one error that it is no object.
-function unknownKeys(value: unknown, path: string, allowed: string[]): string[] {
+// The unknown keys of an object at path, each "<path>.<key>: <rule>", or the one error that it is no object. Given ignored (the
+// committed file's), each unknown key goes there as "<path>.<key>" instead: a newer version's setting, which this one never reads.
+function unknownKeys(value: unknown, path: string, allowed: string[], ignored?: string[]): string[] {
   if (!isObject(value)) return [`${path}: must be an object`];
-  return entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}: unknown key, expected one of ${allowed.join(', ')}`);
+  const unknown = entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}`);
+  if (ignored) { ignored.push(...unknown); return []; }
+  return unknown.map((at) => `${at}: unknown key, expected one of ${allowed.join(', ')}`);
 }
 
 const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
@@ -178,14 +182,14 @@ const GRADE_RULE = `a grade (${GRADES.join(', ')})`;
 // The errors of a review role at path: a grade, or a non-empty list of reviewers, each a grade, a candidate list or { command }. A
 // committed file adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to a host the owner did not
 // choose.
-function reviewErrors(value: unknown, path: string, committed: boolean): string[] {
+function reviewErrors(value: unknown, path: string, committed: boolean, ignored?: string[]): string[] {
   if (isGrade(value)) return [];
   if (!Array.isArray(value) || !value.length) return [`${path}: must be ${GRADE_RULE} or a non-empty list of reviewers, each a grade, a candidate list or { command }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
     const at = `${path}[${i}]`;
     if (isGrade(entry)) continue;
-    if (Array.isArray(entry)) { found.push(...candidateErrors(entry, at, committed)); continue; }
+    if (Array.isArray(entry)) { found.push(...candidateErrors(entry, at, committed, ignored)); continue; }
     if (!isObject(entry) || entry['command'] === undefined) { found.push(`${at}: must be ${GRADE_RULE}, a candidate list or { command }`); continue; }
     found.push(...unknownKeys(entry, at, ['command']));
     if (!(typeof entry['command'] === 'string' && COMMAND.test(entry['command']))) found.push(`${at}.command: must be a command line of 1 to 1000 characters, not only spaces, without a control character`);
@@ -195,8 +199,8 @@ function reviewErrors(value: unknown, path: string, committed: boolean): string[
 }
 
 // The errors of one model on host at path: a candidate { host, model, effort }, or a grade table row without host.
-function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row = false): string[] {
-  const bad = unknownKeys(entry, at, [...(row ? [] : ['host']), 'model', ...(host === 'antigravity' ? [] : ['effort'])]);
+function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
+  const bad = unknownKeys(entry, at, [...(row ? [] : ['host']), 'model', ...(host === 'antigravity' ? [] : ['effort'])], ignored);
   if (bad.length) return bad;
   const { model, effort } = entry;
   if (host === 'claude') return [
@@ -216,7 +220,7 @@ function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row
 // The errors of a candidate list at path: a non-empty list of { host, model, effort }, first one first. A committed file names
 // Claude candidates only: another host's model names have no rank, and a cloned repository must not send code to a host the owner
 // did not choose.
-function candidateErrors(value: unknown, path: string, committed: boolean, graded = true): string[] {
+function candidateErrors(value: unknown, path: string, committed: boolean, ignored?: string[], graded = true): string[] {
   if (!Array.isArray(value) || !value.length) return [`${path}: must be ${graded ? `${GRADE_RULE} or ` : ''}a non-empty list of candidates { host, model, effort }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
@@ -225,17 +229,18 @@ function candidateErrors(value: unknown, path: string, committed: boolean, grade
     const host = entry['host'];
     if (!HOSTS.includes(host as Host)) { found.push(`${at}.host: must be one of ${HOSTS.join(', ')}`); continue; }
     if (committed && host !== 'claude') { found.push(`${at}.host: a committed file names Claude candidates only, set it in the machine config or its repos section`); continue; }
-    found.push(...modelOnHost(host as Host, entry, at));
+    found.push(...modelOnHost(host as Host, entry, at, false, ignored));
   }
   return found;
 }
 
-// The errors of one models section at path, each "<path>...: <rule>"; committed applies the committed file's host rule.
-function modelErrors(models: unknown, path: string, committed = false): string[] {
-  const found = unknownKeys(models, path, [...ROLES]);
+// The errors of one models section at path, each "<path>...: <rule>"; committed applies the committed file's host rule, ignored
+// takes its unknown keys (unknownKeys).
+function modelErrors(models: unknown, path: string, committed = false, ignored?: string[]): string[] {
+  const found = unknownKeys(models, path, [...ROLES], ignored);
   if (!isObject(models)) return found;
-  if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, committed));
-  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, committed));
+  if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, committed, ignored));
+  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, committed, ignored));
   return found;
 }
 
@@ -327,23 +332,24 @@ const switchErrors = (value: unknown, path: string, committed: boolean) =>
 // A value only the machine config or its repos section sets.
 const ownerOnly = (value: unknown, path: string, committed: boolean) => (committed && value !== undefined ? [`${path}: set it in the machine config or its repos section`] : []);
 
-// The errors of schedules at path. A committed file's time and merge count are checked against the layers before it on resolving.
-function scheduleErrors(schedules: unknown, path: string, committed: boolean): string[] {
-  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'runs']);
+// The errors of schedules at path; ignored takes the committed file's unknown keys (unknownKeys). A committed file's time and merge
+// count are checked against the layers before it on resolving.
+function scheduleErrors(schedules: unknown, path: string, committed: boolean, ignored?: string[]): string[] {
+  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'runs'], ignored);
   if (bad.length || !isObject(schedules)) return bad;
   const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, committed), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, committed)];
   if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], 0, 100)) found.push(`${path}.minRoom: must be a whole number from 0 to 100`);
   const runs = schedules['runs'];
   if (runs === undefined) return found;
-  const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES));
+  const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES), ignored);
   if (badRuns.length || !isObject(runs)) return [...found, ...badRuns];
-  for (const [name, run] of entries(runs)) {
+  for (const [name, run] of entries(runs).filter(([k]) => Object.hasOwn(RUN_TIMES, k))) {
     const at = `${path}.runs.${name}`;
-    const badRun = unknownKeys(run, at, ['enabled', 'time', 'merges', 'models']);
+    const badRun = unknownKeys(run, at, ['enabled', 'time', 'merges', 'models'], ignored);
     if (badRun.length || !isObject(run)) { found.push(...badRun); continue; }
     found.push(...switchErrors(run['enabled'], `${at}.enabled`, committed), ...ownerOnly(run['models'], `${at}.models`, committed));
     if (run['models'] !== undefined && !committed) {
-      const badModels = candidateErrors(run['models'], `${at}.models`, false, false);
+      const badModels = candidateErrors(run['models'], `${at}.models`, false, undefined, false);
       found.push(...badModels);
       // The watcher starts a run on a Claude candidate.
       if (!badModels.length && !(run['models'] as Candidate[]).some((c) => c.host === 'claude')) found.push(`${at}.models: must name a Claude candidate`);
@@ -355,7 +361,7 @@ function scheduleErrors(schedules: unknown, path: string, committed: boolean): s
     for (const [key, field, valid, rule] of triggers) {
       const trigger = run[key];
       if (trigger === undefined) continue;
-      const badTrigger = unknownKeys(trigger, `${at}.${key}`, ['on', field]);
+      const badTrigger = unknownKeys(trigger, `${at}.${key}`, ['on', field], ignored);
       if (badTrigger.length || !isObject(trigger)) { found.push(...badTrigger); continue; }
       found.push(...switchErrors(trigger['on'], `${at}.${key}.on`, committed));
       if (trigger[field] !== undefined && !valid(trigger[field])) found.push(`${at}.${key}.${field}: ${rule}`);
@@ -371,14 +377,15 @@ function placed(at: string): { kind: number; place: number } {
   return date ? { kind: 2, place: parseInt(date, 10) * 1440 + time } : { kind: twice ? 1 : 0, place: DAYS.indexOf(day) * 1440 + time };
 }
 
-// The errors of the repo settings in section, their key paths after prefix. In the committed file a machine-only key is refused.
-function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer): string[] {
+// The errors of the repo settings in section, their key paths after prefix. In the committed file a machine-only key is refused;
+// ignored takes its unknown keys (unknownKeys).
+function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const found: string[] = [];
   const features = section['features'];
   if (features !== undefined) {
-    const bad = unknownKeys(features, `${prefix}features`, Object.keys(FEATURES));
+    const bad = unknownKeys(features, `${prefix}features`, Object.keys(FEATURES), ignored);
     if (bad.length || !isObject(features)) found.push(...bad);
-    else for (const [key, on] of entries(features)) {
+    else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
       else if (layer === 'committed' && !on) found.push(`features.${key}: a committed file may only turn a feature on; turn it off in the machine config or its repos section`);
     }
@@ -394,7 +401,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   const committed = layer === 'committed';
   const ready = section['readyIssues'];
   if (ready !== undefined) {
-    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label', ...Object.keys(READY_LIMITS)]);
+    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label', ...Object.keys(READY_LIMITS)], ignored);
     if (bad.length || !isObject(ready)) found.push(...bad);
     else {
       found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, committed), ...ownerOnly(ready['label'], `${prefix}readyIssues.label`, committed));
@@ -402,7 +409,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       for (const limit of Object.keys(READY_LIMITS)) if (ready[limit] !== undefined && !isWhole(ready[limit], 1, 100)) found.push(`${prefix}readyIssues.${limit}: must be a whole number from 1 to 100`);
     }
   }
-  if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, committed));
+  if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, committed, ignored));
   if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
   if (layer === 'committed') for (const key of NOT_COMMITTED) if (section[key] !== undefined) found.push(`${key}: ${MACHINE_ONLY.includes(key) ? 'machine-only, set it in the machine config' : 'set it in the machine config or its repos section'}`);
   return found;
@@ -621,26 +628,26 @@ export function usageRepo(folder: string): string | null | undefined {
 
 type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined; listHosts?: boolean | undefined };
 
-// The committed file's top-level keys this plugin version does not know: a newer version's settings, which this one never reads, so
-// they are named (ignored) instead of refusing the file. A machine config key the committed file may not hold is known and refused.
-const unknownCommitted = (doc: Record<string, unknown>) => entries(doc).map(([k]) => k).filter((k) => !COMMITTED_KEYS.includes(k) && !MACHINE_KEYS.includes(k));
-
-// The errors of the committed file: machine config keys it may not hold, the repo settings and models.
-function committedErrors(doc: Record<string, unknown>): string[] {
+// The errors of the committed file: machine config keys it may not hold, the repo settings and models. The keys this plugin version
+// does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
+// named instead of refusing the file. A machine config key the committed file may not hold is known and refused.
+function committedErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
+  ignored.push(...entries(doc).map(([k]) => k).filter((k) => !COMMITTED_KEYS.includes(k) && !MACHINE_KEYS.includes(k)).map(shown));
   const machine = MACHINE_KEYS.filter((k) => doc[k] !== undefined && !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map((k) => `${k}: machine config only, set it there`);
   const priority = doc['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(doc['priority']) ? [`priority: must be one of ${PRIORITY.join(', ')}`] : [];
-  return [...machine, ...priority, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
+  return [...machine, ...priority, ...settingErrors(doc, '', 'committed', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
-// The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
-function readCommitted(path: string): Record<string, unknown> | undefined {
+// The parsed committed file and its ignored keys, or undefined when it does not exist; every refusal is marked as the committed file's.
+function readCommitted(path: string): { doc: Record<string, unknown>; ignored: string[] } | undefined {
   try {
     const doc = readJson(path);
     if (doc === undefined) return undefined;
     if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
-    const errors = committedErrors(doc);
+    const ignored: string[] = [];
+    const errors = committedErrors(doc, ignored);
     if (errors.length) throw new Refused(errors.map((e) => `${named(path)}: ${e}`).join('\n'));
-    return doc;
+    return { doc, ignored };
   } catch (error) {
     throw error instanceof Refused ? new Refused(error.message, 'committed') : error;
   }
@@ -670,9 +677,10 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
     if (key && entry) found.push({ layer: 'local', path: machine, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
   const committed = skipCommitted ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
-  const committedDoc = committed ? readCommitted(committed) : undefined;
-  if (committed && committedDoc !== undefined) found.push({ layer: 'committed', path: named(committed), at: 'models', models: committedDoc['models'] ?? {}, settings: committedDoc });
-  const errors = found.flatMap(({ layer, path, at, models }) => modelErrors(models, at, layer === 'committed').map((e) => `${path}: ${e}`));
+  const read = committed ? readCommitted(committed) : undefined;
+  if (committed && read) found.push({ layer: 'committed', path: named(committed), at: 'models', models: read.doc['models'] ?? {}, settings: read.doc, ignored: read.ignored });
+  // readCommitted has checked the committed models already.
+  const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'committed' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));
   if (errors.length) throw new Refused(errors.join('\n'));
   // Only the machine config and its repos section name another host, so a model a host does not list is that file's error. The
   // hooks that read only the features skip it (listHosts unset): they run on every tool call.
@@ -730,7 +738,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a committed time or merge count only moves later, rarer or higher than the layers before it, and a committed readyIssues limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode and daysKept come from the last
-// layer that sets them. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
+// layer that sets them. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's keys this version does not know, each by its path (committedErrors).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
   const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
@@ -845,7 +853,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const watch = (machine['watch'] as Partial<Watch> | undefined) ?? {};
   return {
     files,
-    ignored: repoFile ? unknownCommitted(repoFile.settings).map(shown) : [],
+    ignored: repoFile?.ignored ?? [],
     hosts,
     grades,
     models: { ...models, review } as Resolved['models'],

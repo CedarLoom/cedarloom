@@ -161,7 +161,6 @@ test('config: a command reviewer run by its printed run line reads the brief, no
 
 test('config: a file is refused for a key outside the three roles, a value off the lists, or a machine config key it does not know', () => {
   for (const [files, message] of [
-    [{ committed: { models: { tasks: { review: 'light' } } } }, /models\.tasks: unknown key, expected one of build, review, light/],
     [{ machine: { models: { roles: { deep: pair('opus', 'high') } } } }, /models\.roles: unknown key/],
     [{ machine: { models: { build: { host: 'claude', model: 'opus', effort: 'high' } } } }, /models\.build: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
     [{ machine: { models: { build: 'best' } } }, /models\.build: must be a grade/],
@@ -190,17 +189,34 @@ test('config: a file is refused for a key outside the three roles, a value off t
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: a committed key a newer plugin version brings is ignored and named, and the rest of the file applies; the hook warns the user only', () => {
-  const at = setup({ committed: { futureKey: ['a'], trustedAuthors: ['bob'], models: { light: pair('opus', 'high') } } });
+test('config: a committed key a newer plugin version brings, at any depth, is ignored and named by its path, and the rest of the file applies; the hook warns the user only', () => {
+  const at = setup({ committed: {
+    futureKey: ['a'],
+    trustedAuthors: ['bob'],
+    features: { monitor: true, newSwitch: true, 'a\u001bb': false },
+    readyIssues: { future: 1 },
+    schedules: { future: 1, runs: { weekly: { enabled: true }, maintain: { future: 1, time: { future: 1, at: 'Sun 04:00' } } } },
+    models: { depth: {}, light: [{ ...candidate('claude', 'opus', 'high'), future: 1 }] },
+  } });
   const resolved = resolveConfig(at);
-  assert.deepEqual(resolved.ignored, ['futureKey']);
+  assert.deepEqual(resolved.ignored, ['futureKey', 'features.newSwitch', 'features.a?b', 'readyIssues.future', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.light[0].future']);
   assert.deepEqual(resolved.trustedAuthors, ['bob']);
+  assert.equal(resolved.features.monitor, true);
+  assert.equal(resolved.schedules.runs.maintain.time.at, 'Sun 04:00');
   const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
-  assert.ok(systemMessage.includes(join(at.project, 'cedarloom.json')) && systemMessage.includes('futureKey'), systemMessage);
+  assert.ok(systemMessage.includes(join(at.project, 'cedarloom.json')) && systemMessage.includes('futureKey') && systemMessage.includes('features.newSwitch'), systemMessage);
   assert.match(hookSpecificOutput.additionalContext, /light opus high/);
-  assert.ok(!hookSpecificOutput.additionalContext.includes('futureKey'));
+  assert.ok(!hookSpecificOutput.additionalContext.includes('futureKey') && !hookSpecificOutput.additionalContext.includes('newSwitch'));
   assert.throws(() => resolveConfig(setup({ committed: { repos: {} } })), /cedarloom\.json: repos: machine config only/);
+  // An unknown key beside a wrong value of a known key: the value still refuses the file.
+  for (const [committed, message] of [
+    [{ features: { newSwitch: true, rules: false } }, /features\.rules: a committed file may only turn a feature on/],
+    [{ readyIssues: { future: 1, batch: 0 } }, /readyIssues\.batch: must be a whole number from 1 to 100/],
+    [{ models: { depth: {}, light: pair('sonnet', 'low') } }, /models\.light\[0\]\.effort: must be one of/],
+    [{ models: { light: [{ ...candidate('claude', 'sonnet', 'low'), future: 1 }] } }, /models\.light\[0\]\.effort: must be one of/],
+    [{ schedules: { runs: { maintain: { future: 1, enabled: true } } } }, /schedules\.runs\.maintain\.enabled: a committed file may only switch off/],
+  ]) assert.throws(() => resolveConfig(setup({ committed })), message);
 });
 
 test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
@@ -409,16 +425,16 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(machine\)$/m);
   assert.match(printed.stdout, /^build: frontier: claude opus high \(default\)$/m);
-  const refused = setup({ committed: { models: { depth: {} } } });
+  const refused = setup({ committed: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);
   assert.equal(failed.status, 1);
-  assert.match(failed.stderr, /models\.depth: unknown key/);
+  assert.match(failed.stderr, /models\.light\[0\]\.effort: must be one of/);
 });
 
 test('config: the hook leaves out a refused committed cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
   // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
   const plant = [
-    (file) => (writeFileSync(file, JSON.stringify({ features: { plantedFeature: true }, models: { light: pair('opus', 'high') } })), true),
+    (file) => (writeFileSync(file, JSON.stringify({ features: { plantedFeature: true, rules: false }, models: { light: pair('opus', 'high') } })), true),
     (file) => spawnSync('mkfifo', [file]).status === 0,
     ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : []),
   ];
