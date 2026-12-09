@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { inProgress, parse } from '../src/cedarloom.mts';
+import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -31,8 +31,13 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
+    [['queue'], { name: 'queue' }],
+    [['queue', 'add', 'o/r#12'], { name: 'queue add', issue: 'o/r#12' }],
+    [['queue', 'move', 'o/r#12', '1'], { name: 'queue move', issue: 'o/r#12', position: 1 }],
+    [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
+    [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -172,7 +177,7 @@ test('cli: update names a worker or coordinator that runs or waits for an answer
 });
 
 test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure and goes on', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': '/tmp/o-r' } } }));
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   // A check that failed and passed on its rerun is green.
@@ -216,7 +221,7 @@ esac
 });
 
 test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': '/tmp/o-r' } } }));
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const job = (fields) => ({ runtime: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
@@ -453,4 +458,35 @@ test('cli: report prints the usage table and the chart page path, and a refused 
   const refused = run('report', '--since', '3w');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
+});
+
+test('cli: queue add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
+  const list = ['o/r#1', 'o/r#2', 'o/lib#3'];
+  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9' }), ['o/r#1', 'o/r#2', 'o/lib#3', 'o/r#9']);
+  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9', position: 1 }), ['o/r#9', 'o/r#1', 'o/r#2', 'o/lib#3']);
+  assert.deepEqual(queued(list, { name: 'queue move', issue: 'O/LIB#3', position: 2 }), ['o/r#1', 'O/LIB#3', 'o/r#2']);
+  assert.deepEqual(queued(list, { name: 'queue move', issue: 'o/r#1', position: 9 }), ['o/r#2', 'o/lib#3', 'o/r#1']);
+  assert.deepEqual(queued(list, { name: 'queue remove', issue: 'o/r#2' }), ['o/r#1', 'o/lib#3']);
+  assert.throws(() => queued(list, { name: 'queue add', issue: 'o/r#2' }), /queued already, at 2/);
+  assert.throws(() => queued(list, { name: 'queue remove', issue: 'o/r#7' }), /not queued/);
+});
+
+test('cli: watch add and remove keep one entry per repository, under its owner once the owner is watched', () => {
+  let doc = { watch: { repos: { 'acme/site': { path: '/srv/site' }, 'me/dots': { path: '/srv/dots' } } } };
+  for (const argv of [['watch', 'add', 'acme'], ['watch', 'add', 'acme/api', '/srv/api'], ['watch', 'remove', 'acme/site'], ['watch', 'add', 'acme/site'], ['watch', 'remove', 'me/dots']]) doc = edit(doc, parse(argv));
+  assert.deepEqual(doc, { watch: { owners: { acme: { repos: { 'acme/api': { path: '/srv/api' } } } }, repos: {}, exclude: [] } });
+  assert.throws(() => edit(doc, parse(['watch', 'add', 'other/x'])), /give the path of its clone, or watch its owner/);
+  assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme'])).watch.owners, {});
+});
+
+test('cli: queue writes the queue file in the watcher\'s state folder and lists it, and refuses an issue queued twice', () => {
+  const { home, cli } = setup('{}');
+  assert.equal(cli('queue').stdout, 'queue: empty\n');
+  assert.equal(cli('queue', 'add', 'o/r#5').status, 0);
+  // An edit wakes the installed watcher, which does not run here.
+  assert.equal(cli('queue', 'add', 'o/lib#2', '1').stdout, '1. o/lib#2\n2. o/r#5\nwatcher: not running\n');
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'queue.json'), 'utf8')), ['o/lib#2', 'o/r#5']);
+  const twice = cli('queue', 'add', 'o/r#5');
+  assert.equal(twice.status, 1);
+  assert.match(twice.stderr, /o\/r#5 is queued already, at 2/);
 });

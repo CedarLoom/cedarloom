@@ -13,6 +13,8 @@ const MARKETPLACE = 'cedarloom';
 const PLUGIN = 'cedarloom';
 // As the loader checks them (the plugin's config.mts): a repository as owner/repo, a GitHub login.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// An issue as owner/repo#number (ENTRY of the plugin's watcher/queue.mts).
+const ISSUE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+#[1-9]\d{0,9}$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
@@ -37,6 +39,10 @@ export const USAGE = `usage: cedarloom <command>
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
   overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d) and held starts
+  queue                            the local issue queue, the first to start first
+  queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
+  queue move <owner/repo#n> <pos>  move a queued issue to position pos
+  queue remove <owner/repo#n>      take an issue out of the queue
   --help | --version`;
 
 export type Command =
@@ -49,7 +55,8 @@ export type Command =
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; key: string[]; value: unknown }
-  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean };
+  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
+  | { name: 'queue' } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
 
@@ -105,6 +112,16 @@ export function parse(argv: string[]): Command {
       if (second !== 'on' && second !== 'off') throw new Usage('merge on | off <owner/repo>');
       count(3);
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
+    case 'queue': {
+      if (second === undefined) return { name: 'queue' };
+      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [add | move | remove <owner/repo#n> [<position>]]');
+      if (!third || !ISSUE.test(third)) throw new Usage(`not an issue as owner/repo#number: ${third ?? '(none)'}`);
+      if (second === 'remove') { count(3); return { name: 'queue remove', issue: third }; }
+      if (second === 'move') count(4);
+      if (fourth === undefined) return { name: `queue ${second}`, issue: third };
+      if (!/^[1-9]\d{0,5}$/.test(fourth)) throw new Usage(`not a position from 1: ${fourth}`);
+      return { name: `queue ${second}`, issue: third, position: Number(fourth) };
+    }
     case 'watch': {
       if (second !== 'add' && second !== 'remove') throw new Usage('watch add | remove <owner or owner/repo>');
       const name = `watch ${second}` as const;
@@ -157,15 +174,20 @@ function report(args: string[]): Command {
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 
-// The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
-// to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos, o/site.github.io, merge), to
-// the end under watch.repos, whose entries are clone paths.
+// The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
+const WATCH_KEYS = ['path', 'priority'];
+
+// The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
+// that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
+// o/site.github.io, merge). Under the others it runs to the last segment, which names a key of its watch entry when it is one: an
+// entry's keys hold no keys, and an earlier segment is part of the name (watch.repos.o/site.priority.io.path).
 function keyPath(text: string): string[] {
   const parts = text.split('.');
-  const at = parts[0] === 'repos' ? 1 : parts[0] === 'watch' && parts[1] === 'repos' ? 2 : -1;
+  const at = parts[0] === 'repos' ? 1 : parts[0] !== 'watch' ? -1 : parts[1] === 'repos' ? 2 : parts[1] === 'owners' && parts[3] === 'repos' ? 4 : -1;
   if (at < 0 || !parts[at]?.includes('/')) return parts;
   let end = at + 1;
-  while (end < parts.length && (at === 2 || !REPO_KEYS.includes(parts[end] ?? ''))) end++;
+  if (at === 1) while (end < parts.length && !REPO_KEYS.includes(parts[end] ?? '')) end++;
+  else end = parts.length > end && WATCH_KEYS.includes(parts.at(-1) ?? '') ? parts.length - 1 : parts.length;
   return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }
 
@@ -215,17 +237,34 @@ export function edit(doc: Doc, c: Command): Doc {
   else if (c.name === 'resume') drop(listOf(watch, 'paused'), c.repo);
   else if (c.name === 'watch add' || c.name === 'watch remove') {
     const [owner = '', name] = c.target.split('/');
-    const owners = listOf(watch, 'owners');
-    if (name === undefined && c.name === 'watch add') add(owners, owner);
-    else if (name === undefined) drop(owners, owner);
-    else if (c.name === 'watch add') {
-      drop(listOf(watch, 'exclude'), c.target);
-      if (c.path !== undefined) section(watch, 'repos')[keyOf(section(watch, 'repos'), c.target)] = c.path;
-      else if (!owners.some((o) => same(o, owner))) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
-    } else {
-      const repos = section(watch, 'repos');
-      delete repos[keyOf(repos, c.target)];
-      if (owners.some((o) => same(o, owner))) add(listOf(watch, 'exclude'), c.target);
+    const owners = section(watch, 'owners');
+    const login = keyOf(owners, owner);
+    const watched = Object.hasOwn(owners, login);
+    // Read without making it: a removal leaves no empty section behind.
+    const reposOf = (doc: Doc) => (isObject(doc['repos']) ? doc['repos'] : {});
+    if (name === undefined && c.name === 'watch add') {
+      // One place per repository: the owner's entries in watch.repos move under it.
+      const entry = section(owners, login), alone = reposOf(watch);
+      for (const r of Object.keys(alone).filter((r) => same(r.split('/')[0] ?? '', owner))) {
+        section(entry, 'repos')[r] = alone[r];
+        delete alone[r];
+        if (!Object.keys(alone).length) delete watch['repos'];
+      }
+    } else if (name === undefined) delete owners[login];
+    else {
+      // A watched owner's repository has its entry under that owner, any other one in watch.repos.
+      const holder = watched ? section(owners, login) : watch;
+      if (c.name === 'watch add') {
+        drop(listOf(watch, 'exclude'), c.target);
+        if (c.path !== undefined) {
+          const repos = section(holder, 'repos');
+          section(repos, keyOf(repos, c.target))['path'] = c.path;
+        } else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
+      } else {
+        const repos = reposOf(holder);
+        delete repos[keyOf(repos, c.target)];
+        if (watched) add(listOf(watch, 'exclude'), c.target);
+      }
     }
   }
   return doc;
@@ -307,9 +346,40 @@ function write(c: Command) {
   writeFileSync(`${target}.tmp`, next);
   renameSync(`${target}.tmp`, target);
   console.log(`written: ${file}`);
+  wake();
+}
+
+// Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
+function wake() {
   if (!installed().has(PLUGIN)) return;
-  // The file is written: a failed wake only delays the change to the watcher's next poll.
   try { console.log(`watcher: ${watcher('poll')['watcher']}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
+}
+
+// The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
+// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher.
+export function queued(list: string[], c: Extract<Command, { name: 'queue add' | 'queue move' | 'queue remove' }>): string[] {
+  const at = list.findIndex((e) => same(e, c.issue));
+  if (c.name === 'queue add' && at >= 0) throw new Error(`${c.issue} is queued already, at ${at + 1}: cedarloom queue move ${c.issue} <position>`);
+  if (c.name !== 'queue add' && at < 0) throw new Error(`${c.issue} is not queued`);
+  const rest = list.filter((_, i) => i !== at);
+  if (c.name === 'queue remove') return rest;
+  const to = Math.min((c.position ?? rest.length + 1) - 1, rest.length);
+  return [...rest.slice(0, to), c.issue, ...rest.slice(to)];
+}
+function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
+  const file = join(stateFolder(), 'queue.json');
+  let list: unknown = [];
+  try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
+  if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
+  if (c.name !== 'queue') {
+    list = queued(list, c);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`);
+    renameSync(`${file}.tmp`, file);
+  }
+  const entries = list as string[];
+  console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
+  if (c.name !== 'queue') wake();
 }
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
@@ -476,10 +546,10 @@ function doctor(json: boolean) {
     const cfg = run(process.execPath, [loaderPath(), '--json']);
     line('config', cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
     if (cfg.status === 0) {
-      // The repositories the machine config names; those of watch.owners need discovery, which the watcher does.
-      let doc: { watch?: { repos?: Doc }; repos?: Doc } = {};
+      // The repositories the machine config names; the rest of watch.owners need discovery, which the watcher does.
+      let doc: { repos?: Doc } = {};
       try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
-      for (const repo of new Set([...Object.keys(doc.watch?.repos ?? {}), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
+      for (const repo of new Set([...entryNames(JSON.parse(cfg.stdout) as Resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
         line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       }
@@ -652,25 +722,31 @@ const gh = (...args: string[]) => {
 function resolved(input: string | undefined, ...args: string[]) {
   const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
   if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
-  return JSON.parse(out.stdout) as { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { repos: Record<string, string>; owners: string[]; exclude: string[] } };
+  return JSON.parse(out.stdout) as Resolved;
 }
+type WatchEntry = { path?: string; priority?: string };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { owners: Record<string, { priority?: string; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; exclude: string[] } };
+// The repositories with a watch entry, under their owner or in watch.repos.
+const entryNames = ({ watch }: Resolved) => [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(watch.repos)];
 
 // As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
-// The watched repositories: watch.repos, and each watch.owners login's own ones, not archived, forks or excluded, that it can push to.
+// The watched repositories: those with a watch entry, and each watch.owners login's own ones, not archived, forks or excluded, that
+// it can push to.
 function watchedRepos(): string[] {
-  const { watch } = resolved(undefined);
+  const cfg = resolved(undefined);
+  const { watch } = cfg;
   const excluded = new Set(watch.exclude.map((r) => r.toLowerCase()));
   const all = new Map<string, string>();
-  for (const owner of watch.owners) {
+  for (const owner of Object.keys(watch.owners)) {
     let listed: Listed[];
     try { listed = gh('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); continue; }
     for (const r of listed) {
       if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && !r.isArchived && !r.isFork && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !excluded.has(r.nameWithOwner.toLowerCase())) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
     }
   }
-  for (const repo of Object.keys(watch.repos)) all.set(repo.toLowerCase(), repo);
+  for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
   return [...all.values()];
 }
 
@@ -951,14 +1027,14 @@ function overview(since: number) {
     else if (found.issueCount > 100) console.error(`note: the newest 100 of ${found.issueCount} ${part} pull requests of the gh login read`);
   }
 
-  // A repository in watch.repos, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
+  // A repository with a watch entry, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
   // Fewer than 2 among the newest 100 comments of a pull request with more is not known: null.
   const followUps = (p: OpenNode) => {
     const n = p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
     return n < 2 && p.comments.totalCount > p.comments.nodes.length ? null : n;
   };
-  const watched = (r: FoundPr['repository']) => Object.keys(cfg.watch.repos).some((k) => same(k, r.nameWithOwner))
-    || (cfg.watch.owners.some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
+  const watched = (r: FoundPr['repository']) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
+    || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
       && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !cfg.watch.exclude.some((k) => same(k, r.nameWithOwner)));
   const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
@@ -1234,6 +1310,7 @@ function main(c: Command) {
       return;
     }
     case 'config compare': return console.log(JSON.stringify({ rows: compare() }, null, 2));
+    case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
   }
 }
