@@ -170,8 +170,8 @@ Research is for outside dependencies and hard exploration. A question the code a
 - Before a critical change builds on the answer, a fresh verify subagent checks each claim against its cited source and its confidence. An answer that records such a check of its current text skips it.
 - A debated topic names what is disputed.
 - Benchmarks name who ran them (independent or vendor), version, harness, model and effort, task count and runs per arm. Each delta stands next to its spread, and advertised claims next to measured ones.
-- A question that needs running code gets a throwaway spike. It answers one question, written down before its first line, and stops once that question is answered. It lives in the scratch folder, in a copy of the repository when it needs the project's code, and it never merges. Its answer and evidence (the command and its output) go into the notes, and the change itself starts fresh with the tests and error handling the spike skipped.
-- A research subagent's brief holds the question, the decision it feeds, the evidence that settles it, what is known and the sources to trust. It also sets the return format (answer, source URL per claim, confidence) and the scope limit.
+- A question that needs running code gets a throwaway spike. It answers one question, written down before its first line, and stops once that question is answered. It lives in its item's scratch subfolder, in a copy of the repository when it needs the project's code, and it never merges. Its answer and evidence (the command and its output) go into the notes, and the change itself starts fresh with the tests and error handling the spike skipped.
+- A research subagent's brief holds its own scratch subfolder, named after the item, the question, the decision it feeds, the evidence that settles it, what is known and the sources to trust. It also sets the return format (answer, source URL per claim, confidence) and the scope limit.
 
 Example: "which of two queue libraries supports retries with backoff" runs one research subagent per library. The session merges one answer with a source URL and a confidence per claim.
 
@@ -210,6 +210,7 @@ Example: a test that fails since last week gets `git bisect run node --test test
 
 - Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins.md#model-map)). A host without the plugin's agents briefs a general subagent with the agent's lines ([Hosts](plugins.md#hosts)).
 - Each subagent starts fresh: it sees its brief and the code, not the session's history.
+- Scratch files (fields, bodies, commit messages, notes, logs) go in a subfolder of the session's scratch folder named after the task, never at its top level. Agents of one session share that folder, so each subagent's brief names its own subfolder, and one agent's pull request body never replaces another's.
 - The session writes GitHub texts as field values, and one script fills and checks them ([GitHub texts](plugins.md#github-texts)). A project's own template wins: the session fills its sections and checks the text with the script's `check` mode.
 - On a GitHub 403 or 429 the session stops the call and reports its status and `Retry-After` value. It never retries in a loop, and retries once at most, and only after the wait the answer names: agent volume is the likeliest cause of an account suspension, and a retry loop adds to a secondary rate limit. The watcher pauses its own calls ([Limits](watcher.md#limits)).
 - Questions go where the brief or the project sends them, else to you while you answer, else into one issue per task or the report ([Where questions go](questions.md#where-questions-go)).
