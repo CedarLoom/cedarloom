@@ -17,9 +17,8 @@ const failure = (e: unknown) => {
   return typeof status === 'number' ? `exit ${status}` : signal ? 'no answer in time' : 'did not run';
 };
 
-// The readings of this poll. Outside Linux, Podman runs in a VM: with no Podman machine there, Podman is not in use and nothing is
-// checked, and a failed machine list fails Podman answers. Else `podman info`, then, on a running Podman machine, the share of its
-// disk in use.
+// The readings of this poll, for a machine config that names Podman as its engine: `podman info`, then, on a running Podman machine,
+// the share of its disk in use. Outside Linux, where Podman runs in a VM, a failed machine list fails Podman answers.
 export function readings(podman: Podman, linux: boolean): Reading[] {
   const answers: Reading = { check: ANSWERS, ok: true, value: 'answers', command: 'podman info' };
   let machines: string[][] = [];
@@ -27,7 +26,6 @@ export function readings(podman: Podman, linux: boolean): Reading[] {
     // On Linux, a failed machine list means no machine provider: Podman runs natively.
     if (!linux) return [{ ...answers, ok: false, value: `machine list: ${failure(e)}`, command: 'podman machine list' }];
   }
-  if (!linux && !machines.length) return [];
   try { podman(['info', '--format', '{{.Host.Arch}}']); } catch (e) { return [{ ...answers, ok: false, value: failure(e) }]; }
   // The default machine's name ends in `*`.
   const running = machines.find(([, on]) => on === 'true')?.[0]?.replace(/\*$/, '');

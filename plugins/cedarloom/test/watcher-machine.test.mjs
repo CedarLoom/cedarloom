@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 
-test('watcher machine check: a Podman that does not answer gets one machine start and a notification at the incident\'s start and end', async () => {
+test('watcher machine check: with containerEngine podman, a Podman that does not answer gets one machine start and a notification at the incident\'s start and end', async () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-machine-'));
   process.env.XDG_STATE_HOME = join(root, 'state');
   process.env.XDG_CONFIG_HOME = join(root, 'config');
@@ -22,6 +22,12 @@ test('watcher machine check: a Podman that does not answer gets one machine star
   process.env.PATH = `${bin}:${process.env.PATH}`;
   const { checkMachine } = await import('../watcher/cedarloom.mts');
   const machine = { incident: null };
+  // Without containerEngine the failing Podman is not this machine's engine: nothing is checked.
+  await checkMachine(machine);
+  assert.equal(machine.incident, null);
+  assert.equal(existsSync(calls), false);
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ containerEngine: 'podman' }));
   await checkMachine(machine);
   assert.equal(machine.incident?.reading.check, 'Podman answers');
   for (let i = 0; i < 100 && !existsSync(up); i++) await sleep(50);

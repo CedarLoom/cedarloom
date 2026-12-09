@@ -41,7 +41,7 @@ type Job = { job: string; runtime: string; repo: string; pr?: number; coordinato
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null; parked?: string[] } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { files: { machine?: string }; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -1270,26 +1270,33 @@ export function cycle(memory: Memory) {
   return { cfg, repos, handled: poll.handled, unread };
 }
 
-// The machine checks (machine.mts), before each poll. Each failed check is logged; a notification goes out at an incident's start
-// and at its recovery, and a Podman that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
+// The machine checks (machine.mts), before each poll, on the engine the machine config names (containerEngine) and no other: an unused
+// Podman holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
+// that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
 export async function checkMachine(machine: { incident: Incident | null }) {
-  let podman: string;
-  try { podman = program('podman'); } catch { podman = ''; }
-  const run = (args: string[]) => execFileSync(podman, args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
-  const now = podman ? readings(run, process.platform === 'linux') : [];
+  const cfg = loader([]);
+  if (cfg.containerEngine !== 'podman') {
+    if (machine.incident) log('machine check: no containerEngine, the machine incident ends');
+    machine.incident = null;
+    return;
+  }
+  // A podman on no folder of PATH fails Podman answers.
+  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const now = readings(run, process.platform === 'linux');
   for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`);
   const { incident, notification } = step(machine.incident, now);
   machine.incident = incident;
   if (incident && !incident.started && now.some((r) => r.check === ANSWERS && !r.ok)) {
     incident.started = true;
-    execFile(podman, ['machine', 'start'], { env: env(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, (e) => log(e ? `machine check: podman machine start failed: ${message(e)}` : 'machine check: podman machine start ran'));
+    const done = (e: unknown) => log(e ? `machine check: podman machine start failed: ${message(e)}` : 'machine check: podman machine start ran');
+    try { execFile(program('podman'), ['machine', 'start'], { env: env(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
-  if (notification) await notify(notification);
+  if (notification) await notify(notification, cfg.files.machine);
 }
 
 // A notification to the log, the desktop (osascript on macOS, notify-send on Linux where installed) and, with notify.ntfy in the
 // machine config, one POST to that ntfy topic. The topic URL is a secret: it is read from the machine config here alone and never logged.
-async function notify(text: string) {
+async function notify(text: string, machineFile: string | undefined) {
   log(text);
   let local: [string, string[]] | null = null;
   try {
@@ -1297,8 +1304,7 @@ async function notify(text: string) {
     else local = [program('notify-send'), ['CedarLoom', text]];
   } catch { /* no notifier installed */ }
   if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`); }
-  // The loader checked the machine config, notify.ntfy included.
-  const machineFile = loader([]).files.machine;
+  // The loader checked the machine config this poll, notify.ntfy included.
   const ntfy = machineFile === undefined ? undefined : readJson<{ notify?: { ntfy?: string } }>(machineFile, {}).notify?.ntfy;
   if (!ntfy) return;
   try {

@@ -114,16 +114,16 @@ The watcher cleans up once at start, after its first poll, and then on the first
 
 ## Machine checks
 
-Before each poll, the watcher runs its machine checks on Podman; it checks no other container engine. It checks where `podman` is on PATH, and outside Linux, where Podman runs in a VM, only once a Podman machine exists (`podman machine list`):
+With `containerEngine` set to `"podman"` in the machine config, the watcher runs its machine checks on Podman before each poll. Without it, it checks nothing, and a Podman this machine has installed but its workers do not use holds no start. No other engine is checked:
 
-- **Podman answers.** `podman info` exits 0 within 30 seconds. Outside Linux, a `podman machine list` that fails or times out fails this check too.
+- **Podman answers.** `podman info` exits 0 within 30 seconds. A `podman` on no folder of PATH fails this check, and so, outside Linux, where Podman runs in a VM, does a `podman machine list` that fails or times out.
 - **Podman VM disk.** On the first running Podman machine, its root file system is under 80 % full, read with `podman machine ssh <machine> 'df --output=pcent /'`. A disk it cannot read fails the check too.
 
 A failed check opens a machine incident; the first poll on which that check passes and no check fails ends it. A poll that does not read that check, as once no Podman machine runs, keeps it open. The log notes each failed check on every poll.
 
 - **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to a desktop notification: `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the machine config, the watcher also posts it to that ntfy topic, one HTTP POST per notification that follows no redirect ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
 - **Restart.** When Podman does not answer, the watcher runs `podman machine start` once per incident, and the poll goes on without waiting for it. It never prunes and removes nothing.
-- **Held starts.** While an incident is open, the watcher starts no worker, coordinator or weekly run, and the log says `held: machine incident`. Merges, labels, comments and reruns go on.
+- **Held starts.** While an incident is open, the watcher starts no worker, coordinator or weekly run, and the log says `held: machine incident`. Merges, labels, comments and reruns go on. A coordinator that already runs starts its own workers and is not held.
 - An incident lives in the watcher's memory: a restarted watcher checks again on its first poll.
 
 ## Security alerts
@@ -230,6 +230,7 @@ The keys live in the config the plugin's loader resolves ([Model map](plugins.md
 | `coordinatorHours` | machine config only | `8` | A whole number from 1 to 168: the hours a [ready-issues](#ready-issues) coordinator or a [scheduled run](#scheduled-runs) runs before the watcher stops it. |
 | `sessionHours` | machine config only | `2` | A whole number from 1 to 168: the hours a pull request with `cl:session` and no tracked worker on it stays unchanged before the watcher removes the label ([What it does](#what-it-does)). |
 | `terminalCommand` | machine config only | the platform's terminal | The terminal runtime's launch prefix, a list of strings, the program first; the launch script's path goes last ([examples](runtime-adapters.md#the-terminal-runtime)). |
+| `containerEngine` | machine config only | none | `"podman"`: the container engine this machine's workers use, which the watcher's [machine checks](#machine-checks) check. Without it, the watcher runs no machine check. |
 | `notify` | machine config only | none | `{ "ntfy": "<https URL of an ntfy topic>" }`, as `https://ntfy.sh/<long random topic>`: the topic that gets each [machine incident](#machine-checks) notification. The URL takes no user, query or fragment. `cedarloom config show` leaves it out. |
 | `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "repos": { "<owner/repo>": "<absolute path of its clone>" }, "owners": ["<login>"], "exclude": ["<owner/repo>"], "paused": ["<owner/repo>"], "cleanupTime": "<HH:MM>" }`. The clone's `origin` must name that repository. `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)). `exclude`: repositories, each once, that discovery drops; one that `repos` names too is refused. `paused`: repositories, each once, where nothing starts or merges ([Pause](#pause)). `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
 

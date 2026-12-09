@@ -20,8 +20,8 @@ test('machine checks: Podman answers, and its running machine\'s disk is under 8
   assert.deepEqual(results(disk(79, calls)), [['Podman answers', true], ['Podman VM disk', true]]);
   assert.deepEqual(calls.at(-1), ['machine', 'ssh', 'dev', 'df --output=pcent /']);
   assert.deepEqual(results(disk(80)), [['Podman answers', true], ['Podman VM disk', false]]);
-  // No Podman machine: outside Linux nothing is checked, on Linux Podman runs natively and only answers.
-  assert.deepEqual(readings(podman({ 'machine list': '', info: exit(125) }), false), []);
+  // No running Podman machine: Podman only answers, or not.
+  assert.deepEqual(results(readings(podman({ 'machine list': '', info: exit(125) }), false)), [['Podman answers', false]]);
   // A failed machine list outside Linux is no empty list: Podman does not answer.
   assert.deepEqual(results(readings(podman({ 'machine list': exit(125), info: 'arm64' }), false)), [['Podman answers', false]]);
   assert.deepEqual(results(readings(podman({ 'machine list': exit(125), info: 'amd64' }), true)), [['Podman answers', true]]);
