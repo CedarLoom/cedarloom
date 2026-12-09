@@ -1,9 +1,9 @@
-// Usage, as a hook command: node ask.mjs [--host claude|codex|antigravity|opencode]
+// Usage, as a hook command: node ask.mts [--host claude|codex|antigravity|opencode]
 // The question tool's switch for three hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
 // UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers.
 // On another host than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
 // process, and no entrypoint that tells an unattended run apart.
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { type Dirent, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -16,41 +16,43 @@ if (!configSettings().features.away) process.exit(0);
 
 const { host } = parseArgs({ options: { host: { type: 'string', default: 'claude' } } }).values;
 if (!['claude', 'codex', 'antigravity', 'opencode'].includes(host)) throw new Error(`--host ${host}: must be claude, codex, antigravity or opencode`);
-if (host !== 'claude') process.env.CLAUDE_PLUGIN_DATA ||= join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
+if (host !== 'claude') process.env['CLAUDE_PLUGIN_DATA'] ||= join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
 const dir = windowDir();
 // An inherited CLAUDE_PID, or this process's parent, could name a Claude Code process's file.
 const file = host === 'claude' ? windowFile() : null;
 const machine = machineFile();
 
 // The permission modes a person can answer in. Any other value, a mode added later too, refuses until it is judged.
-const ATTENDED = new Set(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']);
+// The hook input fields this hook reads; JSON.parse gives them unchecked.
+type HookInput = { hook_event_name?: string; permission_mode?: string; source?: string; command_name?: string; command_args?: unknown; cwd?: string };
+const ATTENDED = new Set<string | undefined>(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']);
 // Why CLAUDE_CODE_ENTRYPOINT shows a session nobody may answer in, else null. SessionStart reads only this: its input has no permission mode.
 // Claude Code sets it before hooks run and keeps a host's own name. Python Agent SDK: sdk-py over any value. TypeScript SDK: sdk-ts
 // only where unset. claude -p: sdk-cli only where unset or cli, so a child of an IDE or orchestrator keeps the parent's value.
 function unattendedEntrypoint() {
   if (host !== 'claude') return null;
-  const entrypoint = process.env.CLAUDE_CODE_ENTRYPOINT;
+  const entrypoint = process.env['CLAUDE_CODE_ENTRYPOINT'];
   if (!entrypoint) return 'CLAUDE_CODE_ENTRYPOINT is unset, which no Claude Code session leaves';
   if (/^sdk-/i.test(entrypoint)) return 'the session runs headless or under an Agent SDK (CLAUDE_CODE_ENTRYPOINT starts with sdk-)';
   return null;
 }
 
 // Whether no process has this id (ESRCH); a process of another user (EPERM) runs.
-const quit = (pid) => {
+const quit = (pid: number) => {
   try {
     process.kill(pid, 0);
     return false;
   } catch (error) {
-    return error.code === 'ESRCH';
+    return (error as NodeJS.ErrnoException).code === 'ESRCH';
   }
 };
 // The age after which a quit process's window file goes even while it holds an away: no session runs that long untouched.
 const STALE = 30 * 86_400_000;
 // A file another start removed meanwhile is not stale: it is gone.
-const stale = (path, now) => now - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? now) > STALE;
+const stale = (path: string, now: number) => now - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? now) > STALE;
 
 // Why the input shows a session nobody may answer in, else null.
-function unattended(input) {
+function unattended(input: HookInput) {
   const mode = input.permission_mode;
   if (mode === 'dontAsk') return 'the session runs in dontAsk mode, which asks nobody';
   if (!ATTENDED.has(mode)) return 'the hook input names no permission mode a person answers in';
@@ -59,21 +61,21 @@ function unattended(input) {
 
 // This session's away line, ending with the later of the machine-wide window, which it names with who set it, and the away the
 // mode started this session in; null while here.
-const awayLine = (now) => {
+const awayLine = (now: number) => {
   const own = awayEnd(file, now);
   const all = machineEnd(now);
   if (all !== null) return `${away(Math.max(all, own ?? all), now)} ${everyone(machineBy())}`;
   return own === null ? null : away(own, now);
 };
 // The rule while away or where nobody answers, else null.
-const refusal = (input, now) => {
+const refusal = (input: HookInput, now: number) => {
   const line = awayLine(now);
   if (line) return line;
   const why = unattended(input);
   return why && alone(why);
 };
-const save = (window, path = file) => {
-  mkdirSync(dir, { recursive: true });
+const save = (window: object, path = file!) => {
+  mkdirSync(dir!, { recursive: true });
   // A rename replaces the file whole, so another process never reads a half-written window, which would read as away until off.
   const temp = `${path}.${process.pid}.tmp`;
   try {
@@ -86,9 +88,9 @@ const save = (window, path = file) => {
     throw error;
   }
 };
-const say = (event, fields) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...fields } }));
+const say = (event: string, fields: object) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...fields } }));
 
-const input = await text(process.stdin).then(JSON.parse).catch(() => null);
+const input: HookInput | null = await text(process.stdin).then(JSON.parse).catch(() => null);
 const event = input?.hook_event_name;
 const now = Date.now();
 if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -104,8 +106,8 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
   // younger than STALE: a live session in another process id namespace keeps it.
   if (host === 'claude' && (input.source === 'startup' || input.source === 'resume')) {
     if (dir) {
-      rmSync(file, { force: true });
-      let entries = [];
+      rmSync(file!, { force: true });
+      let entries: Dirent[] = [];
       try { entries = readdirSync(dir, { withFileTypes: true }); } catch { /* no window was ever written */ }
       // Window files only: rmSync without recursive throws on a folder.
       for (const entry of entries) {
@@ -125,7 +127,7 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
   }
   const why = unattendedEntrypoint();
   // A resumed, compacted or forked conversation may still hold an earlier away line, so here says so there.
-  const line = awayLine(now) ?? (why && alone(why)) ?? (['resume', 'compact', 'fork'].includes(input.source) ? HERE : null);
+  const line = awayLine(now) ?? (why && alone(why)) ?? (['resume', 'compact', 'fork'].includes(input.source ?? '') ? HERE : null);
   if (line) say(event, { additionalContext: line });
 } else if (event === 'UserPromptExpansion' && input.command_name === 'cedarloom:away') {
   const args = String(input.command_args ?? '');

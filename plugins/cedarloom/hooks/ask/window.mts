@@ -1,4 +1,4 @@
-// The away state that the away command sets and the mode setting starts a session in, read by the plugin's hook (ask.mjs).
+// The away state that the away command sets and the mode setting starts a session in, read by the plugin's hook (ask.mts).
 
 const pad = (n: number) => String(n).padStart(2, '0');
 

@@ -31,8 +31,8 @@ With `cswap` installed, the campaign also stops before the next run when the act
 | Arm | What loads |
 | --- | --- |
 | `vanilla` | Claude Code with no CedarLoom plugin and no hook. |
-| `rules` | The working-rules hook only. A `--settings` file holds the `working-rules.mjs` entry of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
-| `minimal` | The protected hooks only: the GitHub guard and the ask switch. A `--settings` file holds the `github-guard.mts` and `ask.mjs` entries of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
+| `rules` | The working-rules hook only. A `--settings` file holds the `working-rules.mts` entry of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
+| `minimal` | The protected hooks only: the GitHub guard and the ask switch. A `--settings` file holds the `github-guard.mts` and `ask.mts` entries of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
 | `full` | `plugins/cedarloom` (`--plugin-dir`). |
 
 The plugin folder comes from the checkout the runner runs from, not from the task's clone. Every arm runs `claude -p --output-format json` with the same `--model`, `--effort`, `--permission-mode acceptEdits` and `--allowed-tools` (Bash, Read, Edit, Write, Glob, Grep, Skill, Agent). Every arm also gets `--setting-sources project` and `--strict-mcp-config`. Claude Code runs with only `PATH`, `HOME`, the user, shell, locale, terminal and temp variables, so no `CLAUDE_*` variable of a calling session loads its plugins.

@@ -62,7 +62,7 @@ async function startContext(scripts: Script[], sessionID: string, folder: string
 }
 
 // The away state can change during a session, so its start script runs at each request; the others run once.
-const live = (script: Script) => script.args[0] === 'hooks/ask/ask.mjs';
+const live = (script: Script) => script.args[0] === 'hooks/ask/ask.mts';
 
 export default {
   id: 'cedarloom',
@@ -111,7 +111,7 @@ if (isMain()) {
     if (flag !== '--away') throw new Error('usage: node hooks/opencode.mts --away [<span>|off]');
     // A person loads the skill, so the input reads as attended, as the question switch reads every OpenCode session.
     const input = { hook_event_name: 'UserPromptExpansion', command_name: 'cedarloom:away', command_args: args.join(' '), cwd: process.cwd(), permission_mode: 'default' };
-    const line = (await runScript(['hooks/ask/ask.mjs', '--host', 'opencode'], input, process.cwd())).hookSpecificOutput?.additionalContext;
+    const line = (await runScript(['hooks/ask/ask.mts', '--host', 'opencode'], input, process.cwd())).hookSpecificOutput?.additionalContext;
     process.stdout.write(`${line ?? 'The away command changed nothing: the away feature is off.'}\n`);
   } catch (error) {
     process.stderr.write(`cedarloom: the away command failed (${(error as Error).message}); nothing changed.\n`);

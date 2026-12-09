@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "args": [
-          "hooks/ask/ask.mjs",
+          "hooks/ask/ask.mts",
           "--host",
           "opencode"
         ]
@@ -19,7 +19,7 @@
       },
       {
         "args": [
-          "hooks/working-rules.mjs"
+          "hooks/working-rules.mts"
         ]
       },
       {
@@ -32,7 +32,7 @@
       "question": [
         {
           "args": [
-            "hooks/ask/ask.mjs",
+            "hooks/ask/ask.mts",
             "--host",
             "opencode"
           ],
