@@ -37,6 +37,8 @@ h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
 details { margin-top: 8px; color: var(--text-2); }
 summary { cursor: pointer; }
 select { font: inherit; max-width: 100%; }
+.choice { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.choice legend { float: left; padding: 0 4px 0 0; }
 table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; color: var(--text); display: block; overflow-x: auto; }
 th, td { text-align: left; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
 td.n { text-align: right; }
@@ -45,10 +47,10 @@ td.n { text-align: right; }
 </head>
 <body>
 <main>
-  <header><h1>Agent usage report</h1><p class="sub" id="scope"></p><label>Repository or project <select id="project" autocomplete="off"><option value="">All repositories</option></select></label></header>
+  <header><h1>Agent usage report</h1><p class="sub" id="scope"></p><label>Repository or project <select id="project" autocomplete="off"><option value="">All repositories</option></select></label><fieldset class="choice" id="host"><legend>Host</legend></fieldset></header>
   <section class="tiles" id="tiles"></section>
   <div id="tiles-table"></div>
-  <section class="card"><h2>Tokens per model per day</h2><p class="sub">Input, output and cache writes; cache reads left out.</p><div class="plot"><canvas id="tokens"></canvas></div></section>
+  <section class="card"><h2>Tokens per day</h2><p class="sub" id="tokens-sub">Input, output and cache writes; cache reads left out.</p><fieldset class="choice" id="split"><legend>Split by</legend></fieldset><div class="plot"><canvas id="tokens"></canvas></div></section>
   <section class="card"><h2>Worker outcomes per day</h2><p class="sub">The watcher's workers by how they ended: merged by the watcher, failed, stopped or timed out.</p><div class="plot"><canvas id="outcomes"></canvas></div></section>
   <section class="card"><h2>Tool error rate per day</h2><p class="sub">Tool calls whose result was an error, of all tool calls that day.</p><div class="plot"><canvas id="errors"></canvas></div></section>
   <section class="pair">
@@ -92,19 +94,30 @@ for (const r of [...DATA.scan.usage, ...DATA.scan.tokens]) {
   repo.folders.set(r.project, (repo.folders.get(r.project) ?? 0) + used);
 }
 const byTokens = (map) => [...map].sort(([a, x], [b, y]) => (a === null) - (b === null) || (y.tokens ?? y) - (x.tokens ?? x) || (a < b ? -1 : 1));
-// The repository or project folder in the URL fragment (#project=<name>), else all. A change reloads the page, which draws everything
-// again from the inlined data.
+// The hosts by label; each keeps its slot of the series colors.
+const HOSTS = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+const HOST_IDS = Object.keys(HOSTS);
+// The hosts with sessions in the data, which the host filter offers.
+const PRESENT = HOST_IDS.filter((h) => [...DATA.scan.usage, ...DATA.scan.tokens].some((r) => r.host === h));
+// The picks in the URL fragment (#project=<name>&host=<host>&split=host), else all hosts, all projects and tokens by model. A change
+// reloads the page, which draws everything again from the inlined data.
 const PICKS = new Set([...REPOS].flatMap(([repo, { folders }]) => [...(repo === null ? [] : [repo]), ...folders.keys()]));
-const wanted = new URLSearchParams(location.hash.slice(1)).get('project');
-const PROJECT = PICKS.has(wanted) ? wanted : '';
+const wanted = new URLSearchParams(location.hash.slice(1));
+const PROJECT = PICKS.has(wanted.get('project')) ? wanted.get('project') : '';
+const HOST = PRESENT.includes(wanted.get('host')) ? wanted.get('host') : '';
+const SPLIT = wanted.get('split') === 'host' ? 'host' : '';
 const REPO_PICKED = PROJECT !== '' && REPOS.has(PROJECT);
-// A project the data does not hold leaves the fragment, so the address names what the page shows.
-if (!PROJECT && location.hash) history.replaceState(null, '', location.pathname + location.search);
-const pick = (project) => { location.hash = project ? String(new URLSearchParams({ project })) : ''; };
+const fragment = (picks) => String(new URLSearchParams(Object.entries({ project: PROJECT, host: HOST, split: SPLIT, ...picks }).filter(([, v]) => v)));
+// A pick the data does not hold leaves the fragment, so the address names what the page shows.
+if (fragment({}) !== location.hash.slice(1)) history.replaceState(null, '', location.pathname + location.search + (fragment({}) ? `#${fragment({})}` : ''));
+const go = (picks) => { location.hash = fragment(picks); };
+const pick = (project) => go({ project });
 addEventListener('hashchange', () => location.reload());
 const inProject = (r) => !PROJECT || (REPO_PICKED ? r.repo === PROJECT : r.project === PROJECT);
-const outcomes = REPO_PICKED ? DATA.outcomes.filter(inProject) : DATA.outcomes;
-const scan = { ...DATA.scan, usage: DATA.scan.usage.filter(inProject), tokens: DATA.scan.tokens.filter(inProject) };
+const shown = (r) => (!HOST || r.host === HOST) && inProject(r);
+// The watcher records no host for its workers: with a host picked, the worker outcomes read "not recorded".
+const outcomes = HOST ? [] : REPO_PICKED ? DATA.outcomes.filter(inProject) : DATA.outcomes;
+const scan = { ...DATA.scan, usage: DATA.scan.usage.filter(shown), tokens: DATA.scan.tokens.filter(shown) };
 scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.host}\0${r.project}\0${r.session}`)).size;
 {
   const select = document.getElementById('project');
@@ -124,6 +137,22 @@ scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.host}\0$
   if (select.value !== PROJECT) select.selectedIndex = -1;
   select.addEventListener('change', () => pick(select.value));
 }
+// A row of radio buttons in the fieldset of the given id, one per [value, label]; a pick calls onPick with its value.
+function choice(id, options, value, onPick) {
+  const fieldset = document.getElementById(id);
+  for (const [v, text] of options) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = id;
+    input.checked = v === value;
+    input.addEventListener('change', () => onPick(v));
+    label.append(input, ` ${text}`);
+    fieldset.append(label);
+  }
+}
+choice('host', [['', 'All hosts'], ...PRESENT.map((h) => [h, HOSTS[h]])], HOST, (host) => go({ host }));
+choice('split', [['', 'Model'], ['host', 'Host']], SPLIT, (split) => go({ split }));
 const sum = (rows, f) => rows.reduce((n, r) => n + f(r), 0);
 const spent = (r) => r.input_tokens + r.output_tokens + r.cache_creation_input_tokens;
 // Every UTC day from the first to the last date given, so a day without use shows as zero.
@@ -166,7 +195,12 @@ function table(target, head, rows) {
 // A legend only for two or more series; the title names a single one.
 const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } });
 
-document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${REPO_PICKED ? ` Showing repository ${PROJECT}; the transcript file and skipped line counts and the mishap charts are not filtered by repository.` : PROJECT ? ` Showing project ${PROJECT}; the transcript file and skipped line counts, the worker outcomes and the mishap charts are not filtered by project.` : ''}`;
+{
+  const showing = [HOST && `host ${HOSTS[HOST]}`, PROJECT && `${REPO_PICKED ? 'repository' : 'project'} ${PROJECT}`].filter(Boolean);
+  const by = [HOST && 'host', PROJECT && (REPO_PICKED ? 'repository' : 'project')].filter(Boolean).join(' or ');
+  const unfiltered = PROJECT && !REPO_PICKED && !HOST ? 'the transcript file and skipped line counts, the worker outcomes and the mishap charts' : 'the transcript file and skipped line counts and the mishap charts';
+  document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${showing.length ? ` Showing ${showing.join(' and ')}; ${unfiltered} are not filtered by ${by}.` : ''}`;
+}
 
 // Stat tiles, each with a sparkline per day.
 const rowsByDay = byDay([...scan.usage, ...scan.tokens]);
@@ -186,7 +220,7 @@ const tiles = [
   ['Tool calls', compact.format(calls), callsPerDay, full],
   ['Tool error rate', calls ? percent.format(sum(tools, (r) => r.errors) / calls) : 'none', ratePerDay, percent],
   ['Tokens', compact.format(sum(scan.tokens, spent)), tokensPerDay, full],
-  ['Worker merge rate', ends ? percent.format(sum(merged, (r) => r.count) / ends) : 'none', mergeRatePerDay, percent],
+  ['Worker merge rate', HOST ? 'not recorded' : ends ? percent.format(sum(merged, (r) => r.count) / ends) : 'none', mergeRatePerDay, percent],
 ];
 for (const [label, value, series, format] of tiles) {
   const tile = document.createElement('div');
@@ -201,28 +235,36 @@ for (const [label, value, series, format] of tiles) {
     options: { plugins: { legend: { display: false }, tooltip: { intersect: false, mode: 'index', callbacks: { label: (c) => format.format(c.parsed.y) } } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true } } },
   });
 }
-table(document.getElementById('tiles-table'), ['Day', 'Sessions', 'Tool calls', 'Tool error rate', 'Tokens', 'Worker merge rate'], DAYS.map((d, i) => [d, sessionsPerDay[i], callsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i]), tokensPerDay[i], mergeRatePerDay[i] === null ? '' : percent.format(mergeRatePerDay[i])]));
+table(document.getElementById('tiles-table'), ['Day', 'Sessions', 'Tool calls', 'Tool error rate', 'Tokens', 'Worker merge rate'], DAYS.map((d, i) => [d, sessionsPerDay[i], callsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i]), tokensPerDay[i], HOST ? 'not recorded' : mergeRatePerDay[i] === null ? '' : percent.format(mergeRatePerDay[i])]));
 
-// Tokens per model per day. Past eight models, the seven with the most tokens stay and the rest fold into other, which takes the
-// last slot; the kept models take the slots in name order, so a model's color follows its name, not its rank.
+// Tokens per day, split by model or by host. Past eight models, the seven with the most tokens stay and the rest fold into other,
+// which takes the last slot; the kept models take the slots in name order, so a model's color follows its name, not its rank. The
+// models come from all rows, so a filter changes no model's color.
 const modelTokens = new Map();
-for (const r of scan.tokens) modelTokens.set(r.model, (modelTokens.get(r.model) ?? 0) + spent(r));
+for (const r of DATA.scan.tokens) modelTokens.set(r.model, (modelTokens.get(r.model) ?? 0) + spent(r));
 const allModels = [...modelTokens.keys()].sort();
 const models = allModels.length > 8 ? [...allModels.sort((a, b) => modelTokens.get(b) - modelTokens.get(a)).slice(0, 7).sort(), 'other'] : allModels;
 const modelOf = (m) => (models.includes(m) ? m : 'other');
 {
   const canvas = document.getElementById('tokens');
-  const series = models.map((m) => perDay(scan.tokens.filter((r) => modelOf(r.model) === m), spent));
+  if (scan.tokens.some((r) => r.host === 'antigravity')) document.getElementById('tokens-sub').textContent = 'Input, output and cache writes (not recorded by Antigravity); cache reads left out.';
+  // Per series its label, color and rows; only the series with rows in view are drawn.
+  const groups = (SPLIT ? HOST_IDS.map((h, i) => [HOSTS[h], SERIES[i], (r) => r.host === h]) : models.map((m, i) => [m, m === 'other' ? SERIES[7] : SERIES[i], (r) => modelOf(r.model) === m])).filter(([, , has]) => scan.tokens.some(has));
+  const series = groups.map(([, , has]) => perDay(scan.tokens.filter(has), spent));
   new Chart(canvas, {
     type: 'bar',
-    data: { labels: DAYS, datasets: models.map((m, i) => ({ label: m, data: series[i], backgroundColor: m === 'other' ? SERIES[7] : SERIES[i], borderColor: SURFACE, borderWidth: 1, borderRadius: i === models.length - 1 ? 4 : 0, maxBarThickness: 24 })) },
-    options: { plugins: { legend: legend(models.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.y)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0, callback: (v) => compact.format(v) } } } },
+    data: { labels: DAYS, datasets: groups.map(([label, color], i) => ({ label, data: series[i], backgroundColor: color, borderColor: SURFACE, borderWidth: 1, borderRadius: i === groups.length - 1 ? 4 : 0, maxBarThickness: 24 })) },
+    options: { plugins: { legend: legend(groups.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.y)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0, callback: (v) => compact.format(v) } } } },
   });
-  table(canvas, ['Day', ...models], DAYS.map((d, i) => [d, ...series.map((s) => s[i])]));
+  table(canvas, ['Day', ...groups.map(([label]) => label)], DAYS.map((d, i) => [d, ...series.map((s) => s[i])]));
 }
 
 // Worker outcomes per day, stacked; each outcome keeps its color whichever occur.
-{
+if (HOST) {
+  const note = document.createElement('p');
+  note.textContent = 'Not recorded: the watcher records no host for its workers.';
+  document.getElementById('outcomes').closest('.plot').replaceWith(note);
+} else {
   const canvas = document.getElementById('outcomes');
   const kinds = ['merged', 'failed', 'stopped', 'timed out'];
   const series = kinds.map((k) => perDay(outcomes.filter((r) => r.outcome === k), (r) => r.count));
@@ -260,7 +302,6 @@ function ranked(id, rows, unit, withErrors, onPick) {
   table(canvas, withErrors ? ['Name', unit, 'Errors'] : ['Name', unit], top.map((r) => (withErrors ? [r.name, r.count, r.errors] : [r.name, r.count])));
 }
 // Per host and name, labeled with the host, since each host names its tools its own way.
-const HOSTS = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
 function totals(kind) {
   const byName = new Map();
   for (const r of scan.usage.filter((u) => u.kind === kind)) {

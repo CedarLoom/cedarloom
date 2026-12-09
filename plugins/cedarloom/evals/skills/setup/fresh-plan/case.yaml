@@ -6,7 +6,7 @@ context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:setup
+    /cedarloom:setup full
 
     Answers known before the run: Claude Code is the only agent used here, and it has the cedarloom plugin installed (this run does not load it). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
 
