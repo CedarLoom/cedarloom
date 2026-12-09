@@ -165,7 +165,7 @@
           "type": "boolean",
           "enum": [true],
           "default": false,
-          "description": "true adds the mishap line to each session and runs the usage report of /report."
+          "description": "true adds the mishap line to each session and lets cedarloom report run the usage report."
         }
       },
       "description": "The features this repository turns on, over your machine config. This file may only turn a feature on; your machine config or its repos section turns one off."

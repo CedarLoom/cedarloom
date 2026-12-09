@@ -388,7 +388,7 @@ function check(value: unknown): void {
   }
 }
 
-// The table of /report: the ten most used names of each kind, with their host and errors, summed from the JSON rows alone.
+// The table of cedarloom report: the ten most used names of each kind, with their host and errors, summed from the JSON rows alone.
 function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] }) {
   const scope = report.since ? `since ${report.since}` : 'all time';
   if (!report.usage.length) return `No tool, skill or subagent use in Claude Code, Codex or Antigravity transcripts (${scope}).`;
