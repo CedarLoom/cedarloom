@@ -162,7 +162,7 @@ const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
 if (cmd === 'ps') console.log(all.filter((c) => c.Config.Labels && label in c.Config.Labels).map((c) => c.Id).join('\\n'));
 else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
-else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest[0] + '\\n');
+else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest.at(-1) + '\\n');
 `;
 
 test('plain adapter: cleanup removes the stopped containers started from the job\'s worktree and keeps every other, a running one too, and none goes while work is uncommitted', () => {

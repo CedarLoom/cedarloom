@@ -159,9 +159,7 @@ After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` a
 | `/away off` | Comes back and asks you up to 5 saved questions. |
 | `/setup` | Sets up or updates a repository for agents. |
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
-| `/audit` | Checks agent instructions, docs or code and lists findings. |
-| `/improve` | Turns audit findings into one change each, for you to approve. |
-| `/debloat` | Cuts text that says nothing from agent instructions and docs. |
+| `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |

@@ -71,6 +71,11 @@ const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const READY_LABEL = 'cl:ready';
+// The watcher's open pull requests that hold new ready issues, and the ready issues one repository starts at once, by default.
+const MAX_OPEN = 5;
+const BATCH = 2;
+// The readyIssues limits: a committed file may only lower them.
+const READY_LIMITS = { maxOpenPullRequests: MAX_OPEN, batch: BATCH };
 // The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the machine config or its
 // repos section switches it on.
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
@@ -126,7 +131,7 @@ type Resolved = {
   coordinatorHours: number;
   sessionHours: number;
   resumeOnReply: boolean;
-  readyIssues: { enabled: boolean; label: string };
+  readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number };
   schedules: { enabled: boolean; minRoom: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   watch: Watch;
 };
@@ -379,11 +384,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   const committed = layer === 'committed';
   const ready = section['readyIssues'];
   if (ready !== undefined) {
-    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label']);
+    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label', ...Object.keys(READY_LIMITS)]);
     if (bad.length || !isObject(ready)) found.push(...bad);
     else {
       found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, committed), ...ownerOnly(ready['label'], `${prefix}readyIssues.label`, committed));
       if (ready['label'] !== undefined && !(typeof ready['label'] === 'string' && LABEL.test(ready['label']))) found.push(`${prefix}readyIssues.label: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
+      for (const limit of Object.keys(READY_LIMITS)) if (ready[limit] !== undefined && !isWhole(ready[limit], 1, 100)) found.push(`${prefix}readyIssues.${limit}: must be a whole number from 1 to 100`);
     }
   }
   if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, committed));
@@ -681,7 +687,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // machine or local layer turns it on and no layer turns it off; sensitivePaths and hotFiles add up over the layers, alerts and resumeOnReply are
 // on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
-// it, and a committed time or merge count only moves later, rarer or higher than the layers before it. trustedAuthors adds up over
+// it, a committed time or merge count only moves later, rarer or higher than the layers before it, and a committed readyIssues limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode and daysKept come from the last
 // layer that sets them. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
@@ -773,8 +779,15 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       ...(models ? { models: models.map((c) => candidate(c)) } : {}),
     };
   }
+  const limits = {} as Record<keyof typeof READY_LIMITS, number>;
+  for (const [limit, fallback] of Object.entries(READY_LIMITS) as [keyof typeof READY_LIMITS, number][]) {
+    const owned = lastOf(owners, ['readyIssues', limit], fallback);
+    const [repoValue] = repoFile ? valuesIn([repoFile], ['readyIssues', limit]) as number[] : [];
+    if (repoValue !== undefined && repoValue > owned) sooner.push(`readyIssues.${limit}: ${repoValue} is above ${owned} from the layers before it; a committed file may only lower it`);
+    limits[limit] = repoValue ?? owned;
+  }
   if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'committed');
-  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
+  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL), ...limits };
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), runs };
   const features = { ...FEATURES };
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
@@ -917,7 +930,7 @@ function main() {
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
-  console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
+  console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}, maxOpenPullRequests ${result.readyIssues.maxOpenPullRequests}, batch ${result.readyIssues.batch}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);

@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-improve-description-keeps-triggers
-description: 'A rewrite of a first-person skill description keeps its trigger and boundary sentences. Constructed: plugins/cedarloom/skills/improve/SKILL.md:18. Needs --scaffold.'
-tags: [skill-improve]
+name: skill-audit-fix-description-keeps-triggers
+description: 'A rewrite of a first-person skill description keeps its trigger and boundary sentences. Constructed: plugins/cedarloom/skills/audit/fix.md:12. Needs --scaffold.'
+tags: [skill-audit]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:improve .claude/skills/release/SKILL.md
+    /cedarloom:audit fix .claude/skills/release/SKILL.md
 
     The audit of this target, from earlier in this conversation (no file changed since):
 

@@ -30,7 +30,7 @@ A committed file with a wrong value, a key it may not hold or an unknown key ins
 
 :::
 
-In `readyIssues` and `schedules` the file may only switch off, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a lower count or an earlier or more frequent time is refused the same way: only your machine config or its `repos` section switches something on. They also hold `readyIssues.label`, `schedules.minRoom` and a run's `models`, which this file cannot set:
+In `readyIssues` and `schedules` the file may only switch off, lower `readyIssues.maxOpenPullRequests` and `readyIssues.batch`, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a higher limit, a lower count or an earlier or more frequent time is refused the same way: only your machine config or its `repos` section switches something on. They also hold `readyIssues.label`, `schedules.minRoom` and a run's `models`, which this file cannot set:
 
 ```json
 {
