@@ -9,7 +9,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, 
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { args, PROGRAMS } from './hosts.mts';
-import { BRIEF, composeProject, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, composeProject, git, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
@@ -45,11 +45,11 @@ function readSmall(path: string): string | null {
 
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
 // end on its own. alive: the recorded worker runs; state: what the hooks last wrote; message: the Notification hook's text; error: why
-// the result file did not parse.
-export function terminalStatus({ alive, state, message, result, error }: { alive: boolean; state: string | null; message: string | null; result: Result | null; error: string | null }): { status: Status; result: Result | null; reason?: string } {
+// the result file was refused; writing: it is no JSON yet.
+export function terminalStatus({ alive, state, message, result, error, writing }: { alive: boolean; state: string | null; message: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status; result: Result | null; reason?: string } {
   if (result) return { status: result.reason === null ? 'done' : 'failed', result };
   // A worker that still runs may be writing the file: it counts once it parses.
-  if (error && !alive) return { status: 'failed', result: null, reason: error };
+  if (error && !(alive && writing)) return { status: 'failed', result: null, reason: error };
   if (alive) return state === 'needs-you' ? { status: 'needs-you', result: null, ...(message ? { reason: message } : {}) } : { status: 'running', result: null };
   return { status: 'stopped', result: null };
 }
@@ -127,10 +127,11 @@ function status(id: string) {
   const dir = join(jobsDir(), id);
   let result: Result | null = null;
   let error: string | null = null;
-  try { result = readResult(job.worktree); } catch (e) { error = (e as Error).message; }
+  let writing = false;
+  try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; writing = e instanceof SyntaxError; }
   let message: string | null = null;
   try { const m: unknown = JSON.parse(readSmall(join(dir, 'notice.json')) ?? 'null')?.message; if (typeof m === 'string' && m) message = m.slice(0, 1000); } catch { /* no notice text */ }
-  const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), message, result, error });
+  const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), message, result, error, writing });
   return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
 

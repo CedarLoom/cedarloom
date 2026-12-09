@@ -175,7 +175,7 @@ Only when work runs. The workflow adds review subagents to the tasks you give Cl
 
 ### Does it work with Codex?
 
-Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate; the coordinator and the assistant need Claude Code, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
+Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate, or a grade with Codex among the machine config's `hosts`; the coordinator and the assistant need Claude Code, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
 
 ### How do I turn a part off?
 

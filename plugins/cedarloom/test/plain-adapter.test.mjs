@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
+const { readResult } = await import(SCRIPT);
 
 // A stand-in for each host's CLI: it prints its arguments and its Compose project to the worker log, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -23,6 +24,25 @@ fi
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
+
+test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
+  const ghHost = process.env.GH_HOST;
+  t.after(() => { if (ghHost !== undefined) process.env.GH_HOST = ghHost; });
+  delete process.env.GH_HOST;
+  const worktree = mkdtempSync(join(tmpdir(), 'result-'));
+  mkdirSync(join(worktree, '.cedarloom'));
+  const read = (pr) => {
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr }));
+    return readResult(worktree, () => 'git@github.com:o/r.js.git\n').pr;
+  };
+  assert.equal(read(12), 'https://github.com/o/r.js/pull/12');
+  assert.equal(read('https://github.com/O/R.js/pull/3'), 'https://github.com/o/r.js/pull/3');
+  for (const pr of ['https://github.com/o/rxjs/pull/1', 'https://example.com/o/r.js/pull/1', 'https://github.com/o/r.js/pull/1/files', '12', 0, -1, 1.5, true]) {
+    assert.throws(() => read(pr), { message: '.cedarloom/result.json: pr is no pull request URL or number of o/r.js' }, String(pr));
+  }
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":null}');
+  assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
+});
 
 test('plain adapter: start runs the host\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-adapter-'));
@@ -63,13 +83,18 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'worker.log'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
   assert.equal(log(clean.job), `-p --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
-  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true } });
+  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
 
   // Codex and Antigravity run unattended in auto and bypassPermissions only, each with its own flags.
   const refusedHost = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits'], { env, encoding: 'utf8' });
   assert.equal(refusedHost.status, 2);
   assert.match(refusedHost.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
+  // An effort below medium is refused on each host, in an Antigravity slug too.
+  for (const [host, ...rest] of [['claude', '--effort', 'low'], ['codex', '--effort', 'minimal'], ['antigravity', '--model', 'gemini-x-low']]) {
+    const low = spawnSync(process.execPath, [SCRIPT, 'start', '--host', host, '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', ...rest], { env, encoding: 'utf8' });
+    assert.equal(low.status, 2, host);
+  }
   const codex = adapter('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
   assert.ok(log(codex.job).startsWith(`exec --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
@@ -113,7 +138,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
   assert.equal((await finished(beside.job)).status, 'done');
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job, 'job.json')), true);
-  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true } });
+  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(beside.worktree), false);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job)), false);
 
@@ -125,4 +150,78 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(refused.code, 1);
   assert.equal(refused.out.removed, false);
   assert.equal(existsSync(join(dirty.worktree, 'x.txt')), true);
+});
+
+// A container engine that lists the containers of a JSON file, inspects them as Podman and Docker print them and logs each rm.
+const fakeEngine = (state) => `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const [cmd, ...rest] = process.argv.slice(2);
+const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
+if (cmd === 'ps') console.log(all.filter((c) => c.Config.Labels && label in c.Config.Labels).map((c) => c.Id).join('\\n'));
+else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
+else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest[0] + '\\n');
+`;
+
+test('plain adapter: cleanup removes the stopped containers started from the job\'s worktree and keeps every other, a running one too, and none goes while work is uncommitted', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-containers-')));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const state = join(root, 'containers.json');
+  writeFileSync(join(bin, 'podman'), fakeEngine(state), { mode: 0o755 });
+  writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  // A job of an ended worker (no process has its pid's start time), its worktree detached at origin's head.
+  const job = (id) => {
+    const worktree = join(root, `wt-${id}`);
+    execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
+    const dir = join(root, 'state', 'cedarloom', 'plain-adapter', id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 999999, started: 'never', repo, worktree, branch: 'main' }));
+    return worktree;
+  };
+  const container = (Id, Running, labels) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
+  const cleanup = (id) => {
+    const r = spawnSync(process.execPath, [SCRIPT, 'cleanup', id], { env, encoding: 'utf8' });
+    return { code: r.status, out: JSON.parse(r.stdout) };
+  };
+  const removedIds = () => (existsSync(`${state}.rm`) ? readFileSync(`${state}.rm`, 'utf8').trim().split('\n') : []);
+
+  const a = '00000000-0000-4000-8000-00000000000a';
+  const wtA = job(a);
+  writeFileSync(state, JSON.stringify([
+    container('mine', false, { 'devcontainer.local_folder': wtA }),
+    container('composed', false, { 'com.docker.compose.project.working_dir': `${wtA}/.devcontainer` }),
+    container('sibling', false, { 'devcontainer.local_folder': `${wtA}-other` }),
+    container('dotted', false, { 'devcontainer.local_folder': `${wtA}/../elsewhere` }),
+    container('unlabelled', false, null),
+  ]));
+  const removedA = cleanup(a);
+  assert.equal(removedA.out.removed, true);
+  // The docker that cannot be read holds nothing back.
+  assert.equal(removedA.out.containers.kept.length, 1);
+  assert.deepEqual(removedIds(), ['mine', 'composed']);
+  assert.equal(existsSync(wtA), false);
+
+  const b = '00000000-0000-4000-8000-00000000000b';
+  const wtB = job(b);
+  writeFileSync(state, JSON.stringify([container('busy', true, { 'devcontainer.local_folder': wtB }), container('done', false, { 'devcontainer.local_folder': wtB })]));
+  const removedB = cleanup(b);
+  assert.equal(removedB.out.removed, true);
+  assert.equal(existsSync(wtB), false);
+  assert.ok(removedB.out.containers.kept.some((line) => line.includes('busy-name')));
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
+
+  const c = '00000000-0000-4000-8000-00000000000c';
+  const wtC = job(c);
+  writeFileSync(join(wtC, 'notes.txt'), 'only here\n');
+  writeFileSync(state, JSON.stringify([container('kept', false, { 'devcontainer.local_folder': wtC })]));
+  assert.deepEqual(cleanup(c), { code: 1, out: { job: c, removed: false, reason: 'uncommitted changes in 1 paths' } });
+  assert.equal(readFileSync(join(wtC, 'notes.txt'), 'utf8'), 'only here\n');
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
 });

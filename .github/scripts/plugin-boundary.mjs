@@ -33,7 +33,7 @@ const PREFIX = /^\^([\w-]+):/;
 const MANIFEST = '.claude-plugin/plugin.json';
 // Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `IOrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the orchestration parts that may hold it (the adapters, the watcher, the coordinate and assistant skills, the worker rules, the tests): the workflow, repository, rules and monitor features work without Orca.
 const ORCA = /(?<![A-Za-z])orca|Orca|(?<![A-Z])ORCA/;
-const ORCA_FILES = /^plugins\/[^/]+\/(?:adapter\/|watcher\/|test\/|skills\/(?:coordinate|assistant)\/|rules\/worker\.md$)/;
+const ORCA_FILES = /^plugins\/[^/]+\/(?:adapter\/|watcher\/|test\/|skills\/(?:coordinate|assistant)\/|instructions\/worker\.md$)/;
 
 // release-please wrote each plugin's changelog up to 0.13.0.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;

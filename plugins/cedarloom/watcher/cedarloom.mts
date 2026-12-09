@@ -36,12 +36,12 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, 
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
 // yet; ready: its repository's readyIssues.label; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
-// schedule: the scheduled run it is.
-type Job = { job: string; runtime: string; repo: string; pr?: number; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; host?: Host; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
+// schedule: the scheduled run it is; coordinator: the coordinator job that started this worker.
+type Job = { job: string; runtime: string; repo: string; pr?: number; coordinator?: string; alerts?: string[]; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; host?: Host; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null; parked?: string[] } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { files: { machine?: string }; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { files: { machine?: string }; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -125,6 +125,10 @@ function adapter(runtime: string, ...args: string[]) {
     throw e;
   }
 }
+
+// An adapter's cleanup output: the built-in adapters name the containers of the job's worktree they removed and those they kept.
+type Cleaned = { removed: boolean; reason?: string; containers?: { removed: string[]; kept: string[] } };
+const cleaned = (out: Cleaned) => (out.removed ? ['removed', ...(out.containers?.removed.length ? [`containers ${out.containers.removed.join(', ')} removed`] : []), ...(out.containers?.kept ?? [])].join('; ') : `kept: ${out.reason}`);
 
 // A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
@@ -533,8 +537,14 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
   return ref.name;
 }
 
+// The lines logged for committed keys this plugin version ignores: once per repository and keys in a watcher process, which runs one
+// plugin version (`cedarloom update` restarts it).
+const ignoredLogged = new Set<string>();
+const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
+
 // The default branch, its newest commit (defaultHead), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
-// or a clone's; null for a repository with no commits. No clone is needed.
+// or a clone's; null for a repository with no commits. No clone is needed. Keys that cedarloom.json holds and this version does not
+// know are ignored and logged.
 function repoConfig(repo: string) {
   const [owner = '', name = ''] = repo.split('/');
   const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } } }).data.repository;
@@ -557,7 +567,11 @@ function repoConfig(repo: string) {
     const found = text(i + 1);
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
-  return { base, defaultHead, codeowners, cfg: loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed) };
+  const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
+  const keys = cfg.ignored.join(', ');
+  const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
+  if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line); ignoredLogged.add(line); }
+  return { base, defaultHead, codeowners, cfg };
 }
 
 // The clone of repo: its watch.repos path, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
@@ -613,6 +627,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
   // Oldest first: the conflicts an owner's merge leaves are resolved in pull request order.
   prs.sort((a, b) => a.number - b.number);
+  // Before the config read, so a refused config frees the jobs of merged and closed pull requests too.
+  retireClosed(repo, prs, poll);
   const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
   // `poll` reads the ready issues at once; the next read is 10 minutes after it.
   const issuesDue = poll.asked || Date.now() - (poll.issuesRead.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
@@ -773,27 +789,6 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e)); }
   }
 
-  // Merged or closed: the worker goes through the adapter, and its review request is forgotten.
-  const open = new Set(prs.map((pr) => pr.number));
-  for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
-  for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && j.repo.toLowerCase() === repo.toLowerCase() && !open.has(j.pr))) {
-    try {
-      const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
-      if (state === 'OPEN') continue;
-      if (poll.running.has(key(repo, job.pr))) { adapter(job.runtime, 'stop', job.job); delete job.waits; }
-      const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
-      if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
-      note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
-    } catch (e) {
-      if (job.handled && job.count === undefined && missingJob(e)) {
-        poll.jobs.splice(poll.jobs.indexOf(job), 1);
-        note(poll, `${repo}#${job.pr} worker ${job.job}`, 'state gone, removed from jobs.json');
-      } else {
-        note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`);
-      }
-    }
-  }
-
   // Scheduled runs, on each poll that read the config.
   if (configRead) {
     try { pollSchedules(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e)); }
@@ -804,6 +799,55 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     try { pollIssues(repo, clone, base, cfg.readyIssues.label, cfg.hotFiles, prs, writes, cfg.models.build, poll); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
+}
+
+// Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
+// goes through the adapter's cleanup (worktree, job folder, containers), and its review request is forgotten. A coordinator's worker
+// gets its pull request by its branch first (prOf); a coordinator goes once it ended and no job in jobs.json is a worker it started.
+// The adapter refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup.
+function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
+  const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
+  const open = new Set(prs.map((pr) => pr.number));
+  // A fork's pull request on the same branch name is not the worker's.
+  const heads = new Set(prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName));
+  for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
+  // A worker that ended was linked at its end; one that runs or waits only here, while no open pull request has its branch.
+  const linked = new Set<Job>();
+  for (const job of poll.jobs.filter((j) => ofRepo(j) && !j.handled && j.coordinator !== undefined && j.pr === undefined && !heads.has(j.branch))) {
+    try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`); }
+  }
+  for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
+    try {
+      const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
+      if (state === 'OPEN') continue;
+      // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
+      // job holds none: a running follow-up on the same pull request holds that key.
+      const taken = job.handled ? [] : [key(repo, job.pr), ...(linked.has(job) ? [branchKey(repo, job.branch)] : [])].filter((k) => poll.running.has(k));
+      if (taken.length) { adapter(job.runtime, 'stop', job.job); delete job.waits; for (const k of taken) poll.running.delete(k); }
+      const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
+      if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
+      note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
+    } catch (e) {
+      if (job.handled && job.count === undefined && missingJob(e)) {
+        poll.jobs.splice(poll.jobs.indexOf(job), 1);
+        note(poll, `${repo}#${job.pr} worker ${job.job}`, 'state gone, removed from jobs.json');
+      } else {
+        note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`);
+      }
+    }
+  }
+  for (const job of poll.jobs.filter((j) => ofRepo(j) && j.issues !== undefined && j.handled && !poll.jobs.some((w) => w.coordinator === j.job))) {
+    try {
+      const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
+      if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
+      note(poll, `${repo} coordinator ${job.job}`, `ended, its workers retired, ${cleaned(out)}`);
+    } catch (e) {
+      if (job.count === undefined && missingJob(e)) {
+        poll.jobs.splice(poll.jobs.indexOf(job), 1);
+        note(poll, `${repo} coordinator ${job.job}`, 'state gone, removed from jobs.json');
+      } else note(poll, `${repo} coordinator ${job.job}`, `cleanup failed: ${message(e)}`);
+    }
+  }
 }
 
 // Where readyIssues is on: one coordinator per repository for its open issues with its label that a person with write access marked ready
@@ -1005,10 +1049,11 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
 }
 
 // The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
-// which could name any pull request. True when there is one.
+// which could name any pull request, nor an earlier attempt's on a reused branch: one opened before the job started (10 minutes allowed
+// for this machine's clock) or closed before it. True when there is one.
 function prOf(job: Job): boolean {
-  const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository')) as { number: number; headRefName: string; isCrossRepository: boolean }[];
-  const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository);
+  const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository,createdAt,closedAt')) as { number: number; headRefName: string; isCrossRepository: boolean; createdAt: string; closedAt: string | null }[];
+  const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started) - 10 * 60_000 && !(pr.closedAt && Date.parse(pr.closedAt) < Date.parse(job.started)));
   if (opened) job.pr = opened.number;
   return opened !== undefined;
 }
@@ -1287,13 +1332,14 @@ const configDirs = () => {
   return set && isAbsolute(set) ? [...dirs, set] : dirs;
 };
 
-// The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone,
+// The daily cleanup, on this machine only: removes ended workers through the adapter (their stopped containers too), also for a
+// repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
-// this machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
+// this machine holds stays, listed in the log, and so do stopped containers of no job and low disk. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
-function cleanup(watched: [string, string | undefined][], daysKept: number) {
+export function cleanup(watched: [string, string | undefined][], daysKept: number) {
   log('cleanup started');
   const open = openPaths('dependency folders');
   const jobs = readJson<Job[]>(JOBS, []);
@@ -1302,10 +1348,9 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
   const clones: string[] = [];
   for (const [repo, path] of repos.values()) {
     const at = `cleanup ${repo}`;
+    // The workers need only daysKept, which the committed file may not set: they go also when the repository's config is refused.
     try {
-      const read = repoConfig(repo);
-      if (!read) { log(`${at}: no commits yet, skipped`); continue; }
-      const { base, cfg: repoCfg } = read;
+      const { daysKept: days } = loader(['--repo', repo]);
       for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase())) {
         try {
           let s: Status;
@@ -1320,11 +1365,11 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
             throw e;
           }
           const state = job.pr === undefined ? null : (JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string }).state;
-          const why = retire(job, s.status, state, Date.now(), repoCfg.daysKept);
+          const why = retire(job, s.status, state, Date.now(), days);
           if (why) {
             // The adapter refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
-            const out = adapter(job.runtime, 'cleanup', job.job) as { removed: boolean; reason?: string };
-            log(`${at}: worker ${job.job}: ${why}, ${out.removed ? 'removed' : `kept: ${out.reason}`}`);
+            const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
+            log(`${at}: worker ${job.job}: ${why}, ${cleaned(out)}`);
             if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
           }
           // A runtime without a worktree yet reports none.
@@ -1332,6 +1377,11 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`); }
       }
       writeJson(JOBS, jobs);
+    } catch (e) { log(`${at}: workers not checked: ${message(e)}`); }
+    try {
+      const read = repoConfig(repo);
+      if (!read) { log(`${at}: no commits yet, skipped`); continue; }
+      const { base } = read;
       const clone = cloneOf(repo, path, false);
       if (clone === undefined) continue;
       clones.push(clone);
@@ -1360,7 +1410,11 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
   const listed = new Set([...jobs.map((j) => j.job), ...(coordinatorFiles ?? []).flatMap((f) => jobId(f, 0) ?? [])]);
   for (const runtime of coordinatorFiles ? UNLISTED_RUNTIMES : []) {
     try {
-      const { removed, kept } = cleanUnlisted(join(DIR, '..', `${runtime}-adapter`), listed, Date.now(), daysKept, (id) => adapter(runtime, 'cleanup', id) as { removed: boolean; reason?: string });
+      const { removed, kept } = cleanUnlisted(join(DIR, '..', `${runtime}-adapter`), listed, Date.now(), daysKept, (id) => {
+        const out = adapter(runtime, 'cleanup', id) as Cleaned;
+        if (out.removed && out.containers && (out.containers.removed.length || out.containers.kept.length)) log(`cleanup: ${runtime} job folder ${id}: ${cleaned(out)}`);
+        return out;
+      });
       if (removed.length) log(`cleanup: ${runtime} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
       for (const k of kept) log(`cleanup: ${runtime} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
     } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`); }
@@ -1468,7 +1522,7 @@ function coordinated(job: Job, n: number): Job[] {
       // The coordinator already cleaned up this worker's state folder: nothing left to track, stop or retire.
       if (missingJob(e)) return [];
     }
-    return [{ job: id, runtime: job.runtime, repo: job.repo, branch, issue: n, started: job.started }];
+    return [{ job: id, runtime: job.runtime, repo: job.repo, branch, issue: n, started: job.started, coordinator: job.job }];
   });
 }
 

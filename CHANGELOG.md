@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.22.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.21.0...cedarloom-v0.22.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **antigravity:** Antigravity installs the plugin folder with one command ([#890](https://github.com/CedarLoom/cedarloom/issues/890))
+* **config:** model roles name a grade that a per-host table maps to model and effort ([#941](https://github.com/CedarLoom/cedarloom/issues/941))
+* cedarloom report replaces the report skill ([#905](https://github.com/CedarLoom/cedarloom/issues/905))
+* **monitor:** the usage scan and report group sessions by repository ([#908](https://github.com/CedarLoom/cedarloom/issues/908))
+* **watcher:** Codex and Antigravity workers in every runtime ([#883](https://github.com/CedarLoom/cedarloom/issues/883))
+* **config:** declarative watcher switches replace level and readyLabel ([#921](https://github.com/CedarLoom/cedarloom/issues/921))
+* **cli:** cedarloom doctor lists the skill findings, and the skillset skill goes ([#907](https://github.com/CedarLoom/cedarloom/issues/907))
+
+### Features
+
+* **antigravity:** Antigravity installs the plugin folder with one command ([#890](https://github.com/CedarLoom/cedarloom/issues/890)) ([9ea1dc3](https://github.com/CedarLoom/cedarloom/commit/9ea1dc324fe9dc1489d58f78a723a67d43ccedcb))
+* **backlog:** set GitHub's blocked-by relationship for issue dependencies ([#920](https://github.com/CedarLoom/cedarloom/issues/920)) ([c451ece](https://github.com/CedarLoom/cedarloom/commit/c451ece4db5a807a9dec7f352c8a5a34f2f982bb))
+* cedarloom report replaces the report skill ([#905](https://github.com/CedarLoom/cedarloom/issues/905)) ([527d16b](https://github.com/CedarLoom/cedarloom/commit/527d16b32a877ef318b38966591871f38eade434))
+* **cli:** cedarloom doctor lists the skill findings, and the skillset skill goes ([#907](https://github.com/CedarLoom/cedarloom/issues/907)) ([8f86cd0](https://github.com/CedarLoom/cedarloom/commit/8f86cd0e68b02a5dcdc9451d64d8765e0d527481))
+* **cli:** cedarloom overview shows the watcher's work, open pull requests and recent merges ([#948](https://github.com/CedarLoom/cedarloom/issues/948)) ([f8c7e59](https://github.com/CedarLoom/cedarloom/commit/f8c7e59a06f42b731ea1aca025e940e976dbb6b8))
+* **config:** declarative watcher switches replace level and readyLabel ([#921](https://github.com/CedarLoom/cedarloom/issues/921)) ([61f20d3](https://github.com/CedarLoom/cedarloom/commit/61f20d374a1aaf2c4ef9b5aa9dbb0313c73ac7ec))
+* **config:** model roles name a grade that a per-host table maps to model and effort ([#941](https://github.com/CedarLoom/cedarloom/issues/941)) ([249e028](https://github.com/CedarLoom/cedarloom/commit/249e0283d15129d37421d1f1dcae864c48c84de9))
+* **monitor:** the usage scan and report group sessions by repository ([#908](https://github.com/CedarLoom/cedarloom/issues/908)) ([52b746c](https://github.com/CedarLoom/cedarloom/commit/52b746cd5c9a5e724309be1d159e665ff7da4a32))
+* **plugin:** OpenCode host with skills, agents, working rules, guard and away ([#925](https://github.com/CedarLoom/cedarloom/issues/925)) ([f10b2d6](https://github.com/CedarLoom/cedarloom/commit/f10b2d6653383d61a8990074e5e1ca5725dea6b0))
+* **report:** a shareable summary Markdown and a merge command for summaries from many users ([#914](https://github.com/CedarLoom/cedarloom/issues/914)) ([ca19ffa](https://github.com/CedarLoom/cedarloom/commit/ca19ffac0e5c0cf01d421c90c338b1187e7c9d67))
+* **setup:** dev containers start with core dumps off, and setup warns about a Podman machine without Rosetta ([#888](https://github.com/CedarLoom/cedarloom/issues/888)) ([13374b3](https://github.com/CedarLoom/cedarloom/commit/13374b3d6508fd02b3afe62bafa91053223950f9))
+* **watcher:** Codex and Antigravity workers in every runtime ([#883](https://github.com/CedarLoom/cedarloom/issues/883)) ([b1bc74d](https://github.com/CedarLoom/cedarloom/commit/b1bc74d1c582cf4f485298de74105fb8c28e880c))
+* **watcher:** daily cleanup removes job folders that jobs.json no longer lists ([#911](https://github.com/CedarLoom/cedarloom/issues/911)) ([94c0056](https://github.com/CedarLoom/cedarloom/commit/94c0056df81a6efe08ad984bdd40f539de1f1e68))
+* **watcher:** daily cleanup removes merged Claude Code agent worktrees ([#913](https://github.com/CedarLoom/cedarloom/issues/913)) ([95bf919](https://github.com/CedarLoom/cedarloom/commit/95bf919df70b4213472354f860d75d7e3f67ad49))
+* **watcher:** daily cleanup removes old session scratch folders and dependency folders of kept jobs ([#924](https://github.com/CedarLoom/cedarloom/issues/924)) ([a366f2d](https://github.com/CedarLoom/cedarloom/commit/a366f2daa4e598f80bd042f1ec8c7214572899ad))
+* **watcher:** free a merged pull request's job and containers in the same poll ([#959](https://github.com/CedarLoom/cedarloom/issues/959)) ([365e1ec](https://github.com/CedarLoom/cedarloom/commit/365e1ecb9e0c370f224947f385a50277e50d195a))
+* **watcher:** hot files hold ready issues and park workers, overlap-free issues start first ([#949](https://github.com/CedarLoom/cedarloom/issues/949)) ([26ce6e9](https://github.com/CedarLoom/cedarloom/commit/26ce6e90af57a91a0e9792a7c57f238795ea46c6))
+* **watcher:** read the signed-in Claude account's usage without cswap ([#918](https://github.com/CedarLoom/cedarloom/issues/918)) ([a5812a4](https://github.com/CedarLoom/cedarloom/commit/a5812a4eb6a994b5c8c2dc1742e0eef24a7787ca))
+* **watcher:** rerun a red default branch once when its runs failed outside the code ([#887](https://github.com/CedarLoom/cedarloom/issues/887)) ([3143e6b](https://github.com/CedarLoom/cedarloom/commit/3143e6b098c12e257ee79eb2b05c153a17231f0e))
+* **watcher:** worktreesBesideClone puts job worktrees beside the clone ([#912](https://github.com/CedarLoom/cedarloom/issues/912)) ([b8b180e](https://github.com/CedarLoom/cedarloom/commit/b8b180e3ea76bb87f341eed57c4162ea35e5d936))
+
+
+### Bug Fixes
+
+* **adapters:** accept a pull request number as pr in result.json ([#942](https://github.com/CedarLoom/cedarloom/issues/942)) ([e39230e](https://github.com/CedarLoom/cedarloom/commit/e39230eec3f44e33255f6191a2cf05b1b93c24a5))
+* **cli:** config compare finds a stale Codex hook trust ([#940](https://github.com/CedarLoom/cedarloom/issues/940)) ([47cc039](https://github.com/CedarLoom/cedarloom/commit/47cc039263130ecfc25162e185681d39112d8faa))
+* **report:** keep a long project list inside the page column ([#943](https://github.com/CedarLoom/cedarloom/issues/943)) ([786360b](https://github.com/CedarLoom/cedarloom/commit/786360b390b12bdafaef4766147db9bef2afc576))
+* **watcher:** give each plain and terminal worker its own Compose project ([#939](https://github.com/CedarLoom/cedarloom/issues/939)) ([b74ba33](https://github.com/CedarLoom/cedarloom/commit/b74ba33d7661220fd296ccfffa0d5b7129290337))
+* **watcher:** log why the watcher process ended, and show it in status ([#917](https://github.com/CedarLoom/cedarloom/issues/917)) ([99bfd21](https://github.com/CedarLoom/cedarloom/commit/99bfd210e8ec00e41efbef240e0de5bd9e5d17ba))
+* **watcher:** stop on a GitHub rate limit without a retry loop ([#892](https://github.com/CedarLoom/cedarloom/issues/892)) ([0492017](https://github.com/CedarLoom/cedarloom/commit/0492017857fc2ec5794f046658eaa4b79ca42c68))
+
 ## [0.21.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.20.0...cedarloom-v0.21.0) (2026-12-08)
 
 

@@ -86,7 +86,7 @@ const texts = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isA
 const textOf = (l: Line) => (Array.isArray(l.message?.content) ? l.message.content : []).flatMap((b: { type?: unknown; text?: unknown }) => (b?.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n');
 
 // The opening line of the working rules, which the working-rules hook adds.
-const rulesOpening = () => readFileSync(join(PLUGIN, 'rules', 'global.md'), 'utf8').split('\n').find((l) => l.trim() && !l.startsWith('#'))?.trim() ?? '';
+const rulesOpening = () => readFileSync(join(PLUGIN, 'instructions', 'global.md'), 'utf8').split('\n').find((l) => l.trim() && !l.startsWith('#'))?.trim() ?? '';
 
 // What the session's start records (the attachments before the first answer, never a tool result) show of the CedarLoom elements.
 function startElements(lines: Line[], opening: string) {
