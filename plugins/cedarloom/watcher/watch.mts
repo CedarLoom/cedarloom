@@ -130,14 +130,14 @@ export function workerEnd(s: { status: string; result: { question: string | null
 export const RELEASED = 'CedarLoom released this pull request:';
 export const releaseComment = (hours: number) => `${RELEASED} it had \`${SESSION}\` with no CedarLoom worker on it and no push, comment or review for ${hours} hours, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${SESSION}\` again and push, comment or review at least every ${hours} hours.`;
 
-// The comment for a follow-up on review threads that waits (why), or null: one for other reasons gets none, and a head with this
-// comment by the watcher's own login (self) gets no second.
+// The comment for a follow-up on review threads that waits for room, or null: one for other reasons gets none, and a head with this
+// comment by the watcher's own login (self) gets no second. Why it waits stays in the local log, which names the machine's state.
 const HELD = 'CedarLoom holds the follow-up for the review threads at';
-export function heldThreads(d: Decision, head: string, texts: Text[], self: string, why: string): string | null {
+export function heldThreads(d: Decision, head: string, texts: Text[], self: string): string | null {
   if (d.action !== 'follow-up' || !d.threads?.length) return null;
   const onHead = `${HELD} ${head}:`;
   if (texts.some((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(onHead))) return null;
-  return `${onHead} ${d.threads.length} unresolved review thread(s) block the merge, and their follow-up worker waits: ${why}.`;
+  return `${onHead} ${d.threads.length} unresolved review thread(s) block the merge. Their follow-up worker waits until the watcher has room to start one (its worker cap, the machine's limits or a red default branch's fix first).`;
 }
 
 // Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,

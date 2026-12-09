@@ -819,7 +819,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         } else if (merges && poll.merging.has(repo.toLowerCase())) line = `follow-up held: a conflict follow-up runs in ${repo}`;
         else if (!room.fits) {
           // The owner sees on the pull request why its review threads stay open, once per head.
-          const said = heldThreads(d, pr.headRefOid, all, poll.self ?? '', room.line);
+          const said = heldThreads(d, pr.headRefOid, all, poll.self ?? '');
           if (said) comment(repo, pr.number, said);
           line = `follow-up held: ${room.line}`;
         } else {
