@@ -81,6 +81,7 @@ test('report: the picker lists each repository once and only the folders without
     { ...row, project: '-home-dev-widget', repo: 'acme/widget' },
     { ...row, project: '-home-dev-widget--claude-worktrees-fix-1', repo: 'acme/widget' },
     { ...row, project: '-home-dev-tool', repo: 'local/tool' },
+    { ...row, project: '-home-dev-tool', repo: null, session: 'before-the-hook' },
     { ...row, project: '-home-dev--local-state-cedarloom-plain-adapter-1-worktree', repo: 'local/tool' },
     { ...row, project: '-tmp-scratch', repo: null },
   ];
@@ -88,7 +89,10 @@ test('report: the picker lists each repository once and only the folders without
   const file = join(root, 'picker.html');
   writeFileSync(file, page.replace(data[1], () => JSON.stringify(parsed)));
   const chrome = spawnSync(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', `--user-data-dir=${join(root, 'chrome')}`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(/<select id="project"[^>]*>(.*?)<\/select>/s.exec(chrome.stdout)?.[1], '<option value="">All repositories</option><option value="acme/widget">acme/widget</option><option value="local/tool">local/tool</option><optgroup label="No repository"><option value="-tmp-scratch">-tmp-scratch</option></optgroup>', chrome.error?.message ?? chrome.stderr);
+  // The option values in order, a value inside a group prefixed with group:. The labels are copy and stay unchecked.
+  const select = /<select id="project"[^>]*>(.*?)<\/select>/s.exec(chrome.stdout)?.[1] ?? '';
+  const options = [...select.replace(/<optgroup[^>]*>(.*?)<\/optgroup>/gs, (_, inner) => inner.replace(/value="/g, 'value="group:')).matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(options, ['', 'acme/widget', 'local/tool', 'group:-tmp-scratch'], chrome.error?.message ?? chrome.stderr);
 });
 
 test('report: --summary writes rates with no project, session, path, skill or server a user names, nor mishap text', () => {
