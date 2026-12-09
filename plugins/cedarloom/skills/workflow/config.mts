@@ -4,8 +4,8 @@
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
 // SessionStart hook's JSON: a refused machine config or committed file is named in one warning and left out, and the other layers apply.
-// --host (claude, codex, antigravity or opencode) names the models the hook's host runs: each role's first candidate on that host; the hook
-// adds that host's notes (hosts/<host>.md).
+// --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
+// first candidate there; the hook adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,15 +15,19 @@ import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
 
-// Rank for "never lower": the model first, then the effort.
+// Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
+// A role's grade, weakest first: the grade table maps each to a model and effort per host.
+export const GRADES = ['fast', 'standard', 'frontier'] as const;
 const ROLES = ['build', 'review', 'light'] as const;
-// The roles of one candidate list; review holds a list of reviewers instead.
+// The roles of one grade or candidate list; review holds a list of reviewers instead.
 const LIST_ROLES = ['build', 'light'] as const;
 // The efforts Codex takes, a vendor model name, and a command line: one line with a non-space character and no control or format
 // character.
-export const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
+export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
+// An effort below medium in an Antigravity slug's suffix or an OpenCode variant.
+export const LOW = /(?:^|-)(?:minimal|low)$/i;
 export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
@@ -37,7 +41,8 @@ const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
-const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch'];
+// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude.
+const MACHINE_ONLY = ['hosts', 'grades', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch'];
 // daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
 // request can change, may set neither.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
@@ -85,10 +90,14 @@ type Host = (typeof HOSTS)[number];
 // A model on a host; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
 // line that reads the brief and the diff on stdin and prints its findings.
 type Candidate = { host: Host; model: string; effort?: string; run?: string[] };
+type Grade = (typeof GRADES)[number];
+// Per host, each grade's model and effort.
+type Grades = Partial<Record<Host, Record<Grade, { model: string; effort?: string }>>>;
 type Layer = 'default' | 'machine' | 'local' | 'committed';
-type Role = { candidates: Candidate[]; layer: Layer };
-// One reviewer as resolved: a candidate list, or a command with its run line.
-type Reviewer = { candidates: Candidate[]; layer: Layer } | { command: string; run: string[]; layer: Layer };
+// A role named by a grade keeps it beside its candidates, one per host of the machine config's hosts.
+type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer };
+// One reviewer as resolved: a grade or candidate list, or a command with its run line.
+type Reviewer = Role | { command: string; run: string[]; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
@@ -96,6 +105,8 @@ type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
+  hosts: Host[];
+  grades: Grades;
   models: Record<ListRole, Role> & { review: Reviewer[] };
   verifier: Candidate;
   features: Features;
@@ -145,15 +156,21 @@ function unknownKeys(value: unknown, path: string, allowed: string[]): string[] 
   return entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}: unknown key, expected one of ${allowed.join(', ')}`);
 }
 
-// The errors of a review role at path: a non-empty list of reviewers, each a candidate list or { command }. A committed file adds
-// Claude reviewers only, so a cloned repository neither runs a command nor sends code to a host the owner did not choose.
+const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
+const GRADE_RULE = `a grade (${GRADES.join(', ')})`;
+
+// The errors of a review role at path: a grade, or a non-empty list of reviewers, each a grade, a candidate list or { command }. A
+// committed file adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to a host the owner did not
+// choose.
 function reviewErrors(value: unknown, path: string, committed: boolean): string[] {
-  if (!Array.isArray(value) || !value.length) return [`${path}: must be a non-empty list of reviewers, each a candidate list or { command }`];
+  if (isGrade(value)) return [];
+  if (!Array.isArray(value) || !value.length) return [`${path}: must be ${GRADE_RULE} or a non-empty list of reviewers, each a grade, a candidate list or { command }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
     const at = `${path}[${i}]`;
+    if (isGrade(entry)) continue;
     if (Array.isArray(entry)) { found.push(...candidateErrors(entry, at, committed)); continue; }
-    if (!isObject(entry) || entry['command'] === undefined) { found.push(`${at}: must be a candidate list or { command }`); continue; }
+    if (!isObject(entry) || entry['command'] === undefined) { found.push(`${at}: must be ${GRADE_RULE}, a candidate list or { command }`); continue; }
     found.push(...unknownKeys(entry, at, ['command']));
     if (!(typeof entry['command'] === 'string' && COMMAND.test(entry['command']))) found.push(`${at}.command: must be a command line of 1 to 1000 characters, not only spaces, without a control character`);
     if (committed) found.push(`${at}.command: a committed file adds Claude reviewers only, set it in the machine config or its repos section`);
@@ -161,11 +178,30 @@ function reviewErrors(value: unknown, path: string, committed: boolean): string[
   return found;
 }
 
+// The errors of one model on host at path: a candidate { host, model, effort }, or a grade table row without host.
+function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row = false): string[] {
+  const bad = unknownKeys(entry, at, [...(row ? [] : ['host']), 'model', ...(host === 'antigravity' ? [] : ['effort'])]);
+  if (bad.length) return bad;
+  const { model, effort } = entry;
+  if (host === 'claude') return [
+    ...(MODELS.includes(model as string) ? [] : [`${at}.model: must be one of ${MODELS.join(', ')}`]),
+    ...(EFFORTS.includes(effort as string) ? [] : [`${at}.effort: must be one of ${EFFORTS.join(', ')}`]),
+  ];
+  if (host === 'opencode') return [
+    ...(typeof model === 'string' && OPENCODE_MODEL.test(model) ? [] : [`${at}.model: must be provider/model of letters, digits, ., _, :, - and /`]),
+    ...(effort === undefined || (typeof effort === 'string' && VENDOR_MODEL.test(effort) && !LOW.test(effort)) ? [] : [`${at}.effort: must be a variant name of letters, digits, ., _, : and -, not below medium`]),
+  ];
+  const found = typeof model === 'string' && VENDOR_MODEL.test(model) ? [] : [`${at}.model: must be a model name of letters, digits, ., _, : and -`];
+  if (host === 'antigravity' && typeof model === 'string' && LOW.test(model)) found.push(`${at}.model: names an effort below medium`);
+  if (host === 'codex' && !CODEX_EFFORTS.includes(effort as string)) found.push(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
+  return found;
+}
+
 // The errors of a candidate list at path: a non-empty list of { host, model, effort }, first one first. A committed file names
 // Claude candidates only: another host's model names have no rank, and a cloned repository must not send code to a host the owner
 // did not choose.
-function candidateErrors(value: unknown, path: string, committed: boolean): string[] {
-  if (!Array.isArray(value) || !value.length) return [`${path}: must be a non-empty list of candidates { host, model, effort }`];
+function candidateErrors(value: unknown, path: string, committed: boolean, graded = true): string[] {
+  if (!Array.isArray(value) || !value.length) return [`${path}: must be ${graded ? `${GRADE_RULE} or ` : ''}a non-empty list of candidates { host, model, effort }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
     const at = `${path}[${i}]`;
@@ -173,20 +209,7 @@ function candidateErrors(value: unknown, path: string, committed: boolean): stri
     const host = entry['host'];
     if (!HOSTS.includes(host as Host)) { found.push(`${at}.host: must be one of ${HOSTS.join(', ')}`); continue; }
     if (committed && host !== 'claude') { found.push(`${at}.host: a committed file names Claude candidates only, set it in the machine config or its repos section`); continue; }
-    const bad = unknownKeys(entry, at, host === 'antigravity' ? ['host', 'model'] : ['host', 'model', 'effort']);
-    if (bad.length) { found.push(...bad); continue; }
-    if (host === 'claude') {
-      if (!MODELS.includes(entry['model'] as string)) found.push(`${at}.model: must be one of ${MODELS.join(', ')}`);
-      if (!EFFORTS.includes(entry['effort'] as string)) found.push(`${at}.effort: must be one of ${EFFORTS.join(', ')}`);
-      continue;
-    }
-    if (host === 'opencode') {
-      if (!(typeof entry['model'] === 'string' && OPENCODE_MODEL.test(entry['model']))) found.push(`${at}.model: must be provider/model of letters, digits, ., _, :, - and /`);
-      if (entry['effort'] !== undefined && !(typeof entry['effort'] === 'string' && VENDOR_MODEL.test(entry['effort']))) found.push(`${at}.effort: must be a variant name of letters, digits, ., _, : and -`);
-      continue;
-    }
-    if (!(typeof entry['model'] === 'string' && VENDOR_MODEL.test(entry['model']))) found.push(`${at}.model: must be a model name of letters, digits, ., _, : and -`);
-    if (host === 'codex' && !CODEX_EFFORTS.includes(entry['effort'] as string)) found.push(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
+    found.push(...modelOnHost(host as Host, entry, at));
   }
   return found;
 }
@@ -196,15 +219,46 @@ function modelErrors(models: unknown, path: string, committed = false): string[]
   const found = unknownKeys(models, path, [...ROLES]);
   if (!isObject(models)) return found;
   if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, committed));
-  for (const role of LIST_ROLES) if (models[role] !== undefined) found.push(...candidateErrors(models[role], `${path}.${role}`, committed));
+  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, committed));
   return found;
 }
 
-// Each candidate of a checked models section at path, with its key path.
+// The errors of the machine config's grade table at path: per host, per grade, the row { model, effort } that replaces the default's.
+function gradeErrors(grades: unknown, path: string): string[] {
+  const bad = unknownKeys(grades, path, [...HOSTS]);
+  if (bad.length || !isObject(grades)) return bad;
+  return entries(grades).flatMap(([host, rows]) => {
+    const badRows = unknownKeys(rows, `${path}.${host}`, [...GRADES]);
+    if (badRows.length || !isObject(rows)) return badRows;
+    return entries(rows).flatMap(([grade, row]) => {
+      const at = `${path}.${host}.${grade}`;
+      if (!isObject(row)) return [`${at}: must be an object { model, effort }`];
+      return modelOnHost(host as Host, row, at, true);
+    });
+  });
+}
+
+// The errors of the machine config's hosts at path: the hosts a grade names, in order, each with a row of every grade in table.
+function hostsErrors(hosts: unknown, path: string, table: Grades): string[] {
+  if (!(Array.isArray(hosts) && hosts.every((h) => HOSTS.includes(h)) && new Set(hosts).size === hosts.length && hosts.includes('claude'))) return [`${path}: must be a list of hosts from ${HOSTS.join(', ')}, each once, claude among them`];
+  return (hosts as Host[]).flatMap((host) => GRADES.filter((g) => !table[host]?.[g]).map((g) => `${path}: ${host} has no row for ${g}, set grades.${host}.${g}`));
+}
+
+// The grade table: the defaults', each row the machine config sets replacing its own.
+function gradeTable(defaults: Grades, machine: unknown): Grades {
+  const table: Grades = structuredClone(defaults);
+  for (const [host, rows] of entries(isObject(machine) ? machine : {})) table[host as Host] = { ...table[host as Host], ...(rows as object) } as NonNullable<Grades[Host]>;
+  return table;
+}
+
+// The candidates a grade names: its row on each host, in the order of hosts.
+const graded = (grade: Grade, hosts: Host[], table: Grades): Candidate[] => hosts.map((host) => ({ ...(table[host]?.[grade] as { model: string; effort?: string }), host }));
+
+// Each candidate of a checked models section at path, with its key path; a grade names none.
 function candidatesOf(models: unknown, path: string): [string, Candidate][] {
-  const section = models as Partial<Record<ListRole, Candidate[]>> & { review?: unknown[] };
-  const lists: [string, Candidate[]][] = LIST_ROLES.flatMap((role) => (section[role] ? [[`${path}.${role}`, section[role]] as [string, Candidate[]]] : []));
-  for (const [i, entry] of (section.review ?? []).entries()) if (Array.isArray(entry)) lists.push([`${path}.review[${i}]`, entry]);
+  const section = models as Partial<Record<ListRole, unknown>> & { review?: unknown };
+  const lists: [string, Candidate[]][] = LIST_ROLES.flatMap((role) => (Array.isArray(section[role]) ? [[`${path}.${role}`, section[role]] as [string, Candidate[]]] : []));
+  for (const [i, entry] of (Array.isArray(section.review) ? section.review : []).entries()) if (Array.isArray(entry)) lists.push([`${path}.review[${i}]`, entry]);
   return lists.flatMap(([at, list]) => list.map((c, i) => [`${at}[${i}]`, c] as [string, Candidate]));
 }
 
@@ -273,7 +327,7 @@ function scheduleErrors(schedules: unknown, path: string, committed: boolean): s
     if (badRun.length || !isObject(run)) { found.push(...badRun); continue; }
     found.push(...switchErrors(run['enabled'], `${at}.enabled`, committed), ...ownerOnly(run['models'], `${at}.models`, committed));
     if (run['models'] !== undefined && !committed) {
-      const badModels = candidateErrors(run['models'], `${at}.models`, false);
+      const badModels = candidateErrors(run['models'], `${at}.models`, false, false);
       found.push(...badModels);
       // The watcher starts a run on a Claude candidate.
       if (!badModels.length && !(run['models'] as Candidate[]).some((c) => c.host === 'claude')) found.push(`${at}.models: must name a Claude candidate`);
@@ -339,10 +393,13 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
 
 // The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners, watch.exclude and
 // watch.paused lists.
-function machineErrors(doc: unknown): string[] {
+function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
+  const badGrades = doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades');
+  found.push(...badGrades);
+  if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'machine'));
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
@@ -527,7 +584,8 @@ function readCommitted(path: string): Record<string, unknown> | undefined {
 // The layers in order; a file that does not exist is left out, and so are the machine config without env, the local section
 // without its repository or with skipMachine, and the committed file without project or repository, or with skipCommitted.
 function layers({ project, repository: given, repo, env, skipMachine, skipCommitted, listHosts }: Lookup): Found[] {
-  const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: (readJson(DEFAULTS) as { models: unknown }).models, settings: {} }];
+  const defaults = readJson(DEFAULTS) as { models: unknown; grades: Grades };
+  const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: defaults.models, settings: { grades: defaults.grades } }];
   const machine = env && !skipMachine ? machineFile(env) : undefined;
   let machineDoc: unknown;
   try {
@@ -536,7 +594,7 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
     throw error instanceof Refused ? new Refused(error.message, 'machine') : error;
   }
   if (machine && machineDoc !== undefined) {
-    const errors = machineErrors(machineDoc);
+    const errors = machineErrors(machineDoc, defaults.grades);
     if (errors.length) throw new Refused(errors.map((e) => `${machine}: ${e}`).join('\n'), 'machine');
     const { models, repos } = machineDoc as { models?: unknown; repos?: Record<string, unknown> };
     found.push({ layer: 'machine', path: machine, at: 'models', models: models ?? {}, settings: machineDoc as Record<string, unknown> });
@@ -563,11 +621,22 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
       if (lists.get(c.host)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${HOST_NAMES[c.host]} lists no model ${c.model}`);
     }
   }
+  // The grade rows of the machine config's other hosts.
+  const machineFound = found.find(({ layer }) => layer === 'machine');
+  const { hosts, grades } = (machineFound?.settings ?? {}) as { hosts?: Host[]; grades?: unknown };
+  const table = gradeTable(defaults.grades, grades);
+  for (const host of (hosts ?? []).filter((h) => h !== 'claude')) {
+    for (const grade of GRADES) {
+      const model = table[host]?.[grade]?.model ?? '';
+      if (!lists.has(host)) lists.set(host, listedModels(host, env ?? {}));
+      if (lists.get(host)?.includes(model) === false) unlisted.push(`${machineFound?.path}: grades.${host}.${grade}.model: ${HOST_NAMES[host]} lists no model ${model}; set that row in the machine config`);
+    }
+  }
   if (unlisted.length) throw new Refused(unlisted.join('\n'), 'machine');
   return found;
 }
 
-const rank = (c: Candidate) => MODELS.indexOf(c.model) * EFFORTS.length + EFFORTS.indexOf(c.effort ?? '');
+export const rank = (c: { model: string; effort?: string }) => MODELS.indexOf(c.model) * EFFORTS.length + EFFORTS.indexOf(c.effort ?? '');
 const firstClaude = (list: Candidate[]) => list.find((c) => c.host === 'claude');
 const described = (c: Candidate) => [c.host, c.model, c.effort].filter(Boolean).join(' ');
 
@@ -577,17 +646,15 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
   return { host, model, ...(effort === undefined ? {} : { effort }), ...run };
 }
 
-// A checked reviewer entry as resolved.
-function reviewer(entry: Candidate[] | { command: string }, layer: Layer): Reviewer {
-  if (Array.isArray(entry)) return { candidates: entry.map((c) => candidate(c, true)), layer };
-  return { command: entry.command, run: ['sh', '-c', entry.command], layer };
-}
-const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer: '' }) === JSON.stringify({ ...b, layer: '' });
+// The same candidates or command, whether a grade or a list names them.
+const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
+const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
-// worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role, the committed file keeping
-// the other hosts' candidates before it. A repo
-// layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates ranks at least
+// { files, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
+// list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
+// in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
+// layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a committed file what the
 // owner set for the repository on this machine. review is the list of reviewers: the machine layer's list replaces the default's,
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
@@ -601,30 +668,46 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer:
 // layer that sets them.
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
+  const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
+  const hosts = (machine['hosts'] as Host[] | undefined) ?? ['claude'];
+  const grades = gradeTable(found[0]?.settings['grades'] as Grades, machine['grades']);
+  // A checked grade or candidate list as resolved: a grade names its row on each host; a reviewer's Codex candidate gets its run line.
+  const resolved = (value: Grade | Candidate[], layer: Layer, reviews = false): Role =>
+    isGrade(value) ? { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer } : { candidates: value.map((c) => candidate(c, reviews)), layer };
+  const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
+    isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: ['sh', '-c', entry.command], layer };
+  const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
   // Per role, the first Claude candidate of the last layer that names one: a layer naming another host only keeps the floor before it.
-  const floors: Partial<Record<ListRole, { c: Candidate; layer: Layer }>> = {};
+  const floors: Partial<Record<ListRole, { c: Candidate; name: string; layer: Layer }>> = {};
   const review: Reviewer[] = [];
+  const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.host === 'claude').map((c) => ({ c, layer: r.layer })) : []));
+  let defaults: Candidate[] = [];
   const low: string[] = [];
   const lowLayers: Layer[] = [];
   for (const { layer, path, at, models: section } of found) {
-    const listed = (section as { review?: (Candidate[] | { command: string })[] }).review;
+    const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'machine') review.length = 0;
-      for (const r of listed.map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
+      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
+      if (layer === 'default') defaults = claudeOf(review).map(({ c }) => c);
     }
     const lowered: string[] = [];
     for (const role of LIST_ROLES) {
-      const list = (section as Partial<Record<ListRole, Candidate[]>>)[role];
-      if (!list) continue;
+      const value = (section as Partial<Record<ListRole, Grade | Candidate[]>>)[role];
+      if (!value) continue;
+      const next = resolved(value, layer);
       const floor = floors[role];
-      const below = floor && (layer === 'local' || layer === 'committed') ? list.flatMap((c, i) => (c.host === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${c.model} ${c.effort}, below ${floor.c.model} ${floor.c.effort} from the ${floor.layer} layer`] : [])) : [];
+      const repoLayer = layer === 'local' || layer === 'committed';
+      const below = !floor || !repoLayer ? [] : isGrade(value)
+        ? next.candidates.filter((c) => c.host === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+        : value.flatMap((c, i) => (c.host === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) { lowered.push(...below); continue; }
-      // The committed file names Claude candidates only, so the owner's other hosts' candidates before it stay after its own.
-      const kept = layer === 'committed' ? (models[role]?.candidates ?? []).filter((c) => c.host !== 'claude') : [];
-      models[role] = { candidates: [...list.map((c) => candidate(c)), ...kept], layer };
-      const first = firstClaude(list);
-      if (first) floors[role] = { c: first, layer };
+      // The committed file names no other host itself, so the owner's candidates before it on the hosts its value leaves out stay after its own.
+      const kept = layer === 'committed' ? (models[role]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.host === c.host)) : [];
+      models[role] = { ...next, candidates: [...next.candidates, ...kept] };
+      const first = firstClaude(next.candidates);
+      if (first) floors[role] = { c: first, name: label(first, next.grade), layer };
     }
     if (lowered.length) {
       low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
@@ -633,8 +716,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   // A local section that lowers a role is the machine config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'committed') ? 'committed' : 'machine');
-  const claude = review.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.host === 'claude').map((c) => ({ c, layer: r.layer })) : []));
-  const defaults = (found[0]?.models as { review: Candidate[][] }).review.flat().filter((c) => c.host === 'claude');
+  const claude = claudeOf(review);
   const pool = claude.some(({ layer }) => layer !== 'committed') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
   const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
   const files: Resolved['files'] = {};
@@ -688,10 +770,11 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
-  const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
   const watch = (machine['watch'] as Partial<Watch> | undefined) ?? {};
   return {
     files,
+    hosts,
+    grades,
     models: { ...models, review } as Resolved['models'],
     verifier: candidate(verifier),
     features,
@@ -761,20 +844,22 @@ function main() {
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listHosts: true }), warnings: [] };
   const fallback = `the ${HOST_NAMES[host as Host]} default model`;
   const model = (c: Candidate | undefined) => (c ? [c.model, c.effort].filter(Boolean).join(' ') : fallback);
-  // A role's model on the hook's host: its first candidate there, else the host's default model.
-  const onHost = (r: Role) => model(r.candidates.find((c) => c.host === host));
+  // A role's candidate on the hook's host, without reading usage: a grade's row there, else its first candidate there.
+  const here = (r: Role) => { const row = r.grade === undefined ? undefined : result.grades[host as Host]?.[r.grade]; return row ? candidate({ ...row, host: host as Host }) : r.candidates.find((c) => c.host === host); };
+  // A role's model on the hook's host, else the host's default model.
+  const onHost = (r: Role) => model(here(r));
   // A command shown in full would fill every session's context; its run line is in --json.
   const command = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
   // On the hook's host a reviewer runs its first candidate that runs here: one on this host, or one with a run line.
   const runs = (r: Reviewer) => {
     if (!('candidates' in r)) return command(r);
-    const c = r.candidates.find((c) => c.host === host || c.run);
+    const c = (r.grade === undefined ? undefined : here(r)) ?? r.candidates.find((c) => c.host === host || c.run);
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = host === 'claude' ? model(result.verifier) : fallback;
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent, Claude ones at effort high when critical; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical, at effort high or its own when higher), light ${onHost(result.models.light)} (gather, research, recheck).`;
+    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (gather, research, recheck). Critical work runs this host's reviewers and the verifier one effort step higher (${(host === 'codex' ? CODEX_EFFORTS : EFFORTS).join(', ')}; the highest stays).`;
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles, notes].join('\n');
@@ -784,8 +869,11 @@ function main() {
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
-  for (const role of LIST_ROLES) console.log(`${role}: ${ranked(result.models[role].candidates)} (${result.models[role].layer})`);
-  console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? ranked(r.candidates) : command(r)} (${r.layer})`).join(', ')}`);
+  // A grade first, then the candidates it names.
+  const shownRole = (r: Role) => `${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}`;
+  console.log(`hosts: ${result.hosts.join(', ')}`);
+  for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
+  console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : command(r)} (${r.layer})`).join(', ')}`);
   console.log(`verifier: ${model(result.verifier)}`);
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
   console.log(`features: ${Object.entries(result.features).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);

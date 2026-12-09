@@ -26,7 +26,7 @@
           "description": "Which model runs the step. Use a stronger one for planning, building and review, a cheaper one for reading and lookups."
         },
         "effort": {
-          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "enum": ["medium", "high", "xhigh", "max"],
           "description": "How much thinking the model spends. Raise it for a step that misses problems, lower it to save time and cost."
         }
       }
@@ -36,6 +36,13 @@
       "type": "array",
       "minItems": 1,
       "items": { "$ref": "#/$defs/candidate" }
+    },
+    "grade": {
+      "enum": ["fast", "standard", "frontier"],
+      "description": "A grade, which the grade table maps to a model and effort on each host your machine config names: on Claude, frontier is opus high, standard sonnet medium, fast haiku medium."
+    },
+    "role": {
+      "anyOf": [{ "$ref": "#/$defs/grade" }, { "$ref": "#/$defs/candidates" }]
     },
     "off": {
       "type": "boolean",
@@ -120,21 +127,25 @@
       },
       "properties": {
         "build": {
-          "$ref": "#/$defs/candidates",
-          "description": "The candidates of a session CedarLoom starts to build, such as a worker, first one first. A session you start runs on your model."
+          "$ref": "#/$defs/role",
+          "description": "A session CedarLoom starts to build, such as a worker: a grade, or candidates first one first. A session you start runs on your model.",
+          "default": "frontier"
         },
         "review": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "$ref": "#/$defs/candidates" },
-          "description": "The reviewers of a change, each a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A repository file adds reviewers to those of your machine config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's spec check and recheck."
+          "anyOf": [
+            { "$ref": "#/$defs/grade" },
+            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }
+          ],
+          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A repository file adds reviewers to those of your machine config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's spec check and recheck.",
+          "default": "frontier"
         },
         "light": {
-          "$ref": "#/$defs/candidates",
-          "description": "The candidates of lookups, research and the recheck of a fix in the default flow, first one first."
+          "$ref": "#/$defs/role",
+          "description": "Lookups, research and the recheck of a fix in the default flow: a grade, or candidates first one first.",
+          "default": "standard"
         }
       },
-      "description": "The candidates of each role in this project, over CedarLoom's defaults and your machine config: a list of { host, model, effort } in order of preference. A repository file may raise build and light, never lower them: each of its candidates ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it."
+      "description": "The model of each role in this project, over CedarLoom's defaults and your machine config: a grade (balanced: the grade's model on each host of your machine config), or a list of { host, model, effort } in order of preference (strict). A repository file may raise build and light, never lower them: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it."
     },
     "features": {
       "type": "object",
