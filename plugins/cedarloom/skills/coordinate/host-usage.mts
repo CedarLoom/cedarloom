@@ -77,7 +77,7 @@ export function parseClaudeUsage(answer: unknown): Account {
   const window = (w: unknown, key: string): Window | null => {
     if (w === undefined || w === null) return null;
     if (!isObject(w) || !percent(w[key])) throw new Error('claude sent a window without a percentage');
-    return { pct: w[key] as number, resetsAt: iso(w['resets_at'], 'claude') };
+    return { pct: w[key], resetsAt: iso(w['resets_at'], 'claude') };
   };
   const models: Record<string, Windows> = {};
   for (const l of Array.isArray(limits['limits']) ? limits['limits'] : []) {

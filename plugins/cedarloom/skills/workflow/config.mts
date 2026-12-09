@@ -30,7 +30,7 @@ export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
 export const LOW = /(?:^|-)(?:minimal|low)$/i;
 export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
-const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
+const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
 const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;

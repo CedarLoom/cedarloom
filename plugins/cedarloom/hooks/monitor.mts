@@ -17,7 +17,7 @@ const { hook_event_name: event, session_id: session, cwd } = JSON.parse(readFile
 // adapter passes the plugin folder when the agent has no folder: that is not the session's.
 const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
 const agentFolder = typeof cwd === 'string' && isAbsolute(cwd) && real(cwd) !== real(fileURLToPath(new URL('..', import.meta.url)));
-const repo = agentFolder && typeof session === 'string' && /^[\w.:@-]{1,100}$/.test(session) ? usageRepo(cwd as string) : undefined;
+const repo = agentFolder && typeof session === 'string' && /^[\w.:@-]{1,100}$/.test(session) ? usageRepo(cwd) : undefined;
 if (repo) {
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local', 'state'), 'cedarloom');

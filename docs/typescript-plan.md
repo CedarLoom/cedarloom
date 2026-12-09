@@ -112,7 +112,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 - `target` and `lib` `es2024`: Node.js 22 runs ES2024, and no script on `main` uses a newer library API (census below).
 - `noPropertyAccessFromIndexSignature` turns `process.env.NAME` into `process.env['NAME']` (17 lines on `main`).
 
-`.oxlintrc.json`, with `oxlint` 1.95.0 and `oxlint-tsgolint` 7.0.2008 as exact `devDependencies`:
+`.oxlintrc.json`, with `oxlint` 1.96.0 and `oxlint-tsgolint` 7.0.2009 as exact `devDependencies`:
 
 ```json
 {
@@ -147,7 +147,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 }
 ```
 
-- No suppression file and no per-file override: a finding is fixed in the code. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
+- No suppression file and no per-file override: a finding is fixed in the code. `.oxlintrc.json` turns off each rule the sources already in `.mts` break, with a one-line reason; a rule comes on once the sources pass it. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
 
 ## Checks
 
