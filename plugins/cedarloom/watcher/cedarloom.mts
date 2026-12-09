@@ -1529,7 +1529,7 @@ function status() {
 function list() {
   return readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
-    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.issues ? { issues: j.issues } : {}), ...(j.schedule ? { schedule: j.schedule } : {}),
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.issues ? { issues: j.issues } : {}), ...(j.schedule ? { schedule: j.schedule } : {}),
     status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.ended ? 'ended' : j.waits ? 'needs-you' : 'running',
   }));
 }

@@ -11,6 +11,7 @@ cedarloom start
 cedarloom stop
 cedarloom status
 cedarloom list
+cedarloom overview
 cedarloom poll
 ```
 
@@ -31,7 +32,8 @@ node <plugin folder>/watcher/cedarloom.mts poll
 - `end` ends the watcher alone, waiting up to 10 minutes for a poll that runs and never killing it, since a poll killed while it starts a worker leaves that worker out of `jobs.json`. Its workers, coordinators and scheduled runs keep running, and the next `start` picks each up from `jobs.json`, ending it as it would have. A watcher still in its poll at the limit gets `"watcher": "ending"` and exit 1: it ends after that poll. `cedarloom update` uses it to restart the watcher with a new plugin version.
 - `status` prints whether the watcher runs, its process id, when its last poll ended and its log file. When it does not run but ran before, `status` also prints the end line of its last run, or `not logged` after a `SIGKILL` or a power loss.
 - When the watcher process ends, it logs one line `ended: <cause>`: the signal (`SIGTERM`, `SIGINT` or `SIGHUP`), the uncaught exception or unhandled rejection, or the exit code.
-- `list` prints the workers, coordinators and scheduled runs of `jobs.json` that the watcher has not handled yet, as its last poll left them: repository, pull request, alerts or issues, runtime, and `running`, `needs-you` (it waits for an answer), `ended`, `stopped` or `out of time`.
+- `list` prints the workers, coordinators and scheduled runs of `jobs.json` that the watcher has not handled yet, as its last poll left them: repository, pull request (`followUp` for a follow-up worker), alerts, issue (of a coordinator's worker, or the owner issue a fix worker retries) or issues, runtime, start time, and `running`, `needs-you` (it waits for an answer), `ended`, `stopped` or `out of time`.
+- `cedarloom overview`, which the script has no command for, prints in one view what `status`, `list` and the log say, with the open and recently merged pull requests of your gh login in the watched repositories ([the `cedarloom` command](../cli/README.md)).
 - `poll` wakes a running watcher for a poll now: it sends `SIGUSR1` to the process `watcher.json` names, which ends the wait between polls as an event does ([Event hint](#event-hint)), at the earliest a minute after the last poll ended. That poll also reads the ready issues of each repository where `readyIssues` is on ([Ready issues](#ready-issues)); an event's poll does not. A watcher that has ended no poll since its start, an older one included, is not signalled: without the handler its poll sets, Node.js would open its debugger.
 - The watcher keeps its files in `$XDG_STATE_HOME/cedarloom/watcher/` (`~/.local/state` when the variable is unset or not absolute): `watcher.log`, `jobs.json` (its workers), `alerts.json` (the alerts it handled), `schedules.json` (when each scheduled run last started, or its latest time while it waits for its first start or is off), `parked.json` (the ready issues whose worker [parked](#ready-issues)), `outcomes.jsonl` (how each worker ended, for the report page: [Worker outcomes](monitor.md#worker-outcomes)) and `watcher.json` (its process, when its last poll ended and its end line). Its own clones go to `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` (`~/.local/share` when the variable is unset or not absolute), in lower case ([Which repositories](#which-repositories)).
 

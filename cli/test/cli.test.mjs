@@ -179,6 +179,84 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
+test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': '/tmp/o-r' } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const job = (fields) => ({ runtime: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([
+    job({ job: 'c1', issues: [7] }),
+    job({ job: 'f1', pr: 3, followUp: true, waits: true }),
+    job({ job: 'w1', issue: 9, stopped: true }),
+    job({ job: 'h1', pr: 5, handled: true }),
+  ]));
+  writeFileSync(join(state, 'watcher.log'), [
+    '2026-12-09T07:00:00.000Z started',
+    '2026-12-09T07:00:01.000Z o/r#5: follow-up held: host: ceiling 1',
+    '2026-12-09T07:00:02.000Z o/r#3: needs-owner: 2 follow-ups ran and still a failed check',
+    '2026-12-09T08:00:00.000Z ended: signal SIGTERM',
+    '2026-12-09T09:00:00.000Z started',
+    '2026-12-09T09:00:01.000Z o/r#3 reviews: at abc1234 review requested from a',
+    '2026-12-09T09:03:00.000Z o/r#3: skip: it waits for the owner (needs-owner)',
+    '2026-12-09T09:00:01.000Z o/r#4: wait: merge is off',
+    '2026-12-09T09:00:02.000Z o/r#7: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r#8: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r#12: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r ready issues: coordinator c0 started for #8',
+    '2026-12-09T09:00:02.000Z o/r#11: follow-up held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z cleanup o/r: deleted branches b, which held abc1234',
+    '2026-12-09T09:00:02.000Z o/s main: red at def5678, merges held, owner issue #2',
+    '2026-12-09T09:00:02.000Z o/r ready issues: coordinator held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z o/r main: red at abc1234, merges held, owner issue #10',
+    '',
+  ].join('\n'));
+  const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
+  const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 2: a failed check. A worker is on it.` });
+  const data = {
+    viewer: { login: 'me' },
+    open: { issueCount: 3, nodes: [
+      open(4, 'o/r', `A title long enough to be cut ${'x'.repeat(80)}`, [], []),
+      open(3, 'o/r', 'Three', ['needs-owner'], [followUp('me', 1), followUp('someone', 2), followUp('me', 2)]),
+      open(1, 'x/y', 'Not watched', [], []),
+    ] },
+    merged: { issueCount: 3, nodes: [
+      { number: 2, title: 'Two', url: 'https://github.com/o/r/pull/2', repository: { nameWithOwner: 'o/r' }, mergedAt: new Date(Date.now() - 3_600_000).toISOString() },
+      { number: 1, title: 'Old', url: 'https://github.com/o/r/pull/1', repository: { nameWithOwner: 'o/r' }, mergedAt: '2020-01-01T00:00:00Z' },
+      { number: 6, title: 'Elsewhere', url: 'https://github.com/x/y/pull/6', repository: { nameWithOwner: 'x/y' }, mergedAt: new Date().toISOString() },
+    ] },
+    // An alias that fails (a deleted issue) makes gh exit 1 with the rest printed: the pull requests still count.
+    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' } },
+    r1: { head: { target: { statusCheckRollup: { state: 'SUCCESS' } } } },
+  };
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+
+  const out = run('overview', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.doesNotMatch(out.stderr, /not read/);
+  const o = JSON.parse(out.stdout);
+  assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z ended: signal SIGTERM', 'plain', 'auto']);
+  assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['coordinator', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
+  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.watcher]), [
+    [3, 'failure', 'blocked', 2, 'needs-owner: 2 follow-ups ran and still a failed check', 'skip: it waits for the owner (needs-owner)'],
+    [4, 'failure', 'blocked', 0, null, 'wait: merge is off'],
+  ]);
+  assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
+  assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
+    ['o/r#12', 'not picked: blocked by #6'],
+    ['o/r ready issues', 'coordinator held: host: ceiling 2'],
+    ['o/r main', 'red at abc1234, merges held, owner issue #10'],
+  ]);
+
+  const text = run('overview');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
+  assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
+  for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
+});
+
 test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
