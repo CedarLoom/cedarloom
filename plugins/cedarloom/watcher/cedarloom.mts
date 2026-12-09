@@ -4,7 +4,7 @@
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. No agent runs
 // until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start | stop | end | status | list | poll
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -23,6 +23,7 @@ import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
+import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { coordinatorBrief, limits, paths, pick, PRIORITIES, type Open } from './ready.mts';
 import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
 import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, infraReruns, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, rateGate, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
@@ -40,7 +41,7 @@ type Job = { job: string; runtime: string; repo: string; pr?: number; coordinato
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null; parked?: string[] } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -223,8 +224,9 @@ function merge(repo: string, n: number, head: string, base: string): string {
 
 // The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in rank order; claude
 // keeps Claude's alone, for a coordinator or a scheduled run, whose unattended runs are tested on Claude Code only. candidate is
-// the first one with room, which startWorker starts.
+// the first one with room, which startWorker starts. An open machine incident holds every start.
 function admitted(poll: Poll, build: Build, claude = false) {
+  if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null };
   const { cfg, running } = poll;
   const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)));
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
@@ -429,7 +431,7 @@ function countJob(job: Job, jobs: Job[]) {
 // default branch commit whose owner issue the watcher opened or updated; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; cleaned?: number; self?: string };
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; redIssued: Map<string, string>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1268,6 +1270,51 @@ export function cycle(memory: Memory) {
   return { cfg, repos, handled: poll.handled, unread };
 }
 
+// The machine checks (machine.mts), before each poll, on the engine the machine config names (containerEngine) and no other: an unused
+// Podman holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
+// that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
+export async function checkMachine(machine: { incident: Incident | null }) {
+  const cfg = loader([]);
+  if (cfg.containerEngine !== 'podman') {
+    if (machine.incident) log('machine check: no containerEngine, the machine incident ends');
+    machine.incident = null;
+    return;
+  }
+  // A podman on no folder of PATH fails Podman answers.
+  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const now = readings(run, process.platform === 'linux');
+  for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`);
+  const { incident, notification } = step(machine.incident, now);
+  machine.incident = incident;
+  if (incident && !incident.started && now.some((r) => r.check === ANSWERS && !r.ok)) {
+    incident.started = true;
+    const done = (e: unknown) => log(e ? `machine check: podman machine start failed: ${message(e)}` : 'machine check: podman machine start ran');
+    try { execFile(program('podman'), ['machine', 'start'], { env: env(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
+  }
+  if (notification) await notify(notification, cfg.files.machine);
+}
+
+// A notification to the log, the desktop (osascript on macOS, notify-send on Linux where installed) and, with notify.ntfy in the
+// machine config, one POST to that ntfy topic. The topic URL is a secret: it is read from the machine config here alone and never logged.
+async function notify(text: string, machineFile: string | undefined) {
+  log(text);
+  let local: [string, string[]] | null = null;
+  try {
+    if (process.platform === 'darwin') local = [program('osascript'), ['-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "CedarLoom"', '-e', 'end run', text]];
+    else local = [program('notify-send'), ['CedarLoom', text]];
+  } catch { /* no notifier installed */ }
+  if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`); }
+  // The loader checked the machine config this poll, notify.ntfy included.
+  const ntfy = machineFile === undefined ? undefined : readJson<{ notify?: { ntfy?: string } }>(machineFile, {}).notify?.ntfy;
+  if (!ntfy) return;
+  try {
+    // No redirect: one could send the topic elsewhere or in clear text.
+    const r = await fetch(ntfy, { method: 'POST', body: text, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    await r.body?.cancel();
+    if (!r.ok) log(`ntfy notification not sent: HTTP ${r.status}`);
+  } catch (e) { log(`ntfy notification not sent: ${message(e)}`); }
+}
+
 // The working folders of this machine's processes that this user can read: /proc on Linux, lsof elsewhere.
 function cwds(): string[] {
   if (process.platform === 'linux') return readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).flatMap((pid) => { try { return [readlinkSync(`/proc/${pid}/cwd`)]; } catch { return []; } });
@@ -1425,12 +1472,13 @@ async function run() {
   const listening = listeners(program('gh'), env(), wake.hint, log);
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
-  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() };
+  const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), machine: { incident: null } };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   log('started');
   for (;;) {
     try {
+      try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`); }
       const { cfg, repos, handled, unread } = cycle(memory);
       listening.update(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.

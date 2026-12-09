@@ -40,9 +40,10 @@ const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
-// command this machine runs.
+// command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
+// its starts (containerEngine).
 // hosts and grades are machine-only for the same reason: only the owner names a host other than Claude.
-const MACHINE_ONLY = ['hosts', 'grades', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch'];
+const MACHINE_ONLY = ['hosts', 'grades', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
 // request can change, may set neither.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
@@ -129,6 +130,7 @@ type Resolved = {
   workerPermissionMode: string;
   runtime: string;
   terminalCommand: string[] | null;
+  containerEngine: string | null;
   worktreesBesideClone: boolean;
   coordinatorHours: number;
   sessionHours: number;
@@ -400,6 +402,13 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return found;
 }
 
+// An https URL with a topic path and nothing else: the topic name is the secret, so it travels encrypted (https://docs.ntfy.sh/publish/).
+function ntfyTopic(value: unknown): boolean {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname.length > 1;
+}
+
 // The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners, watch.exclude and
 // watch.paused lists.
 function machineErrors(doc: unknown, defaults: Grades): string[] {
@@ -424,6 +433,13 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   for (const key of ['coordinatorHours', 'sessionHours']) {
     const hours = doc[key];
     if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push(`${key}: must be a whole number from 1 to 168`);
+  }
+  if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
+  const notify = doc['notify'];
+  if (notify !== undefined) {
+    const bad = unknownKeys(notify, 'notify', ['ntfy']);
+    if (bad.length || !isObject(notify)) found.push(...bad);
+    else if (notify['ntfy'] !== undefined && !ntfyTopic(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
@@ -664,7 +680,7 @@ const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command :
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
-// worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
+// containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
 // layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -810,6 +826,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     runtime: (machine['runtime'] as string | undefined) ?? 'plain',
     terminalCommand: (machine['terminalCommand'] as string[] | undefined) ?? null,
+    containerEngine: (machine['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: machine['worktreesBesideClone'] === true,
     coordinatorHours: (machine['coordinatorHours'] as number | undefined) ?? COORDINATOR_HOURS,
     sessionHours: (machine['sessionHours'] as number | undefined) ?? SESSION_HOURS,
@@ -914,6 +931,7 @@ function main() {
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`runtime: ${shown(result.runtime)}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
+  console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
   console.log(`coordinatorHours: ${result.coordinatorHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
