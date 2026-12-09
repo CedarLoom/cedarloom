@@ -44,6 +44,7 @@ export type Pr = {
   mergeable: string;
   mergeStateStatus: string;
   statusCheckRollup: Check[] | null;
+  createdAt: string;
   updatedAt: string;
   // GitHub's review state: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or empty when no review is required.
   reviewDecision: string;

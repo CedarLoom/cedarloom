@@ -11,7 +11,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': join(root, 'a'), 'o/r': join(root, 'r') } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
 
 const RED = 'b'.repeat(40);
 const HEAD = 'c'.repeat(40);
@@ -60,7 +60,7 @@ const run = (red) => {
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher red default branch: a repository whose default branch turned red is polled first, and while its fix waits for room no other worker starts', () => {
+test('watcher red default branch: a red default branch's fix comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);
   const { lines, gh } = run(new Map());
   assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), lines.join('\n'));

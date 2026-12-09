@@ -157,15 +157,19 @@ function report(args: string[]): Command {
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 
-// The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
-// to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos, o/site.github.io, merge), to
-// the end under watch.repos, whose entries are clone paths.
+// The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
+const WATCH_KEYS = ['path', 'priority'];
+
+// The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
+// that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
+// o/site.github.io, merge), of its watch entry under the others (watch.repos.o/site.github.io.priority).
 function keyPath(text: string): string[] {
   const parts = text.split('.');
-  const at = parts[0] === 'repos' ? 1 : parts[0] === 'watch' && parts[1] === 'repos' ? 2 : -1;
+  const at = parts[0] === 'repos' ? 1 : parts[0] !== 'watch' ? -1 : parts[1] === 'repos' ? 2 : parts[1] === 'owners' && parts[3] === 'repos' ? 4 : -1;
   if (at < 0 || !parts[at]?.includes('/')) return parts;
+  const keys = at === 1 ? REPO_KEYS : WATCH_KEYS;
   let end = at + 1;
-  while (end < parts.length && (at === 2 || !REPO_KEYS.includes(parts[end] ?? ''))) end++;
+  while (end < parts.length && !keys.includes(parts[end] ?? '')) end++;
   return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }
 
@@ -215,17 +219,22 @@ export function edit(doc: Doc, c: Command): Doc {
   else if (c.name === 'resume') drop(listOf(watch, 'paused'), c.repo);
   else if (c.name === 'watch add' || c.name === 'watch remove') {
     const [owner = '', name] = c.target.split('/');
-    const owners = listOf(watch, 'owners');
-    if (name === undefined && c.name === 'watch add') add(owners, owner);
-    else if (name === undefined) drop(owners, owner);
-    else if (c.name === 'watch add') {
-      drop(listOf(watch, 'exclude'), c.target);
-      if (c.path !== undefined) section(watch, 'repos')[keyOf(section(watch, 'repos'), c.target)] = c.path;
-      else if (!owners.some((o) => same(o, owner))) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
-    } else {
-      const repos = section(watch, 'repos');
-      delete repos[keyOf(repos, c.target)];
-      if (owners.some((o) => same(o, owner))) add(listOf(watch, 'exclude'), c.target);
+    const owners = section(watch, 'owners');
+    const login = keyOf(owners, owner);
+    const watched = Object.hasOwn(owners, login);
+    if (name === undefined && c.name === 'watch add') section(owners, login);
+    else if (name === undefined) delete owners[login];
+    else {
+      // A watched owner's repository has its entry under that owner, any other one in watch.repos.
+      const repos = watched ? section(section(owners, login), 'repos') : section(watch, 'repos');
+      if (c.name === 'watch add') {
+        drop(listOf(watch, 'exclude'), c.target);
+        if (c.path !== undefined) section(repos, keyOf(repos, c.target))['path'] = c.path;
+        else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
+      } else {
+        delete repos[keyOf(repos, c.target)];
+        if (watched) add(listOf(watch, 'exclude'), c.target);
+      }
     }
   }
   return doc;
@@ -476,10 +485,10 @@ function doctor(json: boolean) {
     const cfg = run(process.execPath, [loaderPath(), '--json']);
     line('config', cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
     if (cfg.status === 0) {
-      // The repositories the machine config names; those of watch.owners need discovery, which the watcher does.
-      let doc: { watch?: { repos?: Doc }; repos?: Doc } = {};
+      // The repositories the machine config names; the rest of watch.owners need discovery, which the watcher does.
+      let doc: { repos?: Doc } = {};
       try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
-      for (const repo of new Set([...Object.keys(doc.watch?.repos ?? {}), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
+      for (const repo of new Set([...entryNames(JSON.parse(cfg.stdout) as Resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
         line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       }
@@ -652,25 +661,31 @@ const gh = (...args: string[]) => {
 function resolved(input: string | undefined, ...args: string[]) {
   const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
   if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
-  return JSON.parse(out.stdout) as { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { repos: Record<string, string>; owners: string[]; exclude: string[] } };
+  return JSON.parse(out.stdout) as Resolved;
 }
+type WatchEntry = { path?: string; priority?: string };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { owners: Record<string, { priority?: string; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; exclude: string[] } };
+// The repositories with a watch entry, under their owner or in watch.repos.
+const entryNames = ({ watch }: Resolved) => [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(watch.repos)];
 
 // As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
-// The watched repositories: watch.repos, and each watch.owners login's own ones, not archived, forks or excluded, that it can push to.
+// The watched repositories: those with a watch entry, and each watch.owners login's own ones, not archived, forks or excluded, that
+// it can push to.
 function watchedRepos(): string[] {
-  const { watch } = resolved(undefined);
+  const cfg = resolved(undefined);
+  const { watch } = cfg;
   const excluded = new Set(watch.exclude.map((r) => r.toLowerCase()));
   const all = new Map<string, string>();
-  for (const owner of watch.owners) {
+  for (const owner of Object.keys(watch.owners)) {
     let listed: Listed[];
     try { listed = gh('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); continue; }
     for (const r of listed) {
       if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && !r.isArchived && !r.isFork && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !excluded.has(r.nameWithOwner.toLowerCase())) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
     }
   }
-  for (const repo of Object.keys(watch.repos)) all.set(repo.toLowerCase(), repo);
+  for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
   return [...all.values()];
 }
 
@@ -951,14 +966,14 @@ function overview(since: number) {
     else if (found.issueCount > 100) console.error(`note: the newest 100 of ${found.issueCount} ${part} pull requests of the gh login read`);
   }
 
-  // A repository in watch.repos, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
+  // A repository with a watch entry, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
   // Fewer than 2 among the newest 100 comments of a pull request with more is not known: null.
   const followUps = (p: OpenNode) => {
     const n = p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
     return n < 2 && p.comments.totalCount > p.comments.nodes.length ? null : n;
   };
-  const watched = (r: FoundPr['repository']) => Object.keys(cfg.watch.repos).some((k) => same(k, r.nameWithOwner))
-    || (cfg.watch.owners.some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
+  const watched = (r: FoundPr['repository']) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
+    || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
       && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !cfg.watch.exclude.some((k) => same(k, r.nameWithOwner)));
   const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
