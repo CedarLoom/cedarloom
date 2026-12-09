@@ -63,7 +63,12 @@ export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> 
         const n = deref(node);
         if (n.enum) return n.enum.join(', ');
         if (n.minimum !== undefined && n.maximum !== undefined) return `${n.minimum} to ${n.maximum}`;
-        return n.anyOf?.map(allowedOf).find(Boolean) ?? null;
+        // A branch of anyOf with allowed values is named by its type, as in grade: fast, standard, frontier.
+        const branches = n.anyOf?.map((b) => {
+          const allowed = allowedOf(b);
+          return allowed && `${typeOf(b)}: ${allowed}`;
+        });
+        return branches?.filter(Boolean).join('; ') || null;
       };
       const fallbackOf = (node: Node): Field['fallback'] => {
         const value = node.default;
