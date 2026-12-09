@@ -1,7 +1,24 @@
 {
   "models": {
-    "build": [{ "host": "claude", "model": "opus", "effort": "medium" }],
-    "review": [[{ "host": "claude", "model": "opus", "effort": "medium" }]],
-    "light": [{ "host": "claude", "model": "sonnet", "effort": "medium" }]
+    "build": "frontier",
+    "review": "frontier",
+    "light": "standard"
+  },
+  "grades": {
+    "claude": {
+      "frontier": { "model": "opus", "effort": "high" },
+      "standard": { "model": "sonnet", "effort": "medium" },
+      "fast": { "model": "haiku", "effort": "medium" }
+    },
+    "codex": {
+      "frontier": { "model": "gpt-6.2-astra", "effort": "high" },
+      "standard": { "model": "gpt-6.2-sol", "effort": "medium" },
+      "fast": { "model": "gpt-6-luna", "effort": "medium" }
+    },
+    "antigravity": {
+      "frontier": { "model": "gemini-4-carbon-high" },
+      "standard": { "model": "gemini-4-neon-medium" },
+      "fast": { "model": "gemini-4-hydrogen-medium" }
+    }
   }
 }
