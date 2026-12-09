@@ -247,7 +247,7 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
   assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
 });
 
-test('watcher cleanup: a stopped worker container in a job folder goes a day after it stopped, with the images built for it; a running, a young one and one outside the job folders stay', (t) => {
+test('watcher cleanup: a stopped worker container in a job folder goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age and one outside the job folders stay, and so does an image of a project without the job id', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-containers-')));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -278,12 +278,18 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
       container('composed', false, '2026-12-07T12:00:00Z', '0001-01-01T00:00:00Z', { 'com.docker.compose.project.working_dir': `${worktree}/.devcontainer`, 'com.docker.compose.project': 'cl-00000000', 'com.docker.compose.service': 'app' }),
       container('running', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', { 'devcontainer.local_folder': worktree }),
       container('young', false, '2026-12-01T12:00:00Z', '2026-12-09T11:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'com.docker.compose.project': 'young', 'com.docker.compose.service': 'app' }),
+      container('fresh', false, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', { 'devcontainer.local_folder': worktree }),
+      container('unknown', false, undefined, undefined, { 'devcontainer.local_folder': worktree }),
+      container('myapp', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'com.docker.compose.project': 'myapp', 'com.docker.compose.service': 'app' }),
       container('outside', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': '/elsewhere/project', 'com.docker.compose.project': 'elsewhere', 'com.docker.compose.service': 'app' }),
+      container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/plain-adapter-old/00000000-0000-4000-8000-00000000000b/worktree' }),
     ],
     images: [
       'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d:latest',
       'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d-uid:latest',
       'localhost/cl-00000000_app:latest',
+      'cl-00000000-app:latest',
+      'localhost/myapp_app:latest',
       'localhost/young_app:latest',
       'localhost/elsewhere_app:latest',
       'docker.io/library/node:22',
@@ -293,13 +299,13 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
 
   const out = removeContainers(staleContainers(jobContainers([jobs]), now));
-  assert.deepEqual(logged('rm'), ['vsc', 'composed']);
+  assert.deepEqual(logged('rm'), ['vsc', 'composed', 'myapp']);
   assert.deepEqual(logged('rmi'), [
     'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d-uid:latest',
     'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d:latest',
     'localhost/cl-00000000_app:latest',
+    'cl-00000000-app:latest',
   ]);
-  assert.deepEqual(out.removed, ['podman vsc', 'podman composed']);
-  assert.ok(out.kept.some((line) => line.startsWith('podman running ')));
-  assert.ok(out.kept.some((line) => line.startsWith('podman young ')));
+  assert.deepEqual(out.removed, ['podman vsc', 'podman composed', 'podman myapp']);
+  for (const kept of ['running', 'young', 'fresh', 'unknown']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
 });

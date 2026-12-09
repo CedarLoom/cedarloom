@@ -141,10 +141,11 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
-// An adapter's cleanup output: the built-in adapters name the containers of the job's worktree and their images they removed, and those they kept.
-type Removed = { removed: string[]; images: string[]; kept: string[] };
+// An adapter's cleanup output: the built-in adapters name the containers of the job's worktree and the images built for them that
+// they removed, and those they kept; an adapter of your own may leave out images.
+type Removed = { removed: string[]; images?: string[]; kept: string[] };
 type Cleaned = { removed: boolean; reason?: string; containers?: Removed };
-const removals = (c: Removed) => [...(c.removed.length ? [`containers ${c.removed.join(', ')} removed`] : []), ...(c.images.length ? [`images ${c.images.join(', ')} removed`] : []), ...c.kept];
+const removals = (c: Removed) => [...(c.removed.length ? [`containers ${c.removed.join(', ')} removed`] : []), ...(c.images?.length ? [`images ${c.images.join(', ')} removed`] : []), ...c.kept];
 const cleaned = (out: Cleaned) => (out.removed ? ['removed', ...(out.containers ? removals(out.containers) : [])].join('; ') : `kept: ${out.reason}`);
 
 // A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
@@ -1674,7 +1675,7 @@ const configDirs = () => {
   return set && isAbsolute(set) ? [...dirs, set] : dirs;
 };
 
-// The daily cleanup, on this machine only: removes ended workers through the adapter (their stopped containers too), also for a
+// The daily cleanup, on this machine only: removes ended workers through the adapter (their stopped containers and images too), also for a
 // repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only

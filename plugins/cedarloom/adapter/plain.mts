@@ -317,9 +317,12 @@ export function jobContainers(folders: string[]): Containers {
 
 // The image repositories built for a container, by its labels: Compose names its build <project>_<service> (podman-compose) or
 // <project>-<service> (Docker Compose), the dev container CLI vsc-<folder name>-<sha256 of the folder>, with -features and -uid builds on top.
+// A Compose project counts only when it ends with the job id's first 8 characters, as composeProject names it (podman-compose drops
+// the dash): without COMPOSE_PROJECT_NAME, the project is the compose file's name, which the repository's own clone shares.
 const builtFor = (labels: Record<string, string>) => {
   const project = labels['com.docker.compose.project'], service = labels['com.docker.compose.service'], folder = labels['devcontainer.local_folder'];
-  const compose = project && service ? [`${project}_${service}`, `${project}-${service}`] : [];
+  const job = FOLDER_LABELS.map((label) => labels[label]).find(Boolean)?.split(sep).find((part) => JOB_ID.test(part))?.slice(0, 8);
+  const compose = project && service && job && project.replace(/[-_]/g, '').endsWith(job) ? [`${project}_${service}`, `${project}-${service}`] : [];
   const vsc = folder ? new RegExp(`^vsc-.*-${createHash('sha256').update(folder).digest('hex')}(-features)?(-uid)?$`) : null;
   return (repository: string) => compose.includes(repository) || !!vsc?.test(repository);
 };
