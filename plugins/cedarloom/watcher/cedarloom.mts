@@ -19,6 +19,7 @@ import { checkStates } from '../skills/coordinate/merge.mjs';
 import { escaped, repoOf } from '../skills/coordinate/policy.mjs';
 import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
+import { secretUrl } from '../skills/workflow/config.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
@@ -1294,8 +1295,18 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (notification) await notify(notification, cfg.files.machine);
 }
 
-// The machine config's notify URLs, which the loader checked this poll. Each is a secret: read here alone and never logged.
-const notifyUrls = (machineFile: string | undefined) => (machineFile === undefined ? undefined : readJson<{ notify?: { ntfy?: string; heartbeat?: string } }>(machineFile, {}).notify);
+// The machine config's notify URL of key, a secret: read here alone and never logged. Checked again, as the file may have changed since
+// the loader read it at the poll's start; an unreadable file or a URL no longer valid sends nothing and is logged as `<what> not sent`.
+function notifyUrl(machineFile: string | undefined, key: 'ntfy' | 'heartbeat', what: string): string | undefined {
+  if (machineFile === undefined) return undefined;
+  let url: unknown;
+  // Not the error's text: a JSON error quotes the file.
+  try { url = readJson<{ notify?: Record<string, unknown> }>(machineFile, {}).notify?.[key]; } catch { log(`${what} not sent: the machine config was not read`); return undefined; }
+  if (url === undefined) return undefined;
+  if (secretUrl(url)) return url as string;
+  log(`${what} not sent: notify.${key} is no https URL as the config needs`);
+  return undefined;
+}
 
 // One request to a notify URL. No redirect: one could send the secret elsewhere or in clear text. A failure is logged as `<what> not sent`.
 async function send(url: string, init: RequestInit, what: string) {
@@ -1309,8 +1320,8 @@ async function send(url: string, init: RequestInit, what: string) {
 // With notify.heartbeat in the machine config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
 export async function heartbeat(machineFile: string | undefined, failing: boolean) {
-  const url = notifyUrls(machineFile)?.heartbeat;
-  if (url) await send(failing ? `${url.replace(/\/$/, '')}/fail` : url, {}, 'heartbeat');
+  const url = notifyUrl(machineFile, 'heartbeat', 'heartbeat');
+  if (url) await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat');
 }
 
 // A notification to the log, the desktop (osascript on macOS, notify-send on Linux where installed) and, with notify.ntfy in the
@@ -1323,7 +1334,7 @@ async function notify(text: string, machineFile: string | undefined) {
     else local = [program('notify-send'), ['CedarLoom', text]];
   } catch { /* no notifier installed */ }
   if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`); }
-  const ntfy = notifyUrls(machineFile)?.ntfy;
+  const ntfy = notifyUrl(machineFile, 'ntfy', 'ntfy notification');
   if (ntfy) await send(ntfy, { method: 'POST', body: text }, 'ntfy notification');
 }
 

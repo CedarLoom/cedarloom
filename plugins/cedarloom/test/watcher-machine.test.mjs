@@ -61,8 +61,13 @@ test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a mac
   await heartbeat(file, false);
   answer = () => new Response('', { status: 404 });
   await heartbeat(file, false);
+  // A URL changed since the loader checked it sends nothing.
+  writeFileSync(file, JSON.stringify({ notify: { heartbeat: 'http://hc-ping.com/secret-uuid' } }));
+  await heartbeat(file, true);
+  assert.ok(sent.every((s) => !s.includes('http://')), sent.join('\n'));
   const lines = logged.mock.calls.map((c) => String(c.arguments[0]));
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: getaddrinfo ENOTFOUND hc-ping.com')), lines.join('\n'));
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: HTTP 404')), lines.join('\n'));
+  assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: notify.heartbeat is no https URL as the config needs')), lines.join('\n'));
   assert.ok(lines.every((l) => !l.includes('secret-uuid')), lines.join('\n'));
 });

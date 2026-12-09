@@ -401,11 +401,11 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
 }
 
 // An https URL with a path and nothing else: the path is the secret, as an ntfy topic name (https://docs.ntfy.sh/publish/) or a
-// healthchecks.io ping URL is, so it travels encrypted.
-function secretUrl(value: unknown): boolean {
-  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+// healthchecks.io ping URL is, so it travels encrypted. A bare `?` or `#`, which URL drops, and white space, which it trims, are refused too.
+export function secretUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || /[?#\s\p{Cc}]/u.test(value) || !URL.canParse(value)) return false;
   const url = new URL(value);
-  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname.length > 1;
+  return url.protocol === 'https:' && !url.username && !url.password && /[^/]/.test(url.pathname);
 }
 
 // The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners, watch.exclude and
