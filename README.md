@@ -30,7 +30,7 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
    The first line adds CedarLoom's plugin list (a marketplace); the second installs from it. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
-5. Optional, once per repository: run `/cedarloom:setup`. It shows one plan for this computer and the repository: CedarLoom's settings with the suggested models, the repository for the watcher and its labels. It changes nothing until you approve, then checks the install and says what the full setup would add. `/cedarloom:setup full` also proposes an `AGENTS.md` file with your project's commands, a dev container and release config, asks which [features](docs/plugins.md#features) to turn on and warns about unsafe settings. `/cedarloom:setup <section>` reruns one part: `agents`, `config`, `agents-md`, `devcontainer`, `release` or `cleanup`.
+5. Optional, once per repository: run `/cedarloom:setup`. It shows one plan for this computer and the repository: CedarLoom's settings with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then checks the install and says what the full setup would add. `/cedarloom:setup full` also proposes an `AGENTS.md` file with your project's commands, a dev container and release config, asks which [features](docs/plugins.md#features) to turn on and warns about unsafe settings. `/cedarloom:setup <section>` reruns one part: `agents`, `config`, `agents-md`, `devcontainer`, `release` or `cleanup`.
 
 ## What happens next
 
@@ -101,7 +101,7 @@ claude plugin install cedarloom@cedarloom
 
 CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other hosts, and what a new host needs: [Supported hosts](docs/stack.md#supported-hosts).
 
-The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `/cedarloom:setup` asks which to turn on.
+The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `/cedarloom:setup config` asks which to turn on.
 
 | Part | What it gives you | Switch |
 |---|---|---|
