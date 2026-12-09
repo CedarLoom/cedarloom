@@ -23,10 +23,10 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 24px 16px 48px; background: var(--page); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
+main { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 h1 { font-size: 20px; margin: 0; font-weight: 600; }
 h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
-.sub { color: var(--text-2); margin: 0 0 12px; }
+.sub { color: var(--text-2); margin: 0 0 12px; overflow-wrap: anywhere; }
 .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 16px; min-width: 0; }
 .tiles, .pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
@@ -36,7 +36,7 @@ h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
 .plot { position: relative; height: 280px; }
 details { margin-top: 8px; color: var(--text-2); }
 summary { cursor: pointer; }
-select { font: inherit; }
+select { font: inherit; max-width: 100%; }
 table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; color: var(--text); display: block; overflow-x: auto; }
 th, td { text-align: left; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
 td.n { text-align: right; }

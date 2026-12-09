@@ -34,7 +34,7 @@ const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
 const MACHINE_ONLY = ['maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch'];
@@ -102,6 +102,7 @@ type Resolved = {
   mode: string;
   merge: boolean;
   sensitivePaths: string[];
+  hotFiles: string[];
   trustedAuthors: string[];
   alerts: boolean;
   daysKept: number;
@@ -245,6 +246,9 @@ const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())).size 
 const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
 const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
+// A hot file is one literal file, so a folder's trailing / matches nothing.
+const isFiles = (v: unknown) => isPaths(v) && (v as string[]).every((p) => !p.endsWith('/'));
+const FILES = 'must be a list of file paths from the repository root, without a leading / or ./, a trailing /, . or .. segments or wildcards';
 const isWhole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
 // A watcher switch at path: true or false, and in a committed file only false, so a cloned repository switches nothing on.
@@ -312,6 +316,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
+  if (section['hotFiles'] !== undefined && !isFiles(section['hotFiles'])) found.push(`${prefix}hotFiles: ${FILES}`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
@@ -579,7 +584,7 @@ function reviewer(entry: Candidate[] | { command: string }, layer: Layer): Revie
 }
 const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer: '' }) === JSON.stringify({ ...b, layer: '' });
 
-// { files, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// { files, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
 // worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { candidates, layer }, each layer replacing the ones before it role by role, the committed file keeping
 // the other hosts' candidates before it. A repo
 // layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates ranks at least
@@ -588,7 +593,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => JSON.stringify({ ...a, layer:
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the committed file names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// machine or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts and resumeOnReply are
+// machine or local layer turns it on and no layer turns it off; sensitivePaths and hotFiles add up over the layers, alerts and resumeOnReply are
 // on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
 // it, and a committed time or merge count only moves later, rarer or higher than the layers before it. trustedAuthors adds up over
@@ -678,6 +683,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
+  const hotFiles = [...new Set(found.flatMap(({ settings }) => (settings['hotFiles'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
@@ -692,6 +698,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     mode,
     merge,
     sensitivePaths,
+    hotFiles,
     trustedAuthors,
     alerts,
     daysKept,
@@ -785,6 +792,7 @@ function main() {
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
+  console.log(`hotFiles: ${list(result.hotFiles)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);

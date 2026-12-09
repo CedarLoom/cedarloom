@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -54,6 +54,70 @@ test('watcher cleanup: deletes a branch only when its tip is in a merged head an
   assert.deepEqual(result.deleted.sort(), ['behind', 'squashed']);
   assert.deepEqual(result.kept.map((k) => k.branch).sort(), ['develop', 'extra', 'held', 'unknown']);
   assert.deepEqual(git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').toString().trim().split('\n').sort(), ['behind-head', 'develop', 'extra', 'held', 'main', 'open', 'unknown']);
+});
+
+test('watcher cleanup: removes a clean agent worktree whose HEAD a merged head holds, then its branch goes', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-agents-')));
+  const dir = join(root, 'clone');
+  mkdirSync(dir);
+  const git = initRepo(dir);
+  const agents = join(dir, '.claude', 'worktrees');
+  const add = (name, path = join(agents, name)) => {
+    git('worktree', 'add', '-q', '-b', name, path);
+    writeFileSync(join(path, `${name}.txt`), `${name}\n`);
+    git('-C', path, 'add', `${name}.txt`);
+    git('-C', path, 'commit', '-qm', name);
+    return { path, head: git('-C', path, 'rev-parse', 'HEAD').toString().trim() };
+  };
+  const merged = add('agent-merged');
+  const untracked = add('agent-untracked');
+  writeFileSync(join(untracked.path, 'new.txt'), 'new\n');
+  const unmerged = add('agent-unmerged');
+  const busy = add('agent-busy');
+  // A local file that a self-ignoring .gitignore hides from the untracked files.
+  const ignored = add('agent-ignored');
+  writeFileSync(join(ignored.path, '.gitignore'), '.gitignore\nlocal.env\n');
+  writeFileSync(join(ignored.path, 'local.env'), 'KEY=1\n');
+  const outside = add('orca-merged', join(root, 'orca'));
+  // Outside, but its gitdir file names it through .claude/worktrees/ and `..`.
+  const escape = add('escape-merged', join(root, 'escape'));
+  writeFileSync(join(dir, '.git', 'worktrees', 'escape', 'gitdir'), `${agents}/../../../escape/.git\n`);
+  // Detached: one at a commit an origin branch holds, one with a commit no origin branch holds.
+  git('update-ref', 'refs/remotes/origin/main', 'main');
+  const pushed = join(agents, 'agent-pushed'), local = join(agents, 'agent-local');
+  git('worktree', 'add', '-q', '--detach', pushed, 'main');
+  git('worktree', 'add', '-q', '--detach', local, 'main');
+  git('-C', local, 'commit', '-q', '--allow-empty', '-m', 'local');
+  // Edits that assume-unchanged and skip-worktree hide from git status.
+  const assumed = add('agent-assumed'), skipped = add('agent-skipped');
+  git('-C', assumed.path, 'update-index', '--assume-unchanged', 'agent-assumed.txt');
+  git('-C', skipped.path, 'update-index', '--skip-worktree', 'agent-skipped.txt');
+  for (const { path } of [assumed, skipped]) writeFileSync(join(path, `${path.split('/').pop()}.txt`), 'edited\n');
+  // A rebase paused at its first step, the edit in its autostash: clean and detached at a commit origin holds.
+  const rebasing = join(agents, 'agent-rebasing');
+  git('worktree', 'add', '-q', '--detach', rebasing, 'main');
+  writeFileSync(join(rebasing, 'README.md'), 'edited\n');
+  git('-c', 'sequence.editor=echo break >', '-C', rebasing, 'rebase', '-q', '-i', '--autostash', 'main');
+  // Detached at a commit origin holds, it gets a commit no origin branch holds while the processes are read.
+  const racing = join(agents, 'agent-racing');
+  git('worktree', 'add', '-q', '--detach', racing, 'main');
+  let racingReads = 0, raced = false;
+  const gitAt = (folder) => (...args) => { if (folder === racing && args[0] === 'status') racingReads++; return hookFreeGit(folder)(...args); };
+  const cwds = () => {
+    if (racingReads === 1 && !raced) { raced = true; git('-C', racing, 'commit', '-q', '--allow-empty', '-m', 'late'); }
+    return [join(busy.path, 'src')];
+  };
+  const prs = { 'agent-merged': merged, 'agent-untracked': untracked, 'agent-busy': busy, 'agent-ignored': ignored, 'agent-assumed': assumed, 'agent-skipped': skipped, 'orca-merged': outside, 'escape-merged': escape };
+  const mergedOf = (name) => (prs[name] ? [{ number: 1, headRefOid: prs[name].head }] : []);
+
+  const result = cleanAgentWorktrees(gitAt, dir, mergedOf, cwds);
+  assert.equal(raced, true);
+  assert.deepEqual(result.removed.sort(), [merged.path, pushed].sort());
+  const keptPaths = [busy.path, ignored.path, local, untracked.path, unmerged.path, assumed.path, skipped.path, rebasing, racing];
+  assert.deepEqual(result.kept.map((k) => k.worktree).sort(), keptPaths.sort());
+  for (const path of [merged.path, pushed]) assert.equal(existsSync(path), false, path);
+  for (const path of [...keptPaths, outside.path, escape.path]) assert.equal(existsSync(path), true, path);
+  assert.deepEqual(cleanBranches(hookFreeGit(dir), 'main', mergedOf).deleted, ['agent-merged']);
 });
 
 test('watcher cleanup: only an ended, handled worker goes, once its pull request closed or daysKept days after its start', () => {
