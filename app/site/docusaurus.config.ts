@@ -27,7 +27,6 @@ const footerOf = (siteLinks: SiteLink[]): Preset.ThemeConfig['footer'] => ({
       items: [
         { label: 'Getting started', to: '/getting-started' },
         { label: 'Web UI', to: '/web-ui' },
-        { label: 'Command line', href: 'https://github.com/CedarLoom/cedarloom/tree/main/cli' },
       ],
     },
     {

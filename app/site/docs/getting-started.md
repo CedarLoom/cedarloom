@@ -10,8 +10,6 @@ Words this guide uses:
 | Workflow definition | The JSON file that describes a workflow. The plugin comes with some; your copies live in the project. |
 | Run                 | A recorded change of the project's workflow files, such as a new workflow, which can be undone.       |
 
-The `cedarloom` command line creates, edits and switches off workflows and undoes runs: see its [README](https://github.com/CedarLoom/cedarloom/tree/main/cli).
-
 ## Install
 
 You need Git and Node.js 26 or later.

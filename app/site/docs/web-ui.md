@@ -13,7 +13,7 @@ cedarloom-app
 
 ## Views
 
-The views show the project. The Runs view also undoes a run: it shows the undo's plan first, which changes nothing, and applies it on your click. Other changes, such as a new workflow, go through the `cedarloom` command line (see its [README](https://github.com/CedarLoom/cedarloom/tree/main/cli)). The UI follows the light or dark theme of your system.
+The views show the project. The Runs view also undoes a run: it shows the undo's plan first, which changes nothing, and applies it on your click. The UI follows the light or dark theme of your system.
 
 | View      | Shows                                                                           |
 | --------- | ------------------------------------------------------------------------------- |

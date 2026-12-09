@@ -36,7 +36,7 @@ npx @cedarloom/app
 
 It opens a page on your computer with the project's checks, its runs and its workflows, and runs until you press Ctrl+C. For the short name `cedarloom-app`, install it once with `npm i -g @cedarloom/app`.
 
-The [Getting started guide](https://cedarloom.github.io/app/getting-started) walks through the checks and the views. The `cedarloom` command line, which copies, edits and switches off workflows and undoes runs, has its own [README](https://github.com/CedarLoom/cedarloom/tree/main/cli).
+The [Getting started guide](https://cedarloom.github.io/app/getting-started) walks through the checks and the views.
 
 ## More
 
