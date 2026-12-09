@@ -10,7 +10,7 @@ import { prompt, workerOf } from './hosts.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
+type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
 // The fields of `t3 thread show --json` this adapter reads (OrchestratorMcpThreadDetail in T3 Code's packages/contracts/src/orchestratorMcp.ts).
 type Thread = { status: string; worktreePath?: string | null; branch?: string | null; pendingRequestCount: number };
 type Show = { thread: Thread; error: string | null };
@@ -116,7 +116,9 @@ function readResult(worktree: string): Result | null {
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
+    const parked = r['parked'] ?? [];
+    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
+    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
