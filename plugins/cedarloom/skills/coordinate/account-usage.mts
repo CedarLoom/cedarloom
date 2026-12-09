@@ -53,7 +53,7 @@ export function parseUsageSamples(text: string | null): UsageSamples | null {
       && Object.entries(reading['accounts']).every(([id, a]) => id && isObject(a) && percent(a['p5']) && percent(a['p7']) && reset(a['r5']) && reset(a['r7']))))
       && samples.every((s: unknown) => isObject(s) && whole(s['at']) && [s['workerHours'], s['points5'], s['points7']].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
   };
-  return Object.entries(doc).every(([host, h]) => ['claude', 'codex', 'antigravity'].includes(host) && valid(h)) ? (doc as UsageSamples) : null;
+  return Object.entries(doc).every(([host, h]) => ['claude', 'codex', 'antigravity'].includes(host) && valid(h)) ? doc : null;
 }
 
 // One host's burn samples after this precheck's reading: a kept reading 10 to 60 minutes old with workers at both ends pairs with it into one sample, summed over the accounts, so a switch between readings changes nothing. A window whose reset time moved on reset in between: its points before the reset are unknown, so that pair gives no sample. A reading may be older than the reset time it names, so the clock does not tell a reset. A younger reading stays for a later pair.
