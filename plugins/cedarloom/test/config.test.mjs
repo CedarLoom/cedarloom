@@ -121,7 +121,7 @@ test('config: reviewers: the machine list replaces the default in its order, rep
   assert.deepEqual(both.models.review, [
     role('opus', 'high', 'machine'),
     { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, candidate('claude', 'sonnet', 'medium')], layer: 'machine' },
-    { command: 'my-review --json', run: ['sh', '-c', 'my-review --json'], layer: 'local' },
+    { command: 'my-review --json', run: "cat review.txt | sh -c 'my-review --json'", layer: 'local' },
     role('fable', 'max', 'committed'),
   ]);
   assert.deepEqual(both.verifier, candidate('claude', 'fable', 'max'));
@@ -146,6 +146,17 @@ test('config: reviewers: the machine list replaces the default in its order, rep
     ...['review\nrm -rf ~', '   '].map((command) => [{ machine: { models: { review: [{ command }] } } }, /models\.review\[0\]\.command: must be a command line/]),
     [{ machine: { models: { review: [{ command: 'review', model: 'opus' }] } } }, /models\.review\[0\]\.model: unknown key, expected one of command/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {
+  // The command reads its stdin through $(cat) and holds single quotes, as agy -p "$(cat)" with a quoted argument would.
+  const at = setup({ machine: { models: { review: [{ command: `printf 'got: %s' "$(cat)"` }] } } });
+  const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  assert.equal(json.status, 0, json.stderr);
+  const folder = mkdtempSync(join(tmpdir(), 'config-review-'));
+  writeFileSync(join(folder, 'review.txt'), 'the brief and diff');
+  const review = spawnSync('sh', ['-c', JSON.parse(json.stdout).models.review[0].run], { cwd: folder, input: 'session stdin', encoding: 'utf8', timeout: 10_000 });
+  assert.equal(review.stdout, 'got: the brief and diff');
 });
 
 test('config: a file is refused for a key outside the three roles, a value off the lists, or a machine config key it does not know', () => {
