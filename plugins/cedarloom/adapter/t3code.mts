@@ -257,8 +257,8 @@ function cleanup(id: string) {
   const now = state(shown);
   if (now !== 'ended') return refuse(now === 'needs-you' ? 'the worker waits for an answer in T3 Code; answer or stop it first' : 'the worker is running; stop it first');
   const worktree = worktreeOf(job, shown);
-  // Read once the refusals passed, before the worktree goes; without a worktree no folder names a container.
-  let containers: Containers = { stopped: [], kept: [] };
+  // Read before the checks, so no slow engine call falls between the last check and the forced removal; without a worktree no folder names a container.
+  const containers: Containers = worktree ? jobContainers(worktree) : { stopped: [], kept: [] };
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -268,13 +268,11 @@ function cleanup(id: string) {
     const inSubmodules = git(worktree, 'submodule', 'foreach', '--quiet', '--recursive', 'git rev-list --count HEAD --branches --not --remotes=origin').split('\n').reduce((sum, n) => sum + Number(n), 0);
     // A submodule's git directory goes with the worktree, so its other local branches count too.
     if (inSubmodules) return refuse(`${inSubmodules} commits in submodules that their origin does not hold`);
-    containers = jobContainers(worktree);
     // A message sent since the first check can resume the thread in this worktree: it is checked again right before the removal.
     if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
     // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
     git(job.repo, 'worktree', 'remove', '--force', worktree);
   } else {
-    if (worktree) containers = jobContainers(worktree);
     git(job.repo, 'worktree', 'prune');
   }
   // T3 Code's throwaway branch, under the name start saw or the one T3 Code gave it since. T3 Code sets no upstream on it, so a branch

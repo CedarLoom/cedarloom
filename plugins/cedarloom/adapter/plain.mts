@@ -291,10 +291,13 @@ export function jobContainers(worktree: string): Containers {
 }
 
 // Removes the stopped containers jobContainers found; without --force the engine refuses one that started since. A cleanup's
-// output names each removed and each kept.
+// output names each removed and each kept. The removals stop after 30 seconds, so the cleanup returns before the watcher's
+// 120-second adapter timeout even after a slow discovery (at most 60 seconds); the rest stay, named as kept.
 export function removeContainers(found: Containers) {
   const removed: string[] = [], kept = [...found.kept];
+  const end = Date.now() + 30_000;
   for (const c of found.stopped) {
+    if (Date.now() > end) { kept.push(`${c.name} not removed: no time left`); continue; }
     try { engine(c.engine, ['rm', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); }
   }
   return { removed, kept };

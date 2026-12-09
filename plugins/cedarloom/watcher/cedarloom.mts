@@ -803,10 +803,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
 // goes through the adapter's cleanup (worktree, job folder, containers), and its review request is forgotten. A coordinator's worker
 // gets its pull request by its branch first (prOf); a coordinator goes once it ended and no job in jobs.json is a worker it started.
 // The adapter refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup.
-function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName'>[], poll: Poll) {
+function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   const open = new Set(prs.map((pr) => pr.number));
-  const heads = new Set(prs.map((pr) => pr.headRefName));
+  // A fork's pull request on the same branch name is not the worker's.
+  const heads = new Set(prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName));
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   // A worker that ended was linked at its end; one that runs or waits only here, while no open pull request has its branch.
   const linked = new Set<Job>();
@@ -817,8 +818,9 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName'>[], p
     try {
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
       if (state === 'OPEN') continue;
-      // A worker linked above still holds its branch's slot.
-      if (poll.running.has(key(repo, job.pr)) || (linked.has(job) && poll.running.has(branchKey(repo, job.branch)))) { adapter(job.runtime, 'stop', job.job); delete job.waits; }
+      // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll.
+      const taken = [key(repo, job.pr), ...(linked.has(job) ? [branchKey(repo, job.branch)] : [])].filter((k) => poll.running.has(k));
+      if (taken.length) { adapter(job.runtime, 'stop', job.job); delete job.waits; for (const k of taken) poll.running.delete(k); }
       const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);

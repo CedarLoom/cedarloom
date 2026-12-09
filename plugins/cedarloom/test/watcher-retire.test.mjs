@@ -12,14 +12,14 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': join(root, 'clone') } } }));
 
-// gh: pull request #7 on feat/5-x is merged, feat/9-z has only #3, closed before its worker started, no pull request is open, and the
-// repository's config query fails as a refused config does.
+// gh: pull request #7 on feat/5-x is merged, feat/9-z has only #3, closed before its worker started, the only open pull request is a
+// fork's #8 on a branch also named feat/5-x, and the repository's config query fails as a refused config does.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$*" in
   "api user --jq .login") echo me ;;
-  "pr list -R o/r --state open"*) echo '[]' ;;
+  "pr list -R o/r --state open"*) echo '[{"number":8,"headRefName":"feat/5-x","isCrossRepository":true}]' ;;
   "pr list -R o/r --head feat/5-x --state all"*) echo '[{"number":7,"headRefName":"feat/5-x","isCrossRepository":false,"createdAt":"2026-12-09T01:00:00Z"}]' ;;
   "pr list -R o/r --head feat/9-z --state all"*) echo '[{"number":3,"headRefName":"feat/9-z","isCrossRepository":false,"createdAt":"2026-12-01T00:00:00Z"}]' ;;
   "pr view 7 -R o/r --json state") echo '{"state":"MERGED"}' ;;
@@ -45,7 +45,7 @@ const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 const asked = (cmd) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup, cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher poll: a running coordinator worker whose branch\'s pull request merged is stopped and removed in that poll, then its coordinator, also when the config read fails; an older pull request on a reused branch frees nothing', () => {
+test('watcher poll: a running coordinator worker whose branch\'s pull request merged is stopped and removed in that poll, then its coordinator, also when the config read fails and a fork\'s open pull request has the same branch name; an older pull request on a reused branch frees nothing', () => {
   writeFileSync(calls, '');
   const kept = [
     { job: 'c2', runtime, repo: 'o/r', branch: 'coordinator', issues: [], ready: 'cl:ready', started: '2026-12-09T00:00:00Z', handled: true },
