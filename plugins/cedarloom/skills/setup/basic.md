@@ -9,9 +9,9 @@ Basic adds only keys the machine config lacks and changes no key it sets, so a r
 - Agents: `claude`, `codex` and `agy` found by `command -v` are the selected agents (`hosts.mts` names them `claude`, `codex` and `antigravity`; `config compare` `claude-code`, `codex` and `antigravity`). None found: say so and stop.
 - `cedarloom config compare`: for each selected host, each row `installed`, `version`, `source`, `enabled` or `hooks` that is not `match` goes into the plan with its `fix`, as the user's step. Basic runs none of them. Where it exits 1, the plan names its error as the owner's to fix with the `config` form.
 - `check --repo <owner/repo>`: where it exits 1, the plan names its errors as the owner's to fix with the `config` form, and proposes no machine config item.
-- Model roles: run `hosts.mts` as in [Machine config](config.md#machine-config) and take the JSON after `balanced:`: its `hosts` where the file sets neither `hosts` nor `models`, and each role of its `models` the file does not set. `balanced: unchanged`: no role.
-- Features and mode: none written. The defaults hold (`rules`, `guard` and `away` on, `monitor` off, mode `here`).
-- Watch, with Claude Code selected: `watch.repos["<owner/repo>"]` with the absolute path of the repository root, where `watch.repos` lacks the repository and `watch.owners` lacks its owner.
+- Model roles: run `hosts.mts` as in [Machine config](config.md#machine-config) and take the JSON after `balanced:`: its `hosts` where the file sets neither `hosts` nor `models`, and each role of its `models` the file does not set. `balanced: unchanged`: no role. Where that JSON holds `hosts` and the file sets `models` but not `hosts`: no role and no `hosts`, and the plan names the `config` form as the user's step. A new grade-named role without `hosts` would run on Claude Code alone, and a written `hosts` would change where the file's grade-named roles run.
+- Features and mode: none written. A value a config layer sets stays; elsewhere the defaults hold (`rules`, `guard` and `away` on, `monitor` off, mode `here`).
+- Watch, with Claude Code selected: `watch.repos["<owner/repo>"]` with the absolute path of the repository root, where `watch.repos` lacks the repository, `watch.exclude` lacks it, and owner discovery misses it: `watch.owners` lacks its owner, or `gh repo view <owner/repo> --json isFork` reports a fork, which discovery skips.
 - Labels: the missing ones, as in [Labels](config.md#labels).
 - The warnings of [Warnings](SKILL.md#5-warnings).
 
@@ -19,7 +19,7 @@ Basic adds only keys the machine config lacks and changes no key it sets, so a r
 
 The plan: the warnings, the selected agents, the machine config item (the whole new file and its diff, checked as in [Machine config](config.md#machine-config)), the labels to create, and the user's steps. Nothing to change: say so, ask nothing, and go on to the report. Otherwise ask once: apply or cancel. An agent the user drops at the yes rebuilds the plan without it, shown again before apply. Without terminal questions, stop with the plan.
 
-Apply: write the machine config two-space indented with a final newline, then `labels.mjs create`.
+Apply: where the plan has a machine config item, write the file two-space indented with a final newline; then, where it names labels, `labels.mjs create`.
 
 ## Report
 

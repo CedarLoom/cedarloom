@@ -47,7 +47,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The committed file may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a committed `false`. Turn a feature off in the machine config or its `repos` section.
 - Each hook reads its feature first and exits silently when it is off. The usage report script refuses with a message while `monitor` is off.
 - The coordinator, the assistant, the watcher and the review agents have no switch: they run only when started.
-- `/cedarloom:setup full` and `/cedarloom:setup config` set the features on every host. They ask which to turn on; the basic `/cedarloom:setup` keeps the defaults. The `/plugin` Configure screen shows no CedarLoom settings.
+- `/cedarloom:setup full` and `/cedarloom:setup config` set the features on every host. They ask which to turn on. The basic `/cedarloom:setup` writes no feature: a feature a layer sets keeps its value, and the default holds only where no layer sets it. The `/plugin` Configure screen shows no CedarLoom settings.
 - The key `mode` (`here` by default, or `away`) sets how a session starts ([terminal questions](#terminal-questions)).
 
 ## Working rules
