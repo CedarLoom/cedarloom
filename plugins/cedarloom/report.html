@@ -247,7 +247,7 @@ const models = allModels.length > 8 ? [...allModels.sort((a, b) => modelTokens.g
 const modelOf = (m) => (models.includes(m) ? m : 'other');
 {
   const canvas = document.getElementById('tokens');
-  if (HOST === 'antigravity') document.getElementById('tokens-sub').textContent = 'Input and output; cache writes not recorded by Antigravity, cache reads left out.';
+  if (scan.tokens.some((r) => r.host === 'antigravity')) document.getElementById('tokens-sub').textContent = 'Input, output and cache writes (not recorded by Antigravity); cache reads left out.';
   // Per series its label, color and rows; only the series with rows in view are drawn.
   const groups = (SPLIT ? HOST_IDS.map((h, i) => [HOSTS[h], SERIES[i], (r) => r.host === h]) : models.map((m, i) => [m, m === 'other' ? SERIES[7] : SERIES[i], (r) => modelOf(r.model) === m])).filter(([, , has]) => scan.tokens.some(has));
   const series = groups.map(([, , has]) => perDay(scan.tokens.filter(has), spent));
