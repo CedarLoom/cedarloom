@@ -19,6 +19,6 @@ test('watcher: a job whose job folder is gone leaves jobs.json', async () => {
   chmodSync(join(bin, 'gh'), 0o755);
   process.env.PATH = `${bin}:${process.env.PATH}`;
   const { cycle } = await import('../watcher/cedarloom.mts');
-  cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map() });
+  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map() });
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });

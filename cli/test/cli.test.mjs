@@ -274,6 +274,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
   assert.equal(out.status, 0, out.stderr);
@@ -296,6 +297,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
+  assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 

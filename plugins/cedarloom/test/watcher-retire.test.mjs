@@ -56,7 +56,7 @@ test('watcher poll: a running coordinator worker whose branch\'s pull request me
     { job: 'w', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-09T00:00:00Z', coordinator: 'c' },
     ...kept,
   ]);
-  cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['c', 'w']);
   assert.deepEqual(left(), kept);

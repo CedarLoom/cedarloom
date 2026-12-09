@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { order, priorityOf, startInOrder } from '../watcher/order.mts';
+import { limitsOf, order, priorityOf, scopeRoom, startInOrder } from '../watcher/order.mts';
 
 const start = (name, work, priority, tier = 0, age = '') => ({ name, work, priority, tier, age });
 
@@ -40,4 +40,24 @@ test('start order: the coordinators start once, after the last ready issue and b
 test('start order: a queued issue of a low repository starts before a high repository\'s cl:p1 issue, and after every follow-up', () => {
   const starts = [start('high cl:p1', 'ready', 'high', 0), { ...start('low queued second', 'ready', 'low', 2), queued: 1 }, { ...start('low queued first', 'ready', 'low', 4), queued: 0 }, start('low follow-up', 'follow-up', 'low')];
   assert.deepEqual(order(starts).map((s) => s.name), ['low follow-up', 'low queued first', 'low queued second', 'high cl:p1']);
+});
+
+test('limits: each priority brings its default worker and open pull request limits, an entry\'s own number wins, and an owner without an entry takes its highest repository\'s', () => {
+  const watch = { owners: { acme: { priority: 'high', maxWorkers: 6, repos: { 'acme/api': { priority: 'low', maxOpenPullRequests: 3 }, 'acme/web': {} } } }, repos: { 'me/a': { priority: 'low' }, 'me/b': { priority: 'high' }, 'you/c': {} } };
+  assert.deepEqual(limitsOf(watch, 'acme/api'), { owner: { maxWorkers: 6, maxOpenPullRequests: 8 }, repo: { maxWorkers: 1, maxOpenPullRequests: 3 } });
+  assert.deepEqual(limitsOf(watch, 'acme/web').repo, { maxWorkers: 4, maxOpenPullRequests: 8 });
+  assert.deepEqual(limitsOf(watch, 'me/a'), { owner: { maxWorkers: 4, maxOpenPullRequests: 8 }, repo: { maxWorkers: 1, maxOpenPullRequests: 2 } });
+  assert.deepEqual(limitsOf(watch, 'you/c'), { owner: { maxWorkers: 2, maxOpenPullRequests: 5 }, repo: { maxWorkers: 2, maxOpenPullRequests: 5 } });
+});
+
+test('limits: a start needs room at every scope and the smallest room wins; a start that opens no pull request skips the open limits', () => {
+  const scopes = [
+    { name: 'host', maxOpenPullRequests: 20, workers: 3, open: 10, starting: 2 },
+    { name: 'owner acme', maxWorkers: 4, maxOpenPullRequests: 8, workers: 2, open: 5, starting: 2 },
+    { name: 'repo acme/api', maxWorkers: 3, maxOpenPullRequests: 5, workers: 2, open: 1, starting: 1 },
+  ];
+  assert.deepEqual(scopeRoom(scopes, true), { room: 1, by: 'owner acme maxOpenPullRequests 8 (5 open, 2 starting)' });
+  assert.deepEqual(scopeRoom(scopes, false), { room: 1, by: 'repo acme/api maxWorkers 3 (2 running)' });
+  scopes[2].workers = 3;
+  assert.deepEqual(scopeRoom(scopes, false), { room: 0, by: 'repo acme/api maxWorkers 3 (3 running)' });
 });

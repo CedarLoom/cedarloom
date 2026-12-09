@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limits, paths, pick } from '../watcher/ready.mts';
+import { paths, pick } from '../watcher/ready.mts';
 
 const issue = (number, labeler, labels = [], blockers = [], named = []) => ({ number, labeler, blockers, named, labels: labels.map((name) => ({ name })) });
 const trusted = (login) => login === 'owner' || login === 'collab';
@@ -34,19 +34,6 @@ test('ready: an issue with an open blocking issue waits, in this repository or a
   const { picked, skipped } = pick([issue(3, 'owner', [], ['#2', 'acme/lib#7']), issue(4, 'owner')], { trusted, waits: 'room', room: 5, hot: [], open: [] });
   assert.deepEqual(picked, [4]);
   assert.deepEqual(skipped, [{ number: 3, reason: 'blocked by #2, acme/lib#7' }]);
-});
-
-test('ready: a repository starts at most batch issues, none while maxOpenPullRequests of the watcher\'s pull requests without needs-owner are open', () => {
-  const pr = (login, labels = []) => ({ author: login === null ? null : { login }, labels: labels.map((name) => ({ name })) });
-  const others = [pr('stranger'), pr(null), pr('me', ['Needs-Owner'])];
-  const batch = limits({ workers: 6, batch: 2, max: 5, prs: [pr('me'), ...others], self: 'me' });
-  assert.equal(batch.room, 2);
-  assert.match(batch.waits, /readyIssues\.batch 2/);
-  assert.equal(limits({ workers: 1, batch: 2, max: 5, prs: [], self: 'me' }).room, 1);
-  assert.equal(limits({ workers: 6, batch: 2, max: 5, prs: [pr('me'), pr('me'), pr('me'), pr('me')], self: 'me' }).room, 1);
-  const full = limits({ workers: 6, batch: 2, max: 2, prs: [pr('me'), pr('me'), pr('me'), ...others], self: 'me' });
-  assert.equal(full.room, 0);
-  assert.match(full.waits, /3 .*readyIssues\.maxOpenPullRequests 2/);
 });
 
 test('ready: an issue naming a hot file that an open pull request or an earlier pick changes waits, and issues overlapping no open pull request go first', () => {

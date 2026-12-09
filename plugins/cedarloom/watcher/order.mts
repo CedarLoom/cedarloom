@@ -1,6 +1,7 @@
 // The one start order of a poll (docs/watcher.md#start-order), without I/O: the starts a poll found in all watched repositories go
 // by work class, then the owner's local queue (queue.mts), then repository priority, then issue priority, then age. Tiers, never a
-// weighted score: the config and the queue alone tell the order.
+// weighted score: the config and the queue alone tell the order. Each start then needs room under the limits of the host, its owner and
+// its repository (docs/watcher.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // a coordinator's ready issue, a scheduled run.
@@ -29,9 +30,11 @@ export function startInOrder<S extends Start>(starts: S[], run: (start: S) => vo
   if (!done) ready();
 }
 
+// A scope's limits: its running workers, and its open pull requests with the workers that have none yet.
+export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
 // A repository entry of the machine config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-type Entry = { path?: string; priority?: Priority; enabled?: boolean };
-export type Watch = { owners: Record<string, { priority?: Priority; enabled?: boolean; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+type Entry = Partial<Limits> & { path?: string; priority?: Priority; enabled?: boolean };
+export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; enabled?: boolean; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -45,4 +48,33 @@ export function priorityOf(watch: Watch, repo: string): Priority {
 export function enabledOf(watch: Watch, repo: string): boolean {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   return named(owner?.repos, repo)?.enabled ?? named(watch.repos, repo)?.enabled ?? owner?.enabled ?? true;
+}
+
+// Each priority's limits where its entry sets none, and the host's maxOpenPullRequests by default.
+export const LIMITS: Record<Priority, Limits> = { high: { maxWorkers: 4, maxOpenPullRequests: 8 }, normal: { maxWorkers: 2, maxOpenPullRequests: 5 }, low: { maxWorkers: 1, maxOpenPullRequests: 2 } };
+export const HOST_OPEN = 20;
+
+// The limits of repo's owner and of repo: each entry's own, else its priority's. An owner without an entry counts at the highest
+// priority of its watch.repos entries, so it never holds one of them below that repository's own default.
+export function limitsOf(watch: Watch, repo: string): { owner: Limits; repo: Limits } {
+  const login = repo.split('/')[0] ?? '';
+  const owner = named(watch.owners, login);
+  const mine = Object.entries(watch.repos).filter(([r]) => r.split('/')[0]?.toLowerCase() === login.toLowerCase()).map(([, e]) => e.priority ?? 'normal');
+  const ownerPriority = owner ? owner.priority ?? 'normal' : PRIORITY.find((p) => mine.includes(p)) ?? 'normal';
+  const of = (entry: Partial<Limits> | undefined, priority: Priority): Limits => ({ ...LIMITS[priority], ...(entry?.maxWorkers === undefined ? {} : { maxWorkers: entry.maxWorkers }), ...(entry?.maxOpenPullRequests === undefined ? {} : { maxOpenPullRequests: entry.maxOpenPullRequests }) });
+  return { owner: of(owner, ownerPriority), repo: of(named(owner?.repos, repo) ?? named(watch.repos, repo), priorityOf(watch, repo)) };
+}
+
+// A scope's use against its limits: the host (no maxWorkers: its capacity check counts its workers), an owner or a repository. workers:
+// its running workers; open: its open pull requests that count; starting: its workers without a pull request yet, which count as open.
+export type Scope = Partial<Pick<Limits, 'maxWorkers'>> & Pick<Limits, 'maxOpenPullRequests'> & { name: string; workers: number; open: number; starting: number };
+// The room one more start has under every scope's limits, the smallest wins, and by: the limit that sets it. open: the start counts
+// toward maxOpenPullRequests; a red default branch's fix and a follow-up on an open pull request do not, but take a worker.
+export function scopeRoom(scopes: Scope[], open: boolean): { room: number; by: string } {
+  const terms = scopes.flatMap((s): [number, string][] => [
+    ...(s.maxWorkers === undefined ? [] : [[s.maxWorkers - s.workers, `${s.name} maxWorkers ${s.maxWorkers} (${s.workers} running)`] as [number, string]]),
+    ...(open ? [[s.maxOpenPullRequests - s.open - s.starting, `${s.name} maxOpenPullRequests ${s.maxOpenPullRequests} (${s.open} open, ${s.starting} starting)`] as [number, string]] : []),
+  ]);
+  const [room, by] = terms.reduce((a, b) => (b[0] < a[0] ? b : a), [Infinity, 'no limit']);
+  return { room: Math.max(room, 0), by };
 }
