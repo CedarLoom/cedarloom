@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     // Tests are added with the code they cover, so a package may have none yet.
     passWithNoTests: true,
+    // Tests that commit to the store flush the disk, which takes several seconds per test on Windows runners.
+    testTimeout: 20_000,
     projects: [
       {
         test: {
