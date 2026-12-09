@@ -6,7 +6,7 @@ Basic adds only keys the machine config lacks and changes no key it sets, so a r
 
 ## Read only
 
-- Agents: `claude`, `codex` and `agy` found by `command -v` are the selected agents (`hosts.mts` names them `claude`, `codex` and `antigravity`; `config compare` `claude-code`, `codex` and `antigravity`). None found: say so and stop.
+- Agents: `claude`, `codex`, `agy` and `opencode` found by `command -v` are the selected agents (`hosts.mts` names them `claude`, `codex`, `antigravity` and `opencode`; `config compare` `claude-code`, `codex`, `antigravity` and `opencode`). None found: say so and stop.
 - `cedarloom config compare`: for each selected host, each row `installed`, `version`, `source`, `enabled` or `hooks` that is not `match` goes into the plan with its `fix`, as the user's step. Basic runs none of them. Where it exits 1, the plan names its error as the owner's to fix with the `config` form.
 - `check --repo <owner/repo>`: where it exits 1, the plan names its errors as the owner's to fix with the `config` form, and proposes no machine config item.
 - Model roles: run `hosts.mts` as in [Machine config](config.md#machine-config) and take the JSON after `balanced:`: its `hosts` where the file sets neither `hosts` nor `models`, and each role of its `models` the file does not set. `balanced: unchanged`: no role. Where that JSON holds `hosts` and the file sets `models` but not `hosts`: no role and no `hosts`, and the plan names the `config` form as the user's step. A new grade-named role without `hosts` would run on Claude Code alone, and a written `hosts` would change where the file's grade-named roles run.

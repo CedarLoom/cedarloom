@@ -1089,7 +1089,7 @@ function printOverview(o: Overview) {
 const SOURCE = 'CedarLoom/cedarloom#stable';
 // Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
 const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
-type HostName = 'claude-code' | 'codex' | 'antigravity';
+type HostName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
 // A row of config compare: CedarLoom's suggested value of a host's key, the machine's, and for a difference the fix. missing: a
 // value is not set or not read (null), or the host is not installed.
 type Row = { host: HostName; key: string; suggested: unknown; actual: unknown; state: 'match' | 'differs' | 'missing'; fix?: string };
@@ -1230,6 +1230,30 @@ function compare(): Row[] {
     );
   }
 
+  // OpenCode loads the plugin folder its global config's plugins list names, relative to that file; a later "-<id>" entry, or a
+  // pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
+  // shortcut: reads opencode.json as plain JSON, not opencode.jsonc, and IDs only after the folder's entry; read both if a setup goes unseen.
+  const openFile = join(dirname(dirname(machineFile())), 'opencode', 'opencode.json');
+  const openPlugins = onPath('opencode') ? (readJson(openFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
+  const entries = Array.isArray(openPlugins) ? openPlugins : [];
+  const entryFolder = (e: unknown) => (typeof e === 'string' && /^(\.{0,2}\/|file:\/\/)/.test(e) ? resolve(dirname(openFile), e.startsWith('file://') ? fileURLToPath(e) : e) : undefined);
+  const at = entries.findIndex((e) => { const f = entryFolder(e); return f !== undefined && (readJson(join(f, 'package.json')) as Doc | undefined)?.['name'] === PLUGIN; });
+  const openFolder = entryFolder(entries[at]);
+  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
+  else {
+    installedHosts.push('opencode');
+    loader ??= openFolder;
+    const matches = (pattern: string) => pattern === '*' || pattern === PLUGIN || (pattern.endsWith('.*') && PLUGIN.startsWith(pattern.slice(0, -1)));
+    let on = true;
+    for (const e of entries.slice(at + 1)) if (typeof e === 'string' && entryFolder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
+    const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
+    rows.push(
+      compared('opencode', 'installed', true, true, ''),
+      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${openFolder} pull`)),
+      compared('opencode', 'enabled', true, on, `remove the "-" entries that match ${PLUGIN} after its folder from plugins in ${openFile}`),
+    );
+  }
+
   // The suggestion is the config the loader resolves from its defaults alone: no machine config, an empty committed file.
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
   if (!loaderFile) return rows;
@@ -1276,7 +1300,7 @@ function compare(): Row[] {
     rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
     rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
-  const order: HostName[] = ['claude-code', 'codex', 'antigravity'];
+  const order: HostName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
   return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
 }
 
