@@ -373,14 +373,14 @@ test('config: a committed file may only switch off, raise merges.count or name a
   assert.throws(() => resolved(local(count(40)), count(30)), /merges\.count: 30 is below 40/);
 });
 
-test('config: a repository\'s limits come from its watch entry, else its priority, and a committed file may only lower them', () => {
+test('config: a repository\'s limits come from its watch entry, else its priority, and a committed value counts only below them', () => {
   const limits = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).limits;
   const entry = (e) => ({ watch: { repos: { 'owner/repo': e } } });
   assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 5 });
   assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 8 });
   assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
-  assert.throws(() => limits(undefined, { limits: { maxOpenPullRequests: 6 } }), /cedarloom\.json: limits\.maxOpenPullRequests: 6 is above 5 .* a committed file may only lower it/);
-  assert.throws(() => limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2 } }), /limits\.maxWorkers: 2 is above 1/);
+  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 2 });
+  assert.equal(resolveConfig(setup({ committed: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {

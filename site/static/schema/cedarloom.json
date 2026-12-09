@@ -254,13 +254,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 64,
-          "description": "The most workers the watcher runs at once in this repository. This file may only lower it below what your machine config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+          "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your machine config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
         },
         "maxOpenPullRequests": {
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "No new ready issue or alert fix starts here while this many of the watcher's own pull requests without needs-owner are open, its workers without a pull request yet counted. This file may only lower it below what your machine config gives: the repository's watch entry, else its priority (high 8, normal 5, low 2)."
+          "description": "No new ready issue or alert fix starts here while this many of the watcher's own pull requests without needs-owner are open, its workers without a pull request yet counted. A value here counts only where it is below what your machine config gives: the repository's watch entry, else its priority (high 8, normal 5, low 2)."
         }
       },
       "description": "The watcher's limits for this repository. A red default branch's fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",

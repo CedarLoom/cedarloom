@@ -538,9 +538,9 @@ function countJob(job: Job, jobs: Job[]) {
 // to it, and fixed: its fix worker started or ended; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; scoped: each watched repository at its last read, by its name in lower case:
-// its own open pull requests that count toward maxOpenPullRequests (the watcher's login's, without needs-owner), the heads of its open
-// pull requests, and its limits.
-type Memory = { scoped: Map<string, { repo: string; open: number; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+// the open pull requests of the watcher's login (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
+// start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits.
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -686,7 +686,7 @@ function scopesOf(poll: Poll, repo: string, use = usage(poll)): Scope[] {
   const of = (match: (k: string) => boolean) => {
     const u = { workers: 0, starting: 0, open: 0 };
     for (const [k, n] of use) if (match(k)) { u.workers += n.workers; u.starting += n.starting; }
-    for (const [k, s] of poll.scoped) if (match(k)) u.open += s.open;
+    for (const [k, s] of poll.scoped) if (match(k)) u.open += s.mine.filter((pr) => !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)).length;
     return u;
   };
   const limits = limitsOf(poll.cfg.watch, repo);
@@ -820,7 +820,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Its limits stay those of its last config read until the next one.
   const scoped = {
     repo,
-    open: prs.filter((pr) => pr.author?.login === poll.self && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)).length,
+    mine: prs.filter((pr) => pr.author?.login === poll.self),
     heads: prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName),
     limits: poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo).repo,
   };
@@ -933,7 +933,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return note(poll, at, `follow-up held: a conflict follow-up runs in ${repo}`);
             if (!room.fits) return note(poll, at, `follow-up held: ${room.line}`);
-            const limit = scopeHeld(poll, repo, false);
+            // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
+            const limit = f.resume && waiting ? null : scopeHeld(poll, repo, false);
             if (limit) return note(poll, at, `follow-up held: ${limit}`);
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
@@ -1079,13 +1080,13 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   // limit counts it once. A start needs room for one worker: without it now, there is none later in this poll.
   const cap = admitted(poll, build, true);
   const room = cap.limit - poll.running.size - (cap.limitedBy === 'ceiling' ? 0 : 1);
-  const scope = scopeRoom(scopesOf(poll, repo), true);
-  if (room < 1 || scope.room < 1) {
+  if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
-    return note(poll, at, `coordinator held: ${room < 1 ? cap.line : scope.by}`);
+    return note(poll, at, `coordinator held: ${cap.line}`);
   }
-  const limit = scope.room < room ? { room: scope.room, waits: `room under ${scope.by}` } : { room, waits: 'room under the worker cap' };
+  // The limits per scope hold each issue as its turn comes, once every repository's pull requests are read.
+  const limit = { room, waits: 'room under the worker cap' };
   // Who last added the label, from the timeline, read again only once the issue changed.
   const labeler = (n: number, updatedAt: string) => {
     const at = `${key(repo, n)} ${ready.toLowerCase()}`;

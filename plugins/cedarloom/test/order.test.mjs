@@ -42,11 +42,11 @@ test('start order: a queued issue of a low repository starts before a high repos
   assert.deepEqual(order(starts).map((s) => s.name), ['low follow-up', 'low queued first', 'low queued second', 'high cl:p1']);
 });
 
-test('limits: each priority brings its default worker and open pull request limits, an entry\'s own number wins, and an owner without an entry takes its highest repository\'s', () => {
-  const watch = { owners: { acme: { priority: 'high', maxWorkers: 6, repos: { 'acme/api': { priority: 'low', maxOpenPullRequests: 3 }, 'acme/web': {} } } }, repos: { 'me/a': { priority: 'low' }, 'me/b': { priority: 'high' }, 'you/c': {} } };
+test('limits: each priority brings its default worker and open pull request limits, an entry\'s own number wins, and an owner without an entry allows its largest repository\'s', () => {
+  const watch = { owners: { acme: { priority: 'high', maxWorkers: 6, repos: { 'acme/api': { priority: 'low', maxOpenPullRequests: 3 }, 'acme/web': {} } } }, repos: { 'me/a': { priority: 'low' }, 'me/b': { priority: 'high', maxWorkers: 6 }, 'you/c': {} } };
   assert.deepEqual(limitsOf(watch, 'acme/api'), { owner: { maxWorkers: 6, maxOpenPullRequests: 8 }, repo: { maxWorkers: 1, maxOpenPullRequests: 3 } });
   assert.deepEqual(limitsOf(watch, 'acme/web').repo, { maxWorkers: 4, maxOpenPullRequests: 8 });
-  assert.deepEqual(limitsOf(watch, 'me/a'), { owner: { maxWorkers: 4, maxOpenPullRequests: 8 }, repo: { maxWorkers: 1, maxOpenPullRequests: 2 } });
+  assert.deepEqual(limitsOf(watch, 'me/a'), { owner: { maxWorkers: 6, maxOpenPullRequests: 8 }, repo: { maxWorkers: 1, maxOpenPullRequests: 2 } });
   assert.deepEqual(limitsOf(watch, 'you/c'), { owner: { maxWorkers: 2, maxOpenPullRequests: 5 }, repo: { maxWorkers: 2, maxOpenPullRequests: 5 } });
 });
 

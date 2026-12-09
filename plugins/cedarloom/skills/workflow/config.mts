@@ -828,16 +828,13 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     paused: given.paused ?? [],
     cleanupTime: given.cleanupTime ?? CLEANUP_TIME,
   };
-  // The repository's limits where one is named (repo, or the project's origin once the committed file sets limits): its watch entry's,
-  // else its priority's, each lowered by the committed file's.
+  // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the committed
+  // file's, so the file only lowers them. A higher committed value is not refused: the bound differs from machine to machine.
   const lowered = repoFile?.settings['limits'] as Partial<Limits> | undefined;
-  const name = repo ?? (lowered && project ? originRepo(project) : undefined);
-  const limits = name ? limitsOf(watch, name).repo : null;
+  const limits = repo ? limitsOf(watch, repo).repo : null;
   for (const key of ['maxWorkers', 'maxOpenPullRequests'] as const) {
     const value = lowered?.[key];
-    if (!limits || value === undefined) continue;
-    if (value > limits[key]) sooner.push(`limits.${key}: ${value} is above ${limits[key]} from the machine config; a committed file may only lower it`);
-    else limits[key] = value;
+    if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
   }
   if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'committed');
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
