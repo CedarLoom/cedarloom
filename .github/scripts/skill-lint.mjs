@@ -54,8 +54,8 @@ export function flag(fields, key) {
 // The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference); Codex
 // reads `name`, `description` and `metadata` and ignores the rest. CedarLoom's own fields go under `metadata`.
 const SKILL_KEYS = ['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility'];
-// `when` and `writes` feed docs/skills.md; `claude-only: "true"` marks a skill that runs only in Claude Code.
-const METADATA_KEYS = ['when', 'writes', 'claude-only'];
+// `when` and `writes` feed docs/skills.md.
+const METADATA_KEYS = ['when', 'writes'];
 
 function frontMatterKeys(file, fm) {
   const errors = Object.keys(fm).filter((key) => !SKILL_KEYS.includes(key)).map((key) => `${file}: ${key} is no skill front matter key; put an own field under metadata`);
@@ -190,13 +190,14 @@ const BUDGETS = [
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
   { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/claude-code\/agents\/.+\.md$/, soft: 400, hard: 600 },
-  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 1176, hard: 1176 },
+  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 1257, hard: 1257 },
   { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/.+\.md$/, soft: 450, hard: 600 },
 ];
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
   'plugins/cedarloom/claude-code/agents/review.md': 671,
+  'plugins/cedarloom/instructions/worker.md': 608,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.

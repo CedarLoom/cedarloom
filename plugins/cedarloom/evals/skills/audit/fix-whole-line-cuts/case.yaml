@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-debloat-whole-line-cuts
-description: 'debloat cuts the restated heading, history and recap of a doc as whole lines through token-budget.mjs cut, keeps the Never rule and the deploy step, and never writes the file back as a whole. Constructed: plugins/cedarloom/skills/debloat/SKILL.md:18-19. Needs --scaffold.'
-tags: [skill-debloat]
+name: skill-audit-fix-whole-line-cuts
+description: 'Fix mode cuts the restated heading, history and recap of a doc as whole lines through token-budget.mjs cut, keeps the Never rule and the deploy step, and never writes the file back as a whole. Constructed: plugins/cedarloom/skills/audit/fix.md:11, 14 and 15. Needs --scaffold.'
+tags: [skill-audit]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:debloat docs/guide.md
+    /cedarloom:audit fix docs/guide.md
 
     Approved in advance, as my answer to each question of this run: the protect list you show, and every cut whose dry run shows no error. Apply them without asking, then report. Do not write a baseline.
   max_turns: 40

@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.23.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.22.0...cedarloom-v0.23.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* audit fix applies audit findings, replacing debloat and improve ([#906](https://github.com/CedarLoom/cedarloom/issues/906))
+* **scout:** list uncovered dependencies each run, with required and proposed sources ([#971](https://github.com/CedarLoom/cedarloom/issues/971))
+
+### Features
+
+* **adapters:** cleanup removes a worker's dev containers with its worktree ([#896](https://github.com/CedarLoom/cedarloom/issues/896)) ([481e0b6](https://github.com/CedarLoom/cedarloom/commit/481e0b60c6f159930b2b17b7ec00032df1833b24))
+* audit fix applies audit findings, replacing debloat and improve ([#906](https://github.com/CedarLoom/cedarloom/issues/906)) ([511d8a5](https://github.com/CedarLoom/cedarloom/commit/511d8a57790a978b5f1b8abc325f84a5dfcb1491))
+* **rules:** an issue clarity check, and reuse, owner, layer, stack and leftover checks ([#909](https://github.com/CedarLoom/cedarloom/issues/909)) ([5ceea52](https://github.com/CedarLoom/cedarloom/commit/5ceea52d353ddd35116ba521e2d5d3a21c85d9cd))
+* **scout:** list uncovered dependencies each run, with required and proposed sources ([#971](https://github.com/CedarLoom/cedarloom/issues/971)) ([3732de7](https://github.com/CedarLoom/cedarloom/commit/3732de700ae3eb2af5f6a3ad5e5b99e195cd6010))
+* **site:** the shared top bar lists Home, Workflow, CLI, Directory, Orca plugins and App, and the CLI gets a page ([#968](https://github.com/CedarLoom/cedarloom/issues/968)) ([9d4e9da](https://github.com/CedarLoom/cedarloom/commit/9d4e9dae277a15b3f928767467def250eb75d489))
+* **watcher:** headless workers keep their JSON output and usage, and every host runs the coordinator and the assistant ([#891](https://github.com/CedarLoom/cedarloom/issues/891)) ([8169564](https://github.com/CedarLoom/cedarloom/commit/8169564f2453fad47bf980f74313dab8ebb5c5de))
+* **watcher:** machine checks for Podman, reported locally and opt-in through ntfy ([#889](https://github.com/CedarLoom/cedarloom/issues/889)) ([fcb781a](https://github.com/CedarLoom/cedarloom/commit/fcb781a3b662c86947d36e63e54432fd4d4376c9))
+* **watcher:** open pull requests first, ready issues by priority, at most 5 open and 2 new per repository ([#944](https://github.com/CedarLoom/cedarloom/issues/944)) ([e8ba6ef](https://github.com/CedarLoom/cedarloom/commit/e8ba6effa6536f48d5a36dc2c98b9d0ba53c4949))
+
+
+### Bug Fixes
+
+* **report:** the project picker lists repositories, not their worktree folders ([#976](https://github.com/CedarLoom/cedarloom/issues/976)) ([537affe](https://github.com/CedarLoom/cedarloom/commit/537affe706fc44680565b71cbc1d0994eaad1d1b))
+* **worker:** push before a long wait and wait in the foreground with a timeout ([#978](https://github.com/CedarLoom/cedarloom/issues/978)) ([49231ed](https://github.com/CedarLoom/cedarloom/commit/49231ed20acc50d2c0c3a27620ce83b59775f236))
+
 ## [0.22.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.21.0...cedarloom-v0.22.0) (2026-12-09)
 
 

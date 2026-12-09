@@ -10,6 +10,14 @@ export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: 
 // What changes files now: an open pull request (`#12`) and the files it changes.
 export type Open = { by: string; files: string[] };
 
+// The priority labels with their descriptions, highest first; an issue with neither comes after both.
+export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2: starts before unlabelled ready issues']] as const;
+const rank = (issue: ReadyIssue) => {
+  const labels = issue.labels.map((l) => l.name.toLowerCase());
+  const at = PRIORITIES.findIndex(([p]) => labels.includes(p));
+  return at < 0 ? PRIORITIES.length : at;
+};
+
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
 export const paths = (body: string): string[] =>
@@ -19,14 +27,15 @@ export const paths = (body: string): string[] =>
 const names = (named: string[]) => (file: string) => named.some((t) => file === t || file.endsWith(`/${t}`));
 
 // The issues a coordinator takes now and why each other one waits. trusted(login): write access to the repository; room: the
-// workers the cap allows now; hot: the repository's hotFiles; open: the open pull requests. An issue that names a hot file waits
-// while an open pull request or an issue picked before it changes that file. Issues whose named files overlap no open pull request
-// go first, then the oldest.
-export function pick(issues: ReadyIssue[], { trusted, room, hot, open }: { trusted: (login: string) => boolean; room: number; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string }[] } {
+// issues the worker cap, readyIssues.batch and readyIssues.maxOpenPullRequests allow now; waits: what an issue past the room waits
+// for, the tightest of the three; hot: the repository's hotFiles; open: the open pull requests. An issue that names a hot file waits
+// while an open pull request or an issue picked before it changes that file. Issues go by priority, then those whose named files
+// overlap no open pull request, then the oldest.
+export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string }[] = [];
   const holders = [...open];
   const overlaps = new Map(issues.map((issue) => [issue, Number(open.some((o) => o.files.some(names(issue.named))))]));
-  for (const issue of [...issues].sort((a, b) => (overlaps.get(a) ?? 0) - (overlaps.get(b) ?? 0) || a.number - b.number)) {
+  for (const issue of [...issues].sort((a, b) => rank(a) - rank(b) || (overlaps.get(a) ?? 0) - (overlaps.get(b) ?? 0) || a.number - b.number)) {
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const mine = hot.filter(names(issue.named));
     const held = holders.flatMap((h) => mine.filter((f) => h.files.includes(f)).map((f) => `${h.by} changes hot file ${f}`))[0];
@@ -35,7 +44,7 @@ export function pick(issues: ReadyIssue[], { trusted, room, hot, open }: { trust
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access`
       : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}`
-      : held ?? (picked.length >= room ? 'it waits for room under the worker cap' : null);
+      : held ?? (picked.length >= room ? `it waits for ${waits}` : null);
     if (reason) skipped.push({ number: issue.number, reason });
     else {
       picked.push(issue.number);
@@ -43,6 +52,15 @@ export function pick(issues: ReadyIssue[], { trusted, room, hot, open }: { trust
     }
   }
   return { picked, skipped };
+}
+
+// What a repository may start now: room, the tightest of the worker room (workers), readyIssues.batch, and readyIssues.maxOpenPullRequests
+// (max) less the open pull requests of the watcher's login (self) without needs-owner; waits, what an issue past room waits for.
+export function limits({ workers, batch, max, prs, self }: { workers: number; batch: number; max: number; prs: { author: { login: string } | null; labels: { name: string }[] }[]; self: string }): { room: number; waits: string } {
+  const open = prs.filter((pr) => pr.author?.login === self && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)).length;
+  const [room, waits] = ([[workers, 'room under the worker cap'], [batch, `the next batch (readyIssues.batch ${batch})`], [max - open, `fewer open pull requests (${open} of the watcher's open without ${NEEDS_OWNER}, readyIssues.maxOpenPullRequests ${max})`]] as const)
+    .reduce((a, b) => (b[0] < a[0] ? b : a));
+  return { room: Math.max(room, 0), waits };
 }
 
 // The coordinator's brief: the coordinate skill (skill: its SKILL.md) on clone for the issues, unattended. workflow: the

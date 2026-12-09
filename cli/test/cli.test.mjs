@@ -362,6 +362,41 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   }
 });
 
+test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  // A global install: the package is a folder in npm's global folder, here through a linked scope folder onto this checkout.
+  mkdirSync(join(home, 'global'));
+  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
+  // npm link: the package is a link onto the checkout.
+  mkdirSync(join(home, 'linked', '@cedarloom'), { recursive: true });
+  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'linked', '@cedarloom', 'cli'));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  root) echo "$FAKE_NPM_ROOT";;
+  install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; };;
+esac
+`, { mode: 0o755 });
+  const update = (extra) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra })('update');
+
+  const updated = update({});
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/cli@0.0.0\n');
+
+  const late = update({ FAKE_NPM_LATE: '1' });
+  assert.equal(late.status, 1);
+  assert.match(late.stderr, /run: cedarloom update$/m);
+
+  rmSync(calls);
+  const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
+  assert.equal(linked.status, 0, linked.stderr);
+  assert.match(linked.stdout, /to update it: npm install --global @cedarloom\/cli@0\.0\.0$/m);
+  assert.equal(existsSync(calls), false);
+});
+
 test('cli: doctor advises on a plugin its marketplace no longer lists and a skill unused for 30 days', () => {
   const { home, cli } = setup('{ "features": { "monitor": true } }');
   const claude = join(home, 'claude');
