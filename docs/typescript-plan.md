@@ -112,42 +112,9 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 - `target` and `lib` `es2024`: Node.js 22 runs ES2024, and no script on `main` uses a newer library API (census below).
 - `noPropertyAccessFromIndexSignature` turns `process.env.NAME` into `process.env['NAME']` (17 lines on `main`).
 
-`.oxlintrc.json`, with `oxlint` 1.96.0 and `oxlint-tsgolint` 7.0.2009 as exact `devDependencies`:
+`.oxlintrc.json` at the repository root, with `oxlint` 1.96.0 and `oxlint-tsgolint` 7.0.2009 as exact `devDependencies`, holds the lint config: the `typescript`, `unicorn`, `oxc`, `import` and `node` plugins, the `correctness`, `suspicious` and `perf` categories as errors, type-aware with warnings denied, and the size and style rules of this plan (complexity 10, depth 3, 50 lines per function, 4 parameters). A rule the current `.mts` sources break is off there, its limits kept, with a one-line reason.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
-  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
-  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
-  "ignorePatterns": ["**/*.mjs", "**/*.js"],
-  "rules": {
-    "complexity": ["error", { "max": 10 }],
-    "max-depth": ["error", { "max": 3 }],
-    "max-lines-per-function": ["error", { "max": 50, "skipBlankLines": true, "skipComments": true }],
-    "max-params": ["error", { "max": 4 }],
-    "no-nested-ternary": "error",
-    "no-else-return": "error",
-    "no-lonely-if": "error",
-    "no-unneeded-ternary": "error",
-    "no-useless-return": "error",
-    "no-useless-catch": "error",
-    "prefer-const": "error",
-    "import/no-cycle": "error",
-    "unicorn/prefer-node-protocol": "error",
-    "typescript/no-unnecessary-type-assertion": "error",
-    "typescript/no-unnecessary-boolean-literal-compare": "error",
-    "typescript/no-unnecessary-type-parameters": "error",
-    "typescript/no-non-null-assertion": "error",
-    "typescript/no-explicit-any": "error",
-    "typescript/ban-ts-comment": "error",
-    "typescript/no-floating-promises": "error",
-    "typescript/triple-slash-reference": ["error", { "types": "never", "lib": "never", "path": "never" }]
-  }
-}
-```
-
-- No suppression file and no per-file override: a finding is fixed in the code. `.oxlintrc.json` turns off each rule the sources already in `.mts` break, with a one-line reason; a rule comes on once the sources pass it. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
+- No suppression file and no per-file override: a finding is fixed in the code, or its rule is off for the whole lint in `.oxlintrc.json` with a one-line reason. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
 
 ## Checks
 
@@ -173,7 +140,7 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 |---|---|---|---|---|
 | 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and `hooks/git-program`; workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
 | 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; a `plugin-tests` job on Node.js 22.18.0; README requirement Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, with the error below it and the `node_modules` line | 0 | 0 | 0 |
-| 3 | Oxlint: config, packages and CI step; the seven PR 1 sources refactored to the lint | 0 | 1,353 | 0 |
+| 3 | Oxlint: config, packages and CI step; each rule the `.mts` sources break fixed in the code or off with its reason | 0 | 0 | 0 |
 | 4 | orchestration merge checks: `policy`, `merge-checks` | 2 | 87 | not counted |
 | 5 | orchestration watcher helpers: `precheck`, `thread`, `merge` | 3 | 47 | not counted |
 | 6 | orchestration remaining coordinate script: `delete-branch` | 1 | 34 | not counted |
