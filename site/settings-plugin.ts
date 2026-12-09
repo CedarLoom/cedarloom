@@ -2,17 +2,22 @@ import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import type {LoadContext, Plugin} from '@docusaurus/types';
 
-export type Setting = {
+// One property at any depth: its path is dotted, with [] for an entry of an array.
+export type Field = {
   path: string;
   id: string;
   type: string;
   allowed: string | null;
   // A literal value is printed as code; none and built in are words.
   fallback: {text: string; literal: boolean};
+  required: boolean;
   description: string;
+  // A definition expanded under an earlier field: its fields are listed there.
+  sameAs: {path: string; id: string} | null;
 };
 
-export type SettingsGroup = {title: string; id: string; intro: string | null; settings: Setting[]};
+// A top-level setting, with its JSON example and every field below it.
+export type Setting = Field & {example: string; fields: Field[]};
 
 type Node = {
   $ref?: string;
@@ -25,16 +30,14 @@ type Node = {
   minimum?: number;
   maximum?: number;
   default?: unknown;
+  examples?: unknown[];
+  required?: string[];
   properties?: Record<string, Node>;
-  patternProperties?: Record<string, Node>;
 };
 type Schema = Node & {$defs: Record<string, Node>};
 
-const COMMENTS = '^//';
-const GENERAL = 'Top level';
-
-// Reads each setting and its default from the schema of the committed cedarloom.json, so the page cannot drift from it.
-export default function settingsPlugin(context: LoadContext): Plugin<SettingsGroup[]> {
+// Reads each setting, its fields, defaults and example from the schema of the committed cedarloom.json, so the page cannot drift from it.
+export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> {
   const root = resolve(context.siteDir, '..');
   const coordinate = join(root, 'plugins/cedarloom/skills/coordinate');
   return {
@@ -60,43 +63,55 @@ export default function settingsPlugin(context: LoadContext): Plugin<SettingsGro
         const n = deref(node);
         if (n.enum) return n.enum.join(', ');
         if (n.minimum !== undefined && n.maximum !== undefined) return `${n.minimum} to ${n.maximum}`;
-        return null;
+        return n.anyOf?.map(allowedOf).find(Boolean) ?? null;
       };
-      const fallbackOf = (node: Node): Setting['fallback'] => {
+      const fallbackOf = (node: Node): Field['fallback'] => {
         const value = node.default;
+        if (node.properties) return {text: 'per field', literal: false};
         if (value === undefined || value === null || (Array.isArray(value) && !value.length)) return {text: 'none', literal: false};
         if (Array.isArray(value)) return {text: 'built in', literal: false};
         return {text: String(value), literal: true};
       };
-      const idOf = (path: string) => path.replace(/[<>$]/g, '').replaceAll('.', '-');
+      const idOf = (path: string) => path.replace(/\[\]|\$/g, '').replaceAll('.', '-');
 
-      const rows = (node: Node, prefix: string, seen: Set<string>): Setting[] => {
-        const entries: [string, Node][] = Object.entries(node.properties ?? {});
-        for (const [pattern, sub] of Object.entries(node.patternProperties ?? {})) {
-          if (pattern !== COMMENTS) entries.push([`<${prefix.split('.').pop()?.replace(/s$/, '')}>`, sub]);
+      // A definition used by several fields is expanded once, under the first; the others point there.
+      const expanded = new Map<string, string>();
+      const below = (node: Node, prefix: string): {fields: Field[]; sameAs: string | null} => {
+        const n = deref(node);
+        if (n.properties) {
+          const first = node.$ref && expanded.get(node.$ref);
+          if (first) return {fields: [], sameAs: first};
+          if (node.$ref) expanded.set(node.$ref, prefix);
+          return {fields: Object.entries(n.properties).flatMap(([name, sub]) => field(name, sub, n.required ?? [], prefix).flat()), sameAs: null};
         }
-        return entries.flatMap(([name, sub]) => {
-          const path = prefix ? `${prefix}.${name}` : name;
-          const n = deref(sub);
-          const row: Setting = {path, id: idOf(path), type: typeOf(sub), allowed: allowedOf(sub), fallback: fallbackOf(n), description: n.description ?? ''};
-          // A definition used by several settings is listed once, under the first.
-          const first = !sub.$ref || !seen.has(sub.$ref);
-          if (sub.$ref) seen.add(sub.$ref);
-          return n.type === 'object' && first ? [row, ...rows(n, path, seen)] : [row];
-        });
+        const parts = [...(n.anyOf ?? []).map((b) => below(b, prefix)), ...(n.items ? [below(n.items, `${prefix}[]`)] : [])];
+        return {fields: parts.flatMap((p) => p.fields), sameAs: parts.find((p) => p.sameAs)?.sameAs ?? null};
+      };
+      const field = (name: string, sub: Node, required: string[], prefix: string): [Field, Field[]] => {
+        const path = prefix ? `${prefix}.${name}` : name;
+        const n = deref(sub);
+        const {fields, sameAs} = below(sub, path);
+        return [
+          {
+            path,
+            id: idOf(path),
+            type: typeOf(sub),
+            allowed: allowedOf(sub),
+            fallback: fallbackOf(n),
+            required: required.includes(name),
+            description: n.description ?? '',
+            sameAs: sameAs ? {path: sameAs, id: idOf(sameAs)} : null,
+          },
+          fields,
+        ];
       };
 
-      const seen = new Set<string>();
-      const groups: SettingsGroup[] = [{title: GENERAL, id: 'top-level', intro: null, settings: []}];
-      for (const [name, sub] of Object.entries(schema.properties ?? {})) {
-        const n = deref(sub);
-        if (n.type === 'object' && n.properties) {
-          groups.push({title: name, id: name, intro: n.description ?? null, settings: rows(n, name, seen)});
-        } else {
-          groups[0].settings.push(...rows({properties: {[name]: sub}}, '', seen));
-        }
-      }
-      return groups;
+      return Object.entries(schema.properties ?? {}).map(([name, sub]) => {
+        const example = sub.examples?.[0];
+        if (example === undefined) throw new Error(`cedarloom.schema.json: ${name} has no examples`);
+        const [setting, fields] = field(name, sub, schema.required ?? [], '');
+        return {...setting, example: JSON.stringify({[name]: example}, null, 2), fields};
+      });
     },
     contentLoaded({content, actions}) {
       actions.setGlobalData(content);
