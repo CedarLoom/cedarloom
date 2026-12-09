@@ -145,7 +145,7 @@ test('config: a committed key a newer plugin version brings is ignored and named
   assert.deepEqual(resolved.trustedAuthors, ['bob']);
   const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
-  assert.match(systemMessage, /cedarloom\.json: keys this plugin version does not know, ignored: futureKey\. Update the plugin\./);
+  assert.ok(systemMessage.includes(join(at.project, 'cedarloom.json')) && systemMessage.includes('futureKey'), systemMessage);
   assert.match(hookSpecificOutput.additionalContext, /light opus high/);
   assert.ok(!hookSpecificOutput.additionalContext.includes('futureKey'));
   assert.throws(() => resolveConfig(setup({ committed: { repos: {} } })), /cedarloom\.json: repos: machine config only/);

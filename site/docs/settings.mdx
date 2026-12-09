@@ -19,7 +19,7 @@ The file holds only the keys below.
 
 :::warning
 
-A top-level key the installed plugin does not know, such as a setting of a newer version, is ignored: the loader names it (`ignored` in `--json`), the session hook warns of it, and the watcher logs it once per repository and plugin version. Update the plugin to use it.
+A top-level key the installed plugin does not know, such as a setting of a newer version, is ignored: the loader names it (`ignored` in `--json`), the session hook warns of it, and the watcher logs it once per repository and plugin version. Update the plugin to use a newer setting; remove a stale key an older version left.
 
 A committed file with a wrong value, a key it may not hold or an unknown key inside a setting is refused whole:
 

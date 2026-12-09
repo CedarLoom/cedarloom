@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
-import { jobContainers, removeContainers } from './plain.mts';
+import { jobContainers, removeContainers, type Containers } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
 type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
@@ -289,7 +289,8 @@ function cleanup(id: string) {
   const found = panes(job);
   const { status: current } = jobStatus(job, found);
   if (current === 'running' || current === 'needs-you') return refuse(`the worker is ${current}; stop it first`);
-  const containers = jobContainers(job.worktree);
+  // Read once the refusals passed, before the worktree goes.
+  let containers: Containers;
   if (existsSync(job.worktree)) {
     const unsaved = () => {
       const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
@@ -304,9 +305,11 @@ function cleanup(id: string) {
     closePanes(job, found);
     const after = unsaved();
     if (after) return refuse(after);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'remove', job.worktree);
   } else {
     closePanes(job, found);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });

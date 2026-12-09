@@ -725,7 +725,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
 type Warning = { shown: string; layer: FileLayer };
 // A warning's file text, cut short: a committed file is the repository's text, so only the user sees it, never the model.
 const cut = (text: string) => (text.length > 300 ? `${text.slice(0, 300)}...` : text);
-const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.committed}: keys this plugin version does not know, ignored: ${result.ignored.join(', ')}. Update the plugin.`;
+const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.committed}: keys this plugin version does not know, ignored: ${cut(result.ignored.join(', '))}. A newer version's setting needs a plugin update; remove a stale key.`;
 
 // The config of project for a hook: a refused machine config or committed file does not fail a session, it is left out with a
 // warning and the other layers apply.
@@ -787,7 +787,7 @@ function main() {
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles, notes].join('\n');
-    const messages = [...warnings.map(({ shown }) => shown), ...(result.ignored.length ? [cut(ignoredLine(result))] : [])];
+    const messages = [...warnings.map(({ shown }) => shown), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   if (json) return console.log(JSON.stringify(result, null, 2));

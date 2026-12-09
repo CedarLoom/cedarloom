@@ -567,7 +567,7 @@ function repoConfig(repo: string) {
   }
   const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
   const keys = cfg.ignored.join(', ');
-  const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; update the plugin`;
+  const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
   if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line); ignoredLogged.add(line); }
   return { base, defaultHead, codeowners, cfg };
 }
@@ -809,15 +809,16 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName'>[], p
   const heads = new Set(prs.map((pr) => pr.headRefName));
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   // A worker that ended was linked at its end; one that runs or waits only here, while no open pull request has its branch.
+  const linked = new Set<Job>();
   for (const job of poll.jobs.filter((j) => ofRepo(j) && !j.handled && j.coordinator !== undefined && j.pr === undefined && !heads.has(j.branch))) {
-    try { prOf(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`); }
+    try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`); }
   }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
     try {
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
       if (state === 'OPEN') continue;
       // A worker linked above still holds its branch's slot.
-      if (poll.running.has(key(repo, job.pr)) || poll.running.has(branchKey(repo, job.branch))) { adapter(job.runtime, 'stop', job.job); delete job.waits; }
+      if (poll.running.has(key(repo, job.pr)) || (linked.has(job) && poll.running.has(branchKey(repo, job.branch)))) { adapter(job.runtime, 'stop', job.job); delete job.waits; }
       const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
@@ -1043,10 +1044,11 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
 }
 
 // The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
-// which could name any pull request, nor one opened before the job started: an earlier attempt's on a reused branch. True when there is one.
+// which could name any pull request, nor one opened before the job started (10 minutes allowed for this machine's clock): an earlier
+// attempt's on a reused branch. True when there is one.
 function prOf(job: Job): boolean {
   const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository,createdAt')) as { number: number; headRefName: string; isCrossRepository: boolean; createdAt: string }[];
-  const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started));
+  const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started) - 10 * 60_000);
   if (opened) job.pr = opened.number;
   return opened !== undefined;
 }

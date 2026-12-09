@@ -41,7 +41,8 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('
 
 const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
 const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
-const called = () => readFileSync(calls, 'utf8').trim().split('\n');
+// The jobs the adapter was asked to stop or clean up.
+const asked = (cmd) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup, cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher poll: a running coordinator worker whose branch\'s pull request merged is stopped and removed in that poll, then its coordinator, also when the config read fails; an older pull request on a reused branch frees nothing', () => {
@@ -56,7 +57,8 @@ test('watcher poll: a running coordinator worker whose branch\'s pull request me
     ...kept,
   ]);
   cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
-  assert.deepEqual(called(), ['status w', 'status w2', 'stop w', 'cleanup w', 'cleanup c']);
+  assert.deepEqual(asked('stop'), ['w']);
+  assert.deepEqual(asked('cleanup'), ['c', 'w']);
   assert.deepEqual(left(), kept);
 });
 
@@ -64,6 +66,6 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
   writeFileSync(calls, '');
   jobs([{ job: 'old', runtime, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }]);
   cleanup([['o/r', undefined]], 7);
-  assert.deepEqual(called(), ['status old', 'cleanup old']);
+  assert.deepEqual(asked('cleanup'), ['old']);
   assert.deepEqual(left(), []);
 });

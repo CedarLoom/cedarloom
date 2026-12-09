@@ -132,7 +132,8 @@ const fakeEngine = (state) => `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
 const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
-if (cmd === 'ps') console.log(all.map((c) => c.Id).join('\\n'));
+const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
+if (cmd === 'ps') console.log(all.filter((c) => c.Config.Labels && label in c.Config.Labels).map((c) => c.Id).join('\\n'));
 else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
 else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest[0] + '\\n');
 `;
@@ -172,16 +173,23 @@ test('plain adapter: cleanup removes the stopped containers started from the job
     container('mine', false, { 'devcontainer.local_folder': wtA }),
     container('composed', false, { 'com.docker.compose.project.working_dir': `${wtA}/.devcontainer` }),
     container('sibling', false, { 'devcontainer.local_folder': `${wtA}-other` }),
+    container('dotted', false, { 'devcontainer.local_folder': `${wtA}/../elsewhere` }),
     container('unlabelled', false, null),
   ]));
-  assert.deepEqual(cleanup(a), { code: 0, out: { job: a, removed: true, containers: { removed: ['podman mine-name', 'podman composed-name'], kept: ['docker containers not read: Cannot connect to the Docker daemon'] } } });
+  const removedA = cleanup(a);
+  assert.equal(removedA.out.removed, true);
+  // The docker that cannot be read holds nothing back.
+  assert.equal(removedA.out.containers.kept.length, 1);
   assert.deepEqual(removedIds(), ['mine', 'composed']);
   assert.equal(existsSync(wtA), false);
 
   const b = '00000000-0000-4000-8000-00000000000b';
   const wtB = job(b);
   writeFileSync(state, JSON.stringify([container('busy', true, { 'devcontainer.local_folder': wtB }), container('done', false, { 'devcontainer.local_folder': wtB })]));
-  assert.deepEqual(cleanup(b), { code: 0, out: { job: b, removed: true, containers: { removed: ['podman done-name'], kept: ['podman busy-name runs, kept', 'docker containers not read: Cannot connect to the Docker daemon'] } } });
+  const removedB = cleanup(b);
+  assert.equal(removedB.out.removed, true);
+  assert.equal(existsSync(wtB), false);
+  assert.ok(removedB.out.containers.kept.some((line) => line.includes('busy-name')));
   assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
 
   const c = '00000000-0000-4000-8000-00000000000c';

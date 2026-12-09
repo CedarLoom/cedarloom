@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { prompt, workerOf } from './hosts.mts';
-import { jobContainers, removeContainers } from './plain.mts';
+import { jobContainers, removeContainers, type Containers } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
@@ -257,8 +257,8 @@ function cleanup(id: string) {
   const now = state(shown);
   if (now !== 'ended') return refuse(now === 'needs-you' ? 'the worker waits for an answer in T3 Code; answer or stop it first' : 'the worker is running; stop it first');
   const worktree = worktreeOf(job, shown);
-  // Without a worktree there is no folder a container could name.
-  const containers = worktree ? jobContainers(worktree) : { stopped: [], kept: [] };
+  // Read once the refusals passed, before the worktree goes; without a worktree no folder names a container.
+  let containers: Containers = { stopped: [], kept: [] };
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -270,9 +270,11 @@ function cleanup(id: string) {
     if (inSubmodules) return refuse(`${inSubmodules} commits in submodules that their origin does not hold`);
     // A message sent since the first check can resume the thread in this worktree: it is checked again right before the removal.
     if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
+    containers = jobContainers(worktree);
     // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
     git(job.repo, 'worktree', 'remove', '--force', worktree);
   } else {
+    if (worktree) containers = jobContainers(worktree);
     git(job.repo, 'worktree', 'prune');
   }
   // T3 Code's throwaway branch, under the name start saw or the one T3 Code gave it since. T3 Code sets no upstream on it, so a branch

@@ -251,7 +251,8 @@ const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.
 type Inspected = { Id: string; Name: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean }; Config?: { Labels?: Record<string, string> | null } };
 // stopped: those a cleanup removes; kept: a line for each one it keeps (a running one) and each engine it cannot list.
 export type Containers = { stopped: { engine: string; id: string; name: string }[]; kept: string[] };
-const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+// 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
+const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
 
 // The Podman and Docker containers a worker started from worktree: those whose label folder is worktree or inside it, by its path
@@ -259,18 +260,24 @@ const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e
 // worktree's own checks guard its work, and the container keeps its files. An engine whose listing fails holds nothing back: one
 // installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
 export function jobContainers(worktree: string): Containers {
-  const dirs = [resolve(worktree)];
-  try { dirs.push(realpathSync(worktree)); } catch { /* gone: its path alone */ }
-  const ours = (folder: string | undefined) => folder !== undefined && dirs.some((dir) => folder === dir || folder.startsWith(dir + sep));
   const found: Containers = { stopped: [], kept: [] };
+  if (!isAbsolute(worktree) || resolve(worktree) === sep) return found;
+  const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
+  const dirs = real(worktree);
+  // A label is the folder's path as the tool saw it: compared after .. and links are resolved.
+  const ours = (folder: string | undefined) => folder !== undefined && isAbsolute(folder) && real(folder).some((f) => dirs.some((dir) => f === dir || f.startsWith(dir + sep)));
   const seen = new Set<string>();
   for (const name of ['podman', 'docker']) {
     let file: string;
     try { file = program(name); } catch { continue; }
     try {
-      const ids = engine(file, ['ps', '-a', '-q', '--no-trunc']).split('\n').filter(Boolean);
+      // Only labelled containers: fewer to inspect, and none another tool removes in between can fail the read.
+      const ids = [...new Set(FOLDER_LABELS.flatMap((label) => engine(file, ['ps', '-a', '-q', '--no-trunc', '--filter', `label=${label}`]).split('\n').filter(Boolean)))];
       if (!ids.length) continue;
-      for (const c of JSON.parse(engine(file, ['inspect', '--type', 'container', ...ids])) as Inspected[]) {
+      let listed: string;
+      // A container removed since ps fails inspect with exit 1, which still prints the others.
+      try { listed = engine(file, ['inspect', '--type', 'container', ...ids]); } catch (e) { listed = (e as { stdout?: string }).stdout ?? ''; if (!listed.trim()) throw e; }
+      for (const c of JSON.parse(listed) as Inspected[]) {
         const labels = c.Config?.Labels ?? {};
         if (seen.has(c.Id) || !FOLDER_LABELS.some((label) => ours(labels[label]))) continue;
         seen.add(c.Id);
