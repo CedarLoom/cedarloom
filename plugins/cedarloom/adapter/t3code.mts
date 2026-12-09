@@ -268,9 +268,9 @@ function cleanup(id: string) {
     const inSubmodules = git(worktree, 'submodule', 'foreach', '--quiet', '--recursive', 'git rev-list --count HEAD --branches --not --remotes=origin').split('\n').reduce((sum, n) => sum + Number(n), 0);
     // A submodule's git directory goes with the worktree, so its other local branches count too.
     if (inSubmodules) return refuse(`${inSubmodules} commits in submodules that their origin does not hold`);
+    containers = jobContainers(worktree);
     // A message sent since the first check can resume the thread in this worktree: it is checked again right before the removal.
     if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
-    containers = jobContainers(worktree);
     // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
     git(job.repo, 'worktree', 'remove', '--force', worktree);
   } else {

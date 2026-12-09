@@ -1044,11 +1044,11 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
 }
 
 // The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
-// which could name any pull request, nor one opened before the job started (10 minutes allowed for this machine's clock): an earlier
-// attempt's on a reused branch. True when there is one.
+// which could name any pull request, nor an earlier attempt's on a reused branch: one opened before the job started (10 minutes allowed
+// for this machine's clock) or closed before it. True when there is one.
 function prOf(job: Job): boolean {
-  const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository,createdAt')) as { number: number; headRefName: string; isCrossRepository: boolean; createdAt: string }[];
-  const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started) - 10 * 60_000);
+  const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository,createdAt,closedAt')) as { number: number; headRefName: string; isCrossRepository: boolean; createdAt: string; closedAt: string | null }[];
+  const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started) - 10 * 60_000 && !(pr.closedAt && Date.parse(pr.closedAt) < Date.parse(job.started)));
   if (opened) job.pr = opened.number;
   return opened !== undefined;
 }
