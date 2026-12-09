@@ -64,11 +64,12 @@ export function refuseBranchHooks(w: Worker, worktree: string, main: string) {
 // auto-reviewer approves a git write only when the worker asks for escalated permissions.
 export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nIf the sandbox refuses a git command that writes (add, commit, push), as it keeps this worktree's git folder read-only, rerun it with escalated permissions.` : text);
 
-// The arguments after the host's program for a worker that starts on text: print runs one turn and ends, session stays open for a
-// person to watch and answer. extra: options of Claude Code's session (its --settings).
+// The arguments after the host's program for a worker that starts on text: print runs one turn, writes JSON with its usage to stdout
+// and ends; session stays open for a person to watch and answer. extra: options of Claude Code's session (its --settings).
 export function args(w: Worker, how: 'print' | 'session', text: string, extra: string[] = []): string[] {
   const first = prompt(w.host, text);
-  if (w.host === 'claude') return [...(how === 'print' ? ['-p'] : []), ...flags(w), ...extra, first];
-  if (w.host === 'codex') return [...(how === 'print' ? ['exec'] : []), ...flags(w), first];
-  return [...flags(w), how === 'print' ? '-p' : '-i', first];
+  if (w.host === 'claude') return [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, first];
+  if (w.host === 'codex') return [...(how === 'print' ? ['exec', '--json'] : []), ...flags(w), first];
+  // agy's -p takes the prompt as its value.
+  return [...(how === 'print' ? ['--output-format', 'json'] : []), ...flags(w), how === 'print' ? '-p' : '-i', first];
 }

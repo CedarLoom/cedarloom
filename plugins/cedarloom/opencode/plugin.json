@@ -50,6 +50,11 @@
   },
   "skills": [
     {
+      "name": "assistant",
+      "description": "Answers you from any session: where the watcher and its workers stand, the issues you ask it to file, and work started on an issue only on your word. Load it in an Orca bot chat, T3 Code, Claude Code Remote Control or a terminal.",
+      "autoinvoke": false
+    },
+    {
       "name": "audit",
       "description": "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence. Changes nothing.",
       "autoinvoke": false
@@ -62,6 +67,11 @@
     {
       "name": "backlog",
       "description": "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve.",
+      "autoinvoke": false
+    },
+    {
+      "name": "coordinate",
+      "description": "Turns a goal into issues, or takes given issues, starts one worker per issue in the configured runtime and tracks them; the watcher follows up on and merges their pull requests. Start it with a repository path, then issue numbers or a goal.",
       "autoinvoke": false
     },
     {

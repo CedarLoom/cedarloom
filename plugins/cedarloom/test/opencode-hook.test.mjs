@@ -89,10 +89,9 @@ test('opencode shim: a question switch that fails refuses the call, as in Claude
   }
 });
 
-test('opencode shim: the Claude-only skills are not registered, and a skill only the user starts does not invoke itself', async () => {
+test('opencode shim: a skill only the user starts does not invoke itself', async () => {
   machineConfig();
   const { skills } = await plugin();
-  assert.equal(skills.has('cedarloom-coordinate'), false);
   assert.equal(skills.get('cedarloom-away').autoinvoke, false);
   assert.equal(skills.has('cedarloom-workflow'), true);
 });
