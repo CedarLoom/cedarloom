@@ -1,19 +1,21 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no runtime app.
-// The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here.
+// The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
+// setup, brief and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { repoOf } from '../skills/coordinate/policy.mjs';
 import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -40,8 +42,12 @@ export const workerEnv = (): NodeJS.ProcessEnv => {
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k))));
 };
 
+// The worker's Compose project, <repo>-<first 8 characters of the job id>: devcontainer up names the project after the worktree's
+// folder, the same for every worker, and would attach one worker to another's container. Compose takes [a-z0-9_-] only.
+export const composeProject = (repo: string, job: string) => `${basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '')}-${job.slice(0, 8)}`.replace(/^[-_]+/, '');
+
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
-const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
+export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
 
 // The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
@@ -84,8 +90,26 @@ export const writeJob = <T extends { job: string },>(root: string, record: T) =>
   renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
 };
 
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-export function readResult(worktree: string): Result | null {
+// The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
+// shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the
+// repository at start once result.pr drives an action.
+function prOf(pr: unknown, origin: () => string): string {
+  const host = (process.env['GH_HOST'] || 'github.com').toLowerCase();
+  let repo: string;
+  try {
+    repo = repoOf(origin().trim());
+  } catch (e) {
+    throw new Error(`${RESULT}: pr not checked: ${(e as Error).message}`);
+  }
+  const url = typeof pr === 'string' ? /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/([1-9][0-9]*)$/.exec(pr) : null;
+  const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr : url?.[1]?.toLowerCase() === host && url[2]?.toLowerCase() === repo.toLowerCase() ? url[3] : undefined;
+  if (n === undefined) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
+  return `https://${host}/${repo}/pull/${n as number | string}`;
+}
+
+// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait. origin reads the
+// URL of the job's origin, only for a pr.
+export function readResult(worktree: string, origin: () => string): Result | null {
   let fd: number;
   try {
     fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -105,7 +129,10 @@ export function readResult(worktree: string): Result | null {
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
+    const parked = r['parked'] ?? [];
+    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
+    const pr = r['pr'] ?? null;
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
@@ -198,10 +225,13 @@ function start(argv: string[]) {
     writeBrief(worktree, brief);
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');
-    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: workerEnv(), detached: true, stdio: ['ignore', log, log], windowsHide: true });
+    // The CLI's JSON output, with the run's token usage.
+    const output = openSync(join(dir, 'output.jsonl'), 'a');
+    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);
+    closeSync(output);
     if (child.pid === undefined) throw new Error(`${PROGRAMS[worker.host]} did not start`);
     const pid = child.pid;
     child.unref();
@@ -221,7 +251,7 @@ function status(id: string) {
   // A worker that ended without a result (a crash, a stop, a restart) failed.
   let result: Result | null;
   try {
-    result = readResult(job.worktree);
+    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }
@@ -240,8 +270,65 @@ function stop(id: string) {
   return { job: id, stopped: true };
 }
 
-// Removes the worktree and folder of a job whose worker no longer runs, or refuses a worktree with uncommitted changes, untracked
-// files or commits no origin branch holds.
+// The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
+const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
+type Inspected = { Id: string; Name: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean }; Config?: { Labels?: Record<string, string> | null } };
+// stopped: those a cleanup removes; kept: a line for each one it keeps (a running one) and each engine it cannot list.
+export type Containers = { stopped: { engine: string; id: string; name: string }[]; kept: string[] };
+// 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
+const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
+
+// The Podman and Docker containers a worker started from worktree: those whose label folder is worktree or inside it, by its path
+// and, while it exists, its real path; read before the worktree goes. A running, paused or restarting one is kept, never stopped: the
+// worktree's own checks guard its work, and the container keeps its files. An engine whose listing fails holds nothing back: one
+// installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
+export function jobContainers(worktree: string): Containers {
+  const found: Containers = { stopped: [], kept: [] };
+  if (!isAbsolute(worktree) || resolve(worktree) === sep) return found;
+  const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
+  const dirs = real(worktree);
+  // A label is the folder's path as the tool saw it: compared after .. and links are resolved.
+  const ours = (folder: string | undefined) => folder !== undefined && isAbsolute(folder) && real(folder).some((f) => dirs.some((dir) => f === dir || f.startsWith(dir + sep)));
+  const seen = new Set<string>();
+  for (const name of ['podman', 'docker']) {
+    let file: string;
+    try { file = program(name); } catch { continue; }
+    try {
+      // Only labelled containers: fewer to inspect, and none another tool removes in between can fail the read.
+      const ids = [...new Set(FOLDER_LABELS.flatMap((label) => engine(file, ['ps', '-a', '-q', '--no-trunc', '--filter', `label=${label}`]).split('\n').filter(Boolean)))];
+      if (!ids.length) continue;
+      let listed: string;
+      // A container removed since ps fails inspect with exit 1, which still prints the others.
+      try { listed = engine(file, ['inspect', '--type', 'container', ...ids]); } catch (e) { listed = (e as { stdout?: string }).stdout ?? ''; if (!listed.trim()) throw e; }
+      for (const c of JSON.parse(listed) as Inspected[]) {
+        const labels = c.Config?.Labels ?? {};
+        if (seen.has(c.Id) || !FOLDER_LABELS.some((label) => ours(labels[label]))) continue;
+        seen.add(c.Id);
+        const shown = `${name} ${c.Name.replace(/^\//, '')}`;
+        if (c.State?.Running || c.State?.Paused || c.State?.Restarting) found.kept.push(`${shown} runs, kept`);
+        else found.stopped.push({ engine: file, id: c.Id, name: shown });
+      }
+    } catch (e) { found.kept.push(`${name} containers not read: ${firstLine(e)}`); }
+  }
+  return found;
+}
+
+// Removes the stopped containers jobContainers found, with their anonymous volumes; without --force the engine refuses one that
+// started since. A cleanup's output names each removed and each kept. The removals end within 30 seconds (none starts after 20, each takes at most 10), so the
+// cleanup returns before the watcher's 120-second adapter timeout even after a slow discovery; the rest stay, named as kept.
+export function removeContainers(found: Containers) {
+  const removed: string[] = [], kept = [...found.kept];
+  const end = Date.now() + 20_000;
+  for (const c of found.stopped) {
+    if (Date.now() > end) { kept.push(`${c.name} not removed: no time left`); continue; }
+    try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); }
+  }
+  return { removed, kept };
+}
+
+// Removes the worktree, the folder and the stopped containers of a job whose worker no longer runs, or refuses a worktree with
+// uncommitted changes, untracked files or commits no origin branch holds.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string }) {
   const refuse = (reason: string) => ({ job: id, removed: false, reason });
   if (existsSync(job.worktree)) {
@@ -250,12 +337,12 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
     // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
     const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
-    git(job.repo, 'worktree', 'remove', job.worktree);
-  } else {
-    git(job.repo, 'worktree', 'prune');
   }
+  const containers = jobContainers(job.worktree);
+  if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', job.worktree);
+  else git(job.repo, 'worktree', 'prune');
   rmSync(join(root, id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 function cleanup(id: string) {
@@ -281,6 +368,6 @@ function main() {
   }
 }
 
-// The watcher and terminal.mts import from here; only the command line runs main.
+// The watcher and the other adapters import from here; only the command line runs main.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) main();

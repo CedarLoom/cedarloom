@@ -7,15 +7,14 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { prompt, workerOf } from './hosts.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 // The fields of `t3 thread show --json` this adapter reads (OrchestratorMcpThreadDetail in T3 Code's packages/contracts/src/orchestratorMcp.ts).
 type Thread = { status: string; worktreePath?: string | null; branch?: string | null; pendingRequestCount: number };
 type Show = { thread: Thread; error: string | null };
 
-const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The thread states with no run left (TERMINAL_RUN_STATUSES in T3 Code's apps/server/src/cli/thread.ts, and idle). Any other state, one a later T3 Code adds included, counts as running,
 // so cleanup never removes a live worktree. T3 Code reports background work that will wake the thread again as waiting.
@@ -94,33 +93,6 @@ const writeJob = (job: Job) => {
 };
 // The worktree start recorded, or the one T3 Code reported since, for a start that gave up waiting for it.
 const worktreeOf = (job: Job, { thread }: Show) => job.worktree || (isAbsolute(thread.worktreePath ?? '') ? thread.worktreePath as string : '');
-
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-function readResult(worktree: string): Result | null {
-  let fd: number;
-  try {
-    fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new Error(`${RESULT} unreadable: ${(e as Error).message}`);
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
-    const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
-    const r = raw as Record<string, unknown>;
-    const text = (key: string) => {
-      const v = r[key] ?? null;
-      if (v !== null && typeof v !== 'string') throw new Error(`${RESULT}: ${key} is no string`);
-      return v;
-    };
-    const followUps = r['followUps'] ?? [];
-    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
-  } finally {
-    closeSync(fd);
-  }
-}
 
 // needs-you: a question or an approval waits in T3 Code, which only a person there answers; the run is still live.
 const state = ({ thread }: Show) => thread.pendingRequestCount > 0 ? 'needs-you' : ENDED.has(thread.status) ? 'ended' : 'running';
@@ -229,7 +201,7 @@ function status(id: string) {
   // A thread that ended without a result (a crash, a stop, a restart) failed; T3 Code's error of its last run says why.
   let result: Result | null;
   try {
-    result = worktree ? readResult(worktree) : null;
+    result = worktree ? readResult(worktree, () => git(job.repo, 'remote', 'get-url', 'origin')) : null;
   } catch (e) {
     return { job: id, status: 'failed', worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }
@@ -254,6 +226,8 @@ function cleanup(id: string) {
   const now = state(shown);
   if (now !== 'ended') return refuse(now === 'needs-you' ? 'the worker waits for an answer in T3 Code; answer or stop it first' : 'the worker is running; stop it first');
   const worktree = worktreeOf(job, shown);
+  // Read before the checks, so no slow engine call falls between the last check and the forced removal; without a worktree no folder names a container.
+  const containers: Containers = worktree ? jobContainers(worktree) : { stopped: [], kept: [] };
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -285,7 +259,7 @@ function cleanup(id: string) {
   const refs = git(job.repo, 'for-each-ref', '--format=%(refname)', checkpointRefs(job.thread));
   if (refs) gitWith(refs.split('\n').map((ref) => `delete ${ref}\n`).join(''), job.repo, 'update-ref', '--no-deref', '--stdin');
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

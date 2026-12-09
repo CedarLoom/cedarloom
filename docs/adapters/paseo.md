@@ -38,7 +38,7 @@ The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`
 
 ```sh
 node adapter/paseo.mts status 3f2c…
-{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"question":null,"reason":null}}
+{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"parked":[],"question":null,"reason":null}}
 ```
 
 | Paseo reports for the job's agent | `status` |
@@ -51,7 +51,7 @@ node adapter/paseo.mts status 3f2c…
 | archived, `closed` or unknown to Paseo, with a result file | `done` or `failed`, as above |
 | archived, `closed` or unknown to Paseo, without a result file | `stopped` after `stop`, else `failed` |
 
-A result file that is not a JSON object, or has a field of another type, makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Paseo, or stop it.
+A result file that is not a JSON object, has a field of another type, or has a `pr` that names no pull request of its repository ([Result file](../runtime-adapters.md#result-file)) makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Paseo, or stop it.
 
 ### stop
 
@@ -69,7 +69,7 @@ node adapter/paseo.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force` (or the workspace, for a job whose start recorded no agent; a workspace Paseo no longer knows counts as archived), so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree and the job's state, archives the Paseo workspace and prints `{"job", "removed": true}`. When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
+It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force` (or the workspace, for a job whose start recorded no agent; a workspace Paseo no longer knows counts as archived), so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree, the job's state and the stopped containers of the worktree, archives the Paseo workspace and prints `{"job", "removed": true, "containers"}` ([Command](../runtime-adapters.md#command)). When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
 
 ## How it uses Paseo
 

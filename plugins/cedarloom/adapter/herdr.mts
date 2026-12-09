@@ -7,13 +7,12 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 // A pane of `herdr pane list` (PaneInfo in Herdr's API schema): agent is the detected agent's label, null when none runs.
 type Pane = { pane_id: string; cwd?: string | null; foreground_cwd?: string | null; agent?: string | null; agent_status: string };
 
-const RESULT = '.cedarloom/result.json';
 const BRIEF = '.cedarloom/brief.md';
 // The worker reads the brief from its worktree, where each host reads without asking.
 const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
@@ -113,33 +112,6 @@ const closePanes = (job: Job, found: Pane[]) => {
     }
   }
 };
-
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-function readResult(worktree: string): Result | null {
-  let fd: number;
-  try {
-    fd = openSync(join(worktree, RESULT), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new Error(`${RESULT} unreadable: ${(e as Error).message}`);
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
-    const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
-    const r = raw as Record<string, unknown>;
-    const text = (key: string) => {
-      const v = r[key] ?? null;
-      if (v !== null && typeof v !== 'string') throw new Error(`${RESULT}: ${key} is no string`);
-      return v;
-    };
-    const followUps = r['followUps'] ?? [];
-    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
-  } finally {
-    closeSync(fd);
-  }
-}
 
 // Appends line to the repository's info/exclude, shared by every worktree of it, unless it is there.
 function exclude(worktree: string, line: string) {
@@ -253,7 +225,7 @@ function jobStatus(job: Job, found: Pane[]) {
   if (states.some((s) => s !== 'idle' && s !== 'done')) return out('running', null);
   let result: Result | null;
   try {
-    result = readResult(job.worktree);
+    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return out('failed', null, (e as Error).message);
   }
@@ -286,6 +258,8 @@ function cleanup(id: string) {
   const found = panes(job);
   const { status: current } = jobStatus(job, found);
   if (current === 'running' || current === 'needs-you') return refuse(`the worker is ${current}; stop it first`);
+  // Read once the refusals passed, before the worktree goes.
+  let containers: Containers;
   if (existsSync(job.worktree)) {
     const unsaved = () => {
       const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
@@ -300,13 +274,15 @@ function cleanup(id: string) {
     closePanes(job, found);
     const after = unsaved();
     if (after) return refuse(after);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'remove', job.worktree);
   } else {
     closePanes(job, found);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

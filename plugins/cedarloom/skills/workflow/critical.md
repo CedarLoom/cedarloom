@@ -1,6 +1,6 @@
 # Critical flow
 
-The default flow of [SKILL.md](SKILL.md) with these steps in place of its steps 2 to 4. Each Claude reviewer runs at effort `high`, or its own effort when higher; verify and recheck run on the `verifier` of the SessionStart model line by the same rule.
+The default flow of [SKILL.md](SKILL.md) with these steps in place of its steps 2 to 4. Each reviewer on this session's host runs one effort step above its own, as the SessionStart model line says; verify and recheck run on the `verifier` of that line by the same rule.
 
 1. **Spec.** Settle goal, scope and risks ([settle.md](settle.md)) and write a spec outside the repository: the steps, every place the change must reach, and an acceptance table. Per requirement the table names the instrument (test, command, screenshot), the wrong implementation it rejects, and where the result is observed. A spec the task brings (the `spec` command, a bot, the user) counts when it has that table.
 2. **Spec check.** One fresh verifier (`cedarloom:verify`) checks the spec against the code and the task. Fix its findings once; findings left go to the user with the spec. A pass sets the spec's line `Spec check: passed (verify)`; a later edit removes it, and a spec with the line skips this step.

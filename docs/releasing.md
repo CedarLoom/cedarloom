@@ -11,7 +11,7 @@ A release ships the plugin and the `cedarloom` command (`cli/`), which goes to n
 ## Release flow
 
 1. On every push to `main`, after the job `release`, release-please (`.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`) keeps one release pull request open, titled `chore(main): release cedarloom <x.y.z>`, with the new version and changelog.
-   - One package, the repository root with the component `cedarloom`, owns the version of the plugin and of the `cedarloom` command: release-please sets it in `plugins/cedarloom/.claude-plugin/plugin.json`, `plugins/cedarloom/.codex-plugin/plugin.json` and `cli/package.json` (`extra-files`).
+   - One package, the repository root with the component `cedarloom`, owns the version of the plugin and of the `cedarloom` command: release-please sets it in `plugins/cedarloom/.claude-plugin/plugin.json`, `plugins/cedarloom/.codex-plugin/plugin.json`, `plugins/cedarloom/.antigravity-plugin/plugin.json` and `cli/package.json` (`extra-files`).
    - The changes go to the root `CHANGELOG.md`; `plugins/cedarloom/CHANGELOG.md` holds the plugin's changelog up to 0.13.0.
 2. The owner merges the release pull request on GitHub ([GitHub guard](plugins.md#github-guard)) once the last `Checks` run on `main` passed: the job `release` waits for no check, and the macOS plugin tests run only on pushes to `main`.
 3. The job `release` creates one Release, `CedarLoom v<x.y.z>` (marked latest), on the new tag `cedarloom-v<x.y.z>` with the version's section of `CHANGELOG.md`, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. release-please then opens the next release pull request from the commits after the new tag.

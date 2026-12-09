@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
@@ -26,14 +26,14 @@ test('report: the page holds the scan and mishap data but none of the prompt tex
   assert.doesNotMatch(page, /MARKER|SECRET|\/home\//);
 });
 
-test('report: the page counts the watcher worker ends per day and outcome', () => {
+test('report: the page counts the watcher worker ends per day, outcome and repository', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
   writeFileSync(join(watcher, 'outcomes.jsonl'), [
-    { day: '2026-11-02', outcome: 'merged', runtime: 'plain', model: 'opus', issue: 7 },
+    { day: '2026-11-02', outcome: 'merged', runtime: 'plain', model: 'opus', repo: 'acme/widget', issue: 7 },
     { day: '2026-11-01', outcome: 'failed', runtime: 'plain', model: 'opus', issue: 8 },
     { day: '2026-11-02', outcome: 'merged', runtime: 'orca', model: null, issue: 9 },
   ].map((end) => `${JSON.stringify(end)}\n`).join(''));
@@ -41,7 +41,58 @@ test('report: the page counts the watcher worker ends per day and outcome', () =
   assert.equal(r.status, 0, r.stderr);
   const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
-  assert.deepEqual(data.outcomes, [{ day: '2026-11-01', outcome: 'failed', count: 1 }, { day: '2026-11-02', outcome: 'merged', count: 2 }]);
+  assert.deepEqual(data.outcomes, [{ day: '2026-11-01', outcome: 'failed', repo: null, count: 1 }, { day: '2026-11-02', outcome: 'merged', repo: null, count: 1 }, { day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', count: 1 }]);
+});
+
+// CHROME_PATH, else the Chrome of GitHub's runners at its default path; a local run without either skips, CI fails.
+const CHROME = process.env.CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
+test('report: 838 long project names widen no page past its viewport', { skip: !process.env.CHROME_PATH && !existsSync(CHROME) && !process.env.CI && 'no Chrome: set CHROME_PATH' }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const page = readFileSync(r.stdout.trim(), 'utf8');
+  const data = /<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page);
+  const parsed = JSON.parse(data[1]);
+  parsed.scan.usage.push(...Array.from({ length: 838 }, (_, i) => ({ ...parsed.scan.usage[0], project: `-home-dev-${String(i).padStart(3, '0')}-${'x'.repeat(240)}` })));
+  // Each frame notes its viewport width, the page's and main's overflow, and the option count (the long names, the fixture's two and All projects). Frames, as Chrome clamps a narrow window.
+  writeFileSync(join(root, 'wide.html'), page.replace(data[1], () => JSON.stringify(parsed)).replace('</body>', '<script>{ const d = document.documentElement, m = document.querySelector("main"); frameElement.dataset.m = `${innerWidth} ${d.scrollWidth - d.clientWidth} ${m.scrollWidth - m.clientWidth} ${document.getElementById("project").length}`; }</script></body>'));
+  const one = `#${new URLSearchParams({ project: parsed.scan.usage.at(-1).project })}`;
+  const frames = [[1440, ''], [390, ''], [1440, one], [390, one]];
+  const file = join(root, 'frames.html');
+  writeFileSync(file, frames.map(([width, hash]) => `<iframe src="wide.html${hash}" width="${width}" height="900"></iframe>`).join(''));
+  const chrome = spawnSync(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files', `--user-data-dir=${join(root, 'chrome')}`, '--window-size=1600,1000', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  // The dump, not the exit code: Chrome can exit non-zero at teardown after a complete dump.
+  assert.deepEqual([...chrome.stdout.matchAll(/data-m="([^"]*)"/g)].map((m) => m[1]), ['1440 0 0 841', '390 0 0 841', '1440 0 0 841', '390 0 0 841'], chrome.error?.message ?? chrome.stderr);
+});
+
+test('report: the picker lists each repository once and only the folders without a repository', { skip: !process.env.CHROME_PATH && !existsSync(CHROME) && !process.env.CI && 'no Chrome: set CHROME_PATH' }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const page = readFileSync(r.stdout.trim(), 'utf8');
+  const data = /<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page);
+  const parsed = JSON.parse(data[1]);
+  const row = { host: 'claude', session: 's', day: '2026-11-01', kind: 'tool', name: 'Read', count: 1, errors: 0 };
+  parsed.scan.usage = [
+    { ...row, project: '-home-dev-widget', repo: 'acme/widget' },
+    { ...row, project: '-home-dev-widget--claude-worktrees-fix-1', repo: 'acme/widget' },
+    { ...row, project: '-home-dev-tool', repo: 'local/tool' },
+    { ...row, project: '-home-dev-tool', repo: null, session: 'before-the-hook' },
+    { ...row, project: '-home-dev--local-state-cedarloom-plain-adapter-1-worktree', repo: 'local/tool' },
+    { ...row, project: '-tmp-scratch', repo: null },
+  ];
+  parsed.scan.tokens = [];
+  const file = join(root, 'picker.html');
+  writeFileSync(file, page.replace(data[1], () => JSON.stringify(parsed)));
+  const chrome = spawnSync(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', `--user-data-dir=${join(root, 'chrome')}`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  // The option values in order, a value inside a group prefixed with group:. The labels are copy and stay unchecked.
+  const select = /<select id="project"[^>]*>(.*?)<\/select>/s.exec(chrome.stdout)?.[1] ?? '';
+  const options = [...select.replace(/<optgroup[^>]*>(.*?)<\/optgroup>/gs, (_, inner) => inner.replace(/value="/g, 'value="group:')).matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(options, ['', 'acme/widget', 'local/tool', 'group:-tmp-scratch'], chrome.error?.message ?? chrome.stderr);
 });
 
 test('report: --summary writes rates with no project, session, path, skill or server a user names, nor mishap text', () => {
@@ -77,9 +128,8 @@ days: 4
 | kind | name | uses per session | errors per 100 uses |
 | --- | --- | --- | --- |
 | skill | cedarloom:mishaps | 0.33 | 0 |
-| skill | cedarloom:report | 0.33 | 0 |
 | skill | cedarloom:spec | 0.33 | 0 |
-| skill | other | 0.67 | 50 |
+| skill | other | 1 | 33.33 |
 | subagent | Explore | 0.33 | 100 |
 | subagent | cedarloom:review | 0.33 | 0 |
 | subagent | general-purpose | 0.33 | 0 |

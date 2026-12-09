@@ -27,13 +27,13 @@ node adapter/herdr.mts start --repo /work/app --base main --branch feat/login --
 {"job":"3f2c…","worktree":"/home/me/.local/state/cedarloom/herdr-adapter/3f2c…/worktree","branch":"feat/login"}
 ```
 
-It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, at `<repo>.worktrees/<job>` with `--worktrees-beside-clone`. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Herdr workspace opens on the worktree, labelled with the branch, and Claude Code starts in it with a prompt to follow that brief. `--permission-mode <mode>` starts Claude Code in that [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2. Without it, Claude Code starts in the mode its settings give. `--model <model>` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort <level>` (`low`, `medium`, `high`, `xhigh` or `max`) start it on that model and effort; another value exits 2. The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. When `start` fails after the workspace opened and Herdr cannot close it, the error names the workspace and the job, and `stop` and `cleanup` reach that job.
+It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, at `<repo>.worktrees/<job>` with `--worktrees-beside-clone`. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Herdr workspace opens on the worktree, labelled with the branch, and Claude Code starts in it with a prompt to follow that brief. `--permission-mode <mode>` starts Claude Code in that [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions`; another value exits 2. Without it, Claude Code starts in the mode its settings give. `--model <model>` (`haiku`, `sonnet`, `opus` or `fable`) and `--effort <level>` (`medium`, `high`, `xhigh` or `max`) start it on that model and effort; another value exits 2. The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`, as the brief tells it to. Both files go into the repository's `.git/info/exclude`. When `start` fails after the workspace opened and Herdr cannot close it, the error names the workspace and the job, and `stop` and `cleanup` reach that job.
 
 ### status
 
 ```sh
 node adapter/herdr.mts status 3f2c…
-{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"question":null,"reason":null}}
+{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"parked":[],"question":null,"reason":null}}
 ```
 
 | Herdr reports for the agent in the worktree or a folder inside it | `status` |
@@ -45,7 +45,7 @@ node adapter/herdr.mts status 3f2c…
 | no agent left, with a result file | `done` or `failed`, as above |
 | no agent left, without a result file | `stopped` after `stop`, else `failed` |
 
-A result file that is not a JSON object, or has a field of another type, makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Herdr, or stop it.
+A result file that is not a JSON object, has a field of another type, or has a `pr` that names no pull request of its repository ([Result file](../runtime-adapters.md#result-file)) makes the status `failed` with the parse error as `reason`. `needs-you` is only reported: answer the worker in Herdr, or stop it.
 
 ### stop
 
@@ -63,7 +63,7 @@ node adapter/herdr.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree or a folder inside it, checks the worktree again for what the worker did before its pane closed, removes the worktree and the job's state and prints `{"job", "removed": true}`. It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use.
+It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree or a folder inside it, checks the worktree again for what the worker did before its pane closed, removes the worktree, the job's state and the stopped containers of the worktree and prints `{"job", "removed": true, "containers"}` ([Command](../runtime-adapters.md#command)). It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use.
 
 ## How it uses Herdr
 

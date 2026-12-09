@@ -6,7 +6,7 @@ Rewrite an issue only when it is kept and the rewrite is approved. The new body 
 
 - the problem, the current behavior and the desired outcome;
 - scope and non-goals, acceptance criteria, the verification approach;
-- the evidence, dependencies and links from [verify.md](verify.md) and [graph.md](graph.md);
+- the evidence and links from [verify.md](verify.md) and [graph.md](graph.md); a dependency is a `blocked-by` action, not body text;
 - for a bug, the reproduction and environment where known.
 
 Keep the original intent and the useful history: start from the current text, quote or link what you replace, and store the prior title and body in the ledger before the edit. Invent no requirement and prescribe no implementation the issue did not settle.

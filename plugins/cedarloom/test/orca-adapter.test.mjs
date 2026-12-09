@@ -85,8 +85,8 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
 
   orca({ agents: [agent('done')], terminals });
   mkdirSync(join(worktree, '.cedarloom'));
-  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":"https://github.com/o/r/pull/1","summary":"did it"}');
-  assert.deepEqual(status(), { job, worktree, branch: 'feat/x', status: 'done', result: { pr: 'https://github.com/o/r/pull/1', summary: 'did it', followUps: [], question: null, reason: null } });
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"did it"}');
+  assert.deepEqual(status(), { job, worktree, branch: 'feat/x', status: 'done', result: { pr: null, summary: 'did it', followUps: [], parked: [], question: null, reason: null } });
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"no access"}');
   assert.equal(status().status, 'failed');
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":3}');
@@ -126,7 +126,7 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
   assert.equal(existsSync(worktree), true);
   git(repo, 'config', '--unset', 'core.sshCommand');
 
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
   assert.ok(orca().log.at(-1).includes('--delete-branch'));
 });

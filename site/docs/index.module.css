@@ -1,0 +1,134 @@
+/* The hero fills the docs content column, beside the sidebar and the table of contents. */
+.hero {
+  margin-bottom: var(--cl-space-xl);
+  padding: var(--cl-space-2xl) var(--cl-space-lg);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  background:
+    radial-gradient(40rem 16rem at 50% -6rem, var(--cl-accent-soft), transparent 70%),
+    var(--cl-surface);
+  text-align: center;
+}
+
+.wordmark {
+  display: block;
+  width: min(100%, 26rem);
+  height: auto;
+  margin: 0 auto;
+}
+
+.lead {
+  margin: 0 auto 2rem;
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-lead-font-size);
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--cl-space-lg);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-raised);
+  box-shadow: var(--cl-shadow-raised);
+}
+
+.card p {
+  flex: 1;
+}
+
+.cardTitle {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.cardIcon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-accent-soft);
+  color: var(--ifm-color-primary);
+  font-size: 1.25rem;
+}
+
+.commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* .card raises this above the docs rule that spaces list items apart */
+.card .commands li {
+  margin: 0;
+}
+
+.steps > ol {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 var(--ifm-leading);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > ol > li {
+  position: relative;
+  /* the install code block scrolls inside the step instead of widening the page */
+  min-width: 0;
+  margin: 0;
+  padding: var(--cl-space-sm-md) var(--cl-space-md) var(--cl-space-sm-md) 3.5rem;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-raised);
+  counter-increment: step;
+}
+
+/* the grid gap spaces the steps, not the docs rule for list items */
+.steps > ol > li + li {
+  margin-top: 0;
+}
+
+/* the code block in step 1 makes the list loose, so each step's text is a paragraph */
+.steps > ol > li > p {
+  margin-top: 0;
+}
+
+.steps > ol > li > :last-child {
+  margin-bottom: 0;
+}
+
+.steps > ol > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0.65rem;
+  left: 1rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--ifm-color-primary);
+  color: var(--cl-on-accent);
+  font-size: 0.85rem;
+  font-weight: var(--cl-font-weight-strong);
+}

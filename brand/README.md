@@ -16,6 +16,6 @@ The list names no other product. `.github/scripts/brand-capabilities.test.mjs` c
 
 ## Sites
 
-`sites.json` lists the items of the top bar every CedarLoom site shares, each with its `label`, `url` and `order`, the order of its link in the bar. The home page is no item: the logo and title link to `https://cedarloom.github.io/` on every site. Each site shows all items, its own entry as active, and opens each link in the same tab. The plugins docs build their top bar and a footer column from it. `sites.test.mjs` checks its shape.
+`sites.json` lists the items of the top bar every CedarLoom site shares, each with its `label`, `url` and `order`, the order of its link in the bar: Home, Workflow, CLI, Directory, Orca plugins and App. The logo and title also link to Home on every site. Each site shows all items, its own entry as active, and opens each link in the same tab. The plugins docs build their top bar and a footer column from it: Workflow and CLI are their pages, with CLI active on the CLI page and Workflow on every other page. `sites.test.mjs` checks its shape.
 
 Other CedarLoom sites fetch `sites.json` from `raw.githubusercontent.com` at a pinned commit during their build, as they fetch the tokens. Keep its path and shape stable: those builds name them.

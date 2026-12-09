@@ -11,12 +11,12 @@ Budgets count the words of the body after the front matter, the same on every ho
 | `SKILL.md` | 1,200 | 3,000 |
 | Skill reference file (any other `.md` in a skill folder) | 1,500 | 3,000 |
 | Workflow entry skill: every file in `skills/workflow/` | 450 | 900 |
-| Subagent prompt (`plugins/*/agents/`) | 400 | 600 |
-| Rules file (`plugins/*/rules/`) | 450 | 600 |
-| Working rules (`plugins/cedarloom/rules/global.md`) | 1,176 | 1,176 |
+| Subagent prompt (`plugins/*/claude-code/agents/`) | 400 | 600 |
+| Rules file (`plugins/*/instructions/`) | 450 | 600 |
+| Working rules (`plugins/cedarloom/instructions/global.md`) | 1,257 | 1,257 |
 | Listed description of a skill or an agent | 300 characters | 1,024 characters |
 
-A file that was over its cap when the budgets began is listed in `AT_SIZE` in the lint at that size: it may shrink, never grow. When it shrinks, lower its entry in the same change.
+A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that size: it may shrink, never grow. When it shrinks, lower its entry in the same change, or remove the entry once the file fits its cap.
 
 ## Structure
 
@@ -27,7 +27,7 @@ A file that was over its cap when the budgets began is listed in `AT_SIZE` in th
 
 ## Front matter
 
-- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own fields go under `metadata` as double-quoted strings: `when` and `writes` for [Skills](skills.md), `claude-only: "true"` for a skill that runs only in Claude Code.
+- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own fields go under `metadata` as double-quoted strings: `when` and `writes` for [Skills](skills.md).
 - An agent's front matter holds only the keys of the [subagent front matter](https://code.claude.com/docs/en/sub-agents#frontmatter-reference) that plugin agents read.
 - The lint refuses any other key.
 

@@ -1,5 +1,0 @@
-- Before every push, after your last edit: run the changed-files check that Commands names. Never use `--no-verify`.
-- Repo rules names what is critical or elevated here beyond the generic risk classes.
-- Tests follow the Tests section.
-- Every change keeps the targets under Every change considers working. Before changing an area with a footgun doc, read that doc.
-- UI code follows the styleguide and tokens that Pointers links: use a token wherever one covers the role.

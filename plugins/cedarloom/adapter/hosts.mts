@@ -3,7 +3,7 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { HOSTS, type Host } from '../skills/coordinate/host-usage.mts';
-import { CODEX_EFFORTS, EFFORTS, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
+import { CODEX_EFFORTS, EFFORTS, LOW, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
 
 export type { Host };
 export type Worker = { host: Host; mode?: string; model?: string; effort?: string };
@@ -24,6 +24,7 @@ export function workerOf(values: { host?: string | undefined; 'permission-mode'?
   const h = host as Host;
   if (mode !== undefined && !(WORKER_MODES.includes(mode) && runs(h, mode))) throw new Error(`usage: --permission-mode must be one of ${(h === 'claude' ? WORKER_MODES : UNATTENDED).join(', ')} for ${h}`);
   if (model !== undefined && !(h === 'claude' ? MODELS.includes(model) : VENDOR_MODEL.test(model))) throw new Error(`usage: --model must be ${h === 'claude' ? `one of ${MODELS.join(', ')}` : 'a model name of letters, digits, ., _, : and -'} for ${h}`);
+  if (model !== undefined && h === 'antigravity' && LOW.test(model)) throw new Error('usage: --model names an effort below medium');
   if (effort !== undefined && h === 'antigravity') throw new Error('usage: --effort is for claude and codex: an Antigravity model name holds its effort');
   if (effort !== undefined && !(h === 'claude' ? EFFORTS : CODEX_EFFORTS).includes(effort)) throw new Error(`usage: --effort must be one of ${(h === 'claude' ? EFFORTS : CODEX_EFFORTS).join(', ')} for ${h}`);
   return { host: h, ...(mode === undefined ? {} : { mode }), ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
@@ -36,7 +37,7 @@ export function flags({ host, mode, model, effort }: Worker): string[] {
     return [
       // auto: Codex's auto-reviewer answers approvals in the workspace-write sandbox, with the network a push and gh need.
       ...(mode === 'auto' ? ['--approve-for-me', '-c', 'sandbox_workspace_write.network_access=true'] : mode === 'bypassPermissions' ? ['--dangerously-bypass-approvals-and-sandbox'] : []),
-      // Codex skips an enabled hook whose file changed since the user last trusted it, the GitHub guard too, and runs the call anyway.
+      // Codex skips an enabled plugin hook once its plugin's files changed since the user last trusted it, the GitHub guard too, and runs the call anyway.
       '--dangerously-bypass-hook-trust',
       ...(model === undefined ? [] : ['-m', model]), ...(effort === undefined ? [] : ['-c', `model_reasoning_effort="${effort}"`]),
     ];
@@ -63,11 +64,12 @@ export function refuseBranchHooks(w: Worker, worktree: string, main: string) {
 // auto-reviewer approves a git write only when the worker asks for escalated permissions.
 export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nIf the sandbox refuses a git command that writes (add, commit, push), as it keeps this worktree's git folder read-only, rerun it with escalated permissions.` : text);
 
-// The arguments after the host's program for a worker that starts on text: print runs one turn and ends, session stays open for a
-// person to watch and answer. extra: options of Claude Code's session (its --settings).
+// The arguments after the host's program for a worker that starts on text: print runs one turn, writes JSON with its usage to stdout
+// and ends; session stays open for a person to watch and answer. extra: options of Claude Code's session (its --settings).
 export function args(w: Worker, how: 'print' | 'session', text: string, extra: string[] = []): string[] {
   const first = prompt(w.host, text);
-  if (w.host === 'claude') return [...(how === 'print' ? ['-p'] : []), ...flags(w), ...extra, first];
-  if (w.host === 'codex') return [...(how === 'print' ? ['exec'] : []), ...flags(w), first];
-  return [...flags(w), how === 'print' ? '-p' : '-i', first];
+  if (w.host === 'claude') return [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, first];
+  if (w.host === 'codex') return [...(how === 'print' ? ['exec', '--json'] : []), ...flags(w), first];
+  // agy's -p takes the prompt as its value.
+  return [...(how === 'print' ? ['--output-format', 'json'] : []), ...flags(w), how === 'print' ? '-p' : '-i', first];
 }

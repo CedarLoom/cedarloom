@@ -23,6 +23,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'show'], { name: 'config show' }],
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
+    [['report', '7d', '--project', 'x'], { name: 'report', since: '7d', project: 'x', hashProjects: false }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
@@ -31,7 +32,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -130,6 +131,41 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   assert.equal(codexOnly.find((r) => r.host === 'codex' && r.key === 'features.guard')?.state, 'match');
 });
 
+test('cli: config compare names a machine grade row as the fix of a default role, and a machine reviewer list by its candidates', () => {
+  const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ host: 'claude', model: 'sonnet', effort: 'high' }]] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  const out = cli.env({ PATH: bin })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.host === 'claude-code' && r.key === key);
+  assert.deepEqual(row('models.build'), { host: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
+  assert.equal(row('models.review').actual, 'claude sonnet high');
+  assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
+});
+
+test('cli: config compare finds Codex hook trust stale once the plugin folder changes', () => {
+  const { home, cli } = setup('{}');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  const codex = join(home, 'codex');
+  const plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
+  mkdirSync(join(plugin, 'hooks'), { recursive: true });
+  mkdirSync(join(plugin, '.codex-plugin'));
+  writeFileSync(join(plugin, 'hooks', 'codex.json'), '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"true"}]}]}}');
+  writeFileSync(join(plugin, '.codex-plugin', 'plugin.json'), '{"name":"cedarloom","version":"9.9.0","hooks":"./hooks/codex.json"}');
+  // The content hash codex-cli 0.174.0 lists for this folder (app-server hooks/list).
+  writeFileSync(join(codex, 'config.toml'), [
+    '[hooks.state."cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0"]', 'trusted_hash = "sha256:a"',
+    'trusted_content_hash = "sha256:3bc2c3eaadeb80928e697f96c987c52f18a4b50fe35b6150e240e97ffa85f197"', '',
+  ].join('\n'));
+  const hooks = () => JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex })('config', 'compare').stdout).rows.find((r) => r.host === 'codex' && r.key === 'hooks')?.state;
+  assert.equal(hooks(), 'match');
+  writeFileSync(join(plugin, 'README.md'), 'x');
+  assert.equal(hooks(), 'differs');
+});
+
 test('cli: update names a worker or coordinator that runs or waits for an answer as kept running, not one that stopped or ended', () => {
   const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
@@ -177,6 +213,84 @@ esac
   assert.equal(second.status, 0, second.stdout);
   assert.ok(!existsSync(join(home, 'merge')));
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
+});
+
+test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': '/tmp/o-r' } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const job = (fields) => ({ runtime: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([
+    job({ job: 'c1', issues: [7] }),
+    job({ job: 'f1', pr: 3, followUp: true, waits: true }),
+    job({ job: 'w1', issue: 9, stopped: true }),
+    job({ job: 'h1', pr: 5, handled: true }),
+  ]));
+  writeFileSync(join(state, 'watcher.log'), [
+    '2026-12-09T07:00:00.000Z started',
+    '2026-12-09T07:00:01.000Z o/r#5: follow-up held: host: ceiling 1',
+    '2026-12-09T07:00:02.000Z o/r#3: needs-owner: 2 follow-ups ran and still a failed check',
+    '2026-12-09T08:00:00.000Z ended: signal SIGTERM',
+    '2026-12-09T09:00:00.000Z started',
+    '2026-12-09T09:00:01.000Z o/r#3 reviews: at abc1234 review requested from a',
+    '2026-12-09T09:03:00.000Z o/r#3: skip: it waits for the owner (needs-owner)',
+    '2026-12-09T09:00:01.000Z o/r#4: wait: merge is off',
+    '2026-12-09T09:00:02.000Z o/r#7: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r#8: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r#12: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r ready issues: coordinator c0 started for #8',
+    '2026-12-09T09:00:02.000Z o/r#11: follow-up held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z cleanup o/r: deleted branches b, which held abc1234',
+    '2026-12-09T09:00:02.000Z o/s main: red at def5678, merges held, owner issue #2',
+    '2026-12-09T09:00:02.000Z o/r ready issues: coordinator held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z o/r main: red at abc1234, merges held, owner issue #10',
+    '',
+  ].join('\n'));
+  const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
+  const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 2: a failed check. A worker is on it.` });
+  const data = {
+    viewer: { login: 'me' },
+    open: { issueCount: 3, nodes: [
+      open(4, 'o/r', `A title long enough to be cut ${'x'.repeat(80)}`, [], []),
+      open(3, 'o/r', 'Three', ['needs-owner'], [followUp('me', 1), followUp('someone', 2), followUp('me', 2)]),
+      open(1, 'x/y', 'Not watched', [], []),
+    ] },
+    merged: { issueCount: 3, nodes: [
+      { number: 2, title: 'Two', url: 'https://github.com/o/r/pull/2', repository: { nameWithOwner: 'o/r' }, mergedAt: new Date(Date.now() - 3_600_000).toISOString() },
+      { number: 1, title: 'Old', url: 'https://github.com/o/r/pull/1', repository: { nameWithOwner: 'o/r' }, mergedAt: '2020-01-01T00:00:00Z' },
+      { number: 6, title: 'Elsewhere', url: 'https://github.com/x/y/pull/6', repository: { nameWithOwner: 'x/y' }, mergedAt: new Date().toISOString() },
+    ] },
+    // An alias that fails (a deleted issue) makes gh exit 1 with the rest printed: the pull requests still count.
+    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' } },
+    r1: { head: { target: { statusCheckRollup: { state: 'SUCCESS' } } } },
+  };
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+
+  const out = run('overview', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.doesNotMatch(out.stderr, /not read/);
+  const o = JSON.parse(out.stdout);
+  assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z ended: signal SIGTERM', 'plain', 'auto']);
+  assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['coordinator', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
+  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.watcher]), [
+    [3, 'failure', 'blocked', 2, 'needs-owner: 2 follow-ups ran and still a failed check', 'skip: it waits for the owner (needs-owner)'],
+    [4, 'failure', 'blocked', 0, null, 'wait: merge is off'],
+  ]);
+  assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
+  assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
+    ['o/r#12', 'not picked: blocked by #6'],
+    ['o/r ready issues', 'coordinator held: host: ceiling 2'],
+    ['o/r main', 'red at abc1234, merges held, owner issue #10'],
+  ]);
+
+  const text = run('overview');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
+  assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
+  for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 
 test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
@@ -247,6 +361,41 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   }
 });
 
+test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  // A global install: the package is a folder in npm's global folder, here through a linked scope folder onto this checkout.
+  mkdirSync(join(home, 'global'));
+  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
+  // npm link: the package is a link onto the checkout.
+  mkdirSync(join(home, 'linked', '@cedarloom'), { recursive: true });
+  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'linked', '@cedarloom', 'cli'));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  root) echo "$FAKE_NPM_ROOT";;
+  install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; };;
+esac
+`, { mode: 0o755 });
+  const update = (extra) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra })('update');
+
+  const updated = update({});
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/cli@0.0.0\n');
+
+  const late = update({ FAKE_NPM_LATE: '1' });
+  assert.equal(late.status, 1);
+  assert.match(late.stderr, /run: cedarloom update$/m);
+
+  rmSync(calls);
+  const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
+  assert.equal(linked.status, 0, linked.stderr);
+  assert.match(linked.stdout, /to update it: npm install --global @cedarloom\/cli@0\.0\.0$/m);
+  assert.equal(existsSync(calls), false);
+});
+
 test('cli: doctor advises on a plugin its marketplace no longer lists and a skill unused for 30 days', () => {
   const { home, cli } = setup('{ "features": { "monitor": true } }');
   const claude = join(home, 'claude');
@@ -256,6 +405,16 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { installLocation: market } }));
   const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
   list.plugins['old-helper@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '0.3.0' }];
+  // An enabled plugin whose manifest lists an agent outside its agents folder.
+  const helper = join(home, 'helper');
+  mkdirSync(join(helper, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(helper, 'claude-code', 'agents'), { recursive: true });
+  writeFileSync(join(helper, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'helper', agents: ['./claude-code/agents/scout.md'] }));
+  writeFileSync(join(helper, 'claude-code', 'agents', 'scout.md'), '---\nname: scout\n---\n');
+  const longAgo = new Date(Date.now() - 40 * 86_400_000);
+  utimesSync(join(helper, 'claude-code', 'agents', 'scout.md'), longAgo, longAgo);
+  list.plugins['helper@hub'] = [{ scope: 'user', installPath: helper, version: '1.0.0' }];
+  writeFileSync(join(claude, 'settings.json'), JSON.stringify({ enabledPlugins: { 'helper@hub': true } }));
   writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
   const skill = (name, days) => {
     mkdirSync(join(claude, 'skills', name), { recursive: true });
@@ -274,5 +433,23 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   const advice = JSON.parse(out.stdout).checks.filter((c) => c.status === 'advice').map((c) => c.text);
   assert.ok(advice.some((t) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
   assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
+  assert.ok(advice.some((t) => t.startsWith('unused for 30 days: helper:scout ')), advice.join('\n'));
   assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
+});
+
+test('cli: report prints the usage table and the chart page path, and a refused period exits 1 with its message', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  mkdirSync(join(home, 'claude', 'projects', 'p'), { recursive: true });
+  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
+  writeFileSync(join(home, 'claude', 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);
+  const run = cli.env({ HOME: home, CODEX_HOME: join(home, 'codex') });
+
+  const out = run('report', 'all');
+  assert.equal(out.status, 0, out.stderr);
+  assert.ok(out.stdout.includes('| skill | daily | Claude Code | 1 | 0 |'), out.stdout);
+  assert.ok(out.stdout.endsWith(`${join(home, 'state', 'cedarloom', 'report.html')}\n`), out.stdout);
+
+  const refused = run('report', '--since', '3w');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
 });

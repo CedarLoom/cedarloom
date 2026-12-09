@@ -2,7 +2,7 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it, fixes what they find once, and has the fix rechecked. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/agents/review.md) and [recheck](../plugins/cedarloom/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## When it runs
 
@@ -19,11 +19,11 @@ The flows themselves: [Risk classes and flows](workflow.md).
 1. **Brief**: each reviewer gets the same brief. It holds the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format.
 2. **Run**: independent reviewers run in parallel.
    - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. It also runs the built-in code review at level `high` (`xhigh` and a security review for a critical change) on the hosts that have one ([Hosts](plugins.md#hosts)). Without an `origin` remote and no range in the brief, it skips the built-in review. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. A host without the plugin's agents briefs a general subagent with the agent's lines.
-   - Any other reviewer runs its run line in a new, empty temporary folder as one `sh -c` process. One file with the brief and then the diff is the stdin of that whole process, not of one program in the line. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
+   - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command, and the session runs it as printed. A Codex candidate's run line gets `review.txt` as its stdin. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
 3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow. The session asks, naming the reviewer and its error. No other reviewer stands in for it. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
 
-Default: one Claude reviewer on `opus` at effort `medium` ([Model map](plugins.md#model-map)).
+Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude ([Model map](plugins.md#model-map)).
 
 What a review subagent checks:
 
