@@ -108,13 +108,20 @@ const scan = { ...DATA.scan, usage: DATA.scan.usage.filter(inProject), tokens: D
 scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.host}\0${r.project}\0${r.session}`)).size;
 {
   const select = document.getElementById('project');
+  // One option per repository; folders only for the sessions without one, as a repository's worktree folders would flood the list.
+  // A folder with sessions both with and without a repository belongs to the repository.
+  const inRepo = new Set([...REPOS].flatMap(([repo, { folders }]) => (repo === null ? [] : [...folders.keys()])));
   for (const [repo, { folders }] of byTokens(REPOS)) {
+    if (repo !== null) { select.append(new Option(repo, repo, false, repo === PROJECT)); continue; }
+    const loose = byTokens(folders).filter(([folder]) => !inRepo.has(folder));
+    if (!loose.length) continue;
     const group = document.createElement('optgroup');
-    group.label = repo ?? 'No repository';
-    if (repo !== null) group.append(new Option(`All of ${repo}`, repo, false, repo === PROJECT));
-    group.append(...byTokens(folders).map(([folder]) => new Option(folder, folder, false, folder === PROJECT)));
+    group.label = 'No repository';
+    group.append(...loose.map(([folder]) => new Option(folder, folder, false, folder === PROJECT)));
     select.append(group);
   }
+  // A repository's folder, picked with a bar click, has no option: the picker shows none rather than All repositories.
+  if (select.value !== PROJECT) select.selectedIndex = -1;
   select.addEventListener('change', () => pick(select.value));
 }
 const sum = (rows, f) => rows.reduce((n, r) => n + f(r), 0);

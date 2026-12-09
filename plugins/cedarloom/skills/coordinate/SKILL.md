@@ -23,7 +23,7 @@ Arguments: $ARGUMENTS, a repository path, then issue numbers, a goal, or `status
 5. **Track.** On the user's word, and before you report: `ADAPTER status <job>` for each `.job` file of `<owner>-<repo>-*`. Report per issue: status, pull request, summary, follow-ups, a question or reason.
    - `needs-you`: the user answers in the worker's runtime.
    - A `question`: with a pull request open, tell the user to answer there in their own comment, which the watcher acts on. Without one, ask the user and start a new worker for the issue with the answer under `Shared context:` as the owner's, on the branch the first worker pushed (no `--base`), else a new one.
-   - `failed`: report the reason and retry once with a new brief only on the user's word.
+   - `failed`: report the reason and the worker's branch where `git ls-remote --heads origin <branch>` lists it. Retry once with a new brief only on the user's word, on that branch (no `--base`), else a new one.
 6. **Pull requests.** The [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md) follows up on each pull request once its worker removed `cl:session`, and merges by its own rules. Never merge, never push to, edit or rebase a worker's branch, and never comment on its pull request.
 7. **Clean up.** Once a job's pull request is merged or closed (`gh pr view <url> --json state`), `ADAPTER cleanup <job>`. Report a refusal (unpushed or uncommitted work); never force it.
 
