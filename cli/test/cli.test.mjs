@@ -392,6 +392,55 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   }
 });
 
+test('cli: each command runs the install of the machine config\'s pluginHost, and update runs that host\'s update commands', () => {
+  const { home, file, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const codex = join(home, 'codex');
+  // claude and codex record their arguments; agy lists its install of this repository's plugin and records the rest.
+  for (const host of ['claude', 'codex']) writeFileSync(join(bin, host), `#!/bin/sh\necho "${host} $*" >> '${calls}'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '9.9.0' }])}'; else echo "agy $*" >> '${calls}'; fi
+`, { mode: 0o755 });
+  // An npm with no global folder: the command stays as it is.
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\n', { mode: 0o755 });
+  const run = (pluginHost, command, extra = {}) => {
+    writeFileSync(file, JSON.stringify(pluginHost === undefined ? {} : { pluginHost }));
+    rmSync(calls, { force: true });
+    const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, ...extra })(command);
+    return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
+  };
+  for (const host of [undefined, 'claude']) {
+    const out = run(host, 'update');
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.calls, 'claude plugin marketplace update cedarloom\nclaude plugin update cedarloom@cedarloom --scope user\n');
+  }
+
+  // Without Claude Code's install, each other host's own one runs.
+  const noClaude = { CLAUDE_CONFIG_DIR: join(home, 'none') };
+  const missing = run('codex', 'status', noClaude);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Codex.*codex plugin add cedarloom@cedarloom/);
+  // The newest version folder of Codex's cache; the older one holds no plugin.
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.10.0'), { recursive: true });
+  symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.11.0'));
+  // The new host's loader checks a change of pluginHost.
+  rmSync(file);
+  assert.equal(cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex').status, 0);
+  assert.equal(run('codex', 'status', noClaude).status, 0);
+  const codexUpdate = run('codex', 'update', noClaude);
+  assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
+  assert.equal(codexUpdate.calls, 'codex plugin marketplace upgrade cedarloom\ncodex plugin add cedarloom@cedarloom\n');
+  const agyUpdate = run('antigravity', 'update', noClaude);
+  assert.equal(agyUpdate.status, 0, agyUpdate.stderr);
+  assert.equal(agyUpdate.calls, 'agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom\n');
+
+  const refused = run('opencode', 'status');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /pluginHost/);
+});
+
 test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');

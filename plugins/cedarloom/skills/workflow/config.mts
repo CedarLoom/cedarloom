@@ -43,8 +43,9 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles'
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
-// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude.
-const MACHINE_ONLY = ['hosts', 'grades', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
+// plugin install the cedarloom command runs on this machine.
+const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
 // request can change, may set neither.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
@@ -64,6 +65,8 @@ const CLEANUP_TIME = '03:00';
 const COORDINATOR_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
 const SESSION_HOURS = 2;
+// The hosts whose plugin install the cedarloom command runs (pluginHost), claude by default.
+const PLUGIN_HOSTS = ['claude', 'codex', 'antigravity'];
 // The most workers maxWorkers may allow: HARD_MAX of skills/coordinate/host-capacity.mts.
 const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
@@ -127,6 +130,7 @@ type Resolved = {
   trustedAuthors: string[];
   alerts: boolean;
   daysKept: number;
+  pluginHost: string;
   maxWorkers: number | 'auto';
   workerPermissionMode: string;
   runtime: string;
@@ -433,6 +437,7 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   found.push(...badGrades);
   if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'machine'));
+  if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   const mode = doc['workerPermissionMode'];
@@ -710,7 +715,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, pluginHost, maxWorkers, workerPermissionMode, runtime, terminalCommand,
 // containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
@@ -853,6 +858,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     trustedAuthors,
     alerts,
     daysKept,
+    pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     runtime: (machine['runtime'] as string | undefined) ?? 'plain',
@@ -967,6 +973,7 @@ function main() {
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
+  console.log(`pluginHost: ${result.pluginHost}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`runtime: ${shown(result.runtime)}`);
