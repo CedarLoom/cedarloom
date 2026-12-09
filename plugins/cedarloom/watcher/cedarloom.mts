@@ -1,8 +1,9 @@
 // The watcher (docs/watcher.md): polls the open pull requests, security alerts and, where readyIssues is on, ready issues of the watched repositories
 // (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and the
 // scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
-// everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. No agent runs
-// until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
+// everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
+// it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
+// it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start | stop | end | status | list | poll
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
@@ -24,6 +25,7 @@ import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Han
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, paths, pick, type Open } from './ready.mts';
+import { supervise } from './supervisor.mts';
 import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
 import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, infraReruns, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, rateGate, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
@@ -1401,7 +1403,8 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
 }
 
 async function run() {
-  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '' };
+  // Its parent is the supervisor that `start` started.
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', supervisor: { pid: process.ppid, started: startTime(process.ppid) ?? '' } };
   // One line for every end the process sees (all but SIGKILL and a power loss), in the log and in watcher.json for `status`.
   let ended = false;
   const end = (why: string) => {
@@ -1418,11 +1421,12 @@ async function run() {
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
   const wake = waker();
   const listening = listeners(program('gh'), env(), wake.hint, log);
-  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (its process group) or to their 1-hour timeout.
+  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
   const memory: Memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
+  try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
   log('started');
   for (;;) {
     try {
@@ -1441,9 +1445,22 @@ async function run() {
   }
 }
 
-// polled: when its last poll ended; ended: the log line of its end.
-type Watcher = { pid: number; started: string; polled?: string; ended?: string };
-const alive = (w: Watcher | null): w is Watcher => w !== null && startTime(w.pid) === w.started;
+// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended; ended: the log line of its end, or the
+// supervisor's when it gave up.
+type Proc = { pid: number; started: string };
+type Watcher = Partial<Proc> & { polled?: string; ended?: string; supervisor?: Proc };
+const isUp = <T extends Partial<Proc>>(p: T | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
+// Running: the watcher, or its supervisor, which also waits to restart it.
+const alive = (w: Watcher | null): w is Watcher => w !== null && (isUp(w.supervisor) || isUp(w));
+// The process a running watcher is stopped through: its supervisor, else, once that was killed, the watcher itself.
+const lead = (w: Watcher): Proc => (isUp(w.supervisor) ? w.supervisor : w as Proc);
+
+async function superviseWatcher() {
+  const { stop, done } = supervise(process.execPath, [SELF, 'run'], log);
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, stop);
+  const gaveUp = await done;
+  if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp(gaveUp) }); } catch { /* the log holds it */ }
+}
 
 function start() {
   // Reads the machine config once, so a bad config or loader fails here and not in the log.
@@ -1451,14 +1468,14 @@ function start() {
   mkdirSync(DIR, { recursive: true });
   const w = readJson<Watcher | null>(WATCHER, null);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
-  if (alive(w)) throw new Error(`a watcher runs already (process ${w?.pid})`);
+  if (alive(w)) throw new Error(`a watcher runs already (process ${lead(w).pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
-  const child = spawn(process.execPath, [SELF, 'run'], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  const child = spawn(process.execPath, [SELF, 'supervise'], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
   child.unref();
-  writeJson(WATCHER, { pid: child.pid, started: startTime(child.pid) ?? '' });
+  writeJson(WATCHER, { supervisor: { pid: child.pid, started: startTime(child.pid) ?? '' } });
   return { pid: child.pid, log: join(DIR, 'watcher.log') };
 }
 
@@ -1524,21 +1541,24 @@ function coordinatorHolds(repo: string, poll: Poll): (branch: string) => boolean
   return (branch) => branches.has(branch) || [...issues].some((n) => new RegExp(`^[^/]+/${n}-`).test(branch));
 }
 
-// Ends the watcher process, waiting for a poll that runs, and with kill, kills it after STOP_WAIT. Without kill a watcher still in its
-// poll is left to end after it (`ending`): a kill mid-poll can leave a worker started but not yet in jobs.json.
+// Ends the watcher process through its supervisor, which restarts nothing after it, waiting for a poll that runs, and with kill, kills it
+// after STOP_WAIT. Without kill a watcher still in its poll is left to end after it (`ending`): a kill mid-poll can leave a worker
+// started but not yet in jobs.json.
 function endWatcher(kill: boolean): 'not running' | 'stopped' | 'ending' {
   const w = readJson<Watcher | null>(WATCHER, null);
   if (!w || !alive(w)) return 'not running';
   // A watcher that ends between the check and the signal is no error.
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
-  signal(w.pid, 'SIGTERM');
+  const { pid } = lead(w);
+  signal(pid, 'SIGTERM');
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
   if (!alive(w)) return 'stopped';
   if (!kill) return 'ending';
-  signal(w.pid, 'SIGKILL');
-  // Its event listeners outlive a killed watcher: they run in its process group (detached start), whose id is its process id.
-  try { process.kill(-w.pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+  if (isUp(w)) signal(w.pid, 'SIGKILL');
+  // Its event listeners outlive a killed watcher: they run in the process group of the process `start` started (detached), whose id
+  // is that process's id.
+  try { process.kill(-pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
   return 'stopped';
 }
 
@@ -1581,13 +1601,14 @@ function stop() {
   return { watcher, workers, notStopped };
 }
 
-// Whether the watcher runs, its process, when its last poll ended and, once it ran, the end line of its last run.
+// Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended and, once it ran, the end line of
+// its last run.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
   // Read before alive() narrows w.
   const ended = w ? w.ended ?? null : undefined;
   const running = alive(w);
-  return { running, ...(running ? { pid: w.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
+  return { running, ...(running ? { pid: lead(w).pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
 }
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them.
@@ -1602,7 +1623,7 @@ function list() {
 // Wakes a running watcher for a poll, as an event does: at the earliest a minute after its last poll ended.
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
-  if (!alive(w)) return { watcher: 'not running' };
+  if (!w || !isUp(w)) return { watcher: 'not running' };
   // Only a watcher that ended a poll wrote polled, after it set its handler: in a process without one, Node opens its inspector.
   if (w.polled === undefined) return { watcher: 'not woken: it has ended no poll since its start' };
   try { process.kill(w.pid, 'SIGUSR1'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { watcher: 'not running' }; throw e; }
@@ -1616,6 +1637,7 @@ if (isMain()) {
     if (rest.length) throw new Error('usage: cedarloom.mts start | stop | end | status | list | poll');
     const commands: Record<string, () => unknown> = { start, stop, end, status, list, poll: wakeNow };
     if (command === 'run') await run();
+    else if (command === 'supervise') await superviseWatcher();
     else if (Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
     else throw new Error('usage: cedarloom.mts start | stop | end | status | list | poll');
   } catch (e) {

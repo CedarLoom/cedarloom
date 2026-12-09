@@ -315,7 +315,7 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
     assert.match(status, /^last end: \S+ ended: signal SIGTERM$/m);
     assert.equal(readFileSync(log, 'utf8').match(/ ended: /g).length, 1);
   } finally {
-    try { process.kill(pid, 'SIGKILL'); } catch { /* ended */ }
+    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
   }
 });
 
@@ -338,7 +338,8 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', runtime: adapter, repo: 'o/r', pr: 1, branch: 'feat/1-x', started: new Date().toISOString() }]));
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
-  const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).pid;
+  // The process start started: the supervisor, which ends its watcher on SIGTERM.
+  const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   const pids = new Set();
   try {
@@ -357,7 +358,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
     assert.equal(run('list').stdout, `o/r#1\t${adapter}\trunning\tw1\n`);
   } finally {
-    for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch { /* ended */ } }
+    for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { /* ended */ } }
   }
 });
 
