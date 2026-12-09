@@ -675,8 +675,8 @@ function watchedRepos(): string[] {
 }
 
 type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
-type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; labels: { name: string }[]; mergeStateStatus: string; statusCheckRollup: CheckRun[]; headRefOid: string };
-const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,labels,mergeStateStatus,statusCheckRollup,headRefOid';
+type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
+const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
 const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
@@ -738,7 +738,24 @@ function mergeOn(repo: string): boolean {
   }
   return on;
 }
-const BLOCKED: Record<string, string> = { DIRTY: 'a merge conflict', BLOCKED: 'blocked: unresolved review threads, a missing review or a failed required check', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
+const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
+const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
+type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean } };
+// What blocks a pull request GitHub reports BLOCKED: the unmet rules of its base branch's rulesets, with its unresolved review threads.
+function blocker(repo: string, n: number, pr: Pr): string {
+  const [owner = '', name = ''] = repo.split('/');
+  const threads = gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq', '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length')
+    .split('\n').filter(Boolean).reduce((sum, page) => sum + Number(page), 0);
+  const rules = gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Rule);
+  const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
+  const approvals = Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0));
+  const unmet = [
+    ...(threads && reviews.some((p) => p.required_review_thread_resolution) ? [`${threads} unresolved review thread(s); the ruleset requires thread resolution`] : []),
+    ...(approvals && pr.reviewDecision !== 'APPROVED' ? [`${pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes requested' : 'no approving review'}; the ruleset requires ${approvals} approving review(s)`] : []),
+    ...(rules.some((r) => r.type === 'required_status_checks') && !allGreen(pr.statusCheckRollup) ? ['a check not green; the ruleset requires status checks'] : []),
+  ];
+  return `blocked: ${unmet.length ? unmet.join('; ') : `no unmet rule of the ${pr.baseRefName} rulesets (classic branch protection is not read), ${threads} unresolved review thread(s)`}`;
+}
 const RELEASES = 'CedarLoom/cedarloom';
 
 const TODO_KINDS: Kind[] = [
@@ -774,7 +791,7 @@ const TODO_KINDS: Kind[] = [
   },
   {
     id: 'needs-owner', targets: openPrs,
-    open: (t) => { const [, , pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${BLOCKED[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
+    open: (t) => { const [repo, n, pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${pr.mergeStateStatus === 'BLOCKED' ? blocker(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
     page: (t) => { const [repo, n] = prOf(t); return prUrl(repo, n); },
   },
 ];
