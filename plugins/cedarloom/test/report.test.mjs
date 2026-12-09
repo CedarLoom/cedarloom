@@ -67,6 +67,30 @@ test('report: 838 long project names widen no page past its viewport', { skip: !
   assert.deepEqual([...chrome.stdout.matchAll(/data-m="([^"]*)"/g)].map((m) => m[1]), ['1440 0 0 841', '390 0 0 841', '1440 0 0 841', '390 0 0 841'], chrome.error?.message ?? chrome.stderr);
 });
 
+test('report: the picker lists each repository once and only the folders without a repository', { skip: !process.env.CHROME_PATH && !existsSync(CHROME) && !process.env.CI && 'no Chrome: set CHROME_PATH' }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const page = readFileSync(r.stdout.trim(), 'utf8');
+  const data = /<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page);
+  const parsed = JSON.parse(data[1]);
+  const row = { host: 'claude', session: 's', day: '2026-11-01', kind: 'tool', name: 'Read', count: 1, errors: 0 };
+  parsed.scan.usage = [
+    { ...row, project: '-home-dev-widget', repo: 'acme/widget' },
+    { ...row, project: '-home-dev-widget--claude-worktrees-fix-1', repo: 'acme/widget' },
+    { ...row, project: '-home-dev-tool', repo: 'local/tool' },
+    { ...row, project: '-home-dev--local-state-cedarloom-plain-adapter-1-worktree', repo: 'local/tool' },
+    { ...row, project: '-tmp-scratch', repo: null },
+  ];
+  parsed.scan.tokens = [];
+  const file = join(root, 'picker.html');
+  writeFileSync(file, page.replace(data[1], () => JSON.stringify(parsed)));
+  const chrome = spawnSync(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', `--user-data-dir=${join(root, 'chrome')}`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(/<select id="project"[^>]*>(.*?)<\/select>/s.exec(chrome.stdout)?.[1], '<option value="">All repositories</option><option value="acme/widget">acme/widget</option><option value="local/tool">local/tool</option><optgroup label="No repository"><option value="-tmp-scratch">-tmp-scratch</option></optgroup>', chrome.error?.message ?? chrome.stderr);
+});
+
 test('report: --summary writes rates with no project, session, path, skill or server a user names, nor mishap text', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   const state = join(root, 'state', 'cedarloom');
