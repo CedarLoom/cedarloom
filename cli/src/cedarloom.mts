@@ -807,6 +807,9 @@ function logged(file: string) {
     const m = /^(\S+) (.+?): (.*)$/.exec(line);
     if (!m?.[1] || !m[2] || m[3] === undefined) return;
     if (i > start) newest.set(m[2].toLowerCase(), { time: m[1], key: m[2], text: m[3] });
+    // A coordinator's start ends the earlier line of each issue it took, which the watcher logs under the repository alone.
+    const took = / ready issues$/.test(m[2]) ? /^coordinator \S+ started for (#\d+(?:, #\d+)*)/.exec(m[3])?.[1] : undefined;
+    if (i > start && took) for (const n of took.match(/\d+/g) ?? []) newest.delete(`${m[2].replace(/ ready issues$/, '')}#${n}`.toLowerCase());
     if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
   });
   return { newest, owner, ended: lines.findLast((l) => /^\S+ ended: /.test(l)) ?? null };
@@ -838,9 +841,9 @@ function table(head: string[], rows: string[][], flex: number, details: string[]
 
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of 2\b/;
-const PR_NODE = 'number title url repository { nameWithOwner }';
-type FoundPr = { number: number; title: string; url: string; repository: { nameWithOwner: string } };
-type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: string }[] }; commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }; comments: { nodes: { author: { login: string } | null; body: string }[] } };
+const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
+type FoundPr = { number: number; title: string; url: string; repository: { nameWithOwner: string; isFork: boolean; isArchived: boolean; viewerPermission: string | null } };
+type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: string }[] }; commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }; comments: { totalCount: number; nodes: { author: { login: string } | null; body: string }[] } };
 type Overview = ReturnType<typeof overview>;
 
 // What the watcher does, from its status, list and log and one GraphQL request: the open and recently merged pull requests of the
@@ -878,39 +881,53 @@ function overview(since: number) {
   const lookups = aliases.map((r, i) => `r${i}: repository(owner: ${JSON.stringify(r.repo.split('/')[0])}, name: ${JSON.stringify(r.repo.split('/')[1])}) { ${r.head ? 'head: defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } } ' : ''}${[...r.numbers].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { title state } ... on PullRequest { title state } }`).join(' ')} }`).join(' ');
   const lookup = (repo: string) => data?.[`r${aliases.findIndex((r) => same(r.repo, repo))}`];
   // shortcut: the newest 100 of each search, comments of a pull request its last 100; page through them once the watcher has more.
-  const query = `query($open: String!, $merged: String!) { viewer { login } open: search(type: ISSUE, query: $open, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergeStateStatus labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } comments(last: 100) { nodes { author { login } body } } } } } merged: search(type: ISSUE, query: $merged, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergedAt } } } ${lookups} }`;
+  const query = `query($open: String!, $merged: String!) { viewer { login } open: search(type: ISSUE, query: $open, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergeStateStatus labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } comments(last: 100) { totalCount nodes { author { login } body } } } } } merged: search(type: ISSUE, query: $merged, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergedAt } } } ${lookups} }`;
   // One cutoff, to the second, for the search and the filter.
   const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
   type Item = { title: string; state: string } | null;
-  type Data = { viewer: { login: string }; open: { issueCount: number; nodes: OpenNode[] }; merged: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } } & Record<string, (Record<string, Item> & { head?: { target: { statusCheckRollup: { state: string } | null } } | null }) | null | undefined>;
+  type Data = { viewer?: { login: string } | null; open?: { issueCount: number; nodes: OpenNode[] } | null; merged?: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } | null } & Record<string, (Record<string, Item> & { head?: { target: { statusCheckRollup: { state: string } | null } } | null }) | null | undefined>;
   // gh exits 1 when an alias fails (an issue deleted or transferred) and still prints the rest: that alias stays null.
   const out = run('gh', ['api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}`], GH_LIMITS);
   let data: Data | undefined;
   try { data = (JSON.parse(out.stdout) as { data?: Data }).data; } catch { /* reported below */ }
-  if (!data?.open || !data.merged) { data = undefined; warn(`pull requests not read: gh api graphql: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`); }
-  for (const part of ['open', 'merged'] as const) if ((data?.[part].issueCount ?? 0) > 100) console.error(`note: the newest 100 of ${data?.[part].issueCount} ${part} pull requests of the gh login read`);
+  // Each search on its own: one that failed warns and leaves its part empty, the other and the aliases still count.
+  for (const part of ['open', 'merged'] as const) {
+    const found = data?.[part];
+    if (!found) warn(`${part} pull requests not read: gh api graphql: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+    else if (found.issueCount > 100) console.error(`note: the newest 100 of ${found.issueCount} ${part} pull requests of the gh login read`);
+  }
 
-  const watched = (repo: string) => Object.keys(cfg.watch.repos).some((r) => same(r, repo)) || (cfg.watch.owners.some((o) => same(o, repo.split('/')[0] ?? '')) && !cfg.watch.exclude.some((r) => same(r, repo)));
-  const pullRequests = (data?.open.nodes ?? []).filter((p) => p?.repository && watched(p.repository.nameWithOwner)).map((p) => {
+  // A repository in watch.repos, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
+  // Fewer than 2 among the newest 100 comments of a pull request with more is not known: null.
+  const followUps = (p: OpenNode) => {
+    const n = p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
+    return n < 2 && p.comments.totalCount > p.comments.nodes.length ? null : n;
+  };
+  const watched = (r: FoundPr['repository']) => Object.keys(cfg.watch.repos).some((k) => same(k, r.nameWithOwner))
+    || (cfg.watch.owners.some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
+      && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !cfg.watch.exclude.some((k) => same(k, r.nameWithOwner)));
+  const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
     return {
       repo, number: p.number, title: p.title, url: p.url,
       checks: p.commits.nodes[0]?.commit.statusCheckRollup?.state.toLowerCase() ?? 'none', mergeState: p.mergeStateStatus.toLowerCase(),
       watcher: log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
-      followUps: p.comments.nodes.filter((c) => c.author?.login === data?.viewer.login && FOLLOW_UP.test(c.body)).length,
+      followUps: followUps(p),
       needsOwner: p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null,
     };
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
-  const merged = (data?.merged.nodes ?? []).filter((p) => p?.repository && watched(p.repository.nameWithOwner) && Date.parse(p.mergedAt) >= Date.parse(from))
+  const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
     .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
 
   const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job }));
-  // Once GitHub was read, a hold on an issue or pull request that is no longer open, or on a default branch no longer red, is over.
+  // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
+  // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: { key: string; text: string }) => {
-    if (!data) return false;
     const item = itemOf(l.key), red = redRepo(l);
-    if (item) return lookup(item.repo)?.[`n${item.n}`]?.state !== 'OPEN';
-    return red !== undefined && !['FAILURE', 'ERROR'].includes(lookup(red)?.head?.target.statusCheckRollup?.state ?? '');
+    const read = lookup(item?.repo ?? red ?? '');
+    if (!read) return false;
+    if (item) return read[`n${item.n}`]?.state !== 'OPEN';
+    return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
   };
   const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
   return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held };
@@ -924,7 +941,7 @@ function printOverview(o: Overview) {
   const section = (title: string, rows: string[][], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'WHAT'], work, 4, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
-  const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, `${p.followUps}/2`, p.title, p.url]);
+  const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, `${p.followUps ?? '?'}/2`, p.title, p.url]);
   section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => p.needsOwner ?? p.watcher ?? '')));
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));

@@ -201,6 +201,8 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     '2026-12-09T09:00:01.000Z o/r#4: wait: merge is off',
     '2026-12-09T09:00:02.000Z o/r#7: not picked: blocked by #6',
     '2026-12-09T09:00:02.000Z o/r#8: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r#12: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z o/r ready issues: coordinator c0 started for #8',
     '2026-12-09T09:00:02.000Z o/r#11: follow-up held: host: ceiling 2',
     '2026-12-09T09:00:02.000Z cleanup o/r: deleted branches b, which held abc1234',
     '2026-12-09T09:00:02.000Z o/s main: red at def5678, merges held, owner issue #2',
@@ -223,7 +225,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
       { number: 6, title: 'Elsewhere', url: 'https://github.com/x/y/pull/6', repository: { nameWithOwner: 'x/y' }, mergedAt: new Date().toISOString() },
     ] },
     // An alias that fails (a deleted issue) makes gh exit 1 with the rest printed: the pull requests still count.
-    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' } },
+    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' } },
     r1: { head: { target: { statusCheckRollup: { state: 'SUCCESS' } } } },
   };
   const bin = join(home, 'bin');
@@ -243,7 +245,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   ]);
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
-    ['o/r#8', 'not picked: blocked by #6'],
+    ['o/r#12', 'not picked: blocked by #6'],
     ['o/r ready issues', 'coordinator held: host: ceiling 2'],
     ['o/r main', 'red at abc1234, merges held, owner issue #10'],
   ]);
