@@ -7,9 +7,9 @@
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: each role's first candidate on that host; the hook
 // adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
@@ -443,20 +443,58 @@ export function repoOfUrl(url: string, ghHost = 'github.com'): string | undefine
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
 
+// git's environment without the caller's repository variables, and inside a git hook without its -c settings; no prompt.
+function gitEnv() {
+  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
+}
+const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+
 // The owner/repo the project's origin names, or undefined without git, a repository or an origin.
 function originRepo(project: string): string | undefined {
   const git = gitProgram();
   if (!git) return undefined;
-  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
   try {
-    return repoOfUrl(execFileSync(git, ['-C', project, 'remote', 'get-url', 'origin'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim(), process.env['GH_HOST'] || 'github.com');
+    return repoOfUrl(runGit(git, project, ['remote', 'get-url', 'origin']), process.env['GH_HOST'] || 'github.com');
   } catch (error) {
     // Exit 2: no remote named origin; 128: no git repository there.
     const status = (error as { status?: number }).status;
     if (status === 2 || status === 128) return undefined;
     throw new Refused(`${project}: git could not read origin's URL: ${shown((error as Error).message.split('\n')[0] ?? '')}`);
   }
+}
+
+// A repository name the usage scan stores: two words of letters, digits and . _ - joined by a slash.
+export const USAGE_REPO = /^(?!\.\.?\/)[\w.-]{1,100}\/(?!\.\.?$)[\w.-]{1,100}$/;
+// The repository a folder belongs to, for the usage scan: owner/repo from the last two parts of the path of its origin's URL on any
+// host, else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees
+// count as one; in lower case, as GitHub ignores the case of a name; null when the URL's path has fewer than two parts or the name
+// other characters, undefined when the folder is no git work tree (or git is missing or fails there).
+export function usageRepo(folder: string): string | null | undefined {
+  const git = gitProgram();
+  if (!git || !existsSync(folder)) return undefined;
+  let name = '';
+  try {
+    const url = runGit(git, folder, ['remote', 'get-url', 'origin']);
+    // The path after the host of a URL with a scheme other than file:, or after the colon of the scp form [user@]host:path.
+    const path = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*\/(.*)$/i.exec(url)?.[1] ?? (/^[a-z][a-z0-9+.-]*:\/\/|^file:|^[a-z]:[\\/]/i.test(url) ? undefined : /^(?:[^@/:\s]+@)?[^@/:\s]+:(.*)$/.exec(url)?.[1]);
+    if (path !== undefined) {
+      const parts = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '').split('/');
+      if (parts.length < 2) return null;
+      name = parts.slice(-2).join('/');
+    }
+  } catch (error) {
+    if ((error as { status?: number }).status !== 2) return undefined;
+  }
+  if (!name) {
+    try {
+      const common = runGit(git, folder, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+      name = `local/${basename(common) === '.git' ? basename(dirname(common)) : basename(common).replace(/\.git$/, '')}`;
+    } catch {
+      return undefined;
+    }
+  }
+  return USAGE_REPO.test(name) ? name.toLowerCase() : null;
 }
 
 type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined; listHosts?: boolean | undefined };

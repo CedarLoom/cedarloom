@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { initRepo } from './git-repo.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -32,7 +33,7 @@ const monitor = (on) => {
   return home;
 };
 const ON = monitor(true);
-const spawn = (home, args) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), ...env }, encoding: 'utf8' });
 const scan = (...args) => {
   const r = spawn(ON, args);
   assert.equal(r.status, 0, r.stderr);
@@ -97,7 +98,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -119,4 +120,26 @@ test('scan: --host keeps the sessions of one host', () => {
     ],
     tokens: [`codex ${CODEX} 2026-12-03 gpt-6.2-sol 35 8 10 60`],
   });
+});
+
+test('scan: sessions in two folders of one repository count as one repo, a repository without origin as local/<main work tree>', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-repos-'));
+  const projects = join(root, 'claude', 'projects');
+  const transcript = (cwd, session) => {
+    const folder = join(projects, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${session}.jsonl`), `${JSON.stringify({ type: 'assistant', cwd, timestamp: '2026-12-02T08:00:00.000Z', message: { id: session, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 1, output_tokens: 1 } } })}\n`);
+  };
+  for (const clone of ['clone-a', 'clone-b']) {
+    mkdirSync(join(root, clone));
+    initRepo(join(root, clone))('remote', 'add', 'origin', 'git@github.com:Acme/Widget.git');
+    transcript(join(root, clone), clone);
+  }
+  mkdirSync(join(root, 'solo'));
+  initRepo(join(root, 'solo'))('worktree', 'add', '-q', join(root, 'solo-job'));
+  transcript(join(root, 'solo-job'), 'solo-job');
+  const r = spawn(ON, ['--host', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
+  assert.equal(r.status, 0, r.stderr);
+  const repos = JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.repo}`);
+  assert.deepEqual(repos, ['clone-a acme/widget', 'clone-b acme/widget', 'solo-job local/solo']);
 });

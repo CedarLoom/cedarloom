@@ -102,7 +102,7 @@ function ended(job: Job, outcome: Outcome) {
   if (job.issues !== undefined || job.schedule !== undefined || job.outcome) return;
   job.outcome = true;
   const model = job.model === undefined ? null : /^[\w.:@-]{1,100}$/.test(job.model) ? job.model : 'other';
-  const line = { day: new Date().toISOString().slice(0, 10), outcome, runtime: job.runtime, model, issue: job.issue ?? job.pr ?? null };
+  const line = { day: new Date().toISOString().slice(0, 10), outcome, runtime: job.runtime, model, repo: job.repo, issue: job.issue ?? job.pr ?? null };
   try { appendFileSync(OUTCOMES, `${JSON.stringify(line)}\n`); } catch (e) { log(`${job.repo}: worker ${job.job}: outcome not written: ${message(e)}`); }
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
