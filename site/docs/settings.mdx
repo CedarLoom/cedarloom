@@ -19,11 +19,13 @@ The file holds only the keys below.
 
 :::warning
 
-A committed file with any other key is refused whole:
+A top-level key the installed plugin does not know, such as a setting of a newer version, is ignored: the loader names it (`ignored` in `--json`), the session hook warns of it, and the watcher logs it once per repository and plugin version. Update the plugin to use it.
+
+A committed file with a wrong value, a key it may not hold or an unknown key inside a setting is refused whole:
 
 - The loader refuses it and names each wrong key.
 - The session hook names it on one line, leaves the file out and applies the other layers.
-- The watcher logs it and skips that repository.
+- The watcher logs it and skips that repository's merges, follow-ups and branch cleanup; its jobs are still cleaned up.
 
 :::
 

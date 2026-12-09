@@ -63,7 +63,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'worker.log'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
   assert.equal(log(clean.job), `-p --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
-  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true } });
+  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
 
   // Codex and Antigravity run unattended in auto and bypassPermissions only, each with its own flags.
@@ -113,7 +113,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
   assert.equal((await finished(beside.job)).status, 'done');
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job, 'job.json')), true);
-  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true } });
+  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(beside.worktree), false);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job)), false);
 
@@ -125,4 +125,70 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(refused.code, 1);
   assert.equal(refused.out.removed, false);
   assert.equal(existsSync(join(dirty.worktree, 'x.txt')), true);
+});
+
+// A container engine that lists the containers of a JSON file, inspects them as Podman and Docker print them and logs each rm.
+const fakeEngine = (state) => `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const [cmd, ...rest] = process.argv.slice(2);
+const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+if (cmd === 'ps') console.log(all.map((c) => c.Id).join('\\n'));
+else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
+else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest[0] + '\\n');
+`;
+
+test('plain adapter: cleanup removes the stopped containers started from the job\'s worktree and keeps every other, a running one too, and none goes while work is uncommitted', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-containers-')));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const state = join(root, 'containers.json');
+  writeFileSync(join(bin, 'podman'), fakeEngine(state), { mode: 0o755 });
+  writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  // A job of an ended worker (no process has its pid's start time), its worktree detached at origin's head.
+  const job = (id) => {
+    const worktree = join(root, `wt-${id}`);
+    execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
+    const dir = join(root, 'state', 'cedarloom', 'plain-adapter', id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 999999, started: 'never', repo, worktree, branch: 'main' }));
+    return worktree;
+  };
+  const container = (Id, Running, labels) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
+  const cleanup = (id) => {
+    const r = spawnSync(process.execPath, [SCRIPT, 'cleanup', id], { env, encoding: 'utf8' });
+    return { code: r.status, out: JSON.parse(r.stdout) };
+  };
+  const removedIds = () => (existsSync(`${state}.rm`) ? readFileSync(`${state}.rm`, 'utf8').trim().split('\n') : []);
+
+  const a = '00000000-0000-4000-8000-00000000000a';
+  const wtA = job(a);
+  writeFileSync(state, JSON.stringify([
+    container('mine', false, { 'devcontainer.local_folder': wtA }),
+    container('composed', false, { 'com.docker.compose.project.working_dir': `${wtA}/.devcontainer` }),
+    container('sibling', false, { 'devcontainer.local_folder': `${wtA}-other` }),
+    container('unlabelled', false, null),
+  ]));
+  assert.deepEqual(cleanup(a), { code: 0, out: { job: a, removed: true, containers: { removed: ['podman mine-name', 'podman composed-name'], kept: ['docker containers not read: Cannot connect to the Docker daemon'] } } });
+  assert.deepEqual(removedIds(), ['mine', 'composed']);
+  assert.equal(existsSync(wtA), false);
+
+  const b = '00000000-0000-4000-8000-00000000000b';
+  const wtB = job(b);
+  writeFileSync(state, JSON.stringify([container('busy', true, { 'devcontainer.local_folder': wtB }), container('done', false, { 'devcontainer.local_folder': wtB })]));
+  assert.deepEqual(cleanup(b), { code: 0, out: { job: b, removed: true, containers: { removed: ['podman done-name'], kept: ['podman busy-name runs, kept', 'docker containers not read: Cannot connect to the Docker daemon'] } } });
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
+
+  const c = '00000000-0000-4000-8000-00000000000c';
+  const wtC = job(c);
+  writeFileSync(join(wtC, 'notes.txt'), 'only here\n');
+  writeFileSync(state, JSON.stringify([container('kept', false, { 'devcontainer.local_folder': wtC })]));
+  assert.deepEqual(cleanup(c), { code: 1, out: { job: c, removed: false, reason: 'uncommitted changes in 1 paths' } });
+  assert.equal(readFileSync(join(wtC, 'notes.txt'), 'utf8'), 'only here\n');
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
 });

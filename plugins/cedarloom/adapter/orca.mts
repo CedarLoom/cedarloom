@@ -7,6 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { prompt as firstPrompt, workerOf } from './hosts.mts';
+import { jobContainers, removeContainers } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
 type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
@@ -275,6 +276,7 @@ function cleanup(id: string) {
   const refuse = (reason: string) => ({ job: id, removed: false, reason });
   const { status: now } = jobStatus(job);
   if (now === 'running' || now === 'needs-you') return refuse(`the worker is ${now}; stop it first`);
+  const containers = jobContainers(job.worktree);
   if (existsSync(job.worktree)) {
     const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -292,7 +294,7 @@ function cleanup(id: string) {
     else git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

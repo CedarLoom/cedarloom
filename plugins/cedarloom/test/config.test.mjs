@@ -135,8 +135,20 @@ test('config: a file is refused for a key outside the three roles, a value off t
     [{ machine: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
     [{ machine: { repos: { 'owner/repo.git': {} } } }, /repos\["owner\/repo\.git"\]: must name a repository as owner\/repo, without \.git/],
     [{ committed: { models: null } }, /cedarloom\.json: models: must be an object/],
-    [{ committed: { startLabel: 'cl:ready-for-agent', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, features, merge, sensitivePaths, hotFiles, trustedAuthors, alerts/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: a committed key a newer plugin version brings is ignored and named, and the rest of the file applies; the hook warns the user only', () => {
+  const at = setup({ committed: { futureKey: ['a'], trustedAuthors: ['bob'], models: { light: pair('opus', 'high') } } });
+  const resolved = resolveConfig(at);
+  assert.deepEqual(resolved.ignored, ['futureKey']);
+  assert.deepEqual(resolved.trustedAuthors, ['bob']);
+  const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
+  assert.match(systemMessage, /cedarloom\.json: keys this plugin version does not know, ignored: futureKey\. Update the plugin\./);
+  assert.match(hookSpecificOutput.additionalContext, /light opus high/);
+  assert.ok(!hookSpecificOutput.additionalContext.includes('futureKey'));
+  assert.throws(() => resolveConfig(setup({ committed: { repos: {} } })), /cedarloom\.json: repos: machine config only/);
 });
 
 test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
@@ -327,7 +339,7 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
 test('config: the hook leaves out a refused committed cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
   // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
   const plant = [
-    (file) => (writeFileSync(file, JSON.stringify({ startLabel: 'cl:ready-for-agent', models: { light: pair('opus', 'high') } })), true),
+    (file) => (writeFileSync(file, JSON.stringify({ features: { plantedFeature: true }, models: { light: pair('opus', 'high') } })), true),
     (file) => spawnSync('mkfifo', [file]).status === 0,
     ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : []),
   ];
@@ -341,7 +353,7 @@ test('config: the hook leaves out a refused committed cedarloom.json, naming it 
     assert.ok(systemMessage.includes(file), systemMessage);
     assert.match(hookSpecificOutput.additionalContext, /light haiku low/);
     // The repository's own text reaches only the user, never the model's context.
-    assert.ok(!hookSpecificOutput.additionalContext.includes('startLabel'), hookSpecificOutput.additionalContext);
+    assert.ok(!hookSpecificOutput.additionalContext.includes('plantedFeature'), hookSpecificOutput.additionalContext);
   }
 });
 
