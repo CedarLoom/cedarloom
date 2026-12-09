@@ -9,7 +9,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, 
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { args, PROGRAMS } from './hosts.mts';
-import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, composeProject, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
@@ -86,6 +86,8 @@ function start(argv: string[]) {
       '#!/bin/sh',
       `# CedarLoom worker ${job}: records its process, then becomes ${PROGRAMS[worker.host]} in the worktree.`,
       'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
+      // In the script, since the window's environment is the terminal app's, not this call's.
+      `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,

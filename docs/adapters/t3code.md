@@ -41,7 +41,7 @@ Prints `running`, `needs-you`, `done`, `failed` or `stopped`. When the thread ha
 
 ```sh
 node adapter/t3code.mts status 1a86a39b-d859-4460-8da2-c4f1f012f94e
-{"job":"1a86a39b-...","status":"done","worktree":"/path/to/worktrees/repo/t3-...","branch":"feat/login","result":{"pr":"https://github.com/o/r/pull/7","summary":"Added the login form.","followUps":[],"question":null,"reason":null}}
+{"job":"1a86a39b-...","status":"done","worktree":"/path/to/worktrees/repo/t3-...","branch":"feat/login","result":{"pr":"https://github.com/o/r/pull/7","summary":"Added the login form.","followUps":[],"parked":[],"question":null,"reason":null}}
 ```
 
 ### `stop`

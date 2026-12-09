@@ -30,6 +30,7 @@ Nobody may be watching: a question goes in the result file (step 5).
 - No AI attribution in commits, pull requests or comments.
 - Bring a branch up to date by merging the default branch in; never rebase a pushed branch but to re-sign it.
 - Run `git commit`, `git rebase` and `git push` on the host, only the project's gates in a container.
+- Keep `COMPOSE_PROJECT_NAME` for `devcontainer up`/`exec`.
 - Before each push, when `gh api repos/{owner/repo}/rules/branches/{base}` includes `required_signatures`, each commit of `git rev-list origin/{base}..HEAD` needs a `gpgsig` header (`git cat-file commit`; `%G?` misses unverifiable ones).
 - A commit without one: re-sign. Note HEAD as the old head; `git rebase --rebase-merges --force-rebase --gpg-sign $(git merge-base origin/{base} HEAD)`. On a redone merge's conflict, restore the original merge's files (`git restore --source=<merge> --staged --worktree .`) and continue.
 - Then `git diff --quiet <old head> HEAD` and, if pushed, `git merge-base --is-ancestor <origin head> <old head>` must pass, `<origin head>` read once by `git rev-parse origin/{branch}`, else `git rebase --abort` and push nothing. Push with `--force-with-lease=refs/heads/{branch}:<origin head>`; an unpushed branch takes the plain push.
