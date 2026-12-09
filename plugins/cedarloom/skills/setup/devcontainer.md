@@ -2,7 +2,7 @@
 
 Reuse `.devcontainer/devcontainer.json`, `.devcontainer.json`, or an existing named configuration. Otherwise create `.devcontainer/devcontainer.json` and only the Dockerfile or Compose services the confirmed stack needs. Preserve existing settings and services. Use an exact image version or digest and pin installed CLI/package versions. [Configuration reference](https://containers.dev/implementors/json_reference/)
 
-- `container`: install the selected agent CLIs other than Antigravity (`agy`) in the image at exact versions. Antigravity stays on the host: no `agy` and no `agy` login in the image or the container. Login: a login inside the container kept in a named volume for the agent's config folder, or the subscription token from the host environment through `remoteEnv` (`"CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"`), never written into the image or the repository.
+- `container`: install the selected agent CLIs other than [Antigravity](#antigravity) in the image at exact versions. Login: a login inside the container kept in a named volume for the agent's config folder, or the subscription token from the host environment through `remoteEnv` (`"CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"`), never written into the image or the repository.
 - Install the project toolchain and required local MCP/browser tools inside the image, resolving exact package versions before writing install commands.
 - For a browser check, install the browser tool the project uses at an exact version and its matching browser inside the container, with a project-specific stdio launcher through `devcontainer exec`. Verify the connection and browser access to the application. Inspect effective client configuration and override or disable inherited host entries of the same tool for this project. If routing fails, keep the integration disabled.
 - Run project-local MCP launchers inside the container: resolve the workspace and named configuration for every launcher and verify the execution location (an MCP server may start outside the agent's working directory).
@@ -24,3 +24,10 @@ From an existing container terminal, run project commands directly.
 For a named configuration, pass its `--config` path consistently. For linked Git worktrees, inspect the `.git` file and `git rev-parse --git-common-dir`. Preserve the referenced paths with narrowly scoped mounts for the required Git metadata, then verify `git status` inside the container. That metadata is shared with the repository's other worktrees. Do not mount a broad parent directory. [Git worktree layout](https://git-scm.com/docs/git-worktree#_details)
 
 After changing the image, Dockerfile, or container creation settings, rebuild instead of reusing the old container: VS Code **Dev Containers: Rebuild Container**, or `devcontainer up --workspace-folder . --remove-existing-container`. First identify data in the old container's writable layer and ask before removing it. Preserve required data in project storage.
+
+## Antigravity
+
+Antigravity (`agy`) runs on the host with every answer, and the question of where the agent runs says so. The other selected agents follow the answer.
+- `container` is offered only with another agent selected.
+- No `agy` and no `agy` login in the image or the container. Propose removing an existing one.
+- In `AGENTS.md`, no `devcontainer exec` start line names `agy`. With `container`, a line says that Antigravity runs on the host and prefixes each command with `devcontainer exec --workspace-folder .`; with `host-agent`, the commands carry that prefix already.
