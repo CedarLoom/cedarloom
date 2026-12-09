@@ -476,3 +476,14 @@ test('config: the committed file from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.light, role('sonnet', 'high', 'committed'));
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
+
+test('config: notify.ntfy is an https topic URL and containerEngine is podman, in the machine config only', () => {
+  assert.doesNotThrow(() => resolveConfig({ ...setup({ machine: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
+  for (const [files, message] of [
+    ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ machine: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
+    [{ machine: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy/],
+    [{ committed: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: machine-only/],
+    [{ machine: { containerEngine: 'docker' } }, /containerEngine: must be "podman"/],
+    [{ committed: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: machine-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
