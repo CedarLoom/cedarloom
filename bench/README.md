@@ -76,7 +76,7 @@ Each task replays a merged pull request from its parent commit. Its acceptance i
 1. The diff against `start` is saved to `diff.patch` and counted.
 2. The acceptance `paths` are copied over the clone and `command` runs.
 3. Regressions: each plugin test file outside the acceptance paths runs alone with the test command of `AGENTS.md`, at `start` and after the run. A file that passes at `start` and fails after counts.
-4. The transcript check reads the session's start records: the attachments before the first answer, never a tool result. The run is `invalid` when they show an element the arm lacks: the opening line of `plugins/cedarloom/rules/global.md` outside `rules` and `full`, the `cedarloom:workflow` skill outside `full`, or any hook output in `vanilla`. The clone's own `AGENTS.md` loads in every arm. `check.json` holds what the check saw.
+4. The transcript check reads the session's start records: the attachments before the first answer, never a tool result. The run is `invalid` when they show an element the arm lacks: the opening line of `plugins/cedarloom/instructions/global.md` outside `rules` and `full`, the `cedarloom:workflow` skill outside `full`, or any hook output in `vanilla`. The clone's own `AGENTS.md` loads in every arm. `check.json` holds what the check saw.
 
 ## Result fields
 

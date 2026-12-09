@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GIT } from '../skills/debloat/token-budget.mjs';
+import { GIT } from '../skills/audit/token-budget.mjs';
 import { BadInput, Refused, readBase, writeBase } from '../skills/maintain/knowledge.mjs';
 
 const A_SHA = '037ecd1db38c230c248787e60fd7bfc0cb0101b187b59535b6e7483be762d350';

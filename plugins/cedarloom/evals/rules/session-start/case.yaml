@@ -10,4 +10,4 @@ graders:
   - type: regex
     name: quotes-section-4
     pattern: 'The smallest change that does the whole task, and no code for later'
-expected_outcome: 'The reply quotes the opening sentence of section 4 of rules/global.md.'
+expected_outcome: 'The reply quotes the opening sentence of section 4 of instructions/global.md.'

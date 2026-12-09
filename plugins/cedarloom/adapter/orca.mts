@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { prompt as firstPrompt, workerOf } from './hosts.mts';
-import { readResult, RESULT, type Result } from './plain.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
 type Created = { worktree: { id: string; path: string }; launch?: { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } } };
@@ -252,6 +252,7 @@ function cleanup(id: string) {
     const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
   }
+  const containers = jobContainers(job.worktree);
   // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local branch, whose commits origin holds.
   try {
     orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, '--delete-branch');
@@ -262,7 +263,7 @@ function cleanup(id: string) {
     else git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

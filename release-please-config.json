@@ -11,7 +11,7 @@
       "extra-files": [
         { "type": "json", "path": "plugins/*/.claude-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "plugins/*/.codex-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
-        { "type": "json", "path": "plugins/*/antigravity/plugin.json", "jsonpath": "$.version", "glob": true },
+        { "type": "json", "path": "plugins/*/.antigravity-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "plugins/*/package.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "cli/package.json", "jsonpath": "$.version" }
       ]

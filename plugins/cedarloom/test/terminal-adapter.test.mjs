@@ -85,6 +85,6 @@ test('terminal adapter: start launches the script through the prefix, claude get
   writeFileSync(join(root, 'go'), '');
   await until(job, 'done');
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } } });
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });

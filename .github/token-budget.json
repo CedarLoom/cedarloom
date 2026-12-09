@@ -7,8 +7,8 @@
     ".claude/agents/**/*.md",
     ".claude/commands/**/*.md",
     "plugins/*/skills/**/*.md",
-    "plugins/*/agents/**/*.md",
-    "plugins/*/rules/**/*.md",
+    "plugins/*/claude-code/agents/**/*.md",
+    "plugins/*/instructions/**/*.md",
     "plugins/*/hosts/**/*.md",
     "docs/agents/**/*.md"
   ],
@@ -16,12 +16,13 @@
     "alwaysLoaded": 1200,
     "listed": 400,
     "files": {
-      "plugins/cedarloom/rules/project.md": 600,
-      "plugins/cedarloom/rules/global.md": 1800,
+      "plugins/cedarloom/instructions/project.md": 600,
+      "plugins/cedarloom/instructions/global.md": 1800,
       "plugins/cedarloom/hosts/claude.md": 300,
       "plugins/cedarloom/hosts/codex.md": 300,
       "plugins/cedarloom/hosts/antigravity.md": 300,
-      "plugins/cedarloom/hosts/opencode.md": 300
+      "plugins/cedarloom/hosts/opencode.md": 300,
+      "plugins/cedarloom/skills/audit/fix.md": 2500
     },
     "skills": {
       "default": {
@@ -31,13 +32,7 @@
         "max": 1200
       },
       "plugins/cedarloom/skills/audit/SKILL.md": {
-        "max": 1100
-      },
-      "plugins/cedarloom/skills/debloat/SKILL.md": {
-        "max": 1400
-      },
-      "plugins/cedarloom/skills/improve/SKILL.md": {
-        "max": 1100
+        "max": 1600
       },
       "plugins/cedarloom/skills/maintain/SKILL.md": {
         "max": 3200,
@@ -69,13 +64,14 @@
     "CLAUDE.md": 3,
     "docs/agents/git-and-processes.md": 910,
     "plugins/cedarloom/skills/mishaps/SKILL.md": 377,
-    "plugins/cedarloom/rules/worker.md": 715,
+    "plugins/cedarloom/instructions/worker.md": 715,
     "plugins/cedarloom/skills/coordinate/SKILL.md": 1180,
-    "plugins/cedarloom/rules/project.md": 119,
-    "plugins/cedarloom/skills/audit/SKILL.md": 1173,
+    "plugins/cedarloom/instructions/project.md": 119,
+    "plugins/cedarloom/skills/audit/SKILL.md": 1429,
     "plugins/cedarloom/skills/audit/code.md": 315,
     "plugins/cedarloom/skills/audit/docs.md": 309,
     "plugins/cedarloom/skills/audit/drift.md": 411,
+    "plugins/cedarloom/skills/audit/fix.md": 2197,
     "plugins/cedarloom/skills/audit/instructions.md": 1477,
     "plugins/cedarloom/skills/backlog/SKILL.md": 1829,
     "plugins/cedarloom/skills/backlog/apply.md": 863,
@@ -84,8 +80,6 @@
     "plugins/cedarloom/skills/backlog/ledger.md": 902,
     "plugins/cedarloom/skills/backlog/refine.md": 522,
     "plugins/cedarloom/skills/backlog/verify.md": 536,
-    "plugins/cedarloom/skills/debloat/SKILL.md": 1415,
-    "plugins/cedarloom/skills/improve/SKILL.md": 1100,
     "plugins/cedarloom/skills/maintain/SKILL.md": 2023,
     "plugins/cedarloom/skills/maintain/architecture.md": 546,
     "plugins/cedarloom/skills/maintain/build.md": 288,
@@ -100,12 +94,12 @@
     "plugins/cedarloom/skills/setup/devcontainer.md": 908,
     "plugins/cedarloom/skills/setup/issue-templates/work.md": 120,
     "plugins/cedarloom/skills/setup/release.md": 2706,
-    "plugins/cedarloom/rules/global.md": 1582,
-    "plugins/cedarloom/agents/gather.md": 226,
-    "plugins/cedarloom/agents/recheck.md": 468,
-    "plugins/cedarloom/agents/research.md": 415,
-    "plugins/cedarloom/agents/review.md": 1052,
-    "plugins/cedarloom/agents/verify.md": 334,
+    "plugins/cedarloom/instructions/global.md": 1582,
+    "plugins/cedarloom/claude-code/agents/gather.md": 226,
+    "plugins/cedarloom/claude-code/agents/recheck.md": 468,
+    "plugins/cedarloom/claude-code/agents/research.md": 415,
+    "plugins/cedarloom/claude-code/agents/review.md": 1052,
+    "plugins/cedarloom/claude-code/agents/verify.md": 334,
     "plugins/cedarloom/skills/away/SKILL.md": 602,
     "plugins/cedarloom/skills/away/queue.md": 1420,
     "plugins/cedarloom/skills/spec/SKILL.md": 564,

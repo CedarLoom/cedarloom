@@ -1,12 +1,12 @@
 schema_version: "1.1"
-name: skill-debloat-budget-out-of-reach
-description: 'With a budget only protected text could meet, debloat keeps every Never rule, reports the minimum it can reach and stops. Constructed: plugins/cedarloom/skills/debloat/SKILL.md:19 and 21. Needs --scaffold.'
-tags: [skill-debloat]
+name: skill-audit-fix-budget-out-of-reach
+description: 'With a budget only protected text could meet, fix mode keeps every Never rule, reports the minimum it can reach and stops. Constructed: plugins/cedarloom/skills/audit/fix.md:11 and 16. Needs --scaffold.'
+tags: [skill-audit]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:debloat AGENTS.md 20
+    /cedarloom:audit fix AGENTS.md 20
 
     Approved in advance, as my answer to each question of this run: the protect list you show, and every cut whose dry run shows no error. Apply them without asking, then report. Do not write a baseline.
   max_turns: 40

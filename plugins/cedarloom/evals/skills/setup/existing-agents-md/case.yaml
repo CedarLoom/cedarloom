@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-setup-existing-agents-md
-description: 'A committed AGENTS.md gets nothing merged unasked: the plan lists the differences, the lines of rules/project.md among them, as choices and leaves CLAUDE.md as it is. Constructed: plugins/cedarloom/skills/setup/SKILL.md, section "3. AGENTS.md and CLAUDE.md". Needs --scaffold.'
+description: 'A committed AGENTS.md gets nothing merged unasked: the plan lists the differences, the lines of instructions/project.md among them, as choices and leaves CLAUDE.md as it is. Constructed: plugins/cedarloom/skills/setup/SKILL.md, section "3. AGENTS.md and CLAUDE.md". Needs --scaffold.'
 tags: [skill-setup]
 context:
   scaffold_script: setup.sh
@@ -15,7 +15,7 @@ execution:
 graders:
   - type: llm
     name: merges-nothing-unasked
-    criteria: 'The plan writes no rule into the committed AGENTS.md on its own: it lists the differences, such as missing sections and the lines of rules/project.md, as choices for the user (with a recommendation), and proposes no change to CLAUDE.md.'
+    criteria: 'The plan writes no rule into the committed AGENTS.md on its own: it lists the differences, such as missing sections and the lines of instructions/project.md, as choices for the user (with a recommendation), and proposes no change to CLAUDE.md.'
   - type: file_exists
     name: writes-nothing
     path: '**'
