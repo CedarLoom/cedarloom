@@ -406,12 +406,13 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   // An npm with no global folder: the command stays as it is.
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\n', { mode: 0o755 });
   const run = (pluginHost, command, extra = {}) => {
-    writeFileSync(file, JSON.stringify(pluginHost === undefined ? {} : { pluginHost }));
+    if (pluginHost === 'no file') rmSync(file);
+    else writeFileSync(file, JSON.stringify(pluginHost === undefined ? {} : { pluginHost }));
     rmSync(calls, { force: true });
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, ...extra })(command);
     return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   };
-  for (const host of [undefined, 'claude']) {
+  for (const host of ['no file', undefined, 'claude']) {
     const out = run(host, 'update');
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.calls, 'claude plugin marketplace update cedarloom\nclaude plugin update cedarloom@cedarloom --scope user\n');
@@ -425,6 +426,9 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   // The newest version folder of Codex's cache; the older one holds no plugin.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.10.0'), { recursive: true });
   symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.11.0'));
+  // The new host's loader checks a change of pluginHost.
+  rmSync(file);
+  assert.equal(cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex').status, 0);
   assert.equal(run('codex', 'status', noClaude).status, 0);
   const codexUpdate = run('codex', 'update', noClaude);
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
