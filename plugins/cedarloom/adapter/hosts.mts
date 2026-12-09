@@ -37,7 +37,7 @@ export function flags({ host, mode, model, effort }: Worker): string[] {
     return [
       // auto: Codex's auto-reviewer answers approvals in the workspace-write sandbox, with the network a push and gh need.
       ...(mode === 'auto' ? ['--approve-for-me', '-c', 'sandbox_workspace_write.network_access=true'] : mode === 'bypassPermissions' ? ['--dangerously-bypass-approvals-and-sandbox'] : []),
-      // Codex skips an enabled hook whose file changed since the user last trusted it, the GitHub guard too, and runs the call anyway.
+      // Codex skips an enabled plugin hook once its plugin's files changed since the user last trusted it, the GitHub guard too, and runs the call anyway.
       '--dangerously-bypass-hook-trust',
       ...(model === undefined ? [] : ['-m', model]), ...(effort === undefined ? [] : ['-c', `model_reasoning_effort="${effort}"`]),
     ];

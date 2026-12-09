@@ -7,9 +7,9 @@
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
 // first candidate there; the hook adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
@@ -38,7 +38,7 @@ const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs.
 // hosts and grades are machine-only for the same reason: only the owner names a host other than Claude.
@@ -113,6 +113,7 @@ type Resolved = {
   mode: string;
   merge: boolean;
   sensitivePaths: string[];
+  hotFiles: string[];
   trustedAuthors: string[];
   alerts: boolean;
   daysKept: number;
@@ -299,6 +300,9 @@ const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())).size 
 const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
 const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
+// A hot file is one literal file, so a folder's trailing / matches nothing.
+const isFiles = (v: unknown) => isPaths(v) && (v as string[]).every((p) => !p.endsWith('/'));
+const FILES = 'must be a list of file paths from the repository root, without a leading / or ./, a trailing /, . or .. segments or wildcards';
 const isWhole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
 // A watcher switch at path: true or false, and in a committed file only false, so a cloned repository switches nothing on.
@@ -366,6 +370,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
+  if (section['hotFiles'] !== undefined && !isFiles(section['hotFiles'])) found.push(`${prefix}hotFiles: ${FILES}`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
@@ -500,20 +505,58 @@ export function repoOfUrl(url: string, ghHost = 'github.com'): string | undefine
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
 
+// git's environment without the caller's repository variables, and inside a git hook without its -c settings; no prompt.
+function gitEnv() {
+  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
+}
+const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+
 // The owner/repo the project's origin names, or undefined without git, a repository or an origin.
 function originRepo(project: string): string | undefined {
   const git = gitProgram();
   if (!git) return undefined;
-  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
   try {
-    return repoOfUrl(execFileSync(git, ['-C', project, 'remote', 'get-url', 'origin'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim(), process.env['GH_HOST'] || 'github.com');
+    return repoOfUrl(runGit(git, project, ['remote', 'get-url', 'origin']), process.env['GH_HOST'] || 'github.com');
   } catch (error) {
     // Exit 2: no remote named origin; 128: no git repository there.
     const status = (error as { status?: number }).status;
     if (status === 2 || status === 128) return undefined;
     throw new Refused(`${project}: git could not read origin's URL: ${shown((error as Error).message.split('\n')[0] ?? '')}`);
   }
+}
+
+// A repository name the usage scan stores: two words of letters, digits and . _ - joined by a slash.
+export const USAGE_REPO = /^(?!\.\.?\/)[\w.-]{1,100}\/(?!\.\.?$)[\w.-]{1,100}$/;
+// The repository a folder belongs to, for the usage scan: owner/repo from the last two parts of the path of its origin's URL on any
+// host, else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees
+// count as one; in lower case, as GitHub ignores the case of a name; null when the URL's path has fewer than two parts or the name
+// other characters, undefined when the folder is no git work tree (or git is missing or fails there).
+export function usageRepo(folder: string): string | null | undefined {
+  const git = gitProgram();
+  if (!git || !existsSync(folder)) return undefined;
+  let name = '';
+  try {
+    const url = runGit(git, folder, ['remote', 'get-url', 'origin']);
+    // The path after the host of a URL with a scheme other than file:, or after the colon of the scp form [user@]host:path.
+    const path = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*\/(.*)$/i.exec(url)?.[1] ?? (/^[a-z][a-z0-9+.-]*:\/\/|^file:|^[a-z]:[\\/]/i.test(url) ? undefined : /^(?:[^@/:\s]+@)?[^@/:\s]+:(.*)$/.exec(url)?.[1]);
+    if (path !== undefined) {
+      const parts = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '').split('/');
+      if (parts.length < 2) return null;
+      name = parts.slice(-2).join('/');
+    }
+  } catch (error) {
+    if ((error as { status?: number }).status !== 2) return undefined;
+  }
+  if (!name) {
+    try {
+      const common = runGit(git, folder, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+      name = `local/${basename(common) === '.git' ? basename(dirname(common)) : basename(common).replace(/\.git$/, '')}`;
+    } catch {
+      return undefined;
+    }
+  }
+  return USAGE_REPO.test(name) ? name.toLowerCase() : null;
 }
 
 type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined; listHosts?: boolean | undefined };
@@ -607,7 +650,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// { files, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
 // worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
@@ -617,7 +660,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the committed file names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// machine or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts and resumeOnReply are
+// machine or local layer turns it on and no layer turns it off; sensitivePaths and hotFiles add up over the layers, alerts and resumeOnReply are
 // on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
 // it, and a committed time or merge count only moves later, rarer or higher than the layers before it. trustedAuthors adds up over
@@ -722,6 +765,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
+  const hotFiles = [...new Set(found.flatMap(({ settings }) => (settings['hotFiles'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
@@ -737,6 +781,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     mode,
     merge,
     sensitivePaths,
+    hotFiles,
     trustedAuthors,
     alerts,
     daysKept,
@@ -835,6 +880,7 @@ function main() {
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
+  console.log(`hotFiles: ${list(result.hotFiles)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
