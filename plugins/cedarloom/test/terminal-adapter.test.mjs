@@ -13,13 +13,15 @@ const SCRIPT = fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url)
 
 test('terminal adapter: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
   const result = (reason) => ({ pr: null, summary: 's', followUps: [], parked: [], question: null, reason });
-  const at = (o) => terminalStatus({ alive: true, state: null, message: null, result: null, error: null, ...o });
+  const at = (o) => terminalStatus({ alive: true, state: null, message: null, result: null, error: null, writing: false, ...o });
   assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
   assert.deepEqual(at({ alive: false, result: result('gave up') }), { status: 'failed', result: result('gave up') });
   assert.deepEqual(at({ state: 'needs-you', message: 'Claude needs your permission to use Bash' }), { status: 'needs-you', result: null, reason: 'Claude needs your permission to use Bash' });
   assert.deepEqual(at({ state: 'running' }), { status: 'running', result: null });
   // A result file that does not parse yet while the worker runs is one it is still writing.
-  assert.deepEqual(at({ error: 'not JSON' }), { status: 'running', result: null });
+  assert.deepEqual(at({ error: 'not JSON', writing: true }), { status: 'running', result: null });
+  // A result file that parsed and was refused stays refused.
+  assert.deepEqual(at({ error: 'pr refused' }), { status: 'failed', result: null, reason: 'pr refused' });
   assert.deepEqual(at({ alive: false, error: 'not JSON' }), { status: 'failed', result: null, reason: 'not JSON' });
   assert.deepEqual(at({ alive: false, state: 'needs-you' }), { status: 'stopped', result: null });
 });

@@ -4,7 +4,7 @@
 //   [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { prompt, type Host } from './hosts.mts';
-import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, stateDir, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, git, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, stateDir, writeBrief, writeJob, type Result } from './plain.mts';
 
 // agent: recorded once `paseo agent run` printed it; a job without one is a start that could not undo its workspace.
 type Job = { job: string; repo: string; worktree: string; branch: string; workspace: string; agent?: string; paseoEnv: Record<string, string>; stopped?: true };
@@ -115,7 +115,7 @@ function jobStatus(job: Job, agent: Agent | null) {
   if (live(agent) && agent.Status !== 'idle' && agent.Status !== 'error') return out('running', null);
   let result: Result | null;
   try {
-    result = readResult(job.worktree);
+    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return out('failed', null, (e as Error).message);
   }
