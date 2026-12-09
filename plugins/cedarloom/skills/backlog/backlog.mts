@@ -285,7 +285,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
       if (shows(before, plan, a, me)) { note(a, 'done', { why: 'found in place' }); continue; }
       if (a.kind === 'close' && before.state === 'CLOSED') { note(a, 'skipped', { why: `already closed as ${String(before.stateReason)}` }); continue; }
       // This plan's own last write to the issue moved updatedAt; any later change is someone else's.
-      const expected = [...entries].reverse().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
+      const expected = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
       // This action's own note, posted by a run that failed before it logged the time, moved updatedAt too. No slack past the note's time: a later updatedAt may be someone else's edit, so it skips for a refreshed approval.
       const own = a.note !== undefined ? marked(before, plan, a, me)?.createdAt : undefined;
       const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own));

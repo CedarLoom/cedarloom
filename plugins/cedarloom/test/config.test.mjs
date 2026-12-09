@@ -226,10 +226,10 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'], ...local({ trustedAuthors: ['renovate[bot]'] }) }, { trustedAuthors: ['coderabbitai[bot]', 'app[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]', 'renovate[bot]', 'app[bot]']);
   assert.equal(maxWorkers, 3);
   assert.equal(workerPermissionMode, 'acceptEdits');
-  assert.deepEqual(watch, { owners: {}, repos: { 'owner/repo': { path: '/srv/repo' } }, exclude: [], paused: [], cleanupTime: '03:00' });
-  // An owner with a priority and nested repository entries, and a single repository of another owner.
-  const owners = { CedarLoom: { priority: 'low', repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { priority: 'low', path: '/srv/cedarloom' } } } };
-  assert.deepEqual(resolveConfig(setup({ machine: { watch: { owners, repos: { 'acme/site': { priority: 'normal' } } } } })).watch, { owners, repos: { 'acme/site': { priority: 'normal' } }, exclude: [], paused: [], cleanupTime: '03:00' });
+  assert.deepEqual(watch, { owners: {}, repos: { 'owner/repo': { path: '/srv/repo' } }, paused: [], cleanupTime: '03:00' });
+  // A switched-off owner with a priority and nested repository entries, one switched back on, and a switched-off repository of another owner.
+  const owners = { CedarLoom: { priority: 'low', enabled: false, repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { priority: 'low', path: '/srv/cedarloom', enabled: true } } } };
+  assert.deepEqual(resolveConfig(setup({ machine: { watch: { owners, repos: { 'acme/site': { priority: 'normal', enabled: false } } } } })).watch, { owners, repos: { 'acme/site': { priority: 'normal', enabled: false } }, paused: [], cleanupTime: '03:00' });
   assert.deepEqual(resolveConfig(setup({ machine: { watch: { paused: ['owner/repo'] } } })).watch.paused, ['owner/repo']);
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
@@ -263,6 +263,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ machine: { watch: { owners: { owner: { priority: 'urgent' } } } } }, /watch\.owners\["owner"\]\.priority: must be one of high, normal, low/],
     [{ machine: { watch: { owners: { owner: { repos: { 'owner/repo': { priority: 'off' } } } } } } }, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.priority: must be one of high, normal, low/],
     [{ machine: { watch: { owners: { owner: { repos: { 'other/repo': {} } } } } } }, /watch\.owners\["owner"\]\.repos\["other\/repo"\]: not a repository of owner/],
+    [{ machine: { watch: { repos: { 'owner/repo': { enabled: 'no' } } } } }, /watch\.repos\["owner\/repo"\]\.enabled: must be true or false/],
     [{ machine: { watch: { owners: { owner: {} }, repos: { 'Owner/repo': {} } } } }, /watch\.repos\["Owner\/repo"\]: its owner is in watch\.owners, put it under watch\.owners\["Owner"\]\.repos/],
     [{ machine: { watch: { owners: ['owner'] } } }, /watch\.owners: must be an object keyed by GitHub user or organization login/],
     ...[['owner'], ['owner/repo', 'Owner/Repo'], ['owner/repo.git']].map((paused) => [{ machine: { watch: { paused } } }, /watch\.paused: must be a list of repositories as owner\/repo, without \.git, each once/]),
