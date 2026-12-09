@@ -135,11 +135,11 @@ test('config: a file is refused for a key outside the three roles, a value off t
     [{ machine: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
     [{ machine: { repos: { 'owner/repo.git': {} } } }, /repos\["owner\/repo\.git"\]: must name a repository as owner\/repo, without \.git/],
     [{ committed: { models: null } }, /cedarloom\.json: models: must be an object/],
-    [{ committed: { startLabel: 'cl:ready-for-agent', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, features, merge, sensitivePaths, trustedAuthors, alerts/],
+    [{ committed: { startLabel: 'cl:ready-for-agent', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, features, merge, sensitivePaths, hotFiles, trustedAuthors, alerts/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths and trustedAuthors add up; machine-only keys stay on the machine', () => {
+test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
   const merged = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).merge;
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   assert.equal(merged(undefined, undefined), false);
@@ -152,9 +152,10 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // Brackets are literal path characters (a framework's route folders), not wildcards.
   assert.deepEqual(resolveConfig(setup({ committed: { sensitivePaths: ['src/app/[locale]/admin'] } })).sensitivePaths, ['src/app/[locale]/admin']);
 
-  const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
-  const { sensitivePaths, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
+  const at = setup({ machine: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', watch: { repos: { 'owner/repo': '/srv/repo' } }, ...local({ sensitivePaths: ['deploy/'], hotFiles: ['README.md'] }) }, committed: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'], hotFiles: ['docs/a.md', 'README.md'] } });
+  const { sensitivePaths, hotFiles, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
+  assert.deepEqual(hotFiles, ['README.md', 'docs/a.md']);
   assert.deepEqual(trustedAuthors, ['bot-a[bot]', 'bot-b[bot]']);
   const trusted = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).trustedAuthors;
   assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'] }, { trustedAuthors: ['coderabbitai[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]']);
@@ -187,6 +188,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ machine: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ committed: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
     ...['infra/*', '/infra', './infra', 'a/../infra', 'a//b', '*.tf'].map((path) => [{ machine: { sensitivePaths: ['ok/dir/', path] } }, /sensitivePaths: must be a list of paths from the repository root/]),
+    ...['docs/', 'docs/*.md', '/README.md'].map((path) => [{ committed: { hotFiles: ['README.md', path] } }, /hotFiles: must be a list of file paths from the repository root/]),
     [{ committed: { merge: { allowed: true } } }, /cedarloom\.json: merge: must be true or false/],
     [{ machine: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
     [{ machine: { watch: { repos: { 'owner/repo': 'relative/path' } } } }, /watch\.repos\["owner\/repo"\]: must be the absolute path/],
