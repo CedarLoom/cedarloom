@@ -160,6 +160,12 @@ test('watch: a follow-up that left the head or the same failed checks hands the 
   assert.deepEqual(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })), { action: 'needs-owner', reason: 'a follow-up left the head at abc' });
   assert.deepEqual(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })), { action: 'needs-owner', reason: 'the same checks failed after a follow-up' });
   assert.equal(decide(fails('def', 'lint'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
+  // New trusted text, a cancelled check (rerun first) and a conflict follow-up's head since go on.
+  const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T11:00:00Z');
+  assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), asks] })).action, 'follow-up');
+  assert.equal(decide(pr({ headRefOid: 'def', statusCheckRollup: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
+  const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T11:00:00Z');
+  assert.equal(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), merged] })).action, 'follow-up');
   // A rerun in place of a worker changed nothing by design.
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
   // The comment the watcher posts for a follow-up names its head.

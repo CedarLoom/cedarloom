@@ -274,7 +274,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     '',
   ].join('\n'));
   const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
-  const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 2: a failed check. A worker is on it.` });
+  const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 2 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.` });
   const data = {
     viewer: { login: 'me' },
     open: { issueCount: 3, nodes: [

@@ -20,13 +20,13 @@ const COUNT = new RegExp(`^CedarLoom follow-up \\d+ of ${MAX_FOLLOW_UPS}\\b`);
 // A merge conflict alone has its own count, one follow-up per head of the default branch: each move of it can bring a new conflict.
 const CONFLICT = 'CedarLoom conflict follow-up at';
 const MAX_CONFLICT_FOLLOW_UPS = 1;
-// A counted follow-up's comment: the head it started on, then its reasons and the rest.
-const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)`);
-// A count comment's tail when the watcher reruns failed runs in place of a worker: no worker started, so none changed nothing.
-const RERAN = 'The watcher reruns the failed jobs of';
+// The tail of a count comment when a worker starts; a rerun in place of a worker has another.
+const WORKER = 'A worker is on it.';
+// A counted follow-up's comment when a worker started: the head it started on and its reasons.
+const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker.
-export const countLine = (d: FollowUp, reran: string[] = []) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${reran.length ? `${RERAN} ${reran.join(', ')}: the run failed outside the code.` : 'A worker is on it.'}`;
+export const countLine = (d: FollowUp, reran: string[] = []) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
 // Whether a follow-up's reasons hold a merge conflict, which its worker resolves by merging the base in.
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
@@ -319,13 +319,17 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const paused = { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
   if (reasons.length > conflict.length && !asking) {
-    // The last counted follow-up's worker changed nothing: it left the head, or its new head fails the same checks. A reply to a
-    // question goes on, as its worker asked instead of pushing.
+    // The last counted follow-up's worker changed nothing: it left the head, or its new head fails the same checks. New trusted text
+    // (a change request, a reply to a question) goes on; so does a head that a conflict follow-up made since.
     const last = counts.at(-1);
-    const [, head, since] = (!answer.length && last && !last.body.includes(RERAN) && last.body.match(STARTED)) || [];
+    const [, head, since] = (!asked.length && last?.body.match(STARTED)) || [];
+    const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(last?.at ?? ''));
+    // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
+    // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
+    const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
     const ci = `CI red: ${failed.join(', ')}`;
     const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
-      : failed.length && (since?.startsWith(`${ci}; `) || since?.startsWith(`${ci}. `)) ? 'the same checks failed after a follow-up' : null;
+      : failed.length && !merged && !cancelled && (since === ci || since?.startsWith(`${ci}; `)) ? 'the same checks failed after a follow-up' : null;
     if (counted.length < MAX_FOLLOW_UPS && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}) };
     if (!owner) return { action: 'needs-owner', reason: stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}` };
   }
