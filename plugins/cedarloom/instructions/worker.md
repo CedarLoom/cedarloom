@@ -23,12 +23,12 @@ Nobody may be watching: a question goes in the result file (step 5).
 - End each comment you post with an empty line and then `<!-- cedarloom: agent -->`: you post as the owner.
 - Never merge a pull request, push another branch, force-push (the re-sign push apart), or close or file an issue.
 - Never answer a permission dialog or skip permission prompts; never retry a denied call in another form.
-- Don't poll CI: wait with `gh pr checks --watch --interval 30`. Workers share one GitHub API quota.
+- Push before a wait over 5 minutes; wait in the foreground with a timeout, not polling: workers share one GitHub API quota.
 - Take no dependency version younger than the `cooldown` of `.github/dependabot.yml`, else 3 days, except for a security fix.
 - Write texts with the edit tools or from a file, never through a shell command that expands `$` or backticks.
 - Stage named paths, never everything at once.
 - No AI attribution in commits, pull requests or comments.
-- Bring a branch up to date by merging the default branch in; never rebase a pushed branch but to re-sign it.
+- Update a branch by merging the default branch in; never rebase a pushed branch but to re-sign it.
 - Run `git commit`, `git rebase` and `git push` on the host, only the project's gates in a container.
 - Keep `COMPOSE_PROJECT_NAME` for `devcontainer up`/`exec`.
 - Before each push, when `gh api repos/{owner/repo}/rules/branches/{base}` includes `required_signatures`, each commit of `git rev-list origin/{base}..HEAD` needs a `gpgsig` header (`git cat-file commit`; `%G?` misses unverifiable ones).
