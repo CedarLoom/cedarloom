@@ -22,9 +22,9 @@ const dir = windowDir();
 const file = host === 'claude' ? windowFile() : null;
 const machine = machineFile();
 
-// The permission modes a person can answer in. Any other value, a mode added later too, refuses until it is judged.
 // The hook input fields this hook reads; JSON.parse gives them unchecked.
 type HookInput = { hook_event_name?: string; permission_mode?: string; source?: string; command_name?: string; command_args?: unknown; cwd?: string };
+// The permission modes a person can answer in. Any other value, a mode added later too, refuses until it is judged.
 const ATTENDED = new Set<string | undefined>(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']);
 // Why CLAUDE_CODE_ENTRYPOINT shows a session nobody may answer in, else null. SessionStart reads only this: its input has no permission mode.
 // Claude Code sets it before hooks run and keeps a host's own name. Python Agent SDK: sdk-py over any value. TypeScript SDK: sdk-ts
