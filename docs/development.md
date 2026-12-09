@@ -30,7 +30,7 @@ Coverage floors (`.github/coverage.json`):
 
 `cli` runs the tests in `cli/test/` on Linux, then packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
-`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 22.23.4 and 22.18.0, the lowest version the README's Requirements admit. On pushes to `main` it also runs on macOS, on 22.23.4. The report page test renders the page in `CHROME_PATH`, else in Google Chrome at its default path, as on the runners; locally it skips without either.
+`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 22.24.0 and 22.18.0, the lowest version the README's Requirements admit. On pushes to `main` it also runs on macOS, on 22.24.0. The report page test renders the page in `CHROME_PATH`, else in Google Chrome at its default path, as on the runners; locally it skips without either.
 
 `checks-core` runs:
 
@@ -44,6 +44,7 @@ Coverage floors (`.github/coverage.json`):
   - plugin boundary,
   - generated docs and host files ([Hosts](plugins.md#hosts)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
+- The bench campaign's stop at the usage lines (`bench/lib.test.mjs`).
 - The shape of `brand/sites.json`, the top bar every CedarLoom site shares (`brand/sites.test.mjs`).
 - The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package. Its error names the one command that copies them, `npm ci --ignore-scripts --no-audit --no-fund && node .github/scripts/vendor-charts.mjs`. A Dependabot bump of chart.js or chartjs-chart-matrix fails it. When `dependabot[bot]` is in `trustedAuthors` of `cedarloom.json`, the watcher starts a follow-up worker for the failed check ([Watcher](watcher.md#what-it-does)), which can fix it with that command and push the copies to the same branch.
 - The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.

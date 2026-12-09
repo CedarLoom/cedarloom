@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
+import { PRIORITY, type Watch as Watched } from '../../watcher/order.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -102,12 +103,14 @@ type Grades = Partial<Record<Host, Record<Grade, { model: string; effort?: strin
 type Layer = 'default' | 'machine' | 'local' | 'committed';
 // A role named by a grade keeps it beside its candidates, one per host of the machine config's hosts.
 type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer };
-// One reviewer as resolved: a grade or candidate list, or a command with its run line.
-type Reviewer = Role | { command: string; run: string[]; layer: Layer };
+// One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
+// folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
+// line exits 1 before the command runs, so a reviewer never reviews an empty brief.
+type Reviewer = Role | { command: string; run: string; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
-type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string };
+type Watch = Watched & { exclude: string[]; paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
@@ -408,8 +411,18 @@ export function secretUrl(value: unknown): boolean {
   return url.protocol === 'https:' && !url.username && !url.password && /[^/]/.test(url.pathname);
 }
 
-// The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners, watch.exclude and
-// watch.paused lists.
+// The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, and a repository's path absolute.
+function watchEntryErrors(entry: unknown, path: string, allowed: string[]): string[] {
+  const bad = unknownKeys(entry, path, allowed);
+  if (bad.length || !isObject(entry)) return bad;
+  return [
+    ...(entry['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(entry['priority']) ? [`${path}.priority: must be one of ${PRIORITY.join(', ')}`] : []),
+    ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
+  ];
+}
+
+// The errors of the machine config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
+// watch.repos keyed by owner/repo, and the watch.exclude and watch.paused lists.
 function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
@@ -445,21 +458,42 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'paused', 'cleanupTime']);
+    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'exclude', 'paused', 'cleanupTime']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
       if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
-      if (watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
-      const owners = watch['owners'];
-      if (owners !== undefined && !(isStrings(owners) && (owners as string[]).every((o) => LOGIN.test(o)) && once(owners as string[]))) found.push('watch.owners: must be a list of GitHub user or organization logins, each once');
+      // The repositories with an entry, alone or under their owner, and the owners with one, in lower case.
+      const named = new Set<string>(), owners = new Set<string>();
+      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority']))
+        .concat(isObject(repos) ? entries(repos).flatMap(([name]) => {
+          named.add(name.toLowerCase());
+          return owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`];
+        }) : []);
+      const ownerMap = watch['owners'];
+      if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
+      for (const [login, entry] of isObject(ownerMap) ? entries(ownerMap) : []) {
+        const at = `watch.owners[${JSON.stringify(shown(login))}]`;
+        if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
+        if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
+        owners.add(login.toLowerCase());
+        found.push(...watchEntryErrors(entry, at, ['priority', 'repos']));
+        if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
+      }
+      if (watch['repos'] !== undefined) {
+        found.push(...repoEntries(watch['repos'], 'watch.repos'));
+        // One place per repository: a watched owner's repository goes under its owner.
+        for (const [name] of isObject(watch['repos']) ? entries(watch['repos']) : []) {
+          const owner = name.split('/')[0] ?? '';
+          if (owners.has(owner.toLowerCase())) found.push(`watch.repos[${JSON.stringify(shown(name))}]: its owner is in watch.owners, put it under watch.owners[${JSON.stringify(shown(owner))}].repos`);
+        }
+      }
       for (const key of ['exclude', 'paused']) {
         const list = watch[key];
         if (list !== undefined && !(isStrings(list) && (list as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(list as string[]))) found.push(`watch.${key}: must be a list of repositories as owner/repo, without .git, each once`);
       }
       const exclude = watch['exclude'];
-      // A repository both watched by path and excluded reads two ways.
-      const named = new Set(isObject(watch['repos']) ? Object.keys(watch['repos']).map((r) => r.toLowerCase()) : []);
-      for (const r of Array.isArray(exclude) ? exclude : []) if (typeof r === 'string' && named.has(r.toLowerCase())) found.push(`watch.exclude: ${shown(r)} is in watch.repos too`);
+      // A repository both with an entry and excluded reads two ways.
+      for (const r of Array.isArray(exclude) ? exclude : []) if (typeof r === 'string' && named.has(r.toLowerCase())) found.push(`watch.exclude: ${shown(r)} has an entry in watch.repos or watch.owners too`);
     }
   }
   if (doc['repos'] === undefined) return found;
@@ -706,7 +740,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const resolved = (value: Grade | Candidate[], layer: Layer, reviews = false): Role =>
     isGrade(value) ? { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer } : { candidates: value.map((c) => candidate(c, reviews)), layer };
   const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
-    isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: ['sh', '-c', entry.command], layer };
+    isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
   // Per role, the first Claude candidate of the last layer that names one: a layer naming another host only keeps the floor before it.
@@ -835,7 +869,16 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     resumeOnReply,
     readyIssues,
     schedules,
-    watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], paused: watch.paused ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
+    watch: {
+      owners: Object.fromEntries(entries(watch.owners ?? {}).map(([login, o]) => {
+        const { repos, ...rest } = o as Watched['owners'][string];
+        return [login, { ...rest, repos: Object.fromEntries(entries(repos ?? {})) }];
+      })) as Watch['owners'],
+      repos: Object.fromEntries(entries(watch.repos ?? {})) as Watch['repos'],
+      exclude: watch.exclude ?? [],
+      paused: watch.paused ?? [],
+      cleanupTime: watch.cleanupTime ?? CLEANUP_TIME,
+    },
   };
 }
 
@@ -943,8 +986,10 @@ function main() {
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
-  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
-  console.log(`watch.owners: ${list(result.watch.owners)}`);
+  // An entry as its name, then its priority and path where set.
+  const entry = (name: string, e: { priority?: string; path?: string }) => [name, e.priority, e.path].filter(Boolean).join(' ');
+  console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
+  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
   console.log(`watch.exclude: ${list(result.watch.exclude)}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
 }

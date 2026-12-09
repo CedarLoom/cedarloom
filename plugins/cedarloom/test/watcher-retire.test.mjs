@@ -10,7 +10,7 @@ process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': join(root, 'clone') } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { path: join(root, 'clone') } } } }));
 
 // gh: pull request #7 on feat/5-x is merged, feat/9-z has only #3, closed before its worker started, the only open pull request is a
 // fork's #8 on a branch also named feat/5-x, and the repository's config query fails as a refused config does.
@@ -56,7 +56,7 @@ test('watcher poll: a running coordinator worker whose branch\'s pull request me
     { job: 'w', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-09T00:00:00Z', coordinator: 'c' },
     ...kept,
   ]);
-  cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['c', 'w']);
   assert.deepEqual(left(), kept);

@@ -411,7 +411,7 @@ function markdown(report: { since: string | null; files: number; sessions: numbe
 const args = process.argv.slice(2);
 try {
   if (args.includes('--help')) console.log(HELP);
-  else if (!hookSettings().features.monitor) throw new Refused('the feature monitor is off: turn it on in cedarloom.json with /cedarloom:setup');
+  else if (!hookSettings().features.monitor) throw new Refused('the feature monitor is off: turn it on in cedarloom.json with /cedarloom:setup config');
   else await scan(args);
 } catch (error) {
   if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;

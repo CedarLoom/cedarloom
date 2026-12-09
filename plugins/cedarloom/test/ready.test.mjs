@@ -23,11 +23,11 @@ test('ready: a coordinator takes only issues a person with write access marked r
   assert.deepEqual(pick([issue(1, 'rabbit[bot]')], { trusted, waits: 'room', room: 5, hot: [], open: [] }).picked, []);
 });
 
-test('ready: cl:p1 issues start first, then cl:p2, then the rest, each oldest first; the rest wait for what the room names', () => {
-  const issues = [issue(2, 'owner'), issue(3, 'owner', ['cl:p2']), issue(5, 'owner', ['CL:P1']), issue(4, 'owner', ['cl:p2']), issue(1, 'owner')];
+test('ready: cl:p1 issues start first, then cl:p2 and unlabelled ones, then cl:p3, each oldest first; the rest wait for what the room names', () => {
+  const issues = [issue(2, 'owner'), issue(3, 'owner', ['cl:p3']), issue(5, 'owner', ['CL:P1']), issue(4, 'owner', ['cl:p2']), issue(1, 'owner', ['cl:p3'])];
   const { picked, skipped } = pick(issues, { trusted, room: 3, waits: 'the next batch', hot: [], open: [] });
-  assert.deepEqual(picked, [5, 3, 4]);
-  assert.deepEqual(skipped.map((s) => s.number), [1, 2]);
+  assert.deepEqual(picked, [5, 2, 4]);
+  assert.deepEqual(skipped.map((s) => s.number), [1, 3]);
 });
 
 test('ready: an issue with an open blocking issue waits, in this repository or another, and one without is picked', () => {
@@ -70,4 +70,11 @@ test('ready: an issue naming a hot file that an open pull request or an earlier 
 test('ready: the paths an issue body names', () => {
   assert.deepEqual(paths('Change `watcher/cedarloom.mts` and ./docs/watcher.md, as CedarLoom/cedarloom#821 says, and README.md.'), ['watcher/cedarloom.mts', 'docs/watcher.md', 'CedarLoom/cedarloom', 'README.md']);
   assert.deepEqual(paths('See https://github.com/o/r/blob/main/docs/plugins.md.'), ['docs/plugins.md']);
+});
+
+test('ready: a queued issue needs no ready label and starts before a labelled cl:p1 issue', () => {
+  const queued = { ...issue(9, null), queued: 0 };
+  const { picked, skipped } = pick([issue(1, 'owner', ['cl:p1']), queued], { trusted, room: 1, waits: 'room', hot: [], open: [] });
+  assert.deepEqual(picked, [9]);
+  assert.deepEqual(skipped, [{ number: 1, reason: 'it waits for room' }]);
 });

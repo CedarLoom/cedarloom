@@ -22,8 +22,9 @@ The bench replays merged tasks of this repository in four arms of Claude Code. I
 `campaign.mts` takes the same options, plus:
 
 - `--passes <n>`: the number of passes.
-- `--stop-at <pct>` (default 80): stops before the next run when the active `cswap` account's 5-hour or 7-day window is at or above it. An unreadable reading stops too.
-- `--max-runs <n>` (default 20): without `cswap`, stops after that many runs.
+- `--max-runs <n>` (default 20): stops after that many runs.
+
+With `cswap` installed, the campaign also stops before the next run when the active account reaches the watcher's usage lines: `LINE_5H` of its 5-hour window or `LINE_7D` of its 7-day window (`plugins/cedarloom/skills/coordinate/account-usage.mts`). An unreadable reading stops too.
 
 ## The arms
 

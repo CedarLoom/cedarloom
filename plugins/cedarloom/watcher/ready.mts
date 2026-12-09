@@ -5,17 +5,18 @@ import { PUBLIC } from './alerts.mts';
 import { NEEDS_OWNER, QUESTION, SESSION } from './watch.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
-// its open blocking issues (`#12`, or `owner/repo#12` in another repository), and the files it names (named).
-export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; named: string[] };
+// its open blocking issues (`#12`, or `owner/repo#12` in another repository), and the files it names (named). queued: its position in
+// the owner's local queue, which needs no label: the owner put it there on this machine.
+export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; named: string[]; queued?: number };
 // What changes files now: an open pull request (`#12`) and the files it changes.
 export type Open = { by: string; files: string[] };
 
-// The priority labels with their descriptions, highest first; an issue with neither comes after both.
-export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2: starts before unlabelled ready issues']] as const;
+// The priority labels with their descriptions, highest first; an issue with none counts as cl:p2.
+export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2, as an unlabelled issue: starts before cl:p3'], ['cl:p3', 'CedarLoom priority 3: starts after unlabelled ready issues']] as const;
 const rank = (issue: ReadyIssue) => {
   const labels = issue.labels.map((l) => l.name.toLowerCase());
   const at = PRIORITIES.findIndex(([p]) => labels.includes(p));
-  return at < 0 ? PRIORITIES.length : at;
+  return at < 0 ? 1 : at;
 };
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
@@ -26,25 +27,30 @@ export const paths = (body: string): string[] =>
 // Whether named names file: the whole path or its trailing segments, as an issue writes `watcher/cedarloom.mts` for a deeper file.
 const names = (named: string[]) => (file: string) => named.some((t) => file === t || file.endsWith(`/${t}`));
 
+// An issue's tier in the start order (order.mts): its priority, and within a priority one whose named files overlap an open pull request
+// after one whose files overlap none.
+export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Number(open.some((o) => o.files.some(names(issue.named))));
+
 // The issues a coordinator takes now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap, readyIssues.batch and readyIssues.maxOpenPullRequests allow now; waits: what an issue past the room waits
 // for, the tightest of the three; hot: the repository's hotFiles; open: the open pull requests. An issue that names a hot file waits
-// while an open pull request or an issue picked before it changes that file. Issues go by priority, then those whose named files
-// overlap no open pull request, then the oldest.
+// while an open pull request or an issue picked before it changes that file. Queued issues go first in queue order, then by tier, then
+// the oldest.
 export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string }[] = [];
   const holders = [...open];
-  const overlaps = new Map(issues.map((issue) => [issue, Number(open.some((o) => o.files.some(names(issue.named))))]));
-  for (const issue of [...issues].sort((a, b) => rank(a) - rank(b) || (overlaps.get(a) ?? 0) - (overlaps.get(b) ?? 0) || a.number - b.number)) {
+  const tiers = new Map(issues.map((issue) => [issue, tier(issue, open)]));
+  const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
+  for (const issue of [...issues].sort((a, b) => queued(a) - queued(b) || (tiers.get(a) ?? 0) - (tiers.get(b) ?? 0) || a.number - b.number)) {
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const mine = hot.filter(names(issue.named));
     const held = holders.flatMap((h) => mine.filter((f) => h.files.includes(f)).map((f) => `${h.by} changes hot file ${f}`))[0];
+    const untrusted = issue.queued !== undefined ? null
+      : issue.labeler === null ? 'no label event names who marked it ready'
+      : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
     const reason = labels.includes(SESSION) ? `a coordinator holds it (${SESSION})`
       : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
-      : issue.labeler === null ? 'no label event names who marked it ready'
-      : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access`
-      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}`
-      : held ?? (picked.length >= room ? `it waits for ${waits}` : null);
+      : untrusted ?? (issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : held ?? (picked.length >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason });
     else {
       picked.push(issue.number);
@@ -70,7 +76,7 @@ export function coordinatorBrief({ repo, issues, clone, skill, workflow, base, h
   return [
     `# CedarLoom coordinator: ${repo}, issues ${list}`,
     '',
-    `The watcher started you for the issues of ${repo} that a person with write access marked ready: ${list}. Nobody may be watching, so work alone and end once every issue is done.`,
+    `The watcher started you for the issues of ${repo} that a person with write access marked ready or the owner queued: ${list}. Nobody may be watching, so work alone and end once every issue is done.`,
     '',
     `Read \`${skill}\` and follow its steps with the arguments \`${clone} ${issues.join(' ')}\`: \`<skill folder>\` is that file's folder, \`<workflow folder>\` is \`${workflow}\`. These changes win over the skill:`,
     '',
