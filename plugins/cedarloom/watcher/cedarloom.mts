@@ -617,9 +617,8 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: (Start & { repo: string; at: string; run: () => void })[]; batches: Batch[]; queued: Map<string, Queued[]>; handled: string[] };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
-// A repository's coordinator for this poll: issues, those that got a slot in the start order, on candidate, the last one with room;
-// held, why none got one.
-type Batch = { repo: string; issues: number[]; held: string; candidate: Candidate | null; start: () => void };
+// A repository's coordinator for this poll: issues, those that got a slot in the start order; held, why none got one.
+type Batch = { repo: string; issues: number[]; held: string; start: () => void };
 // Queues a start of repo of work for startAll; tier and age as order.mts reads them.
 const queue = (poll: Poll, repo: string, work: Work, at: string, run: () => void, tier = 0, age = '', queued?: number) => { poll.starts.push({ work, ...(queued === undefined ? {} : { queued }), priority: priorityOf(poll.cfg.watch, repo), tier, age, repo, at, run }); };
 const RATE_HELD = 'GitHub calls paused after a rate limit';
@@ -1039,13 +1038,21 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
   // held: an issue without room sets it; one none of whose issues was checked was held by a rate limit (startAll).
-  const coordinator: Batch = { repo, issues: [], held: RATE_HELD, candidate: null, start: () => {
+  const coordinator: Batch = { repo, issues: [], held: RATE_HELD, start: () => {
+    // Checked again as it starts: a rate limit in an earlier coordinator's claim, or the memory an earlier coordinator of this poll
+    // reserved, holds it, and its issues are read again on the next poll.
+    const fromQueue = coordinator.issues.filter((n) => queued.some((q) => q.number === n));
+    const now = ghRun.paused() ? null : admitted(poll, build, true);
+    if (!now || now.limit - poll.running.size - coordinator.issues.length - (now.limitedBy === 'ceiling' ? 0 : 1) < 0) {
+      poll.issuesRead.delete(repo.toLowerCase());
+      if (fromQueue.length) poll.issuesRead.delete(QUEUE_READ);
+      return note(poll, at, `coordinator held: ${now ? now.line : RATE_HELD}, it waits for the next poll`);
+    }
     const dir = clone();
     // Read again: other starts wrote parked.json since this repository's read.
     const parked = readJson<Parked>(PARKED, {});
     const branches = Object.fromEntries(coordinator.issues.flatMap((n) => { const b = parked[key(repo, n)]?.branch; return b ? [[n, b]] : []; }));
-    const fromQueue = coordinator.issues.filter((n) => queued.some((q) => q.number === n));
-    const job = startWorker(dir, coordinatorBrief({ repo, issues: coordinator.issues, clone: dir, skill: COORDINATE, workflow: dirname(LOADER), base, hot, branches }), { repo, branch: `cedarloom/coordinate-${coordinator.issues[0]}`, issues: coordinator.issues, ready, ...(fromQueue.length ? { queued: fromQueue } : {}) }, base, coordinator.candidate, poll);
+    const job = startWorker(dir, coordinatorBrief({ repo, issues: coordinator.issues, clone: dir, skill: COORDINATE, workflow: dirname(LOADER), base, hot, branches }), { repo, branch: `cedarloom/coordinate-${coordinator.issues[0]}`, issues: coordinator.issues, ready, ...(fromQueue.length ? { queued: fromQueue } : {}) }, base, now.candidate, poll);
     for (const n of coordinator.issues) delete parked[key(repo, n)];
     writeJson(PARKED, parked);
     for (const k of slots(job)) poll.running.add(k);
@@ -1074,7 +1081,6 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
         return note(poll, `${repo}#${n}`, 'not picked: it waits for room under the worker cap');
       }
       coordinator.issues.push(n);
-      coordinator.candidate = now.candidate;
     }, tier(candidate, open), issue.createdAt, issue.queued);
   }
 }
@@ -1312,6 +1318,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
   }
   if (closed.length) {
     // Read again: the cedarloom command may have changed it since. A failed write leaves them for the next poll.
+    // shortcut: a queue edit between this read and write is lost; take a lock file both sides honor if that happens.
     try {
       writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => !closed.some((c) => c.toLowerCase() === e.toLowerCase())));
       log(`queue: ${closed.join(', ')} closed, out of the queue`);

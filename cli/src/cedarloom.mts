@@ -179,14 +179,15 @@ const WATCH_KEYS = ['path', 'priority'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
-// o/site.github.io, merge), of its watch entry under the others (watch.repos.o/site.github.io.priority).
+// o/site.github.io, merge). Under the others it runs to the last segment, which names a key of its watch entry when it is one: an
+// entry's keys hold no keys, and an earlier segment is part of the name (watch.repos.o/site.priority.io.path).
 function keyPath(text: string): string[] {
   const parts = text.split('.');
   const at = parts[0] === 'repos' ? 1 : parts[0] !== 'watch' ? -1 : parts[1] === 'repos' ? 2 : parts[1] === 'owners' && parts[3] === 'repos' ? 4 : -1;
   if (at < 0 || !parts[at]?.includes('/')) return parts;
-  const keys = at === 1 ? REPO_KEYS : WATCH_KEYS;
   let end = at + 1;
-  while (end < parts.length && !keys.includes(parts[end] ?? '')) end++;
+  if (at === 1) while (end < parts.length && !REPO_KEYS.includes(parts[end] ?? '')) end++;
+  else end = parts.length > end && WATCH_KEYS.includes(parts.at(-1) ?? '') ? parts.length - 1 : parts.length;
   return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }
 

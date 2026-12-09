@@ -16,6 +16,7 @@ const issues = {
   'o/r#11': { open: true, labels: [], blockers: [] },
   'o/r#12': { open: true, labels: [], pulled: true, blockers: [] },
   'o/r#13': { open: true, labels: [], pulled: true, blockers: [] },
+  'o/r#14': { open: true, labels: [], blockers: ['o/r#6'] },
 };
 const read = (ref) => ({ pulled: false, ...issues[ref], blockers: () => issues[ref].blockers });
 const watched = (repo) => ['o/r', 'o/lib'].includes(repo);
@@ -37,4 +38,8 @@ test('queue: a closed entry leaves; needs-owner, an open pull request that close
     { entry: 'o/r#9', reason: 'its blockers form a cycle: o/r#9 -> o/r#10 -> o/r#9' },
     { entry: 'x/y#1', reason: 'x/y is not watched' },
   ]);
+});
+
+test('queue: a blocker closed since its issue read it starts nothing', () => {
+  assert.deepEqual(resolve(['o/r#14'], read, watched), { start: [], held: [], closed: [] });
 });

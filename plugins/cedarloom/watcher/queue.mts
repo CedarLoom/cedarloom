@@ -30,6 +30,8 @@ export function resolve(entries: string[], read: (ref: string) => Read, watched:
       const visit = (ref: string, path: string[]): string | null => {
         seen.add(ref.toLowerCase());
         const it = ref === entry ? issue : read(ref);
+        // A blocker closed since its issue's blockers were read starts nothing.
+        if (!it.open) return null;
         const blockers = it.blockers();
         if (!blockers.length) { if (!it.pulled) leaves.push(ref); return null; }
         for (const b of blockers) {
