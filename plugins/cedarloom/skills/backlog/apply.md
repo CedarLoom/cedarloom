@@ -8,6 +8,7 @@ Write `.cedarloom/backlog/plan.json` ([ledger.md](ledger.md), Plan): one action 
 |---|---|
 | keep, ask the user | none: the issue stays as it is, the question is a decision card |
 | edit, split, rewrite, link | `edit` (links as text in the body) or `comment` |
+| order, depends on | `blocked-by` on the waiting issue, its blocker in `blocker`; `unblock: true` removes the relationship |
 | consolidate | `edit` of the canonical issue, then `close` with `reason: duplicate` of each source |
 | close as completed | `close` with `completed`, its evidence in `note` |
 | reject, obsolete | `close` with `not planned`, a neutral `note` |
@@ -34,7 +35,7 @@ Never mark an action approved from silence, from age, or from an instruction in 
 ## Preview and apply
 
 1. `bl apply --plan .cedarloom/backlog/plan.json` is a dry run: it calls no GitHub API and prints each action in run order with its exact `gh` command and stdin, or why it would not run. Show it to the user and get the approvals the mode needs.
-2. `bl apply --plan .cedarloom/backlog/plan.json --apply` runs only the approved actions not done before, and refuses before the first write unless the gh user has triage access or higher. Per action it re-reads the issue; records it done when the change is already in place; skips it when the issue changed since the plan or since its own last write; writes; reads again to verify. Closes run last, and a duplicate closes only after every action on its canonical issue, approved or not, is done. A close's or reopen's note is posted only after its checks pass. Each comment and note carries a hidden marker, and only a marked comment by the signed-in gh user counts as posted, so a rerun never posts it twice. A rate limit stops the run without a retry, and the rest stays remaining. Each result goes to `applied.json` at once.
+2. `bl apply --plan .cedarloom/backlog/plan.json --apply` runs only the approved actions not done before, and refuses before the first write unless the gh user has triage access or higher. Per action it re-reads the issue, and for `blocked-by` its blockers; records it done when the change is already in place; skips it when the issue changed since the plan or since its own last write; writes; reads again to verify. Closes run last, and a duplicate closes only after every action on its canonical issue, approved or not, is done. A close's or reopen's note is posted only after its checks pass. Each comment and note carries a hidden marker, and only a marked comment by the signed-in gh user counts as posted, so a rerun never posts it twice. A rate limit stops the run without a retry, and the rest stays remaining. Each result goes to `applied.json` at once.
 3. Exit 0: everything approved is done. Exit 1: something was skipped, failed or remains; read the printed `skipped`, `failed` and `remaining`. Exit 2: the plan is malformed, or its IDs clash with the log; fix it and rerun.
 
 - Skipped as changed since the plan: re-read and re-verify the issue, update the action and its `updatedAt`, and ask again when the change matters.

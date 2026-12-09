@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
+const { readResult } = await import(SCRIPT);
 
 // A stand-in for each host's CLI: it prints its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -24,6 +25,25 @@ fi
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
+
+test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
+  const ghHost = process.env.GH_HOST;
+  t.after(() => { if (ghHost !== undefined) process.env.GH_HOST = ghHost; });
+  delete process.env.GH_HOST;
+  const worktree = mkdtempSync(join(tmpdir(), 'result-'));
+  mkdirSync(join(worktree, '.cedarloom'));
+  const read = (pr) => {
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr }));
+    return readResult(worktree, () => 'git@github.com:o/r.js.git\n').pr;
+  };
+  assert.equal(read(12), 'https://github.com/o/r.js/pull/12');
+  assert.equal(read('https://github.com/O/R.js/pull/3'), 'https://github.com/o/r.js/pull/3');
+  for (const pr of ['https://github.com/o/rxjs/pull/1', 'https://example.com/o/r.js/pull/1', 'https://github.com/o/r.js/pull/1/files', '12', 0, -1, 1.5, true]) {
+    assert.throws(() => read(pr), { message: '.cedarloom/result.json: pr is no pull request URL or number of o/r.js' }, String(pr));
+  }
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":null}');
+  assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
+});
 
 test('plain adapter: start runs the host\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-adapter-'));

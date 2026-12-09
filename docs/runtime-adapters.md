@@ -69,14 +69,14 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 
 | Field | Type | Meaning |
 |---|---|---|
-| `pr` | string or null | the URL of the pull request the worker opened or updated |
+| `pr` | string, number or null | the URL of the pull request the worker opened or updated, in the repository its clone's `origin` names; a positive whole number `n` stands for `https://github.com/<owner>/<repo>/pull/<n>` (the `GH_HOST` host when set), and `status` reports either form as that URL |
 | `summary` | string or null | what the worker did, in a few sentences |
 | `followUps` | list of strings | work it found and left for later |
 | `parked` | list of strings | the hot files that made it park: its change touches them and another open pull request changes them, so it opened no pull request ([Ready issues](watcher.md#ready-issues)) |
 | `question` | string or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done` |
 | `reason` | string or null | why it gave up; its status is then `failed` |
 
-Other fields are ignored. A result file that is not a JSON object, or a field of another type, makes the status `failed` with the parse error as `reason`.
+Other fields are ignored. A result file that is not a JSON object, a field of another type, or a `pr` that names no pull request of that repository makes the status `failed` with the parse error as `reason`. `status` reads `origin` when it checks `pr`, and a worker can change it, so the check holds for an honest worker only.
 
 ## The plain adapter
 
@@ -97,7 +97,7 @@ Other fields are ignored. A result file that is not a JSON object, or a field of
 - `start` sets up the worktree as the plain adapter does, with the same git checks, and copies the brief to `.cedarloom/brief.md` in it; info/exclude gets that path too. It writes a launch script and runs the launch prefix with the script's path as the last argument: by default `open -a Terminal` on macOS and `x-terminal-emulator -e` on Linux, else the machine config's `terminalCommand` (an argv list), passed as `--terminal-command '<JSON list>'`. The launcher runs detached and is never waited on, since some terminals' commands run as long as their window stays open; status, stop and cleanup never look at it. `start` returns once the window recorded its worker, and fails after 30 seconds without one, naming the launcher's first output line, so a terminal that opens nothing costs no follow-up.
 - The script sets `COMPOSE_PROJECT_NAME` as the plain adapter does, since the window does not inherit the environment of `start`. It records its process id and start time, then runs the CLI with the options of [Command](#command) and the prompt `"Read .cedarloom/brief.md in this folder and do what it says."`: `exec claude <options> --settings <job folder>/settings.json "<prompt>"`, `exec codex <options> "<prompt>"` or `exec agy <options> -i "<prompt>"`. Each starts working on the prompt at once and stays open after its turn.
 - For Claude Code, the job's `settings.json` adds hooks to your settings for that session ([hooks](https://code.claude.com/docs/en/hooks)): a Notification for a permission prompt, an idle prompt or a form writes `needs-you` and the notification's text to the job folder; UserPromptSubmit, PreToolUse and PostToolUse write `running`.
-- `status`: a result file written means `done`, or `failed` with its `reason`, even while the session stays open, as an interactive session does not end on its own. Without one: `needs-you` (the notification's text as `reason`) or `running` by the hooks while the recorded process runs; `stopped` once it is gone. A Codex or Antigravity session gets no such hooks, so it reads as `running` while its process runs.
+- `status`: a result file written means `done`, or `failed` with its `reason`, even while the session stays open, as an interactive session does not end on its own. A file that is no JSON yet counts as not written while the recorded process runs; a refused one means `failed`. Without one: `needs-you` (the notification's text as `reason`) or `running` by the hooks while the recorded process runs; `stopped` once it is gone. A Codex or Antigravity session gets no such hooks, so it reads as `running` while its process runs.
 - `stop` sends SIGTERM to the recorded process and SIGKILL after 10 seconds if the same process still runs. Processes the worker started may outlive it. For a worker that wrote its result and whose session is still open, it closes the session and prints `"stopped": false`, so the result still counts.
 - `cleanup` refuses a `running` or `needs-you` worker. For a `done` or `failed` one whose session is still open, it ends the session as `stop` does, then removes the worktree as the plain adapter does.
 - Each job has a folder in `$XDG_STATE_HOME/cedarloom/terminal-adapter/<job>/`: `job.json`, `run.sh`, `launch.log`, for Claude Code `settings.json` and the hooks' `state` and `notice.json`, and `worktree/`, or the worktree beside the clone as in the plain adapter.
