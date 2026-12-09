@@ -30,8 +30,8 @@ export function startInOrder<S extends Start>(starts: S[], run: (start: S) => vo
 }
 
 // A repository entry of the machine config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-type Entry = { path?: string; priority?: Priority };
-export type Watch = { owners: Record<string, { priority?: Priority; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+type Entry = { path?: string; priority?: Priority; enabled?: boolean };
+export type Watch = { owners: Record<string, { priority?: Priority; enabled?: boolean; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -40,4 +40,9 @@ const named = <T,>(record: Record<string, T> | undefined, name: string): T | und
 export function priorityOf(watch: Watch, repo: string): Priority {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   return named(owner?.repos, repo)?.priority ?? named(watch.repos, repo)?.priority ?? owner?.priority ?? 'normal';
+}
+// Whether the watcher touches repo: its own entry's enabled, under its owner or alone, else its owner's, else true.
+export function enabledOf(watch: Watch, repo: string): boolean {
+  const owner = named(watch.owners, repo.split('/')[0] ?? '');
+  return named(owner?.repos, repo)?.enabled ?? named(watch.repos, repo)?.enabled ?? owner?.enabled ?? true;
 }

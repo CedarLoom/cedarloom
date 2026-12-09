@@ -474,7 +474,10 @@ test('cli: queue add puts an issue last or at a position, move reorders, remove 
 test('cli: watch add and remove keep one entry per repository, under its owner once the owner is watched', () => {
   let doc = { watch: { repos: { 'acme/site': { path: '/srv/site' }, 'me/dots': { path: '/srv/dots' } } } };
   for (const argv of [['watch', 'add', 'acme'], ['watch', 'add', 'acme/api', '/srv/api'], ['watch', 'remove', 'acme/site'], ['watch', 'add', 'acme/site'], ['watch', 'remove', 'me/dots']]) doc = edit(doc, parse(argv));
-  assert.deepEqual(doc, { watch: { owners: { acme: { repos: { 'acme/api': { path: '/srv/api' } } } }, repos: {}, exclude: [] } });
+  assert.deepEqual(doc, { watch: { owners: { acme: { repos: { 'acme/site': { path: '/srv/site' }, 'acme/api': { path: '/srv/api' } } } }, repos: {} } });
+  assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme/site'])).watch.owners.acme.repos['acme/site'], { path: '/srv/site', enabled: false });
+  // Under a switched-off owner, watch add switches the repository back on.
+  assert.deepEqual(edit({ watch: { owners: { acme: { enabled: false } } } }, parse(['watch', 'add', 'acme/api'])).watch.owners.acme, { enabled: false, repos: { 'acme/api': { enabled: true } } });
   assert.throws(() => edit(doc, parse(['watch', 'add', 'other/x'])), /give the path of its clone, or watch its owner/);
   assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme'])).watch.owners, {});
 });

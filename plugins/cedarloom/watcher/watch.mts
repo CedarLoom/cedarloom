@@ -229,13 +229,12 @@ export function outsider(pr: Pr, mergers: string[]): string | null {
 }
 
 // The repositories of owner that the watcher watches, from its GraphQL listing: owned by owner, neither archived nor a fork, the
-// watcher's login can push to (ADMIN, MAINTAIN or WRITE), and not in exclude.
+// watcher's login can push to (ADMIN, MAINTAIN or WRITE).
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-export function watchable(owner: string, listed: Listed[], exclude: string[]): string[] {
-  const out = new Set(exclude.map((r) => r.toLowerCase()));
+export function watchable(owner: string, listed: Listed[]): string[] {
   return listed.filter((r) => REPO_NAME.test(r.nameWithOwner) && r.nameWithOwner.split('/')[0]?.toLowerCase() === owner.toLowerCase() && !r.isArchived && !r.isFork
-    && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !out.has(r.nameWithOwner.toLowerCase())).map((r) => r.nameWithOwner);
+    && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '')).map((r) => r.nameWithOwner);
 }
 
 // The newest commit of the default branch and its check rollup state, null without checks. FAILURE or ERROR holds every merge.
