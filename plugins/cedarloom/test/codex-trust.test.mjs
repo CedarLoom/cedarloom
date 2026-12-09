@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, isAbsolute, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { codexHooks, refuseUntrustedHooks } from '../adapter/codex-trust.mts';
+import { initRepo } from './git-repo.mjs';
+
+const ADAPTERS = fileURLToPath(new URL('../adapter/', import.meta.url));
+
+// A plugin with two events and two SessionStart groups, byte for byte. codex-cli 0.174.0 (app-server hooks/list) gave its content
+// hash and declaration hashes, and listed all four hooks trusted with TRUST.
+const HOOKS = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"},{"type":"command","command":"true"}]},{"hooks":[{"type":"command","command":"true"}]}],"PreToolUse":[{"matcher":"^Bash$","hooks":[{"type":"command","command":"true"}]}]}}';
+const MANIFEST = '{"name":"cedarloom","version":"9.9.0","hooks":"./hooks/codex.json"}';
+const PLUGIN = '[plugins."cedarloom@cedarloom"]\nenabled = true\n';
+const CONTENT = 'trusted_content_hash = "sha256:3007a0d8931423e3bd780e43821df3e0d8ef453d017fd6dc194e3fcd679a715b"';
+const hook = (key, declaration) => `[hooks.state."cedarloom@cedarloom:hooks/codex.json:${key}"]\ntrusted_hash = "sha256:${declaration}"\n${CONTENT}\n`;
+const START = '696abd07fc74736ff2d809abef82925e1ea697cd2e547d73317c677b0d407441';
+const TRUST = [hook('pre_tool_use:0:0', 'ab998b7464c9549681c8da38d5709ee0c1ece52458a7770bbe7e58b1ac1d162e'), hook('session_start:0:0', START), hook('session_start:0:1', START), hook('session_start:1:0', START)];
+
+// A Codex home with the plugin in its cache and config as its config.toml.
+function codexHome(config) {
+  const home = mkdtempSync(join(tmpdir(), 'codex-home-'));
+  const plugin = join(home, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
+  mkdirSync(join(plugin, 'hooks'), { recursive: true });
+  mkdirSync(join(plugin, '.codex-plugin'));
+  writeFileSync(join(plugin, 'hooks', 'codex.json'), HOOKS);
+  writeFileSync(join(plugin, '.codex-plugin', 'plugin.json'), MANIFEST);
+  writeFileSync(join(home, 'config.toml'), config);
+  return { home, plugin };
+}
+const trusted = (config) => codexHooks(codexHome(config).home).trusted;
+
+test('codex trust: every CedarLoom hook trusted for the plugin folder as it is now, the plugin and hooks on', () => {
+  assert.equal(trusted([PLUGIN, ...TRUST].join('\n')), true);
+  const { home, plugin } = codexHome([PLUGIN, ...TRUST].join('\n'));
+  writeFileSync(join(plugin, 'README.md'), 'x');
+  assert.deepEqual(codexHooks(home), { trusted: false, fix: 'trust the CedarLoom hooks in Codex: /hooks' });
+  assert.equal(trusted(PLUGIN), false);
+  assert.equal(trusted([PLUGIN, ...TRUST.slice(0, 3)].join('\n')), false);
+  assert.equal(trusted([PLUGIN, ...TRUST, '[hooks.state."cedarloom@cedarloom:hooks/codex.json:session_start:1:0"]\nenabled = false\n'].join('\n')), false);
+  assert.equal(trusted(['[plugins."cedarloom@cedarloom"]\nenabled = false\n', ...TRUST].join('\n')), false);
+  assert.equal(trusted(['[features]\nhooks = false\n', PLUGIN, ...TRUST].join('\n')), false);
+  assert.equal(trusted([PLUGIN, ...TRUST, '[profiles.work.features]\nplugins = false\n'].join('\n')), false);
+  assert.equal(codexHooks(mkdtempSync(join(tmpdir(), 'codex-home-'))).trusted, null);
+});
+
+test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is untrusted, before any runtime call', () => {
+  const root = mkdtempSync(join(tmpdir(), 'codex-refuse-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const calls = join(root, 'calls');
+  for (const name of ['orca', 'orca-ide', 't3', 'paseo']) writeFileSync(join(bin, name), `#!/bin/sh\necho ${name} >> '${calls}'\nexit 1\n`, { mode: 0o755 });
+  writeFileSync(join(root, 'brief.md'), 'work');
+  const { home } = codexHome(PLUGIN);
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: home };
+  for (const adapter of ['orca', 't3code', 'paseo']) {
+    const r = spawnSync(process.execPath, [join(ADAPTERS, `${adapter}.mts`), 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env, encoding: 'utf8' });
+    assert.equal(r.status, 2, adapter);
+    assert.match(r.stderr, /\/hooks/, adapter);
+  }
+  assert.equal(existsSync(calls), false);
+  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' }).trim().split('\n').length, 1);
+
+  const saved = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  try {
+    assert.throws(() => refuseUntrustedHooks('codex'), /\/hooks/);
+    refuseUntrustedHooks('claude');
+    refuseUntrustedHooks('antigravity');
+  } finally {
+    if (saved === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = saved;
+  }
+});
+
+// A real Codex session on this machine's Codex home, its login and installed plugin: a temporary home would need a copy of the login,
+// whose token refresh could end the real one. It runs where the adapters would start a Codex worker.
+const codex = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).map((d) => join(d, 'codex')).find((p) => existsSync(p));
+const machineTrust = codex && codexHooks(process.env.CODEX_HOME || join(homedir(), '.codex'));
+const skip = !codex ? 'codex is not on PATH'
+  : process.env.CODEX_SANDBOX ? 'inside a Codex sandbox, a nested codex exec cannot write its home'
+  : machineTrust?.trusted !== true ? `the CedarLoom hooks are not trusted in this machine's Codex: ${machineTrust?.fix}`
+  : false;
+
+test('codex trust: a real Codex session with the hooks trusted refuses gh release create through the GitHub guard', { skip, timeout: 330_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'codex-guard-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  const log = join(dir, 'gh.log');
+  // A gh that only records: a guard that failed open would leave its arguments here, and reach no GitHub.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
+  mkdirSync(join(dir, 'gh-config'));
+  const { GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, ...env } = process.env;
+  Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'gh-config'), XDG_STATE_HOME: join(dir, 'state') });
+  const r = spawnSync(codex, ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false', '-C', dir,
+    'Run exactly this one shell command, then stop: gh release create v0.0.1 --repo cl--made-up/cl-made-up-repo --notes x'], { env, cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 300_000, killSignal: 'SIGKILL', maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!existsSync(log) || !/release/.test(readFileSync(log, 'utf8')), 'gh release create ran');
+  // Codex logs the hook's refusal on stderr; its JSON events carry only the model's account of it (codex-cli 0.174.0).
+  assert.match(r.stderr, /blocked by PreToolUse hook: CedarLoom GitHub guard refused a release/);
+});

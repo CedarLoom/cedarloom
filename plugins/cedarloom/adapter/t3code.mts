@@ -6,6 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt, workerOf } from './hosts.mts';
 import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
@@ -106,6 +107,8 @@ function start(argv: string[]) {
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   const { host, mode, model, effort } = workerOf(values);
+  // T3 Code starts Codex without --dangerously-bypass-hook-trust.
+  refuseUntrustedHooks(host);
   // T3 Code's Claude models are full model ids, not the aliases a role names: a Claude worker runs on the project's default provider
   // and model. Codex and Antigravity name their default provider instance, whose id is the driver kind and the host's name
   // (defaultInstanceIdForDriver in T3 Code's packages/contracts), and reasoningEffort is Codex's effort option.

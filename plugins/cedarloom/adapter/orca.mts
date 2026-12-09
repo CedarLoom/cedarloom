@@ -6,6 +6,7 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt as firstPrompt, workerOf } from './hosts.mts';
 import { jobContainers, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
@@ -178,6 +179,8 @@ function start(argv: string[]) {
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   const { host, mode, model, effort } = workerOf(values);
+  // Orca starts Codex without --dangerously-bypass-hook-trust.
+  refuseUntrustedHooks(host);
   // Orca's agent launch takes no permission flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting.
   if (mode !== undefined) console.error(`--permission-mode ${mode} is ignored: Orca's agent permission setting applies`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.

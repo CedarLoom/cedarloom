@@ -1,0 +1,107 @@
+// Whether Codex runs every CedarLoom hook: the plugin's hooks are on and trusted for its folder as it is now. Orca, T3 Code and Paseo
+// start Codex without --dangerously-bypass-hook-trust, and Codex skips an untrusted hook and runs the tool call anyway, the GitHub
+// guard's too: their start refuses a Codex worker unless this holds. `cedarloom config compare` runs this script for its hooks row.
+// Usage: node codex-trust.mts: prints {"trusted": true|false|null, "fix": "..."} for CODEX_HOME, else ~/.codex.
+import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
+import { basename, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Host } from './hosts.mts';
+
+const ID = 'cedarloom@cedarloom';
+// trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
+export type Trust = { trusted: boolean | null; fix: string };
+
+// The tables of a TOML file, each as its header text and its key = value lines.
+// shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and hook tables; a value it misses reads as unset, so a
+// trust written in another TOML form fails closed.
+function tomlTables(text: string): Map<string, Record<string, string>> {
+  const tables = new Map<string, Record<string, string>>();
+  let at: Record<string, string> = {};
+  for (const line of text.split('\n').map((l) => l.trim())) {
+    // An array of tables keeps its keys out of the table before it.
+    if (line.startsWith('[[')) at = {};
+    const header = /^\[([^[\]]+)\]\s*(#.*)?$/.exec(line)?.[1];
+    if (header !== undefined) tables.set(header.trim(), (at = tables.get(header.trim()) ?? {}));
+    // A quoted value without its quotes, else the value up to a comment.
+    const pair = /^([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))/.exec(line);
+    if (pair) at[pair[1] ?? ''] = pair[2] ?? pair[3] ?? pair[4] ?? '';
+  }
+  return tables;
+}
+
+// Codex's fingerprint of a plugin folder (plugin_fingerprint.rs in codex-rs/hooks): a plugin hook's trust holds while its
+// trusted_content_hash equals it, so any change to the folder, a plugin update included, needs trust again. null where Codex cannot
+// fingerprint the folder and skips the hooks.
+function fingerprint(root: string): string | null {
+  const hash = createHash('sha256').update('codex-plugin-bundle-v1');
+  const length = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  try {
+    const pending = [root];
+    for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+      const name = Buffer.from(relative(root, path));
+      if (path !== root && /^(__pycache__|\.venv)$|\.(pyc|egg-info)$/.test(basename(path))) continue;
+      hash.update(length(name.length)).update(name);
+      // Opened without following a link or waiting on a FIFO, so the entry hashed is the entry checked.
+      const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      try {
+        const stat = fstatSync(fd);
+        if (stat.isDirectory()) {
+          hash.update('directory');
+          pending.push(...readdirSync(path).sort((a, b) => Buffer.compare(Buffer.from(b), Buffer.from(a))).map((entry) => join(path, entry)));
+        } else if (stat.isFile() && path !== root) {
+          const bytes = readFileSync(fd);
+          if (bytes.length !== stat.size) return null;
+          hash.update('file').update(length(stat.size)).update(bytes);
+        } else return null;
+      } finally { closeSync(fd); }
+    }
+  } catch { return null; }
+  return `sha256:${hash.digest('hex')}`;
+}
+
+// The plugin folder Codex loads (active_plugin_version in codex-rs): `local`, else the highest version.
+function pluginFolder(codexHome: string): string | undefined {
+  const cache = join(codexHome, 'plugins', 'cache', 'cedarloom', 'cedarloom');
+  let versions: string[];
+  try { versions = readdirSync(cache); } catch { return undefined; }
+  const version = versions.includes('local') ? 'local' : versions.filter((v) => /^\d+\.\d+\.\d+/.test(v)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+  return version === undefined ? undefined : join(cache, version);
+}
+
+export function codexHooks(codexHome: string): Trust {
+  const folder = pluginFolder(codexHome);
+  if (folder === undefined) return { trusted: null, fix: `install the cedarloom plugin in Codex (no plugin folder in ${codexHome})` };
+  let hooks: Record<string, { hooks?: unknown[] }[]> = {};
+  try { hooks = (JSON.parse(readFileSync(join(folder, 'hooks', 'codex.json'), 'utf8')) as { hooks?: typeof hooks }).hooks ?? {}; } catch { /* not read */ }
+  // Codex names a trusted plugin hook <plugin id>:<hooks file>:<event in snake case>:<group>:<hook>.
+  const keys = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g, i) => (g.hooks ?? []).map((_, k) => `hooks.state."${ID}:hooks/codex.json:${event.replace(/(?<=.)([A-Z])/g, '_$1').toLowerCase()}:${i}:${k}"`)));
+  if (!keys.length) return { trusted: null, fix: `hooks/codex.json not read in ${folder}: codex plugin remove ${ID} && codex plugin add ${ID}` };
+  const configFile = join(codexHome, 'config.toml');
+  let text = '';
+  try { text = readFileSync(configFile, 'utf8'); } catch { /* no config: nothing trusted */ }
+  // Codex's hooks or plugins feature off, in any table or profile, runs no plugin hook.
+  // shortcut: matches the key in any table, so an unrelated key of that name and value refuses too.
+  if (text.split('\n').some((line) => /(^|[\s{,.])(hooks|codex_hooks|plugins)\s*=\s*false\b/.test(line.replace(/#.*/, '')))) {
+    return { trusted: false, fix: `turn Codex's hooks and plugins features on: codex features enable hooks && codex features enable plugins, and remove any profile's false value from ${configFile}` };
+  }
+  const tables = tomlTables(text);
+  if (tables.get(`plugins."${ID}"`)?.['enabled'] !== 'true') return { trusted: false, fix: `set enabled = true under [plugins."${ID}"] in ${configFile}` };
+  const content = fingerprint(folder);
+  // A hook without trusted_content_hash counts as untrusted, though Codex may still trust it from an older record: this fails closed.
+  // shortcut: trusted_hash counts by its presence, not against Codex's hash of the hook's TOML form, so a Codex update that changes
+  // that form goes unseen; ask Codex (app-server hooks/list) if that misleads.
+  const trusted = content !== null && keys.every((k) => tables.get(k)?.['trusted_hash'] && tables.get(k)?.['trusted_content_hash'] === content && tables.get(k)?.['enabled'] !== 'false');
+  return trusted ? { trusted, fix: '' } : { trusted, fix: 'trust the CedarLoom hooks in Codex: /hooks' };
+}
+
+// Throws for a Codex worker while Codex would skip a CedarLoom hook; other hosts run their hooks without a trust step.
+export function refuseUntrustedHooks(host: Host) {
+  if (host !== 'codex') return;
+  const { trusted, fix } = codexHooks(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
+  if (trusted !== true) throw new Error(`a Codex worker would run without the CedarLoom hooks, the GitHub guard among them: ${fix}`);
+}
+
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain()) console.log(JSON.stringify(codexHooks(process.env['CODEX_HOME'] || join(homedir(), '.codex'))));
