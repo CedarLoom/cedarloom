@@ -9,7 +9,7 @@ metadata:
 
 # Scout
 
-Run in a clone of the repository or one of its worktrees. `scout` below is `node <skill folder>/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It uses the folder `.cedarloom/scout/` of the clone's main worktree, so every worktree shares it. It refuses a bare clone and a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder, the validated `sources.md` and `missing` as JSON. Run it first; on a nonzero exit, report its message and stop.
+Run in a clone of the repository or one of its worktrees. `scout` below is `node <skill folder>/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its folder `.cedarloom/scout/` sits in the clone's main worktree, shared by every worktree. It refuses a bare clone and a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder, the validated `sources.md` and `missing` as JSON. Run it first; on a nonzero exit, report its message and stop.
 
 ## Rules
 
@@ -27,15 +27,15 @@ Run in a clone of the repository or one of its worktrees. `scout` below is `node
 - `## Watch list`: one line per topic the user wants reported on every run.
 - `## Skipped`: one line per item of `missing` the user follows no source for, named as `scout` prints it.
 
-`missing` lists what the checkout builds on that no source covers and `## Skipped` does not name: manifest dependencies, workflow actions, base images and the programs the code starts by name, each with the first file naming it. A source covers an item when its id is the item's name, alone or with one `-<kind>` suffix (`gh`, `gh-docs`), or its repository is the item's. Programs are candidates: drop a subcommand or other non-program.
+`missing` lists, with the first file naming each, the manifest dependencies, workflow actions, base images and programs the code starts that no source covers and `## Skipped` does not name. A source covers an item when its id is the item or its last segment, with or without a suffix `-releases`, `-changelog`, `-docs`, `-blog` or `-news`, or its repository is the item or names a bare item or the item's scope. Programs are candidates: drop a subcommand or other non-program.
 
 Each run, propose sources before reading:
 
-1. Add to `missing` what no source covers among the agent hosts and runtimes the project is set up for (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.codex/`, the `runtime` of the CedarLoom config) and the direct dependencies of manifests `scout` does not read (it reads `package.json`, `requirements*.txt`, pyproject `dependencies`, `go.mod`, `Cargo.toml`, `Gemfile`).
-2. Find each item's source: the GitHub releases of its repository (from its manifest or registry entry), else its changelog file, else its changelog or news page. Propose a skip instead for a type-only package, a dependency one file imports for a detail, or a program the operating system ships.
+1. Add to `missing` what no source covers and `## Skipped` does not name among the agent hosts and runtimes the project is set up for (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.codex/`, the `runtime` of the CedarLoom config) and the direct dependencies of manifests `scout` does not read (it reads `package.json`, `requirements*.txt`, pyproject `dependencies`, `go.mod`, `Cargo.toml`, `Gemfile`).
+2. Find each item's source: the GitHub releases of its repository (from its manifest or registry entry), else its changelog file, else its changelog or news page. Propose a skip instead for a type-only package, a dependency one file imports for a detail, or an operating system program.
 3. Write each source found as a `proposed` line and run `scout` again; fix or drop a line it refuses.
 
-A proposed source is read once, in the first run without its `last-seen.json` entry, and reported. It becomes `required` only on the user's yes; on a no, remove its line and add its item to `## Skipped`. A proposed skip enters `## Skipped` only on the user's yes. When someone can answer, ask once after the report, also for tools the repository does not name (an editor, a plugin) and watch-list topics; when nobody can (headless, away), the report holds the proposals.
+A proposed source is read once, in the first run without its `last-seen.json` entry, and reported. On the user's yes it becomes `required`; on a no, remove its line and add its item to `## Skipped`. A proposed skip needs the same yes. When someone can answer, ask once after the report, also for tools the repository does not name (an editor, a plugin) and watch-list topics; when nobody can (headless, away), the report holds the proposals.
 
 ## Run
 

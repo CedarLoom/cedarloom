@@ -115,27 +115,34 @@ export function parseSources(text: string): Sources {
 
 const PROGRAM_CALL = /([\w.:]+)\(\s*\[?\s*(['"`])([^'"`\s]+)\2/g;
 // The calls that start a program by name: Node.js, execa, Python subprocess, Go exec.Command, Rust Command::new and the usual lookup helpers.
-const SPAWNS = /^(spawn|spawnsync|exec|execsync|execfile|execfilesync|execa|execasync|run|sh|program|programof|which|onpath|popen|call|check_call|check_output|command|command::new)$/i;
+const SPAWNS = /^(spawn|spawnsync|exec|execsync|execfile|execfilesync|execa|execasync|run|sh|program|programof|which|onpath|popen|call|check_call|check_output|command)$|(^|::)command::new$/i;
 
 // What one tracked file builds on: manifest dependencies, workflow actions, base images and the programs the code starts by name.
 // shortcut: line patterns, no manifest parser (pyproject `[project]` dependencies only, no Poetry); add a parser when a missed item matters.
 export function items(path: string, text: string): Item[] {
   const out: Item[] = [];
-  const add = (kind: Item['kind'], name: string | undefined) => { if (name && !name.includes('$')) out.push({ kind, name, file: path }); };
+  // A name the agent looks up must be a package or image name: no variable, space or shell character.
+  const add = (kind: Item['kind'], name: string | undefined) => { if (name && /^@?[\w.+:-]+(\/[\w.+:-]+)*$/.test(name)) out.push({ kind, name, file: path }); };
   const base = path.split('/').pop() ?? '';
+  // Test fixtures declare what the tests need, not what the project builds on.
+  if (/(^|\/)(tests?|__tests__|fixtures?)\/|[._-](test|spec)\.[^.]+$/.test(path)) return out;
   const all = (re: RegExp) => [...text.matchAll(re)].map((m) => m[1]);
   if (base === 'package.json') {
-    let json: Record<string, Record<string, string> | undefined>;
-    // A malformed package.json (a test fixture) declares nothing.
+    let json: unknown;
+    // A malformed package.json declares nothing.
     try { json = JSON.parse(text); } catch { return out; }
+    const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
     for (const key of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
-      for (const name of Object.keys(json[key] ?? {})) if (!name.startsWith('@types/')) add('dependency', name);
+      const deps = object(json) ? json[key] : undefined;
+      if (object(deps)) for (const name of Object.keys(deps)) if (!name.startsWith('@types/')) add('dependency', name);
     }
   } else if (/^requirements.*\.txt$/.test(base)) {
-    for (const name of all(/^([A-Za-z0-9][\w.-]*)/gm)) add('dependency', name);
+    // A URL or VCS line names no package.
+    for (const line of text.split('\n')) if (!line.includes('://')) add('dependency', /^([A-Za-z0-9][\w.-]*)/.exec(line)?.[1]);
   } else if (base === 'pyproject.toml') {
-    const deps = /^dependencies\s*=\s*\[([\s\S]*?)\]\s*$/m.exec(text)?.[1] ?? '';
-    for (const m of deps.matchAll(/["']([A-Za-z0-9][\w.-]*)/g)) add('dependency', m[1]);
+    const deps = (/^dependencies\s*=\s*\[([\s\S]*?)\]\s*(#.*)?$/m.exec(text)?.[1] ?? '').replace(/#.*/g, '');
+    // The first quoted name of each entry; a marker such as `python_version < '3.11'` sits inside the same string.
+    for (const m of deps.matchAll(/(?:^|[,\n])\s*["']([A-Za-z0-9][\w.-]*)/g)) add('dependency', m[1]);
   } else if (base === 'go.mod') {
     for (const line of text.split('\n')) if (!line.includes('// indirect')) add('dependency', /^\s*(?:require\s+)?(\S+\.\S+\/\S+)\s+v\S+/.exec(line)?.[1]);
   } else if (base === 'Cargo.toml') {
@@ -162,7 +169,7 @@ export function items(path: string, text: string): Item[] {
     add('image', image(/"image"\s*:\s*"([^"]+)"/.exec(text)?.[1]));
   } else if (/^(docker-)?compose.*\.ya?ml$/.test(base)) {
     for (const name of all(/^\s*image:\s*['"]?([^'"\s#]+)/gm)) add('image', image(name));
-  } else if (/\.([cm]?[jt]s|[jt]sx|py|go|rs|rb)$/.test(base) && !/(^|\/)(tests?|__tests__)\/|[._-](test|spec)\.[^.]+$/.test(path)) {
+  } else if (/\.([cm]?[jt]s|[jt]sx|py|go|rs|rb)$/.test(base)) {
     for (const m of text.matchAll(PROGRAM_CALL)) {
       const [, callee = '', , arg = ''] = m;
       if (SPAWNS.test(callee.split('.').pop() ?? '') && /^([A-Za-z][\w.+-]*|\/[\w./+-]+)$/.test(arg)) add('program', arg.split('/').pop());
@@ -174,17 +181,26 @@ export function items(path: string, text: string): Item[] {
 // An image reference without its tag or digest: `node:22-slim` is `node`.
 const image = (ref: string | undefined) => ref?.replace(/@.*$/, '').replace(/:[^/:]*$/, '');
 
-// The names a source or an item answers to: the item `@scope/name` or `host/owner/repo` matches a source id or repository `name`, `scope/name` or `owner/repo`.
-const keys = (name: string) => { const parts = name.toLowerCase().split('/'); return [parts.join('/'), parts.slice(-2).join('/'), parts.at(-1) ?? '']; };
-const sourceKeys = (s: Source) => {
-  const repo = 'releases' in s ? s.releases : 'repo' in s ? s.repo : undefined;
-  // An id names its item, alone or with one `-<kind>` suffix: `gh` or `gh-docs`.
-  return [s.id, s.id.replace(/-[a-z0-9]+$/, ''), ...(repo ? keys(repo) : [])];
-};
+const KIND = /-(releases|changelog|docs|blog|news)$/;
+
+// Whether a source covers the item `name`. An id names the item or its last segment, alone or with a kind suffix (`gh`, `gh-docs`);
+// a repository is the item (`actions/checkout`, `host/owner/repo`), or its name is a bare item (`typescript`) or a scope (`@docusaurus/core`).
+function covers(sources: Source[]): (name: string) => boolean {
+  const ids = new Set(sources.flatMap((s) => [s.id, s.id.replace(KIND, '')]));
+  const repos = sources.flatMap((s) => ('releases' in s ? [s.releases] : 'repo' in s ? [s.repo] : [])).map((r) => r.toLowerCase());
+  const names = new Set(repos.map((r) => r.split('/')[1]));
+  return (name) => {
+    const n = name.toLowerCase().replace(/\/v\d+$/, '');
+    const parts = n.split('/');
+    const scope = n.startsWith('@') ? parts[0]?.slice(1) : undefined;
+    return ids.has((parts.at(-1) ?? '').replace(/[_.]/g, '-')) || repos.includes(n) || repos.includes(parts.slice(-2).join('/'))
+      || (parts.length === 1 && names.has(n)) || (scope !== undefined && (names.has(scope) || ids.has(scope)));
+  };
+}
 
 // Each item the checkout builds on that no source covers and the owner did not skip, once, with the first file that names it.
 export function missing(checkout: string, files: string[], { sources, skipped }: Sources): Item[] {
-  const covered = new Set(sources.flatMap(sourceKeys));
+  const covered = covers(sources);
   const skip = new Set(skipped.map((s) => s.toLowerCase()));
   const seen = new Set<string>();
   const out: Item[] = [];
@@ -195,7 +211,7 @@ export function missing(checkout: string, files: string[], { sources, skipped }:
     if (!stat?.isFile() || stat.size > 1 << 20) continue;
     for (const item of items(file, readFileSync(path, 'utf8'))) {
       const id = `${item.kind} ${item.name}`;
-      if (seen.has(id) || skip.has(item.name.toLowerCase()) || keys(item.name).some((k) => covered.has(k))) continue;
+      if (seen.has(id) || skip.has(item.name.toLowerCase()) || covered(item.name)) continue;
       seen.add(id);
       out.push(item);
     }
@@ -211,8 +227,8 @@ function mainWorktree(cwd: string): string {
 }
 
 export function run(cwd: string): string {
-  const checkout = git(cwd, 'rev-parse', '--show-toplevel');
   const folder = prepare(mainWorktree(cwd));
+  const checkout = git(cwd, 'rev-parse', '--show-toplevel');
   const file = join(folder, 'sources.md');
   let fd: number | undefined;
   try {
