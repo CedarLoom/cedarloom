@@ -125,7 +125,7 @@ export function items(path: string, text: string): Item[] {
   const add = (kind: Item['kind'], name: string | undefined) => { if (name && /^@?[\w.+:-]+(\/[\w.+:-]+)*$/.test(name)) out.push({ kind, name, file: path }); };
   const base = path.split('/').pop() ?? '';
   // Test fixtures declare what the tests need, not what the project builds on.
-  if (/(^|\/)(tests?|__tests__|fixtures?)\/|[._-](test|spec)\.[^.]+$/.test(path)) return out;
+  if (/(^|\/)(tests?|__tests__|fixtures?)\//.test(path) || /[._-](test|spec)\.[^.]+$/.test(path)) return out;
   const all = (re: RegExp) => [...text.matchAll(re)].map((m) => m[1]);
   if (base === 'package.json') {
     let json: unknown;
@@ -205,11 +205,23 @@ export function missing(checkout: string, files: string[], { sources, skipped }:
   const seen = new Set<string>();
   const out: Item[] = [];
   for (const file of files) {
-    const path = join(checkout, file);
-    // A link or a submodule is not this checkout's text; a file over 1 MB is generated or vendored.
-    const stat = lstatSync(path, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.size > 1 << 20) continue;
-    for (const item of items(file, readFileSync(path, 'utf8'))) {
+    // One descriptor for the type check and the read: a link, a submodule or a deleted file is not this checkout's text,
+    // and a file over 1 MB is generated or vendored.
+    let fd: number;
+    try {
+      fd = openSync(join(checkout, file), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    } catch (e) {
+      if (['ELOOP', 'ENOENT', 'EISDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) continue;
+      throw e;
+    }
+    let text: string | undefined;
+    try {
+      const stat = fstatSync(fd);
+      if (stat.isFile() && stat.size <= 1 << 20) text = readFileSync(fd, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
+    for (const item of text === undefined ? [] : items(file, text)) {
       const id = `${item.kind} ${item.name}`;
       if (seen.has(id) || skip.has(item.name.toLowerCase()) || covered(item.name)) continue;
       seen.add(id);
