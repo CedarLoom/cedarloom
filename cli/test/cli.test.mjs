@@ -338,7 +338,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', runtime: adapter, repo: 'o/r', pr: 1, branch: 'feat/1-x', started: new Date().toISOString() }]));
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
-  // The process start started: the supervisor, which ends its watcher on SIGTERM.
+  // The process that `start` started: the supervisor, which ends its watcher on SIGTERM.
   const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   const pids = new Set();

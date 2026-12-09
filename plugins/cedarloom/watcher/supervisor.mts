@@ -3,14 +3,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 
 const MINUTE = 60_000;
-// The restarts within WINDOW after which the supervisor gives up, and the longest wait before a restart.
-const LIMIT = 5, WINDOW = 60 * MINUTE, MAX = 5 * MINUTE;
+// The restarts within WINDOW after which the supervisor gives up.
+const LIMIT = 5, WINDOW = 60 * MINUTE;
 
 const took = (ms: number) => { const s = Math.round(ms / 1000); return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
 
 // Runs file with args and returns stop, which ends the child with SIGTERM and restarts nothing after it, and done, which resolves once
 // the supervisor ends: null on stop, its give-up line after LIMIT restarts within WINDOW. The wait before a restart starts at first
-// and doubles up to MAX.
+// and doubles with each restart within WINDOW.
 export function supervise(file: string, args: string[], log: (line: string) => void, first = 10_000) {
   const restarts: number[] = [];
   let stopping = false;
@@ -37,7 +37,7 @@ export function supervise(file: string, args: string[], log: (line: string) => v
         log(gaveUp);
         return finish(gaveUp);
       }
-      const wait = Math.min(first * 2 ** restarts.length, MAX);
+      const wait = first * 2 ** restarts.length;
       restarts.push(now);
       log(`${line}, restart in ${took(wait)}`);
       timer = setTimeout(launch, wait);

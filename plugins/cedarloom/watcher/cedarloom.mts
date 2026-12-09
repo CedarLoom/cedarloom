@@ -95,7 +95,8 @@ const ghRun = rateGate((args: string[], input?: string) => exec(program('gh'), a
 const gh = (...args: string[]) => ghRun(args);
 // Each line of a --paginate --jq that prints one JSON object per item.
 const lines = <T,>(...args: string[]) => gh(...args).split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
-const writeJson = (file: string, value: unknown) => { writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`); renameSync(`${file}.tmp`, file); };
+// A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
+const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 
 // One JSON line per worker end in outcomes.jsonl, which the report page counts per day: these keys and nothing else, a model only as
@@ -1403,8 +1404,9 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
 }
 
 async function run() {
-  // Its parent is the supervisor that `start` started.
-  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', supervisor: { pid: process.ppid, started: startTime(process.ppid) ?? '' } };
+  // Its supervisor names itself, and is recorded only while it is still the parent: an orphan's parent is another process.
+  const sup = Number(process.env[SUPERVISOR]);
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '' } } : {}) };
   // One line for every end the process sees (all but SIGKILL and a power loss), in the log and in watcher.json for `status`.
   let ended = false;
   const end = (why: string) => {
@@ -1438,7 +1440,7 @@ async function run() {
         try { cleanup(repos, cfg.daysKept); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
     } catch (e) { log(`poll failed: ${message(e)}`); }
-    // When the last poll ended, for `status`. The record names this process, as `start` wrote it.
+    // When the last poll ended, for `status`. The record names this process and its supervisor, as its start wrote them.
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
     await wake.sleep(POLL, HINT_GAP);
@@ -1449,15 +1451,18 @@ async function run() {
 // supervisor's when it gave up.
 type Proc = { pid: number; started: string };
 type Watcher = Partial<Proc> & { polled?: string; ended?: string; supervisor?: Proc };
-const isUp = <T extends Partial<Proc>>(p: T | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
-// Running: the watcher, or its supervisor, which also waits to restart it.
-const alive = (w: Watcher | null): w is Watcher => w !== null && (isUp(w.supervisor) || isUp(w));
-// The process a running watcher is stopped through: its supervisor, else, once that was killed, the watcher itself.
-const lead = (w: Watcher): Proc => (isUp(w.supervisor) ? w.supervisor : w as Proc);
+const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
+// The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
+// watcher itself; null when neither runs.
+const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.supervisor : isUp(w) ? w : null);
+// The variable through which the supervisor names itself to the watcher it starts.
+const SUPERVISOR = 'CEDARLOOM_SUPERVISOR';
 
 async function superviseWatcher() {
+  process.env[SUPERVISOR] = String(process.pid);
+  // Set before the watcher starts; a handler runs after this function's first synchronous part, once stop is assigned.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => stop());
   const { stop, done } = supervise(process.execPath, [SELF, 'run'], log);
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, stop);
   const gaveUp = await done;
   if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp(gaveUp) }); } catch { /* the log holds it */ }
 }
@@ -1468,7 +1473,8 @@ function start() {
   mkdirSync(DIR, { recursive: true });
   const w = readJson<Watcher | null>(WATCHER, null);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
-  if (alive(w)) throw new Error(`a watcher runs already (process ${lead(w).pid})`);
+  const running = lead(w);
+  if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
   const child = spawn(process.execPath, [SELF, 'supervise'], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
@@ -1546,19 +1552,20 @@ function coordinatorHolds(repo: string, poll: Poll): (branch: string) => boolean
 // started but not yet in jobs.json.
 function endWatcher(kill: boolean): 'not running' | 'stopped' | 'ending' {
   const w = readJson<Watcher | null>(WATCHER, null);
-  if (!w || !alive(w)) return 'not running';
+  const first = lead(w);
+  if (!w || !first) return 'not running';
   // A watcher that ends between the check and the signal is no error.
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
-  const { pid } = lead(w);
-  signal(pid, 'SIGTERM');
+  signal(first.pid, 'SIGTERM');
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  for (const end = Date.now() + STOP_WAIT; alive(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
-  if (!alive(w)) return 'stopped';
+  for (const end = Date.now() + STOP_WAIT; lead(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
+  if (!lead(w)) return 'stopped';
   if (!kill) return 'ending';
-  if (isUp(w)) signal(w.pid, 'SIGKILL');
+  // The supervisor first, so it starts nothing more; the record read again names a watcher that started after the first read.
+  for (const p of [w.supervisor, w, readJson<Watcher | null>(WATCHER, null)]) if (isUp(p)) signal(p.pid, 'SIGKILL');
   // Its event listeners outlive a killed watcher: they run in the process group of the process `start` started (detached), whose id
   // is that process's id.
-  try { process.kill(-pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+  try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
   return 'stopped';
 }
 
@@ -1605,10 +1612,9 @@ function stop() {
 // its last run.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
-  // Read before alive() narrows w.
   const ended = w ? w.ended ?? null : undefined;
-  const running = alive(w);
-  return { running, ...(running ? { pid: lead(w).pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
+  const running = lead(w);
+  return { running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, log: join(DIR, 'watcher.log') };
 }
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them.
@@ -1623,9 +1629,10 @@ function list() {
 // Wakes a running watcher for a poll, as an event does: at the earliest a minute after its last poll ended.
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
-  if (!w || !isUp(w)) return { watcher: 'not running' };
-  // Only a watcher that ended a poll wrote polled, after it set its handler: in a process without one, Node opens its inspector.
-  if (w.polled === undefined) return { watcher: 'not woken: it has ended no poll since its start' };
+  if (!lead(w)) return { watcher: 'not running' };
+  // Only a watcher that ended a poll wrote polled, after it set its handler: in a process without one, Node opens its inspector. One
+  // the supervisor restarts has ended none yet.
+  if (!isUp(w) || w.polled === undefined) return { watcher: 'not woken: it has ended no poll since its start' };
   try { process.kill(w.pid, 'SIGUSR1'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { watcher: 'not running' }; throw e; }
   return { watcher: 'woken', pid: w.pid };
 }
