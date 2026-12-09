@@ -43,7 +43,7 @@ Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agen
 - `host-agent`: the agent on the host, project commands in the dev container.
 - `host`: no container.
 
-For `container` and `host-agent`, offer the dev container: [devcontainer.md](devcontainer.md). Otherwise skip it.
+For Antigravity, follow [its rules](devcontainer.md#antigravity). For `container` and `host-agent`, offer the dev container: [devcontainer.md](devcontainer.md).
 
 ## 3. AGENTS.md and CLAUDE.md
 
