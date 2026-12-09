@@ -60,7 +60,7 @@ if (script === '--away') {
     // Antigravity has one start event; the scripts match it as a start.
     ...(event === 'SessionStart' ? { source: 'startup' } : {}),
     // No input field tells an unattended run apart, so the question switch reads every session as one a person answers in.
-    ...(event === 'PreToolUse' ? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine }, permission_mode: 'default' } : {}),
+    ...(event === 'PreToolUse' ? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine, ...(call?.args?.Cwd === undefined ? {} : { cwd: call.args.Cwd }) }, permission_mode: 'default' } : {}),
   };
   const out = runScript(script, args, mapped, folder ?? process.cwd());
   const hook = out.hookSpecificOutput ?? {};

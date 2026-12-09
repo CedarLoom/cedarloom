@@ -39,16 +39,16 @@ const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // hosts and grades are machine-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
 // plugin install the cedarloom command runs on this machine.
 const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
-// daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
-// request can change, may set neither.
-const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
+// daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
+// guard lets a session dispatch: a committed file, which any merged pull request can change, may set none of them.
+const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
 // The features each hook checks first, with their defaults. A committed file may turn a feature on, never off: a cloned
 // repository must not weaken a check or what the owner set on this machine.
 const FEATURES = { rules: true, guard: true, away: true, monitor: false };
@@ -93,6 +93,8 @@ const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|2
 const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
+// A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
+const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
 
 type ListRole = (typeof LIST_ROLES)[number];
@@ -128,6 +130,7 @@ type Resolved = {
   sensitivePaths: string[];
   hotFiles: string[];
   trustedAuthors: string[];
+  dispatchWorkflows: string[];
   alerts: boolean;
   daysKept: number;
   pluginHost: string;
@@ -388,6 +391,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   if (section['hotFiles'] !== undefined && !isFiles(section['hotFiles'])) found.push(`${prefix}hotFiles: ${FILES}`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
+  const dispatch = section['dispatchWorkflows'];
+  if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
@@ -570,7 +575,7 @@ function gitEnv() {
   const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
   return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
 }
-const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+export const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
 
 // The owner/repo the project's origin names, or undefined without git, a repository or an origin.
 function originRepo(project: string): string | undefined {
@@ -715,7 +720,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, pluginHost, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, maxWorkers, workerPermissionMode, runtime, terminalCommand,
 // containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
@@ -729,7 +734,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a committed time or merge count only moves later, rarer or higher than the layers before it, and a committed readyIssues limit only lower. trustedAuthors adds up over
-// the layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode and daysKept come from the last
+// the layers too, so a repo layer adds logins and never drops the machine's; so does dispatchWorkflows, which only the machine config and
+// its repos section set. Each feature, mode and daysKept come from the last
 // layer that sets them. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
@@ -839,6 +845,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const hotFiles = [...new Set(found.flatMap(({ settings }) => (settings['hotFiles'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
+  const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
@@ -856,6 +863,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     sensitivePaths,
     hotFiles,
     trustedAuthors,
+    dispatchWorkflows,
     alerts,
     daysKept,
     pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
@@ -907,14 +915,14 @@ function leftOut(project: string, env: Env = process.env, listHosts = false): { 
   }
 }
 
-// The features and mode a hook in project reads before anything else. A refused file is left out, as for the SessionStart hook,
-// which warns of it; a config that cannot be resolved at all gives the defaults.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; mode: string } {
+// The features, mode and dispatchWorkflows a hook in project reads before anything else. A refused file is left out, as for the
+// SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults and no workflow.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; mode: string; dispatchWorkflows: string[] } {
   try {
-    const { features, mode } = leftOut(project, env).result;
-    return { features, mode };
+    const { features, mode, dispatchWorkflows } = leftOut(project, env).result;
+    return { features, mode, dispatchWorkflows };
   } catch {
-    return { features: { ...FEATURES }, mode: 'here' };
+    return { features: { ...FEATURES }, mode: 'here', dispatchWorkflows: [] };
   }
 }
 
@@ -971,6 +979,7 @@ function main() {
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`hotFiles: ${list(result.hotFiles)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
+  console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginHost: ${result.pluginHost}`);

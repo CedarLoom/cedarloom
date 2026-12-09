@@ -1,8 +1,11 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
 // merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, and an error of its
 // own lets the call through. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { hookSettings } from '../../skills/workflow/config.mts';
+import { hookSettings, runGit } from '../../skills/workflow/config.mts';
+import { gitProgram } from '../git-program.mts';
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 // Programs that run their words as a command line.
@@ -385,6 +388,40 @@ function category(args: string[], whole: string) {
   return judge(positionals(args, false), whole) ?? judge(positionals(args, true), whole);
 }
 
+// The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
+// shell changes no word of it and gh runs it in the hook's folder.
+const DISPATCH = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;
+// Variables that point gh or git at another repository than the hook's folder.
+const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
+
+// Whether the tool call is gh workflow run of a workflow file on the allowed list with --ref on a pushed branch of origin other than
+// its default branch (origin/HEAD), in this folder's repository and no other. Any error in the check refuses.
+function dispatchAllowed(command: string, folder: unknown, allowed: string[]) {
+  try {
+    const [, file = '', ref = ''] = DISPATCH.exec(command.trim()) ?? [];
+    if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => process.env[name] !== undefined)) return false;
+    // The shell tool's own folder (OpenCode's workdir, a cwd) must be this one.
+    if (folder !== undefined && !(typeof folder === 'string' && realpathSync(resolve(folder)) === realpathSync('.'))) return false;
+    const program = gitProgram();
+    if (!program) return false;
+    const git = (...args: string[]) => runGit(program, '.', args);
+    // gh picks another remote, or the repository gh repo set-default named, over origin.
+    if (git('remote') !== 'origin') return false;
+    try {
+      if (git('config', '--get-regexp', '^remote\\..*\\.gh-resolved$').split('\n').some((line) => line.split(' ').slice(1).join(' ') !== 'base')) return false;
+    } catch (error) {
+      // Exit 1: no such setting.
+      if ((error as { status?: number }).status !== 1) return false;
+    }
+    const head = git('symbolic-ref', 'refs/remotes/origin/HEAD').replace(/^refs\/remotes\/origin\//, '');
+    if (ref.toLowerCase() === head.toLowerCase()) return false;
+    git('show-ref', '--verify', '--quiet', `refs/remotes/origin/${ref}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // The refusal for a tool command, or null.
 function refusal(command: string) {
   for (const words of guardLine(command, 0, true)) {
@@ -394,11 +431,13 @@ function refusal(command: string) {
   return null;
 }
 
-if (hookSettings().features.guard) {
+const settings = hookSettings();
+if (settings.features.guard) {
   try {
     const input = JSON.parse(await text(process.stdin));
     const command = input?.tool_input?.command;
-    const reason = typeof command === 'string' ? refusal(command) : null;
+    const folder = input?.tool_input?.workdir ?? input?.tool_input?.cwd;
+    const reason = typeof command === 'string' && !dispatchAllowed(command, folder, settings.dispatchWorkflows) ? refusal(command) : null;
     if (reason) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
   } catch {
     // Fails open: input the guard cannot read passes.
