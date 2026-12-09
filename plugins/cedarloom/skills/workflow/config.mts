@@ -102,7 +102,8 @@ type Layer = 'default' | 'machine' | 'local' | 'committed';
 // A role named by a grade keeps it beside its candidates, one per host of the machine config's hosts.
 type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
-// folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal.
+// folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
+// line exits 1 before the command runs, so a reviewer never reviews an empty brief.
 type Reviewer = Role | { command: string; run: string; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
@@ -687,7 +688,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const resolved = (value: Grade | Candidate[], layer: Layer, reviews = false): Role =>
     isGrade(value) ? { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer } : { candidates: value.map((c) => candidate(c, reviews)), layer };
   const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
-    isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
+    isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
   // Per role, the first Claude candidate of the last layer that names one: a layer naming another host only keeps the floor before it.

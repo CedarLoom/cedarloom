@@ -121,7 +121,7 @@ test('config: reviewers: the machine list replaces the default in its order, rep
   assert.deepEqual(both.models.review, [
     role('opus', 'high', 'machine'),
     { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, candidate('claude', 'sonnet', 'medium')], layer: 'machine' },
-    { command: 'my-review --json', run: "cat review.txt | sh -c 'my-review --json'", layer: 'local' },
+    { command: 'my-review --json', run: "test -r review.txt && cat review.txt | sh -c 'my-review --json'", layer: 'local' },
     role('fable', 'max', 'committed'),
   ]);
   assert.deepEqual(both.verifier, candidate('claude', 'fable', 'max'));
