@@ -55,7 +55,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
 
-  # npm checks the file name of this calling workflow, so each trusted publisher names release.yml and no environment.
+  # npm checks this calling workflow's file name and environment: each trusted publisher names release.yml and npm.
   publish:
     needs: release-please
     if: ${{ needs.release-please.outputs.released == 'true' }}
@@ -70,6 +70,7 @@ jobs:
       tag: ${{ needs.release-please.outputs.tag }}
       node-version: "26"
       build-command: pnpm run build
+      environment: npm
 
   # The published command from the registry.
   smoke:
