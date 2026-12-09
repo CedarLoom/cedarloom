@@ -63,7 +63,7 @@ function setup(name, claude = false) {
 
 test('status maps the agent states of herdr pane list', () => {
   const { repo, adapter, brief, pane, panes, herdrState } = setup('status');
-  const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')).out;
+  const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')).out;
   assert.equal(readFileSync(join(worktree, '.cedarloom/brief.md'), 'utf8'), 'work');
   const status = () => {
     const { status: s, reason } = adapter('status', job).out;
@@ -84,7 +84,7 @@ test('status maps the agent states of herdr pane list', () => {
   assert.deepEqual(status(), ['needs-you', 'the worker waits at its prompt without .cedarloom/result.json']);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"s","question":"q"}');
   pane({ agent_status: 'done' });
-  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], question: 'q', reason: null });
+  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], parked: [], question: 'q', reason: null });
   assert.deepEqual(status(), ['done', null]);
   // A finished worker's session closes on stop, which does not mark it stopped: without its result it reads as failed below.
   const open = panes()[0];
@@ -110,7 +110,7 @@ test('status maps the agent states of herdr pane list', () => {
 
 test('cleanup refuses a running worker and unpushed work, then removes the worktree and the workspace', async () => {
   const { repo, git, adapter, brief, pane, panes, env } = setup('cleanup', true);
-  const { job, worktree } = adapter('start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit')).out;
+  const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit')).out;
 
   pane({ pid: null, agent_status: 'working' });
   assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is running; stop it first' } });
@@ -130,14 +130,14 @@ test('cleanup refuses a running worker and unpushed work, then removes the workt
   git(repo, 'config', '--unset', 'filter.x.clean');
 
   git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
   assert.deepEqual(panes(), []);
 });
 
 test('start refuses an unknown permission mode and starts claude in a given one', () => {
   const { repo, adapter, brief, panes, env } = setup('mode');
-  const start = (mode) => ['start', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('work'), '--permission-mode', mode];
+  const start = (mode) => ['start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('work'), '--permission-mode', mode];
   assert.equal(spawnSync(process.execPath, [SCRIPT, ...start('plan')], { env }).status, 2);
   assert.equal(existsSync(env.FAKE_HERDR_STATE), false);
   assert.equal(adapter(...start('dontAsk')).code, 0);
@@ -151,10 +151,10 @@ test('start uses a tracked .cedarloom folder and refuses an origin URL that name
   writeFileSync(join(origin, '.cedarloom/settings.json'), '{}\n');
   git(origin, 'add', '-A');
   git(origin, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'settings');
-  const { worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')).out;
+  const { worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')).out;
   assert.equal(readFileSync(join(worktree, '.cedarloom/brief.md'), 'utf8'), 'work');
 
   git(repo, 'config', 'remote.origin.url', 'evil::x');
-  const refused = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')], { env, encoding: 'utf8' });
+  const refused = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work')], { env, encoding: 'utf8' });
   assert.deepEqual([refused.status, refused.stderr], [2, 'remote.origin.url names a remote helper, which git runs as a command\n']);
 });

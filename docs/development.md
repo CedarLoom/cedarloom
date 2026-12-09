@@ -19,18 +19,25 @@ The required checks:
 
 `checks.yml` runs `checks-core`, `plugin-checks`, `plugin-tests` and `cli` in parallel; the job `checks` gates all four.
 
-`.github/scripts/check.mjs` holds the steps of `checks-core` that need no container, the plugin tests and the CLI tests, in three groups: `core`, `plugin` and `cli`. Each of the three jobs runs its group with `--only <group>`. Locally, `node .github/scripts/check.mjs` runs all groups and names actionlint, REUSE and zizmor as skipped. `--changed <base>` runs the `core` group and a test group only when the change since the merge base with `<base>` touches its area: `plugins/` for the plugin tests, `plugins/` and `cli/` for the CLI tests (the CLI runs the plugin's scripts), and `.github/scripts/plugin-test-env.mjs` for both. Uncommitted and untracked files count. The script prints one line per step, the last 40 lines of a failed step's output and exits 1 on a failure. In CI it prints each step's whole output, so the `::warning::` and `::error::` lines of a script become annotations. A test step with no test file fails.
+`.github/scripts/check.mjs` holds the steps of `checks-core` that need no container, the plugin tests and the CLI tests, in three groups: `core`, `plugin` and `cli`. Each of the three jobs runs its group with `--only <group>`, which runs the group even when `--changed` finds no change in its area. Locally, `node .github/scripts/check.mjs` runs all groups and names actionlint, REUSE and zizmor as skipped. `--changed <base>` runs the `core` group and a test group only when the change since the merge base with `<base>` touches its area: `plugins/` for the plugin tests, `plugins/` and `cli/` for the CLI tests (the CLI runs the plugin's scripts), and `.github/scripts/plugin-test-env.mjs` and `.github/coverage.json` for both. Uncommitted and untracked files count. The script prints one line per step, the last 40 lines of a failed step's output and exits 1 on a failure. In CI it prints each step's whole output, so the `::warning::` and `::error::` lines of a script become annotations. A test step with no test file fails.
+
+Coverage floors (`.github/coverage.json`):
+
+- Each test group runs with the coverage flags of `node --test`, measured over its own package (`plugins/` or `cli/`), and fails below the group's line, branch or function floor. Each floor is the lowest value measured on the Node.js versions CI and the dev container run, rounded down.
+- With `--changed`, the non-blank lines the change adds or edits in the package's scripts must be covered at least to `changedLines` percent. A moved script counts only its edited lines once the move is committed; an uncommitted move counts as a new script. A script the tests never load counts each changed line as uncovered. Test files and their helpers count toward no floor. The failure lists the uncovered lines.
+- With `--changed`, a floor lower than at the merge base fails: a floor only rises, by an edit of `.github/coverage.json`.
+- On a pull request, `plugin-tests` and `cli` pass `--changed HEAD^1`: the checkout is the merge commit, whose first parent is the base.
 
 `cli` runs the tests in `cli/test/` on Linux, then packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
-`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 22.23.4 and 22.18.0, the lowest version the README's Requirements admit. On pushes to `main` it also runs on macOS, on 22.23.4.
+`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 22.23.4 and 22.18.0, the lowest version the README's Requirements admit. On pushes to `main` it also runs on macOS, on 22.23.4. The report page test renders the page in `CHROME_PATH`, else in Google Chrome at its default path, as on the runners; locally it skips without either.
 
 `checks-core` runs:
 
 - `actionlint`, REUSE and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
 - No `2.1.x` version other than `2.1.330`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows, the `plugin-checks` pin and `bench/README.md` apart).
-- No host's command prefix (`/cedarloom:`, `$cedarloom:`), tool or built-in command in the shared `rules/`, `skills/`, `agents/` and `hooks/` files of a plugin, the host hook files apart ([Hosts](plugins.md#hosts)).
+- No host's command prefix (`/cedarloom:`, `$cedarloom:`), tool or built-in command in the shared `instructions/`, `skills/`, `claude-code/agents/` and `hooks/` files of a plugin, the host hook files apart ([Hosts](plugins.md#hosts)).
 - The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/`, `cli/src/` and `bench/` and writes nothing (`noEmit`). Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
@@ -46,7 +53,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
 - imports a package that is neither a `node:` module nor `claude-code` (the two chart libraries in `plugins/cedarloom/vendor/` apart, which its report page inlines),
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (`adapter/`, `watcher/`, `test/`, `skills/coordinate/`, `skills/assistant/` and `rules/worker.md`); the workflow, repository, rules and monitor features work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (`adapter/`, `watcher/`, `test/`, `skills/coordinate/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
 
 ### Token budget
 

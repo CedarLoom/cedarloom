@@ -1,12 +1,12 @@
 // The usage scan: counts the tools, skills, subagents, tool errors and tokens in the session transcripts of Claude Code, Codex and
-// Antigravity per host, project, session and day.
+// Antigravity per host, repository, project, session and day.
 // Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--host claude|codex|antigravity] [--project <name>] [--hash-projects] [--json] | --help
 import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookSettings } from './skills/workflow/config.mts';
+import { hookSettings, USAGE_REPO, usageRepo } from './skills/workflow/config.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
 Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
@@ -14,16 +14,16 @@ Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigrav
 node scan.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
   --host           only the sessions of claude, codex or antigravity
-  --project        only the projects whose folder name contains <name> (any case), or whose label is <name>
-  --hash-projects  label each project with a short hash of its folder name instead of the name
+  --project        only the sessions whose repository or folder name contains <name> (any case), or whose label is <name>
+  --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
-It reads transcripts and writes nothing. The output holds host names, names, counts, days, session ids, model names, project labels
-and token totals only.
+It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds host names, names, counts,
+days, session ids, model names, repository and project labels and token totals only.
 It runs while the feature monitor is on in cedarloom.json.`;
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
 const HOSTS = ['claude', 'codex', 'antigravity'] as const;
 const HOST_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -41,7 +41,7 @@ type Tokens = { host: Host; project: string; session: string; day: string; model
 // The counts of one session: a tool call's rows, and the tokens of a model response.
 type Counter = { bump: (day: string, kind: Kind, n: string) => Usage; spend: (day: string, model: string, used: Spent) => void };
 type Block = { type?: unknown; id?: unknown; name?: unknown; input?: Record<string, unknown>; text?: unknown; tool_use_id?: unknown; is_error?: unknown };
-type Line = { type?: unknown; timestamp?: unknown; isMeta?: unknown; sourceToolUseID?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown; usage?: Record<string, unknown> } };
+type Line = { type?: unknown; timestamp?: unknown; cwd?: unknown; isMeta?: unknown; sourceToolUseID?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown; usage?: Record<string, unknown> } };
 type CodexLine = { type?: unknown; timestamp?: unknown; payload?: { type?: unknown; id?: unknown; role?: unknown; content?: unknown; cwd?: unknown; source?: { subagent?: { thread_spawn?: { parent_thread_id?: unknown } } }; name?: unknown; call_id?: unknown; input?: unknown; arguments?: unknown; output?: unknown; model?: unknown; response_id?: unknown; usage?: Record<string, unknown> } };
 type Step = { type?: unknown; status?: unknown; created_at?: unknown; model?: unknown; tool_calls?: unknown; input_tokens?: unknown; output_tokens?: unknown; cache_read_tokens?: unknown };
 type Call = { name?: unknown; args?: { TypeName?: unknown; Path?: unknown } };
@@ -135,7 +135,6 @@ async function scan(args: string[]) {
   // A resumed or forked session repeats records of the session it continues: each message and tool call counts once, for the first file in name order.
   const messages = new Set<string>();
   const calls = new Map<unknown, Usage[]>(); // tool call id: the rows its error counts for
-  let files = 0;
   let skipped = 0;
 
   const wanted = (host: Host) => values.host === undefined || values.host === host;
@@ -144,11 +143,13 @@ async function scan(args: string[]) {
     const at = typeof stamp === 'string' ? Date.parse(stamp) : NaN;
     return at >= from ? new Date(at).toISOString().slice(0, 10) : undefined;
   };
-  // A project's label for its folder name; undefined when --project leaves it out.
-  const label = (folder: string) => {
-    const project = values['hash-projects'] ? createHash('sha256').update(folder).digest('hex').slice(0, 12) : folder;
-    return filter && !folder.toLowerCase().includes(filter) && project !== values.project ? undefined : project;
+  // The working folders of each session in the order they appear, and each transcript file's project folder and session.
+  const cwds = new Map<string, string[]>();
+  const note = (session: string, cwd: unknown) => {
+    const seen = cwds.get(session) ?? cwds.set(session, []).get(session)!;
+    if (typeof cwd === 'string' && isAbsolute(cwd) && seen.at(-1) !== cwd) seen.push(cwd);
   };
+  const read: [folder: string, session: string][] = [];
   const counter = (host: Host, project: string, session: string): Counter => ({
     bump: (day, kind, n) => {
       const key = [host, project, session, day, kind, n].join('\0');
@@ -176,17 +177,17 @@ async function scan(args: string[]) {
   // <session>/subagents/ and count for that session.
   const claude = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   for (const folder of wanted('claude') ? entries(claude, false) : []) {
-    const project = label(folder);
-    if (project === undefined) continue;
     let found: string[];
     try { found = readdirSync(join(claude, folder), { encoding: 'utf8', recursive: true }).sort(); } catch { continue; }
     for (const entry of found) {
       const file = join(claude, folder, entry);
       if (!entry.endsWith('.jsonl') || !recent(file)) continue;
-      files++;
-      const count = counter('claude', project, name(entry.split(sep)[0]?.replace(/\.jsonl$/, '')));
+      const session = name(entry.split(sep)[0]?.replace(/\.jsonl$/, ''));
+      read.push([folder, session]);
+      const count = counter('claude', folder, session);
       let command: string | undefined;
       for await (const line of records(file) as AsyncIterable<Line | null>) {
+        note(session, line?.cwd);
         const day = dayOf(line?.timestamp);
         if (!line || !day) continue;
         const message = line.message;
@@ -244,10 +245,11 @@ async function scan(args: string[]) {
     for await (const line of records(file) as AsyncIterable<CodexLine | null>) {
       const p = line?.payload;
       if (line?.type === 'session_meta' && !count) {
-        const project = label(typeof p?.cwd === 'string' && p.cwd ? folderOf(p.cwd) : 'other');
-        if (project === undefined) break;
-        files++;
-        count = counter('codex', project, name(p?.source?.subagent?.thread_spawn?.parent_thread_id ?? p?.id));
+        const folder = typeof p?.cwd === 'string' && p.cwd ? folderOf(p.cwd) : 'other';
+        const session = name(p?.source?.subagent?.thread_spawn?.parent_thread_id ?? p?.id);
+        read.push([folder, session]);
+        note(session, p?.cwd);
+        count = counter('codex', folder, session);
         continue;
       }
       const day = dayOf(line?.timestamp);
@@ -301,10 +303,11 @@ async function scan(args: string[]) {
     const file = join(antigravity, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
     if (!Sqlite || !recent(file)) continue;
     const folder = workspace(Sqlite, join(antigravity, 'conversations', `${id}.db`));
-    const project = label(folder === undefined ? 'other' : folderOf(folder));
-    if (project === undefined) continue;
-    files++;
-    const count = counter('antigravity', project, name(id));
+    const session = name(id);
+    const project = folder === undefined ? 'other' : folderOf(folder);
+    read.push([project, session]);
+    note(session, folder);
+    const count = counter('antigravity', project, session);
     let model: string | undefined;
     // The steps after a model response are the results of its tool calls, in their order: per call the rows its error counts for.
     let open: Usage[][] = [];
@@ -332,18 +335,48 @@ async function scan(args: string[]) {
     }
   }
 
-  const sorted = <T,>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => row);
+  // A session's repository: its line in sessions.jsonl, else the one of its last working folder that is still a git work tree.
+  const recorded = await sessionRepos();
+  const repoOfFolder = new Map<string, string | null | undefined>();
+  const repoOf = (session: string) => {
+    if (recorded.has(session)) return recorded.get(session)!;
+    for (const cwd of (cwds.get(session) ?? []).toReversed()) {
+      if (!repoOfFolder.has(cwd)) repoOfFolder.set(cwd, usageRepo(cwd));
+      const repo = repoOfFolder.get(cwd);
+      if (repo !== undefined) return repo;
+    }
+    return null;
+  };
+  const shown = (text: string) => (values['hash-projects'] ? createHash('sha256').update(text).digest('hex').slice(0, 12) : text);
+  // --project keeps a session whose repository or folder name contains the text, or whose label is the text.
+  const kept = (folder: string, repo: string | null) => !filter || [folder, repo].some((n) => n !== null && (n.toLowerCase().includes(filter) || shown(n) === values.project));
+  const sorted = <T extends Usage | Tokens>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).flatMap(([, { host, project, ...row }]) => {
+    const repo = repoOf(row.session);
+    return kept(project, repo) ? [{ host, project: shown(project), repo: repo === null ? null : shown(repo), ...row }] : [];
+  });
+  const rows = { usage: sorted(usage), tokens: sorted(tokens) };
   const report = {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),
-    files,
-    sessions: new Set([...usage.values(), ...tokens.values()].map((row) => `${row.host}\0${row.project}\0${row.session}`)).size,
+    files: read.filter(([folder, session]) => kept(folder, repoOf(session))).length,
+    sessions: new Set([...rows.usage, ...rows.tokens].map((row) => `${row.host}\0${row.project}\0${row.session}`)).size,
     skipped_lines: skipped,
-    usage: sorted(usage),
-    tokens: sorted(tokens),
+    ...rows,
   };
   check(report);
   console.log(values.json ? JSON.stringify(report, null, 2) : markdown(report));
+}
+
+// The repository of each session the SessionStart hook recorded in sessions.jsonl of the state folder; the last line of a session wins,
+// and a line whose session or repository is no name is skipped.
+async function sessionRepos() {
+  const state = process.env['XDG_STATE_HOME'];
+  const repos = new Map<string, string>();
+  for await (const text of lines(join(state && isAbsolute(state) ? state : join(homedir(), '.local', 'state'), 'cedarloom', 'sessions.jsonl'))) {
+    const line = parsed(text) as { session?: unknown; repo?: unknown } | undefined;
+    if (typeof line?.session === 'string' && NAME.test(line.session) && typeof line.repo === 'string' && USAGE_REPO.test(line.repo)) repos.set(line.session, line.repo.toLowerCase());
+  }
+  return repos;
 }
 
 // The privacy contract in code: a key outside the allowlist stops the output.
@@ -355,7 +388,7 @@ function check(value: unknown): void {
   }
 }
 
-// The table of /report: the ten most used names of each kind, with their host and errors, summed from the JSON rows alone.
+// The table of cedarloom report: the ten most used names of each kind, with their host and errors, summed from the JSON rows alone.
 function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] }) {
   const scope = report.since ? `since ${report.since}` : 'all time';
   if (!report.usage.length) return `No tool, skill or subagent use in Claude Code, Codex or Antigravity transcripts (${scope}).`;

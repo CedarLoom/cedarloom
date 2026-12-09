@@ -1,26 +1,21 @@
-// The Herdr runtime adapter (docs/runtime-adapters.md): runs one interactive Claude Code worker per job in a Herdr workspace on a detached git worktree.
-// Usage: node herdr.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
+// The Herdr runtime adapter (docs/runtime-adapters.md): runs one interactive Claude Code, Codex or Antigravity worker per job in a Herdr workspace on a detached git worktree.
+// Usage: node herdr.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
+import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 // A pane of `herdr pane list` (PaneInfo in Herdr's API schema): agent is the detected agent's label, null when none runs.
 type Pane = { pane_id: string; cwd?: string | null; foreground_cwd?: string | null; agent?: string | null; agent_status: string };
 
-const RESULT = '.cedarloom/result.json';
 const BRIEF = '.cedarloom/brief.md';
-// The worker reads the brief from its worktree, where Claude Code reads without asking.
+// The worker reads the brief from its worktree, where each host reads without asking.
 const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
-// Claude Code's permission modes a headless worker can work in (plan does no work).
-const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
-// The models and efforts the config loader allows for a role; Claude Code's --model and --effort take them.
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The variables that pick the Herdr server's socket (HERDR_SOCKET_PATH, else the session's folder under XDG_CONFIG_HOME or HOME): kept from start, so later calls reach the same server.
 const HERDR_VARS = ['HERDR_SESSION', 'HERDR_SOCKET_PATH', 'XDG_CONFIG_HOME', 'HOME'];
@@ -118,33 +113,6 @@ const closePanes = (job: Job, found: Pane[]) => {
   }
 };
 
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-function readResult(worktree: string): Result | null {
-  let fd: number;
-  try {
-    fd = openSync(join(worktree, RESULT), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new Error(`${RESULT} unreadable: ${(e as Error).message}`);
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
-    const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
-    const r = raw as Record<string, unknown>;
-    const text = (key: string) => {
-      const v = r[key] ?? null;
-      if (v !== null && typeof v !== 'string') throw new Error(`${RESULT}: ${key} is no string`);
-      return v;
-    };
-    const followUps = r['followUps'] ?? [];
-    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
-  } finally {
-    closeSync(fd);
-  }
-}
-
 // Appends line to the repository's info/exclude, shared by every worktree of it, unless it is there.
 function exclude(worktree: string, line: string) {
   const path = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
@@ -175,13 +143,12 @@ function exclude(worktree: string, line: string) {
 }
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort, 'worktrees-beside-clone': beside } = values;
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, host: { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile, 'worktrees-beside-clone': beside } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
-  if (mode !== undefined && !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
-  if (model !== undefined && !MODELS.includes(model)) throw new Error(`usage: --model must be one of ${MODELS.join(', ')}`);
-  if (effort !== undefined && !EFFORTS.includes(effort)) throw new Error(`usage: --effort must be one of ${EFFORTS.join(', ')}`);
+  const worker = workerOf(values);
+  const cli = PROGRAMS[worker.host];
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
@@ -205,6 +172,7 @@ function start(argv: string[]) {
     mkdirSync(dir, { recursive: true });
     // Herdr reports a pane's folder as the system resolves it, links included.
     worktree = realpathSync(worktree);
+    refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     // Keeps the brief and the result file out of the worker's commits and out of cleanup's count of untracked files.
     exclude(worktree, `/${BRIEF}`);
     exclude(worktree, `/${RESULT}`);
@@ -224,11 +192,11 @@ function start(argv: string[]) {
     writeJob({ job, repo, worktree, branch, herdrEnv });
     // Names match [a-z][a-z0-9_-]{0,31} and are unique among live agents.
     const agent = `cl-${job.replaceAll('-', '').slice(0, 29)}`;
-    // Herdr passes the arguments after -- to claude.
-    const flags = [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
-    herdr(herdrEnv, 'agent', 'start', agent, '--kind', 'claude', '--pane', pane, ...(flags.length ? ['--', ...flags] : []));
+    // Herdr's agent kinds are the hosts' programs; it passes the arguments after -- to that program.
+    const options = flags(worker);
+    herdr(herdrEnv, 'agent', 'start', agent, '--kind', cli, '--pane', pane, ...(options.length ? ['--', ...options] : []));
     // --wait returns once Herdr saw the turn start (or end), so status never reads the idle agent before it as waiting.
-    herdr(herdrEnv, 'agent', 'prompt', agent, PROMPT, '--wait', '--until', 'working', '--until', 'blocked', '--until', 'idle', '--until', 'done', '--timeout', '60000');
+    herdr(herdrEnv, 'agent', 'prompt', agent, prompt(worker.host, PROMPT), '--wait', '--until', 'working', '--until', 'blocked', '--until', 'idle', '--until', 'done', '--timeout', '60000');
   } catch (e) {
     // Undone here, as the caller gets no job id. A workspace that does not close may still run the agent: its job stays, for stop and cleanup.
     if (workspace !== undefined) {
@@ -240,7 +208,7 @@ function start(argv: string[]) {
     }
     git(repo, 'worktree', 'remove', '--force', worktree);
     rmSync(dir, { recursive: true, force: true });
-    if ((e as { code?: unknown }).code === 'agent_not_ready') throw new Error(`${(e as Error).message}; claude asked for input at startup, often the folder trust dialog: trust ${parent} in Claude Code once`);
+    if ((e as { code?: unknown }).code === 'agent_not_ready') throw new Error(`${(e as Error).message}; ${cli} asked for input at startup, often its folder trust question: trust ${parent} in it once`);
     throw e;
   }
   return { job, worktree, branch };
@@ -257,7 +225,7 @@ function jobStatus(job: Job, found: Pane[]) {
   if (states.some((s) => s !== 'idle' && s !== 'done')) return out('running', null);
   let result: Result | null;
   try {
-    result = readResult(job.worktree);
+    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return out('failed', null, (e as Error).message);
   }
@@ -290,6 +258,8 @@ function cleanup(id: string) {
   const found = panes(job);
   const { status: current } = jobStatus(job, found);
   if (current === 'running' || current === 'needs-you') return refuse(`the worker is ${current}; stop it first`);
+  // Read once the refusals passed, before the worktree goes.
+  let containers: Containers;
   if (existsSync(job.worktree)) {
     const unsaved = () => {
       const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
@@ -304,13 +274,15 @@ function cleanup(id: string) {
     closePanes(job, found);
     const after = unsaved();
     if (after) return refuse(after);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'remove', job.worktree);
   } else {
     closePanes(job, found);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

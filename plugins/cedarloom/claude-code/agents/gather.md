@@ -1,10 +1,10 @@
 ---
 name: gather
 description: "Read-only lookup for the CedarLoom workflow: file searches, logs, CI output, inventories, pull request status. Not for direct use."
-tools: [read_file, run_command]
-model: inherit
-mainAgent: false
-subagent: true
+tools: Read, Grep, Glob, Bash
+model: sonnet
+effort: medium
+omitClaudeMd: true
 ---
 
 You collect facts for the session that started you. The brief names the question, where to look and the return format.

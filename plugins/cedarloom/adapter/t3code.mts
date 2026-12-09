@@ -1,25 +1,20 @@
 // The T3 Code runtime adapter (docs/runtime-adapters.md): runs one CedarLoom worker per job as a T3 Code thread in a worktree T3 Code creates.
-// Usage: node t3code.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
+// Usage: node t3code.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { prompt, workerOf } from './hosts.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 // The fields of `t3 thread show --json` this adapter reads (OrchestratorMcpThreadDetail in T3 Code's packages/contracts/src/orchestratorMcp.ts).
 type Thread = { status: string; worktreePath?: string | null; branch?: string | null; pendingRequestCount: number };
 type Show = { thread: Thread; error: string | null };
 
-const RESULT = '.cedarloom/result.json';
-// Claude Code's permission modes a headless worker can work in (plan does no work).
-const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
-// The models and efforts the config loader allows for a role; Claude Code's --model and --effort take them.
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The thread states with no run left (TERMINAL_RUN_STATUSES in T3 Code's apps/server/src/cli/thread.ts, and idle). Any other state, one a later T3 Code adds included, counts as running,
 // so cleanup never removes a live worktree. T3 Code reports background work that will wake the thread again as waiting.
@@ -83,7 +78,7 @@ const gitWith = (input: string, dir: string, ...args: string[]) => {
 };
 const git = (dir: string, ...args: string[]) => gitWith('', dir, ...args);
 
-const t3 = (cwd: string, args: string[], input?: number, timeout?: number) => JSON.parse(run(cwd, program('t3'), args, input, timeout)) as unknown;
+const t3 = (cwd: string, args: string[], input?: number | string, timeout?: number) => JSON.parse(run(cwd, program('t3'), args, input, timeout)) as unknown;
 const show = (job: Job, timeout?: number) => t3(job.repo, ['thread', 'show', job.thread, '--messages', '0', '--json'], undefined, timeout) as Show;
 
 const readJob = (id: string): Job => {
@@ -99,33 +94,6 @@ const writeJob = (job: Job) => {
 // The worktree start recorded, or the one T3 Code reported since, for a start that gave up waiting for it.
 const worktreeOf = (job: Job, { thread }: Show) => job.worktree || (isAbsolute(thread.worktreePath ?? '') ? thread.worktreePath as string : '');
 
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-function readResult(worktree: string): Result | null {
-  let fd: number;
-  try {
-    fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new Error(`${RESULT} unreadable: ${(e as Error).message}`);
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
-    const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
-    const r = raw as Record<string, unknown>;
-    const text = (key: string) => {
-      const v = r[key] ?? null;
-      if (v !== null && typeof v !== 'string') throw new Error(`${RESULT}: ${key} is no string`);
-      return v;
-    };
-    const followUps = r['followUps'] ?? [];
-    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
-  } finally {
-    closeSync(fd);
-  }
-}
-
 // needs-you: a question or an approval waits in T3 Code, which only a person there answers; the run is still live.
 const state = ({ thread }: Show) => thread.pendingRequestCount > 0 ? 'needs-you' : ENDED.has(thread.status) ? 'ended' : 'running';
 // A thread that ended without a result: stopped when a person stopped or rolled back its run; failed when the run failed;
@@ -133,14 +101,17 @@ const state = ({ thread }: Show) => thread.pendingRequestCount > 0 ? 'needs-you'
 const WITHOUT_RESULT: Record<string, string> = { cancelled: 'stopped', interrupted: 'stopped', rolled_back: 'stopped', failed: 'failed' };
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, strict: true });
-  const { repo, branch, base, 'brief-file': briefFile, 'permission-mode': mode, model, effort } = values;
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, base: { type: 'string' }, 'brief-file': { type: 'string' }, host: { type: 'string' }, 'permission-mode': { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, strict: true });
+  const { repo, branch, base, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
-  if (mode !== undefined && !MODES.includes(mode)) throw new Error(`usage: --permission-mode must be one of ${MODES.join(', ')}`);
-  if (model !== undefined && !MODELS.includes(model)) throw new Error(`usage: --model must be one of ${MODELS.join(', ')}`);
-  if (effort !== undefined && !EFFORTS.includes(effort)) throw new Error(`usage: --effort must be one of ${EFFORTS.join(', ')}`);
-  if (model !== undefined || effort !== undefined) console.error(`--model and --effort are ignored: the T3 Code project's own model and effort apply`);
+  const { host, mode, model, effort } = workerOf(values);
+  // T3 Code's Claude models are full model ids, not the aliases a role names: a Claude worker runs on the project's default provider
+  // and model. Codex and Antigravity name their default provider instance, whose id is the driver kind and the host's name
+  // (defaultInstanceIdForDriver in T3 Code's packages/contracts), and reasoningEffort is Codex's effort option.
+  if (host === 'claude' && (model !== undefined || effort !== undefined)) console.error(`--model and --effort are ignored for claude: the T3 Code project's own model and effort apply`);
+  if (host !== 'claude' && model === undefined) throw new Error(`usage: --model is required for ${host}: T3 Code takes a provider only with its model`);
+  const selection = host === 'claude' ? [] : ['--provider', host, '--model', model as string, ...(effort === undefined ? [] : ['--option', `reasoningEffort=${effort}`])];
   // A thread starts in its project's default permission mode, which the t3 command cannot change.
   if (mode !== undefined) console.error(`--permission-mode ${mode} is ignored: the T3 Code project's own permission mode applies`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
@@ -184,7 +155,7 @@ function start(argv: string[]) {
     // without --branch it checks out a new throwaway branch (t3/<id>) at origin/<from>, which stands in for the detached HEAD.
     // The job folder is made before the launch, so a launched thread always gets its record.
     mkdirSync(jobsDir(), { recursive: true });
-    const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, '--json'], brief) as { threadId?: unknown };
+    const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, ...selection, '--json'], prompt(host, readFileSync(brief, 'utf8'))) as { threadId?: unknown };
     if (typeof launched.threadId !== 'string' || !launched.threadId) throw new Error('t3 thread start printed no thread id');
     // Recorded at once, so status, stop and cleanup reach the thread even when the wait below fails.
     const job: Job = { job: randomUUID(), thread: launched.threadId, repo, worktree: '', branch, t3Branch: null };
@@ -230,7 +201,7 @@ function status(id: string) {
   // A thread that ended without a result (a crash, a stop, a restart) failed; T3 Code's error of its last run says why.
   let result: Result | null;
   try {
-    result = worktree ? readResult(worktree) : null;
+    result = worktree ? readResult(worktree, () => git(job.repo, 'remote', 'get-url', 'origin')) : null;
   } catch (e) {
     return { job: id, status: 'failed', worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }
@@ -255,6 +226,8 @@ function cleanup(id: string) {
   const now = state(shown);
   if (now !== 'ended') return refuse(now === 'needs-you' ? 'the worker waits for an answer in T3 Code; answer or stop it first' : 'the worker is running; stop it first');
   const worktree = worktreeOf(job, shown);
+  // Read before the checks, so no slow engine call falls between the last check and the forced removal; without a worktree no folder names a container.
+  const containers: Containers = worktree ? jobContainers(worktree) : { stopped: [], kept: [] };
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
@@ -286,7 +259,7 @@ function cleanup(id: string) {
   const refs = git(job.repo, 'for-each-ref', '--format=%(refname)', checkpointRefs(job.thread));
   if (refs) gitWith(refs.split('\n').map((ref) => `delete ${ref}\n`).join(''), job.repo, 'update-ref', '--no-deref', '--stdin');
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

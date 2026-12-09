@@ -1,9 +1,10 @@
 import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 
 // Doc IDs are paths from the repository root: the concept pages live in site/docs, the in-depth pages are the repository docs.
-// One sidebar on every docs page: the top bar holds the CedarLoom sites, so the site's own pages are here.
+// One sidebar on every docs page but the CLI page, its own top bar item: the top bar holds the CedarLoom sites, so the site's own pages are here.
 const sidebars: SidebarsConfig = {
   docs: [
+    'site/docs/index',
     {
       type: 'category',
       label: 'Concepts',

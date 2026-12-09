@@ -2,9 +2,10 @@
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -13,7 +14,9 @@ const PLUGIN = 'cedarloom';
 // As the loader checks them (the plugin's config.mts): a repository as owner/repo, a GitHub login.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+const HOUR = 3_600_000;
 
+const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
   start | stop | status            start, stop or check the watcher (stop also stops its workers)
@@ -31,17 +34,22 @@ export const USAGE = `usage: cedarloom <command>
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
   doctor [--json]                  check the plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
+  ${REPORT_USAGE}
+                                   the most used tools, skills and subagents of your sessions, and a chart page of them
+  overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d) and held starts
   --help | --version`;
 
 export type Command =
   | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'config show' | 'config compare' | 'help' | 'version' }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
+  | { name: 'overview'; json: boolean; since: number }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
-  | { name: 'config set'; key: string[]; value: unknown };
+  | { name: 'config set'; key: string[]; value: unknown }
+  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean };
 
 class Usage extends Error {}
 
@@ -53,6 +61,7 @@ const repoArg = (value: string | undefined) => {
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
+  if (first === 'report') return report(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -68,6 +77,16 @@ export function parse(argv: string[]): Command {
       // The script's own check of a step: todo --check <kind> [<target>].
       if (second === '--check' && third && argv.length <= 4) return { name: 'todo', json: false, check: { kind: third, target: fourth ?? '' } };
       throw new Usage('todo [--json | --script <file>]');
+    case 'overview': {
+      const c: Command = { name: 'overview', json: false, since: 24 * HOUR };
+      for (let i = 1; i < argv.length; i++) {
+        const since = argv[i] === '--since' ? /^([1-9]\d{0,5})([mhd])$/.exec(argv[i + 1] ?? '') : null;
+        if (argv[i] === '--json') c.json = true;
+        else if (since) { c.since = Number(since[1]) * { m: HOUR / 60, h: HOUR, d: 24 * HOUR }[since[2] as 'm' | 'h' | 'd']; i++; }
+        else throw new Usage('overview [--json] [--since <number>m|h|d]');
+      }
+      return c;
+    }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'logs': {
@@ -119,8 +138,24 @@ export function parse(argv: string[]): Command {
   }
 }
 
+// The report's arguments; scan.mts checks the values.
+function report(args: string[]): Command {
+  const c: Command = { name: 'report', since: '7d', hashProjects: false };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '', value = args[i + 1];
+    if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
+    else if (arg === '--hash-projects') c.hashProjects = true;
+    else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--host' || arg === '--project')) {
+      if (arg === '--since') c.since = value;
+      else c[arg === '--host' ? 'host' : 'project'] = value;
+      i++;
+    } else throw new Usage(`report: not an argument here: ${arg}`);
+  }
+  return c;
+}
+
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 
 // The path of a dotted key. Under repos or watch.repos, a segment holding a / starts an owner/repo name that keeps its dots: up
 // to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos, o/site.github.io, merge), to
@@ -299,7 +334,7 @@ function logs(follow: boolean, lines: number) {
 }
 
 // A job of the watcher's `list`.
-export type Job = { repo: string; pr?: number; alerts?: string[]; issues?: number[]; schedule?: string; runtime: string; status: string; job: string };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; issue?: number; issues?: number[]; schedule?: string; runtime: string; started: string; status: string; job: string };
 const row = (j: Job) => {
   const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
   return [what, j.runtime, j.status, j.job].join('\t');
@@ -550,7 +585,11 @@ function skillFindings(plugin: string | undefined): Check[] {
         const file = join(root, 'skills', skill, 'SKILL.md');
         items.push(['skill', [`${name}:${nameIn(file, skill)}`, skill], file, join(root, 'skills', skill)]);
       }
-      for (const agent of entries(join(root, 'agents')).filter((f) => f.endsWith('.md'))) items.push(['subagent', [`${name}:${nameIn(join(root, 'agents', agent), agent.slice(0, -3))}`], join(root, 'agents', agent), join(root, 'agents', agent)]);
+      // The manifest's agents list, else the agents folder; a listed folder stands for its .md files.
+      const listed = (readJson(join(root, '.claude-plugin', 'plugin.json')) as { agents?: string | string[] } | undefined)?.agents;
+      const agentFiles = (listed ? [listed].flat().map((p) => join(root, p)) : [join(root, 'agents')])
+        .flatMap((p) => p.endsWith('.md') ? [p] : entries(p).filter((f) => f.endsWith('.md')).map((f) => join(p, f)));
+      for (const file of agentFiles) items.push(['subagent', [`${name}:${nameIn(file, basename(file, '.md'))}`], file, file]);
     }
   }
   for (const folder of distinct([join(claudeDir, 'agents'), join(cwd, '.claude', 'agents')])) {
@@ -585,7 +624,7 @@ const gh = (...args: string[]) => {
 function resolved(input: string | undefined, ...args: string[]) {
   const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
   if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
-  return JSON.parse(out.stdout) as { merge: boolean; watch: { repos: Record<string, string>; owners: string[]; exclude: string[] } };
+  return JSON.parse(out.stdout) as { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { repos: Record<string, string>; owners: string[]; exclude: string[] } };
 }
 
 // As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
@@ -780,8 +819,166 @@ function todo(c: Extract<Command, { name: 'todo' }>) {
   for (const s of steps) console.log(stepLine(s));
 }
 
+// The newest line of each key the watcher's log holds since its last start, as its note() writes them (`<time> <key>: <text>`, keys
+// lower case); of the whole log, as the label outlives a restart, the newest line of each key that says why it waits for the owner
+// (not the bare wait the watcher logs while the label is on), and the newest end line.
+// shortcut: reads the whole log, which grows by changed lines only; read its tail once a log grows too large for that.
+function logged(file: string) {
+  let lines: string[] = [];
+  try { lines = readFileSync(file, 'utf8').split('\n'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const start = lines.findLastIndex((l) => /^\S+ started$/.test(l));
+  const newest = new Map<string, { time: string; key: string; text: string }>();
+  const owner = new Map<string, string>();
+  lines.forEach((line, i) => {
+    const m = /^(\S+) (.+?): (.*)$/.exec(line);
+    if (!m?.[1] || !m[2] || m[3] === undefined) return;
+    if (i > start) newest.set(m[2].toLowerCase(), { time: m[1], key: m[2], text: m[3] });
+    // A coordinator's start ends the earlier line of each issue it took, which the watcher logs under the repository alone.
+    const took = / ready issues$/.test(m[2]) ? /^coordinator \S+ started for (#\d+(?:, #\d+)*)/.exec(m[3])?.[1] : undefined;
+    if (i > start && took) for (const n of took.match(/\d+/g) ?? []) newest.delete(`${m[2].replace(/ ready issues$/, '')}#${n}`.toLowerCase());
+    if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
+  });
+  return { newest, owner, ended: lines.findLast((l) => /^\S+ ended: /.test(l)) ?? null };
+}
+
+const ago = (time: string) => {
+  const m = Math.max(0, Math.floor((Date.now() - Date.parse(time)) / 60_000));
+  return Number.isNaN(m) ? '?' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
+};
+// By code points, so no emoji is split; a wide character still counts as one column.
+const cut = (text: string, width: number) => ([...text].length <= width ? text : `${[...text].slice(0, Math.max(0, width - 3)).join('')}...`);
+const printable = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+// Rows under their header, each column as wide as its widest cell, with control and bidirectional characters escaped. The flex
+// column takes what width leaves it, at least 8, and is cut to it; a last column that is not flex (a URL) follows uncut. A row's
+// detail follows it on a line of its own, indented and cut to width.
+function table(head: string[], rows: string[][], flex: number, details: string[] = [], width = 80): string {
+  const cells = [head, ...rows].map((r) => r.map(printable));
+  const widths = head.map((_, i) => Math.max(...cells.map((r) => [...(r[i] ?? '')].length)));
+  const last = head.length - 1;
+  const room = width - widths.reduce((sum, w, i) => sum + (i === flex || i === last ? 0 : w + 2), 0) - (flex === last ? 0 : 2);
+  widths[flex] = Math.min(widths[flex] ?? 0, Math.max(8, room));
+  return cells.map((r, k) => {
+    const pad = (c: string, w: number) => `${c}${' '.repeat(Math.max(0, w - [...c].length))}`;
+    const line = r.map((c, i) => (i === last && i !== flex ? c : pad(cut(c, widths[i] ?? 0), i === last ? 0 : widths[i] ?? 0))).join('  ').trimEnd();
+    const detail = k > 0 && details[k - 1] ? `\n  ${cut(printable(details[k - 1] ?? ''), width - 2)}` : '';
+    return line + detail;
+  }).join('\n');
+}
+
+// The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
+const FOLLOW_UP = /^CedarLoom follow-up \d+ of 2\b/;
+const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
+type FoundPr = { number: number; title: string; url: string; repository: { nameWithOwner: string; isFork: boolean; isArchived: boolean; viewerPermission: string | null } };
+type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: string }[] }; commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }; comments: { totalCount: number; nodes: { author: { login: string } | null; body: string }[] } };
+type Overview = ReturnType<typeof overview>;
+
+// What the watcher does, from its status, list and log and one GraphQL request: the open and recently merged pull requests of the
+// gh login in the watched repositories, and the titles of the issues and pull requests its jobs work on. GitHub that cannot be read
+// warns and leaves those parts empty.
+function overview(since: number) {
+  const s = watcher('status');
+  const cfg = resolved(undefined);
+  const jobs = inProgress(watcher<Job[]>('list'));
+  const log = logged(String(s['log']));
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : log.ended, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  const kindOf = (j: Job) => (j.issues ? 'coordinator' : j.schedule ? 'scheduled' : j.alerts ? 'fix' : j.followUp ? 'follow-up' : 'worker');
+  // Whole numbers only: they go into the GraphQL query.
+  const numbersOf = (j: Job) => (j.issues ?? [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])]).filter((n) => Number.isInteger(n) && n > 0);
+
+  // The hold texts the watcher logs (fix held, follow-up held, coordinator held, held: paused, due, held, <n> held, merges held on a
+  // red default branch) and an issue not picked, as the newest line of each key since its start; an issue a running coordinator took
+  // is no longer held, nor one a job works on.
+  const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
+  const holds = [...log.newest.values()].filter((l) => /^((follow-up|fix|coordinator|due,) )?held: |^\d+ held$|, merges held\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase()));
+  const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
+  const redRepo = (l: { key: string; text: string }) => (/^red at /.test(l.text) && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
+
+  // Each repository alias r<i> reads, in the same request, the titles and states of its jobs' and held items (n<number>) and, for a
+  // red default branch line, that branch's checks now (head); the names come from jobs.json and the log and are checked first.
+  const refs = new Map<string, { repo: string; numbers: Set<number>; head: boolean }>();
+  const ref = (repo: string) => refs.get(repo.toLowerCase()) ?? refs.set(repo.toLowerCase(), { repo, numbers: new Set(), head: false }).get(repo.toLowerCase())!;
+  for (const j of jobs) if (REPO.test(j.repo)) numbersOf(j).forEach((n) => ref(j.repo).numbers.add(n));
+  for (const l of holds) {
+    const item = itemOf(l.key), red = redRepo(l);
+    if (item) ref(item.repo).numbers.add(item.n);
+    if (red) ref(red).head = true;
+  }
+  const aliases = [...refs.values()];
+  const lookups = aliases.map((r, i) => `r${i}: repository(owner: ${JSON.stringify(r.repo.split('/')[0])}, name: ${JSON.stringify(r.repo.split('/')[1])}) { ${r.head ? 'head: defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } } ' : ''}${[...r.numbers].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { title state } ... on PullRequest { title state } }`).join(' ')} }`).join(' ');
+  const lookup = (repo: string) => data?.[`r${aliases.findIndex((r) => same(r.repo, repo))}`];
+  // shortcut: the newest 100 of each search, comments of a pull request its last 100; page through them once the watcher has more.
+  const query = `query($open: String!, $merged: String!) { viewer { login } open: search(type: ISSUE, query: $open, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergeStateStatus labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } comments(last: 100) { totalCount nodes { author { login } body } } } } } merged: search(type: ISSUE, query: $merged, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergedAt } } } ${lookups} }`;
+  // One cutoff, to the second, for the search and the filter.
+  const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
+  type Item = { title: string; state: string } | null;
+  type Data = { viewer?: { login: string } | null; open?: { issueCount: number; nodes: OpenNode[] } | null; merged?: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } | null } & Record<string, (Record<string, Item> & { head?: { target: { statusCheckRollup: { state: string } | null } } | null }) | null | undefined>;
+  // gh exits 1 when an alias fails (an issue deleted or transferred) and still prints the rest: that alias stays null.
+  const out = run('gh', ['api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}`], GH_LIMITS);
+  let data: Data | undefined;
+  try { data = (JSON.parse(out.stdout) as { data?: Data }).data; } catch { /* reported below */ }
+  // Each search on its own: one that failed warns and leaves its part empty, the other and the aliases still count.
+  for (const part of ['open', 'merged'] as const) {
+    const found = data?.[part];
+    if (!found) warn(`${part} pull requests not read: gh api graphql: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+    else if (found.issueCount > 100) console.error(`note: the newest 100 of ${found.issueCount} ${part} pull requests of the gh login read`);
+  }
+
+  // A repository in watch.repos, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
+  // Fewer than 2 among the newest 100 comments of a pull request with more is not known: null.
+  const followUps = (p: OpenNode) => {
+    const n = p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
+    return n < 2 && p.comments.totalCount > p.comments.nodes.length ? null : n;
+  };
+  const watched = (r: FoundPr['repository']) => Object.keys(cfg.watch.repos).some((k) => same(k, r.nameWithOwner))
+    || (cfg.watch.owners.some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
+      && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !cfg.watch.exclude.some((k) => same(k, r.nameWithOwner)));
+  const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
+    const repo = p.repository.nameWithOwner;
+    return {
+      repo, number: p.number, title: p.title, url: p.url,
+      checks: p.commits.nodes[0]?.commit.statusCheckRollup?.state.toLowerCase() ?? 'none', mergeState: p.mergeStateStatus.toLowerCase(),
+      watcher: log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
+      followUps: followUps(p),
+      needsOwner: p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null,
+    };
+  }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
+  const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
+    .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job }));
+  // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
+  // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
+  const over = (l: { key: string; text: string }) => {
+    const item = itemOf(l.key), red = redRepo(l);
+    const read = lookup(item?.repo ?? red ?? '');
+    if (!read) return false;
+    if (item) return read[`n${item.n}`]?.state !== 'OPEN';
+    return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
+  };
+  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
+  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held };
+}
+
+function printOverview(o: Overview) {
+  const h = o.health;
+  console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
+  console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
+  console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  const section = (title: string, rows: string[][], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
+  const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
+  section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'WHAT'], work, 4, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
+  const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, `${p.followUps ?? '?'}/2`, p.title, p.url]);
+  section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => p.needsOwner ?? p.watcher ?? '')));
+  const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
+  section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
+  const held = o.held.map((l) => [`${ago(l.time)} ago`, l.at]);
+  section('Held starts', held, () => table(['SINCE', 'WHERE'], held, 1, o.held.map((l) => l.reason)));
+}
+
 // The marketplace source the README installs from, as owner/repo#branch.
 const SOURCE = 'CedarLoom/cedarloom#stable';
+// Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
+const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
 type HostName = 'claude-code' | 'codex' | 'antigravity';
 // A row of config compare: CedarLoom's suggested value of a host's key, the machine's, and for a difference the fix. missing: a
 // value is not set or not read (null), or the host is not installed.
@@ -815,6 +1012,36 @@ function tomlTables(text: string): Map<string, Record<string, string>> {
     if (pair) at[pair[1] ?? ''] = pair[2] ?? pair[3] ?? pair[4] ?? '';
   }
   return tables;
+}
+
+// Codex's fingerprint of a plugin folder (plugin_fingerprint.rs in codex-rs/hooks): a plugin hook's trust holds while its
+// trusted_content_hash equals it, so any change to the folder, a plugin update included, needs trust again. null where Codex cannot
+// fingerprint the folder and skips the hooks.
+function codexFingerprint(root: string): string | null {
+  const hash = createHash('sha256').update('codex-plugin-bundle-v1');
+  const length = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  try {
+    const pending = [root];
+    for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+      const name = Buffer.from(relative(root, path));
+      if (path !== root && /^(__pycache__|\.venv)$|\.(pyc|egg-info)$/.test(basename(path))) continue;
+      hash.update(length(name.length)).update(name);
+      // Opened without following a link or waiting on a FIFO, so the entry hashed is the entry checked.
+      const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      try {
+        const stat = fstatSync(fd);
+        if (stat.isDirectory()) {
+          hash.update('directory');
+          pending.push(...readdirSync(path).sort((a, b) => Buffer.compare(Buffer.from(b), Buffer.from(a))).map((entry) => join(path, entry)));
+        } else if (stat.isFile() && path !== root) {
+          const bytes = readFileSync(fd);
+          if (bytes.length !== stat.size) return null;
+          hash.update('file').update(length(stat.size)).update(bytes);
+        } else return null;
+      } finally { closeSync(fd); }
+    }
+  } catch { return null; }
+  return `sha256:${hash.digest('hex')}`;
 }
 
 const readJson = (file: string): unknown => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
@@ -863,15 +1090,17 @@ function compare(): Row[] {
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // Codex names a trusted plugin hook <plugin id>:<hooks file>:<event in snake case>:<group>:<hook>.
-    // shortcut: a trusted hook that changed since needs trust again, which Codex checks by a hash this does not compute; compare it if that misleads.
     const hooks = (readJson(join(cache, codexVersion, 'hooks', 'codex.json')) as { hooks?: Record<string, { hooks?: unknown[] }[]> } | undefined)?.hooks ?? {};
     const keys = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g, i) => (g.hooks ?? []).map((_, k) => `hooks.state."${id}:hooks/codex.json:${event.replace(/(?<=.)([A-Z])/g, '_$1').toLowerCase()}:${i}:${k}"`)));
+    // shortcut: trusted_hash counts by its presence, not against Codex's hash of the hook's TOML form, so a Codex update that changes
+    // that form goes unseen; ask Codex (app-server hooks/list) if that misleads.
+    const fingerprint = codexFingerprint(join(cache, codexVersion));
     rows.push(
       compared('codex', 'installed', true, true, ''),
       compared('codex', 'version', latest, codexVersion, versionFix(`codex plugin marketplace upgrade ${MARKETPLACE} && codex plugin add ${id}`)),
       compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
       compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
-      compared('codex', 'hooks', true, keys.length ? keys.every((k) => tables.get(k)?.['trusted_hash'] && tables.get(k)?.['enabled'] !== 'false') : null, keys.length ? 'trust the CedarLoom hooks in Codex: /hooks' : `hooks/codex.json not read in ${join(cache, codexVersion)}: codex plugin remove ${id} && codex plugin add ${id}`),
+      compared('codex', 'hooks', true, keys.length ? keys.every((k) => tables.get(k)?.['trusted_hash'] && fingerprint !== null && tables.get(k)?.['trusted_content_hash'] === fingerprint && tables.get(k)?.['enabled'] !== 'false') : null, keys.length ? 'trust the CedarLoom hooks in Codex: /hooks' : `hooks/codex.json not read in ${join(cache, codexVersion)}: codex plugin remove ${id} && codex plugin add ${id}`),
     );
   }
 
@@ -880,13 +1109,13 @@ function compare(): Row[] {
   let plugins: unknown;
   try { plugins = JSON.parse(listed?.stdout ?? ''); } catch { /* not installed */ }
   const agyPlugin = (Array.isArray(plugins) ? plugins : []).find((p): p is Doc => isObject(p) && p['name'] === PLUGIN);
-  if (!agyPlugin) absent('antigravity', `from a clone of ${SOURCE.split('#')[0]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`);
+  if (!agyPlugin) absent('antigravity', AGY_INSTALL);
   else {
     installedHosts.push('antigravity');
     if (typeof agyPlugin['path'] === 'string') loader ??= agyPlugin['path'];
     rows.push(
       compared('antigravity', 'installed', true, true, ''),
-      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(`from a clone of ${SOURCE.split('#')[0]} at ${SOURCE.split('#')[1]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`)),
+      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(AGY_INSTALL)),
       compared('antigravity', 'enabled', true, typeof agyPlugin['enabled'] === 'boolean' ? agyPlugin['enabled'] : null, `agy plugin enable ${PLUGIN}`),
     );
   }
@@ -895,7 +1124,7 @@ function compare(): Row[] {
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
   if (!loaderFile) return rows;
   const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
-  type Resolved = { files: Record<string, string>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
+  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = (args: string[], options: SpawnSyncOptions = {}): Resolved => {
     const out = run(process.execPath, [loaderFile, ...args, '--json'], options);
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
@@ -918,19 +1147,39 @@ function compare(): Row[] {
   };
   for (const host of installedHosts) {
     for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
-    // A candidate's model and effort; a role's first candidate on the host, else the host's default, as the loader's session line names it.
+    // A candidate's model and effort; a graded role's row on the host, else its first candidate there, else the host's default, as the
+    // loader's session line names it.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
-    const pair = (v: Doc) => model((v['candidates'] as Doc[]).find((c) => c['host'] === (host === 'claude-code' ? 'claude' : host)));
-    // Each reviewer as its candidate list in order, or a command by its text.
-    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
+    const own = host === 'claude-code' ? 'claude' : host;
+    const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['host'] === own));
+    // Each reviewer as its grade and row on the host, its candidate list in order, or a command by its text.
+    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
-    const fix = (role: string, layer: unknown) => (layer === 'machine' ? `cedarloom config set models.${role} null` : `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`);
-    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested.models[role]), pair(actual.models[role]), fix(role, actual.models[role]['layer'])));
-    rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default')?.['layer'])));
+    // A default role differs only by the machine config's row of its grade.
+    const fix = (role: string, v: Doc | undefined) => {
+      const layer = v?.['layer'];
+      if (layer === 'machine') return `cedarloom config set models.${role} null`;
+      if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
+      return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
+    };
+    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role])));
+    rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
     rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: HostName[] = ['claude-code', 'codex', 'antigravity'];
   return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
+}
+
+// Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
+const REPORT_LIMITS = { timeout: 1_260_000, killSignal: 'SIGKILL' } as const;
+// The usage table of scan.mts, then the page path report.mts prints; a refusal or timeout of either exits 1.
+function usageReport(c: Extract<Command, { name: 'report' }>) {
+  const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
+  for (const script of ['scan.mts', 'report.mts']) {
+    const out = run(process.execPath, [join(folderOf(PLUGIN), script), ...args], REPORT_LIMITS);
+    if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
+    process.stdout.write(out.stdout);
+  }
 }
 
 function main(c: Command) {
@@ -946,6 +1195,11 @@ function main(c: Command) {
     case 'update': return update();
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
+    case 'report': return usageReport(c);
+    case 'overview': {
+      const o = overview(c.since);
+      return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);
+    }
     case 'config show': {
       const out = run(process.execPath, [loaderPath(), process.cwd()], { stdio: 'inherit' });
       process.exitCode = out.status;

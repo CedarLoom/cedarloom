@@ -24,7 +24,7 @@
       },
       {
         "args": [
-          "hooks/mishap-line.mts"
+          "hooks/monitor.mts"
         ]
       }
     ],
@@ -50,6 +50,11 @@
   },
   "skills": [
     {
+      "name": "assistant",
+      "description": "Answers you from any session: where the watcher and its workers stand, the issues you ask it to file, and work started on an issue only on your word. Load it in an Orca bot chat, T3 Code, Claude Code Remote Control or a terminal.",
+      "autoinvoke": false
+    },
+    {
       "name": "audit",
       "description": "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence, changing nothing; with fix, applies the findings as line cuts and one diff per finding, each on your approval.",
       "autoinvoke": false
@@ -65,6 +70,11 @@
       "autoinvoke": false
     },
     {
+      "name": "coordinate",
+      "description": "Turns a goal into issues, or takes given issues, starts one worker per issue in the configured runtime and tracks them; the watcher follows up on and merges their pull requests. Start it with a repository path, then issue numbers or a goal.",
+      "autoinvoke": false
+    },
+    {
       "name": "maintain",
       "description": "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger.",
       "autoinvoke": false
@@ -72,11 +82,6 @@
     {
       "name": "mishaps",
       "description": "Ranks the causes in the mishap log by how often they were seen and proposes one change for each of the top five, for you to decide.",
-      "autoinvoke": false
-    },
-    {
-      "name": "report",
-      "description": "Shows the most used tools, skills and subagents of your Claude Code, Codex and Antigravity sessions for a period, with their error counts, from the local transcripts, and writes a chart page of them and the mishap log.",
       "autoinvoke": false
     },
     {

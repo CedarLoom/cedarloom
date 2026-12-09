@@ -12,21 +12,23 @@ import { initRepo } from './git-repo.mjs';
 const SCRIPT = fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url));
 
 test('terminal adapter: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
-  const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });
-  const at = (o) => terminalStatus({ alive: true, state: null, message: null, result: null, error: null, ...o });
+  const result = (reason) => ({ pr: null, summary: 's', followUps: [], parked: [], question: null, reason });
+  const at = (o) => terminalStatus({ alive: true, state: null, message: null, result: null, error: null, writing: false, ...o });
   assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
   assert.deepEqual(at({ alive: false, result: result('gave up') }), { status: 'failed', result: result('gave up') });
   assert.deepEqual(at({ state: 'needs-you', message: 'Claude needs your permission to use Bash' }), { status: 'needs-you', result: null, reason: 'Claude needs your permission to use Bash' });
   assert.deepEqual(at({ state: 'running' }), { status: 'running', result: null });
   // A result file that does not parse yet while the worker runs is one it is still writing.
-  assert.deepEqual(at({ error: 'not JSON' }), { status: 'running', result: null });
+  assert.deepEqual(at({ error: 'not JSON', writing: true }), { status: 'running', result: null });
+  // A result file that parsed and was refused stays refused.
+  assert.deepEqual(at({ error: 'pr refused' }), { status: 'failed', result: null, reason: 'pr refused' });
   assert.deepEqual(at({ alive: false, error: 'not JSON' }), { status: 'failed', result: null, reason: 'not JSON' });
   assert.deepEqual(at({ alive: false, state: 'needs-you' }), { status: 'stopped', result: null });
 });
 
-// A stand-in for interactive claude: records its arguments, waits for the test's go, writes the result file and stays open, as a session does.
+// A stand-in for interactive claude: records its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
 const FAKE_CLAUDE = `#!/bin/sh
-echo "$@" > "$ARGS_FILE"
+printf '%s\\n%s\\n' "$*" "$COMPOSE_PROJECT_NAME" > "$ARGS_FILE"
 while [ ! -e "$GO_FILE" ]; do sleep 0.1; done
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json
@@ -62,12 +64,14 @@ test('terminal adapter: start launches the script through the prefix, claude get
   };
   writeFileSync(join(root, 'brief.md'), 'the brief');
 
-  const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+  const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
   const dir = join(state, 'cedarloom', 'terminal-adapter', job);
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
   // The prompt names the brief's copy in the worktree.
   const args = readFileSync(join(root, 'args'), 'utf8');
   assert.ok(args.startsWith(`--permission-mode acceptEdits --settings ${join(dir, 'settings.json')} `) && args.includes('.cedarloom/brief.md'), args);
+  // The launch script sets the Compose project: the terminal window does not inherit this call's environment.
+  assert.ok(args.endsWith(`\nrepo-${job.slice(0, 8)}\n`), args);
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'brief.md'), 'utf8'), 'the brief');
   assert.equal(adapter('status', job).out.status, 'running');
 
@@ -81,6 +85,6 @@ test('terminal adapter: start launches the script through the prefix, claude get
   writeFileSync(join(root, 'go'), '');
   await until(job, 'done');
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } } });
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });

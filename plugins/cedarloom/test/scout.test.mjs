@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BadInput, Refused, parseSources, prepare } from '../skills/scout/scout.mts';
+import { BadInput, Refused, parseSources, prepare, run } from '../skills/scout/scout.mts';
 import { GIT } from '../skills/audit/token-budget.mjs';
 
 const repo = () => {
@@ -13,30 +13,34 @@ const repo = () => {
   return root;
 };
 
-test('parseSources reads the three source forms and the watch list', () => {
+test('parseSources reads the three source forms, the required marker, the watch list and the skipped items', () => {
   const parsed = parseSources([
-    'Unconfirmed',
     '## Sources',
-    '- `cc-changelog`: Claude Code changelog, `anthropics/claude-code` `CHANGELOG.md`',
-    '- `orca-releases`: Orca, releases, `stablyai/orca` releases',
-    '- `orca-docs`: Orca docs, https://orca.dev/docs',
+    '- `cc-changelog` required: Claude Code changelog, `anthropics/claude-code` `CHANGELOG.md`',
+    '- `orca-releases` proposed: Orca, releases, `stablyai/orca` releases',
+    '- `orca-docs` required: Orca docs, https://orca.dev/docs',
     '## Watch list',
     '- Code Mode',
+    '## Skipped',
+    '- lsof',
   ].join('\n'));
   assert.deepEqual(parsed, {
-    unconfirmed: true,
     sources: [
-      { id: 'cc-changelog', name: 'Claude Code changelog', repo: 'anthropics/claude-code', file: 'CHANGELOG.md' },
-      { id: 'orca-releases', name: 'Orca, releases', releases: 'stablyai/orca' },
-      { id: 'orca-docs', name: 'Orca docs', url: 'https://orca.dev/docs' },
+      { id: 'cc-changelog', required: true, name: 'Claude Code changelog', repo: 'anthropics/claude-code', file: 'CHANGELOG.md' },
+      { id: 'orca-releases', required: false, name: 'Orca, releases', releases: 'stablyai/orca' },
+      { id: 'orca-docs', required: true, name: 'Orca docs', url: 'https://orca.dev/docs' },
     ],
     watch: ['Code Mode'],
+    skipped: ['lsof'],
   });
+  for (const marker of ['', ' optional']) {
+    assert.throws(() => parseSources(`## Sources\n- \`x\`${marker}: X, \`a/b\` releases`), BadInput, marker);
+  }
 });
 
 test('parseSources refuses a source a shell or a fetch could misread', () => {
   for (const where of ['`a/b` `../secret`', '`a/b; rm -rf ~` releases', 'http://example.com', 'https://localhost/x', 'https://localhost./x', 'https://127.0.0.1/x', 'https://[::1]/x', 'file:///etc/passwd']) {
-    assert.throws(() => parseSources(`## Sources\n- \`x\`: X, ${where}`), BadInput, where);
+    assert.throws(() => parseSources(`## Sources\n- \`x\` required: X, ${where}`), BadInput, where);
   }
 });
 
@@ -69,4 +73,61 @@ test('prepare keeps the folder out of git and refuses a link or tracked files', 
   symlinkSync(target, exclude);
   assert.throws(() => prepare(linkExclude), { code: 'ELOOP' });
   assert.equal(readFileSync(target, 'utf8'), 'keep\n');
+});
+
+test('the run lists each dependency, action, image and program no source covers, from any worktree of the clone', () => {
+  const root = repo();
+  const files = {
+    'package.json': JSON.stringify({ dependencies: { '@lhci/cli': '1', '@docusaurus/core': '3', 'chart.js': '4' }, devDependencies: { typescript: '5', '@types/node': '22' } }),
+    'empty/package.json': 'null',
+    'test/fixtures/package.json': JSON.stringify({ dependencies: { fixture: '1' } }),
+    'requirements.txt': '# tools\nrequests>=2\n-r dev.txt\ngit+https://example.com/tool.git\n',
+    'pyproject.toml': `[project]\ndependencies = [\n  "tomli>=1.1; python_version < '3.11'",\n  # "old>=1",\n] # core\n`,
+    'go.mod': 'module x\nrequire (\n\tgithub.com/spf13/cobra/v2 v2.0.0\n\tgolang.org/x/sys v0.1.0 // indirect\n)\n',
+    '.github/workflows/ci.yml': 'steps:\n  - uses: actions/checkout@abc # v4\n  - uses: github/codeql-action/init@def\n  - uses: ./local\n',
+    'Dockerfile': 'FROM node:22-slim AS build\nFROM build\nFROM ghcr.io/org/base@sha256:00\n',
+    'src/main.mjs': "spawnSync('gh', ['pr']);\nexecFileSync('/usr/bin/podman', []);\nconst rows = db.exec('SELECT 1');\n",
+    'src/main.test.mjs': "spawnSync('mkfifo', []);\n",
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(join(root, file, '..'), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  const git = (...args) => execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]);
+  git('add', '.');
+  git('commit', '-qm', 'files');
+  const worktree = join(mkdtempSync(join(tmpdir(), 'scout-wt-')), 'wt');
+  git('worktree', 'add', '-q', '--detach', worktree);
+  mkdirSync(join(root, '.cedarloom/scout'), { recursive: true });
+  writeFileSync(join(root, '.cedarloom/scout/sources.md'), [
+    '## Sources',
+    '- `typescript-eslint` required: typescript-eslint, `typescript-eslint/typescript-eslint` releases',
+    '- `gh-docs` proposed: GitHub CLI manual, https://cli.github.com/manual',
+    '- `gh` required: GitHub CLI, `cli/cli` releases',
+    '- `checkout` required: checkout, `actions/checkout` releases',
+    '- `docusaurus` required: Docusaurus, `facebook/docusaurus` releases',
+    '- `chartjs` proposed: Chart.js, `chartjs/Chart.js` releases',
+    '- `cobra-releases` required: Cobra, `spf13/cobra` releases',
+    '## Skipped',
+    '- requests',
+  ].join('\n'));
+
+  const out = JSON.parse(run(worktree));
+  assert.equal(out.folder, join(realpathSync(root), '.cedarloom/scout'));
+  assert.deepEqual(out.sources.map((s) => [s.id, s.required]), [['typescript-eslint', true], ['gh-docs', false], ['gh', true], ['checkout', true], ['docusaurus', true], ['chartjs', false], ['cobra-releases', true]]);
+  assert.deepEqual(out.missing.map((i) => `${i.kind} ${i.name}`).sort(), [
+    'action github/codeql-action',
+    'dependency @lhci/cli',
+    'dependency tomli',
+    'dependency typescript',
+    'image ghcr.io/org/base',
+    'image node',
+    'program podman',
+  ]);
+});
+
+test('the run refuses a bare clone', () => {
+  const bare = mkdtempSync(join(tmpdir(), 'scout-bare-'));
+  execFileSync(GIT, ['init', '-q', '--bare', bare]);
+  assert.throws(() => run(bare), Refused);
 });

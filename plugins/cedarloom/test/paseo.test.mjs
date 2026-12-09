@@ -46,7 +46,7 @@ function setup(name, more = {}) {
 
 test('start passes the worker options to paseo agent run, and status maps paseo agent inspect', () => {
   const { repo, adapter, brief, paseo, agent } = setup('status');
-  const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'acceptEdits', '--model', 'opus', '--effort', 'high').out;
+  const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'acceptEdits', '--model', 'opus', '--effort', 'high').out;
   assert.equal(readFileSync(join(worktree, '.cedarloom/brief.md'), 'utf8'), 'work');
   assert.deepEqual(paseo().calls, [
     ['workspace', 'create', '--isolation', 'local', '--path', worktree, '--title', 'main'],
@@ -69,7 +69,7 @@ test('start passes the worker options to paseo agent run, and status maps paseo 
   assert.deepEqual(status(), ['failed', 'Paseo reports an error for the worker, which left no .cedarloom/result.json']);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"s","question":"q"}');
   agent({ Status: 'idle' });
-  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], question: 'q', reason: null });
+  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], parked: [], question: 'q', reason: null });
   assert.deepEqual(status(), ['done', null]);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"r"}');
   assert.deepEqual(status(), ['failed', null]);
@@ -89,13 +89,13 @@ const worktrees = (repo) => execFileSync('git', ['-C', repo, 'worktree', 'list',
 
 test('start refuses dontAsk, which Paseo has no mode for, and leaves nothing', () => {
   const { repo, adapter, brief } = setup('dontask');
-  assert.equal(adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'dontAsk').code, 2);
+  assert.equal(adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'dontAsk').code, 2);
   assert.equal(worktrees(repo), 1);
 });
 
 test('start fails when the first turn did not start, archives the workspace and removes the worktree', () => {
   const { repo, adapter, brief, paseo } = setup('created', { FAKE_PASEO_RUN_STATUS: 'created' });
-  assert.equal(adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto').code, 2);
+  assert.equal(adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto').code, 2);
   assert.equal(worktrees(repo), 1);
   assert.equal(paseo().workspaces.ws1.archived, true);
   assert.equal(paseo().agents.agent2.Archived, true);
@@ -103,7 +103,7 @@ test('start fails when the first turn did not start, archives the workspace and 
 
 test('cleanup refuses a running worker and unpushed commits, then removes the worktree and archives the workspace', () => {
   const { repo, adapter, brief, paseo, agent } = setup('cleanup');
-  const { job, worktree } = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto').out;
+  const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto').out;
   assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is running; stop it first' }, stderr: '' });
 
   const git = (...a) => execFileSync('git', ['-C', worktree, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe' });
@@ -116,7 +116,7 @@ test('cleanup refuses a running worker and unpushed commits, then removes the wo
   assert.equal(existsSync(join(worktree, 'x.txt')), true);
 
   git('push', '-q', 'origin', 'HEAD:refs/heads/work');
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true }, stderr: '' });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } }, stderr: '' });
   assert.equal(existsSync(worktree), false);
   assert.equal(paseo().workspaces.ws1.archived, true);
 });
@@ -124,7 +124,7 @@ test('cleanup refuses a running worker and unpushed commits, then removes the wo
 test('a start that cannot archive its workspace keeps the job and the worktree, and cleanup by the job id removes them', () => {
   const { repo, adapter, brief, paseo, paseoState } = setup('kept', { FAKE_PASEO_RUN_STATUS: 'created' });
   writeFileSync(paseoState, JSON.stringify({ next: 1, workspaces: {}, agents: {}, calls: [], failWorkspaceArchive: true }));
-  const started = adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto');
+  const started = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('work'), '--permission-mode', 'auto');
   assert.equal(started.code, 2);
   const job = /run cleanup for job ([0-9a-f-]{36})/.exec(started.stderr)[1];
   assert.equal(worktrees(repo), 2);
@@ -133,6 +133,6 @@ test('a start that cannot archive its workspace keeps the job and the worktree, 
   assert.equal(worktrees(repo), 2);
   // A workspace Paseo no longer knows counts as archived.
   writeFileSync(paseoState, JSON.stringify({ ...paseo(), workspaces: {}, failWorkspaceArchive: false }));
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true }, stderr: '' });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } }, stderr: '' });
   assert.equal(worktrees(repo), 1);
 });

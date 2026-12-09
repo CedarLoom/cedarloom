@@ -1,13 +1,15 @@
-// The terminal runtime (docs/runtime-adapters.md#the-terminal-runtime): runs one interactive `claude` per job in a new window of the
-// user's terminal app, in a detached git worktree set up as the plain adapter does, so the user can watch and answer it.
-// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --permission-mode <mode>
+// The terminal runtime (docs/runtime-adapters.md#the-terminal-runtime): runs one interactive worker (`claude`, `codex` or `agy`) per
+// job in a new window of the user's terminal app, in a detached git worktree set up as the plain adapter does, so the user can watch
+// and answer it.
+// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode>
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BRIEF, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
+import { args, PROGRAMS } from './hosts.mts';
+import { BRIEF, composeProject, git, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
@@ -43,11 +45,11 @@ function readSmall(path: string): string | null {
 
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
 // end on its own. alive: the recorded worker runs; state: what the hooks last wrote; message: the Notification hook's text; error: why
-// the result file did not parse.
-export function terminalStatus({ alive, state, message, result, error }: { alive: boolean; state: string | null; message: string | null; result: Result | null; error: string | null }): { status: Status; result: Result | null; reason?: string } {
+// the result file was refused; writing: it is no JSON yet.
+export function terminalStatus({ alive, state, message, result, error, writing }: { alive: boolean; state: string | null; message: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status; result: Result | null; reason?: string } {
   if (result) return { status: result.reason === null ? 'done' : 'failed', result };
   // A worker that still runs may be writing the file: it counts once it parses.
-  if (error && !alive) return { status: 'failed', result: null, reason: error };
+  if (error && !(alive && writing)) return { status: 'failed', result: null, reason: error };
   if (alive) return state === 'needs-you' ? { status: 'needs-you', result: null, ...(message ? { reason: message } : {}) } : { status: 'running', result: null };
   return { status: 'stopped', result: null };
 }
@@ -55,13 +57,13 @@ export function terminalStatus({ alive, state, message, result, error }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, flags, brief, values }) => {
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
-    const claude = program('claude');
+    const cli = program(PROGRAMS[worker.host]);
     writeBrief(worktree, brief);
-    // Hooks of the worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
+    // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.
     // Each hook process writes its own temporary file ($$), so hooks that run at once do not share one.
     const put = (name: string, from: string) => `${from} > ${quoted(join(dir, `${name}.`))}$$.tmp && mv ${quoted(join(dir, `${name}.`))}$$.tmp ${quoted(join(dir, name))}`;
@@ -75,16 +77,21 @@ function start(argv: string[]) {
         PostToolUse: [{ matcher: '*', ...working }],
       },
     };
-    writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`);
+    // shortcut: Codex and Antigravity sessions get no such hooks, so they read as running until they end; add their hooks once a
+    // worker on them waits unseen.
+    if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`);
+    const extra = worker.host === 'claude' ? ['--settings', join(dir, 'settings.json')] : [];
     const script = join(dir, 'run.sh');
     writeFileSync(script, [
       '#!/bin/sh',
-      `# CedarLoom worker ${job}: records its process, then becomes claude in the worktree.`,
+      `# CedarLoom worker ${job}: records its process, then becomes ${PROGRAMS[worker.host]} in the worktree.`,
       'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
+      // In the script, since the window's environment is the terminal app's, not this call's.
+      `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
-      `exec ${quoted(claude)} ${flags.map(quoted).join(' ')} --settings ${quoted(join(dir, 'settings.json'))} ${quoted(PROMPT)}`,
+      `exec ${[cli, ...args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
       '',
     ].join('\n'), { mode: 0o700 });
     writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
@@ -105,7 +112,7 @@ function start(argv: string[]) {
   }, ['terminal-command']);
 }
 
-// The launch script's call: records its own process, which then becomes claude, so status and stop follow that process.
+// The launch script's call: records its own process, which then becomes the host's CLI, so status and stop follow that process.
 function record(folder: string, pidText: string) {
   const pid = Number(pidText);
   if (!isAbsolute(folder) || !Number.isInteger(pid) || pid !== process.ppid) throw new Error('usage: record takes the job folder and the process id of the launch script that runs it');
@@ -120,10 +127,11 @@ function status(id: string) {
   const dir = join(jobsDir(), id);
   let result: Result | null = null;
   let error: string | null = null;
-  try { result = readResult(job.worktree); } catch (e) { error = (e as Error).message; }
+  let writing = false;
+  try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; writing = e instanceof SyntaxError; }
   let message: string | null = null;
   try { const m: unknown = JSON.parse(readSmall(join(dir, 'notice.json')) ?? 'null')?.message; if (typeof m === 'string' && m) message = m.slice(0, 1000); } catch { /* no notice text */ }
-  const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), message, result, error });
+  const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), message, result, error, writing });
   return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
 
