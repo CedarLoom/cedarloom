@@ -7,12 +7,15 @@ export interface CedarLoomSite {
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 // Pinned commit of CedarLoom/cedarloom that brand/sites.json comes from.
-const brandCommit = 'e06ee70147ec42fbe8b8436a9072a2296cda141c';
+const brandCommit = '9d4e9dae277a15b3f928767467def250eb75d489';
 
 const fallbackSites: readonly CedarLoomSite[] = [
-  { label: 'Workflow', url: 'https://cedarloom.github.io/cedarloom/', order: 1 },
-  { label: 'Directory', url: 'https://cedarloom.github.io/directory/', order: 2 },
-  { label: 'Orca plugins', url: 'https://cedarloom.github.io/orca/', order: 3 },
+  { label: 'Home', url: 'https://cedarloom.github.io/', order: 1 },
+  { label: 'Workflow', url: 'https://cedarloom.github.io/cedarloom/', order: 2 },
+  { label: 'CLI', url: 'https://cedarloom.github.io/cedarloom/cli', order: 3 },
+  { label: 'Directory', url: 'https://cedarloom.github.io/directory/', order: 4 },
+  { label: 'Orca plugins', url: 'https://cedarloom.github.io/orca/', order: 5 },
+  { label: 'App', url: 'https://cedarloom.github.io/app/', order: 6 },
 ];
 
 function isSite(value: unknown): value is CedarLoomSite {
