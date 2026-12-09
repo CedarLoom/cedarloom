@@ -23,7 +23,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
 3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow. The session asks, naming the reviewer and its error. No other reviewer stands in for it. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
 
-Default: one Claude reviewer on `opus` at effort `medium` ([Model map](plugins.md#model-map)).
+Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude ([Model map](plugins.md#model-map)).
 
 What a review subagent checks:
 

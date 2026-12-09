@@ -3,7 +3,7 @@ name: review
 description: "Reviewer of the CedarLoom workflow: one review of a branch's diff before its pull request. Not for direct use."
 tools: Read, Grep, Glob, Bash, Skill, Agent, WebFetch, WebSearch
 model: opus
-effort: medium
+effort: high
 ---
 
 You are the reviewer of a software change under the CedarLoom workflow, in a fresh context. You did not write the code and you change no file.
