@@ -1,4 +1,4 @@
-# node:26.13.0-bookworm-slim, so local runs cover the current Node line and CI (checks.yml and others) Node 22.23.4.
+# node:26.13.0-bookworm-slim, so local runs cover the current Node line and CI (checks.yml and others) Node 22.24.0.
 FROM docker.io/library/node:26.13.0-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
 
 # shortcut: exact Debian versions stop resolving after the next bookworm security release; bump them when the build fails
