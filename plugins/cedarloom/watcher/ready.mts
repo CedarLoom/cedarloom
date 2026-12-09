@@ -11,12 +11,12 @@ export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: 
 // What changes files now: an open pull request (`#12`) and the files it changes.
 export type Open = { by: string; files: string[] };
 
-// The priority labels with their descriptions, highest first; an issue with none counts as cl:p2.
+// The priority labels the watcher creates, with their descriptions. Any cl:p<number> ranks by its number, the lowest first.
 export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2, as an unlabelled issue: starts before cl:p3'], ['cl:p3', 'CedarLoom priority 3: starts after unlabelled ready issues']] as const;
+// An issue's priority: the lowest number of its cl:p<number> labels, 2 without one.
 const rank = (issue: ReadyIssue) => {
-  const labels = issue.labels.map((l) => l.name.toLowerCase());
-  const at = PRIORITIES.findIndex(([p]) => labels.includes(p));
-  return at < 0 ? 1 : at;
+  const numbers = issue.labels.flatMap((l) => /^cl:p(\d{1,9})$/i.exec(l.name)?.[1] ?? []).map(Number);
+  return numbers.length ? Math.min(...numbers) : 2;
 };
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and

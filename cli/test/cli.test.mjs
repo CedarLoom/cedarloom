@@ -31,7 +31,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
-    [['queue'], { name: 'queue' }],
+    [['queue'], { name: 'queue', json: false }],
+    [['queue', '--json'], { name: 'queue', json: true }],
     [['queue', 'add', 'o/r#12'], { name: 'queue add', issue: 'o/r#12' }],
     [['queue', 'move', 'o/r#12', '1'], { name: 'queue move', issue: 'o/r#12', position: 1 }],
     [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
@@ -292,6 +293,9 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     ['o/r main', 'red at abc1234, merges held, owner issue #10'],
   ]);
 
+  writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, title: 'T', priority: 'normal', held: null }))));
+  assert.deepEqual(JSON.parse(run('overview', '--json').stdout).next.map((r) => r.number), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+
   const text = run('overview');
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
@@ -485,7 +489,7 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
 
 test('cli: queue writes the queue file in the watcher\'s state folder and lists it, and refuses an issue queued twice', () => {
   const { home, cli } = setup('{}');
-  assert.equal(cli('queue').stdout, 'queue: empty\n');
+  assert.equal(cli('queue').stdout, 'Start order of the last poll (0)\n');
   assert.equal(cli('queue', 'add', 'o/r#5').status, 0);
   // An edit wakes the installed watcher, which does not run here.
   assert.equal(cli('queue', 'add', 'o/lib#2', '1').stdout, '1. o/lib#2\n2. o/r#5\nwatcher: not running\n');
@@ -493,4 +497,10 @@ test('cli: queue writes the queue file in the watcher\'s state folder and lists 
   const twice = cli('queue', 'add', 'o/r#5');
   assert.equal(twice.status, 1);
   assert.match(twice.stderr, /o\/r#5 is queued already, at 2/);
+  // The last poll's order, then the queued issue it did not reach.
+  const follow = { class: 'follow-up', source: 'follow-up', repo: 'o/r', number: 4, title: 'Fix the build', priority: 'normal', held: null };
+  const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'order.json'), JSON.stringify([follow, queued]));
+  assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
+  assert.match(cli('queue').stdout, /^1 +follow-up +follow-up +normal +o\/r#4 +Fix the build\n  started\n2 +ready +queue +low +O\/LIB#2 +Two\n  held: not picked: it waits for room under the worker cap\n\nQueued, not reached by the last poll \(1\)\n1\. o\/r#5\n$/m);
 });
