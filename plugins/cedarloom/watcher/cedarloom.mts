@@ -5,7 +5,7 @@
 // until a worker starts. SIGUSR1 (`poll`) wakes it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start | stop | end | status | list | poll
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ import { writers } from '../skills/coordinate/precheck.mjs';
 import { agentPost } from '../skills/coordinate/thread.mjs';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { coordinatorBrief, paths, pick, type Open } from './ready.mts';
 import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
@@ -1218,6 +1218,12 @@ export function cycle(memory: Memory) {
   return { cfg, repos, handled: poll.handled, unread };
 }
 
+// The working folders of this machine's processes that this user can read: /proc on Linux, lsof elsewhere.
+function cwds(): string[] {
+  if (process.platform === 'linux') return readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).flatMap((pid) => { try { return [readlinkSync(`/proc/${pid}/cwd`)]; } catch { return []; } });
+  return exec(program('lsof'), ['-n', '-w', '-d', 'cwd', '-F', 'n']).split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1));
+}
+
 // The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
 const openPaths = (kept: string) => {
   try { return heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n'])); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`); return undefined; }
@@ -1240,8 +1246,8 @@ const configDirs = () => {
   return set && isAbsolute(set) ? [...dirs, set] : dirs;
 };
 
-// The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone and
-// deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
+// The daily cleanup, on this machine only: removes ended workers through the adapter, prunes worktrees whose folder is gone,
+// removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
 // this machine holds stays, listed in the log, and so do stopped containers and low disk. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too. A job folder of
@@ -1295,6 +1301,11 @@ function cleanup(watched: [string, string | undefined][], daysKept: number) {
       if (prunable.length) { git('worktree', 'prune'); log(`${at}: pruned worktrees ${prunable.join(', ')}`); }
       const mergedOf = (branch: string) => (JSON.parse(gh('pr', 'list', '-R', repo, '--head', branch, '--state', 'merged', '--json', 'number,headRefName,headRefOid,isCrossRepository')) as Pr[])
         .filter((pr) => pr.headRefName === branch && !pr.isCrossRepository && COMMIT.test(pr.headRefOid));
+      try {
+        const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds);
+        if (agents.removed.length) log(`${at}: removed agent worktrees ${agents.removed.join(', ')}`);
+        for (const k of agents.kept) log(`${at}: kept agent worktree ${k.worktree}: ${k.why}`);
+      } catch (e) { log(`${at}: agent worktrees not checked: ${message(e)}`); }
       const { deleted, kept } = cleanBranches(git, base, mergedOf);
       if (deleted.length) log(`${at}: deleted branches ${deleted.join('; ')}`);
       for (const k of kept) log(`${at}: kept branch ${k.branch}: ${k.why}`);
