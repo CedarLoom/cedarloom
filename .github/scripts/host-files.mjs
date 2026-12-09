@@ -1,12 +1,11 @@
 // Writes the Codex, Antigravity and OpenCode files of the cedarloom plugin from its Claude Code files: the hooks of
-// hooks/claude-code.json, the agents of agents/*.md with the model of their role in skills/workflow/models.json, the skills
-// OpenCode registers, and the Claude Code manifest's version.
-// Usage: node .github/scripts/host-files.mjs [--check | --build <folder>]
-//   --check: exit 1 when a committed file differs.  --build: also write the installable Antigravity plugin into <folder>.
-// Antigravity reads agents/*.md, where the Claude Code agents sit, so its files are committed in antigravity/ and the build copies
-// them over a copy of the plugin. OpenCode loads the plugin folder itself: package.json names hooks/opencode.mts, which reads
-// opencode/plugin.json.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+// hooks/claude-code.json, the agents of claude-code/agents/*.md with the model of their role in skills/workflow/models.json,
+// the skills OpenCode registers, and the Claude Code manifest's version.
+// Usage: node .github/scripts/host-files.mjs [--check]   --check: exit 1 when a committed file differs.
+// Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
+// .antigravity-plugin/, and the Claude Code agents in claude-code/agents/, which the Claude Code manifest lists.
+// OpenCode loads the plugin folder itself: package.json names hooks/opencode.mts, which reads opencode/plugin.json.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
@@ -116,14 +115,14 @@ function opencodePlugin() {
 
 // The plugin's agents: { name, description, tools, body, role } each, by file name.
 function agents() {
-  return readdirSync(join(plugin, 'agents')).filter((f) => f.endsWith('.md')).sort().map((file) => {
+  return readdirSync(join(plugin, 'claude-code/agents')).filter((f) => f.endsWith('.md')).sort().map((file) => {
     const name = file.slice(0, -3);
-    const text = readFileSync(join(plugin, 'agents', file), 'utf8');
+    const text = readFileSync(join(plugin, 'claude-code/agents', file), 'utf8');
     const role = ROLES[name];
-    if (!role) throw new Error(`agents/${file}: add its role to ROLES in host-files.mjs`);
+    if (!role) throw new Error(`claude-code/agents/${file}: add its role to ROLES in host-files.mjs`);
     const fm = frontMatter(text);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
-    if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`agents/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in host-files.mjs`);
+    if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`claude-code/agents/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in host-files.mjs`);
     return { name, description: unquote(fm.description), tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role };
   });
 }
@@ -170,35 +169,24 @@ export function files() {
   const models = readJson(join(plugin, 'skills/workflow/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
   const list = agents();
+  // The manifest's agents replace Claude Code's default agents/ scan, which now holds the Antigravity agents.
+  const listed = list.map((a) => `./claude-code/agents/${a.name}.md`);
+  if (JSON.stringify(manifest.agents) !== JSON.stringify(listed)) throw new Error(`.claude-plugin/plugin.json: set agents to ${JSON.stringify(listed)}`);
   return [
     ['hooks/codex.json', json(codexHooks())],
     ...list.map((a) => [`codex/agents/cedarloom-${a.name}.toml`, codexAgent(a, models)]),
-    ['antigravity/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: HOST_DESCRIPTION })],
-    ['antigravity/hooks.json', json(antigravityHooks())],
-    ...list.map((a) => [`antigravity/agents/${a.name}.md`, antigravityAgent(a, models)]),
+    ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: HOST_DESCRIPTION })],
+    ['hooks.json', json(antigravityHooks())],
+    ...list.map((a) => [`agents/${a.name}.md`, antigravityAgent(a, models)]),
     ['package.json', json({ name: manifest.name, version: manifest.version, description: HOST_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...list.map((a) => [`opencode/agents/cedarloom-${a.name}.md`, opencodeAgent(a, models)]),
   ];
 }
 
-// The installable Antigravity plugin: the plugin's files without the other hosts' agents, manifests and the development folders,
-// and the committed antigravity/ files at its root. A skill that runs only in Claude Code (metadata.claude-only "true") loses its
-// SKILL.md; its scripts stay for the parts that import them.
-function build(out) {
-  // The folder is replaced whole, so it must be new or an earlier build, and outside the repository.
-  const earlier = () => { try { return readJson(join(out, 'plugin.json')).name === 'cedarloom'; } catch { return false; } };
-  if (out === root || out.startsWith(`${root}/`) || root.startsWith(`${out}/`) || (existsSync(out) && !earlier())) throw new Error(`--build ${out}: give a new folder outside the repository, or an earlier build`);
-  rmSync(out, { recursive: true, force: true });
-  const claudeOnly = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).filter((n) => frontMatter(readFileSync(join(plugin, 'skills', n, 'SKILL.md'), 'utf8'))?.metadata?.['claude-only'] === '"true"').map((n) => `skills/${n}/SKILL.md`);
-  const skip = new Set(['agents', 'antigravity', 'codex', 'opencode', 'evals', 'test', '.claude-plugin', '.codex-plugin', 'package.json', 'hooks/claude-code.json', 'hooks/codex.json', 'hooks/opencode.mts', ...claudeOnly]);
-  cpSync(plugin, out, { recursive: true, filter: (src) => !skip.has(src.slice(plugin.length + 1)) });
-  cpSync(join(plugin, 'antigravity'), out, { recursive: true });
-}
-
 if (isMain(import.meta.url)) {
-  const [mode, out, ...extra] = process.argv.slice(2);
-  if (!(mode === undefined || (mode === '--check' && out === undefined) || (mode === '--build' && out)) || extra.length) throw new Error('usage: node .github/scripts/host-files.mjs [--check | --build <folder>]');
+  const [mode, ...extra] = process.argv.slice(2);
+  if (!(mode === undefined || mode === '--check') || extra.length) throw new Error('usage: node .github/scripts/host-files.mjs [--check]');
   let stale = false;
   for (const [path, content] of files()) {
     const file = join(plugin, path);
@@ -214,7 +202,7 @@ if (isMain(import.meta.url)) {
   }
   // A committed generated file no source makes any more.
   const made = new Set(files().map(([p]) => p));
-  for (const dir of ['codex/agents', 'antigravity/agents', 'opencode/agents']) {
+  for (const dir of ['codex/agents', 'agents', 'opencode/agents']) {
     if (!existsSync(join(plugin, dir))) continue;
     for (const f of readdirSync(join(plugin, dir), { withFileTypes: true }).filter((e) => e.isFile())) {
       if (made.has(`${dir}/${f.name}`)) continue;
@@ -222,6 +210,5 @@ if (isMain(import.meta.url)) {
       else rmSync(join(plugin, dir, f.name));
     }
   }
-  if (mode === '--build') build(resolve(out));
   if (stale) process.exitCode = 1;
 }

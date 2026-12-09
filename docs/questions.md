@@ -2,7 +2,7 @@
 
 A session decides what the code, the docs or a safe default settles, and asks you the rest. While you are here it asks in the terminal; while you are away it keeps working and saves its questions for you. This page states when a session asks, how a question reads, where it goes, and how away mode and the question queue work. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#questions-and-away-mode).
 
-The texts agents load: Decide or ask in the [working rules](../plugins/cedarloom/rules/global.md), the [away skill](../plugins/cedarloom/skills/away/SKILL.md) and its [question queue](../plugins/cedarloom/skills/away/queue.md). The hook and its state files: [Terminal questions](plugins.md#terminal-questions). The labels: [Owner questions](plugins.md#owner-questions). Away mode and its hook run only on some hosts ([Hosts](plugins.md#hosts)).
+The texts agents load: Decide or ask in the [working rules](../plugins/cedarloom/instructions/global.md), the [away skill](../plugins/cedarloom/skills/away/SKILL.md) and its [question queue](../plugins/cedarloom/skills/away/queue.md). The hook and its state files: [Terminal questions](plugins.md#terminal-questions). The labels: [Owner questions](plugins.md#owner-questions). Away mode and its hook run only on some hosts ([Hosts](plugins.md#hosts)).
 
 ## Decide or ask
 

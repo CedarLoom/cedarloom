@@ -370,6 +370,16 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { installLocation: market } }));
   const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
   list.plugins['old-helper@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '0.3.0' }];
+  // An enabled plugin whose manifest lists an agent outside its agents folder.
+  const helper = join(home, 'helper');
+  mkdirSync(join(helper, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(helper, 'claude-code', 'agents'), { recursive: true });
+  writeFileSync(join(helper, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'helper', agents: ['./claude-code/agents/scout.md'] }));
+  writeFileSync(join(helper, 'claude-code', 'agents', 'scout.md'), '---\nname: scout\n---\n');
+  const longAgo = new Date(Date.now() - 40 * 86_400_000);
+  utimesSync(join(helper, 'claude-code', 'agents', 'scout.md'), longAgo, longAgo);
+  list.plugins['helper@hub'] = [{ scope: 'user', installPath: helper, version: '1.0.0' }];
+  writeFileSync(join(claude, 'settings.json'), JSON.stringify({ enabledPlugins: { 'helper@hub': true } }));
   writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
   const skill = (name, days) => {
     mkdirSync(join(claude, 'skills', name), { recursive: true });
@@ -388,6 +398,7 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   const advice = JSON.parse(out.stdout).checks.filter((c) => c.status === 'advice').map((c) => c.text);
   assert.ok(advice.some((t) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
   assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
+  assert.ok(advice.some((t) => t.startsWith('unused for 30 days: helper:scout ')), advice.join('\n'));
   assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
 });
 

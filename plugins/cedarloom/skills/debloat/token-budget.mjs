@@ -138,7 +138,7 @@ function frontMatter(lines) {
 }
 
 const SKILL = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
-const AGENT = /(^|\/)(\.claude|plugins\/[^/]+)\/agents\/.+\.md$/;
+const AGENT = /(^|\/)(\.claude|plugins\/[^/]+(\/claude-code)?)\/agents\/.+\.md$/;
 const COMMAND = /^\.claude\/commands\/.+\.md$/;
 
 // A skill whose agents/openai.yaml sets `allow_implicit_invocation: false` as a direct child of `policy` is not listed in Codex;
