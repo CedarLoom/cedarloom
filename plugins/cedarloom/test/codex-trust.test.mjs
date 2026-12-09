@@ -47,6 +47,15 @@ test('codex trust: every CedarLoom hook trusted for the plugin folder as it is n
   assert.equal(codexHooks(mkdtempSync(join(tmpdir(), 'codex-home-'))).trusted, null);
 });
 
+test('codex trust: checks the folder Codex loads, the release above its prerelease and no file', () => {
+  const { home, plugin } = codexHome([PLUGIN, ...TRUST].join('\n'));
+  mkdirSync(join(plugin, '..', '9.9.0-rc.1'));
+  writeFileSync(join(plugin, '..', '9.9.1'), '');
+  assert.equal(codexHooks(home).trusted, true);
+  mkdirSync(join(plugin, '..', '9.10.0-rc.1'));
+  assert.equal(codexHooks(home).trusted, null);
+});
+
 test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is untrusted, before any runtime call', () => {
   const root = mkdtempSync(join(tmpdir(), 'codex-refuse-'));
   const origin = join(root, 'origin');
