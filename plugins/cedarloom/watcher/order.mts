@@ -15,6 +15,17 @@ export type Start = { work: Work; priority: Priority; tier: number; age: string 
 export const order = <S extends Start>(starts: S[]): S[] => [...starts].sort((a, b) => WORK.indexOf(a.work) - WORK.indexOf(b.work)
   || PRIORITY.indexOf(a.priority) - PRIORITY.indexOf(b.priority) || a.tier - b.tier || (a.age < b.age ? -1 : a.age > b.age ? 1 : 0));
 
+// Runs each start in the one order, and ready() once, after the last ready issue and before any later class: the ready issues collect
+// their slots one by one, and their coordinators start together before a scheduled run takes a slot.
+export function startInOrder<S extends Start>(starts: S[], run: (start: S) => void, ready: () => void) {
+  let done = false;
+  for (const s of order(starts)) {
+    if (!done && WORK.indexOf(s.work) > WORK.indexOf('ready')) { ready(); done = true; }
+    run(s);
+  }
+  if (!done) ready();
+}
+
 // A repository entry of the machine config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
 type Entry = { path?: string; priority?: Priority };
 export type Watch = { owners: Record<string, { priority?: Priority; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };

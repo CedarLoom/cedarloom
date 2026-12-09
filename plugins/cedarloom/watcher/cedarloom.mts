@@ -1,5 +1,5 @@
 // The watcher (docs/watcher.md): polls the open pull requests, security alerts and, where readyIssues is on, ready issues of the watched repositories
-// (those of watch.repos and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and the
+// (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up and fix workers, coordinators and the
 // scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
@@ -25,7 +25,7 @@ import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Han
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
-import { order, priorityOf, type Start, type Watch, type Work } from './order.mts';
+import { priorityOf, startInOrder, type Start, type Watch, type Work } from './order.mts';
 import { coordinatorBrief, limits, paths, pick, PRIORITIES, tier, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
@@ -608,26 +608,29 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // at: the log key of each; batches: each repository's coordinator, with the ready issues that got a slot.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
 // (events.mts).
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: (Start & { at: string; run: () => void })[]; batches: Batch[]; handled: string[] };
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: (Start & { repo: string; at: string; run: () => void })[]; batches: Batch[]; handled: string[] };
 // A repository's coordinator for this poll: issues, those that got a slot in the start order, on candidate, the last one with room;
 // held, why none got one.
 type Batch = { repo: string; issues: number[]; held: string; candidate: Candidate | null; start: () => void };
 // Queues a start of repo of work for startAll; tier and age as order.mts reads them.
-const queue = (poll: Poll, repo: string, work: Work, at: string, run: () => void, tier = 0, age = '') => { poll.starts.push({ work, priority: priorityOf(poll.cfg.watch, repo), tier, age, at, run }); };
+const queue = (poll: Poll, repo: string, work: Work, at: string, run: () => void, tier = 0, age = '') => { poll.starts.push({ work, priority: priorityOf(poll.cfg.watch, repo), tier, age, repo, at, run }); };
+const RATE_HELD = 'GitHub calls paused after a rate limit';
 
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first. The coordinators start once the ready issues are through, before the scheduled runs.
+// After a rate limit the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then.
 function startAll(poll: Poll) {
-  const coordinators = () => {
+  startInOrder(poll.starts, (s) => {
+    if (ghRun.paused()) {
+      if (s.work === 'ready') poll.issuesRead.delete(s.repo.toLowerCase());
+      return note(poll, s.at, `held: ${RATE_HELD}, it waits for the next poll`);
+    }
+    try { s.run(); } catch (e) { note(poll, s.at, message(e)); }
+  }, () => {
     for (const b of poll.batches.splice(0)) {
       try { if (b.issues.length) b.start(); else note(poll, `${b.repo} ready issues`, `coordinator held: ${b.held}`); } catch (e) { note(poll, `${b.repo} ready issues`, message(e)); }
     }
-  };
-  for (const s of order(poll.starts)) {
-    if (s.work !== 'ready') coordinators();
-    try { s.run(); } catch (e) { note(poll, s.at, message(e)); }
-  }
-  coordinators();
+  });
 }
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
@@ -692,7 +695,7 @@ function repoConfig(repo: string) {
   return { base, defaultHead, codeowners, cfg };
 }
 
-// The clone of repo: its watch.repos path, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
+// The clone of repo: the path of its watch entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
 // only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the adapter and the
 // merge check fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
 // call completes. Its origin must name repo.
@@ -1018,7 +1021,8 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
   for (const { number, reason } of skipped) note(poll, `${repo}#${number}`, `not picked: ${reason}`);
   if (!picked.length) return note(poll, at, 'none picked');
-  const coordinator: Batch = { repo, issues: [], held: cap.line, candidate: null, start: () => {
+  // held: an issue without room sets it; one none of whose issues was checked was held by a rate limit (startAll).
+  const coordinator: Batch = { repo, issues: [], held: RATE_HELD, candidate: null, start: () => {
     const dir = clone();
     // Read again: other starts wrote parked.json since this repository's read.
     const parked = readJson<Parked>(PARKED, {});

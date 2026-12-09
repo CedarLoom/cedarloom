@@ -222,16 +222,28 @@ export function edit(doc: Doc, c: Command): Doc {
     const owners = section(watch, 'owners');
     const login = keyOf(owners, owner);
     const watched = Object.hasOwn(owners, login);
-    if (name === undefined && c.name === 'watch add') section(owners, login);
-    else if (name === undefined) delete owners[login];
+    // Read without making it: a removal leaves no empty section behind.
+    const reposOf = (doc: Doc) => (isObject(doc['repos']) ? doc['repos'] : {});
+    if (name === undefined && c.name === 'watch add') {
+      // One place per repository: the owner's entries in watch.repos move under it.
+      const entry = section(owners, login), alone = reposOf(watch);
+      for (const r of Object.keys(alone).filter((r) => same(r.split('/')[0] ?? '', owner))) {
+        section(entry, 'repos')[r] = alone[r];
+        delete alone[r];
+        if (!Object.keys(alone).length) delete watch['repos'];
+      }
+    } else if (name === undefined) delete owners[login];
     else {
       // A watched owner's repository has its entry under that owner, any other one in watch.repos.
-      const repos = watched ? section(section(owners, login), 'repos') : section(watch, 'repos');
+      const holder = watched ? section(owners, login) : watch;
       if (c.name === 'watch add') {
         drop(listOf(watch, 'exclude'), c.target);
-        if (c.path !== undefined) section(repos, keyOf(repos, c.target))['path'] = c.path;
-        else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
+        if (c.path !== undefined) {
+          const repos = section(holder, 'repos');
+          section(repos, keyOf(repos, c.target))['path'] = c.path;
+        } else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
       } else {
+        const repos = reposOf(holder);
         delete repos[keyOf(repos, c.target)];
         if (watched) add(listOf(watch, 'exclude'), c.target);
       }

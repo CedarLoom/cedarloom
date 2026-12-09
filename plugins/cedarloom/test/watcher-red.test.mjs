@@ -60,7 +60,7 @@ const run = (red) => {
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher red default branch: a red default branch's fix comes first in the start order, and while its fix waits for room no other worker starts', () => {
+test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);
   const { lines, gh } = run(new Map());
   assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), lines.join('\n'));

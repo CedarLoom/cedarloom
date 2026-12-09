@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { order, priorityOf } from '../watcher/order.mts';
+import { order, priorityOf, startInOrder } from '../watcher/order.mts';
 
 const start = (name, work, priority, tier = 0, age = '') => ({ name, work, priority, tier, age });
 
@@ -25,4 +25,14 @@ test('start order: work class beats priority, so a low repository\'s follow-up s
 test('start order: a repository entry nested under its owner beats the owner\'s priority, and the rest of the owner\'s repositories take the owner\'s', () => {
   const watch = { owners: { CedarLoom: { priority: 'low', repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/directory': {} } } }, repos: { 'acme/site': { priority: 'high' }, 'acme/lib': {} } };
   assert.deepEqual(['cedarloom/SECOND-BRAIN', 'CedarLoom/directory', 'CedarLoom/other', 'acme/site', 'acme/lib', 'x/y'].map((r) => priorityOf(watch, r)), ['high', 'low', 'low', 'high', 'normal', 'normal']);
+});
+
+test('start order: the coordinators start once, after the last ready issue and before the first scheduled run', () => {
+  const done = [];
+  const starts = [start('scheduled', 'scheduled', 'high'), start('ready', 'ready', 'low'), start('follow-up', 'follow-up', 'low'), start('red', 'red', 'normal')];
+  startInOrder(starts, (s) => done.push(s.name), () => done.push('coordinators'));
+  assert.deepEqual(done, ['red', 'follow-up', 'ready', 'coordinators', 'scheduled']);
+  done.length = 0;
+  startInOrder([start('follow-up', 'follow-up', 'low'), start('ready', 'ready', 'low')], (s) => done.push(s.name), () => done.push('coordinators'));
+  assert.deepEqual(done, ['follow-up', 'ready', 'coordinators']);
 });

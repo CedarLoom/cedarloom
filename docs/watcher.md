@@ -91,7 +91,7 @@ Each poll first reads every watched repository and only then starts work, all of
 3. **Issue priority.** Within a class and priority, a ready issue labelled `cl:p1` before `cl:p2` before `cl:p3`; an issue with none counts as `cl:p2`. Within an issue priority, one whose named files overlap no open pull request goes first ([Hot files](#ready-issues)).
 4. **Age.** Then the oldest pull request or issue first. Red fixes, alert fixes and scheduled runs keep the order the poll read them in.
 
-Each start checks its room when its turn comes, so a start that finds none logs once why it is held and the next ones in the order are checked too: a smaller one may still fit. Merges need no slot and stay unordered.
+Each start checks its room when its turn comes, so a start that finds none logs once why it is held and the next ones in the order are checked too: a smaller one may still fit. After a GitHub rate limit the rest of the poll's starts wait for the next poll. Merges need no slot and stay unordered.
 
 ## Which repositories
 
