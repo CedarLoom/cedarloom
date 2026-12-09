@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.24.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.23.0...cedarloom-v0.24.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** enabled false on a watch entry switches a repository off, in place of watch.exclude ([#1010](https://github.com/CedarLoom/cedarloom/issues/1010))
+* **watcher:** one start order across repositories by priority, and a local issue queue ([#1006](https://github.com/CedarLoom/cedarloom/issues/1006))
+
+### Features
+
+* **bench:** a campaign stops at the usage lines and after 20 runs ([#1007](https://github.com/CedarLoom/cedarloom/issues/1007)) ([1195b11](https://github.com/CedarLoom/cedarloom/commit/1195b1121bbd7e6283fe7fff5b3c8b93f66bfd39))
+* **cl-monitor:** the report page filters by host ([#1001](https://github.com/CedarLoom/cedarloom/issues/1001)) ([9f76fa4](https://github.com/CedarLoom/cedarloom/commit/9f76fa4d644ba55a2474edb8dee63107672f9027))
+* **cli:** cedarloom update also updates the cedarloom command ([#986](https://github.com/CedarLoom/cedarloom/issues/986)) ([ef3e61c](https://github.com/CedarLoom/cedarloom/commit/ef3e61c41a0f64b215c54f66365f8c7c559196ab))
+* **setup:** a basic setup by default, full and per-section setup on request ([#987](https://github.com/CedarLoom/cedarloom/issues/987)) ([15afc82](https://github.com/CedarLoom/cedarloom/commit/15afc82ff347c8d797c1b2a4a9b97b65dd53d9b7))
+* **setup:** Antigravity stays on the host with the dev container ([#1008](https://github.com/CedarLoom/cedarloom/issues/1008)) ([10142c1](https://github.com/CedarLoom/cedarloom/commit/10142c19b602095679e1abce1919d08957f17b69))
+* **setup:** setup and config compare know the OpenCode host ([#1014](https://github.com/CedarLoom/cedarloom/issues/1014)) ([dce4418](https://github.com/CedarLoom/cedarloom/commit/dce4418d1c31eaef1b0ae5ddcee8a9a62d101dfa))
+* **watcher:** a red default branch gets a fix worker first and its fix merges by the normal rules ([#989](https://github.com/CedarLoom/cedarloom/issues/989)) ([d12e391](https://github.com/CedarLoom/cedarloom/commit/d12e391a2d23422676040799ebff08ae36812315))
+* **watcher:** a supervisor restarts a killed watcher and logs how it ended ([#988](https://github.com/CedarLoom/cedarloom/issues/988)) ([a0d58fc](https://github.com/CedarLoom/cedarloom/commit/a0d58fc2b49e611afeee2fcc2a178f638ddb65bd))
+* **watcher:** enabled false on a watch entry switches a repository off, in place of watch.exclude ([#1010](https://github.com/CedarLoom/cedarloom/issues/1010)) ([8b02c29](https://github.com/CedarLoom/cedarloom/commit/8b02c29ffccfbee80b3c680c87546e8b069bdaaf))
+* **watcher:** one start order across repositories by priority, and a local issue queue ([#1006](https://github.com/CedarLoom/cedarloom/issues/1006)) ([00bf01b](https://github.com/CedarLoom/cedarloom/commit/00bf01b8b7c15f6cbfeded1ed365aa90c976d390))
+* **watcher:** opt-in heartbeat URL pinged after each poll ([#985](https://github.com/CedarLoom/cedarloom/issues/985)) ([c5a99da](https://github.com/CedarLoom/cedarloom/commit/c5a99da72dcd9ff970c73ea8faaf8ca91c4882cd))
+* **watcher:** the queue command shows every next start in order, any cl:p&lt;number&gt; ranks ([#1016](https://github.com/CedarLoom/cedarloom/issues/1016)) ([e31cdb7](https://github.com/CedarLoom/cedarloom/commit/e31cdb7fb16cfde819fa0cdb3aa7ec78c478d98e))
+
+
+### Bug Fixes
+
+* **guard:** read a here-document body that feeds a non-shell program as data ([#990](https://github.com/CedarLoom/cedarloom/issues/990)) ([cd28798](https://github.com/CedarLoom/cedarloom/commit/cd28798c917bed4f66b5d6611171e854674cf6e7))
+* **review:** command reviewers get their input through a pipe into sh -c ([#982](https://github.com/CedarLoom/cedarloom/issues/982)) ([b7e6930](https://github.com/CedarLoom/cedarloom/commit/b7e6930d75414e99cf79ce066509c09b32d79d21))
+
 ## [0.23.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.22.0...cedarloom-v0.23.0) (2026-12-09)
 
 
