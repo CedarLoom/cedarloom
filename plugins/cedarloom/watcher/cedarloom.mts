@@ -41,8 +41,9 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, 
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
 // yet; ready: its repository's readyIssues.label; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
-// schedule: the scheduled run it is; coordinator: the coordinator job that started this worker.
-type Job = { job: string; runtime: string; repo: string; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; host?: Host; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
+// schedule: the scheduled run it is; coordinator: the coordinator job that started this worker; queued: a coordinator's issues the
+// owner's queue started, which have no ready label.
+type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; host?: Host; model?: string; outcome?: true; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null; parked?: string[] } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
@@ -82,6 +83,8 @@ const DIR = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state
 const COORDINATED = join(DIR, '..', 'coordinate');
 // queue.json: the owner's local issue queue (queue.mts), which the cedarloom command edits.
 const QUEUE = join(DIR, 'queue.json');
+// The queue's key in issuesRead, which no owner/repo is.
+const QUEUE_READ = 'queue';
 const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), OUTCOMES = join(DIR, 'outcomes.jsonl'), PARKED = join(DIR, 'parked.json');
 // The ready issues whose worker parked, by key(repo, n): the files it named in its result and the branch it pushed.
 type Parked = Record<string, { files: string[]; branch: string }>;
@@ -627,7 +630,7 @@ const RATE_HELD = 'GitHub calls paused after a rate limit';
 function startAll(poll: Poll) {
   startInOrder(poll.starts, (s) => {
     if (ghRun.paused()) {
-      if (s.work === 'ready') poll.issuesRead.delete(s.repo.toLowerCase());
+      if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
       return note(poll, s.at, `held: ${RATE_HELD}, it waits for the next poll`);
     }
     try { s.run(); } catch (e) { note(poll, s.at, message(e)); }
@@ -990,7 +993,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   if (running.length) return note(poll, at, `a coordinator runs (${running.map((j) => j.job).join(', ')})`);
   // Without --force, so an owner's color and description stay.
   const labelKey = `${repo.toLowerCase()} ${ready.toLowerCase()}`;
-  if (!poll.readyLabelled.has(labelKey)) {
+  if (labelled && !poll.readyLabelled.has(labelKey)) {
     for (const [name, description] of [[ready, 'Ready for a CedarLoom coordinator'], ...PRIORITIES]) try { gh('label', 'create', name, '-R', repo, '--color', 'ededed', '--description', description); } catch (e) {
       if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
     }
@@ -1007,7 +1010,11 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   // limit counts it once. A start needs room for one worker: without it now, there is none later in this poll.
   const cap = admitted(poll, build, true);
   const room = cap.limit - poll.running.size - (cap.limitedBy === 'ceiling' ? 0 : 1);
-  if (room < 1) { poll.issuesRead.delete(repo.toLowerCase()); return note(poll, at, `coordinator held: ${cap.line}`); }
+  if (room < 1) {
+    poll.issuesRead.delete(repo.toLowerCase());
+    if (queued.length) poll.issuesRead.delete(QUEUE_READ);
+    return note(poll, at, `coordinator held: ${cap.line}`);
+  }
   const limit = limits({ workers: room, batch, max, prs, self: poll.self ?? '' });
   if (limit.room < 1) return note(poll, at, `coordinator held: it waits for ${limit.waits}`);
   // Who last added the label, from the timeline, read again only once the issue changed.
@@ -1037,7 +1044,8 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     // Read again: other starts wrote parked.json since this repository's read.
     const parked = readJson<Parked>(PARKED, {});
     const branches = Object.fromEntries(coordinator.issues.flatMap((n) => { const b = parked[key(repo, n)]?.branch; return b ? [[n, b]] : []; }));
-    const job = startWorker(dir, coordinatorBrief({ repo, issues: coordinator.issues, clone: dir, skill: COORDINATE, workflow: dirname(LOADER), base, hot, branches }), { repo, branch: `cedarloom/coordinate-${coordinator.issues[0]}`, issues: coordinator.issues, ready }, base, coordinator.candidate, poll);
+    const fromQueue = coordinator.issues.filter((n) => queued.some((q) => q.number === n));
+    const job = startWorker(dir, coordinatorBrief({ repo, issues: coordinator.issues, clone: dir, skill: COORDINATE, workflow: dirname(LOADER), base, hot, branches }), { repo, branch: `cedarloom/coordinate-${coordinator.issues[0]}`, issues: coordinator.issues, ready, ...(fromQueue.length ? { queued: fromQueue } : {}) }, base, coordinator.candidate, poll);
     for (const n of coordinator.issues) delete parked[key(repo, n)];
     writeJson(PARKED, parked);
     for (const k of slots(job)) poll.running.add(k);
@@ -1061,7 +1069,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       const queued = poll.batches.reduce((sum, b) => sum + b.issues.length, 0);
       const coordinators = poll.batches.filter((b) => b.issues.length || b === coordinator).length;
       if (now.limit - poll.running.size - queued - (now.limitedBy === 'ceiling' ? 0 : coordinators) < 1) {
-        poll.issuesRead.delete(repo.toLowerCase());
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         coordinator.held = now.line;
         return note(poll, `${repo}#${n}`, 'not picked: it waits for room under the worker cap');
       }
@@ -1193,14 +1201,15 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
     dropLabel(job.repo, n, SESSION);
     // After `stop` it goes to the owner as any other; parked.json keeps its files and branch for a later start.
     const parks = !job.stopped && readJson<Parked>(PARKED, {})[key(job.repo, n)] !== undefined;
+    const fromQueue = job.queued?.includes(n) === true;
     if (parks) {
-      addLabel(job.repo, n, job.ready);
-      ghRun(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost('The worker for this issue parked: its change touches a hot file that an open pull request changes. The issue keeps its label and starts again once no open pull request changes that file.'));
+      if (!fromQueue) addLabel(job.repo, n, job.ready);
+      ghRun(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The worker for this issue parked: its change touches a hot file that an open pull request changes. The issue ${fromQueue ? 'stays queued' : 'keeps its label'} and starts again once no open pull request changes that file.`));
       parked.push(`#${n}`);
     } else dropLabel(job.repo, n, job.ready);
     if (!parks && unfinished(job.repo, n)) {
       // The comment first: the label ends unfinished, so a failed comment is posted again next poll.
-      if (!job.stopped) ghRun(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ${job.outOfTime ? 'ran out of time' : `ended (${status})`} before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\` and add \`${job.ready}\` again.`));
+      if (!job.stopped) ghRun(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`The CedarLoom coordinator for this issue ${job.outOfTime ? 'ran out of time' : `ended (${status})`} before a pull request closed it, so it waits for you. To retry, remove \`${NEEDS_OWNER}\`${fromQueue ? ': it stays queued' : ` and add \`${job.ready}\` again`}.`));
       label(job.repo, n);
       back.push(`#${n}`);
     }
@@ -1260,12 +1269,15 @@ export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts
   return Boolean(job.followUp || job.alerts || job.red) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
 
+// A queued issue: its state, text, labels and the pull requests that close it.
+const QUEUED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state createdAt updatedAt body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
 const openBlockers = (repo: string, n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
   .map((b) => `${b.repo}#${b.number}`);
 
-// The owner's queue (queue.json) on each poll: the issues it starts this poll by repository (queue.mts resolve), each held entry
-// logged once, and its closed entries out of the file. A file that cannot be read holds the queue, logged.
+// The owner's queue (queue.json), read as ready issues are: at start, every 10 minutes, on `poll` (which the cedarloom command's queue
+// edits send) and on the next poll after a queued start found no room. Gives the issues it starts by repository (queue.mts resolve),
+// logs each held entry once and takes its closed entries out of the file. A file that cannot be read holds the queue, logged.
 function readQueue(repos: [string, string | undefined][], memory: Memory): Map<string, Queued[]> {
   const found = new Map<string, Queued[]>();
   let entries: unknown;
@@ -1273,18 +1285,25 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
   if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of owner/repo#number'); return found; }
   memory.seen.delete('queue');
   const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));
-  type Issue = Omit<Queued, 'queued'> & { state: string; pr: boolean };
+  type Issue = Omit<Queued, 'queued'> & { state: string; pulled: boolean };
   const read = new Map<string, Issue>();
   const issue = (ref: string) => {
     const [, repo = '', n = ''] = ENTRY.exec(ref) ?? [];
+    const [owner = '', name = ''] = repo.split('/');
     const k = ref.toLowerCase();
-    if (!read.has(k)) read.set(k, JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', '{state, pr: (.pull_request != null), number, labels: [.labels[] | {name}], createdAt: .created_at, updatedAt: .updated_at, body: (.body // "")}')) as Issue);
+    if (!read.has(k)) {
+      type Found = { state: string; createdAt: string; updatedAt: string; body: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } } | null;
+      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${QUEUED}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: { issue: Found } | null } }).data.repository?.issue;
+      if (!found) throw new Error(`${ref} is no issue`);
+      // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
+      const pulled = found.closedByPullRequestsReferences.nodes.some((p) => p.state === 'OPEN' && !p.isCrossRepository);
+      read.set(k, { number: Number(n), state: found.state, labels: found.labels.nodes, createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled });
+    }
     return { repo, n: Number(n), ...(read.get(k) as Issue) };
   };
   const { start, held, closed } = resolve(entries, (ref) => {
     const i = issue(ref);
-    if (i.pr) throw new Error(`${ref} is a pull request, not an issue`);
-    return { open: i.state === 'open', labels: i.labels.map((l) => l.name), blockers: () => openBlockers(i.repo, i.n) };
+    return { open: i.state === 'OPEN', labels: i.labels.map((l) => l.name), pulled: i.pulled, blockers: () => openBlockers(i.repo, i.n) };
   }, (repo) => watched.has(repo.toLowerCase()));
   for (const entry of entries) {
     const why = held.find((h) => h.entry === entry);
@@ -1479,10 +1498,14 @@ export function cycle(memory: Memory) {
     jobs.splice(0, jobs.length, ...jobs.filter((j) => !freed.includes(j)));
     writeJson(JOBS, jobs);
   }
+  // This poll's: a `poll` during it counts for the next one.
+  const asked = memory.asked === true;
   memory.asked = false;
   const repos = watched(cfg, memory);
   readHeads(repos, memory);
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, redWaits: new Set(), starts: [], batches: [], queued: readQueue(repos, memory), handled: [] };
+  const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
+  if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
+  const poll: Poll = { ...memory, asked, cfg, jobs, running, waiting, merging, redWaits: new Set(), starts: [], batches: [], queued: queueDue ? readQueue(repos, memory) : new Map(), handled: [] };
   // The repositories whose poll failed: they keep their listeners.
   const unread: string[] = [];
   for (const [repo, path] of repos) {

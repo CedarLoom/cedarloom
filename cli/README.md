@@ -27,7 +27,7 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 | `cedarloom pause <owner/repo>` | Starts and merges nothing more in a watched repository until `resume` ([Pause](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#pause)). |
 | `cedarloom resume <owner/repo>` | Ends the pause. |
 | `cedarloom merge on \| off <owner/repo>` | Sets `merge` in the repository's section of the machine config. |
-| `cedarloom queue` | Lists the watcher's local issue queue, the first to start first ([Queue](../docs/watcher.md#queue)). |
+| `cedarloom queue` | Lists the watcher's local issue queue, the first to start first ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#queue)). |
 | `cedarloom queue add <owner/repo#n> [<position>]` | Adds an issue to the queue, at the position (1 is the top) or last, and wakes the watcher. |
 | `cedarloom queue move <owner/repo#n> <position>` | Moves a queued issue to the position and wakes the watcher. |
 | `cedarloom queue remove <owner/repo#n>` | Takes an issue out of the queue and wakes the watcher. |

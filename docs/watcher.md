@@ -98,10 +98,10 @@ Each start checks its room when its turn comes, so a start that finds none logs 
 
 Your local queue lists issues of the watched repositories, the first to start first, before every other ready issue. It is `queue.json` in the watcher's state folder, on this machine only: `cedarloom queue` lists it, `cedarloom queue add <owner/repo#n> [<position>]`, `queue move <owner/repo#n> <position>` and `queue remove <owner/repo#n>` edit it and wake the watcher ([the `cedarloom` command](../cli/README.md)).
 
-- **Each poll.** The watcher reads the queue and each queued issue on every poll, with `readyIssues.enabled` on or off. A queued issue needs no ready label: you put it there. It starts through its repository's coordinator, as a [ready issue](#ready-issues) does, in the [start order](#start-order): after every red fix, alert fix and follow-up, before every other ready issue.
+- **Read.** The watcher reads the queue and its issues as it reads ready issues: at start, every 10 minutes, on the poll that `poll` wakes (each `queue` edit sends one) and on the next poll after a queued issue found no room, with `readyIssues.enabled` on or off. A queued issue needs no ready label: you put it there. It starts through its repository's coordinator, as a [ready issue](#ready-issues) does, in the [start order](#start-order): after every red fix, alert fix and follow-up, before every other ready issue.
 - **Blockers first.** An issue with open blockers (GitHub's issue dependencies, as for ready issues) starts its open blockers first, depth first in their listed order, and itself once they are closed. A blocker outside the watched repositories, or blockers that form a cycle, hold the entry, and the log names them once.
-- **Held.** An issue with `needs-owner` or `cl:session` is skipped with a log line and stays queued, and so is an issue of a repository not watched. The repository's limits, its pause, hot files and the worker cap still apply.
-- **Closed.** A closed issue leaves the queue on the next poll, logged.
+- **Held.** An issue with `needs-owner` or `cl:session`, or one that an open pull request of its repository closes, is skipped with a log line and stays queued, and so is an issue of a repository not watched; a blocker that such a pull request closes starts nothing while it waits. A worker that parks leaves its issue queued, without the ready label. The repository's limits, its pause, hot files and the worker cap still apply.
+- **Closed.** A closed issue leaves the queue on its next read, logged.
 
 ## Which repositories
 

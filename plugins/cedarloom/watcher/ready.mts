@@ -76,7 +76,7 @@ export function coordinatorBrief({ repo, issues, clone, skill, workflow, base, h
   return [
     `# CedarLoom coordinator: ${repo}, issues ${list}`,
     '',
-    `The watcher started you for the issues of ${repo} that a person with write access marked ready: ${list}. Nobody may be watching, so work alone and end once every issue is done.`,
+    `The watcher started you for the issues of ${repo} that a person with write access marked ready or the owner queued: ${list}. Nobody may be watching, so work alone and end once every issue is done.`,
     '',
     `Read \`${skill}\` and follow its steps with the arguments \`${clone} ${issues.join(' ')}\`: \`<skill folder>\` is that file's folder, \`<workflow folder>\` is \`${workflow}\`. These changes win over the skill:`,
     '',
