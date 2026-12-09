@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { jobContainers, removeContainers } from '../adapter/plain.mts';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -244,4 +245,61 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
   assert.deepEqual(result.removed, [clean]);
   assert.deepEqual(result.kept.map((k) => k.job), [dirty]);
   assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
+});
+
+test('watcher cleanup: a stopped worker container in a job folder goes a day after it stopped, with the images built for it; a running, a young one and one outside the job folders stay', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-containers-')));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const state = join(root, 'engine.json');
+  // A Podman that lists, inspects and removes from engine.json and logs each rm and rmi.
+  writeFileSync(join(bin, 'podman'), `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const [cmd, ...rest] = process.argv.slice(2);
+const { containers, images } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
+if (cmd === 'ps') console.log(containers.filter((c) => label in c.Config.Labels).map((c) => c.Id).join('\\n'));
+else if (cmd === 'inspect') console.log(JSON.stringify(containers.filter((c) => rest.includes(c.Id))));
+else if (cmd === 'images') console.log(images.join('\\n'));
+else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${path}`;
+  t.after(() => { process.env.PATH = path; });
+
+  const jobs = '/cedarloom-test/state/cedarloom/plain-adapter';
+  const worktree = `${jobs}/00000000-0000-4000-8000-00000000000a/worktree`;
+  const now = Date.parse('2026-12-09T12:00:00Z');
+  const container = (Id, Running, Created, FinishedAt, Labels) => ({ Id, Name: Id, Created, State: { Running, FinishedAt }, Config: { Labels } });
+  writeFileSync(state, JSON.stringify({
+    containers: [
+      container('vsc', false, '2026-12-06T12:00:00Z', '2026-12-07T12:00:00Z', { 'devcontainer.local_folder': worktree }),
+      container('composed', false, '2026-12-07T12:00:00Z', '0001-01-01T00:00:00Z', { 'com.docker.compose.project.working_dir': `${worktree}/.devcontainer`, 'com.docker.compose.project': 'cl-00000000', 'com.docker.compose.service': 'app' }),
+      container('running', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', { 'devcontainer.local_folder': worktree }),
+      container('young', false, '2026-12-01T12:00:00Z', '2026-12-09T11:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'com.docker.compose.project': 'young', 'com.docker.compose.service': 'app' }),
+      container('outside', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': '/elsewhere/project', 'com.docker.compose.project': 'elsewhere', 'com.docker.compose.service': 'app' }),
+    ],
+    images: [
+      'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d:latest',
+      'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d-uid:latest',
+      'localhost/cl-00000000_app:latest',
+      'localhost/young_app:latest',
+      'localhost/elsewhere_app:latest',
+      'docker.io/library/node:22',
+      '<none>:<none>',
+    ],
+  }));
+  const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
+
+  const out = removeContainers(staleContainers(jobContainers([jobs]), now));
+  assert.deepEqual(logged('rm'), ['vsc', 'composed']);
+  assert.deepEqual(logged('rmi'), [
+    'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d-uid:latest',
+    'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d:latest',
+    'localhost/cl-00000000_app:latest',
+  ]);
+  assert.deepEqual(out.removed, ['podman vsc', 'podman composed']);
+  assert.ok(out.kept.some((line) => line.startsWith('podman running ')));
+  assert.ok(out.kept.some((line) => line.startsWith('podman young ')));
 });
