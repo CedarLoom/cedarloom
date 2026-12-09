@@ -130,7 +130,7 @@ test('cleanup refuses a running worker and unpushed work, then removes the workt
   git(repo, 'config', '--unset', 'filter.x.clean');
 
   git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
   assert.deepEqual(panes(), []);
 });
