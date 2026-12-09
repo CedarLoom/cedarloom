@@ -39,3 +39,35 @@ test('watcher machine check: with containerEngine podman, a Podman that does not
     'Machine incident over: Podman answers passes (answers). Look further: podman info',
   ]);
 });
+
+test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a machine incident, none without the key; a failed ping is logged without the URL', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-heartbeat-'));
+  process.env.XDG_STATE_HOME = join(root, 'state');
+  process.env.XDG_CONFIG_HOME = join(root, 'config');
+  const { heartbeat } = await import('../watcher/cedarloom.mts');
+  const file = join(root, 'cedarloom.json');
+  const sent = [];
+  let answer = () => new Response('OK');
+  t.mock.method(globalThis, 'fetch', async (url, init) => { sent.push(`${init.method ?? 'GET'} ${url}`); return answer(); });
+  const logged = t.mock.method(console, 'log', () => {});
+  writeFileSync(file, JSON.stringify({}));
+  await heartbeat(file, false);
+  await heartbeat(undefined, false);
+  writeFileSync(file, JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/secret-uuid' } }));
+  await heartbeat(file, false);
+  await heartbeat(file, true);
+  assert.deepEqual(sent, ['GET https://hc-ping.com/secret-uuid', 'GET https://hc-ping.com/secret-uuid/fail']);
+  answer = () => { throw new Error('getaddrinfo ENOTFOUND hc-ping.com'); };
+  await heartbeat(file, false);
+  answer = () => new Response('', { status: 404 });
+  await heartbeat(file, false);
+  // A URL changed since the loader checked it sends nothing.
+  writeFileSync(file, JSON.stringify({ notify: { heartbeat: 'http://hc-ping.com/secret-uuid' } }));
+  await heartbeat(file, true);
+  assert.ok(sent.every((s) => !s.includes('http://')), sent.join('\n'));
+  const lines = logged.mock.calls.map((c) => String(c.arguments[0]));
+  assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: getaddrinfo ENOTFOUND hc-ping.com')), lines.join('\n'));
+  assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: HTTP 404')), lines.join('\n'));
+  assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: notify.heartbeat is no https URL as the config needs')), lines.join('\n'));
+  assert.ok(lines.every((l) => !l.includes('secret-uuid')), lines.join('\n'));
+});
