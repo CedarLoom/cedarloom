@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, decide, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, countLine, decide, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -81,7 +81,7 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   const d = decide(blocked, ctx({ threads: () => [thread(true)] }));
   assert.equal(d.action, 'follow-up');
   assert.ok(brief({ repo: 'o/r', pr: blocked, ...d }).includes('thread PRRT_1, comment 41, by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
-  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(true)] })).action, 'needs-owner');
   // An app outside trustedAuthors is no review bot.
   assert.equal(decide(blocked, ctx({ threads: () => [thread(true, 'linter[bot]')] })).action, 'needs-owner');
@@ -131,12 +131,12 @@ test('watch: a blocked pull request with an unsigned commit on a base that requi
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const d = decide(blocked, ctx({ unsigned: () => true }));
   assert.deepEqual([d.action, d.n, d.reasons], ['follow-up', 1, ['unsigned commits']]);
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   assert.equal(decide(blocked, ctx({ unsigned: () => true, texts: [count(1), count(2)] })).action, 'needs-owner');
 });
 
 test('watch: two trusted follow-up comments hand the pull request to the owner; a review bot after a follow-up starts nothing', () => {
-  const count = (n, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const count = (n, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const first = decide(pr(red), ctx({ texts: [count(1)] }));
   assert.equal(first.action, 'follow-up');
   assert.equal(first.n, 2);
@@ -152,6 +152,25 @@ test('watch: two trusted follow-up comments hand the pull request to the owner; 
   assert.equal(during.action, 'follow-up');
   assert.equal(during.n, 2);
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
+});
+
+test('watch: a follow-up that left the head or the same failed checks hands the pull request to the owner', () => {
+  const count = (body) => say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at abc: ${body}${AGENT}`, '2026-12-01T10:00:00Z');
+  const fails = (head, check) => pr({ headRefOid: head, statusCheckRollup: [run(check, 'FAILURE')] });
+  assert.deepEqual(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })), { action: 'needs-owner', reason: 'a follow-up left the head at abc' });
+  assert.deepEqual(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })), { action: 'needs-owner', reason: 'the same checks failed after a follow-up' });
+  assert.equal(decide(fails('def', 'lint'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
+  // New trusted text, a cancelled check (rerun first) and a conflict follow-up's head since go on.
+  const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T11:00:00Z');
+  assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), asks] })).action, 'follow-up');
+  assert.equal(decide(pr({ headRefOid: 'def', statusCheckRollup: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
+  const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T11:00:00Z');
+  assert.equal(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), merged] })).action, 'follow-up');
+  // A rerun in place of a worker changed nothing by design.
+  assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
+  // The comment the watcher posts for a follow-up names its head.
+  const first = decide(fails('abc', 'test'), ctx());
+  assert.equal(decide(fails('abc', 'test'), ctx({ texts: [say('me', 'OWNER', `${countLine(first)}${AGENT}`, '2026-12-01T10:00:00Z')] })).action, 'needs-owner');
 });
 
 test('watch: a session, a draft, a fork or a running follow-up keeps the watcher off the pull request', () => {
@@ -186,7 +205,7 @@ test('watch: a pull request that waits for a review asks the owners of its chang
 
 test('watch: a needs-owner pull request with a conflict gets a conflict follow-up per head of the default branch and keeps the label', () => {
   const owned = pr({ mergeable: 'CONFLICTING', labels: [{ name: 'needs-owner' }] });
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const at = (oid) => ({ defaultHead: { oid, state: 'SUCCESS' } });
   const first = decide(owned, ctx({ texts: [count(1), count(2)], ...at('b'.repeat(40)) }));
   assert.equal(first.action, 'follow-up');
@@ -241,7 +260,7 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   assert.equal(other.action, 'follow-up');
   assert.equal(other.resume, undefined);
   // The reply's follow-up counts toward the cap of 2.
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
   skipped({ texts: [count(1), count(2), question, reply] });
   assert.equal(decide(owned, ctx({ texts: [count(1), question, reply], resume: labels })).n, 2);
   // A worker that runs, not one that waits, still holds the pull request.
