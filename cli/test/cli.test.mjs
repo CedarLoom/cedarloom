@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { inProgress, parse, queued } from '../src/cedarloom.mts';
+import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -468,4 +468,24 @@ test('cli: queue add puts an issue last or at a position, move reorders, remove 
   assert.deepEqual(queued(list, { name: 'queue remove', issue: 'o/r#2' }), ['o/r#1', 'o/lib#3']);
   assert.throws(() => queued(list, { name: 'queue add', issue: 'o/r#2' }), /queued already, at 2/);
   assert.throws(() => queued(list, { name: 'queue remove', issue: 'o/r#7' }), /not queued/);
+});
+
+test('cli: watch add and remove keep one entry per repository, under its owner once the owner is watched', () => {
+  let doc = { watch: { repos: { 'acme/site': { path: '/srv/site' }, 'me/dots': { path: '/srv/dots' } } } };
+  for (const argv of [['watch', 'add', 'acme'], ['watch', 'add', 'acme/api', '/srv/api'], ['watch', 'remove', 'acme/site'], ['watch', 'add', 'acme/site'], ['watch', 'remove', 'me/dots']]) doc = edit(doc, parse(argv));
+  assert.deepEqual(doc, { watch: { owners: { acme: { repos: { 'acme/api': { path: '/srv/api' } } } }, repos: {}, exclude: [] } });
+  assert.throws(() => edit(doc, parse(['watch', 'add', 'other/x'])), /give the path of its clone, or watch its owner/);
+  assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme'])).watch.owners, {});
+});
+
+test('cli: queue writes the queue file in the watcher\'s state folder and lists it, and refuses an issue queued twice', () => {
+  const { home, cli } = setup('{}');
+  assert.equal(cli('queue').stdout, 'queue: empty\n');
+  assert.equal(cli('queue', 'add', 'o/r#5').status, 0);
+  // An edit wakes the installed watcher, which does not run here.
+  assert.equal(cli('queue', 'add', 'o/lib#2', '1').stdout, '1. o/lib#2\n2. o/r#5\nwatcher: not running\n');
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'queue.json'), 'utf8')), ['o/lib#2', 'o/r#5']);
+  const twice = cli('queue', 'add', 'o/r#5');
+  assert.equal(twice.status, 1);
+  assert.match(twice.stderr, /o\/r#5 is queued already, at 2/);
 });
