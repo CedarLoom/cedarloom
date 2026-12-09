@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { applyPlan, fetchIssues, parsePlan, preview, trustedOnly } from '../skills/backlog/backlog.mts';
-import { GIT } from '../skills/debloat/token-budget.mjs';
+import { GIT } from '../skills/audit/token-budget.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
 
@@ -14,13 +14,28 @@ const now = () => new Date('2026-12-01T10:00:00Z');
 const PLANNED = '2026-11-30T09:00:00Z';
 
 // A repository's issues behind a fake gh signed in as `me` with the access `permission`: issue view reads one, comment, edit, close and reopen change it and move its updatedAt.
-function fakeGitHub(issues, permission = 'TRIAGE') {
+// blockers: per issue number its blockers as owner/repo#n, which the dependencies API reads, adds and removes by the blocker's id.
+function fakeGitHub(issues, permission = 'TRIAGE', blockers = {}) {
   const writes = [];
   let clock = Date.parse('2026-12-01T09:00:00Z');
   const touch = (issue) => { issue.updatedAt = new Date((clock += 1000)).toISOString(); };
+  const ids = { 'acme/app#3': '9003', 'acme/lib#5': '9105' };
+  const dependencies = (args) => {
+    const path = args.find((a) => a.startsWith('repos/'));
+    const [, repo, number, rest] = /^repos\/(\w+\/\w+)\/issues\/(\d+)(.*)$/.exec(path);
+    if (rest === '') return `${ids[`${repo}#${number}`]}\n`;
+    if (!args.includes('-X')) return (blockers[number] ?? []).join('\n');
+    writes.push(args.join(' '));
+    const id = rest.split('/')[3] ?? args.at(-1).replace('issue_id=', '');
+    const ref = Object.keys(ids).find((r) => ids[r] === id);
+    blockers[number] = args.includes('DELETE') ? blockers[number].filter((r) => r !== ref) : [...(blockers[number] ?? []), ref];
+    touch(issues[number]);
+    return '{}';
+  };
   const gh = (args, input) => {
     const [, verb, number] = args;
     if (verb === 'user') return 'me\n';
+    if (args[0] === 'api') return dependencies(args);
     if (args[0] === 'repo') return `${permission}\n`;
     if (args.includes('--help')) return '--duplicate-of string   Mark as duplicate of another issue\n';
     const issue = issues[number];
@@ -129,6 +144,22 @@ test('backlog apply: a rerun with the log skips the actions it applied and runs 
   assert.deepEqual(writes, ['issue comment 8']);
   assert.deepEqual(result.done, ['a2']);
   assert.deepEqual(result.remaining, []);
+});
+
+test('backlog apply: blocked-by adds a blocker by its issue id, in this repository or another, and removes one; a rerun writes nothing', () => {
+  const blockers = { 8: ['acme/app#3'] };
+  const { gh, writes } = fakeGitHub({ 7: issue(), 8: issue() }, 'TRIAGE', blockers);
+  const p = plan([{ id: 'a1', issue: 7, kind: 'blocked-by', blocker: 3 }, { id: 'a2', issue: 7, kind: 'blocked-by', blocker: 'acme/lib#5' }, { id: 'a3', issue: 8, kind: 'blocked-by', blocker: 3, unblock: true }]);
+  const first = run(p, gh);
+  const again = run(p, gh);
+  assert.deepEqual(writes, [
+    'api -X POST repos/acme/app/issues/7/dependencies/blocked_by -F issue_id=9003',
+    'api -X POST repos/acme/app/issues/7/dependencies/blocked_by -F issue_id=9105',
+    'api -X DELETE repos/acme/app/issues/8/dependencies/blocked_by/9003',
+  ]);
+  assert.deepEqual(blockers, { 7: ['acme/app#3', 'acme/lib#5'], 8: [] });
+  assert.deepEqual([first.done, again.done], [['a1', 'a2', 'a3'], ['a1', 'a2', 'a3']]);
+  for (const blocker of ['acme/app#7', 'acme/..#1']) assert.throws(() => plan([{ id: 'a1', issue: 7, kind: 'blocked-by', blocker }]), /blocked-by needs blocker/);
 });
 
 test('backlog apply: a duplicate closes only after the canonical issue took its edit', () => {

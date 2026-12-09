@@ -112,7 +112,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 |---|---|
 | Worker | A Claude Code, Codex or Antigravity session started in a runtime. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
 | Coordinator | The session of `/cedarloom:coordinate`: it turns a goal into issues, starts one worker per issue and tracks them. Where `readyIssues` is on, the watcher starts one for ready issues. |
-| Assistant | The skill `/cedarloom:assistant`, which any Claude Code session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
+| Assistant | The skill `/cedarloom:assistant`, which any Claude Code, Codex, Antigravity or OpenCode session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
 | Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify, research or gather. It sees only its brief and the code. |
 | Ready issue | An open issue with the ready label, `readyIssues.label` (default `cl:ready`), added by someone with write access. Where `readyIssues` is on, the watcher has a coordinator build it. |
 | `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
@@ -173,7 +173,7 @@ Only when work runs. The workflow adds review subagents to the tasks you give Cl
 
 ### Does it work with Codex?
 
-Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate; the coordinator and the assistant need Claude Code, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
+Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate, or a grade with Codex among the machine config's `hosts`, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
 
 ### How do I turn a part off?
 

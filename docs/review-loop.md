@@ -2,7 +2,7 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it, fixes what they find once, and has the fix rechecked. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/agents/review.md) and [recheck](../plugins/cedarloom/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## When it runs
 
@@ -23,7 +23,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
 3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow. The session asks, naming the reviewer and its error. No other reviewer stands in for it. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
 
-Default: one Claude reviewer on `opus` at effort `medium` ([Model map](plugins.md#model-map)).
+Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude ([Model map](plugins.md#model-map)).
 
 What a review subagent checks:
 

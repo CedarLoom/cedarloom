@@ -1,10 +1,10 @@
-// SessionStart hook: adds the working rules (rules/global.md) to the context of a session, unless the feature rules is off.
+// SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, unless the feature rules is off.
 // Subagents get none: the brief that starts one carries the rules it needs.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hookSettings } from '../skills/workflow/config.mts';
 
-const RULES = new URL('../rules/global.md', import.meta.url);
+const RULES = new URL('../instructions/global.md', import.meta.url);
 
 if (!hookSettings().features.rules) process.exit(0);
 

@@ -7,13 +7,12 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { prompt as firstPrompt, workerOf } from './hosts.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
-type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
 type Created = { worktree: { id: string; path: string }; launch?: { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
-const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const STATE = process.env['XDG_STATE_HOME'];
@@ -134,7 +133,7 @@ function jobStatus(job: Job) {
   if (!states.length && alive) return out('running', null);
   let result: Result | null;
   try {
-    result = readResult(job.worktree);
+    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return out('failed', null, (e as Error).message);
   }
@@ -142,35 +141,6 @@ function jobStatus(job: Job) {
   // The agent does not end after its turn: one waiting at its prompt without a result asked something or stopped early.
   if (alive) return out('needs-you', null, `the worker waits at its prompt without ${RESULT}`);
   return job.stopped ? out('stopped', null, `the worker was stopped without ${RESULT}`) : out('failed', null, `the worker ended without ${RESULT}`);
-}
-
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-function readResult(worktree: string): Result | null {
-  let fd: number;
-  try {
-    fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new Error(`${RESULT} unreadable: ${(e as Error).message}`);
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
-    const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
-    const r = raw as Record<string, unknown>;
-    const text = (key: string) => {
-      const v = r[key] ?? null;
-      if (v !== null && typeof v !== 'string') throw new Error(`${RESULT}: ${key} is no string`);
-      return v;
-    };
-    const followUps = r['followUps'] ?? [];
-    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    const parked = r['parked'] ?? [];
-    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
-  } finally {
-    closeSync(fd);
-  }
 }
 
 // Keeps the result file out of the worker's commits and out of cleanup's count; info/exclude is shared by every worktree of the repository, so it is written before Orca starts the worker.
@@ -282,6 +252,7 @@ function cleanup(id: string) {
     const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
   }
+  const containers = jobContainers(job.worktree);
   // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local branch, whose commits origin holds.
   try {
     orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, '--delete-branch');
@@ -292,7 +263,7 @@ function cleanup(id: string) {
     else git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

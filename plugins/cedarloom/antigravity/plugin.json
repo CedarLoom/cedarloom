@@ -1,6 +1,0 @@
-{
-  "name": "cedarloom",
-  "displayName": "CedarLoom",
-  "version": "0.21.0",
-  "description": "Picks the flow for each task by its risk class, sets up and maintains a repository, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json."
-}

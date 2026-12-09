@@ -2,9 +2,10 @@
 slug: /settings
 title: Settings reference
 description: Every setting of the committed cedarloom.json, and the watcher's host.json.
+toc_max_heading_level: 2
 ---
 
-import SettingsTable from '@site/src/components/SettingsTable';
+import SettingsReference from '@site/src/components/SettingsReference';
 
 # Settings reference
 
@@ -19,11 +20,13 @@ The file holds only the keys below.
 
 :::warning
 
-A committed file with any other key is refused whole:
+A top-level key the installed plugin does not know, such as a setting of a newer version, is ignored: the loader names it (`ignored` in `--json`), the session hook warns of it, and the watcher logs it once per repository and plugin version. Update the plugin to use a newer setting; remove a stale key an older version left.
+
+A committed file with a wrong value, a key it may not hold or an unknown key inside a setting is refused whole:
 
 - The loader refuses it and names each wrong key.
 - The session hook names it on one line, leaves the file out and applies the other layers.
-- The watcher logs it and skips that repository.
+- The watcher logs it and skips that repository's merges, follow-ups and branch cleanup; its jobs are still cleaned up.
 
 :::
 
@@ -36,25 +39,85 @@ In `readyIssues` and `schedules` the file may only switch off, lower `readyIssue
 }
 ```
 
-A key that starts with `//` is a comment. A setting you leave out takes its default. These tables come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line.
+A key that starts with `//` is a comment. A setting you leave out takes its default. The sections below come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line: a table of the settings, then one section per setting with its fields and an example. A field path such as `models.build[].host` names the `host` of each entry of the `models.build` list.
 
-<SettingsTable />
+Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each host your machine config names, or a list of candidates `{ host, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the hosts and the grade table go in your machine config ([Model map](../../docs/plugins.md#model-map)).
 
-Each model role is a list of candidates `{ host, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates go in your machine config ([Model map](../../docs/plugins.md#model-map)).
-
-The machine-only keys `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `worktreesBesideClone`, `coordinatorHours`, `sessionHours`, `watch` and `daysKept` go in your machine config, never in this file.
+The machine-only keys `hosts`, `grades`, `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `worktreesBesideClone`, `coordinatorHours`, `sessionHours`, `watch` and `daysKept` go in your machine config, never in this file.
 
 In depth: [Watcher config](../../docs/watcher.md#config)
 
+<SettingsReference />
+
 ## host.json
 
-The watcher's capacity check, `host-capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json`. The machine config's `maxWorkers` replaces its `"auto"` ceiling. Every setting is optional. While the file is invalid, no worker starts.
+The watcher's capacity check, `host-capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json`. Every setting is optional. While the file is invalid, no worker starts.
 
-| Setting | Type | Default | What it does, and when to change it |
-|---|---|---|---|
-| `maxWorkers` | `"auto"`, or 1 to 64 | `"auto"`: every core | The most workers at once on the computer. Lower it to keep the computer usable for other work. |
-| `memory.reservePct` | percent, 0 to 90 | 10 | Memory kept free. Raise it if the computer swaps while workers run. |
-| `usage.enabled` | `false` or `"auto"` | `"auto"`: each host's own reading | `false` turns the account-usage check off. |
+| Setting | Type | Default |
+|---|---|---|
+| [`maxWorkers`](#host-maxWorkers) | string or integer | `auto` |
+| [`memory`](#host-memory) | object | per field |
+| [`usage`](#host-usage) | object | per field |
+
+### `maxWorkers` \{#host-maxWorkers}
+
+**Type** string or integer · **Allowed** auto, 1 to 64 · **Default** `auto`
+
+The most workers at once on the computer. `"auto"` allows one per core. The machine config's `maxWorkers` replaces the `"auto"` ceiling. Lower it to keep the computer usable for other work.
+
+```json
+{
+  "maxWorkers": 4
+}
+```
+
+### `memory` \{#host-memory}
+
+**Type** object · **Default** per field
+
+The memory the capacity check keeps free beside the workers.
+
+```json
+{
+  "memory": {
+    "reservePct": 20
+  }
+}
+```
+
+<dl>
+  <div>
+    <dt id="host-memory-reservePct"><code>memory.reservePct</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 90 · <strong>Default</strong> <code>10</code></p>
+      <p>The percent of the computer's memory kept free. Raise it if the computer swaps while workers run.</p>
+    </dd>
+  </div>
+</dl>
+
+### `usage` \{#host-usage}
+
+**Type** object · **Default** per field
+
+The account-usage check, which holds starts while the accounts of a host are near their usage lines.
+
+```json
+{
+  "usage": {
+    "enabled": false
+  }
+}
+```
+
+<dl>
+  <div>
+    <dt id="host-usage-enabled"><code>usage.enabled</code></dt>
+    <dd>
+      <p><strong>Type</strong> string or boolean · <strong>Allowed</strong> auto, false · <strong>Default</strong> <code>auto</code></p>
+      <p>"auto" reads each host's own usage, as described below. false turns the account-usage check off; starts then wait only for memory, load, disk and the worker cap.</p>
+    </dd>
+  </div>
+</dl>
 
 The account-usage check reads each host a candidate of the run's role names, without a model turn:
 

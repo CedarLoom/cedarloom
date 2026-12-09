@@ -54,8 +54,8 @@ export function flag(fields, key) {
 // The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference); Codex
 // reads `name`, `description` and `metadata` and ignores the rest. CedarLoom's own fields go under `metadata`.
 const SKILL_KEYS = ['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility'];
-// `when` and `writes` feed docs/skills.md; `claude-only: "true"` marks a skill that runs only in Claude Code.
-const METADATA_KEYS = ['when', 'writes', 'claude-only'];
+// `when` and `writes` feed docs/skills.md.
+const METADATA_KEYS = ['when', 'writes'];
 
 function frontMatterKeys(file, fm) {
   const errors = Object.keys(fm).filter((key) => !SKILL_KEYS.includes(key)).map((key) => `${file}: ${key} is no skill front matter key; put an own field under metadata`);
@@ -176,7 +176,7 @@ export function lintAgent(file) {
 const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
 
 function agentLinks(file) {
-  const plugin = file.slice(0, file.lastIndexOf(`${sep}agents${sep}`));
+  const plugin = file.slice(0, file.lastIndexOf(`${sep}claude-code${sep}agents${sep}`));
   return fileLinks(file).flatMap((target) => {
     if (!target.startsWith(PLUGIN_ROOT)) return [`${file}: link target ${target} must start with ${PLUGIN_ROOT}`];
     return existsSync(join(plugin, target.slice(PLUGIN_ROOT.length).split('#')[0])) ? [] : [`${file}: link target ${target} not found`];
@@ -189,14 +189,14 @@ const BUDGETS = [
   { kind: 'workflow entry skill file', path: /(^|\/)plugins\/[^/]+\/skills\/workflow\/.+\.md$/, soft: 450, hard: 900 },
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
-  { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/agents\/.+\.md$/, soft: 400, hard: 600 },
-  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/rules\/global\.md$/, soft: 1176, hard: 1176 },
-  { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/rules\/.+\.md$/, soft: 450, hard: 600 },
+  { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/claude-code\/agents\/.+\.md$/, soft: 400, hard: 600 },
+  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 1176, hard: 1176 },
+  { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/.+\.md$/, soft: 450, hard: 600 },
 ];
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cedarloom/agents/review.md': 671,
+  'plugins/cedarloom/claude-code/agents/review.md': 671,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
@@ -232,8 +232,8 @@ export function descriptionWarnings(path) {
 // The folder named part of each plugin under plugins/ that has one.
 const pluginParts = (part) => readdirSync(join(root, 'plugins')).map((p) => join(root, 'plugins', p, part)).filter((d) => existsSync(d));
 
-// Claude Code loads a plugin's agents from agents/ and its subfolders.
-export const ownAgents = () => pluginParts('agents').flatMap(markdownFiles);
+// Claude Code loads the plugin agents its manifest lists, all in claude-code/agents/.
+export const ownAgents = () => pluginParts('claude-code/agents').flatMap(markdownFiles);
 
 // A command's words, split at spaces, quotes, commas, brackets and shell operators.
 const commandWords = (line) => line.split(/[\s'"`,()[\]{};|&<>]+/);
@@ -316,7 +316,7 @@ if (isMain(import.meta.url)) {
   const agents = ownAgents();
   const files = pluginFiles();
   const launches = [...bareLaunches(files), ...literalModels(files)];
-  const instructions = [...pluginParts('skills'), ...pluginParts('agents'), ...pluginParts('rules')].flatMap(markdownFiles)
+  const instructions = [...pluginParts('skills'), ...pluginParts('claude-code/agents'), ...pluginParts('instructions')].flatMap(markdownFiles)
     .map((f) => relative(root, f).split(sep).join('/'));
   const budgets = instructions.map((path) => wordBudget(path, readFileSync(join(root, path), 'utf8')));
   const errors = [...dirs.flatMap(lintSkill), ...skillNames(dirs), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];

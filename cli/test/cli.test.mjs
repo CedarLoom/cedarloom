@@ -23,6 +23,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'show'], { name: 'config show' }],
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
+    [['report', '7d', '--project', 'x'], { name: 'report', since: '7d', project: 'x', hashProjects: false }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
@@ -31,7 +32,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -128,6 +129,19 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const codexOnly = JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
   assert.deepEqual(codexOnly.filter((r) => r.host === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
   assert.equal(codexOnly.find((r) => r.host === 'codex' && r.key === 'features.guard')?.state, 'match');
+});
+
+test('cli: config compare names a machine grade row as the fix of a default role, and a machine reviewer list by its candidates', () => {
+  const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ host: 'claude', model: 'sonnet', effort: 'high' }]] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  const out = cli.env({ PATH: bin })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.host === 'claude-code' && r.key === key);
+  assert.deepEqual(row('models.build'), { host: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
+  assert.equal(row('models.review').actual, 'claude sonnet high');
+  assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
 });
 
 test('cli: config compare finds Codex hook trust stale once the plugin folder changes', () => {
@@ -356,6 +370,16 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { installLocation: market } }));
   const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
   list.plugins['old-helper@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '0.3.0' }];
+  // An enabled plugin whose manifest lists an agent outside its agents folder.
+  const helper = join(home, 'helper');
+  mkdirSync(join(helper, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(helper, 'claude-code', 'agents'), { recursive: true });
+  writeFileSync(join(helper, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'helper', agents: ['./claude-code/agents/scout.md'] }));
+  writeFileSync(join(helper, 'claude-code', 'agents', 'scout.md'), '---\nname: scout\n---\n');
+  const longAgo = new Date(Date.now() - 40 * 86_400_000);
+  utimesSync(join(helper, 'claude-code', 'agents', 'scout.md'), longAgo, longAgo);
+  list.plugins['helper@hub'] = [{ scope: 'user', installPath: helper, version: '1.0.0' }];
+  writeFileSync(join(claude, 'settings.json'), JSON.stringify({ enabledPlugins: { 'helper@hub': true } }));
   writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
   const skill = (name, days) => {
     mkdirSync(join(claude, 'skills', name), { recursive: true });
@@ -374,5 +398,23 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   const advice = JSON.parse(out.stdout).checks.filter((c) => c.status === 'advice').map((c) => c.text);
   assert.ok(advice.some((t) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
   assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
+  assert.ok(advice.some((t) => t.startsWith('unused for 30 days: helper:scout ')), advice.join('\n'));
   assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
+});
+
+test('cli: report prints the usage table and the chart page path, and a refused period exits 1 with its message', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  mkdirSync(join(home, 'claude', 'projects', 'p'), { recursive: true });
+  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
+  writeFileSync(join(home, 'claude', 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);
+  const run = cli.env({ HOME: home, CODEX_HOME: join(home, 'codex') });
+
+  const out = run('report', 'all');
+  assert.equal(out.status, 0, out.stderr);
+  assert.ok(out.stdout.includes('| skill | daily | Claude Code | 1 | 0 |'), out.stdout);
+  assert.ok(out.stdout.endsWith(`${join(home, 'state', 'cedarloom', 'report.html')}\n`), out.stdout);
+
+  const refused = run('report', '--since', '3w');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
 });

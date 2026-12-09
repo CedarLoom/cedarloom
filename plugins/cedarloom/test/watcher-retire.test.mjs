@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
+const root = mkdtempSync(join(tmpdir(), 'watcher-retire-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': join(root, 'clone') } } }));
+
+// gh: pull request #7 on feat/5-x is merged, feat/9-z has only #3, closed before its worker started, the only open pull request is a
+// fork's #8 on a branch also named feat/5-x, and the repository's config query fails as a refused config does.
+const bin = join(root, 'bin');
+mkdirSync(bin);
+writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$*" in
+  "api user --jq .login") echo me ;;
+  "pr list -R o/r --state open"*) echo '[{"number":8,"headRefName":"feat/5-x","isCrossRepository":true}]' ;;
+  "pr list -R o/r --head feat/5-x --state all"*) echo '[{"number":7,"headRefName":"feat/5-x","isCrossRepository":false,"createdAt":"2026-12-09T01:00:00Z"}]' ;;
+  "pr list -R o/r --head feat/9-z --state all"*) echo '[{"number":3,"headRefName":"feat/9-z","isCrossRepository":false,"createdAt":"2026-12-01T00:00:00Z"}]' ;;
+  "pr view 7 -R o/r --json state") echo '{"state":"MERGED"}' ;;
+  *) echo "cedarloom.json: refused" >&2; exit 1 ;;
+esac
+`, { mode: 0o755 });
+// Only gh is on PATH, so no lsof, git or container engine of this machine runs; home, data and scratch folders are temporary.
+process.env.PATH = bin;
+Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
+
+// A runtime adapter that logs each call: the jobs w and w2 run, every other job has ended, and each cleanup removes its job.
+const calls = join(root, 'calls.log');
+const runtime = join(root, 'adapter.mjs');
+writeFileSync(runtime, `import { appendFileSync } from 'node:fs';
+const [cmd, id] = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('w') ? 'running' : 'done', result: null } : cmd === 'stop' ? { job: id, stopped: true } : { job: id, removed: true }));
+`);
+
+const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
+const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+// The jobs the adapter was asked to stop or clean up.
+const asked = (cmd) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
+const { cleanup, cycle } = await import('../watcher/cedarloom.mts');
+
+test('watcher poll: a running coordinator worker whose branch\'s pull request merged is stopped and removed in that poll, then its coordinator, also when the config read fails and a fork\'s open pull request has the same branch name; an older pull request on a reused branch frees nothing', () => {
+  writeFileSync(calls, '');
+  const kept = [
+    { job: 'c2', runtime, repo: 'o/r', branch: 'coordinator', issues: [], ready: 'cl:ready', started: '2026-12-09T00:00:00Z', handled: true },
+    { job: 'w2', runtime, repo: 'o/r', branch: 'feat/9-z', issue: 9, started: '2026-12-09T00:00:00Z', coordinator: 'c2' },
+  ];
+  jobs([
+    { job: 'c', runtime, repo: 'o/r', branch: 'coordinator', issues: [], ready: 'cl:ready', started: '2026-12-09T00:00:00Z', handled: true },
+    { job: 'w', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-09T00:00:00Z', coordinator: 'c' },
+    ...kept,
+  ]);
+  cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  assert.deepEqual(asked('stop'), ['w']);
+  assert.deepEqual(asked('cleanup'), ['c', 'w']);
+  assert.deepEqual(left(), kept);
+});
+
+test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept', () => {
+  writeFileSync(calls, '');
+  jobs([{ job: 'old', runtime, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }]);
+  cleanup([['o/r', undefined]], 7);
+  assert.deepEqual(asked('cleanup'), ['old']);
+  assert.deepEqual(left(), []);
+});

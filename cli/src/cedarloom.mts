@@ -16,6 +16,7 @@ const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
+const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
   start | stop | status            start, stop or check the watcher (stop also stops its workers)
@@ -33,6 +34,8 @@ export const USAGE = `usage: cedarloom <command>
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
   doctor [--json]                  check the plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
+  ${REPORT_USAGE}
+                                   the most used tools, skills and subagents of your sessions, and a chart page of them
   overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d) and held starts
   --help | --version`;
 
@@ -45,7 +48,8 @@ export type Command =
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
-  | { name: 'config set'; key: string[]; value: unknown };
+  | { name: 'config set'; key: string[]; value: unknown }
+  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean };
 
 class Usage extends Error {}
 
@@ -57,6 +61,7 @@ const repoArg = (value: string | undefined) => {
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
+  if (first === 'report') return report(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -131,6 +136,22 @@ export function parse(argv: string[]): Command {
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
+}
+
+// The report's arguments; scan.mts checks the values.
+function report(args: string[]): Command {
+  const c: Command = { name: 'report', since: '7d', hashProjects: false };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '', value = args[i + 1];
+    if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
+    else if (arg === '--hash-projects') c.hashProjects = true;
+    else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--host' || arg === '--project')) {
+      if (arg === '--since') c.since = value;
+      else c[arg === '--host' ? 'host' : 'project'] = value;
+      i++;
+    } else throw new Usage(`report: not an argument here: ${arg}`);
+  }
+  return c;
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
@@ -564,7 +585,11 @@ function skillFindings(plugin: string | undefined): Check[] {
         const file = join(root, 'skills', skill, 'SKILL.md');
         items.push(['skill', [`${name}:${nameIn(file, skill)}`, skill], file, join(root, 'skills', skill)]);
       }
-      for (const agent of entries(join(root, 'agents')).filter((f) => f.endsWith('.md'))) items.push(['subagent', [`${name}:${nameIn(join(root, 'agents', agent), agent.slice(0, -3))}`], join(root, 'agents', agent), join(root, 'agents', agent)]);
+      // The manifest's agents list, else the agents folder; a listed folder stands for its .md files.
+      const listed = (readJson(join(root, '.claude-plugin', 'plugin.json')) as { agents?: string | string[] } | undefined)?.agents;
+      const agentFiles = (listed ? [listed].flat().map((p) => join(root, p)) : [join(root, 'agents')])
+        .flatMap((p) => p.endsWith('.md') ? [p] : entries(p).filter((f) => f.endsWith('.md')).map((f) => join(p, f)));
+      for (const file of agentFiles) items.push(['subagent', [`${name}:${nameIn(file, basename(file, '.md'))}`], file, file]);
     }
   }
   for (const folder of distinct([join(claudeDir, 'agents'), join(cwd, '.claude', 'agents')])) {
@@ -952,6 +977,8 @@ function printOverview(o: Overview) {
 
 // The marketplace source the README installs from, as owner/repo#branch.
 const SOURCE = 'CedarLoom/cedarloom#stable';
+// Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
+const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
 type HostName = 'claude-code' | 'codex' | 'antigravity';
 // A row of config compare: CedarLoom's suggested value of a host's key, the machine's, and for a difference the fix. missing: a
 // value is not set or not read (null), or the host is not installed.
@@ -1082,13 +1109,13 @@ function compare(): Row[] {
   let plugins: unknown;
   try { plugins = JSON.parse(listed?.stdout ?? ''); } catch { /* not installed */ }
   const agyPlugin = (Array.isArray(plugins) ? plugins : []).find((p): p is Doc => isObject(p) && p['name'] === PLUGIN);
-  if (!agyPlugin) absent('antigravity', `from a clone of ${SOURCE.split('#')[0]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`);
+  if (!agyPlugin) absent('antigravity', AGY_INSTALL);
   else {
     installedHosts.push('antigravity');
     if (typeof agyPlugin['path'] === 'string') loader ??= agyPlugin['path'];
     rows.push(
       compared('antigravity', 'installed', true, true, ''),
-      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(`from a clone of ${SOURCE.split('#')[0]} at ${SOURCE.split('#')[1]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`)),
+      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(AGY_INSTALL)),
       compared('antigravity', 'enabled', true, typeof agyPlugin['enabled'] === 'boolean' ? agyPlugin['enabled'] : null, `agy plugin enable ${PLUGIN}`),
     );
   }
@@ -1097,7 +1124,7 @@ function compare(): Row[] {
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
   if (!loaderFile) return rows;
   const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
-  type Resolved = { files: Record<string, string>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
+  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = (args: string[], options: SpawnSyncOptions = {}): Resolved => {
     const out = run(process.execPath, [loaderFile, ...args, '--json'], options);
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
@@ -1120,19 +1147,39 @@ function compare(): Row[] {
   };
   for (const host of installedHosts) {
     for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
-    // A candidate's model and effort; a role's first candidate on the host, else the host's default, as the loader's session line names it.
+    // A candidate's model and effort; a graded role's row on the host, else its first candidate there, else the host's default, as the
+    // loader's session line names it.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
-    const pair = (v: Doc) => model((v['candidates'] as Doc[]).find((c) => c['host'] === (host === 'claude-code' ? 'claude' : host)));
-    // Each reviewer as its candidate list in order, or a command by its text.
-    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
+    const own = host === 'claude-code' ? 'claude' : host;
+    const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['host'] === own));
+    // Each reviewer as its grade and row on the host, its candidate list in order, or a command by its text.
+    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
-    const fix = (role: string, layer: unknown) => (layer === 'machine' ? `cedarloom config set models.${role} null` : `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`);
-    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested.models[role]), pair(actual.models[role]), fix(role, actual.models[role]['layer'])));
-    rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default')?.['layer'])));
+    // A default role differs only by the machine config's row of its grade.
+    const fix = (role: string, v: Doc | undefined) => {
+      const layer = v?.['layer'];
+      if (layer === 'machine') return `cedarloom config set models.${role} null`;
+      if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
+      return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
+    };
+    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role])));
+    rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
     rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: HostName[] = ['claude-code', 'codex', 'antigravity'];
   return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
+}
+
+// Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
+const REPORT_LIMITS = { timeout: 1_260_000, killSignal: 'SIGKILL' } as const;
+// The usage table of scan.mts, then the page path report.mts prints; a refusal or timeout of either exits 1.
+function usageReport(c: Extract<Command, { name: 'report' }>) {
+  const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
+  for (const script of ['scan.mts', 'report.mts']) {
+    const out = run(process.execPath, [join(folderOf(PLUGIN), script), ...args], REPORT_LIMITS);
+    if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
+    process.stdout.write(out.stdout);
+  }
 }
 
 function main(c: Command) {
@@ -1148,6 +1195,7 @@ function main(c: Command) {
     case 'update': return update();
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
+    case 'report': return usageReport(c);
     case 'overview': {
       const o = overview(c.since);
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);

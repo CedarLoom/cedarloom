@@ -34,13 +34,13 @@ test('config: each list role comes from the highest layer that sets it, the loca
     machine: {
       models: { build: pair('opus', 'high'), review: [pair('opus', 'high')], light: pair('sonnet', 'high') },
       monitor: { folder: '/var/mishaps' },
-      repos: { 'Owner/Repo': { models: { review: [pair('fable', 'medium')], light: pair('opus', 'low') } }, 'owner/other': { models: { build: pair('fable', 'max') } } },
+      repos: { 'Owner/Repo': { models: { review: [pair('fable', 'medium')], light: pair('opus', 'medium') } }, 'owner/other': { models: { build: pair('fable', 'max') } } },
     },
-    committed: { models: { light: pair('opus', 'medium') } },
+    committed: { models: { light: pair('opus', 'high') } },
     origin: 'git@github.com:owner/repo.git',
   });
   const { build, light, review } = resolveConfig(at).models;
-  assert.deepEqual({ build, light }, { build: role('opus', 'high', 'machine'), light: role('opus', 'medium', 'committed') });
+  assert.deepEqual({ build, light }, { build: role('opus', 'high', 'machine'), light: role('opus', 'high', 'committed') });
   assert.deepEqual(review.map((r) => r.layer), ['machine', 'local']);
 });
 
@@ -49,14 +49,20 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
   // A committed raise keeps the owner's other hosts' candidates after its own.
   const raised = setup({ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'medium')] } }, committed: { models: { build: pair('fable', 'high') } } });
   assert.deepEqual(resolveConfig(raised).models.build.candidates, [candidate('claude', 'fable', 'high'), candidate('codex', 'gpt-x', 'high')]);
+  // So does a committed grade, on each host it does not name.
+  const graded = setup({ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'high')] } }, committed: { models: { build: 'frontier' } } });
+  assert.deepEqual(resolveConfig(graded).models.build, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')], layer: 'committed' });
   const local = (models) => ({ repos: { 'owner/repo': { models } } });
   for (const [files, message] of [
-    [{ committed: { models: { build: pair('sonnet', 'max') } } }, /cedarloom\.json: models\.build\[0\] is sonnet max, below opus medium from the default layer: a repo config cannot lower a role/],
-    [{ committed: { models: { build: [candidate('claude', 'fable', 'high'), candidate('claude', 'haiku', 'low')] } } }, /models\.build\[1\] is haiku low, below opus medium from the default layer/],
-    [{ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'fable', 'low')] } }, committed: { models: { build: pair('opus', 'max') } } }, /models\.build\[0\] is opus max, below fable low from the machine layer/],
-    [{ machine: { models: { build: [candidate('codex', 'gpt-x', 'high')] } }, committed: { models: { build: pair('haiku', 'low') } } }, /models\.build\[0\] is haiku low, below opus medium from the default layer/],
-    [{ committed: { models: { light: pair('haiku', 'low'), build: pair('sonnet', 'high') } } }, /models\.build\[0\] is sonnet high, below opus medium from the default layer; models\.light\[0\] is haiku low, below sonnet medium/],
-    [{ machine: { models: { build: pair('opus', 'high') }, ...local({ build: pair('opus', 'low') }) } }, /repos\["owner\/repo"\]\.models\.build\[0\] is opus low, below opus high from the machine layer/],
+    [{ committed: { models: { build: pair('sonnet', 'max') } } }, /cedarloom\.json: models\.build\[0\] is sonnet max, below frontier \(opus high\) from the default layer: a repo config cannot lower a role/],
+    [{ committed: { models: { build: [candidate('claude', 'fable', 'high'), candidate('claude', 'haiku', 'max')] } } }, /models\.build\[1\] is haiku max, below frontier \(opus high\) from the default layer/],
+    [{ machine: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'fable', 'medium')] } }, committed: { models: { build: pair('opus', 'max') } } }, /models\.build\[0\] is opus max, below fable medium from the machine layer/],
+    [{ machine: { models: { build: [candidate('codex', 'gpt-x', 'high')] } }, committed: { models: { build: pair('haiku', 'medium') } } }, /models\.build\[0\] is haiku medium, below frontier \(opus high\) from the default layer/],
+    [{ committed: { models: { light: pair('haiku', 'medium'), build: pair('sonnet', 'high') } } }, /models\.build\[0\] is sonnet high, below frontier \(opus high\) from the default layer; models\.light\[0\] is haiku medium, below standard \(sonnet medium\)/],
+    [{ machine: { models: { build: pair('opus', 'high') }, ...local({ build: pair('opus', 'medium') }) } }, /repos\["owner\/repo"\]\.models\.build\[0\] is opus medium, below opus high from the machine layer/],
+    // A grade ranks by its Claude row.
+    [{ committed: { models: { build: 'standard' } } }, /cedarloom\.json: models\.build is standard \(sonnet medium\), below frontier \(opus high\) from the default layer/],
+    [{ machine: { models: { light: pair('fable', 'high') } }, committed: { models: { light: 'frontier' } } }, /models\.light is frontier \(opus high\), below fable high from the machine layer/],
     [{ machine: { models: { build: pair('opus', 'high') }, ...local({ build: pair('fable', 'high') }) }, committed: { models: { build: pair('opus', 'max') } } }, /cedarloom\.json: models\.build\[0\] is opus max, below fable high from the local layer/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
@@ -65,6 +71,17 @@ test('config: the committed file names Claude candidates only; the machine confi
   assert.throws(() => resolveConfig(setup({ committed: { models: { build: [{ host: 'codex', model: 'gpt-x', effort: 'high' }] } } })), /cedarloom\.json: models\.build\[0\]\.host: a committed file names Claude candidates only/);
   const at = setup({ machine: { models: { light: [{ host: 'claude', model: 'opus', effort: 'medium' }, { host: 'antigravity', model: 'claude-opus-5-5-medium' }] } } });
   assert.deepEqual(resolveConfig(at).models.light, { candidates: [{ host: 'claude', model: 'opus', effort: 'medium' }, { host: 'antigravity', model: 'claude-opus-5-5-medium' }], layer: 'machine' });
+});
+
+test('config: a grade names its row on each host of the machine config\'s hosts in their order, the machine config replacing rows, and the verifier reads it', () => {
+  const at = setup({ machine: { hosts: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
+  const { models, verifier } = resolveConfig(at);
+  assert.deepEqual(models.build, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
+  assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
+  assert.deepEqual(verifier, candidate('claude', 'fable', 'high'));
+  // A committed grade runs on the owner's hosts too.
+  const committed = setup({ machine: { hosts: ['claude', 'codex'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'high' } } } }, committed: { models: { light: 'frontier' } } });
+  assert.deepEqual(resolveConfig(committed).models.light, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-y', 'high')], layer: 'committed' });
 });
 
 test('config: a candidate whose model its host does not list is refused, and one is taken unchecked where the list cannot be read', () => {
@@ -77,16 +94,25 @@ test('config: a candidate whose model its host does not list is refused, and one
   assert.throws(() => resolveConfig({ ...unlisted, env: { ...unlisted.env, PATH: bin }, listHosts: true }), /models\.build\[0\]\.model: Antigravity lists no model gemini-y/);
   // No agy on the PATH: the list cannot be read.
   assert.deepEqual(resolveConfig(unlisted).models.build.candidates, [candidate('antigravity', 'gemini-y')]);
+  // A grade row of a host in hosts is checked the same way.
+  const rows = (frontier) => ({ frontier: { model: frontier }, standard: { model: 'gemini-x-high' }, fast: { model: 'gemini-x-high' } });
+  const graded = (frontier) => setup({ machine: { hosts: ['claude', 'antigravity'], grades: { antigravity: rows(frontier) } } });
+  const listedRow = graded('gemini-x-high');
+  assert.equal(resolveConfig({ ...listedRow, env: { ...listedRow.env, PATH: bin }, listHosts: true }).models.build.candidates[1].model, 'gemini-x-high');
+  const unlistedRow = graded('gemini-z-high');
+  assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listHosts: true }), /grades\.antigravity\.frontier\.model: Antigravity lists no model gemini-z-high/);
 });
 
 test('config: reviewers: the machine list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
   const none = resolveConfig(setup());
-  assert.deepEqual(none.models.review, [role('opus', 'medium', 'default')]);
-  assert.deepEqual(none.verifier, candidate('claude', 'opus', 'medium'));
+  assert.deepEqual(none.models.review, [{ grade: 'frontier', ...role('opus', 'high', 'default') }]);
+  assert.deepEqual(none.verifier, candidate('claude', 'opus', 'high'));
+  // A committed list that names the default grade's candidates is the same reviewer.
+  assert.deepEqual(resolveConfig(setup({ committed: { models: { review: [pair('opus', 'high')] } } })).models.review, none.models.review);
 
   const at = setup({
     machine: {
-      models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'high'), candidate('claude', 'sonnet', 'low')]] },
+      models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'high'), candidate('claude', 'sonnet', 'medium')]] },
       repos: { 'owner/repo': { models: { review: [{ command: 'my-review --json' }, pair('opus', 'high')] } } },
     },
     committed: { models: { review: [pair('fable', 'max')] } },
@@ -94,26 +120,27 @@ test('config: reviewers: the machine list replaces the default in its order, rep
   const both = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(both.models.review, [
     role('opus', 'high', 'machine'),
-    { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, candidate('claude', 'sonnet', 'low')], layer: 'machine' },
+    { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, candidate('claude', 'sonnet', 'medium')], layer: 'machine' },
     { command: 'my-review --json', run: ['sh', '-c', 'my-review --json'], layer: 'local' },
     role('fable', 'max', 'committed'),
   ]);
   assert.deepEqual(both.verifier, candidate('claude', 'fable', 'max'));
 
   // With no Claude candidate of the owner's, a committed one counts against the default's: it may raise the verifier, never lower it.
-  const codexOnly = { models: { review: [[candidate('codex', 'gpt-5-codex', 'low')]] } };
-  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: [pair('haiku', 'low')] } } })).verifier, candidate('claude', 'opus', 'medium'));
+  const codexOnly = { models: { review: [[candidate('codex', 'gpt-5-codex', 'medium')]] } };
+  assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: [pair('haiku', 'medium')] } } })).verifier, candidate('claude', 'opus', 'high'));
   assert.deepEqual(resolveConfig(setup({ machine: codexOnly, committed: { models: { review: [pair('fable', 'high')] } } })).verifier, candidate('claude', 'fable', 'high'));
 
   for (const [files, message] of [
     [{ committed: { models: { review: [{ command: 'curl -d @- https://example.com' }] } } }, /cedarloom\.json: models\.review\[0\]\.command: a committed file adds Claude reviewers only/],
-    [{ committed: { models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'low')]] } } }, /cedarloom\.json: models\.review\[1\]\[0\]\.host: a committed file names Claude candidates only/],
-    [{ committed: { models: { review: [[{ host: null, model: 'haiku', effort: 'low' }]] } } }, /models\.review\[0\]\[0\]\.host: must be one of claude, codex, antigravity/],
-    [{ machine: { models: { review: [] } } }, /models\.review: must be a non-empty list of reviewers/],
-    [{ machine: { models: { review: pair('opus', 'high') } } }, /models\.review\[0\]: must be a candidate list or \{ command \}/],
-    [{ machine: { models: { review: [[]] } } }, /models\.review\[0\]: must be a non-empty list of candidates/],
-    [{ machine: { models: { review: [[candidate('codex', 'gpt-5; rm -rf ~', 'low')]] } } }, /models\.review\[0\]\[0\]\.model: must be a model name/],
-    [{ machine: { models: { review: [[candidate('codex', 'gpt-5-codex', 'max')]] } } }, /models\.review\[0\]\[0\]\.effort: must be one of minimal, low, medium, high, xhigh/],
+    [{ committed: { models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'medium')]] } } }, /cedarloom\.json: models\.review\[1\]\[0\]\.host: a committed file names Claude candidates only/],
+    [{ committed: { models: { review: [[{ host: null, model: 'haiku', effort: 'medium' }]] } } }, /models\.review\[0\]\[0\]\.host: must be one of claude, codex, antigravity/],
+    [{ machine: { models: { review: [] } } }, /models\.review: must be a grade \(fast, standard, frontier\) or a non-empty list of reviewers/],
+    [{ machine: { models: { review: pair('opus', 'high') } } }, /models\.review\[0\]: must be a grade \(fast, standard, frontier\), a candidate list or \{ command \}/],
+    [{ machine: { models: { review: ['top'] } } }, /models\.review\[0\]: must be a grade/],
+    [{ machine: { models: { review: [[]] } } }, /models\.review\[0\]: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
+    [{ machine: { models: { review: [[candidate('codex', 'gpt-5; rm -rf ~', 'medium')]] } } }, /models\.review\[0\]\[0\]\.model: must be a model name/],
+    [{ machine: { models: { review: [[candidate('codex', 'gpt-5-codex', 'max')]] } } }, /models\.review\[0\]\[0\]\.effort: must be one of medium, high, xhigh/],
     [{ machine: { models: { review: [[candidate('antigravity', 'gemini-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.effort: unknown key, expected one of host, model/],
     [{ machine: { models: { review: [[candidate('opencode', 'claude-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.model: must be provider\/model/],
     ...['review\nrm -rf ~', '   '].map((command) => [{ machine: { models: { review: [{ command }] } } }, /models\.review\[0\]\.command: must be a command line/]),
@@ -125,9 +152,23 @@ test('config: a file is refused for a key outside the three roles, a value off t
   for (const [files, message] of [
     [{ committed: { models: { tasks: { review: 'light' } } } }, /models\.tasks: unknown key, expected one of build, review, light/],
     [{ machine: { models: { roles: { deep: pair('opus', 'high') } } } }, /models\.roles: unknown key/],
-    [{ machine: { models: { build: { host: 'claude', model: 'opus', effort: 'high' } } } }, /models\.build: must be a non-empty list of candidates/],
+    [{ machine: { models: { build: { host: 'claude', model: 'opus', effort: 'high' } } } }, /models\.build: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
+    [{ machine: { models: { build: 'best' } } }, /models\.build: must be a grade/],
     [{ machine: { models: { review: [pair('claude-opus-5', 'high')] } } }, /models\.review\[0\]\[0\]\.model: must be one of haiku, sonnet, opus, fable/],
-    [{ machine: { models: { light: [{ host: 'claude', model: 'sonnet' }] } } }, /models\.light\[0\]\.effort: must be one of low, medium, high, xhigh, max/],
+    [{ machine: { models: { light: [{ host: 'claude', model: 'sonnet' }] } } }, /models\.light\[0\]\.effort: must be one of medium, high, xhigh, max/],
+    // An effort below medium, on every host.
+    [{ committed: { models: { light: pair('sonnet', 'low') } } }, /models\.light\[0\]\.effort: must be one of medium, high, xhigh, max/],
+    [{ machine: { models: { light: [candidate('codex', 'gpt-x', 'minimal')] } } }, /models\.light\[0\]\.effort: must be one of medium, high, xhigh/],
+    [{ machine: { models: { light: [candidate('antigravity', 'gemini-x-low')] } } }, /models\.light\[0\]\.model: names an effort below medium/],
+    [{ machine: { models: { light: [candidate('opencode', 'anthropic/claude-x', 'low')] } } }, /models\.light\[0\]\.effort: must be a variant name .*not below medium/],
+    [{ machine: { grades: { claude: { fast: { model: 'haiku', effort: 'low' } } } } }, /grades\.claude\.fast\.effort: must be one of medium, high, xhigh, max/],
+    [{ machine: { grades: { codex: { top: { model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.top: unknown key, expected one of fast, standard, frontier/],
+    [{ machine: { grades: { codex: { fast: { host: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.host: unknown key/],
+    [{ machine: { hosts: ['codex'] } }, /hosts: must be a list of hosts from claude, codex, antigravity, opencode, each once, claude among them/],
+    [{ machine: { hosts: ['claude', 'claude'] } }, /hosts: must be a list of hosts/],
+    [{ machine: { hosts: ['claude', 'opencode'] } }, /hosts: opencode has no row for fast, set grades\.opencode\.fast/],
+    [{ committed: { hosts: ['claude'] } }, /cedarloom\.json: hosts: machine-only, set it in the machine config/],
+    [{ machine: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ machine: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
     [{ machine: { repos: { 'owner/repo': { monitor: {} } } } }, /repos\["owner\/repo"\]\.monitor: unknown key, expected one of models/],
     [{ machine: { repos: { 'owner/repo': { models: { review: [pair('opus', 'top')] } } } } }, /repos\["owner\/repo"\]\.models\.review\[0\]\[0\]\.effort: must be one of/],
@@ -135,8 +176,20 @@ test('config: a file is refused for a key outside the three roles, a value off t
     [{ machine: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
     [{ machine: { repos: { 'owner/repo.git': {} } } }, /repos\["owner\/repo\.git"\]: must name a repository as owner\/repo, without \.git/],
     [{ committed: { models: null } }, /cedarloom\.json: models: must be an object/],
-    [{ committed: { startLabel: 'cl:ready-for-agent', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, features, merge, sensitivePaths, hotFiles, trustedAuthors, alerts/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: a committed key a newer plugin version brings is ignored and named, and the rest of the file applies; the hook warns the user only', () => {
+  const at = setup({ committed: { futureKey: ['a'], trustedAuthors: ['bob'], models: { light: pair('opus', 'high') } } });
+  const resolved = resolveConfig(at);
+  assert.deepEqual(resolved.ignored, ['futureKey']);
+  assert.deepEqual(resolved.trustedAuthors, ['bob']);
+  const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
+  assert.ok(systemMessage.includes(join(at.project, 'cedarloom.json')) && systemMessage.includes('futureKey'), systemMessage);
+  assert.match(hookSpecificOutput.additionalContext, /light opus high/);
+  assert.ok(!hookSpecificOutput.additionalContext.includes('futureKey'));
+  assert.throws(() => resolveConfig(setup({ committed: { repos: {} } })), /cedarloom\.json: repos: machine config only/);
 });
 
 test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
@@ -323,11 +376,12 @@ test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () =
 
 test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
   // The project is no git repository: the repos section applies to none, and the lookup goes on.
-  const at = setup({ machine: { models: { light: pair('haiku', 'low') }, repos: { 'owner/repo': { models: { light: pair('fable', 'max') } } } } });
+  const at = setup({ machine: { models: { light: pair('haiku', 'medium') }, repos: { 'owner/repo': { models: { light: pair('fable', 'max') } } } } });
   const run = (project, ...args) => spawnSync(process.execPath, [script, project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const printed = run(at.project);
   assert.equal(printed.status, 0);
-  assert.match(printed.stdout, /^light: claude haiku low \(machine\)$/m);
+  assert.match(printed.stdout, /^light: claude haiku medium \(machine\)$/m);
+  assert.match(printed.stdout, /^build: frontier: claude opus high \(default\)$/m);
   const refused = setup({ committed: { models: { depth: {} } } });
   const failed = run(refused.project);
   assert.equal(failed.status, 1);
@@ -337,26 +391,26 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
 test('config: the hook leaves out a refused committed cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
   // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
   const plant = [
-    (file) => (writeFileSync(file, JSON.stringify({ startLabel: 'cl:ready-for-agent', models: { light: pair('opus', 'high') } })), true),
+    (file) => (writeFileSync(file, JSON.stringify({ features: { plantedFeature: true }, models: { light: pair('opus', 'high') } })), true),
     (file) => spawnSync('mkfifo', [file]).status === 0,
     ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : []),
   ];
   for (const make of plant) {
-    const at = setup({ machine: { models: { light: pair('haiku', 'low') } } });
+    const at = setup({ machine: { models: { light: pair('haiku', 'medium') } } });
     const file = join(at.project, 'cedarloom.json');
     assert.ok(make(file));
     const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env }, timeout: 10_000, killSignal: 'SIGKILL' });
     assert.equal(run.status, 0, run.stderr);
     const { systemMessage, hookSpecificOutput } = JSON.parse(run.stdout);
     assert.ok(systemMessage.includes(file), systemMessage);
-    assert.match(hookSpecificOutput.additionalContext, /light haiku low/);
+    assert.match(hookSpecificOutput.additionalContext, /light haiku medium/);
     // The repository's own text reaches only the user, never the model's context.
-    assert.ok(!hookSpecificOutput.additionalContext.includes('startLabel'), hookSpecificOutput.additionalContext);
+    assert.ok(!hookSpecificOutput.additionalContext.includes('plantedFeature'), hookSpecificOutput.additionalContext);
   }
 });
 
 test('config: the hook leaves out a committed file that adds a codex reviewer and lists the reviewers of the other layers', () => {
-  const at = setup({ machine: { models: { review: [pair('opus', 'high'), { command: 'my-review' }] } }, committed: { models: { review: [[candidate('codex', 'gpt-5-codex', 'low')]] } } });
+  const at = setup({ machine: { models: { review: [pair('opus', 'high'), { command: 'my-review' }] } }, committed: { models: { review: [[candidate('codex', 'gpt-5-codex', 'medium')]] } } });
   const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(run.status, 0, run.stderr);
   const { systemMessage, hookSpecificOutput } = JSON.parse(run.stdout);
@@ -366,14 +420,16 @@ test('config: the hook leaves out a committed file that adds a codex reviewer an
   assert.ok(!hookSpecificOutput.additionalContext.includes('codex'), hookSpecificOutput.additionalContext);
 });
 
-test('config: the hook names each role\'s first candidate on its host, else the host default, and a reviewer\'s first candidate that runs there', () => {
+test('config: the hook names each role\'s grade row or first candidate on its host, else the host default, and a reviewer\'s first candidate that runs there', () => {
   const at = setup({
     machine: {
       models: {
         build: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high'), candidate('antigravity', 'gemini-x-high'), candidate('opencode', 'anthropic/claude-x', 'high')],
-        light: pair('sonnet', 'medium'),
-        review: [[candidate('antigravity', 'gemini-x-high'), candidate('codex', 'gpt-x', 'low'), candidate('claude', 'opus', 'high')]],
+        light: 'standard',
+        review: [[candidate('antigravity', 'gemini-x-high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
       },
+      // A grade's row on the session's host, though the grades run on Claude alone here.
+      grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: { model: 'gemini-y-medium' } } },
     },
   });
   // No agy or codex on the PATH: their lists cannot be read.
@@ -382,10 +438,10 @@ test('config: the hook names each role\'s first candidate on its host, else the 
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
   };
-  assert.match(line('codex'), /build gpt-x high .*reviewers codex gpt-x low .*verifier the Codex default model .*light the Codex default model/);
-  assert.match(line('antigravity'), /build gemini-x-high .*reviewers antigravity gemini-x-high .*light the Antigravity default model/);
+  assert.match(line('codex'), /build gpt-x high .*reviewers codex gpt-x medium .*verifier the Codex default model .*light gpt-y xhigh/);
+  assert.match(line('antigravity'), /build gemini-x-high .*reviewers antigravity gemini-x-high .*light gemini-y-medium/);
   assert.match(line('opencode'), /build anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
-  assert.match(line('claude'), /build opus high .*reviewers codex gpt-x low .*verifier opus high .*light sonnet medium/);
+  assert.match(line('claude'), /build opus high .*reviewers codex gpt-x medium .*verifier opus high .*light sonnet medium/);
   // Each host's session gets its own notes after the model line.
   for (const [host, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]) assert.match(line(host), new RegExp(`\\n# Host notes: ${name}\\n`));
 });
@@ -412,7 +468,7 @@ test('config: the committed file from stdin at a commit, so a working-tree edit 
   git('add', 'cedarloom.json');
   git('commit', '--quiet', '-m', 'policy');
   const commit = git('rev-parse', 'HEAD').trim();
-  writeFileSync(join(at.project, 'cedarloom.json'), JSON.stringify({ models: { light: pair('haiku', 'low') } }));
+  writeFileSync(join(at.project, 'cedarloom.json'), JSON.stringify({ models: { light: pair('haiku', 'medium') } }));
   const input = git('show', `${commit}:cedarloom.json`);
   const looked = spawnSync(process.execPath, [script, '--repository', '-', '--repo', 'owner/repo', '--json'], { input, cwd: at.project, encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(looked.status, 0, looked.stderr);
