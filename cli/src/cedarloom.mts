@@ -53,7 +53,7 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher; advise on installed skills
+  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets and the watcher; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -590,6 +590,23 @@ const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
 
+// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's skills/coordinate/host-usage.mts prints each
+// cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
+function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => void) {
+  const out = run(process.execPath, [join(pluginFolder(), 'skills', 'coordinate', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+  let reading: Doc | undefined;
+  try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
+  if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
+  if (reading['state'] !== 'read' || !Array.isArray(reading['accounts'])) return line('usage-lines:claude', false, `claude usage lines not read: ${printable(String(reading['why']))}${reading['hold'] ? '; the watcher holds Claude starts' : ''}`);
+  // Accounts by their lines, as numbers and account numbers only.
+  const byLines = new Map<string, string[]>();
+  for (const a of reading['accounts'].filter(isObject)) {
+    const l = isObject(a['lines']) ? `${Number(a['lines']['fiveHour'])}/${Number(a['lines']['weekly'])}%` : 'none';
+    byLines.set(l, [...(byLines.get(l) ?? []), String(Number(a['id']))]);
+  }
+  line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
+}
+
 // Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
 function doctor(json: boolean) {
   const checks: Check[] = [];
@@ -648,7 +665,15 @@ function doctor(json: boolean) {
       // The repositories the machine config names; the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc } = {};
       try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
-      for (const repo of new Set([...entryNames(JSON.parse(cfg.stdout) as Resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
+      const resolved = JSON.parse(cfg.stdout) as Resolved;
+      if (usageOff) line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json');
+      // A plugin older than this command prints no usage lines.
+      else if (!isObject(resolved.usage?.lines)) line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`);
+      else for (const [host, l] of Object.entries(resolved.usage.lines)) {
+        if (host === 'claude' && cswap) usageLinesOfCswap(line);
+        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'machine' ? 'the machine config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
+      }
+      for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
         line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       }
@@ -824,7 +849,7 @@ function resolved(input: string | undefined, ...args: string[]) {
   return JSON.parse(out.stdout) as Resolved;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];

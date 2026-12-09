@@ -107,6 +107,26 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
 });
 
+test('cli: doctor prints each host\'s usage lines and their source, and fails cswap lines it cannot read', () => {
+  const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const settings = { schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: 98, isSet: true }] };
+  const window = { pct: 10, resetsAt: '2026-12-02T16:00:00Z' };
+  const account = (number, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: window, sevenDay: window }, ...extra });
+  const list = { schemaVersion: 1, accounts: [account(1), account(2, { threshold: 85 })] };
+  const cswap = (config) => writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) ${config} ;; *) echo '${JSON.stringify(list)}' ;; esac\n`, { mode: 0o755 });
+  const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('usage-lines')).map((c) => [c.id, c]));
+  cswap(`echo '${JSON.stringify(settings)}'`);
+  const read = lines();
+  assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass']);
+  assert.match(read['usage-lines:claude'].text, /cswap\b.*95\/98% account 1\b.*85\/98% account 2\b/);
+  assert.match(read['usage-lines:codex'].text, /machine config.*80\/95%/);
+  assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
+  cswap('exit 2');
+  assert.equal(lines()['usage-lines:claude'].status, 'fail');
+});
+
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing host in one row', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');

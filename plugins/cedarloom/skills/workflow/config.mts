@@ -44,8 +44,8 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles'
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // hosts and grades are machine-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
-// plugin install the cedarloom command runs on this machine.
-const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+// plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up.
+const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
 // guard lets a session dispatch: a committed file, which any merged pull request can change, may set none of them.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
@@ -67,6 +67,10 @@ const COORDINATOR_HOURS = 8;
 const SESSION_HOURS = 2;
 // The hosts whose plugin install the cedarloom command runs (pluginHost), claude by default.
 const PLUGIN_HOSTS = ['claude', 'codex', 'antigravity'];
+// The hosts with a usage reader (skills/coordinate/host-usage.mts), and the used percent of an account's 5-hour and weekly windows at
+// which the watcher starts no more workers on it, by default.
+const USAGE_HOSTS = ['claude', 'codex', 'antigravity'] as const;
+const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 // The most workers maxWorkers may allow: HARD_MAX of skills/coordinate/host-capacity.mts.
 const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
@@ -134,6 +138,7 @@ type Resolved = {
   alerts: boolean;
   daysKept: number;
   pluginHost: string;
+  usage: { lines: Record<(typeof USAGE_HOSTS)[number], { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> };
   maxWorkers: number | 'auto';
   workerPermissionMode: string;
   runtime: string;
@@ -443,6 +448,21 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'machine'));
   if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
+  const usage = doc['usage'];
+  if (usage !== undefined) {
+    const bad = unknownKeys(usage, 'usage', ['lines']);
+    const lines = isObject(usage) ? usage['lines'] : undefined;
+    if (bad.length || lines === undefined) found.push(...bad);
+    else {
+      const badHosts = unknownKeys(lines, 'usage.lines', [...USAGE_HOSTS]);
+      found.push(...badHosts);
+      for (const [host, entry] of badHosts.length ? [] : entries(lines as Record<string, unknown>)) {
+        const badLines = unknownKeys(entry, `usage.lines.${host}`, ['fiveHour', 'weekly']);
+        found.push(...badLines);
+        if (!badLines.length) for (const [key, pct] of entries(entry as Record<string, unknown>)) if (!(typeof pct === 'number' && pct >= 1 && pct <= 100)) found.push(`usage.lines.${host}.${key}: must be a percent from 1 to 100`);
+      }
+    }
+  }
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   const mode = doc['workerPermissionMode'];
@@ -720,7 +740,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, workerPermissionMode, runtime, terminalCommand,
 // containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
@@ -867,6 +887,10 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     alerts,
     daysKept,
     pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
+    usage: { lines: Object.fromEntries(USAGE_HOSTS.map((host) => {
+      const set = (machine['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
+      return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'machine' : 'default' }];
+    })) as Resolved['usage']['lines'] },
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     runtime: (machine['runtime'] as string | undefined) ?? 'plain',
@@ -983,6 +1007,7 @@ function main() {
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginHost: ${result.pluginHost}`);
+  console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([host, l]) => `${host} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`runtime: ${shown(result.runtime)}`);
