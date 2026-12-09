@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
-/** Floor for the changed lines in percent; raise it when coverage rises, never lower it. */
+/** Floor for the changed lines in percent, fixed by the handbook's Testing rules. */
 const FLOOR = 80;
 
 /** The hit count of each measured line, per file. */
