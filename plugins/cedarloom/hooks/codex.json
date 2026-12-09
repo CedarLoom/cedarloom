@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/hooks/github-guard/github-guard.mts\" --folder-unseen"
+            "command": "node \"$PLUGIN_ROOT/hooks/github-guard/github-guard.mts\" --host codex"
           }
         ]
       }

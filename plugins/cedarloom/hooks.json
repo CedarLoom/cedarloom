@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/antigravity.mts hooks/github-guard/github-guard.mts --folder-unseen",
+            "command": "node ./hooks/antigravity.mts hooks/github-guard/github-guard.mts --host antigravity",
             "timeout": 30
           }
         ]

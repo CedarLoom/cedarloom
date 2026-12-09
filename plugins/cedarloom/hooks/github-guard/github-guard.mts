@@ -436,8 +436,9 @@ function refusal(command: string) {
 }
 
 const settings = hookSettings();
-// The host gives the hook no folder the shell command runs in (Codex's workdir, Antigravity's run_command), so no dispatch passes there.
-const unseen = process.argv.slice(2).includes('--folder-unseen');
+// The hosts whose hook input names the folder the shell command runs in; the others (--host codex, antigravity) dispatch nothing.
+const argv = process.argv.slice(2);
+const unseen = !['claude', 'opencode'].includes(argv.includes('--host') ? (argv[argv.indexOf('--host') + 1] ?? '') : 'claude');
 if (settings.features.guard) {
   try {
     const input = JSON.parse(await text(process.stdin));

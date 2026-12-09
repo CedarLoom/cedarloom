@@ -23,7 +23,7 @@ const TOOLS = {
   'hooks/ask/ask.mts': { codex: null, antigravity: 'ask_question', opencode: 'question' },
 };
 // The scripts that take the host they run on.
-const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts'];
+const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts'];
 // The events the other hosts have; UserPromptExpansion has no counterpart.
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
