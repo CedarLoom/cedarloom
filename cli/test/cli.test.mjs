@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
@@ -136,6 +136,26 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const codexOnly = JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
   assert.deepEqual(codexOnly.filter((r) => r.host === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
   assert.equal(codexOnly.find((r) => r.host === 'codex' && r.key === 'features.guard')?.state, 'match');
+});
+
+test('cli: config compare finds an OpenCode install by its plugins entry, turned off by a later entry', () => {
+  const { home, cli } = setup('{}');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  const config = join(home, 'config', 'opencode');
+  mkdirSync(config);
+  // A path relative to the config file, as OpenCode resolves it.
+  writeFileSync(join(config, 'opencode.json'), JSON.stringify({ plugins: [relative(config, join(PLUGINS, 'cedarloom')), '-cedarloom'] }));
+  const rows = (path) => JSON.parse(cli.env({ PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r) => r.host === 'opencode');
+  assert.deepEqual(rows(join(home, 'none')).map((r) => [r.key, r.state]), [['installed', 'missing']]);
+  writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const found = rows(bin);
+  const state = (key) => found.find((r) => r.key === key)?.state;
+  assert.equal(state('installed'), 'match');
+  assert.equal(state('version'), 'differs');
+  assert.equal(state('enabled'), 'differs');
+  assert.equal(state('features.guard'), 'match');
 });
 
 test('cli: config compare names a machine grade row as the fix of a default role, and a machine reviewer list by its candidates', () => {

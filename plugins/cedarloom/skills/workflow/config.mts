@@ -404,11 +404,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return found;
 }
 
-// An https URL with a topic path and nothing else: the topic name is the secret, so it travels encrypted (https://docs.ntfy.sh/publish/).
-function ntfyTopic(value: unknown): boolean {
-  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+// An https URL with a path and nothing else: the path is the secret, as an ntfy topic name (https://docs.ntfy.sh/publish/) or a
+// healthchecks.io ping URL is, so it travels encrypted. A bare `?` or `#`, which URL drops, and white space, which it trims, are refused too.
+export function secretUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || /[?#\s\p{Cc}]/u.test(value) || !URL.canParse(value)) return false;
   const url = new URL(value);
-  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname.length > 1;
+  return url.protocol === 'https:' && !url.username && !url.password && /[^/]/.test(url.pathname);
 }
 
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, enabled true or false, and a repository's path absolute.
@@ -450,9 +451,12 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat']);
     if (bad.length || !isObject(notify)) found.push(...bad);
-    else if (notify['ntfy'] !== undefined && !ntfyTopic(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
+    else {
+      if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
+      if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
+    }
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
