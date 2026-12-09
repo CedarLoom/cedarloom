@@ -53,7 +53,7 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher; advise on installed skills
+  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets and the watcher; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -590,6 +590,23 @@ const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
 
+// Claude's usage lines as the watcher reads them with cswap installed (the plugin's skills/coordinate/host-usage.mts): autoswitch.threshold
+// and autoswitch.weeklyThreshold of `cswap config list --json`, each account's own threshold of `cswap list --json` over the first.
+// Unreadable lines hold the watcher's Claude starts.
+function usageLinesOfCswap(cswap: string, accounts: Doc[] | null, line: (id: string, ok: boolean | null, text: string) => void) {
+  const out = run(cswap, ['config', 'list', '--json'], LIMITS);
+  let settings: unknown;
+  try { settings = JSON.parse(out.stdout)?.settings; } catch { /* reported below */ }
+  const value = (key: string) => (Array.isArray(settings) ? settings.find((s) => isObject(s) && s['key'] === key)?.['value'] : undefined);
+  const pct = (v: unknown): v is number => typeof v === 'number' && v >= 1 && v <= 100;
+  const threshold = value('autoswitch.threshold'), weekly = value('autoswitch.weeklyThreshold');
+  if (out.status !== 0 || !pct(threshold) || !(weekly === null || pct(weekly))) {
+    return line('usage-lines:claude', false, `claude usage lines unreadable: cswap config list --json ${out.status === 0 ? 'printed no autoswitch.threshold or weeklyThreshold from 1 to 100' : `failed with exit status ${out.status}`}; the watcher holds Claude starts`);
+  }
+  const own = (accounts ?? []).filter((a) => a['threshold'] !== undefined).map((a) => `account ${Number(a['number'])} ${String(a['threshold'])}/${String(weekly ?? a['threshold'])}%`);
+  line('usage-lines:claude', true, `claude usage lines ${threshold}/${weekly ?? threshold}% (5-hour/weekly), from cswap${own.length ? `; ${own.join(', ')}` : ''}${accounts ? '' : '; per-account thresholds not read'}`);
+}
+
 // Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
 function doctor(json: boolean) {
   const checks: Check[] = [];
@@ -613,6 +630,8 @@ function doctor(json: boolean) {
   let usageOff = false;
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
   const cswap = onPath('cswap');
+  // The per-account thresholds of cswap's accounts, for the usage lines below; null while cswap's list is not read.
+  let cswapAccounts: Doc[] | null = null;
   if (usageOff) line('cswap', null, 'usage check off: usage.enabled is false in host.json');
   else if (!cswap) line('cswap', null, 'cswap is not on the PATH');
   else {
@@ -622,7 +641,8 @@ function doctor(json: boolean) {
     try { accounts = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
     if (out.status !== 0 || !Array.isArray(accounts)) line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`);
     else {
-      const relogin = accounts.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
+      cswapAccounts = accounts.filter((a): a is Doc => isObject(a));
+      const relogin = cswapAccounts.filter((a) => LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
       line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${accounts.length} accounts, none needs a login`);
     }
   }
@@ -648,7 +668,13 @@ function doctor(json: boolean) {
       // The repositories the machine config names; the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc } = {};
       try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
-      for (const repo of new Set([...entryNames(JSON.parse(cfg.stdout) as Resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
+      const resolved = JSON.parse(cfg.stdout) as Resolved;
+      if (usageOff) line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json');
+      else for (const [host, l] of Object.entries(resolved.usage.lines)) {
+        if (host === 'claude' && cswap) usageLinesOfCswap(cswap, cswapAccounts, line);
+        else line(`usage-lines:${host}`, true, `${host} usage lines ${l.fiveHour}/${l.weekly}% (5-hour/weekly), from ${l.layer === 'machine' ? 'the machine config' : 'the default'}`);
+      }
+      for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
         line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       }
@@ -824,7 +850,7 @@ function resolved(input: string | undefined, ...args: string[]) {
   return JSON.parse(out.stdout) as Resolved;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];

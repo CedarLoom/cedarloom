@@ -19,8 +19,8 @@ function usageStop(): string | null {
   const [usage] = readUsage(['claude']);
   if (!usage || usage.state === 'unknown') return `usage unknown: ${usage?.why ?? 'no reading'}`;
   const active = usage.accounts.find((a) => a.active);
-  if (!active?.five || !active.seven) return 'usage unknown: no active account with both windows';
-  return lineStop(active.id, active.five, active.seven);
+  if (!active?.five || !active.seven || !active.lines) return 'usage unknown: no active account with both windows and its lines';
+  return lineStop(active.id, active.five, active.seven, active.lines);
 }
 
 function main(argv: string[]) {
