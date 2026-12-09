@@ -24,7 +24,7 @@
       },
       {
         "args": [
-          "hooks/mishap-line.mts"
+          "hooks/monitor.mts"
         ]
       }
     ],

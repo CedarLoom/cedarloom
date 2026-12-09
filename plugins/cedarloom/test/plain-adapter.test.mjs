@@ -10,9 +10,10 @@ import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
 
-// A stand-in for each host's CLI: it prints its arguments to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+// A stand-in for each host's CLI: it prints its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
 echo "$@"
+echo "$COMPOSE_PROJECT_NAME"
 echo notice >&2
 brief=$(cat .cedarloom/brief.md)
 if [ "$brief" = commit ]; then
@@ -62,7 +63,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal((await finished(clean.job)).status, 'done');
   const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
-  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\n`);
+  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
   assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), 'notice\n');
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true } });
   assert.equal(existsSync(clean.worktree), false);
@@ -77,8 +78,20 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   adapter('cleanup', codex.job);
   const agy = adapter('start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
-  assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\n`);
+  assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
   adapter('cleanup', agy.job);
+
+  // Two workers of one repository started at once each get their own Compose project, so devcontainer up makes two containers.
+  // The project name keeps only what Compose takes from the clone's folder name.
+  const odd = join(root, '_My.Repo');
+  execFileSync('git', ['clone', '-q', origin, odd]);
+  const first = adapter('start', '--host', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
+  const second = adapter('start', '--host', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
+  for (const job of [first.job, second.job]) {
+    assert.equal((await finished(job)).status, 'done');
+    assert.equal(log(job).split('\n')[1], `myrepo-${job.slice(0, 8)}`);
+    adapter('cleanup', job);
+  }
 
   // A Codex worker runs hooks without trust, so it refuses a branch that could carry its own.
   mkdirSync(join(repo, '.codex'));

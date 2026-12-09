@@ -1,14 +1,13 @@
+/* The hero fills the docs content column, beside the sidebar and the table of contents. */
 .hero {
-  padding: 4.5rem 0 4rem;
-  border-bottom: 1px solid var(--cl-line);
+  margin-bottom: var(--cl-space-xl);
+  padding: var(--cl-space-2xl) var(--cl-space-lg);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
   background:
-    radial-gradient(60rem 22rem at 50% -6rem, var(--cl-accent-soft), transparent 70%),
+    radial-gradient(40rem 16rem at 50% -6rem, var(--cl-accent-soft), transparent 70%),
     var(--cl-surface);
   text-align: center;
-}
-
-.title {
-  margin: 0 auto 1.5rem;
 }
 
 .wordmark {
@@ -19,7 +18,6 @@
 }
 
 .lead {
-  max-width: 42rem;
   margin: 0 auto 2rem;
   color: var(--cl-ink-2);
   font-size: var(--cl-type-lead-font-size);
@@ -31,27 +29,6 @@
   flex-wrap: wrap;
   gap: 0.75rem;
   justify-content: center;
-}
-
-.main {
-  max-width: 68rem;
-}
-
-.section {
-  padding: 3.5rem 0 0;
-}
-
-.section:last-child {
-  padding-bottom: 4.5rem;
-}
-
-.section > h2 {
-  letter-spacing: -0.01em;
-}
-
-/* Section text keeps a line of about 80 characters on a wide screen. */
-.section > p {
-  max-width: 40rem;
 }
 
 .cards {
@@ -100,20 +77,21 @@
   list-style: none;
 }
 
-.commands li {
+/* .card raises this above the docs rule that spaces list items apart */
+.card .commands li {
   margin: 0;
 }
 
-.steps {
+.steps > ol {
   display: grid;
   gap: 0.75rem;
-  margin: 0;
+  margin: 0 0 var(--ifm-leading);
   padding: 0;
   list-style: none;
   counter-reset: step;
 }
 
-.steps li {
+.steps > ol > li {
   position: relative;
   /* the install code block scrolls inside the step instead of widening the page */
   min-width: 0;
@@ -125,11 +103,21 @@
   counter-increment: step;
 }
 
-.steps li > :last-child {
+/* the grid gap spaces the steps, not the docs rule for list items */
+.steps > ol > li + li {
+  margin-top: 0;
+}
+
+/* the code block in step 1 makes the list loose, so each step's text is a paragraph */
+.steps > ol > li > p {
+  margin-top: 0;
+}
+
+.steps > ol > li > :last-child {
   margin-bottom: 0;
 }
 
-.steps li::before {
+.steps > ol > li::before {
   content: counter(step);
   position: absolute;
   top: 0.65rem;
