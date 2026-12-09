@@ -130,7 +130,7 @@ export function parseMemorySamples(text: string | null): MemorySamples | null {
   if (!isObject(doc)) return null;
   const { swap, admitted, samples } = doc;
   if (!Array.isArray(swap) || !swap.every((r: unknown) => isObject(r) && Number.isSafeInteger(r['swapped']) && whole(r['at'])) || !Array.isArray(admitted) || !admitted.every(whole) || !Array.isArray(samples)) return null;
-  if (!samples.every((s: unknown) => isObject(s) && whole(s['pid']) && whole(s['bytes']) && (s['bytes'] as number) > 0 && whole(s['at']))) return null;
+  if (!samples.every((s: unknown) => isObject(s) && whole(s['pid']) && whole(s['bytes']) && s['bytes'] > 0 && whole(s['at']))) return null;
   return { swap: swap as MemorySamples['swap'], admitted, samples: samples as Sample[] };
 }
 
@@ -270,7 +270,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const usageKept: UsageSamples = parseUsageSamples(readText(usageFile, notes)) ?? {};
   const guess = estimate(kept.samples);
   // Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
-  const base = [...kept.swap].reverse().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
+  const base = kept.swap.toReversed().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
   const tried: { c: C | null; d: Decision }[] = [];
   for (const c of candidates.length ? candidates : [null]) {
     const d = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.host]?.samples ?? []) : []), config, working, others: c ? Object.entries(byHost).reduce((sum, [h, n]) => sum + (h === c.host ? 0 : n ?? 0), 0) : 0, candidate: c, diskFloor, now: at });

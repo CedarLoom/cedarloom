@@ -166,7 +166,7 @@ async function scan(args: string[]) {
     },
   });
   // A file's records; a line that is not JSON counts as skipped. Unknown records and fields are ignored: no host documents its transcript format.
-  async function* records(file: string): AsyncGenerator<unknown> {
+  async function* records(file: string): AsyncGenerator {
     for await (const text of lines(file)) {
       if (!text.trim()) continue;
       try { yield JSON.parse(text); } catch { skipped++; }
@@ -411,7 +411,7 @@ function markdown(report: { since: string | null; files: number; sessions: numbe
 const args = process.argv.slice(2);
 try {
   if (args.includes('--help')) console.log(HELP);
-  else if (!hookSettings().features.monitor) throw new Refused('the feature monitor is off: turn it on in cedarloom.json with /cedarloom:setup');
+  else if (!hookSettings().features.monitor) throw new Refused('the feature monitor is off: turn it on in cedarloom.json with /cedarloom:setup config');
   else await scan(args);
 } catch (error) {
   if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;

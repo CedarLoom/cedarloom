@@ -71,7 +71,7 @@ function hookSettings(hooksJson: string, root: string, kept: RegExp) {
 
 function armFlags(arm: Arm, runDir: string): string[] {
   if (arm === 'full') return ['--plugin-dir', PLUGIN];
-  const kept = arm === 'rules' ? /\/hooks\/working-rules\.mjs$/ : arm === 'minimal' ? /\/hooks\/(github-guard\/github-guard\.mts|ask\/ask\.mjs)$/ : undefined;
+  const kept = arm === 'rules' ? /\/hooks\/working-rules\.mts$/ : arm === 'minimal' ? /\/hooks\/(github-guard\/github-guard\.mts|ask\/ask\.mts)$/ : undefined;
   if (!kept) return [];
   const file = join(runDir, 'settings.json');
   writeFileSync(file, `${JSON.stringify(hookSettings(readFileSync(join(PLUGIN, 'hooks', 'claude-code.json'), 'utf8'), PLUGIN, kept), null, 2)}\n`);

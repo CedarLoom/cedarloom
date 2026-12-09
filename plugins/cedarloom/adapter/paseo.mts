@@ -67,7 +67,7 @@ function start(argv: string[]) {
     const paseoMode = PASEO_MODES[host][mode];
     if (paseoMode === undefined) throw new Error(`Paseo runs ${host} in no ${mode} mode: set workerPermissionMode to another mode`);
     writeBrief(worktree, brief);
-    const paseoEnv = Object.fromEntries(PASEO_VARS.flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k] as string]])));
+    const paseoEnv = Object.fromEntries(PASEO_VARS.flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
     // A workspace of its own for the folder git made: Paseo's own worktrees check out or make a named branch, and a worker needs a
     // detached one.
     const workspace = id(paseo(paseoEnv, 'workspace', 'create', '--isolation', 'local', '--path', worktree, '--title', branch), 'workspaceId');

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
+import { PRIORITY, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -30,7 +31,7 @@ export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
 export const LOW = /(?:^|-)(?:minimal|low)$/i;
 export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
-const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
+const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
 const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
@@ -42,8 +43,9 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles'
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
-// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude.
-const MACHINE_ONLY = ['hosts', 'grades', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
+// plugin install the cedarloom command runs on this machine.
+const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'maxWorkers', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
 // request can change, may set neither.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
@@ -55,14 +57,16 @@ const MODES = ['here', 'away'];
 // The machine config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone.
 const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
-// The committed file holds only these keys.
-const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
+// The committed file holds only these keys; priority only there, as the machine config's watch entry sets it on this machine.
+const COMMITTED_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k))];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
 const COORDINATOR_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
 const SESSION_HOURS = 2;
+// The hosts whose plugin install the cedarloom command runs (pluginHost), claude by default.
+const PLUGIN_HOSTS = ['claude', 'codex', 'antigravity'];
 // The most workers maxWorkers may allow: HARD_MAX of skills/coordinate/host-capacity.mts.
 const MAX_WORKERS = 64;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
@@ -109,7 +113,7 @@ type Reviewer = Role | { command: string; run: string; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
-type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[]; paused: string[]; cleanupTime: string };
+type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
@@ -126,6 +130,7 @@ type Resolved = {
   trustedAuthors: string[];
   alerts: boolean;
   daysKept: number;
+  pluginHost: string;
   maxWorkers: number | 'auto';
   workerPermissionMode: string;
   runtime: string;
@@ -136,6 +141,7 @@ type Resolved = {
   sessionHours: number;
   resumeOnReply: boolean;
   readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number };
+  priority: Priority | null;
   schedules: { enabled: boolean; minRoom: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   watch: Watch;
 };
@@ -402,15 +408,27 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return found;
 }
 
-// An https URL with a topic path and nothing else: the topic name is the secret, so it travels encrypted (https://docs.ntfy.sh/publish/).
-function ntfyTopic(value: unknown): boolean {
-  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+// An https URL with a path and nothing else: the path is the secret, as an ntfy topic name (https://docs.ntfy.sh/publish/) or a
+// healthchecks.io ping URL is, so it travels encrypted. A bare `?` or `#`, which URL drops, and white space, which it trims, are refused too.
+export function secretUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || /[?#\s\p{Cc}]/u.test(value) || !URL.canParse(value)) return false;
   const url = new URL(value);
-  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname.length > 1;
+  return url.protocol === 'https:' && !url.username && !url.password && /[^/]/.test(url.pathname);
 }
 
-// The errors of the machine config: only its own keys, repos and watch.repos keyed by owner/repo, watch.owners, watch.exclude and
-// watch.paused lists.
+// The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, enabled true or false, and a repository's path absolute.
+function watchEntryErrors(entry: unknown, path: string, allowed: string[]): string[] {
+  const bad = unknownKeys(entry, path, allowed);
+  if (bad.length || !isObject(entry)) return bad;
+  return [
+    ...(entry['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(entry['priority']) ? [`${path}.priority: must be one of ${PRIORITY.join(', ')}`] : []),
+    ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
+    ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
+  ];
+}
+
+// The errors of the machine config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
+// watch.repos keyed by owner/repo, and the watch.paused list.
 function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
@@ -419,6 +437,7 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   found.push(...badGrades);
   if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'machine'));
+  if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   const mode = doc['workerPermissionMode'];
@@ -437,27 +456,43 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat']);
     if (bad.length || !isObject(notify)) found.push(...bad);
-    else if (notify['ntfy'] !== undefined && !ntfyTopic(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
+    else {
+      if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
+      if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
+    }
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['repos', 'owners', 'exclude', 'paused', 'cleanupTime']);
+    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
       if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
-      if (watch['repos'] !== undefined) found.push(...repoKeyErrors(watch['repos'], 'watch.repos', (path, at) => (typeof path === 'string' && isAbsolute(path) ? [] : [`${at}: must be the absolute path of the repository's clone`])));
-      const owners = watch['owners'];
-      if (owners !== undefined && !(isStrings(owners) && (owners as string[]).every((o) => LOGIN.test(o)) && once(owners as string[]))) found.push('watch.owners: must be a list of GitHub user or organization logins, each once');
-      for (const key of ['exclude', 'paused']) {
-        const list = watch[key];
-        if (list !== undefined && !(isStrings(list) && (list as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(list as string[]))) found.push(`watch.${key}: must be a list of repositories as owner/repo, without .git, each once`);
+      // The owners with an entry, in lower case.
+      const owners = new Set<string>();
+      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'enabled']))
+        .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
+      const ownerMap = watch['owners'];
+      if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
+      for (const [login, entry] of isObject(ownerMap) ? entries(ownerMap) : []) {
+        const at = `watch.owners[${JSON.stringify(shown(login))}]`;
+        if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
+        if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
+        owners.add(login.toLowerCase());
+        found.push(...watchEntryErrors(entry, at, ['priority', 'enabled', 'repos']));
+        if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
       }
-      const exclude = watch['exclude'];
-      // A repository both watched by path and excluded reads two ways.
-      const named = new Set(isObject(watch['repos']) ? Object.keys(watch['repos']).map((r) => r.toLowerCase()) : []);
-      for (const r of Array.isArray(exclude) ? exclude : []) if (typeof r === 'string' && named.has(r.toLowerCase())) found.push(`watch.exclude: ${shown(r)} is in watch.repos too`);
+      if (watch['repos'] !== undefined) {
+        found.push(...repoEntries(watch['repos'], 'watch.repos'));
+        // One place per repository: a watched owner's repository goes under its owner.
+        for (const [name] of isObject(watch['repos']) ? entries(watch['repos']) : []) {
+          const owner = name.split('/')[0] ?? '';
+          if (owners.has(owner.toLowerCase())) found.push(`watch.repos[${JSON.stringify(shown(name))}]: its owner is in watch.owners, put it under watch.owners[${JSON.stringify(shown(owner))}].repos`);
+        }
+      }
+      const paused = watch['paused'];
+      if (paused !== undefined && !(isStrings(paused) && (paused as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(paused as string[]))) found.push('watch.paused: must be a list of repositories as owner/repo, without .git, each once');
     }
   }
   if (doc['repos'] === undefined) return found;
@@ -593,7 +628,8 @@ const unknownCommitted = (doc: Record<string, unknown>) => entries(doc).map(([k]
 // The errors of the committed file: machine config keys it may not hold, the repo settings and models.
 function committedErrors(doc: Record<string, unknown>): string[] {
   const machine = MACHINE_KEYS.filter((k) => doc[k] !== undefined && !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map((k) => `${k}: machine config only, set it there`);
-  return [...machine, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
+  const priority = doc['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(doc['priority']) ? [`priority: must be one of ${PRIORITY.join(', ')}`] : [];
+  return [...machine, ...priority, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
 }
 
 // The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
@@ -679,8 +715,8 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
-// containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
+// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, pluginHost, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
 // layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -694,7 +730,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a committed time or merge count only moves later, rarer or higher than the layers before it, and a committed readyIssues limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode and daysKept come from the last
-// layer that sets them. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
+// layer that sets them. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
   const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
@@ -822,6 +858,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     trustedAuthors,
     alerts,
     daysKept,
+    pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
     runtime: (machine['runtime'] as string | undefined) ?? 'plain',
@@ -832,8 +869,17 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     sessionHours: (machine['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
     readyIssues,
+    priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     schedules,
-    watch: { repos: Object.fromEntries(entries(watch.repos ?? {})) as Record<string, string>, owners: watch.owners ?? [], exclude: watch.exclude ?? [], paused: watch.paused ?? [], cleanupTime: watch.cleanupTime ?? CLEANUP_TIME },
+    watch: {
+      owners: Object.fromEntries(entries(watch.owners ?? {}).map(([login, o]) => {
+        const { repos, ...rest } = o as Watched['owners'][string];
+        return [login, { ...rest, repos: Object.fromEntries(entries(repos ?? {})) }];
+      })) as Watch['owners'],
+      repos: Object.fromEntries(entries(watch.repos ?? {})) as Watch['repos'],
+      paused: watch.paused ?? [],
+      cleanupTime: watch.cleanupTime ?? CLEANUP_TIME,
+    },
   };
 }
 
@@ -927,6 +973,7 @@ function main() {
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
+  console.log(`pluginHost: ${result.pluginHost}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`runtime: ${shown(result.runtime)}`);
@@ -938,12 +985,14 @@ function main() {
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}, maxOpenPullRequests ${result.readyIssues.maxOpenPullRequests}, batch ${result.readyIssues.batch}`);
+  console.log(`priority, the committed file's: ${result.priority ?? 'none'}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
-  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, path]) => `${repo} ${path}`))}`);
-  console.log(`watch.owners: ${list(result.watch.owners)}`);
-  console.log(`watch.exclude: ${list(result.watch.exclude)}`);
+  // An entry as its name, then off or on, its priority and path where set.
+  const entry = (name: string, e: { enabled?: boolean; priority?: string; path?: string }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.path].filter(Boolean).join(' ');
+  console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
+  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
 }
 

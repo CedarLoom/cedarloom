@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "node ./hooks/antigravity.mts hooks/ask/ask.mjs --host antigravity",
+        "command": "node ./hooks/antigravity.mts hooks/ask/ask.mts --host antigravity",
         "timeout": 30
       },
       {
@@ -13,7 +13,7 @@
       },
       {
         "type": "command",
-        "command": "node ./hooks/antigravity.mts hooks/working-rules.mjs",
+        "command": "node ./hooks/antigravity.mts hooks/working-rules.mts",
         "timeout": 30
       },
       {
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/antigravity.mts hooks/ask/ask.mjs --host antigravity",
+            "command": "node ./hooks/antigravity.mts hooks/ask/ask.mts --host antigravity",
             "timeout": 30
           }
         ]

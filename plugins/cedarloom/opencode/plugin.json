@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "args": [
-          "hooks/ask/ask.mjs",
+          "hooks/ask/ask.mts",
           "--host",
           "opencode"
         ]
@@ -19,7 +19,7 @@
       },
       {
         "args": [
-          "hooks/working-rules.mjs"
+          "hooks/working-rules.mts"
         ]
       },
       {
@@ -32,7 +32,7 @@
       "question": [
         {
           "args": [
-            "hooks/ask/ask.mjs",
+            "hooks/ask/ask.mts",
             "--host",
             "opencode"
           ],
@@ -96,7 +96,7 @@
     },
     {
       "name": "setup",
-      "description": "Sets up CedarLoom for a repository and this machine in Claude Code, Codex and Antigravity: machine and repo config, watcher, warnings, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup.",
+      "description": "Sets up CedarLoom for a repository and this machine in Claude Code, Codex, Antigravity and OpenCode: by default a basic setup (the machine config, the watched repository and the labels); full adds repo config, feature and model questions, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup.",
       "autoinvoke": false
     },
     {

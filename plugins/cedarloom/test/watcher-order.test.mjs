@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { initRepo } from './git-repo.mjs';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
+const root = mkdtempSync(join(tmpdir(), 'watcher-order-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+// A home that does not exist: the host check cannot read the machine and allows 2, so maxWorkers 1 leaves exactly one slot.
+Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
+
+// o/hi (priority high) and o/lo (low), each a clone whose origin names it.
+const clone = (name) => {
+  const path = join(root, name);
+  mkdirSync(path);
+  initRepo(path)('remote', 'add', 'origin', `https://github.com/o/${name}.git`);
+  return path;
+};
+const adapter = join(root, 'adapter.mjs');
+writeFileSync(adapter, `const args = process.argv.slice(2);
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : { job: args[1], stopped: true }));
+`);
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
+
+// gh: both default branches green, no pull requests or alerts; o/hi has ready issue #2 (no priority label), o/lo ready issue #1
+// (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue has a blocker.
+const bin = join(root, 'bin');
+mkdirSync(bin);
+const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"}}}';
+const issue = (n, labels, createdAt) => `{"number":${n},"title":"Issue ${n}","labels":[${labels.map((l) => `{"name":"${l}"}`).join(',')}],"createdAt":"${createdAt}","updatedAt":"2026-12-09T00:00:00Z","body":""}`;
+writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
+  *closedByPullRequestsReferences*n=3*) echo '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "issue list -R o/hi"*) echo '[${issue(2, [], '2026-11-01T00:00:00Z')}]' ;;
+  "issue list -R o/lo"*) echo '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z')}]' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+process.env.PATH = `${bin}:${process.env.PATH}`;
+
+const { cycle } = await import('../watcher/cedarloom.mts');
+const memory = () => ({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), machine: { incident: null } });
+// The log lines of one cycle, and the coordinators it started, as [repository, issues].
+const run = () => {
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).slice(25));
+  try { cycle(memory()); } finally { console.log = log; }
+  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.repo, j.issues]) };
+};
+
+test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, and order.json holds both starts', () => {
+  rmSync(join(dir, 'queue.json'), { force: true });
+  const { lines, started } = run();
+  assert.deepEqual(started, [['o/hi', [2]]]);
+  assert.ok(lines.includes('o/lo#1: not picked: it waits for room under the worker cap, behind o/hi#2'), lines.join('\n'));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')), [
+    { class: 'ready', source: 'label', repo: 'o/hi', number: 2, title: 'Issue 2', priority: 'high', held: null },
+    { class: 'ready', source: 'label', repo: 'o/lo', number: 1, title: 'Issue 1', priority: 'low', held: 'not picked: it waits for room under the worker cap' },
+  ]);
+});
+
+test('watcher queue: a queued issue without the ready label in the low repository starts before both ready issues', () => {
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+  const { lines, started } = run();
+  assert.deepEqual(started, [['o/lo', [3]]]);
+  assert.ok(lines.includes('o/hi#2: not picked: it waits for room under the worker cap, behind o/lo#3'), lines.join('\n'));
+});

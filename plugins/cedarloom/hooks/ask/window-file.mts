@@ -1,4 +1,4 @@
-// The window files of the plugin's hook ask.mjs. The machine-wide one that the away command writes, read by every session of this
+// The window files of the plugin's hook ask.mts. The machine-wide one that the away command writes, read by every session of this
 // plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}. This Claude Code process's: {"awayUntil": SESSION}
 // while the mode setting started it away, {"here": true} while it started here or once the away command's off ended that away.
 import { readFileSync } from 'node:fs';

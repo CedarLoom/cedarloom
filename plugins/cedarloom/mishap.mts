@@ -63,7 +63,7 @@ function folder() {
     let monitor: unknown;
     try { monitor = (JSON.parse(text) as { monitor?: unknown } | null)?.monitor; } catch { throw new Refused(`${config}: is not valid JSON`); }
     if (monitor !== undefined && (monitor === null || typeof monitor !== 'object')) throw new Refused(`${config}: monitor must be an object`);
-    set = (monitor as { folder?: unknown } | undefined)?.folder;
+    set = monitor !== undefined && 'folder' in monitor ? monitor.folder : undefined;
   }
   if (set === undefined) return join(xdg('XDG_STATE_HOME', '.local/state'), 'cedarloom', 'mishaps');
   if (typeof set !== 'string' || !isAbsolute(set)) throw new Refused(`${config}: monitor.folder must be an absolute path`);
