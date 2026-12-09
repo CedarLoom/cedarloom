@@ -100,9 +100,8 @@ days: 4
 | kind | name | uses per session | errors per 100 uses |
 | --- | --- | --- | --- |
 | skill | cedarloom:mishaps | 0.33 | 0 |
-| skill | cedarloom:report | 0.33 | 0 |
 | skill | cedarloom:spec | 0.33 | 0 |
-| skill | other | 0.67 | 50 |
+| skill | other | 1 | 33.33 |
 | subagent | Explore | 0.33 | 100 |
 | subagent | cedarloom:review | 0.33 | 0 |
 | subagent | general-purpose | 0.33 | 0 |

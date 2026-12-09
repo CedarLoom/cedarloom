@@ -1,6 +1,7 @@
 // The plain runtime adapter (docs/runtime-adapters.md): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no runtime app.
-// The terminal and Paseo runtimes (terminal.mts, paseo.mts) share its worktree setup, brief, result file and cleanup, exported here.
+// The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
+// setup, brief and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +11,7 @@ import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:pa
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { repoOf } from '../skills/coordinate/policy.mjs';
 import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
@@ -45,7 +47,7 @@ export const workerEnv = (): NodeJS.ProcessEnv => {
 export const composeProject = (repo: string, job: string) => `${basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '')}-${job.slice(0, 8)}`.replace(/^[-_]+/, '');
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
-const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
+export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
 
 // The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
@@ -88,8 +90,26 @@ export const writeJob = <T extends { job: string },>(root: string, record: T) =>
   renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
 };
 
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait.
-export function readResult(worktree: string): Result | null {
+// The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
+// shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the
+// repository at start once result.pr drives an action.
+function prOf(pr: unknown, origin: () => string): string {
+  const host = (process.env['GH_HOST'] || 'github.com').toLowerCase();
+  let repo: string;
+  try {
+    repo = repoOf(origin().trim());
+  } catch (e) {
+    throw new Error(`${RESULT}: pr not checked: ${(e as Error).message}`);
+  }
+  const url = typeof pr === 'string' ? /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/([1-9][0-9]*)$/.exec(pr) : null;
+  const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr : url?.[1]?.toLowerCase() === host && url[2]?.toLowerCase() === repo.toLowerCase() ? url[3] : undefined;
+  if (n === undefined) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
+  return `https://${host}/${repo}/pull/${n as number | string}`;
+}
+
+// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait. origin reads the
+// URL of the job's origin, only for a pr.
+export function readResult(worktree: string, origin: () => string): Result | null {
   let fd: number;
   try {
     fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -111,7 +131,8 @@ export function readResult(worktree: string): Result | null {
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
     const parked = r['parked'] ?? [];
     if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
-    return { pr: text('pr'), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
+    const pr = r['pr'] ?? null;
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
@@ -227,7 +248,7 @@ function status(id: string) {
   // A worker that ended without a result (a crash, a stop, a restart) failed.
   let result: Result | null;
   try {
-    result = readResult(job.worktree);
+    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }
@@ -287,6 +308,6 @@ function main() {
   }
 }
 
-// The watcher and terminal.mts import from here; only the command line runs main.
+// The watcher and the other adapters import from here; only the command line runs main.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) main();

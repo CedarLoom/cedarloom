@@ -16,6 +16,7 @@ const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
+const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
   start | stop | status            start, stop or check the watcher (stop also stops its workers)
@@ -33,6 +34,8 @@ export const USAGE = `usage: cedarloom <command>
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
   doctor [--json]                  check the plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
+  ${REPORT_USAGE}
+                                   the most used tools, skills and subagents of your sessions, and a chart page of them
   overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d) and held starts
   --help | --version`;
 
@@ -45,7 +48,8 @@ export type Command =
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
-  | { name: 'config set'; key: string[]; value: unknown };
+  | { name: 'config set'; key: string[]; value: unknown }
+  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean };
 
 class Usage extends Error {}
 
@@ -57,6 +61,7 @@ const repoArg = (value: string | undefined) => {
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
+  if (first === 'report') return report(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -131,6 +136,22 @@ export function parse(argv: string[]): Command {
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
+}
+
+// The report's arguments; scan.mts checks the values.
+function report(args: string[]): Command {
+  const c: Command = { name: 'report', since: '7d', hashProjects: false };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '', value = args[i + 1];
+    if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
+    else if (arg === '--hash-projects') c.hashProjects = true;
+    else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--host' || arg === '--project')) {
+      if (arg === '--since') c.since = value;
+      else c[arg === '--host' ? 'host' : 'project'] = value;
+      i++;
+    } else throw new Usage(`report: not an argument here: ${arg}`);
+  }
+  return c;
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
@@ -1141,6 +1162,18 @@ function compare(): Row[] {
   return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
 }
 
+// Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
+const REPORT_LIMITS = { timeout: 1_260_000, killSignal: 'SIGKILL' } as const;
+// The usage table of scan.mts, then the page path report.mts prints; a refusal or timeout of either exits 1.
+function usageReport(c: Extract<Command, { name: 'report' }>) {
+  const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
+  for (const script of ['scan.mts', 'report.mts']) {
+    const out = run(process.execPath, [join(folderOf(PLUGIN), script), ...args], REPORT_LIMITS);
+    if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
+    process.stdout.write(out.stdout);
+  }
+}
+
 function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(USAGE);
@@ -1154,6 +1187,7 @@ function main(c: Command) {
     case 'update': return update();
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
+    case 'report': return usageReport(c);
     case 'overview': {
       const o = overview(c.since);
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);

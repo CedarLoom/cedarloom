@@ -41,7 +41,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `rules` | on | the [working rules](#working-rules) added at session start |
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
-| `monitor` | off | the [mishap line](#mishap-log) and the session's repository line at session start, and the usage report `/report` |
+| `monitor` | off | the [mishap line](#mishap-log) and the session's repository line at session start, and the usage report `cedarloom report` |
 
 - The block sits in the machine config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local repo config) and in the committed `cedarloom.json`. Each feature comes from the last layer that sets it.
 - The committed file may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a committed `false`. Turn a feature off in the machine config or its `repos` section.

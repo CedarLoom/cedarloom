@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[scope] [quick | standard | deep | exhaustive] [minimal | balanced | collaborative | strict] [audit-only | plan-and-apply | autonomous | recurring] [resume]"
 metadata:
   when: "On request, in a clone of the repository whose issues it reviews: before a release plan, after a stretch of development, or as recurring upkeep."
-  writes: "A local ledger in `.cedarloom/backlog/`, kept out of git by its line in `.git/info/exclude`. On GitHub only the plan actions you approve: comments, issue edits, labels, milestones, closes and reopens. Never deletes an issue or a comment, never changes code."
+  writes: "A local ledger in `.cedarloom/backlog/`, kept out of git by its line in `.git/info/exclude`. On GitHub only the plan actions you approve: comments, issue edits, labels, milestones, blocked-by relationships, closes and reopens. Never deletes an issue or a comment, never changes code."
 ---
 
 # Backlog cleanup
@@ -70,5 +70,5 @@ Stop when the scope is covered, no justified authorized action remains, the budg
 
 - Scope, depth, interaction, execution, baseline commit, fetch completeness and failures, exclusions.
 - Open issues before and after, and counts by action: verified completed, duplicates consolidated, conflicts resolved, features kept, rejected and deferred, partial implementations, quality and priority changes, new issues proposed.
-- Three separate lists: recommendations, approved actions, verified mutations. Then the failed writes, the pending decisions by ID and the remaining risks, each with its canonical issue or evidence link.
+- Three separate lists: recommendations, approved actions, verified mutations, each blocked-by relationship set or removed among them. Then the failed writes, the pending decisions by ID and the remaining risks, each with its canonical issue or evidence link.
 - Coverage: issues reviewed, excluded, blocked and pending. Never call the cleanup complete while an issue, page, component or decision in scope is unreviewed.
