@@ -1,6 +1,6 @@
 ---
 name: setup
-description: "Sets up CedarLoom for a repository and this machine in Claude Code, Codex and Antigravity: by default a basic setup (the machine config, the watched repository and the labels); full adds repo config, feature and model questions, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
+description: "Sets up CedarLoom for a repository and this machine in Claude Code, Codex, Antigravity and OpenCode: by default a basic setup (the machine config, the watched repository and the labels); full adds repo config, feature and model questions, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
 disable-model-invocation: true
 argument-hint: "[full | agents | config | agents-md | devcontainer | release | cleanup]"
 metadata:
@@ -28,7 +28,7 @@ Never run sudo or AUR installs (give the user the command). Outside the reposito
 
 ## Agent selection
 
-Detect `claude`, `codex` and `agy` (Antigravity) with `command -v`, ask which installed agents the user uses for this project (any of Claude Code, Codex and Antigravity, or none), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. For Antigravity, `agy plugin list --json` lists `cedarloom` when the plugin is installed, else the project has it in `.agents/plugins/cedarloom`; neither means the plugin is missing, and its install is `agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom` ([Antigravity](https://github.com/CedarLoom/cedarloom/blob/main/README.md#antigravity)). If none are selected, stop without changes.
+Detect `claude`, `codex`, `agy` (Antigravity) and `opencode` with `command -v`, ask which installed agents the user uses for this project (any of Claude Code, Codex, Antigravity and OpenCode, or none), and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. Report missing requested agents. For Antigravity, `agy plugin list --json` lists `cedarloom` when the plugin is installed, else the project has it in `.agents/plugins/cedarloom`; neither means the plugin is missing, and its install is `agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom` ([Antigravity](https://github.com/CedarLoom/cedarloom/blob/main/README.md#antigravity)). For OpenCode, `plugins` in `$XDG_CONFIG_HOME/opencode/opencode.json` (`~/.config` when the variable is unset or not absolute) names the plugin folder when installed ([OpenCode](https://github.com/CedarLoom/cedarloom/blob/main/README.md#opencode)). If none are selected, stop without changes.
 
 Scope every step, including updates and cleanup, to selected agents; leave unselected agents' files and integrations in place.
 
@@ -90,6 +90,7 @@ List everything agent-related in the project that the plan does not create or ke
 - plugin and marketplace entries in `.claude/settings*.json` (`enabledPlugins`, `extraKnownMarketplaces`), and Antigravity plugin folders in `.agents/plugins/`, each other than CedarLoom's own
 - MCP servers in `.mcp.json` and `.codex/config.toml`
 - hooks in `.claude/settings*.json`, `.codex/hooks.json`, the `[hooks]` table of `.codex/config.toml` and `.agents/hooks.json`
+- OpenCode plugins, agents and commands in `.opencode/`, each other than CedarLoom's own
 - other agent rules files (for example `.cursorrules`, `.github/copilot-instructions.md`, and `GEMINI.md` without Antigravity selected)
 - a `GEMINI.md`, with Antigravity selected: Antigravity reads it beside `AGENTS.md`. Ask, recommending the first: move its lines into `AGENTS.md`, without text that repeats `AGENTS.md`, and remove it, or keep it
 - spec or workflow tool folders with their skills and CI entries (for example `openspec/`, `.specify/`)

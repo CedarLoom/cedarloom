@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { cswapRoom, propose } from '../skills/setup/hosts.mts';
 
 const claude = (model, effort) => ({ host: 'claude', model, effort });
@@ -33,4 +38,13 @@ test('setup hosts: room counts the accounts under both switch lines and per mode
   const account = (number, five, seven, fable, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 10, ...extra, email: `a${number}@example.com`, usage: { fiveHour: { pct: five }, sevenDay: { pct: seven }, scoped: [{ name: 'Fable', pct: fable }] } });
   const text = JSON.stringify({ schemaVersion: 1, accounts: [account(1, 10, 20, 0), account(2, 90, 20, 96), account(3, 0, 95, 3), account(5, 0, 0, 0, { disabled: true }), account(6, 0, 0, 0, { usageAgeSeconds: 3600 }), { number: 4, active: false, usageStatus: 'no_credentials' }] });
   assert.deepEqual(cswapRoom(text), { accounts: 6, room: ['1 of 6 under the lines', 'fable 2 of 6 under the line'] });
+});
+
+test('setup hosts: an OpenCode row with its version, and no roles proposed on it', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'setup-hosts-'));
+  writeFileSync(join(bin, 'opencode'), '#!/bin/sh\necho 2.1.4\n', { mode: 0o755 });
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/hosts.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^ opencode +2\.1\.4 +none +unknown$/m);
+  assert.match(out.stdout, /balanced: unchanged/);
 });
