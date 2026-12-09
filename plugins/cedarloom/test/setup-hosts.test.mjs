@@ -46,6 +46,5 @@ test('setup hosts: an OpenCode row with its version, and no roles proposed on it
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/hosts.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /^ opencode +2\.1\.4 +none +unknown$/m);
-  assert.match(out.stdout, /Not proposed: opencode \(/);
   assert.match(out.stdout, /balanced: unchanged/);
 });

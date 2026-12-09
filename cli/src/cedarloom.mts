@@ -1232,14 +1232,20 @@ function compare(): Row[] {
 
   // OpenCode loads the plugin folder its global config's plugins list names, relative to that file; a later "-<id>" entry, or a
   // pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
-  // shortcut: reads opencode.json as plain JSON, not opencode.jsonc, and IDs only after the folder's entry; read both if a setup goes unseen.
+  // shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen.
   const openFile = join(dirname(dirname(machineFile())), 'opencode', 'opencode.json');
+  const openAgents = join(dirname(openFile), 'agents');
   const openPlugins = onPath('opencode') ? (readJson(openFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
   const entries = Array.isArray(openPlugins) ? openPlugins : [];
-  const entryFolder = (e: unknown) => (typeof e === 'string' && /^(\.{0,2}\/|file:\/\/)/.test(e) ? resolve(dirname(openFile), e.startsWith('file://') ? fileURLToPath(e) : e) : undefined);
+  // A folder entry: a path, a file:// URL, or either as the object form's package; a URL Node cannot convert names no folder.
+  const entryFolder = (entry: unknown) => {
+    const e = isObject(entry) ? entry['package'] : entry;
+    if (typeof e !== 'string' || !/^(\.{0,2}\/|file:\/\/)/.test(e)) return undefined;
+    try { return resolve(dirname(openFile), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
+  };
   const at = entries.findIndex((e) => { const f = entryFolder(e); return f !== undefined && (readJson(join(f, 'package.json')) as Doc | undefined)?.['name'] === PLUGIN; });
   const openFolder = entryFolder(entries[at]);
-  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
+  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && mkdir -p ${openAgents} && cp <folder>/cedarloom/plugins/${PLUGIN}/opencode/agents/*.md ${openAgents}/, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
   else {
     installedHosts.push('opencode');
     loader ??= openFolder;
@@ -1249,8 +1255,8 @@ function compare(): Row[] {
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
     rows.push(
       compared('opencode', 'installed', true, true, ''),
-      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${openFolder} pull`)),
-      compared('opencode', 'enabled', true, on, `remove the "-" entries that match ${PLUGIN} after its folder from plugins in ${openFile}`),
+      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${openFolder} pull && cp ${openFolder}/opencode/agents/*.md ${openAgents}/`)),
+      compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     );
   }
 
@@ -1281,6 +1287,8 @@ function compare(): Row[] {
   };
   for (const host of installedHosts) {
     for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
+    // OpenCode's defaults hold no grade row and setup proposes no roles on it, so its roles have no suggestion to compare.
+    if (host === 'opencode') continue;
     // A candidate's model and effort; a graded role's row on the host, else its first candidate there, else the host's default, as the
     // loader's session line names it.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');

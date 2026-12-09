@@ -125,7 +125,7 @@ function main() {
     else if (missing.length) notProposed.push(`${host} (lists no model ${missing.join(', ')} of its grade rows; set grades.${host} in the machine config)`);
     else proposable.push(host);
   }
-  if (selected.includes('opencode')) notProposed.push('opencode (no model list read; set grades.opencode and hosts in the machine config)');
+  if (selected.includes('opencode') && program('opencode') && !(config.hosts as string[]).includes('opencode')) notProposed.push('opencode (no model list read; set grades.opencode and hosts in the machine config)');
   // The current hosts stay in their order, Codex and Antigravity only where proposable; OpenCode, on which setup proposes no roles, stays.
   const hosts = [...config.hosts.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.hosts as string[]).includes(h))];
   for (const h of config.hosts) if (!hosts.includes(h)) notProposed.push(`${h} (leaves hosts: not selected, or its list does not hold its grade rows)`);
