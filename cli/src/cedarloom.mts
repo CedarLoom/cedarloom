@@ -175,7 +175,7 @@ function report(args: string[]): Command {
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority'];
+const WATCH_KEYS = ['path', 'priority', 'enabled'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -245,6 +245,7 @@ export function edit(doc: Doc, c: Command): Doc {
     if (name === undefined && c.name === 'watch add') {
       // One place per repository: the owner's entries in watch.repos move under it.
       const entry = section(owners, login), alone = reposOf(watch);
+      delete entry['enabled'];
       for (const r of Object.keys(alone).filter((r) => same(r.split('/')[0] ?? '', owner))) {
         section(entry, 'repos')[r] = alone[r];
         delete alone[r];
@@ -254,17 +255,17 @@ export function edit(doc: Doc, c: Command): Doc {
     else {
       // A watched owner's repository has its entry under that owner, any other one in watch.repos.
       const holder = watched ? section(owners, login) : watch;
+      const repos = reposOf(holder), at = keyOf(repos, c.target);
       if (c.name === 'watch add') {
-        drop(listOf(watch, 'exclude'), c.target);
-        if (c.path !== undefined) {
-          const repos = section(holder, 'repos');
-          section(repos, keyOf(repos, c.target))['path'] = c.path;
-        } else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
-      } else {
-        const repos = reposOf(holder);
-        delete repos[keyOf(repos, c.target)];
-        if (watched) add(listOf(watch, 'exclude'), c.target);
-      }
+        // Switched on: its entry keeps its other keys, and enabled stays only as true under a switched-off owner.
+        const entry: Doc = { ...(isObject(repos[at]) ? repos[at] : {}), ...(c.path === undefined ? {} : { path: c.path }) };
+        delete entry['enabled'];
+        if (watched && holder['enabled'] === false) entry['enabled'] = true;
+        if (Object.keys(entry).length) section(holder, 'repos')[at] = entry;
+        else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
+        else delete repos[at];
+      } else if (watched) section(section(holder, 'repos'), at)['enabled'] = false;
+      else delete repos[at];
     }
   }
   return doc;
@@ -724,26 +725,31 @@ function resolved(input: string | undefined, ...args: string[]) {
   if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
 }
-type WatchEntry = { path?: string; priority?: string };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { owners: Record<string, { priority?: string; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; exclude: string[] } };
-// The repositories with a watch entry, under their owner or in watch.repos.
-const entryNames = ({ watch }: Resolved) => [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(watch.repos)];
+type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+// Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
+function enabledOf({ watch }: Resolved, repo: string): boolean {
+  const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
+  const own = (repos: Record<string, WatchEntry> | undefined) => Object.entries(repos ?? {}).find(([k]) => same(k, repo))?.[1]?.enabled;
+  return own(owner?.repos) ?? own(watch.repos) ?? owner?.enabled ?? true;
+}
+// The repositories with a watch entry, under their owner or in watch.repos, that are switched on.
+const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg, r));
 
 // As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
-// The watched repositories: those with a watch entry, and each watch.owners login's own ones, not archived, forks or excluded, that
-// it can push to.
+// The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
+// it can push to; of them those switched on.
 function watchedRepos(): string[] {
   const cfg = resolved(undefined);
   const { watch } = cfg;
-  const excluded = new Set(watch.exclude.map((r) => r.toLowerCase()));
   const all = new Map<string, string>();
-  for (const owner of Object.keys(watch.owners)) {
+  for (const owner of Object.keys(watch.owners).filter((o) => watch.owners[o]?.enabled !== false)) {
     let listed: Listed[];
     try { listed = gh('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); continue; }
     for (const r of listed) {
-      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && !r.isArchived && !r.isFork && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !excluded.has(r.nameWithOwner.toLowerCase())) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
+      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && !r.isArchived && !r.isFork && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner)) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
     }
   }
   for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
@@ -1035,7 +1041,7 @@ function overview(since: number) {
   };
   const watched = (r: FoundPr['repository']) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
     || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
-      && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && !cfg.watch.exclude.some((k) => same(k, r.nameWithOwner)));
+      && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
   const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
     return {

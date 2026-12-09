@@ -107,8 +107,9 @@ Your local queue lists issues of the watched repositories, the first to start fi
 
 The watcher watches every repository with an entry in `watch` and every repository of the `watch.owners` logins (users or organizations) that it may push to:
 
-- **Discovery.** At start and then hourly it lists each owner's own repositories (GraphQL, 100 per page) and keeps those that are neither archived nor a fork and on which its gh login has the permission `ADMIN`, `MAINTAIN` or `WRITE`. It drops the repositories of `watch.exclude`. An owner whose listing fails keeps its last list, is logged and is listed again on the next poll. Above 50 repositories the log warns of the API cost ([Limits](#limits)).
+- **Discovery.** At start and then hourly it lists each owner's own repositories (GraphQL, 100 per page) and keeps those that are neither archived nor a fork and on which its gh login has the permission `ADMIN`, `MAINTAIN` or `WRITE`. It does not list a switched-off owner. An owner whose listing fails keeps its last list, is logged and is listed again on the next poll. Above 50 repositories the log warns of the API cost ([Limits](#limits)).
 - **Owner entries.** An owner entry without `repos` covers all its discovered repositories, at the owner's `priority`. A repository under its owner's `repos` is watched even when discovery skips it (a fork, say), and its entry's `priority` and `path` win over the owner's.
+- **Switched off.** `"enabled": false` on an owner entry, a repository entry under it or a `watch.repos` entry switches the repository off: the watcher polls nothing there and starts, merges and alerts nothing. A repository's own `enabled` beats its owner's, so `"enabled": true` under a switched-off owner watches that one repository. The entry's other keys stay and apply again once `enabled` is `true` or gone. The jobs of a switched-off repository still go: each poll frees those of its merged and closed pull requests, and the [daily cleanup](#daily-cleanup) the old ones.
 - **Explicit repositories.** A `watch.repos` entry is a repository whose owner has no entry in `watch.owners`; it is watched on its own, and its `path`, where set, is its clone.
 - **Same rules.** A discovered repository gets every rule of this page: with `merge` on in the machine config, the watcher merges there too, and with `alerts` on it reads its alerts.
 - **Labels.** Every watched repository gets the labels `cl:session` and `needs-owner` ([What it does](#what-it-does)).
@@ -118,7 +119,7 @@ The watcher watches every repository with an entry in `watch` and every reposito
 
 ## Pause
 
-A repository in `watch.paused` ([Config](#config)) stays watched, unlike one in `watch.exclude`, but the watcher starts and merges nothing there until you take it out. `cedarloom pause <owner/repo>` and `cedarloom resume <owner/repo>` edit the list and wake the watcher:
+A repository in `watch.paused` ([Config](#config)) stays watched, unlike a switched-off one, but the watcher starts and merges nothing there until you take it out. `cedarloom pause <owner/repo>` and `cedarloom resume <owner/repo>` edit the list and wake the watcher:
 
 - No follow-up worker, fix worker, coordinator or scheduled run starts, and no pull request merges; the log says `paused (watch.paused)` for each. A scheduled run due during the pause starts once on the first poll after it.
 - Workers that run go on and are handled as they end, their questions posted. The labels, `needs-owner` after 2 follow-ups, the owner issues of alerts, the cleanup of merged or closed pull requests and the daily cleanup go on too.
@@ -259,7 +260,7 @@ The keys live in the config the plugin's loader resolves ([Model map](plugins.md
 | `terminalCommand` | machine config only | the platform's terminal | The terminal runtime's launch prefix, a list of strings, the program first; the launch script's path goes last ([examples](runtime-adapters.md#the-terminal-runtime)). |
 | `containerEngine` | machine config only | none | `"podman"`: the container engine this machine's workers use, which the watcher's [machine checks](#machine-checks) check. Without it, the watcher runs no machine check. |
 | `notify` | machine config only | none | `{ "ntfy": "<https URL of an ntfy topic>" }`, as `https://ntfy.sh/<long random topic>`: the topic that gets each [machine incident](#machine-checks) notification. The URL takes no user, query or fragment. `cedarloom config show` leaves it out. |
-| `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "owners": { "<login>": { "priority", "repos": { "<owner/repo>": { "priority", "path" } } } }, "repos": { "<owner/repo>": { "priority", "path" } }, "exclude": ["<owner/repo>"], "paused": ["<owner/repo>"], "cleanupTime": "<HH:MM>" }`. `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)); an owner's `repos` names only its own repositories. `repos`: repositories whose owner has no entry in `owners`; one whose owner has one is refused. `priority`: `"high"`, `"normal"` or `"low"`, the repository priority of the [start order](#start-order); a repository's own beats its owner's, and without either it is `"normal"`. `path`: the absolute path of the repository's clone, whose `origin` must name that repository; without it the watcher makes its own clone. `exclude`: repositories, each once, that discovery drops; one with an entry in `owners` or `repos` is refused. `paused`: repositories, each once, where nothing starts or merges ([Pause](#pause)). `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
+| `watch` | machine config only | no repositories, cleanup at `"03:00"` | `{ "owners": { "<login>": { "enabled", "priority", "repos": { "<owner/repo>": { "enabled", "priority", "path" } } } }, "repos": { "<owner/repo>": { "enabled", "priority", "path" } }, "paused": ["<owner/repo>"], "cleanupTime": "<HH:MM>" }`. `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)); an owner's `repos` names only its own repositories. `repos`: repositories whose owner has no entry in `owners`; one whose owner has one is refused. `priority`: `"high"`, `"normal"` or `"low"`, the repository priority of the [start order](#start-order); a repository's own beats its owner's, and without either it is `"normal"`. `enabled`: `false` switches the repository off ([Which repositories](#which-repositories)); a repository's own beats its owner's, and without either it is `true`. `path`: the absolute path of the repository's clone, whose `origin` must name that repository; without it the watcher makes its own clone. `paused`: repositories, each once, where nothing starts or merges ([Pause](#pause)). `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`. |
 
 - A machine-only key in the `repos` section or in `cedarloom.json` is refused, and so is `daysKept` in `cedarloom.json`: it decides what this machine deletes.
 - The switches of `readyIssues` and `schedules` (`enabled`, `on`) merge field by field: off once any layer switches one off, else on once the machine config or its `repos` section switches it on, else the default. Every other field comes from the last layer that sets it, and switching a trigger off keeps its value.
@@ -273,10 +274,9 @@ The keys live in the config the plugin's loader resolves ([Model map](plugins.md
   "trustedAuthors": ["coderabbitai[bot]"],
   "watch": {
     "owners": {
-      "my-org": { "priority": "normal", "repos": { "my-org/api": { "priority": "high", "path": "/home/me/src/api" }, "my-org/docs": { "priority": "low" } } }
+      "my-org": { "priority": "normal", "repos": { "my-org/api": { "priority": "high", "path": "/home/me/src/api" }, "my-org/docs": { "priority": "low" }, "my-org/website": { "enabled": false } } }
     },
     "repos": { "me/dotfiles": { "path": "/home/me/src/dotfiles" } },
-    "exclude": ["my-org/website"],
     "cleanupTime": "04:30"
   }
 }

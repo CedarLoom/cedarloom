@@ -25,7 +25,7 @@ import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Han
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
-import { priorityOf, startInOrder, type Start, type Watch, type Work } from './order.mts';
+import { enabledOf, priorityOf, startInOrder, type Start, type Watch, type Work } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
 import { coordinatorBrief, limits, paths, pick, PRIORITIES, tier, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
@@ -47,7 +47,7 @@ type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?:
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null; parked?: string[] } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { exclude: string[]; paused: string[]; cleanupTime: string } };
+type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string; maxOpenPullRequests: number; batch: number }; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; maxWorkers: number | 'auto'; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -730,11 +730,12 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 
 // The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
-// start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins. An owner whose
-// listing fails keeps its last one and is listed again next poll.
+// start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
+// enabledOf keeps. An owner whose listing fails keeps its last one and is listed again next poll.
 function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   let listed = false;
-  const owners = Object.keys(cfg.watch.owners);
+  // A switched-off owner is not listed: its repositories with enabled true have their entries.
+  const owners = Object.keys(cfg.watch.owners).filter((o) => cfg.watch.owners[o]?.enabled !== false);
   for (const owner of owners) {
     const known = memory.discovered.get(owner.toLowerCase());
     if (known && Date.now() - known.at < DISCOVERY) continue;
@@ -745,9 +746,9 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
     } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`); }
   }
   const all = new Map<string, [string, string | undefined]>();
-  for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [], cfg.watch.exclude)) all.set(repo.toLowerCase(), [repo, undefined]);
+  for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, undefined]);
   if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher.md#limits)` : ''}`);
-  for (const [repo, entry] of [...Object.values(cfg.watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(cfg.watch.repos)]) all.set(repo.toLowerCase(), [repo, entry.path]);
+  for (const [repo, entry] of [...Object.values(cfg.watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(cfg.watch.repos)]) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, entry.path]);
   return [...all.values()];
 }
 
@@ -1527,6 +1528,14 @@ export function cycle(memory: Memory) {
       note(poll, repo, message(e));
     }
   }
+  // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
+  const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
+  for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {
+    try {
+      retireClosed(repo, JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,headRefName,isCrossRepository')) as Pr[], poll);
+      poll.seen.delete(`${repo} jobs`);
+    } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`); }
+  }
   startAll(poll);
   writeJson(JOBS, jobs);
   return { cfg, repos, handled: poll.handled, unread };
@@ -1610,7 +1619,7 @@ const configDirs = () => {
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
 // this machine holds stays, listed in the log, and so do stopped containers of no job and low disk. watched: what the last poll watched; the
-// repositories of jobs.json that it no longer watches (archived, excluded, no longer pushable) get the cleanup too. A job folder of
+// repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
 export function cleanup(watched: [string, string | undefined][], daysKept: number) {
   log('cleanup started');

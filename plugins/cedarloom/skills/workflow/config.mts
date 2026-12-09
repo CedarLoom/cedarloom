@@ -110,7 +110,7 @@ type Reviewer = Role | { command: string; run: string; layer: Layer };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
-type Watch = Watched & { exclude: string[]; paused: string[]; cleanupTime: string };
+type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
@@ -410,18 +410,19 @@ function ntfyTopic(value: unknown): boolean {
   return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname.length > 1;
 }
 
-// The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, and a repository's path absolute.
+// The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, enabled true or false, and a repository's path absolute.
 function watchEntryErrors(entry: unknown, path: string, allowed: string[]): string[] {
   const bad = unknownKeys(entry, path, allowed);
   if (bad.length || !isObject(entry)) return bad;
   return [
     ...(entry['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(entry['priority']) ? [`${path}.priority: must be one of ${PRIORITY.join(', ')}`] : []),
+    ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
     ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
   ];
 }
 
 // The errors of the machine config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
-// watch.repos keyed by owner/repo, and the watch.exclude and watch.paused lists.
+// watch.repos keyed by owner/repo, and the watch.paused list.
 function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
@@ -454,17 +455,14 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'exclude', 'paused', 'cleanupTime']);
+    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
       if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
-      // The repositories with an entry, alone or under their owner, and the owners with one, in lower case.
-      const named = new Set<string>(), owners = new Set<string>();
-      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority']))
-        .concat(isObject(repos) ? entries(repos).flatMap(([name]) => {
-          named.add(name.toLowerCase());
-          return owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`];
-        }) : []);
+      // The owners with an entry, in lower case.
+      const owners = new Set<string>();
+      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'enabled']))
+        .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
       const ownerMap = watch['owners'];
       if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
       for (const [login, entry] of isObject(ownerMap) ? entries(ownerMap) : []) {
@@ -472,7 +470,7 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
         if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
         if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
         owners.add(login.toLowerCase());
-        found.push(...watchEntryErrors(entry, at, ['priority', 'repos']));
+        found.push(...watchEntryErrors(entry, at, ['priority', 'enabled', 'repos']));
         if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
       }
       if (watch['repos'] !== undefined) {
@@ -483,13 +481,8 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
           if (owners.has(owner.toLowerCase())) found.push(`watch.repos[${JSON.stringify(shown(name))}]: its owner is in watch.owners, put it under watch.owners[${JSON.stringify(shown(owner))}].repos`);
         }
       }
-      for (const key of ['exclude', 'paused']) {
-        const list = watch[key];
-        if (list !== undefined && !(isStrings(list) && (list as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(list as string[]))) found.push(`watch.${key}: must be a list of repositories as owner/repo, without .git, each once`);
-      }
-      const exclude = watch['exclude'];
-      // A repository both with an entry and excluded reads two ways.
-      for (const r of Array.isArray(exclude) ? exclude : []) if (typeof r === 'string' && named.has(r.toLowerCase())) found.push(`watch.exclude: ${shown(r)} has an entry in watch.repos or watch.owners too`);
+      const paused = watch['paused'];
+      if (paused !== undefined && !(isStrings(paused) && (paused as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(paused as string[]))) found.push('watch.paused: must be a list of repositories as owner/repo, without .git, each once');
     }
   }
   if (doc['repos'] === undefined) return found;
@@ -871,7 +864,6 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
         return [login, { ...rest, repos: Object.fromEntries(entries(repos ?? {})) }];
       })) as Watch['owners'],
       repos: Object.fromEntries(entries(watch.repos ?? {})) as Watch['repos'],
-      exclude: watch.exclude ?? [],
       paused: watch.paused ?? [],
       cleanupTime: watch.cleanupTime ?? CLEANUP_TIME,
     },
@@ -982,11 +974,10 @@ function main() {
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
-  // An entry as its name, then its priority and path where set.
-  const entry = (name: string, e: { priority?: string; path?: string }) => [name, e.priority, e.path].filter(Boolean).join(' ');
+  // An entry as its name, then off or on, its priority and path where set.
+  const entry = (name: string, e: { enabled?: boolean; priority?: string; path?: string }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.path].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
-  console.log(`watch.exclude: ${list(result.watch.exclude)}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
 }
 

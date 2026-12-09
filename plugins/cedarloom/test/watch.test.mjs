@@ -248,15 +248,15 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   skipped({ running: true });
 });
 
-test('watch: an owner\'s listed repositories drop archived ones, forks, read-only ones, other owners\' and excluded ones', () => {
+test('watch: an owner\'s listed repositories drop archived ones, forks, read-only ones, and other owners\' ones', () => {
   const repo = (nameWithOwner, over = {}) => ({ nameWithOwner, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...over });
   const listed = [
     repo('acme/app'), repo('acme/tool', { viewerPermission: 'MAINTAIN' }), repo('Acme/Admin', { viewerPermission: 'ADMIN' }),
     repo('acme/old', { isArchived: true }), repo('acme/fork', { isFork: true }),
     repo('acme/read', { viewerPermission: 'READ' }), repo('acme/triage', { viewerPermission: 'TRIAGE' }), repo('acme/none', { viewerPermission: null }),
-    repo('acme/skip'), repo('other/app'), repo('acme/..'),
+    repo('other/app'), repo('acme/..'),
   ];
-  assert.deepEqual(watchable('ACME', listed, ['Acme/Skip']), ['acme/app', 'acme/tool', 'Acme/Admin']);
+  assert.deepEqual(watchable('ACME', listed), ['acme/app', 'acme/tool', 'Acme/Admin']);
 });
 
 test('watch: a cl:session pull request with no worker and 3 quiet hours is released, and its older review text then counts', () => {
