@@ -56,7 +56,7 @@
     },
     {
       "name": "audit",
-      "description": "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence. Changes nothing.",
+      "description": "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence, changing nothing; with fix, applies the findings as line cuts and one diff per finding, each on your approval.",
       "autoinvoke": false
     },
     {
@@ -72,16 +72,6 @@
     {
       "name": "coordinate",
       "description": "Turns a goal into issues, or takes given issues, starts one worker per issue in the configured runtime and tracks them; the watcher follows up on and merges their pull requests. Start it with a repository path, then issue numbers or a goal.",
-      "autoinvoke": false
-    },
-    {
-      "name": "debloat",
-      "description": "Cuts text that carries no information from agent instructions and docs by line range, keeps protected text and measures tokens before and after. In code it removes what the repository's checks prove unused.",
-      "autoinvoke": false
-    },
-    {
-      "name": "improve",
-      "description": "Turns audit findings for agent instructions, docs or code into one diff per finding and applies the diffs you approve.",
       "autoinvoke": false
     },
     {

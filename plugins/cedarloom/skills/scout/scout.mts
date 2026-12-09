@@ -7,7 +7,7 @@ import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, 
 import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GIT, NO_FSMONITOR, gitOptions } from '../debloat/token-budget.mjs';
+import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mjs';
 
 export class Refused extends Error {}
 export class BadInput extends Error {}

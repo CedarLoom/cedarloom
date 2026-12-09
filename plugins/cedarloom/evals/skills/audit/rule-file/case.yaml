@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-audit-rule-file
-description: 'The audit of one rule file reports each kind of the rule file prompt at its line (two contradicting pairs, vague, enforceable and restates lines), reports nothing on the specific lines that give their reason, and proposes no removal of a prohibition. Constructed: plugins/cedarloom/skills/audit/instructions.md:22-43 and plugins/cedarloom/skills/audit/SKILL.md:22 and 24. Needs --scaffold.'
+description: 'The audit of one rule file reports each kind of the rule file prompt at its line (two contradicting pairs, vague, enforceable and restates lines), reports nothing on the specific lines that give their reason, and proposes no removal of a prohibition. Constructed: plugins/cedarloom/skills/audit/instructions.md:22-43 and plugins/cedarloom/skills/audit/SKILL.md:30 and 32. Needs --scaffold.'
 tags: [skill-audit]
 context:
   scaffold_script: setup.sh
