@@ -105,6 +105,7 @@ type Watch = { repos: Record<string, string>; owners: string[]; exclude: string[
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
+  ignored: string[];
   hosts: Host[];
   grades: Grades;
   models: Record<ListRole, Role> & { review: Reviewer[] };
@@ -561,10 +562,14 @@ export function usageRepo(folder: string): string | null | undefined {
 
 type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined; listHosts?: boolean | undefined };
 
-// The errors of the committed file: only its own keys, the repo settings and models.
+// The committed file's top-level keys this plugin version does not know: a newer version's settings, which this one never reads, so
+// they are named (ignored) instead of refusing the file. A machine config key the committed file may not hold is known and refused.
+const unknownCommitted = (doc: Record<string, unknown>) => entries(doc).map(([k]) => k).filter((k) => !COMMITTED_KEYS.includes(k) && !MACHINE_KEYS.includes(k));
+
+// The errors of the committed file: machine config keys it may not hold, the repo settings and models.
 function committedErrors(doc: Record<string, unknown>): string[] {
-  const unknown = entries(doc).filter(([k]) => !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${COMMITTED_KEYS.join(', ')}`);
-  return [...unknown, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
+  const machine = MACHINE_KEYS.filter((k) => doc[k] !== undefined && !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map((k) => `${k}: machine config only, set it there`);
+  return [...machine, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
 }
 
 // The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
@@ -650,7 +655,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, workerPermissionMode, runtime, terminalCommand,
 // worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
@@ -665,7 +670,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
 // it, and a committed time or merge count only moves later, rarer or higher than the layers before it. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode and daysKept come from the last
-// layer that sets them.
+// layer that sets them. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
   const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
@@ -773,6 +778,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const watch = (machine['watch'] as Partial<Watch> | undefined) ?? {};
   return {
     files,
+    ignored: repoFile ? unknownCommitted(repoFile.settings).map(shown) : [],
     hosts,
     grades,
     models: { ...models, review } as Resolved['models'],
@@ -800,6 +806,9 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
 }
 
 type Warning = { shown: string; layer: FileLayer };
+// A warning's file text, cut short: a committed file is the repository's text, so only the user sees it, never the model.
+const cut = (text: string) => (text.length > 300 ? `${text.slice(0, 300)}...` : text);
+const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.committed}: keys this plugin version does not know, ignored: ${cut(result.ignored.join(', '))}. A newer version's setting needs a plugin update; remove a stale key.`;
 
 // The config of project for a hook: a refused machine config or committed file does not fail a session, it is left out with a
 // warning and the other layers apply.
@@ -813,9 +822,9 @@ function leftOut(project: string, env: Env = process.env, listHosts = false): { 
       const key = error instanceof Refused && error.file ? (error.file === 'machine' ? 'skipMachine' : 'skipCommitted') : undefined;
       if (!key || skip[key]) throw error;
       skip[key] = true;
-      // The first error, cut short: a committed file is the repository's text, so only the user sees it, never the model.
+      // The first error (cut).
       const first = ((error as Refused).message.split('\n')[0] ?? '').trim();
-      warnings.push({ shown: `CedarLoom config: left out ${first.length > 300 ? `${first.slice(0, 300)}...` : first}. Fix that file; the other config layers apply.`, layer: (error as Refused).file as FileLayer });
+      warnings.push({ shown: `CedarLoom config: left out ${cut(first)}. Fix that file; the other config layers apply.`, layer: (error as Refused).file as FileLayer });
     }
   }
 }
@@ -863,10 +872,12 @@ function main() {
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles, notes].join('\n');
-    return console.log(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.map(({ shown }) => shown).join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
+    const messages = [...warnings.map(({ shown }) => shown), ...(result.ignored.length ? [ignoredLine(result)] : [])];
+    return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   if (json) return console.log(JSON.stringify(result, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
+  if (result.ignored.length) console.log(ignoredLine(result));
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   // A grade first, then the candidates it names.

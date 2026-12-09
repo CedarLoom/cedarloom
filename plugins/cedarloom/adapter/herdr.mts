@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
-import { readResult, RESULT, type Result } from './plain.mts';
+import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
 // A pane of `herdr pane list` (PaneInfo in Herdr's API schema): agent is the detected agent's label, null when none runs.
@@ -258,6 +258,8 @@ function cleanup(id: string) {
   const found = panes(job);
   const { status: current } = jobStatus(job, found);
   if (current === 'running' || current === 'needs-you') return refuse(`the worker is ${current}; stop it first`);
+  // Read once the refusals passed, before the worktree goes.
+  let containers: Containers;
   if (existsSync(job.worktree)) {
     const unsaved = () => {
       const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
@@ -272,13 +274,15 @@ function cleanup(id: string) {
     closePanes(job, found);
     const after = unsaved();
     if (after) return refuse(after);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'remove', job.worktree);
   } else {
     closePanes(job, found);
+    containers = jobContainers(job.worktree);
     git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true };
+  return { job: id, removed: true, containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);

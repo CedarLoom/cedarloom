@@ -585,7 +585,11 @@ function skillFindings(plugin: string | undefined): Check[] {
         const file = join(root, 'skills', skill, 'SKILL.md');
         items.push(['skill', [`${name}:${nameIn(file, skill)}`, skill], file, join(root, 'skills', skill)]);
       }
-      for (const agent of entries(join(root, 'agents')).filter((f) => f.endsWith('.md'))) items.push(['subagent', [`${name}:${nameIn(join(root, 'agents', agent), agent.slice(0, -3))}`], join(root, 'agents', agent), join(root, 'agents', agent)]);
+      // The manifest's agents list, else the agents folder; a listed folder stands for its .md files.
+      const listed = (readJson(join(root, '.claude-plugin', 'plugin.json')) as { agents?: string | string[] } | undefined)?.agents;
+      const agentFiles = (listed ? [listed].flat().map((p) => join(root, p)) : [join(root, 'agents')])
+        .flatMap((p) => p.endsWith('.md') ? [p] : entries(p).filter((f) => f.endsWith('.md')).map((f) => join(p, f)));
+      for (const file of agentFiles) items.push(['subagent', [`${name}:${nameIn(file, basename(file, '.md'))}`], file, file]);
     }
   }
   for (const folder of distinct([join(claudeDir, 'agents'), join(cwd, '.claude', 'agents')])) {
@@ -973,6 +977,8 @@ function printOverview(o: Overview) {
 
 // The marketplace source the README installs from, as owner/repo#branch.
 const SOURCE = 'CedarLoom/cedarloom#stable';
+// Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
+const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
 type HostName = 'claude-code' | 'codex' | 'antigravity';
 // A row of config compare: CedarLoom's suggested value of a host's key, the machine's, and for a difference the fix. missing: a
 // value is not set or not read (null), or the host is not installed.
@@ -1103,13 +1109,13 @@ function compare(): Row[] {
   let plugins: unknown;
   try { plugins = JSON.parse(listed?.stdout ?? ''); } catch { /* not installed */ }
   const agyPlugin = (Array.isArray(plugins) ? plugins : []).find((p): p is Doc => isObject(p) && p['name'] === PLUGIN);
-  if (!agyPlugin) absent('antigravity', `from a clone of ${SOURCE.split('#')[0]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`);
+  if (!agyPlugin) absent('antigravity', AGY_INSTALL);
   else {
     installedHosts.push('antigravity');
     if (typeof agyPlugin['path'] === 'string') loader ??= agyPlugin['path'];
     rows.push(
       compared('antigravity', 'installed', true, true, ''),
-      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(`from a clone of ${SOURCE.split('#')[0]} at ${SOURCE.split('#')[1]}: node .github/scripts/host-files.mjs --build <folder>/${PLUGIN} && agy plugin install <folder>/${PLUGIN}`)),
+      compared('antigravity', 'version', latest, typeof agyPlugin['version'] === 'string' ? agyPlugin['version'] : null, versionFix(AGY_INSTALL)),
       compared('antigravity', 'enabled', true, typeof agyPlugin['enabled'] === 'boolean' ? agyPlugin['enabled'] : null, `agy plugin enable ${PLUGIN}`),
     );
   }

@@ -138,10 +138,10 @@ test('a plugin agent needs a name and description, a model alias, and no key plu
 });
 test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that exists', () => {
   const plugin = mkdtempSync(join(tmpdir(), 'lint-'));
-  mkdirSync(join(plugin, 'agents'));
+  mkdirSync(join(plugin, 'claude-code', 'agents'), { recursive: true });
   mkdirSync(join(plugin, 'skills', 'x'), { recursive: true });
   writeFileSync(join(plugin, 'skills', 'x', 'guide.md'), 'Guide.\n');
-  const file = join(plugin, 'agents', 'a.md');
+  const file = join(plugin, 'claude-code', 'agents', 'a.md');
   const lint = (body) => (writeFileSync(file, `---\nname: a\ndescription: "x"\n---\n\n${body}\n`), lintAgent(file));
   assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/guide.md#part) and [site](https://example.com).'), []);
   assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md).'), [`${file}: link target \${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md not found`]);
@@ -156,8 +156,8 @@ const classes = [
   ['plugins/cedarloom/skills/workflow/SKILL.md', 'workflow entry skill file', 450, 900],
   ['plugins/cedarloom/skills/workflow/critical.md', 'workflow entry skill file', 450, 900],
   ['plugins/cedarloom/skills/workflow/references/x.md', 'workflow entry skill file', 450, 900],
-  ['plugins/p/agents/a.md', 'subagent prompt', 400, 600],
-  ['plugins/p/rules/r.md', 'rules file', 450, 600],
+  ['plugins/p/claude-code/agents/a.md', 'subagent prompt', 400, 600],
+  ['plugins/p/instructions/r.md', 'rules file', 450, 600],
 ];
 test('an instruction file over its hard word cap fails; at the cap it passes', () => {
   for (const [path, kind, , hard] of classes) {
@@ -172,11 +172,11 @@ test('an instruction file over its soft word budget warns and passes', () => {
   }
 });
 test('an AT_SIZE entry that names no instruction file fails', () => {
-  const atSize = { 'plugins/p/rules/r.md': 700, 'plugins/p/rules/gone.md': 700 };
-  assert.deepEqual(orphanAtSize(['plugins/p/rules/r.md'], atSize), ['plugins/p/rules/gone.md: AT_SIZE names no instruction file: remove the entry']);
+  const atSize = { 'plugins/p/instructions/r.md': 700, 'plugins/p/instructions/gone.md': 700 };
+  assert.deepEqual(orphanAtSize(['plugins/p/instructions/r.md'], atSize), ['plugins/p/instructions/gone.md: AT_SIZE names no instruction file: remove the entry']);
 });
 test('front matter words do not count', () =>
-  assert.deepEqual(wordBudget('plugins/p/agents/a.md', `---\nname: a\ndescription: "${words(50)}"\n---\n${words(400)}`, {}), { errors: [], warnings: [] }));
+  assert.deepEqual(wordBudget('plugins/p/claude-code/agents/a.md', `---\nname: a\ndescription: "${words(50)}"\n---\n${words(400)}`, {}), { errors: [], warnings: [] }));
 test('an AT_SIZE entry is the file\'s exact size: growth fails, and a cut lowers or removes the entry', () => {
   const path = 'plugins/p/skills/s/SKILL.md';
   const errors = (count) => wordBudget(path, words(count), { [path]: 3005 }).errors;
