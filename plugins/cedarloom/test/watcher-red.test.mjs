@@ -20,6 +20,7 @@ const HEAD = 'c'.repeat(40);
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
+const head = (name, state) => `{"target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}}`;
 const repo = (name, state) => `{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
@@ -27,10 +28,12 @@ while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
 echo "$* <<$input>>" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head('a', 'SUCCESS')}},"r1":{"defaultBranchRef":${head('r', 'FAILURE')}}}}' ;;
   *defaultBranchRef*name=r) echo '${repo('r', 'FAILURE')}' ;;
   *defaultBranchRef*name=a) echo '${repo('a', 'SUCCESS')}' ;;
   "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
+  "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
   "issue view 4 -R o/r --json state") echo '{"state":"OPEN"}' ;;
   *) ;;
 esac
@@ -57,21 +60,23 @@ const run = (red) => {
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher red default branch: a repository red at its last read is polled first, and while its fix waits for room no other worker starts', () => {
+test('watcher red default branch: a repository whose default branch turned red is polled first, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);
-  const { lines } = run(new Map([['o/r', { oid: RED }]]));
+  const { lines, gh } = run(new Map());
   assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), lines.join('\n'));
-  assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r waits for room first'), lines.join('\n'));
+  // The owner issue opens while the fix waits.
+  assert.match(gh, /^issue create -R o\/r --title Main red at bbbbbbb --label needs-owner /m);
+  assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first'), lines.join('\n'));
 });
 
 test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with needs-owner and its reason, and no second worker starts for that commit', () => {
   jobs([busy, { job: 'fix', runtime, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() }]);
-  const { gh } = run(new Map());
+  const { lines, gh } = run(new Map());
   const edit = gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
   assert.match(edit, /--add-label needs-owner/);
-  assert.match(edit, /ended without a pull request, and no other starts for this commit/);
   assert.match(edit, /> The failure is in a third-party service\./);
-  assert.equal(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.job === 'fix').handled, true);
-  // The commit's runs are read only before its fix starts.
-  assert.ok(!gh.includes(`actions/runs?head_sha=${RED}`));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.red === RED).map((j) => [j.job, j.handled]), [['fix', true]]);
+  // No fix starts or waits for the commit, and the other repository's start is not held for it.
+  assert.ok(!lines.some((l) => l.startsWith('o/r main: ')), lines.join('\n'));
+  assert.ok(!lines.some((l) => l.includes('the fix of red')), lines.join('\n'));
 });

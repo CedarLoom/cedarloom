@@ -334,9 +334,9 @@ function logs(follow: boolean, lines: number) {
 }
 
 // A job of the watcher's `list`.
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; issue?: number; issues?: number[]; schedule?: string; runtime: string; started: string; status: string; job: string };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; issues?: number[]; schedule?: string; runtime: string; started: string; status: string; job: string };
 const row = (j: Job) => {
-  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
+  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : j.red ? `${j.repo} red ${j.red.slice(0, 7)}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
   return [what, j.runtime, j.status, j.job].join('\t');
 };
 
@@ -881,7 +881,7 @@ function overview(since: number) {
   const jobs = inProgress(watcher<Job[]>('list'));
   const log = logged(String(s['log']));
   const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : log.ended, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
-  const kindOf = (j: Job) => (j.issues ? 'coordinator' : j.schedule ? 'scheduled' : j.alerts ? 'fix' : j.followUp ? 'follow-up' : 'worker');
+  const kindOf = (j: Job) => (j.issues ? 'coordinator' : j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only: they go into the GraphQL query.
   const numbersOf = (j: Job) => (j.issues ?? [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])]).filter((n) => Number.isInteger(n) && n > 0);
 

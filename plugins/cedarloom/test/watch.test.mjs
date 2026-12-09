@@ -8,7 +8,7 @@ const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETE
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', self: 'me', codeOwners: [], ...over });
+const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, resume: null, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], ...over });
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -57,7 +57,7 @@ test('watch: a deleted test file and an added .skip( in one weaken tests, an add
 });
 
 test('watch: a pull request that would merge waits while the default branch is red, but the watcher\'s own fix of it, and merges when it is not', () => {
-  const head = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state }, redFix: 'cedarloom/red-bbbbbbb' });
+  const head = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state }, redFixes: ['cedarloom/red-bbbbbbb'] });
   for (const state of ['FAILURE', 'ERROR']) {
     const d = decide(pr(), ctx(head(state)));
     assert.equal(d.action, 'wait', state);

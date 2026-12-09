@@ -270,10 +270,10 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
 // waits for an answer; resume: the needs-owner label times with resumeOnReply on, else null; paused: the repository is in watch.paused,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
-// makes a pull request that would merge wait, all but the watcher's own fix: one by self from redFix, the branch of the watcher's fix
-// job for that commit, or null; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
+// makes a pull request that would merge wait, all but the watcher's own fixes: one by self from redFixes, the branches of the watcher's
+// red fix jobs of the repository; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFix: string | null; self: string; codeOwners: string[] }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; self: string; codeOwners: string[] }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume !== null, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
@@ -347,7 +347,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
   const red = isRed(c.defaultHead);
-  const fix = red && pr.headRefName === c.redFix && authorOf(pr) === c.self.toLowerCase();
+  const fix = red && c.redFixes.includes(pr.headRefName) && authorOf(pr) === c.self.toLowerCase();
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   return { action: 'merge', reason: fix ? `CI green, the fix of red ${c.defaultBranch}` : 'CI green' };
 }

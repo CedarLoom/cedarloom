@@ -225,10 +225,10 @@ function merge(repo: string, n: number, head: string, base: string): string {
 
 // The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in rank order; claude
 // keeps Claude's alone, for a coordinator or a scheduled run, whose skills load in Claude Code. candidate is the first one with room,
-// which startWorker starts. While a red default branch's fix waits for room, nothing else starts.
-function admitted(poll: Poll, build: Build, claude = false) {
+// which startWorker starts. While a red default branch's fix goes first (redWaits), nothing but a red fix (fix) starts.
+function admitted(poll: Poll, build: Build, claude = false, fix = false) {
   const { cfg, running } = poll;
-  if (poll.redWaits.size) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} waits for room first`, candidate: null };
+  if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null };
   const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)));
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? 'models.build names no Claude candidate, and a coordinator or scheduled run starts on Claude Code' : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none`, candidate: null };
@@ -352,48 +352,77 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
   return n;
 }
 
-// The owner issue of a red default branch: one per red commit, as a new red commit is a new break. fix: its fix worker's branch, and
-// its pull request or, once it ended without one, its end; none while the repository is paused.
-type RedFix = { branch: string; pr?: number; end?: { question: string | null; reason: string | null } };
-function redText(repo: string, oid: string, fix?: RedFix) {
+// The owner issue of a red default branch: one per red commit, as a new red commit is a new break. state: paused, no fix worker can
+// start (none, why), or its fix worker's branch, with its pull request or, once it ended without one, its end.
+type RedState = { paused: true } | { none: string } | { branch: string; pr?: number; end?: { question: string | null; reason: string | null } };
+function redText(repo: string, oid: string, state: RedState) {
   const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
-  const said = fix?.end?.question ? `\n\nIts question:\n\n${quote(fix.end.question)}` : fix?.end?.reason ? `\n\nWhy it gave up:\n\n${quote(fix.end.reason)}` : '';
   const rules = 'merges on green by the usual rules, unless it changes a sensitive path, weakens a test or its worker labels it `needs-owner` as critical';
-  const what = !fix ? `The repository is paused (\`watch.paused\`), so no fix worker starts: fix it yourself.`
-    : fix.end ? `The CedarLoom fix worker on the branch \`${fix.branch}\` ended without a pull request, and no other starts for this commit: fix it yourself.${said}`
-    : fix.pr !== undefined ? `The CedarLoom fix worker opened #${fix.pr}, which ${rules}.`
-    : `A CedarLoom fix worker runs on the branch \`${fix.branch}\`. Its pull request ${rules}.`;
+  let what: string;
+  if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix worker starts: fix it yourself.';
+  else if ('none' in state) what = `No fix worker can start (${state.none}): fix it yourself.`;
+  else if (state.end) {
+    const said = state.end.question ? `\n\nIts question:\n\n${quote(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
+    what = `The CedarLoom fix worker on the branch \`${state.branch}\` ended without a pull request, and no other starts for this commit. While it stays red, fix it yourself.${said}`;
+  } else if (state.pr !== undefined) what = `The CedarLoom fix worker opened #${state.pr}, which ${rules}.`;
+  else what = `A CedarLoom fix worker starts on the branch \`${state.branch}\` as soon as it has room. Its pull request ${rules}.`;
   return {
     title: `Main red at ${oid.slice(0, 7)}`,
     body: `The newest commit of the default branch, https://github.com/${repo}/commit/${oid}, has a failed check: https://github.com/${repo}/commit/${oid}/checks\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
   };
 }
 
-// The fix of repo's default branch base, red at oid: while the repository is paused only its owner issue; else one fix worker on
-// cedarloom/red-<sha> from base with that issue, once the repository's fix worker of an earlier red commit has ended and there is room.
-// A fix without room holds every other start on this machine (admitted) until it starts.
-function fixRed(repo: string, base: string, oid: string, clone: () => string, build: Build, paused: boolean, poll: Poll) {
+// The repository's entry in red: its default branch's red commit oid, or none for one not red. A new commit starts a new entry.
+const markRed = (red: Memory['red'], repo: string, oid: string | null) => {
+  if (oid === null) red.delete(repo.toLowerCase());
+  else if (red.get(repo.toLowerCase())?.oid !== oid) red.set(repo.toLowerCase(), { oid });
+};
+
+// The fix of repo's default branch base, red at oid (its entry in poll.red). Runs that failed outside the code only are rerun once:
+// the runs are read until that is decided, and a rerun still running decides whether the commit stays red. Then the owner issue,
+// written again only when its text changes: while the repository is paused or no build candidate can run a worker, it is all. Else one
+// fix worker on cedarloom/red-<sha> from base, once the fix of an earlier red commit has ended and its pull request (open: the open
+// pull requests) is closed, and once there is room; a fix without room holds every other start on this machine (admitted).
+function fixRed(repo: string, base: string, oid: string, clone: () => string, build: Build, paused: boolean, open: number[], poll: Poll) {
   const at = `${repo} ${base}`;
   const red = `red at ${oid.slice(0, 7)}, merges held`;
-  if (paused) {
-    const issue = ownerIssue(repo, redText(repo, oid));
-    poll.red.set(repo.toLowerCase(), { oid, done: 'issue' });
-    return note(poll, at, `${red}, no fix: ${PAUSED}, owner issue #${issue}`);
+  const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
+  if (!mark.checked) {
+    let reran: WorkflowRun[] = [];
+    let rerunning = false;
+    try {
+      const newest = newestRuns(repo, oid);
+      rerunning = newest.some((r) => r.run_attempt > 1 && r.status !== 'completed');
+      if (!rerunning) reran = rerunAll(repo, infraReruns(failedRuns(repo, newest)), poll, at);
+    } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
+    if (rerunning) return note(poll, at, `${red}, a rerun runs`);
+    if (reran.length) return log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`);
+    mark.checked = true;
   }
-  const before = poll.jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red !== undefined && !j.handled);
-  if (before) return note(poll, at, `${red}, the fix waits for the fix worker ${before.job} of ${before.red?.slice(0, 7)}`);
-  const room = admitted(poll, build);
-  if (!room.fits) {
-    poll.redWaits.add(repo);
-    return note(poll, at, `${red}, the fix waits: ${room.line}`);
+  const issue = (state: RedState) => {
+    const text = redText(repo, oid, state);
+    if (mark.issue === undefined || mark.body !== text.body) { mark.issue = ownerIssue(repo, text, false, mark.issue); mark.body = text.body; }
+    return mark.issue;
+  };
+  if (paused) return note(poll, at, `${red}, no fix: ${PAUSED}, owner issue #${issue({ paused: true })}`);
+  if (!build.candidates.some((c) => runs(c.host, poll.cfg.workerPermissionMode))) {
+    const none = `models.build names no candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode}`;
+    return note(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`);
   }
+  const before = poll.jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red !== undefined && j.red !== oid && (!j.handled || (j.pr !== undefined && open.includes(j.pr))));
+  if (before) return note(poll, at, `${red}, the fix waits for the fix of ${before.red?.slice(0, 7)}${before.pr === undefined ? `, worker ${before.job}` : `, #${before.pr}`}`);
   const branch = `cedarloom/red-${oid.slice(0, 7)}`;
   // The issue first: the brief names it, so the fix's pull request closes it.
-  const issue = ownerIssue(repo, redText(repo, oid, { branch }));
-  const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue, workflow: WORKFLOW }), { repo, branch, red: oid, issue }, base, room.candidate, poll);
+  const n = issue({ branch });
+  const room = admitted(poll, build, false, true);
+  if (!room.fits) {
+    poll.redWaits.add(repo.toLowerCase());
+    return note(poll, at, `${red}, the fix waits: ${room.line}`);
+  }
+  const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue: n, workflow: WORKFLOW }), { repo, branch, red: oid, issue: n }, base, room.candidate, poll);
   poll.running.add(live(job));
-  poll.red.set(repo.toLowerCase(), { oid, done: 'fix' });
-  note(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${issue}`);
+  mark.fixed = true;
+  note(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`);
 }
 
 // The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
@@ -478,11 +507,11 @@ function countJob(job: Job, jobs: Job[]) {
 // watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
 // state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
 // labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; red: each repository whose
-// default branch was red at its last read, with that commit and done: 'fix' once its fix worker started, 'issue' once its owner issue
-// was opened while the repository is paused; empty: the repositories logged as having no commits;
+// default branch was red at its last read, with that commit, checked: its rerun was decided, its owner issue and the body last written
+// to it, and fixed: its fix worker started or ended; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at.
-type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; done?: 'fix' | 'issue' }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; cleaned?: number; self?: string };
+type Memory = { seen: Map<string, string>; green: Map<string, { head: string; since: number }>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; cleaned?: number; self?: string };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -674,6 +703,8 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 }
 
 function pollRepo(repo: string, path: string | undefined, poll: Poll) {
+  // Its own red fix holds nothing from here on, unless fixRed finds no room for it.
+  poll.redWaits.delete(repo.toLowerCase());
   const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,updatedAt')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
@@ -711,27 +742,15 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
-  // A red default branch holds every merge but its fix's (decide). Runs that failed outside the code only are rerun once; else, or once
-  // still red after the rerun, it gets one fix worker per red commit (fixRed), before any other start of this repository. A fix job of
-  // the commit in jobs.json keeps it to one across a restart.
+  // A red default branch holds every merge but its fixes' (decide), and gets one fix worker per red commit (fixRed) before any other start
+  // of this repository. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
   const red = defaultHead && isRed(defaultHead) ? defaultHead.oid : null;
-  if (red === null) { if (configRead) poll.red.delete(repo.toLowerCase()); } else if (poll.red.get(repo.toLowerCase())?.oid !== red) poll.red.set(repo.toLowerCase(), { oid: red });
-  const done = red === null ? undefined : poll.red.get(repo.toLowerCase())?.done;
-  if (red !== null && done !== 'fix' && !(paused && done === 'issue') && !poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red === red)) {
-    const at = `${repo} ${base}`;
-    let reran: WorkflowRun[] = [];
-    let rerunning = false;
-    try {
-      const newest = newestRuns(repo, red);
-      // A rerun still running decides whether the commit stays red: the fix waits for its end.
-      rerunning = newest.some((r) => r.run_attempt > 1 && r.status !== 'completed');
-      if (!rerunning) reran = rerunAll(repo, infraReruns(failedRuns(repo, newest)), poll, at);
-    } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
-    if (rerunning) note(poll, at, `red at ${red.slice(0, 7)}, merges held, a rerun runs`);
-    else if (reran.length) log(`${at}: red at ${red.slice(0, 7)}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`);
-    else try { fixRed(repo, base, red, clone, cfg.models.build, paused, poll); } catch (e) { note(poll, at, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`); }
+  if (configRead) markRed(poll.red, repo, red);
+  const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
+  if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
+    try { fixRed(repo, base, red, clone, cfg.models.build, paused, prs.map((pr) => pr.number), poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`); }
   }
-  const redFix = red === null ? null : poll.jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red === red)?.branch ?? null;
+  const redFixes = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined).map((j) => j.branch);
 
   // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
@@ -775,7 +794,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFix, self: poll.self ?? '', codeOwners: owners });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners });
       }
       let line = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const green = poll.green.get(at);
@@ -1149,6 +1168,26 @@ export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts
   return Boolean(job.followUp || job.alerts || job.red) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
 
+// Each watched repository's default branch, whether its newest commit is red, into memory.red before any start: one GraphQL query per 50
+// repositories. A query that fails (a repository gone, say) leaves its repositories as their last read had them.
+function readHeads(repos: [string, string | undefined][], memory: Memory) {
+  for (let i = 0; i < repos.length; i += 50) {
+    const part = repos.slice(i, i + 50);
+    const query = `query { ${part.map(([repo], j) => {
+      const [owner = '', name = ''] = repo.split('/');
+      return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
+    }).join(' ')} }`;
+    try {
+      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
+      part.forEach(([repo], j) => {
+        const head = found[`r${j}`]?.defaultBranchRef?.target;
+        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: head.statusCheckRollup?.state ?? null }) ? head.oid : null);
+      });
+      memory.seen.delete(`default branches ${i}`);
+    } catch (e) { note(memory, `default branches ${i}`, `not read, taken as at their last read: ${message(e)}`); }
+  }
+}
+
 export function cycle(memory: Memory) {
   const cfg = loader([]);
   const jobs = readJson<Job[]>(JOBS, []);
@@ -1232,6 +1271,11 @@ export function cycle(memory: Memory) {
       }
       if (job.pr === undefined && (job.alerts || job.red)) {
         const line = job.alerts ? endFix(job as Job & { alerts: string[] }, s) : endRed(job as Job & { red: string; issue: number }, s);
+        // Its commit gets no second fix, also once its record leaves jobs.json (a job folder gone).
+        if (job.red) {
+          const red = memory.red.get(job.repo.toLowerCase());
+          if (red === undefined || red.oid === job.red) memory.red.set(job.repo.toLowerCase(), { ...red, oid: job.red, fixed: true });
+        }
         if (job.pr === undefined) {
           job.handled = true;
           ended(job, outcomeOf(job, s.status) ?? 'failed');
@@ -1298,15 +1342,18 @@ export function cycle(memory: Memory) {
     jobs.splice(0, jobs.length, ...jobs.filter((j) => !freed.includes(j)));
     writeJson(JOBS, jobs);
   }
-  const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, redWaits: new Set(), handled: [] };
   memory.asked = false;
   const repos = watched(cfg, memory);
+  readHeads(repos, memory);
+  // A red commit with no fix worker yet goes first: its repository is polled before the others, and until then no other worker starts.
+  const pending = (repo: string) => {
+    const red = memory.red.get(repo.toLowerCase());
+    return red !== undefined && !red.fixed && !jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red === red.oid);
+  };
+  const poll: Poll = { ...memory, cfg, jobs, running, waiting, merging, redWaits: new Set(repos.map(([repo]) => repo.toLowerCase()).filter(pending)), handled: [] };
   // The repositories whose poll failed: they keep their listeners.
   const unread: string[] = [];
-  // Red at their last read first, so their fixes take the room before any other start. shortcut: a branch that turns red is seen only
-  // in its own repository's poll, after the starts of the repositories before it; read every default branch first if that costs a fix its room.
-  const red = (repo: string) => Number(memory.red.has(repo.toLowerCase()));
-  for (const [repo, path] of [...repos].sort(([a], [b]) => red(b) - red(a))) {
+  for (const [repo, path] of [...repos].sort(([a], [b]) => Number(pending(b)) - Number(pending(a)))) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= gh('api', 'user', '--jq', '.login').trim();
