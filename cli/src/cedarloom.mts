@@ -3,7 +3,7 @@
 // processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +28,7 @@ export const USAGE = `usage: cedarloom <command>
   watch remove <owner | owner/repo>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
-  update                           update the plugin and restart a running watcher; its workers keep running
+  update                           update the plugin and this command, and restart a running watcher; its workers keep running
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
@@ -388,20 +388,21 @@ const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 function updateCommand() {
   const version = installed().get(PLUGIN)?.version ?? '';
   if (version === VERSION) return;
+  // Each outcome below names the version difference: the restart's warning would repeat it, or contradict a linked checkout's line.
+  warned.add(PLUGIN);
   // The version goes into npm's argv: a spec such as a git URL would install other code.
   if (!/^\d+\.\d+\.\d+$/.test(version)) return warn(`the cedarloom command stays at ${VERSION}: the plugin's version ${printable(version)} is no release version`);
   const install = ['install', '--global', `${PACKAGE}@${version}`];
   const npm = onPath('npm');
   const root = npm ? run(npm, ['root', '--global'], LIMITS) : null;
-  if (!npm || root?.status !== 0 || real(join(root.stdout.trim(), PACKAGE)) !== real(fileURLToPath(new URL('..', import.meta.url)))) {
+  const folder = root?.status === 0 ? join(root.stdout.trim(), PACKAGE) : '';
+  // A registry install leaves a folder there; npm link and a folder install leave a link, which an install would replace.
+  const fromNpm = isAbsolute(folder) && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(fileURLToPath(new URL('..', import.meta.url)));
+  if (!npm || !fromNpm) {
     return console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; to update it: npm ${install.join(' ')}`);
   }
   const out = run(npm, install, NPM_LIMITS);
-  if (out.status === 0) {
-    // This process still runs the old code: its warning that the versions differ would be wrong now.
-    warned.add(PLUGIN);
-    return console.log(`the cedarloom command: updated to ${version}`);
-  }
+  if (out.status === 0) return console.log(`the cedarloom command: updated to ${version}`);
   if (/\bETARGET\b/.test(out.stderr)) return warn(`the cedarloom command stays at ${VERSION}: npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release; then run: cedarloom update`);
   warn(`the cedarloom command stays at ${VERSION}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
 }

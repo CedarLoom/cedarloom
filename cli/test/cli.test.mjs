@@ -366,9 +366,12 @@ test('cli: update installs the command at the plugin\'s version from npm\'s glob
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
-  // npm's global folder holds this checkout's cli folder, as a global install holds the package.
-  mkdirSync(join(home, 'global', '@cedarloom'), { recursive: true });
-  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'global', '@cedarloom', 'cli'));
+  // A global install: the package is a folder in npm's global folder, here through a linked scope folder onto this checkout.
+  mkdirSync(join(home, 'global'));
+  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
+  // npm link: the package is a link onto the checkout.
+  mkdirSync(join(home, 'linked', '@cedarloom'), { recursive: true });
+  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'linked', '@cedarloom', 'cli'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1" in
@@ -387,7 +390,7 @@ esac
   assert.match(late.stderr, /run: cedarloom update$/m);
 
   rmSync(calls);
-  const linked = update({ FAKE_NPM_ROOT: join(home, 'elsewhere') });
+  const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
   assert.equal(linked.status, 0, linked.stderr);
   assert.match(linked.stdout, /to update it: npm install --global @cedarloom\/cli@0\.0\.0$/m);
   assert.equal(existsSync(calls), false);
