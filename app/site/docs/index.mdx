@@ -1,0 +1,59 @@
+---
+slug: /
+title: Home
+hide_title: true
+description: See the workflows of the cl-workflow plugin for Claude Code in your project, with its checks and the runs that changed them.
+---
+
+import Link from '@docusaurus/Link';
+import Heading from '@theme/Heading';
+import styles from './index.module.css';
+
+<head>
+  <title>CedarLoom app</title>
+  <meta property="og:title" content="CedarLoom app" />
+</head>
+
+<header className={styles.hero}>
+  <Heading as="h1">CedarLoom app</Heading>
+  <div className={styles.lead}>
+    See the workflows of the cl-workflow plugin in your project in your browser: the steps [Claude Code](https://code.claude.com/docs/en/overview), Anthropic's coding assistant, takes for a task, such as plan, build, test and review. It is for people who use that plugin and want a workflow of their own, for example one without the security review step.
+  </div>
+  <div className={styles.actions}>
+    <Link className="button button--primary button--lg" to="#install">Install</Link>
+    <Link className="button button--secondary button--lg" to="/web-ui">Web UI</Link>
+  </div>
+</header>
+
+## Install
+
+You need Git and Node.js 26 or later.
+
+1. Add the [cl-workflow plugin](https://cedarloom.github.io/cedarloom/), if Claude Code does not have it yet. Type these two lines into the Claude Code prompt, not into your terminal:
+
+   ```text
+   /plugin marketplace add CedarLoom/cedarloom#stable
+   /plugin install cl-workflow@cedarloom
+   ```
+
+   `/plugin install` opens a panel: pick a scope there, such as the project, and the plugin installs.
+
+2. In the folder of your project, a Git repository, see its checks, runs and workflows in your browser. The command opens a page on your computer and runs until you press Ctrl+C.
+
+   ```bash
+   cd my-project
+   npx @cedarloom/app
+   ```
+
+To run the app by its short name, `cedarloom-app`, install it once:
+
+```bash
+npm i -g @cedarloom/app
+```
+
+[Getting started](getting-started.md) walks through the checks and the views.
+
+## What happens next
+
+- [Web UI](web-ui.md): `cedarloom-app` starts a server on your computer that shows the checks, the runs and the workflows in your browser.
+- [Command line](https://github.com/CedarLoom/cedarloom/tree/main/cli): `cedarloom` copies, edits and switches off workflows and undoes runs.
