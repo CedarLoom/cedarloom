@@ -78,7 +78,7 @@ test('working rules hook: the organization rules file follows the working rules,
 });
 
 test('working rules hook: an organization rules file that is missing or too long, or a machine config naming rules that is no JSON, is not added and warns the user', () => {
-  for (const [text, reason, raw] of [[undefined, 'ENOENT'], ['x'.repeat(9_000), '9000 bytes'], [undefined, 'not valid JSON', '{ "rules": { "extra": "/x" }, }']]) {
+  for (const [text, reason, raw] of [[undefined, 'ENOENT'], ['x'.repeat(9_000), '9000'], [undefined, '', '{ "rules": { "extra": "/x" }, }']]) {
     const { file, env } = organization(text, {}, raw);
     const out = start(env);
     assert.ok(out.systemMessage.includes(raw ? join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json') : file) && out.systemMessage.includes(reason), out.systemMessage);

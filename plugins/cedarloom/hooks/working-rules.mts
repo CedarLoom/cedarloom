@@ -20,6 +20,9 @@ try {
   warnings.push(warning);
 }
 
+// The config notice before the organization layer, so it is not read as an organization rule.
+if (loaded.notice) context.push(loaded.notice);
+
 // The organization layer after the rules, under its heading. A hook cannot stop a session start (Claude Code proceeds), so a broken
 // one warns the user with the error and tells the model, in a fixed line without the file's path, to do no work.
 const { config } = loaded;
@@ -30,7 +33,6 @@ if (org && 'error' in org) {
   warnings.push(warning);
   context.push("CedarLoom: this machine's organization rules file (rules.extra) could not be added; the hook's warning names the error. Do no work in this session: tell the user to fix rules.extra in the machine config, and end.");
 } else if (org && config) context.push(`${config.ORGANIZATION_HEADING}${org.text}`);
-if (loaded.notice) context.push(loaded.notice);
 
 const { hook_event_name: event } = JSON.parse(readFileSync(0, 'utf8'));
 process.stdout.write(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), ...(context.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.join('\n') } } : {}) }));

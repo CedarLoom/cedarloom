@@ -17,7 +17,7 @@ Example: a project's `AGENTS.md` says "no tests by default". That sets the proje
 
 Fails when: `features.rules` is off or the file cannot be read. The session then works without these rules, and the skills name rules it never got. A file it cannot read gets a warning that names it, and the session still starts; with the feature off, the hook adds nothing and shows nothing. With the feature off, the organization file is not added either.
 
-Fails when: the organization file or the machine config that names it cannot be read, or the file is too long. The hook then adds the working rules without it, warns the user with the error and tells the session to do no work and have the user fix it. A hook cannot stop a session start, so the stop is an instruction, not a block.
+Fails when: the organization file or the machine config that names it cannot be read, or the file is too long. The hook then adds the working rules without it, warns the user with the error and tells the session to do no work and have the user fix it. The hook asks no host to stop the session (Claude Code does not stop at session start), so the stop is an instruction, not a block.
 
 ## 1. Think first
 
