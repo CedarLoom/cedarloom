@@ -10,17 +10,20 @@ Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`
 
 `cedarloom report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]` runs `scan.mts` and prints one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its host and error count. `--host claude`, `codex` or `antigravity` keeps one host's sessions.
 
-Then it runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and the [watcher's task outcomes](#task-records) counted per day and nothing else, and opens offline from the file, in light and dark. It shows:
+Then it runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and the [watcher's finished tasks](#task-records) and nothing else, and opens offline from the file, in light and dark. It shows:
 
-- tiles for sessions, tool calls, tool error rate, tokens (input, output and cache writes) and the task merge rate, each with a sparkline per day;
-- tokens per day, split by model or by host with a toggle, the task outcomes per day, and the tool error rate per day;
+- tiles for sessions, tool calls, tool error rate, tokens (input, output and cache writes), and the task merge rate, mean [task score](#task-scores), median hours to merge and mean rounds to merge, each with a sparkline per day; a task tile also shows its value in the period before, as long as this one (none for `all`);
+- tokens per day, split by model or by host with a toggle, the task outcomes per day, the task score, hours to merge and rounds to merge per day, and the tool error rate per day;
+- the [phase shares](#phase-shares): each phase's mean share of a task's time and of its tokens, in this period and the one before;
+- the task metrics per repository, model, host or work class with a toggle, this period beside the one before; a task's model and host are those of its most tokens (its first worker's host where none are known), its work class `issue` (a ready issue), `fix` (a red default branch or a security alert) or `follow-up` (a pull request alone);
+- the ten tasks of the period with the lowest scores, each linked to its pull request or issue on GitHub (no link for a hashed or `local/` repository), with its largest share of time;
 - the top skills, subagents and tools with their host and errors, and the project folders by tokens;
 - the mishap causes as a heat strip, one row per cause and one cell per day, with kind, status and Seen count;
 - "Did the fixes work?": per accepted or done cause with both rates, Seen per week before and after; after not lower reads "removal candidate".
 
-The picker above the tiles lists the repositories by tokens; the folders whose sessions have no repository come last, by tokens, under "No repository". A repository shows the tiles, the usage charts and the task outcomes (with their merge rate tile) of all its folders. A folder, picked there or with a click on a bar of the folders by tokens, shows the tiles and the usage charts of that folder alone. "All repositories" shows all again. The fragment `#project=<label>` holds the pick, a repository or a folder, so a reload keeps it. The transcript file and skipped line counts and the mishap charts are never filtered, and the task outcomes are not filtered by folder.
+The picker above the tiles lists the repositories by tokens; the folders whose sessions have no repository come last, by tokens, under "No repository". A repository shows the tiles, the usage charts and the task charts of all its folders. A folder, picked there or with a click on a bar of the folders by tokens, shows the tiles and the usage charts of that folder alone. "All repositories" shows all again. The fragment `#project=<label>` holds the pick, a repository or a folder, so a reload keeps it. The transcript file and skipped line counts and the mishap charts are never filtered, and the task charts are not filtered by folder.
 
-The host row under the picker lists "All hosts" and each host with sessions in the data. A host shows its tiles and charts alone, together with the picked repository or folder. A task outcome counts for no host, so with a host picked the task merge rate and outcomes read "not recorded". While Antigravity's tokens are in view, the tokens subtitle notes that Antigravity records no cache writes. A model keeps its color whatever the picks. The fragment holds the host as `host=<host>` and the split by host as `split=host`.
+The host row under the picker lists "All hosts" and each host with sessions in the data. A host shows its tiles and charts alone, together with the picked repository or folder. With a host picked, the task charts keep the tasks whose most tokens ran on that host (their first worker's host where none are known). While Antigravity's tokens are in view, the tokens subtitle notes that Antigravity records no cache writes. A model keeps its color whatever the picks. The fragment holds the host as `host=<host>`, the split by host as `split=host` and the task split as `by=model`, `by=host` or `by=work`.
 
 Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
@@ -117,7 +120,28 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 - `timed out`: the watcher stopped its last worker at its time limit;
 - `null`: no end yet, such as a worker that ended done while its pull request is open, or a claim after its last worker ended, as a retry starts.
 
-An event holds times, counts, outcomes, runtime and host names, model names, job ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page counts the records that ended per day of their end, outcome and repository (hashed with `--hash-projects`) from the start of its period to today and drops every other field; the merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
+An event holds times, counts, outcomes, runtime and host names, model names, job ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page holds per record that ended from the start of the period before its own to today: the day of its end, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), rounds (its follow-up and conflict workers), phase shares, model, host, work class, issue and pull request; it drops every other field. The merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
+
+`cedarloom tasks --json` adds to each record its `score` (`null` while it runs) and its `shares`, so every reader takes them from one source. The table adds the score.
+
+### Task scores
+
+A finished task scores 0 to 100, a running one has none. Each component earns its weight times a part from 0 to 1. A component the record holds no data for is left out, and the rest scale to 100, so a score follows from the record alone.
+
+| Component | Weight | Part | Why |
+|---|---|---|---|
+| Merged | 40 | 1 when the outcome is `merged`, else 0 | A task exists to merge; nothing else makes up for a task that did not |
+| First CI green | 15 | 1 when the first CI round is green, else 0; left out without CI rounds | A red first round means a fix round the build should have caught |
+| Review and fix rounds | 15 | 1 − rounds / 3, at least 0; rounds are the follow-up and conflict workers | Each round costs a worker, a CI run and a review |
+| Owner touches | 10 | 1 − touches / 2, at least 0; touches are the `needs-owner` spans and the watcher's questions | The flow should not need the owner |
+| Time to merge | 10 | 1 at 1 hour or less, 0 at 25 hours or more, linear between; 0 when not merged | Faster merges unblock the next work |
+| Tokens per change | 10 | 1 at 1M tokens or less, 0 at 11M or more, linear between; left out unless each worker's tokens are known | Tokens are the cost; input, output and cache writes count, cache reads do not |
+
+### Phase shares
+
+`shares.time` gives each phase its share of the task's time, from its start to its end, or to now while it runs. Phases overlap, so an instant goes to the first phase active in this order: `owner`, `ci`, `review`, `fix`, `build`, `push`, `merge`, `claimed`, `queued`. So a slow CI shows as `ci` while a worker waits on it, and a review as `review` once CI is done. An instant in no phase is `wait`.
+
+`shares.tokens` gives each phase its share of the task's tokens: a `build` or `fix` worker's count for `build`, a `follow-up` or `conflict` worker's for `fix`. It is `null` unless each worker's tokens are known. A share is a fraction rounded to three digits; a phase without time or tokens is left out.
 
 ## JSON output
 
