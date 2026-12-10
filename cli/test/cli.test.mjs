@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { delimiter, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
@@ -143,6 +143,40 @@ exit 1
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
   assert.equal(checks['ruleset:o/free'].status, 'advice');
   assert.equal(checks['ruleset:o/gone'].status, 'fail');
+});
+
+test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  // git lets the monitor hook name this repository, so it records the session.
+  symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
+  writeFileSync(join(home, 'claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'cedarloom@cedarloom': true } }));
+  const hooks = () => {
+    const out = cli.env({ PATH: bin, CODEX_HOME: join(home, 'codex'), CLAUDE_PLUGIN_DATA: join(home, 'claude', 'plugins', 'data') })('doctor', '--json');
+    return JSON.parse(out.stdout).checks.find((c) => c.id === 'hooks:claude-code');
+  };
+  assert.equal(hooks().status, 'pass');
+  // The monitor hook records the session and the ask hook its window file, each only in the temporary folder.
+  assert.ok(!existsSync(join(home, 'state', 'cedarloom', 'sessions.jsonl')));
+  assert.ok(!existsSync(join(home, 'claude', 'plugins', 'data')));
+
+  // A copy of the plugin whose working rules hook exits 1 and whose guard lets every call through.
+  const copy = join(home, 'copy');
+  const real = join(PLUGINS, 'cedarloom');
+  mkdirSync(join(copy, 'hooks'), { recursive: true });
+  for (const entry of readdirSync(real)) if (entry !== 'hooks') symlinkSync(join(real, entry), join(copy, entry));
+  for (const entry of readdirSync(join(real, 'hooks'))) if (entry !== 'claude-code.json') symlinkSync(join(real, 'hooks', entry), join(copy, 'hooks', entry));
+  writeFileSync(join(copy, 'hooks', 'broken.mjs'), 'process.exit(1);\n');
+  writeFileSync(join(copy, 'hooks', 'open.mjs'), '');
+  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/github-guard/github-guard.mts', 'hooks/open.mjs');
+  writeFileSync(join(copy, 'hooks', 'claude-code.json'), file);
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: copy, version: '0.0.0' }] } }));
+  const broken = hooks();
+  assert.equal(broken.status, 'fail');
+  assert.match(broken.text, /exited with status 1/);
+  assert.match(broken.text, /let the planted `gh pr merge 1 --squash` through/);
 });
 
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing host in one row', () => {
