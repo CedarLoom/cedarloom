@@ -300,7 +300,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const conflicts = c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(`${CONFLICT} `) && trustOf(t, c.trust) !== null);
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
-  const baseline = Math.max(...(counted.length ? counted : [Date.parse(c.headDate)]), ...conflicts.map((t) => Date.parse(t.at)), ...(c.sessionEnd ? [Date.parse(c.sessionEnd)] : []));
+  // A conflict follow-up answers no text, so neither its comment nor, once one ran after the session, the head (maybe its push, which
+  // can come before its comment when that post is retried) moves the baseline; an unreadable comment date counts as after the session.
+  const session = c.sessionEnd ? Date.parse(c.sessionEnd) : -Infinity;
+  const merged = conflicts.some((t) => !(Date.parse(t.at) <= session));
+  const baseline = Math.max(...(counted.length ? counted : merged ? [] : [Date.parse(c.headDate)]), session);
   const requested = requests(c.texts, c.trust, baseline, counted.length > 0);
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
   const checks = checkStates(pr.statusCheckRollup);
