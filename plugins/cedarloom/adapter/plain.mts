@@ -3,6 +3,7 @@
 // The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
 // setup, brief and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
+// | continue <job> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -13,9 +14,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { repoOf } from '../watcher/policy.mjs';
-import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
+import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type Worker } from './hosts.mts';
 
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 
 export const RESULT = '.cedarloom/result.json';
@@ -140,13 +141,24 @@ export function readResult(worktree: string, origin: () => string): Result | nul
 // The brief every worker reads from its worktree, where each host reads without asking; its prompt names it.
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
-// Copies the open brief to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom or at the brief must
-// not send this write elsewhere.
-export function writeBrief(worktree: string, brief: number) {
+// Copies the open brief, or the brief's text, to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom
+// or at the brief must not send this write elsewhere.
+export function writeBrief(worktree: string, brief: number | string) {
   const folder = join(worktree, '.cedarloom');
   mkdirSync(folder, { recursive: true });
   if (!lstatSync(folder).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
-  writeFileSync(join(worktree, BRIEF), readFileSync(brief), { flag: 'wx' });
+  writeFileSync(join(worktree, BRIEF), typeof brief === 'number' ? readFileSync(brief) : brief, { flag: 'wx' });
+}
+
+// The brief writeBrief left in the worktree: a link or a FIFO in its place is neither followed nor waited on.
+function readBrief(worktree: string) {
+  const fd = openSync(join(worktree, BRIEF), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${BRIEF} is no regular file`);
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
 }
 
 // What a runtime's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
@@ -239,30 +251,75 @@ function run(output: string, cli: string, json: string) {
   if (session) once(args(worker, 'print', RESUME, ['--resume', session]));
 }
 
+// Runs the worker's CLI for job in worktree under a detached run of its own, and writes job.json.
+function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker) {
+  const cli = program(PROGRAMS[worker.host]);
+  // Detached: the worker outlives this call in its own process group.
+  const log = openSync(join(dir, 'worker.log'), 'a');
+  // The CLI's JSON output, with the run's token usage.
+  const output = openSync(join(dir, 'output.jsonl'), 'a');
+  const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
+  // A spawn that fails emits 'error' later; the missing pid below reports it now.
+  child.on('error', () => {});
+  closeSync(log);
+  closeSync(output);
+  if (child.pid === undefined) throw new Error(`${PROGRAMS[worker.host]} did not start`);
+  const pid = child.pid;
+  child.unref();
+  try {
+    // A worker that already ended has no start time and reads as ended, which status reports.
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch, host: worker.host } satisfies Job);
+  } catch (e) {
+    signalGroup(pid, 'SIGKILL');
+    throw e;
+  }
+}
+
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
-    const cli = program(PROGRAMS[worker.host]);
     writeBrief(worktree, brief);
-    // Detached: the worker outlives this call in its own process group.
-    const log = openSync(join(dir, 'worker.log'), 'a');
-    // The CLI's JSON output, with the run's token usage.
-    const output = openSync(join(dir, 'output.jsonl'), 'a');
-    const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
-    // A spawn that fails emits 'error' later; the missing pid below reports it now.
-    child.on('error', () => {});
-    closeSync(log);
-    closeSync(output);
-    if (child.pid === undefined) throw new Error(`${PROGRAMS[worker.host]} did not start`);
-    const pid = child.pid;
-    child.unref();
-    try {
-      // A worker that already ended has no start time and reads as ended, which status reports.
-      writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch } satisfies Job);
-    } catch (e) {
-      signalGroup(pid, 'SIGKILL');
-      throw e;
-    }
+    launch(job, dir, worktree, repo, branch, worker);
   });
+}
+
+// The line a continued run's brief ends with.
+export const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
+
+// A new run of an ended job on another host, model or effort, after its run stopped at its usage limit: the new job takes over the
+// worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder goes, so
+// no later call reaches the worktree through it. Its brief is the old one with CONTINUE added. A launch that fails moves the worktree
+// back, so the old job keeps it; nothing here removes a worktree.
+function continueJob(id: string, argv: string[]) {
+  const old = readJob<Job>(jobsDir(), id);
+  if (running(old)) throw new Error('the worker is running; stop it first');
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort'].map((o) => [o, { type: 'string' as const }])), strict: true });
+  if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
+  const worker = workerOf(values);
+  const text = readBrief(old.worktree);
+  const job = randomUUID();
+  const dir = join(jobsDir(), job);
+  // In its job folder, or beside the clone (--worktrees-beside-clone) under the new job's id.
+  const worktree = old.worktree === join(jobsDir(), id, 'worktree') ? join(dir, 'worktree') : join(dirname(old.worktree), job);
+  refuseBranchHooks(worker, old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  mkdirSync(dir);
+  try {
+    git(old.repo, 'worktree', 'move', old.worktree, worktree);
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  try {
+    rmSync(join(worktree, BRIEF), { force: true });
+    writeBrief(worktree, text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`);
+    launch(job, dir, worktree, old.repo, old.branch, worker);
+  } catch (e) {
+    // A move back that fails throws here and leaves the new folder, with the worktree, in place.
+    git(old.repo, 'worktree', 'move', worktree, old.worktree);
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  rmSync(join(jobsDir(), id), { recursive: true, force: true });
+  return { job, worktree, branch: old.branch };
 }
 
 function status(id: string) {
@@ -276,10 +333,16 @@ function status(id: string) {
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }
   if (!result) {
-    let output = '';
-    try { output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8'); } catch { /* none: no host output to read */ }
+    // The output and when it was last written, the time a reset given as a wait counts from.
+    let output = '', at = Date.now();
+    try {
+      const fd = openSync(join(jobsDir(), id, 'output.jsonl'), 'r');
+      try { at = fstatSync(fd).mtimeMs; output = readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
+    } catch { /* none: no host output to read */ }
     // Its last two runs, the first and run's one resume, each ended that way.
     const runs = stoppedSubagents(output);
+    const limit = limitOf(job.host, output, at);
+    if (limit) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: `the worker stopped at the ${job.host} usage limit`, limit: { host: job.host, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
     const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason };
   }
@@ -387,7 +450,8 @@ function main() {
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
       : command === 'cleanup' ? cleanup(rest[0] ?? '')
-      : (() => { throw new Error('usage: plain.mts start|status|stop|cleanup'); })();
+      : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
+      : (() => { throw new Error('usage: plain.mts start|status|stop|cleanup|continue'); })();
     console.log(JSON.stringify(out));
     if ('removed' in out && !out.removed) process.exitCode = 1;
   } catch (e) {

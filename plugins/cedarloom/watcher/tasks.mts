@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'stopped' | 'timed out';
+export type Outcome = 'merged' | 'closed' | 'failed' | 'stopped' | 'timed out' | 'limit';
 export type Span = { start: string; end: string | null };
 type Kind = 'build' | 'follow-up' | 'conflict' | 'fix';
 type Findings = { blocking: number; important: number; minor: number };

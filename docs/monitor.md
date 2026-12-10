@@ -95,7 +95,7 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 
 - `queued`: the [start order](watcher.md#start-order) first held the ready issue in this watcher run;
 - `claimed`: a coordinator started for the issue;
-- `ended`: one of the watcher's workers ended, coordinators and scheduled runs apart: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix`), `start`, `outcome`, `runtime`, `host` (where the watcher started it, `null` for a coordinator's worker) and `tokens`;
+- `ended`: one of the watcher's workers ended, coordinators and scheduled runs apart: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix`), `start`, `outcome`, `runtime`, `host` (where the watcher started it, the host a `limit` end names for a coordinator's worker, else `null` for one) and `tokens`;
 - `closed`: its pull request merged or closed, with what GitHub holds of it: `state`, `pushed` (the first push), `opened`, the CI rounds, the reviews, the watcher's questions and each `needs-owner` label's time.
 
 The events of a pull request join those of the issue an event names beside it; a fix worker with neither is a task of its own. A worker's `tokens` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model and account, its input, output, cache write and cache read tokens. They are `null` while the monitor is off, since the scan refuses then.
@@ -118,6 +118,7 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 - `failed`: its last worker failed, or ended without a pull request; one that opened a pull request on its branch but left no readable result file counts as done, not failed;
 - `stopped`: `cedarloom stop` stopped its last worker, or something else did before it opened a pull request;
 - `timed out`: the watcher stopped its last worker at its time limit;
+- `limit`: its last worker stopped at its host's usage limit, and the run that continues it has not ended yet ([Usage limit](watcher.md#what-it-does));
 - `null`: no end yet, such as a worker that ended done while its pull request is open, or a claim after its last worker ended, as a retry starts.
 
 An event holds times, counts, outcomes, runtime and host names, model names, job ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page holds per record that ended from the start of the period before its own to today: the day of its end, whether it ended in the period before, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), rounds (its follow-up and conflict workers), phase shares, model, host, work class, issue and pull request; it drops every other field. The merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.

@@ -110,6 +110,22 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
   return [...ahead, first, ...others.filter((c) => !ahead.includes(c)).map((c) => (room.get(c) === null ? c : (rest.shift() as C)))];
 }
 
+// The candidates of order whose host is not at its usage limit at now; paused: each host's reset time (ms) after a run stopped at
+// its limit. Critical work keeps its first candidate alone (routed), so it waits for that host's reset.
+export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<Host, number>>, now: number) => order.filter((c) => !((paused[c.host] ?? 0) > now));
+
+// When host has room again after a run stopped at its usage limit (ms): the reset its run output named (said), else the latest
+// reset of the signed-in account's windows that its reading shows used up, else UNREAD_PAUSE from now.
+const UNREAD_PAUSE = 60 * 60_000;
+export function resetOf(said: number | null, usage: Usage, host: Host, now: number): number {
+  if (said !== null && said > now) return said;
+  const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
+  const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
+  const resets = (a ? [a.five, a.seven, ...Object.values(a.models).flatMap((m) => [m.five, m.seven])] : [])
+    .flatMap((w) => (w && w.pct >= 100 && w.resetsAt !== null && w.resetsAt > now ? [w.resetsAt] : []));
+  return resets.length ? Math.max(...resets) : now + UNREAD_PAUSE;
+}
+
 // Each host's reading for the report: its reader and each account's 5-hour and 7-day percentages.
 export function usageNumbers(usage: Usage): string[] {
   if (usage.state === 'off') return [`usage: off (${usage.why})`];

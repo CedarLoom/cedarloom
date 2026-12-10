@@ -80,6 +80,62 @@ export function refuseBranchHooks(w: Worker, branch: string | { commit: string; 
 // auto-reviewer approves a git write only when the worker asks for escalated permissions.
 export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nIf the sandbox refuses a git command that writes (add, commit, push), as it keeps this worktree's git folder read-only, rerun it with escalated permissions.` : text);
 
+// The last JSON value of a host's output, one per line; a line that is no JSON is skipped.
+const lastJson = (output: string, keep: (v: Record<string, unknown>) => boolean) => output.split('\n').flatMap((line) => {
+  let v: unknown;
+  try { v = JSON.parse(line); } catch { return []; }
+  const o = typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null;
+  return o && keep(o) ? [o] : [];
+}).at(-1);
+const text = (v: unknown) => (typeof v === 'string' ? v : '');
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+// The first time after at, in this machine's time zone, that a clock time names (hour 1 to 12, am or pm), on a weekday where given.
+// shortcut: the hosts print the reset in the local zone without naming it; read a zone name too once a host prints one.
+function nextClock(at: number, hour: number, minute: number, half: string, day?: string): number | null {
+  if (hour < 1 || hour > 12 || minute > 59) return null;
+  const t = new Date(at);
+  t.setHours((hour % 12) + (half.toLowerCase() === 'pm' ? 12 : 0), minute, 0, 0);
+  const weekday = day === undefined ? -1 : DAYS.indexOf(day.toLowerCase());
+  while (t.getTime() <= at || (weekday >= 0 && t.getDay() !== weekday)) t.setDate(t.getDate() + 1);
+  return t.getTime();
+}
+
+// A run's end at host's usage limit, read from the host's own JSON output of its last run (the plain adapter's output.jsonl), with the
+// reset time it names (ms, null when it names none); null for any other end. at: when the output was last written, which a reset
+// given as a clock time or a wait counts from. Only the host's error record counts, never the model's own text:
+// - Claude Code: the result object with is_error and "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or
+//   "3:45pm", "Mon 12:00am"); a spend or credit limit is none.
+// - Codex: the error or turn.failed event "You've hit your usage limit[ for <model>]. ... try again at 2:00 PM." (or "at Dec 11th,
+//   2026 2:00 PM").
+// - Antigravity: the error object of its JSON output, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s".
+export function limitOf(host: Host, output: string, at: number): { resetsAt: number | null } | null {
+  if (host === 'claude') {
+    const r = lastJson(output, (v) => v['type'] === 'result');
+    const said = r?.['is_error'] === true ? text(r['result']) : '';
+    if (!/^You['’]ve hit your (?:(?:session|weekly|usage|opus|sonnet|haiku|fable) )?limit\b/i.test(said)) return null;
+    const m = /\bresets (?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat) )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b/i.exec(said);
+    return { resetsAt: m ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null };
+  }
+  if (host === 'codex') {
+    const e = lastJson(output, (v) => v['type'] === 'error' || v['type'] === 'turn.failed');
+    const said = e?.['type'] === 'error' ? text(e['message']) : text((e?.['error'] as Record<string, unknown> | undefined)?.['message']);
+    if (!/^You['’]ve hit your usage limit\b/.test(said)) return null;
+    const m = /\bagain at (?:([A-Z][a-z]{2}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) ([AP]M)\b/.exec(said);
+    const month = m?.[1] === undefined ? -1 : MONTHS.indexOf(m[1].toLowerCase());
+    if (!m || (m[1] !== undefined && month < 0)) return { resetsAt: null };
+    // A date: its clock time on that day, counted from the moment before it.
+    const from = m[1] === undefined ? at : new Date(Number(m[3]), month, Number(m[2])).getTime() - 1;
+    return { resetsAt: nextClock(from, Number(m[4]), Number(m[5]), m[6] as string) };
+  }
+  if (host !== 'antigravity') return null;
+  const e = lastJson(output, (v) => typeof v['error'] === 'object' && v['error'] !== null)?.['error'] as Record<string, unknown> | undefined;
+  if (!e || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity|RESOURCE_EXHAUSTED/i.test(text(e['message'])))) return null;
+  const m = /\breset after (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/.exec(text(e['message']));
+  const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
+  return { resetsAt: wait === null ? null : at + wait };
+}
+
 // The arguments after the host's program for a worker that starts on text: print runs one turn, writes JSON with its usage to stdout
 // and ends; session stays open for a person to watch and answer. extra: further Claude Code options (--settings, --resume).
 export function args(w: Worker, how: 'print' | 'session', text: string, extra: string[] = []): string[] {
