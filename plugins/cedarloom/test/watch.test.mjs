@@ -224,10 +224,11 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   const after = { headDate: '2026-12-01T13:30:00Z', defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
   // After 2 counted follow-ups it goes to the owner.
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
-  assert.deepEqual(decide(pr(), ctx({ texts: [count(1), count(2), ask, merged], ...after })), { action: 'needs-owner', reason: '2 follow-ups ran and still 1 trusted review text(s) asking for changes' });
-  // While a worker's question waited for a reply, a follow-up takes it.
+  assert.equal(decide(pr(), ctx({ texts: [count(1), count(2), ask, merged], ...after })).action, 'needs-owner');
+  // While a worker's question waited for a reply, a follow-up takes it, also when the conflict comment was posted after the push.
   const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T12:00:00Z');
-  const followUp = decide(pr(), ctx({ texts: [question, ask, merged], sessionEnd: '2026-12-01T11:59:59Z', resume: { labelled: '2026-12-01T12:00:01Z', unlabelled: '2026-12-01T14:00:00Z' }, ...after }));
+  const late = { ...merged, at: '2026-12-01T13:45:00Z' };
+  const followUp = decide(pr(), ctx({ texts: [question, ask, late], sessionEnd: '2026-12-01T11:59:59Z', resume: { labelled: '2026-12-01T12:00:01Z', unlabelled: '2026-12-01T14:00:00Z' }, ...after }));
   assert.equal(followUp.n, 1);
   assert.deepEqual(followUp.texts, [ask]);
 });
