@@ -1,6 +1,6 @@
 // The watcher's ready issues (docs/watcher.md#ready-issues), without I/O: which issues a coordinator takes and the brief
 // it gets. Issue text never reaches the brief: the coordinate skill reads each issue's trusted text itself.
-import { AGENT_LINE } from '../skills/coordinate/thread.mjs';
+import { AGENT_LINE } from '../pipeline/thread.mjs';
 import { PUBLIC } from './alerts.mts';
 import { NEEDS_OWNER, QUESTION, SESSION } from './watch.mts';
 

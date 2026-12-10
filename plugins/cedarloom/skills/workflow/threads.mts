@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../adapter/plain.mts';
-import { AGENT_LINE, agentPost } from '../coordinate/thread.mjs';
+import { AGENT_LINE, agentPost } from '../../pipeline/thread.mjs';
 
 export const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved isOutdated path line comments(first: 1) { nodes { fullDatabaseId author { __typename login } url body } } } pageInfo { hasNextPage endCursor } } } } }';
 // One JSON line per unresolved thread; a bot author gets its <slug>[bot] login, as trustedAuthors names it.

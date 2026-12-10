@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 

@@ -4,7 +4,7 @@
 import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { escaped } from './skills/coordinate/policy.mjs';
+import { escaped } from './watcher/policy.mjs';
 
 const HELP = `Merge of shareable summaries: reads the summary-<date>.md files that report.mts --summary writes, one per user, and prints
 one aggregate Markdown: the user count, and per row the users that have it and the median of each rate.

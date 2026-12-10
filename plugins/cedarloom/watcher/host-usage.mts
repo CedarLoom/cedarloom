@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { program } from '../../hooks/git-program.mts';
+import { program } from '../hooks/git-program.mts';
 
 export const HOSTS = ['claude', 'codex', 'antigravity'] as const;
 export type Host = (typeof HOSTS)[number];
