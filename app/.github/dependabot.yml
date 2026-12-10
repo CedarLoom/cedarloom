@@ -2,7 +2,7 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directories: [/, /.github/actions/setup, /.github/actions/site]
+    directories: [/, /.github/actions/setup]
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
@@ -17,17 +17,13 @@ updates:
       all:
         patterns:
           - "*"
-  # The site in site/, its own npm project.
-  - package-ecosystem: npm
-    directory: /site
+  # The base image of the dev container; the uv image beside it follows tools/uv-requirements.txt by hand.
+  - package-ecosystem: docker
+    directory: /.devcontainer
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
-    groups:
-      all:
-        patterns:
-          - "*"
-  # The pnpm that CI installs.
+  # The pnpm that CI and the dev container install.
   - package-ecosystem: npm
     directory: /.github/pnpm
     schedule: { interval: weekly }

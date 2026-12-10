@@ -5,10 +5,10 @@ pre-commit:
   parallel: true
   jobs:
     - name: format
-      glob: "*.{js,ts,tsx,json,yml,yaml,md}"
+      glob: "*.{js,ts,tsx,mts,json,yml,yaml,md}"
       run: pnpm exec biome ci --no-errors-on-unmatched {staged_files}
     - name: lint
-      glob: "*.{js,ts,tsx}"
+      glob: "*.{js,ts,tsx,mts}"
       run: pnpm exec oxlint {staged_files}
     # The pattern of forbidden_characters in scripts/check.sh.
     - name: characters
@@ -27,5 +27,5 @@ pre-push:
     - name: typecheck
       run: pnpm run typecheck
     - name: test
-      glob: "*.{js,ts,tsx}"
+      glob: "*.{js,ts,tsx,mts}"
       run: pnpm exec vitest related --run {push_files}

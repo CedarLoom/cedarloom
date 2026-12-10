@@ -1,0 +1,13 @@
+{
+  "name": "cedarloom-app",
+  "initializeCommand": [
+    "sh",
+    "-c",
+    "set -e; q() { printf %s \"$1\" | sed \"s/'/\\\\\\\\'/g\"; }; common=$(cd \"$(git rev-parse --git-common-dir)\" && pwd); printf \"WORKSPACE='%s'\\nGIT_COMMON='%s'\\nCOMPOSE_NAME=cedarloom-app-%s\\n\" \"$(q \"$PWD\")\" \"$(q \"$common\")\" \"$(printf %s \"$PWD\" | cksum | cut -d ' ' -f 1)\" > .devcontainer/.env"
+  ],
+  "dockerComposeFile": "compose.yaml",
+  "service": "app",
+  "workspaceFolder": "${localWorkspaceFolder}",
+  "remoteUser": "node",
+  "updateRemoteUserUID": false
+}

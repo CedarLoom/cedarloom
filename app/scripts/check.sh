@@ -32,6 +32,16 @@ pnpm_version() {
   node -e "const want = 'pnpm@' + require('./.github/pnpm/package.json').dependencies.pnpm; if (require('./package.json').packageManager !== want) { console.error('check: packageManager in package.json must be ' + want); process.exit(1); }"
 }
 
+# The dev container copies the uv image of the version CI installs from tools/uv-requirements.txt.
+uv_version() {
+  want=$(sed -n 's/^uv==\([^ ]*\).*/\1/p' tools/uv-requirements.txt)
+  if [ -z "$want" ]; then echo "check: no uv version in tools/uv-requirements.txt" >&2; return 1; fi
+  if ! grep -Fq "COPY --from=ghcr.io/astral-sh/uv:$want@sha256:" .devcontainer/Dockerfile; then
+    echo "check: .devcontainer/Dockerfile must copy ghcr.io/astral-sh/uv:$want (tools/uv-requirements.txt) by its digest" >&2
+    return 1
+  fi
+}
+
 # Each compiled catalog and its generated types match en.po and de.po; the compile refuses a message id without a text,
 # and an id or argument of one catalog that the other lacks.
 messages_fresh() {
@@ -61,6 +71,7 @@ openapi_fresh() {
 
 step characters forbidden_characters
 step pnpm-version pnpm_version
+step uv-version uv_version
 step messages messages_fresh
 step openapi openapi_fresh
 step typecheck pnpm run typecheck
@@ -77,7 +88,7 @@ step audit pnpm audit --audit-level high
 step reuse tool --from reuse --with charset-normalizer reuse --no-multiprocessing lint
 step typos tool typos
 step actionlint tool --from actionlint-py actionlint
-# In CI the zizmor action runs it with the online audits, at the same version.
+# In CI the shared gates run it with the online audits.
 if [ -n "${CI:-}" ]; then
   echo "==> zizmor: skipped, the workflow runs it in CI"
 else

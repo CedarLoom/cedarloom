@@ -43,7 +43,7 @@ How `cedarloom-app` reaches npm, so that other projects can pin its version. A m
 
 ## Checks
 
-- The release pull request passes the required checks `checks`, `conventional` and `dependency-review` like any pull request. `checks` runs `scripts/packed.sh` on Linux, macOS and Windows, so the tarball installs and runs at the version the release pull request sets before it can merge.
+- The release pull request passes the required check `checks` like any pull request. `checks` runs `scripts/packed.sh` on Linux, macOS and Windows, so the tarball installs and runs at the version the release pull request sets before it can merge.
 - With the release App token the release pull request starts its checks by itself; with `GITHUB_TOKEN` they do not start on their own, a maintainer starts them, and the tag ruleset refuses the release tag, so a release needs the App.
 - After the publish, `smoke` confirms the published package from the registry on Linux, macOS and Windows.
 

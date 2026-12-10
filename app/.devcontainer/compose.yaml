@@ -1,0 +1,22 @@
+# One compose project per checkout, from .env; COMPOSE_PROJECT_NAME overrides it.
+name: ${COMPOSE_NAME}
+services:
+  app:
+    build:
+      # The repository, narrowed by .dockerignore to the pnpm installer lock.
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    # rootless podman: map the host user to the container user node (uid 1000) so the bind mount is writable
+    userns_mode: keep-id:uid=1000,gid=1000
+    # an init process reaps the exited children of test runs
+    init: true
+    # no core dumps: one crash can fill the disk
+    ulimits:
+      core: 0
+    # WORKSPACE, GIT_COMMON and COMPOSE_NAME come from .env, written by initializeCommand; host paths are kept so git worktree paths match
+    # on both sides. The shared .git is read-only: git runs on the host, and hooks or config written in the container would
+    # run there. Shared SELinux label (z): containers of other worktrees mount the same .git.
+    volumes:
+      - ${WORKSPACE}:${WORKSPACE}:z
+      - ${GIT_COMMON}:${GIT_COMMON}:ro,z
+    command: sleep infinity

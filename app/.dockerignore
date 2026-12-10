@@ -1,0 +1,4 @@
+# The dev container image takes only the pnpm installer lock from the repository.
+*
+!.github/pnpm/package.json
+!.github/pnpm/package-lock.json

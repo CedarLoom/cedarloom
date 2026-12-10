@@ -7,30 +7,23 @@
     "build": "docusaurus build",
     "serve": "docusaurus serve",
     "clear": "docusaurus clear",
-    "typecheck": "tsc",
-    "test": "node --test scripts/*.test.mts"
+    "typecheck": "tsc"
   },
   "dependencies": {
-    "@docusaurus/core": "3.10.2",
-    "@docusaurus/faster": "3.10.2",
-    "@docusaurus/preset-classic": "3.10.2",
-    "@mdx-js/react": "3.1.1",
-    "clsx": "2.1.1",
-    "prism-react-renderer": "2.4.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "@docusaurus/core": "catalog:",
+    "@docusaurus/faster": "catalog:",
+    "@docusaurus/preset-classic": "catalog:",
+    "@mdx-js/react": "catalog:",
+    "clsx": "catalog:",
+    "prism-react-renderer": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@docusaurus/module-type-aliases": "3.10.2",
-    "@docusaurus/types": "3.10.2",
-    "@types/react": "19.3.3",
-    "typescript": "7.0.2"
-  },
-  "overrides": {
-    "serialize-javascript": "7.1.4",
-    "tinypool": "2.2.0",
-    "uuid": "11.1.1",
-    "websocket-driver": "0.8.3"
+    "@docusaurus/module-type-aliases": "catalog:",
+    "@docusaurus/types": "catalog:",
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
   },
   "browserslist": {
     "production": [
@@ -45,6 +38,6 @@
     ]
   },
   "engines": {
-    "node": ">=22.18"
+    "node": ">=26"
   }
 }

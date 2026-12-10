@@ -1,14 +1,17 @@
 name: Checks
 
-# `checks` is the required check, a gate over the parallel jobs it needs; `dependency-review` is required too.
+# `checks` is the required check, a gate over the parallel jobs it needs. The shared gates and CodeQL come from
+# LandinHaus/workflows; CodeQL stays out of `checks`, since code scanning reports its result.
 # Jobs run only in the CedarLoom organization, so a fork or a copy spends no minutes.
 on:
   push:
     branches: [main]
+  # `edited`: the shared gates check the pull request title again after it changes.
   pull_request:
+    types: [opened, edited, reopened, synchronize]
   workflow_dispatch:
   schedule:
-    - cron: "37 5 * * 1" # Monday 05:37: the audit and zizmor on unchanged code
+    - cron: "37 5 * * 1" # Monday 05:37: the audit, zizmor and CodeQL on unchanged code
       timezone: Europe/Berlin
 
 permissions: {}
@@ -19,7 +22,65 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every gate of `pnpm run check`, plus the ones that need GitHub.
+  # The license policy of .github/dependency-review-config.json, which scripts/licenses.ts reads too, for the gates.
+  license-policy:
+    if: github.repository_owner == 'CedarLoom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      licenses: ${{ steps.read.outputs.licenses }}
+      packages: ${{ steps.read.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          config=.github/dependency-review-config.json
+          # An empty list would switch the license check off, so jq fails on it.
+          licenses=$(jq -er '."allow-licenses" | if length > 0 then join(", ") else error("no allow-licenses") end' "$config")
+          packages=$(jq -er '."allow-dependencies-licenses" | join(", ")' "$config")
+          printf 'licenses=%s\npackages=%s\n' "$licenses" "$packages" >> "$GITHUB_OUTPUT"
+
+  # actionlint, zizmor with its online audits, typos, dependency review and the Conventional Commits pull request title.
+  gates:
+    if: github.repository_owner == 'CedarLoom'
+    needs: license-policy
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: LandinHaus/workflows/.github/workflows/gates.yml@8da5463f8ff1bf1f3da73cfc50de554c93fc4940 # v0.3.0
+    with:
+      license-allow-list: ${{ needs.license-policy.outputs.licenses }}
+      license-allow-packages: ${{ needs.license-policy.outputs.packages }}
+
+  # The title becomes the squash commit: no em dash or emoji, as scripts/check.sh checks for the files.
+  title:
+    if: github.repository_owner == 'CedarLoom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          perl -MEncode -e 'exit(decode_utf8($ENV{TITLE}) =~ /\x{2014}|[\x{1F000}-\x{1FAFF}\x{2300}-\x{23FF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}]|\x{FE0F}/ ? 1 : 0)' ||
+            { echo "::error::The pull request title must not contain an em dash or an emoji."; exit 1; }
+
+  codeql:
+    if: github.repository_owner == 'CedarLoom'
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    uses: LandinHaus/workflows/.github/workflows/codeql.yml@8da5463f8ff1bf1f3da73cfc50de554c93fc4940 # v0.3.0
+    with:
+      languages: '["actions", "javascript-typescript", "python"]'
+
+  # Every gate of `pnpm run check`, plus Schemathesis.
   repository:
     if: github.repository_owner == 'CedarLoom'
     runs-on: ubuntu-latest
@@ -32,18 +93,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: zizmor version
-        id: zizmor
-        run: |
-          version=$(sed -n 's/^zizmor==//p' tools/requirements.txt)
-          if [ -z "$version" ]; then echo "::error::no zizmor version in tools/requirements.txt"; exit 1; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      # zizmor with its online audits, at the version of tools/requirements.txt.
-      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          version: ${{ steps.zizmor.outputs.version }}
-          advanced-security: false
-          inputs: .github
       - uses: ./.github/actions/setup
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -100,7 +149,7 @@ jobs:
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository_owner == 'CedarLoom'
-    needs: [repository, platforms, e2e]
+    needs: [gates, title, repository, platforms, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -111,18 +160,3 @@ jobs:
           for r in $RESULTS; do
             if [ "$r" != success ]; then echo "::error::a needed job ended as $r"; exit 1; fi
           done
-
-  # Required check. The same license allow-list as `pnpm run licenses`.
-  dependency-review:
-    if: github.repository_owner == 'CedarLoom' && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          config-file: ./.github/dependency-review-config.json

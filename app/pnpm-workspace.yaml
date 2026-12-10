@@ -1,9 +1,18 @@
 packages:
   - packages/*
+  - site
 
 # One version per dependency across the workspace; packages refer to it as "catalog:".
 catalog:
   "@biomejs/biome": 2.6.10
+  "@docusaurus/core": 3.10.2
+  "@docusaurus/faster": 3.10.2
+  "@docusaurus/module-type-aliases": 3.10.2
+  "@docusaurus/preset-classic": 3.10.2
+  "@docusaurus/types": 3.10.2
+  "@mdx-js/react": 3.1.1
+  clsx: 2.1.1
+  prism-react-renderer: 2.4.1
   "@fastify/helmet": 13.2.1
   "@fastify/swagger": 9.9.5
   "@axe-core/playwright": 4.14.1
@@ -55,3 +64,10 @@ strictPeerDependencies: true
 savePrefix: ""
 # Dependency cooldown of 3 days: pnpm resolves no version younger than this, transitive ones included.
 minimumReleaseAge: 4320
+
+# Patched releases of transitive dependencies of Docusaurus in site/, whose own ranges still allow vulnerable ones.
+overrides:
+  serialize-javascript@<7.1.4: 7.1.4
+  tinypool@<2.2.0: 2.2.0
+  uuid@<11.1.1: 11.1.1
+  websocket-driver@<0.8.3: 0.8.3
